@@ -255,8 +255,7 @@ function writeRoundTrip(document: MystDocument, previous: RoundTrip | undefined,
       action: "Could not serialize this document. Keep your edits and report this error; no specific content cause was identified." });
   }
   assertNoSerializationDiagnostics(file, document);
-  // Normalize the complete output, including preserved source, before semantic verification.
-  const markdown = `${frontMatter}${String(file.result ?? "").trimEnd()}\n`.replace(/\r\n?/g, "\n");
+  const markdown = finishMarkdown(frontMatter, String(file.result ?? ""));
   const result = previous?.markdown === markdown ? previous : parsedRoundTrip(markdown, complexTables, document.children[0]?.[FRONT_MATTER_FIELD] === true);
   const difference = semanticDifferenceIssue(expected, result.fingerprint);
   if (difference) {
@@ -296,6 +295,11 @@ function keepsStandaloneImage(image: MystNode): boolean {
   try { read = standaloneImage(render({ type: "paragraph", children: [image] })); }
   catch { return false; }
   return read !== undefined && read.url === image.url && read.alt === (image.alt ?? "");
+}
+
+/** Apply the document's output conventions before verifying the bytes that will be saved. */
+function finishMarkdown(frontMatter: string, body: string): string {
+  return `${frontMatter}${body.trimEnd()}\n`.replace(/\r\n?/g, "\n");
 }
 
 function parsedRoundTrip(markdown: string, complexTables: boolean, documentMetadata: boolean): RoundTrip {
