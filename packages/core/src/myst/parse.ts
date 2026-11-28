@@ -13,6 +13,7 @@ import { retainMermaidOptions } from "./figure.ts";
 import { assertComplexTableDirective, isNativeTableSource, readTableBreaks, retainTableSource } from "./table.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 import { assertUnicode } from "./unicode.ts";
+import { retainHtmlCommentBlocks } from "./html-comment.ts";
 
 /**
  * Parse boundary. The canonical-write guard compares this parse with the parse of
@@ -92,6 +93,7 @@ export function parse(source: string, { complexTables = false, nativeAdmission =
     ? parseLinkDefinitions(text, file, OPTIONS)
     : parseMyst(text, file);
   if (hasParserLoss) assertNoParserLoss(document);
+  retainHtmlCommentBlocks(document, text);
   markFrontMatter(document, text);
   if (documentMetadata) ensureFrontMatter(document);
   const convertedTables = complexTables ? new Set<MystNode>() : undefined;

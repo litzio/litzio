@@ -612,9 +612,11 @@ same admission and canonical round-trip as opening a document; the Editor projec
 with the Core → editor projection that opening uses. No Markdown is read in the Editor.
 `text/html`, Litzio's typed clipboard and image files keep their existing precedence.
 
+Standalone HTML comment blocks (#2078) have no Visual content or block controls and appear in Source. Moving or deleting a neighboring block leaves an independent comment in the document. A selected range includes the comments it spans, including when it is deleted, cut or copied. Litzio's typed clipboard preserves their source on paste.
+
 - All or nothing: if any part of the text is not native content (a checkbox on a numbered item,
   a list with checkboxes on only some items, a multi-paragraph
-  list item or quote, raw HTML, an image, a directive with unsupported options such as a table's
+  list item or quote, unsupported HTML, an image, a directive with unsupported options such as a table's
   `:widths:`, bracket citation shorthand, an endnote definition nothing references), or the parse
   consumes source without leaving editable content (link reference definitions, used or not and
   at any depth; MyST comments, `%`; block breaks, `+++`), nothing is converted. The text takes

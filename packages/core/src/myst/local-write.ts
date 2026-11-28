@@ -8,6 +8,7 @@ import { plainRoundTrip } from "./serialize.ts";
 import { IMPLICIT_FRONT_MATTER } from "./constants.ts";
 import { tableOf } from "./table.ts";
 import { isComplexGrid } from "./table-grid.ts";
+import { htmlCommentSource } from "./html-comment.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 
 type Span = { start: number; end: number };
@@ -69,6 +70,7 @@ export class LocalWriteBaseline {
   static fromCanonical(source: string, verified: Document): LocalWriteBaseline | undefined {
     const document = verified as unknown as MystDocument;
     if (document.children[0]?.[IMPLICIT_FRONT_MATTER] === true) return undefined;
+    if (document.children.some(block => htmlCommentSource(block) !== undefined)) return undefined;
     try {
       // A document-wide retry can change how distant blocks are escaped.
       const { markdown, reparsed } = plainRoundTrip(document);

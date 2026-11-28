@@ -37,12 +37,12 @@ const tokenizer = createTokenizer(OPTIONS);
  * content, so the caller can keep the text as it is.
  */
 export function readMarkdownFragment(markdown: string): MarkdownFragment | undefined {
-  const source = NATIVE_PREFIX + markdown.replace(/\r\n?/g, "\n");
+  const source = NATIVE_PREFIX + markdown;
   let document;
   try { document = parseNativeDocument(source); } catch { return undefined; }
   const body = document.children.slice(1);
   if (consumesSource(source, body)) return undefined;
-  const lines = source.split("\n");
+  const lines = source.split(/\r\n?|\n/);
   const blocks = getEditableDocument(document).blocks;
   return {
     blocks: blocks.filter(block => block.block !== "footnote"),

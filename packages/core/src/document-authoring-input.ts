@@ -71,6 +71,7 @@ const block = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("code"), language: text, code: text, meta: text.optional() }),
   z.strictObject({ kind: z.literal("equation"), latex: text, label: text.optional(), enumerator: text.optional() }),
   z.strictObject({ kind: z.literal("divider") }),
+  z.strictObject({ kind: z.literal("htmlComment"), source: text }),
 ]).superRefine((value, ctx) => {
   if (value.kind === "table" && value.grid === "complex") {
     const issue = complexGridIssue(value);

@@ -16,6 +16,28 @@ import {
 
 const native = (body: string) => `---\nlitzio: 1\n---\n\n${body}`;
 
+test("standalone HTML comments keep their source bytes when the surrounding document changes", async () => {
+  const first = "  <!-- generated -->  ";
+  const second = "<!--\r\n  **Markdown** -- &gt;\r\n\r\n  `code` -->\t";
+  const code = "```md\n<!-- fenced -->\n```\n\n`<!-- inline code -->`";
+  const document = parse(`${first}\n\nBefore\n\n${code}\n\n${second}\n`);
+  const saved = serialize(updateParagraphInlineContent(document, [2], [{ kind: "text", text: "After" }]));
+  assert.equal(saved, `${first}\n\nAfter\n\n${code}\n\n${second}\n`);
+  assert.equal(serialize(parse(saved)), saved);
+  assert.equal(serialize(parse(`${first}\n`)), `${first}\n`);
+  assert.equal(serialize(parse(`${first} <!-- adjacent -->\n`)), `${first} <!-- adjacent -->\n`);
+  const block = core.machineNodes(getEditableDocument(parse(saved)))[0];
+  assert.equal(block.type, "htmlComment");
+  assert.equal(block.source, first);
+  assert.equal((await authorDocument({ inputs: [{ key: "comment", blocks: [{ kind: "htmlComment", source: second }] }] })).source, `${second}\n`);
+  const withHeader = native(saved);
+  assert.equal(core.LocalWriteBaseline.fromCanonical(withHeader, parse(withHeader)), undefined);
+  for (const source of ["before <!-- inline --> after", "<!-- comment --> <kbd>x</kbd>", "<!-- unclosed",
+    "> <!-- quote -->", "- <!-- list -->", "| A |\n| --- |\n| <!-- cell --> |"]) {
+    assert.throws(() => parse(source), NativeDocumentError, source);
+  }
+});
+
 test("frontmatter title alone owns the title; edits preserve body levels, labels and metadata", () => {
   const source = "---\nlitzio: 1 # marker\ntitle: IEEE 1547 · 제7장 발췌\nnumbering:\n  headings: true # sections\n  title: false\n---\n\n(clause)=\n# Power quality\n\n## Detail\n\nSee {ref}`clause`.\n";
   const original = parse(source);

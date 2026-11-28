@@ -17,6 +17,7 @@ import type { CodeBlockContent } from "./code.ts";
 import { supportedCodeBlock } from "./myst/code.ts";
 import { supportedListContent } from "./myst/list.ts";
 import { isDivider, supportedQuoteContent } from "./myst/quote.ts";
+import { htmlCommentSource } from "./myst/html-comment.ts";
 import { supportedTargetLabel } from "./myst/reference.ts";
 import { supportedHeadingContent as headingContent } from "./myst/native.ts";
 import { FRONT_MATTER_FIELD } from "./myst/constants.ts";
@@ -126,6 +127,11 @@ export type EditableBlock =
       path: NodePath;
     }
   | {
+      block: "htmlComment";
+      path: NodePath;
+      source: string;
+    }
+  | {
       block: "figure";
       enumerator?: string;
       enumerated?: boolean;
@@ -232,6 +238,8 @@ function toBlock(node: MystNode, path: NodePath): EditableBlock {
   if (isDivider(node)) {
     return { block: "divider", path };
   }
+  const comment = htmlCommentSource(node);
+  if (comment !== undefined) return { block: "htmlComment", path, source: comment };
   if (node.type === "container" && node.kind === "figure") {
     return figureBlock(node, path);
   }

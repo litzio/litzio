@@ -18,6 +18,8 @@ SDK 0.24.0은 문서 작성 입력과 `machineNodes` 출력에 목록별 선택 
 
 SDK 0.25.0부터 문서 작성 입력의 코드 블록(`kind: "code"`)과 `machineNodes` 출력은 선택 필드 `meta`를 지원한다. 언어 뒤의 구분 공백부터 줄 끝까지 담는다. 읽은 블록을 다시 작성할 때는 언어와 본문에 이 값을 함께 전달한다. [코드 펜스 정보 계약](document-support-v1.md#code-fence-info-2071)을 따른다.
 
+SDK 0.26.0부터 `machineNodes`는 독립 HTML 주석 블록을 `type: "htmlComment"`과 `source`로 반환한다. 작성 입력은 `{kind: "htmlComment", source}`를 받는다. [HTML 주석 블록 계약](document-support-v1.md#standalone-html-comments-2078)을 따른다.
+
 ## 신분증
 
 최소 artifact는 `litzio-plugin.json`, `host.mjs`, `screen.jsx`다.

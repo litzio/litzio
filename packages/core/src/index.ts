@@ -171,6 +171,7 @@ export const updateAdmonitionVariant = fence(operations.updateAdmonitionVariant)
 export const insertQuote = fence(operations.insertQuote);
 export const updateQuoteInlineContent = fence(operations.updateQuoteInlineContent);
 export const insertDivider = fence(operations.insertDivider);
+export const insertHtmlComment = fence(operations.insertHtmlComment);
 export const insertFootnote = fence(operations.insertFootnote);
 export const insertFootnoteDefinition = fence(operations.insertFootnoteDefinition);
 export const updateFootnoteDefinition = fence(operations.updateFootnoteDefinition);

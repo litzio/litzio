@@ -42,6 +42,24 @@ const DELETE_COMMAND = BLOCK_COMMANDS.find(command => command.id === "delete")!;
 const noop = () => {};
 const text = (value: string): TiptapJSON[] => [{ type: "text", text: value }];
 
+test("moving or deleting neighboring blocks keeps an independent HTML comment", () => {
+  const comment = "<!--\r\n  source -- &gt;\r\n--> ";
+  const markdown = nativeSource(`Before\n\n${comment}\n\nAfter\n\nLast\n`);
+  const editable = loadEditableDocument(markdown);
+  const baseline = toTiptapDocument(editable);
+  const state = EditorState.create({ schema, doc: docOf(markdown), plugins: [structureGuardPlugin(baseline, noop)] });
+  const moveDown = BLOCK_COMMANDS.find(command => command.id === "move-down")!;
+  const moved = state.apply(moveDown.run(state, 0));
+  const after = moved.apply(DELETE_COMMAND.run(moved, 1));
+  const saved = saveEdits(markdown, collectSupportedEdits(editable, editorDocumentJSON(after))).markdown;
+  assert.equal(saved, nativeSource(`${comment}\n\nBefore\n\nLast\n`));
+
+  const onlyComment = after.apply(DELETE_COMMAND.run(after, 2));
+  const blank = onlyComment.apply(DELETE_COMMAND.run(onlyComment, 1));
+  assert.equal(blank.selection.$from.parent.type.name, "paragraph");
+  assert.equal(saveEdits(markdown, collectSupportedEdits(editable, editorDocumentJSON(blank))).markdown, nativeSource(`${comment}\n`));
+});
+
 test("Citation slash aliases select the citation form before block commands in either UI language", async () => {
   const language = i18n.language;
   try {

@@ -53,6 +53,7 @@ const KNOWN_BLOCKS = new Set([
   "quote",
   "footnoteDefinition",
   "divider",
+  "htmlComment",
   "figure",
   "equation",
   "table",
@@ -486,6 +487,11 @@ function insertEdit(node: TiptapJSON): InsertEdit {
     if ((node.content ?? []).length > 0) throw new Error("a divider has no content");
     return { block: "divider" };
   }
+  if (node.type === "htmlComment") {
+    const source = node.attrs?.source;
+    if (typeof source !== "string" || (node.content ?? []).length > 0) throw new Error("invalid HTML comment block");
+    return { block: "htmlComment", source };
+  }
   if (node.type === "equation") {
     const label = blockLabel(node);
     return { block: "equation", latex: equationLatex(node), ...(label ? { label } : {}), ...insertEnumerator(node) };
@@ -653,6 +659,12 @@ function assertBlockChange(before: TiptapJSON | undefined, after: TiptapJSON | u
   if (beforeType === "divider") {
     if (normalizeAttr(before.attrs?.sourcePath) !== normalizeAttr(after.attrs?.sourcePath) || (after.content ?? []).length > 0) {
       throw new Error("a divider cannot change");
+    }
+    return;
+  }
+  if (beforeType === "htmlComment") {
+    if (before.attrs?.source !== after.attrs?.source || (after.content ?? []).length > 0) {
+      throw new Error("an HTML comment cannot change in the visual editor");
     }
     return;
   }
