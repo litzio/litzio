@@ -25,10 +25,13 @@ type Span = { top: number; bottom: number };
 /** Where a dragged block lands: the gap nearest the pointer, or null when it would stay in place. */
 export function blockDropTarget(blocks: Span[], y: number, from: number): { to: number; line: number } | null {
   const visible = blocks.map((span, index) => ({ span, index })).filter(({ span }) => span.bottom > span.top);
-  if (!visible.length) return null;
+  const visibleFrom = visible.findIndex(({ index }) => index === from);
+  if (visibleFrom < 0) return null;
   const found = visible.findIndex(({ span }) => y < (span.top + span.bottom) / 2);
+  const visibleGap = found < 0 ? visible.length : found;
+  // A hidden block can separate two adjacent visible blocks in the document.
+  if (visibleGap === visibleFrom || visibleGap === visibleFrom + 1) return null;
   const gap = found < 0 ? visible[visible.length - 1].index + 1 : visible[found].index;
-  if (gap === from || gap === from + 1) return null;
   const line = found === 0 ? visible[0].span.top
     : found < 0 ? visible[visible.length - 1].span.bottom
     : (visible[found - 1].span.bottom + visible[found].span.top) / 2;

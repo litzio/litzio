@@ -540,9 +540,10 @@ MyST compatibility observations and numbering boundary are recorded in
 ## Sections
 
 Block-menu Move up/down (#516) reuse the drag reorder transaction and Core
-`moveBlock` semantics in Save replay (`reorderBlocks`; CLI `move-block`). Each swaps one adjacent body block in
-one Undo step; a heading moves alone, independently of the existing section commands
-below. Endnote, boundary and active-draft restrictions match drag.
+`moveBlock` semantics in Save replay (`reorderBlocks`; CLI `move-block`). Each moves past one visible
+body block in one Undo step. A drag that keeps the visible order creates no document change.
+A heading moves alone, independently of the section commands below. Endnote, boundary and
+active-draft restrictions match drag.
 See [unified menu behavior](editor-ux-shell-v1.md#unified-action-menus-516).
 
 A section can be moved or deleted. It is computed from the current

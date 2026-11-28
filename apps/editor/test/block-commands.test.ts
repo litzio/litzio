@@ -36,11 +36,39 @@ import { citationCommandItems, CITATION_COMMAND } from "../src/citation.tsx";
 import { endnoteCommandItems } from "../src/endnotes.ts";
 import { referenceCommandItems } from "../src/cross-reference.tsx";
 import { i18n } from "../src/i18n.ts";
+import { blockDropTarget, reorderBlock } from "../src/block-reorder.ts";
 
 const schema = getSchema(editorExtensions());
 const DELETE_COMMAND = BLOCK_COMMANDS.find(command => command.id === "delete")!;
 const noop = () => {};
 const text = (value: string): TiptapJSON[] => [{ type: "text", text: value }];
+
+test("dropping beside a hidden HTML comment moves only when the visible order changes", () => {
+  const comment = "<!-- B below -->";
+  const markdown = nativeSource(`A\n\n${comment}\n\nB\n`);
+  const editable = loadEditableDocument(markdown);
+  const state = EditorState.create({ schema, doc: docOf(markdown), plugins: [structureGuardPlugin(toTiptapDocument(editable), noop)] });
+  const bounds = [{ top: 10, bottom: 30 }, { top: 0, bottom: 0 }, { top: 40, bottom: 60 }];
+  const save = (next: EditorState) => saveEdits(markdown, collectSupportedEdits(editable, editorDocumentJSON(next))).markdown;
+  const drop = (from: number, y: number) => {
+    const target = blockDropTarget(bounds, y, from);
+    return target ? state.apply(reorderBlock(state, from, target.to)) : state;
+  };
+  for (const from of [0, 2]) {
+    const kept = drop(from, 35);
+    assert.equal(save(kept), markdown);
+    assert.equal(kept, state);
+  }
+  for (const [command, from, y, body] of [
+    ["move-down", 0, 55, `${comment}\n\nB\n\nA\n`],
+    ["move-up", 2, 15, `B\n\nA\n\n${comment}\n`],
+  ] as const) {
+    const move = BLOCK_COMMANDS.find(item => item.id === command)!;
+    assert.equal(save(drop(from, y)), nativeSource(body));
+    assert.equal(move.enabled(state, from), true);
+    assert.equal(save(state.apply(move.run(state, from))), nativeSource(body));
+  }
+});
 
 test("moving or deleting neighboring blocks keeps an independent HTML comment", () => {
   const comment = "<!--\r\n  source -- &gt;\r\n--> ";
