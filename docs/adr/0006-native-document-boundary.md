@@ -4,6 +4,7 @@
 - Amended by: [#939 소유자 결정 (2026-11-02)](https://github.com/litzio/litzio/issues/939#issuecomment-6571054811) — 별도 텍스트 종류 `.md`의 기본 읽기 화면과 Read/Text 전환.
 - Amended by: [#1983 소유자 결정 (2026-11-25)](https://github.com/litzio/litzio/issues/1983) — 국소 정규 저장과 전체 확인 시점.
 - Amended by: [#2068 소유자 결정](https://github.com/litzio/litzio/issues/2068) — 식별 표식 없이 Core가 수용하는 Markdown 열기와 revision 기반 텍스트 저장.
+- Amended by: [#2078 소유자 결정](https://github.com/litzio/litzio/issues/2078) — 독립 HTML 주석 블록의 원문 보존.
 - Last verified: 2026-11-16 — #1658: #817·#939 소유자 결정, Read/Text 구현·기존 테스트와 개정 관계를 정적으로 대조했다. 제품·브라우저·Desktop 실행 재검증 없음.
 - Previous verification: 2026-10-14 (post-#234 implementation status and current design contract/supersession links checked).
 - Authority: product and architectural decision under [AGENTS.md](../../AGENTS.md). Related: [#232](https://github.com/litzio/litzio/issues/232) · [ADR-0001](0001-single-document-editor-architecture.md) · [ADR-0002](0002-document-persistence-semantic-ownership.md) · [ADR-0004](0004-desktop-host-distribution.md)
@@ -17,6 +18,10 @@ Core가 지원하는 구조화 Markdown은 작성 도구에 관계없이 연다.
 `.md`와 `.txt`는 [#817 소유자 결정](https://github.com/litzio/litzio/issues/817)에 따라
 별도 텍스트 세션으로 연다. `.md` 텍스트 세션은 [#939 소유자 결정](https://github.com/litzio/litzio/issues/939#issuecomment-6571054811)에
 따라 제한된 Markdown 읽기 화면과 Read/Text 전환을 제공한다.
+
+본문 최상위의 독립 HTML 주석 블록은 Core가 원문으로 보존한다. 인라인 주석,
+중첩 주석 블록과 기타 HTML이 지원 범위를 벗어나면 텍스트 세션으로 연다.
+기존 [표 격자의 HTML 범위](0024-complex-tables.md)는 해당 표 계약을 따른다.
 
 텍스트 저장은 경로와 디스크 revision을 확인한 뒤 공용 File commit으로 제출된 문자열을
 그대로 쓴다. 세션의 종류는 저장으로 바뀌지 않으며 다시 열거나 Reload할 때 판정한다.

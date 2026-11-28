@@ -119,7 +119,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
         setHovered(-1);
         return;
       }
-      setHovered((rects ?? rectangles()).findIndex(rect => point.y >= rect.top && point.y <= rect.bottom));
+      setHovered((rects ?? rectangles()).findIndex(rect => rect.height > 0 && point.y >= rect.top && point.y <= rect.bottom));
     };
     const leave = () => { pointer = null; setHovered(-1); };
     // Keep gutter controls independent; only real pointer movement restores the neutral outline.
@@ -245,7 +245,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
       const rects = rectangles();
       updateHovered(rects);
       setActive(event.target instanceof Element && event.target.closest(".heading-level") ? -1
-        : rects.findIndex(rect => event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8));
+        : rects.findIndex(rect => rect.height > 0 && event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8));
     };
     const over = (event: DragEvent) => {
       if (!drag.current) return;
@@ -363,6 +363,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
     {cursor && editingFlowBlocks.has(cursor.name) && <div className="editing-block-bar" data-testid="editing-block-bar"
       data-block-index={cursorBlock} aria-hidden="true" style={{ top: cursor.top, height: cursor.height }} />}
     {(!readOnly || showHeadingLevels) && blocks.map((block, index) => {
+      if (block.name === "htmlcomment") return null;
       const blocked = block.endnote ? i18n.t(ENDNOTE_HINT)
         : moveBlockedHint?.(index);
       return <div key={index} className="block-gutter-row">

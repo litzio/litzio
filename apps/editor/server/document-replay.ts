@@ -44,6 +44,7 @@ import {
   insertFootnoteDefinition,
   updateFootnoteDefinition,
   insertDivider,
+  insertHtmlComment,
   updateFigure,
   updateLabel,
   updateEnumerator,
@@ -450,7 +451,7 @@ export function replayEdits(
       // Core validates the label and the content when it inserts the definition.
       if (insert.block === "footnote") return;
       // Core validates list and code block content and target labels itself when it inserts them.
-      if (insert.block === "list" || insert.block === "code" || insert.block === "divider" || insert.block === "target") return;
+      if (insert.block === "list" || insert.block === "code" || insert.block === "divider" || insert.block === "target" || insert.block === "htmlComment") return;
       if (insert.block !== "heading" || !Number.isInteger(insert.level) || insert.level < 1 || insert.level > 6) {
         throw new Error("invalid heading insertion");
       }
@@ -526,6 +527,8 @@ export function replayEdits(
       document = editAt(target, () => insertFootnoteDefinition(document, index, item.label, item.content));
     } else if (item.block === "divider") {
       document = editAt(target, () => insertDivider(document, index));
+    } else if (item.block === "htmlComment") {
+      document = editAt(target, () => insertHtmlComment(document, index, item.source));
     } else if (item.block === "equation") {
       document = editAt(target, () => insertEquation(document, index, item.latex));
     } else if (item.block === "table") {

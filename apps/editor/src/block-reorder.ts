@@ -11,10 +11,11 @@ export function blockMoveBlockedHint(state: EditorState, index: number): string 
   return undefined;
 }
 
-/** One adjacent body block, with the same endnote limits as drag. */
+/** One adjacent visible body block, with the same endnote limits as drag. */
 export function blockMoveTarget(state: EditorState, index: number, by: -1 | 1): number | undefined {
   if (blockMoveBlockedHint(state, index)) return undefined;
-  const to = index + by;
+  let to = index + by;
+  while (state.doc.maybeChild(to)?.type.name === "htmlComment") to += by;
   const target = state.doc.maybeChild(to);
   return target && endnoteLabel(target) === undefined ? to : undefined;
 }
@@ -23,10 +24,17 @@ type Span = { top: number; bottom: number };
 
 /** Where a dragged block lands: the gap nearest the pointer, or null when it would stay in place. */
 export function blockDropTarget(blocks: Span[], y: number, from: number): { to: number; line: number } | null {
-  const found = blocks.findIndex(block => y < (block.top + block.bottom) / 2);
-  const gap = found < 0 ? blocks.length : found;
-  if (blocks.length === 0 || gap === from || gap === from + 1) return null;
-  const line = gap === 0 ? blocks[0].top : gap === blocks.length ? blocks[gap - 1].bottom : (blocks[gap - 1].bottom + blocks[gap].top) / 2;
+  const visible = blocks.map((span, index) => ({ span, index })).filter(({ span }) => span.bottom > span.top);
+  const visibleFrom = visible.findIndex(({ index }) => index === from);
+  if (visibleFrom < 0) return null;
+  const found = visible.findIndex(({ span }) => y < (span.top + span.bottom) / 2);
+  const visibleGap = found < 0 ? visible.length : found;
+  // A hidden block can separate two adjacent visible blocks in the document.
+  if (visibleGap === visibleFrom || visibleGap === visibleFrom + 1) return null;
+  const gap = found < 0 ? visible[visible.length - 1].index + 1 : visible[found].index;
+  const line = found === 0 ? visible[0].span.top
+    : found < 0 ? visible[visible.length - 1].span.bottom
+    : (visible[found - 1].span.bottom + visible[found].span.top) / 2;
   return {to: gap > from ? gap - 1 : gap, line};
 }
 

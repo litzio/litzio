@@ -38,6 +38,7 @@ import type { CodeBlockContent } from "./code.ts";
 import { createCodeNode, isCodeFenceMeta, supportedCodeBlock } from "./myst/code.ts";
 import { createListNode, supportedListContent } from "./myst/list.ts";
 import { createQuoteNode, supportedQuoteContent } from "./myst/quote.ts";
+import { isHtmlCommentSource } from "./myst/html-comment.ts";
 import {
   bodyIndex, completeFootnotes, createFootnoteDefinition, endnoteBlocks, endnotePlacement, footnoteLabels, footnoteReferences,
   supportedFootnoteContent,
@@ -556,6 +557,16 @@ function assertFootnoteRoundTrip(document: MystDocument, label: string, content:
     throw new DocumentDiagnosticError("round-trip-mismatch", FOOTNOTE_FAILURE);
   }
   assertCanonicalBlockBoundaries(check);
+}
+
+/** Insert an opaque top-level comment, as when pasting a typed editor block. */
+export function insertHtmlComment(document: MystDocument, index: number, source: string): MystDocument {
+  if (typeof source !== "string" || !isHtmlCommentSource(source)) {
+    throw new DocumentDiagnosticError("invalid-operation", "Expected standalone HTML comment source");
+  }
+  const next = insertBlock(document, index, { type: "htmlComment", value: source });
+  assertCanonicalBlockBoundaries(next);
+  return next;
 }
 
 /** Insert a top-level divider (a Markdown thematic break). */

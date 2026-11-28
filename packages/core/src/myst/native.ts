@@ -24,6 +24,7 @@ import { getTemplateMetadata } from "./template.ts";
 import { getDocumentStatus } from "./status.ts";
 import { getDocumentTitle } from "./title.ts";
 import { declaredBibliography } from "./citation.ts";
+import { htmlCommentSource, isHtmlCommentSource } from "./html-comment.ts";
 
 export type NativeDocumentErrorCode = "native-metadata" | "native-content";
 export class NativeDocumentError extends DocumentWriteError {
@@ -76,6 +77,8 @@ function metadata(document: MystDocument): void {
 }
 
 function supportedBlock(node: MystNode): boolean {
+  const comment = htmlCommentSource(node);
+  if (comment !== undefined) return fields(node, ["value"]) && isHtmlCommentSource(comment);
   if (!isNativeTableSource(node)) return false;
   if (!validNumberOptions(node) || (node.enumerated !== undefined && !isFigure(node) && !tableOf(node))) return false;
   if (node.type === "heading") return supportedHeadingContent(node) !== undefined;

@@ -540,9 +540,10 @@ MyST compatibility observations and numbering boundary are recorded in
 ## Sections
 
 Block-menu Move up/down (#516) reuse the drag reorder transaction and Core
-`moveBlock` semantics in Save replay (`reorderBlocks`; CLI `move-block`). Each swaps one adjacent body block in
-one Undo step; a heading moves alone, independently of the existing section commands
-below. Endnote, boundary and active-draft restrictions match drag.
+`moveBlock` semantics in Save replay (`reorderBlocks`; CLI `move-block`). Each moves past one visible
+body block in one Undo step. A drag that keeps the visible order creates no document change.
+A heading moves alone, independently of the section commands below. Endnote, boundary and
+active-draft restrictions match drag.
 See [unified menu behavior](editor-ux-shell-v1.md#unified-action-menus-516).
 
 A section can be moved or deleted. It is computed from the current
@@ -612,9 +613,11 @@ same admission and canonical round-trip as opening a document; the Editor projec
 with the Core → editor projection that opening uses. No Markdown is read in the Editor.
 `text/html`, Litzio's typed clipboard and image files keep their existing precedence.
 
+Standalone HTML comment blocks (#2078) have no Visual content or block controls and appear in Source. Moving or deleting a neighboring block leaves an independent comment in the document. A selected range includes the comments it spans, including when it is deleted, cut or copied. Litzio's typed clipboard preserves their source on paste.
+
 - All or nothing: if any part of the text is not native content (a checkbox on a numbered item,
   a list with checkboxes on only some items, a multi-paragraph
-  list item or quote, raw HTML, an image, a directive with unsupported options such as a table's
+  list item or quote, unsupported HTML, an image, a directive with unsupported options such as a table's
   `:widths:`, bracket citation shorthand, an endnote definition nothing references), or the parse
   consumes source without leaving editable content (link reference definitions, used or not and
   at any depth; MyST comments, `%`; block breaks, `+++`), nothing is converted. The text takes

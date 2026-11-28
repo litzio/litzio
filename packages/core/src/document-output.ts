@@ -126,6 +126,7 @@ function machineBlock(block: EditableBlock): MachineNode[] {
   if (block.block === "divider") {
     return [base];
   }
+  if (block.block === "htmlComment") return [{ ...base, source: block.source, editable: false }];
   if (block.block === "code") {
     return [{ ...base, language: block.language, code: block.code, ...(block.meta !== undefined ? { meta: block.meta } : {}) }];
   }

@@ -1315,6 +1315,9 @@ function formatBlock(block: EditableBlock): string[] {
   if (block.block === "divider") {
     return [`${path} divider`];
   }
+  if (block.block === "htmlComment") {
+    return [`${path} htmlComment source=${quote(block.source)}`];
+  }
   if (block.block === "code") {
     return [`${path} code language=${quote(block.language)} code=${quote(block.code)}`];
   }

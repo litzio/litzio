@@ -32,9 +32,11 @@ export function toTiptapDocument(document: EditableDocument): TiptapJSON {
       ...(document.headingNumbering ? { headingNumbering: document.headingNumbering } : {}),
       ...(document.referenceTemplates ? { referenceTemplates: document.referenceTemplates } : {}),
     } } : {}),
-    content: document.blocks.length > 0
-      ? document.blocks.map(toTiptapBlockNode)
-      : [{ type: "paragraph", attrs: { sourcePath: EMPTY_DOCUMENT_BLOCK_PATH } }],
+    content: [
+      ...document.blocks.map(toTiptapBlockNode),
+      ...(document.blocks.every(block => block.block === "htmlComment")
+        ? [{ type: "paragraph", attrs: { sourcePath: EMPTY_DOCUMENT_BLOCK_PATH } }] : []),
+    ],
   };
 }
 
@@ -53,6 +55,7 @@ export function toTiptapBlock(block: EditableBlock): TiptapJSON {
     case "quote": return { type: "quote", attrs, content: paragraphContent(block.content) };
     case "footnote": return { type: "footnoteDefinition", attrs: { ...attrs, label: block.label }, content: paragraphContent(block.content) };
     case "divider": return { type: "divider", attrs };
+    case "htmlComment": return { type: "htmlComment", attrs: { ...attrs, source: block.source } };
     case "figure": return { type: "figure", attrs: { ...attrs, label: block.label, imageUrl: block.imageUrl, imageAlt: block.imageAlt,
       ...(block.contentKind === "mermaid" ? { mermaidSource: block.mermaidSource } : {}) }, content: paragraphContent(block.caption.content) };
     case "equation": return { type: "equation", attrs: { ...attrs, latex: block.latex, label: block.label } };

@@ -20,6 +20,7 @@ import { prepareReferences } from "./reference.ts";
 import { assertComplexTableDirective, isTableDirective, tableOf, tableCaptionParagraph, tableBlockNode, tableNoteParagraphs } from "./table.ts";
 import { locateTableCells, needsComplexGrid, usePipeGrid } from "./table-grid.ts";
 import { writeTableHtml } from "./table-html.ts";
+import { htmlCommentSource } from "./html-comment.ts";
 import { cloneDocument, type MystDocument, type MystNode } from "./tree.ts";
 
 const LOSS = "Document contains semantic content that cannot be preserved in canonical Markdown";
@@ -246,6 +247,16 @@ function writeRoundTrip(document: MystDocument, previous: RoundTrip | undefined,
     }
   });
   const { prefix: frontMatter, minimal } = prepareWriter(tree, blockPaths, attempt, conventions);
+  const comments: string[] = [];
+  for (const block of tree.children) {
+    const source = htmlCommentSource(block);
+    if (source === undefined) continue;
+    // NUL is reserved: the parser refuses it in Markdown input. A raw HTML
+    // slot lets the writer choose block separators without touching the comment.
+    block.type = "html";
+    block.value = `\0${comments.length}\0`;
+    comments.push(source);
+  }
   const file = new VFile();
   try {
     writeMd(file, tree as never, undefined, { handlers });
@@ -255,8 +266,7 @@ function writeRoundTrip(document: MystDocument, previous: RoundTrip | undefined,
       action: "Could not serialize this document. Keep your edits and report this error; no specific content cause was identified." });
   }
   assertNoSerializationDiagnostics(file, document);
-  // Normalize the complete output, including preserved source, before semantic verification.
-  const markdown = `${frontMatter}${String(file.result ?? "").trimEnd()}\n`.replace(/\r\n?/g, "\n");
+  const markdown = finishMarkdown(frontMatter, String(file.result ?? ""), comments);
   const result = previous?.markdown === markdown ? previous : parsedRoundTrip(markdown, complexTables, document.children[0]?.[FRONT_MATTER_FIELD] === true);
   const difference = semanticDifferenceIssue(expected, result.fingerprint);
   if (difference) {
@@ -296,6 +306,19 @@ function keepsStandaloneImage(image: MystNode): boolean {
   try { read = standaloneImage(render({ type: "paragraph", children: [image] })); }
   catch { return false; }
   return read !== undefined && read.url === image.url && read.alt === (image.alt ?? "");
+}
+
+/** Apply the document's output conventions before verifying the bytes that will be saved. */
+function finishMarkdown(frontMatter: string, body: string, comments: string[]): string {
+  const markdown = `${frontMatter}${body.trimEnd()}\n`.replace(/\r\n?/g, "\n");
+  if (comments.length === 0) return markdown;
+  let next = 0;
+  const restored = markdown.replace(/\0(\d+)\0/g, (_, index: string) => {
+    if (Number(index) !== next || next >= comments.length) throw new SemanticLossError("HTML comment slots changed during serialization");
+    return comments[next++];
+  });
+  if (next !== comments.length) throw new SemanticLossError("HTML comment slots were lost during serialization");
+  return restored;
 }
 
 function parsedRoundTrip(markdown: string, complexTables: boolean, documentMetadata: boolean): RoundTrip {

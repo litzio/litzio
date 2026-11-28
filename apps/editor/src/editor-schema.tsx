@@ -426,6 +426,30 @@ const Divider = Node.create({
   },
 });
 
+const HtmlComment = Node.create({
+  name: "htmlComment",
+  priority: 120,
+  group: "block",
+  atom: true,
+  selectable: false,
+  addAttributes() {
+    return blockAttrs({ source: { default: undefined, isRequired: true, rendered: false } });
+  },
+  renderHTML() {
+    // The typed clipboard carries source in its existing JSON-encoded attrs.
+    return ["div", { hidden: "" }];
+  },
+  addKeyboardShortcuts() {
+    const atComment = (backward: boolean): boolean => {
+      const { empty, $from } = this.editor.state.selection;
+      if (!empty || $from.depth !== 1 || $from.parentOffset !== (backward ? 0 : $from.parent.content.size)) return false;
+      const boundary = $from.doc.resolve(backward ? $from.before() : $from.after());
+      return (backward ? boundary.nodeBefore : boundary.nodeAfter)?.type === this.type;
+    };
+    return { Backspace: () => atComment(true), Delete: () => atComment(false) };
+  },
+});
+
 function captionNodeView(renderer: NodeViewRenderer): NodeViewRenderer {
   return props => {
     const nodeView = renderer(props);
@@ -848,6 +872,7 @@ export function editorExtensions(
     Quote,
     FootnoteDefinition,
     Divider,
+    HtmlComment,
     figureNode(documentPath, onDraftChange, validateFigure, chooseImage),
     equationNode(onDraftChange),
     tableNode(onDraftChange),
@@ -1010,6 +1035,11 @@ export function structureGuardPlugin(opening: TiptapJSON, onReject: (reason?: Ui
         const attrs = normalized.content![index].attrs!;
         if (node.attrs.sourcePath !== attrs.sourcePath) tr.setNodeMarkup(pos, undefined, attrs);
       });
+      if (state.doc.content.content.every(node => node.type.name === "htmlComment")) {
+        const end = tr.doc.content.size;
+        tr.insert(end, state.schema.nodes.paragraph.create({ sourcePath: allocateBlockPath("engine") }));
+        tr.setSelection(TextSelection.create(tr.doc, end + 1));
+      }
       return tr.docChanged ? tr : null;
     },
   });

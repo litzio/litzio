@@ -71,6 +71,7 @@ export async function authorDocument(raw: unknown, imageAssets: Readonly<Record<
         case "code": part = operations.insertCodeBlock(part, index, block); break;
         case "equation": part = operations.insertEquation(part, index, block.latex); break;
         case "divider": part = operations.insertDivider(part, index); break;
+        case "htmlComment": part = operations.insertHtmlComment(part, index, block.source); break;
       }
       if ("label" in block && block.kind !== "footnote" && block.kind !== "target" && block.label !== undefined)
         part = operations.updateLabel(part, [index], block.label);

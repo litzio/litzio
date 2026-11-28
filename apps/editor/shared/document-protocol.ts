@@ -113,6 +113,7 @@ export type InsertEdit =
   | { block: "quote"; content: InlineContent[] }
   | { block: "footnote"; label: string; content: InlineContent[] }
   | { block: "divider" }
+  | { block: "htmlComment"; source: string }
   | { block: "equation"; latex: string; label?: string; enumerator?: string }
   | ({ block: "figure"; label?: string; enumerated?: boolean; enumerator?: string } & FigureContent)
   | { block: "table"; grid?: undefined; rows: InlineContent[][][]; align?: ("left" | "center" | "right" | null)[]; caption?: InlineContent[]; notes?: InlineContent[][]; label?: string; enumerated?: boolean; enumerator?: string }
