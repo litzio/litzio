@@ -151,7 +151,7 @@ async (page, { openPath, expect, screenshots }) => {
   };
 
   const before = await markdown();
-  if (!before.startsWith('---\nlitzio: 1\n---\n\n# Admonition authoring')) throw new Error('Scratch document is not a fresh authoring.md copy');
+  if (!before.startsWith('# Admonition authoring')) throw new Error('Scratch document is not a fresh authoring.md copy');
   const result = {};
   await open();
   result.admonitionCount = await admonitions().count() === 3;
@@ -167,7 +167,6 @@ async (page, { openPath, expect, screenshots }) => {
   await page.getByText('Saved', {exact:true}).filter({visible:true}).waitFor();
   const saved = await markdown();
   result.canonicalMarkdown = saved === [
-    '---', 'litzio: 1', '---', '',
     '# Admonition authoring',
     '',
     'Intro paragraph.',

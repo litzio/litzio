@@ -193,8 +193,8 @@ test("prepared scratch files start as copies of their sources, with the derived 
   assert.deepEqual(wrapping[0].rows.map(row => row.cells.map(cell => cell.text)),
     nistTable.rows.map(row => row.cells.map(cell => cell.text)));
   // The fixtures are what the scenarios' freshness checks expect.
-  assert.ok(readFileSync(path.join(tmp, "admonition-authoring", "authoring.md"), "utf8").replaceAll("\r\n", "\n").startsWith("---\nlitzio: 1\n---\n\n# Admonition authoring"));
-  assert.ok(readFileSync(path.join(tmp, "structural-block-authoring", "structural-block-authoring.md"), "utf8").replaceAll("\r\n", "\n").startsWith("---\nlitzio: 1\n---\n\n# Structural authoring"));
+  assert.ok(readFileSync(path.join(tmp, "admonition-authoring", "authoring.md"), "utf8").replaceAll("\r\n", "\n").startsWith("# Admonition authoring"));
+  assert.ok(readFileSync(path.join(tmp, "structural-block-authoring", "structural-block-authoring.md"), "utf8").replaceAll("\r\n", "\n").startsWith("# Structural authoring"));
   assert.ok(readFileSync(path.join(tmp, "inline-math", "split.md"), "utf8").replaceAll("\r\n", "\n").startsWith("---\nlitzio: 1\n---\n\nThe current $i_d$, then more."));
 }));
 
