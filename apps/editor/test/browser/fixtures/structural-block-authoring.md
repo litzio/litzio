@@ -1,7 +1,3 @@
----
-litzio: 1
----
-
 # Structural authoring
 
 Intro paragraph.

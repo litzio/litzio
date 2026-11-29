@@ -1,7 +1,3 @@
----
-litzio: 1
----
-
 # Admonition authoring
 
 Intro paragraph.
