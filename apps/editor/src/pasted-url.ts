@@ -10,7 +10,7 @@ const ORDINARY = /^(https?|mailto|tel|ftp):/i;
 type FoundUrl = { start: number; end: number; href: string };
 
 /** URLs in plain text as the Link extension finds them (linkify, http by default). */
-export function urlsIn(text: string, autoLink: AutoLink): FoundUrl[] {
+function urlsIn(text: string, autoLink: AutoLink): FoundUrl[] {
   return find(text, { defaultProtocol: "http" })
     .filter(item => item.isLink && ORDINARY.test(item.href) && autoLink(item.value))
     .map(item => ({ start: item.start, end: item.end, href: item.href }));

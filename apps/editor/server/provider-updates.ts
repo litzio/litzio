@@ -4,9 +4,9 @@ import type { ProviderCli, ProviderUpdate, ProviderVersion } from "../shared/ass
 import { stopAgentProcess } from "./codex-app-server.ts";
 
 /** Adjustable: a stalled CLI update is ended and reported as failed. */
-export const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
+const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
 /** Adjustable: latest-release reads are reused this long; the settings screen does not poll. */
-export const LATEST_RELEASE_CACHE_MS = 10 * 60_000;
+const LATEST_RELEASE_CACHE_MS = 10 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
 
 /**
@@ -18,7 +18,7 @@ const PROVIDERS: Record<ProviderCli, { repository: string }> = {
   copilot: { repository: "github/copilot-cli" },
 };
 
-export async function latestRelease(provider: ProviderCli): Promise<string> {
+async function latestRelease(provider: ProviderCli): Promise<string> {
   // Test and isolated Hosts point the same GitHub API override as plugin sources at a fake.
   const api = process.env.LITZIO_GITHUB_API_URL || "https://api.github.com";
   const response = await fetch(`${api}/repos/${PROVIDERS[provider].repository}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "cli-version-check" }, signal: AbortSignal.timeout(5_000) });

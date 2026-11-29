@@ -69,7 +69,7 @@ export function writeAccentColor(color: AccentColor): boolean {
 /** Names under the Activity bar icons; hidden leaves icons whose names stay in tooltips and accessible names. */
 export const ACTIVITY_LABELS = ["shown", "hidden"] as const;
 export type ActivityLabels = typeof ACTIVITY_LABELS[number];
-export const ACTIVITY_LABELS_KEY = `${brand.storagePrefix}.activityLabels`;
+const ACTIVITY_LABELS_KEY = `${brand.storagePrefix}.activityLabels`;
 
 export function readActivityLabels(): ActivityLabels {
   try { return globalThis.localStorage?.getItem(ACTIVITY_LABELS_KEY) === "hidden" ? "hidden" : "shown"; }

@@ -56,7 +56,7 @@ export function isComplexTable(table: PMNode): boolean {
 }
 
 /** isComplexTable for the grid node that holds the table block's rows. */
-export function isComplexGrid(grid: PMNode): boolean {
+function isComplexGrid(grid: PMNode): boolean {
   const rows: PMNode[] = [];
   grid.forEach(row => rows.push(row));
   return rows.some((row, index) => {

@@ -717,7 +717,7 @@ function tableCells(node: TiptapJSON): TableCellShape[][] {
 /** True when a table's grid is complex (ADR-0024): a merged cell, a header row after the first, a
  * row that only covered cells fill, or a cell that does not hold exactly one paragraph. This is
  * when Core keeps the grid as HTML rather than as a pipe grid. */
-export function isComplexTableJSON(node: TiptapJSON): boolean {
+function isComplexTableJSON(node: TiptapJSON): boolean {
   return tableRowsJSON(node).some((row, rowIndex) => !row.content?.length || row.content.some(cell =>
     Number(cell.attrs?.colspan ?? 1) !== 1 || Number(cell.attrs?.rowspan ?? 1) !== 1 || (rowIndex > 0 && cell.attrs?.header === true) ||
     cell.content?.length !== 1 || cell.content[0].type !== "paragraph"));

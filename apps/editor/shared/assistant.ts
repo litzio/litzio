@@ -3,7 +3,7 @@
 export type AssistantExecutionSettings = { model: string; reasoningEffort: string; responseLanguage?: AssistantResponseLanguage };
 export const DEFAULT_ASSISTANT_SETTINGS: AssistantExecutionSettings = { model: "gpt-6.1-sol", reasoningEffort: "medium" };
 /** Fallback for tasks started without a conversation; never a conversation override. */
-export type AssistantResponseLanguage = "ko" | "en" | "ja";
+type AssistantResponseLanguage = "ko" | "en" | "ja";
 /** The one list of AI providers; input checks and choices read it. */
 export const AI_PROVIDERS = ["codex", "copilot", "ollama"] as const;
 export type AiProvider = typeof AI_PROVIDERS[number];
@@ -42,7 +42,7 @@ export const ASSISTANT = {
 export type AssistantConversationInfo = { id: string; provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"]; permissionFallback?: boolean; title: string; folders: string[]; createdAt: number; updatedAt: number;
   /** Set while archived; history hides the conversation by default. Sending a message clears it. */
   archivedAt?: number };
-export type AssistantSkill = { displayName?: string; name: string; path: string; description: string };
+type AssistantSkill = { displayName?: string; name: string; path: string; description: string };
 export type AssistantSkills = { skills: AssistantSkill[]; errors: { path: string; message: string }[] };
 export type AssistantFileReference = { path: string; name: string; kind: string; pastedImage?: boolean; unavailable?: boolean };
 export type AssistantConversationItem = { id: string; submissionId?: string; userMessageSource?: "host" | "provider-live" | "provider-history"; kind: "user" | "assistant" | "reasoning" | "tool" | "plan" | "question"; text: string; fileChanges?: string[]; work?: { kind: string; detail?: string; truncated?: boolean }; question?: AssistantQuestionRecord; questionAnswer?: { requestId: string | number; turnId: string; answers: AssistantUserInputAnswers }; references?: AssistantFileReference[]; status?: string; toolResult?: { success: boolean | null; contentItems: { type: string; text?: string }[] } };

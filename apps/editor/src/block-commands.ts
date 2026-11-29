@@ -680,7 +680,7 @@ function addTableNote(state: EditorState, index: number): Transaction {
 }
 
 /** Rows exclude the caption and notes, retaining the existing row/cell addresses. */
-export function tableRowCount(table: EditorState["doc"]): number {
+function tableRowCount(table: EditorState["doc"]): number {
   return tableRows(table).length;
 }
 

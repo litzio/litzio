@@ -156,7 +156,7 @@ const SourcedParagraph = Node.create({
 // A checklist is Tiptap's task list: its items keep their check state as the `checked` attribute.
 const listHTML = { class: "list", "data-block": "list" };
 const NESTED_LISTS = "(bulletList | orderedList | taskList)?";
-export const LIST_TYPES = ["bulletList", "orderedList", "taskList"];
+const LIST_TYPES = ["bulletList", "orderedList", "taskList"];
 
 const SourcedBulletList = BulletList.extend({
   addAttributes() {
@@ -973,7 +973,7 @@ function lockedShape(node: ProseMirrorNode): string {
 }
 
 /** True when `next` keeps every top-level block of `before`, in order and of the same kind. */
-export function keepsTopLevelStructure(before: ProseMirrorNode, next: ProseMirrorNode): boolean {
+function keepsTopLevelStructure(before: ProseMirrorNode, next: ProseMirrorNode): boolean {
   if (before.childCount !== next.childCount) return false;
   for (let index = 0; index < next.childCount; index++) {
     const previous = before.child(index), current = next.child(index);
