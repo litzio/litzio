@@ -397,7 +397,7 @@ Use 1440px as the default comparison width under [ADR-0010](../adr/0010-supporte
 
 ## Native document boundary
 
-Success fixtures cover supported Markdown with and without frontmatter, including preservation of the existing `litzio` field. Core owns syntax/support rejection. CLI tests cover exclusive create, failed text/JSON check and unchanged bytes. Host tests cover refused files and Save revalidation. `pnpm browser:test writeability-preflight` covers native admission errors and retained document, selection, unsaved content and property drafts. `new-document`, `source-view`, `outline` and `property-drafts` retain their interface checks. Block-source and partial read-only scenarios have been removed. Production HTTP and packaged Desktop use the same Core admission.
+Success fixtures cover supported Markdown with and without frontmatter, including preservation of the existing `litzio` field. Core owns native admission. CLI tests cover exclusive create, failed text/JSON check and unchanged bytes. Host tests cover refused files and Save revalidation. `pnpm browser:test writeability-preflight` opens actual unsupported Markdown in a text tab with Read as the initial view. It also checks the modal Alert and focus return with an intercepted `native-*` HTTP failure, the top error for a permission failure, and preservation of the current document, selection, unsaved content and property drafts. `new-document`, `source-view`, `outline` and `property-drafts` retain their interface checks. Production HTTP and packaged Desktop use the same Core admission.
 
 ## Local recovery regression
 

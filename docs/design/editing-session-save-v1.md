@@ -244,7 +244,7 @@ Historical Save replay and nested-parser verification: [Save, switching and prop
 
 요청은 열기 기준의 누적 편집을 유지한다. Host는 이전과 이번 내용을 비교해 바뀐 경로 하나를
 Core에 전달한다. 구조·문서 설정·지원 밖 편집이 섞인 누적 요청, 여러 내용 변경, 적격 여부를
-확정할 수 없는 경우는 전체 재생을 사용한다. 병합 칸·여러 머리글 행·칸 안 블록이 있는 복잡한 표([ADR-0024](../adr/0024-complex-tables.md))의 칸도 전체 재생으로 저장한다. Undo로 편집 항목이 없어지면 열기 시 내용이
+확정할 수 없는 경우는 전체 재생을 사용한다. 병합 칸·여러 머리글 행·칸 안 블록이 있는 복잡한 표([ADR-0024](../adr/0024-complex-tables.md))의 칸도 전체 재생으로 저장한다. 머리말이 없거나 본문에 [독립 HTML 주석 블록](document-support-v1.md#standalone-html-comments-2078)이 하나라도 있는 문서는 모든 편집에 전체 저장을 사용한다. Undo로 편집 항목이 없어지면 열기 시 내용이
 후보다. [Core 조건](document-support-v1.md#local-canonical-output-1983)을 통과하면 Host는
 기존 교체 직전 revision 검사를 거쳐 승인한다.
 
@@ -288,7 +288,7 @@ Host는 확인 성공을 표시하지 않고 조회를 끝낸다. 전체 쓰기�
 다른 문서·2,000블록 이상 문서·첫 집계일·마지막 불일치일(UTC)을 문단과 표 칸별로, 전체 경로
 선택은 사유별로 제공한다. 중복을 제거한 전체 문서 수도 제공한다. 내부에 경로 지문을
 저장하며 CLI에는 집계만 반환한다. 규칙 수정으로 집계를 다시 시작할 때 저장소의 규칙
-버전을 올린다. 규칙 버전 8은 코드 펜스의 언어 뒤 정보를 정규 원문과 인접 블록의 의미 비교에 포함하고, 변경 블록 또는 인접 구간에서 원문 손실이 감지되면 전체 저장 경로로 넘어간다([#2070](https://github.com/litzio/litzio/issues/2070)). 코드 펜스 정보가 있는 문서도 정규 바이트 기준을 충족하면 집계한다. 머리말 없이 열린 문서는 합성 메타데이터의 원문 범위가 없으므로 전체 저장을 사용한다. [#1986](https://github.com/litzio/litzio/issues/1986)의 종료 조건을 채우면
+버전을 올린다. 현재 규칙 버전 9에는 [숫자에 인접한 달러 구분자의 읽기·쓰기 규칙](document-support-v1.md#canonical-output-and-compatibility)이 반영되어 있다([#2076](https://github.com/litzio/litzio/issues/2076)). 코드 펜스의 언어 뒤 정보를 정규 원문과 인접 블록의 의미 비교에 포함하고, 변경 블록 또는 인접 구간에서 원문 손실이 감지되면 전체 저장 경로로 넘어간다([#2070](https://github.com/litzio/litzio/issues/2070)). 코드 펜스 정보가 있는 문서도 정규 바이트 기준을 충족하면 집계한다. [#1986](https://github.com/litzio/litzio/issues/1986)의 종료 조건을 채우면
 `verify-local-write` 확인·교정·알림·CLI·집계와 이 임시 계약을 걷어낸다. CI에서는
 기존 씨앗 고정 사례 112건과 머리말 사례 12건, 코드 펜스 인접 사례 6건을 대조한다. 릴리스 준비 때 전체 대조를 master에서
 `pnpm exec tsx packages/core/test/local-write-corpus.ts`로 수동 실행해 불일치가 0건인지

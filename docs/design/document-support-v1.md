@@ -27,8 +27,8 @@
 ## Text files in the Editor (#817)
 
 The owner's [2026-10-31 decision](https://github.com/litzio/litzio/issues/817)
-adds a separate text document kind: existing `.txt` files and `.md` files refused by
-Core's existing native admission open automatically as text sessions. Under #939,
+adds a separate text document kind. Existing `.txt` files and valid UTF-8 `.md` files
+that Core declines as native open successfully as text tabs. Under #939,
 non-native `.md` defaults to view-only Markdown with a Read/Text toggle; `.txt`
 continues directly in Text. Reading reflects the current unsaved source buffer
 without changing admission, saving or recovery. Raw HTML is disabled; the limited
@@ -55,7 +55,7 @@ Core rejects unpaired UTF-16 surrogates before parsing source and before canonic
 
 Public `parse(source)` accepts an Litzio native document. It validates metadata and complete semantic structure, then performs canonical write preflight. It never returns a partially supported document. Public `serialize(document)` validates native semantics before and after canonical output. Existing serializer diagnostics, complete semantic fingerprints and round-trip guards remain mandatory. MyST fragment parsing is internal to Core operations and serialization.
 
-HTML recognition remains enabled so unsupported HTML is refused instead of silently admitted as literal text. Public source diagnostics reach the URL recognizer even though automatic linkification is off. The [Parser security boundary](parser-security-v1.md) records the pinned URL/inline HTML backports, public API verification and removal conditions.
+HTML recognition remains enabled. Core accepts [standalone HTML comment blocks](#standalone-html-comments-2078) and the supported HTML grid inside a complex table under [ADR-0024](../adr/0024-complex-tables.md). Unsupported HTML fails native admission. Public source diagnostics reach the URL recognizer even though automatic linkification is off. The [Parser security boundary](parser-security-v1.md) records the pinned URL/inline HTML backports, public API verification and removal conditions.
 
 ### Standalone HTML comments (#2078)
 
@@ -102,7 +102,7 @@ Support is decided from Core semantic structure and existing authoring helpers, 
 | Quote, divider, admonition | An empty quote or one supported paragraph; thematic break; all standard admonition kinds with an empty body or one supported paragraph. Top-level GitHub alerts with one supported paragraph map `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION` to `note`, `tip`, `important`, `warning`, `danger`. The marker occupies the first line and the body lines have explicit `>` markers. Escape the opening `[` for a literal quote. Write an eligible alert in GitHub syntax if it reads back unchanged. Empty boxes, other kinds and fallback forms use MyST directives. Custom titles/options and additional body blocks are unsupported. |
 | Footnote and target | One non-empty supported paragraph per definition, no footnote references inside definitions; citations and document references are supported. Label targets and semantic references follow their existing contracts. |
 
-Markdown images other than a top-level standalone image (see Figure above), checkboxes outside the [checklist contract](#checklists-1893), unsupported roles/directives, attributes or nesting reject the entire file. Alternative supported Markdown/MyST spellings may be accepted and normalized. No generic Markdown Import, automatic marker insertion, Migration, unsupported native read-only opening or block source replacement is provided. Separate plain text editing follows #817 above.
+Markdown images other than a top-level standalone image (see Figure above), checkboxes outside the [checklist contract](#checklists-1893), unsupported roles/directives, attributes or nesting fail native admission for the entire file. Alternative supported Markdown/MyST spellings may be accepted and normalized. No generic Markdown Import, automatic marker insertion or Migration is provided. Out-of-scope Markdown opens in a [text tab](#text-files-in-the-editor-817).
 
 Markdown link reference definitions are accepted when each declaration supplies a link that survives in the document. Canonical writing inlines those links, preserving destination and title. An unused or shadowed declaration would disappear from the parsed tree, so Core refuses it with `invalid-reference` and the Editor opens the file in text mode.
 
@@ -243,9 +243,9 @@ already express these states. Migration and stored-data compatibility are out of
 - CLI `litzio create <file>` accepts optional `--template <name|id>` and `--language <ko|en>` under the [template contract](document-templates-v1.md), and exclusively creates a new `.md` file. It never overwrites. Without `--input`, parent directories must already exist; authored `--input` creation follows the parent-directory rules below. Shared `createDocumentSourceFile` creation (empty/template/assistant/plugin-authored documents) uses `file-commit.createFile`: write and fsync a temporary sibling, then exclusively publish it with a hard link. Partial writes leave no destination or temporary sibling; existing names are never replaced. Filesystems without hard-link support fail without a direct-write fallback. `check` returns a failing exit code for rejected files; JSON failures contain `ok: false`, `validation.valid: false` and `error` diagnostics, without a document model. `inspect`, `format` and editing commands use the same admission and preserve rejected file bytes.
 - Markdown fragments (#1843): Core `readMarkdownFragment(markdown)` reads Markdown text as the whole body of a native document, through the same admission and canonical round-trip as Open. It returns the editable body blocks, the referenced endnote definitions and whether formatting was found, or nothing when any part is not native content or is source the parse consumes without editable content (link reference definitions, MyST comments, block breaks); it never returns part of the text. Canonical write is unchanged. The Editor's [plain-text Markdown paste](document-editing-v1.md#plain-text-markdown-paste-1843) uses it; pasting is an editor input interaction, so no CLI command is added.
 - Shared Host native Open/Reload/Save/Source and asset creation use Core admission; Core-refused `.md` and `.txt` opening follows the separate text kind above. Vite, HTTP and Desktop do not implement separate syntax decisions. Failed Open/Reload retains the current document, selection, unsaved content and drafts; startup failure has no document installed. Filesystem permissions and revision conflicts remain independent checks.
-- Editor explicit Open (sidebar file selection and the start screen's sample action) shows a modal Alert for Host errors whose code is `native-*`. It names the rejected file, displays Core's reason and corrective action, and states that the current document has not changed (or that no document opened). One OK button or Escape closes it and returns focus to the opening control. The same refusal is not repeated in the top error message. Other Open failures, startup failures and Reload failures retain their existing error presentation. Open/New preserves existing unsaved sessions in tabs; operation guards and Close confirmation follow the [session protection contract](editing-session-save-v1.md#switching-and-recovery).
-- Choosing a folder (Open folder…) and browsing the sidebar list filenames and filesystem metadata. Core decides whether a Markdown file opens as a structured document when the file is opened. A refusal Alert displays Core's reason and action when the file cannot be opened.
-- Whole-document Source previews the applied native document through Core without writing. It retains visual editor state and unapplied property drafts. `replaceBlockSource`, CLI `replace-block-source`, Host source-apply/replay and Editor Edit source are removed.
+- For explicit Editor Open (sidebar file selection and the start screen's sample action), a failed HTTP response with a `native-*` code is shown only in a modal Alert. It names the file, displays the returned reason and corrective action, and identifies whether the current document was kept or no document opened. OK or Escape closes it and returns focus to the opening control. Other explicit Open failures, such as denied filesystem access, appear in the top error message. Startup and Reload failures follow their existing error presentation. Open/New preserves existing unsaved sessions in tabs. Operation guards, Close confirmation and recovery follow the [session protection contract](editing-session-save-v1.md#switching-and-recovery).
+- Choosing a folder (Open folder…) and browsing the sidebar list filenames and filesystem metadata. On Open, Core admission determines whether a readable `.md` opens as a structured document or as a text tab.
+- Whole-document Source previews the applied native document through Core without writing. It retains visual editor state and unapplied property drafts.
 
 ## Save diagnostic codes (#578 phase 2)
 
@@ -312,8 +312,11 @@ list-shaped highlighting/navigation contract is unchanged.
 ### Local canonical output (#1983)
 
 The [Editor Host Save path](editing-session-save-v1.md#빠른-저장-1983) can splice one
-top-level block into confirmed canonical source with a YAML header. Files without a header use full Save. Core requires an exact match to the
-first canonical write attempt, because document-wide retries can change escaping
+top-level block into confirmed canonical source with a YAML header. Documents without a header
+use full Save because the synthetic metadata has no source span. A
+[standalone HTML comment block](#standalone-html-comments-2078) anywhere in the body
+also requires full Save for every edit. Core requires an exact match to the first
+canonical write attempt, because document-wide retries can change escaping
 outside the edited block. It uses the existing semantic operation and writer on one
 single-line paragraph or a table with one changed cell. Paragraph inline content is
 limited to ordinary text, supported emphasis marks, code, single-line math and simple
@@ -415,7 +418,8 @@ ordinary bullet list.
 Native admission refuses these checkbox shapes with a `native-content` reason that names
 the shape: a checkbox on a numbered item (`1. [x] …`), a list where only some items have a
 checkbox, and checklist items separated by blank lines (myst-parser reads checkboxes only
-in tight lists). `parse()` still reads such Markdown; only native admission refuses it.
+in tight lists). The internal MyST parser can build a tree from these inputs. Public Core
+`parse()` applies native admission and refuses these shapes.
 
 `myst-to-md@1.0.17` has no task-list writer and drops `listItem.checked` (#103). The
 write-only clone writes each checkbox as raw text before the item's prepared inline content
@@ -438,7 +442,7 @@ The [v0.1.0-beta.1 candidate release record](../releases/v0.1.0-beta.1.md) summa
 
 Files use UTF-8 and canonical LF line endings. CRLF/mixed input is normalized. A leading UTF-8 BOM is removed; U+FEFF elsewhere is content. Straight and curly quotes retain their meaning. Canonical output is semantic preservation, not byte preservation.
 
-MyST's inline dollar math rejects a digit immediately before the opening delimiter or after the closing delimiter (#2076). For example, `$10 / $20`, `$x$1` and `1$x$` read as text. `$x$` and `$a+b$ 다음` still read as inline math, and display equations still use the block rules. When inline math touches a digit at either delimiter, the writer uses the explicit role, as in ``{math}`x`1``.
+Core configures MyST inline dollar math with `allow_digits: false`, so a digit immediately before the opening delimiter or after the closing delimiter prevents that math parse (#2076). For example, `$10 / $20`, `$x$1` and `1$x$` read as text. `$x$` and `$a+b$ 다음` still read as inline math, and display equations still use the block rules. When inline math touches a digit at either delimiter, the writer uses the explicit role, as in ``{math}`x`1``.
 
 Paired double tildes (`~~text~~`) and the MyST `{del}` role both read as strikethrough. The canonical writer prefers double tildes and falls back to the role where the delimiters cannot preserve the marks and text. The pinned MyST reader treats single `~` delimiters as text. Escape literal runs of two or more tildes when they would form syntax.
 
@@ -456,7 +460,7 @@ Paragraph text can start a physical line (a paragraph's first line, or after a s
 
 Text escapes are written only where a reader could take the character as syntax (#2058). Upstream mdast-util-to-markdown escapes every `_`, `[` and `&` in text, `(` after `]` and `#` at a line start; the canonical writer instead leaves an underscore between ASCII letters or digits (`snake_case`), brackets (`[[Page]]`, `[!x]`, `[x]`), an ampersand that is not a terminated character reference (`R&D`, but `\&amp;`) and a line-start `#` that cannot open a heading (`#tag`, but `\# a`) unescaped, and escapes a literal `$` only where the pinned dollar-math rule would open math (`\$x$`, while `$5 and $10` needs no escape). `[` stays escaped before `^` or `@` and at a line start before a task marker, and every bracket in a block that holds a literal `@` stays escaped, because default MyST reads `[... \@key ...]` as a citation. A block keeps these narrowed escapes only when the whole document reads back with the same meaning and that block reads as no literal syntax, citation shorthand included; otherwise that block is written with the upstream escapes, through the same per-block fallback as the other conventions above. That fallback names every block whose reread differs (while the block count still aligns) or reads as literal syntax, and rewrites only those, accumulating newly named blocks for at most two retries; only a refusal that names no further block writes every block that tried a convention as before. An author's unneeded escape such as `\_` is not meaning and is not kept on a full save.
 
-Desktop sample copying, versioned preservation, preparation failures and the development Editor copy follow the [sample distribution contract](desktop-distribution-v1.md#native-sample), implementing [ADR-0016 sample lifetime](../adr/0016-shared-local-daemon-host.md#④-샘플-문서-수명). HTTP Host has no sample offer. The compatibility notice is in the [v0.0.1-beta.4 release record](../releases/v0.0.1-beta.4.md); published beta.3 history is unchanged. Core applies this contract independently of external MyST frontmatter validation.
+Desktop sample copying, versioned preservation, preparation failures and the development Editor copy follow the [sample distribution contract](desktop-distribution-v1.md#native-sample), implementing [ADR-0016 sample lifetime](../adr/0016-shared-local-daemon-host.md#④-샘플-문서-수명). HTTP Host has no sample offer. Core applies this contract independently of external MyST frontmatter validation.
 
 ## Verification
 
