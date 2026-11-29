@@ -8,17 +8,27 @@
 
 플러그인은 대상 Host의 Node 하위 프로세스에서 실행되고 자기 React 화면 코드를 제공한다. 설치·신뢰·활성·설정·비밀값·비서 스킬·공용 작업·receipt·reload·앱에 실은 npm과 번들러를 유지한다. Core의 문서 의미와 공식 write path는 플러그인이 재구현하지 않는다.
 
-SDK 0.10.0은 Core의 `updateDocumentStatus`, `DocumentStatus`, `DOCUMENT_STATUSES`와 선택 `DocumentAuthoringInput.status`를 제공한다. 상태 의미와 검증은 [native 문서 계약](document-support-v1.md#문서-검토-상태)을 따른다. SDK 0.11.0은 화면 부품 `ui.ItemList`와 그 타입을 더한다([화면 계약](plugin-screens-v1.md#공용-정보-부품)). SDK 0.12.0은 `ui.ScreenLayout`의 `back`과 그 타입 `ScreenLayoutBack`을 더한다([화면 계약](plugin-screens-v1.md#머리-구역과-작업-흐름)).
+### 기능별 최소 SDK 버전
 
-SDK 0.13.0은 `insertAdmonition`, `updateAdmonitionVariant`, `updateAdmonitionInlineContent`, `ADMONITION_VARIANTS`, `AdmonitionVariant`, `updateDocumentTitle`을 제공한다. SDK 0.14.0은 `ui.DocumentView`의 `editContent`·`onEditStateChange`·`onSave`와 타입 `ScreenDocumentEditState`를 더한다([내용 편집](plugin-screens-v1.md#내용-편집)). SDK 0.16.0은 Core의 표 주석 연산 `insertTableNote`, `updateTableNote`, `removeTableNote`, `moveTableNote`를 재수출한다. 표 경로와 주석 위치로 표에 딸린 문단을 넣고 고치고 빼고 옮기며, 의미와 검증은 Core와 CLI `insert-table-note` 등이 공유한다. SDK 0.17.0은 `ui.DocumentView`의 `onSave`에 Host가 받아들인 결과의 `blocks`와 타입 `ScreenDocumentSavedBlock`을 더한다([내용 편집](plugin-screens-v1.md#내용-편집)). SDK 0.18.0은 `documentViewChange`·타입 `ScreenDocumentViewChange`와 `ui.DocumentView`의 `apply`·`onApplyStateChange`·타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`를 더한다([고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)). SDK 0.19.0은 신분증의 선택 필드 `fileActions`를 더한다([파일 동작](#파일-동작-2018)). SDK 0.20.0은 `ui.ScreenLayout`에 대상의 짧은 정보 `details`를 더한다([머리 구역](plugin-screens-v1.md#머리-구역과-작업-흐름)). SDK 0.21.0은 병합 칸·여러 머리글 행·칸 안 문단·목록이 있는 표([ADR-0024](../adr/0024-complex-tables.md))를 읽고 쓴다. 문서 읽기의 표는 `grid: "complex"`, `headerRows`와 시작 칸만 담은 행을 주고, 각 칸은 `column`·`rowspan`·`colspan`·`blocks`를 가진다. `insertTable`과 공식 작성의 `kind: "table"`은 같은 모양의 `grid: "complex"` 입력을 받는다. 재수출하는 `updateTableCellBlocks`는 칸의 문단·목록을 바꾸고, `tableCellAtPath`는 칸 경로(복잡한 표는 칸이 시작하는 열)로 읽기 모델의 칸을 찾는다. 타입 `TableCellBlock`, `ComplexTableInput`, `ComplexTableCellInput`, `EditableComplexTableCell`을 함께 준다. 행·열·열 정렬 연산은 이런 표를 바꾸지 않고 거부한다.
+아래 버전은 플러그인이 해당 API나 문서 형식을 사용할 때의 최소 버전이다. Host 또는 화면에서 제공하는 기능은 해당 SDK 버전 이상을 포함한 Litzio에서 사용한다.
 
-SDK 0.23.0은 플러그인 화면에 창 단위 경고·오류 등록 부품 `ui.Notifications`와 타입 `ScreenNotification`을 제공한다. 이 부품을 쓰는 플러그인은 신분증의 `description`과 배포 안내에 SDK 0.23.0을 포함한 Litzio가 필요하다고 표기한다. [화면 알림 계약](plugin-screens-v1.md#화면-알림-2056)을 따른다.
+| 기능 | 최소 SDK | 사용 범위 |
+| --- | --- | --- |
+| 문서 검토 상태 | 0.10.0 | `updateDocumentStatus`, `DocumentStatus`, `DOCUMENT_STATUSES`, 선택 `DocumentAuthoringInput.status`. [문서 검토 상태](document-support-v1.md#문서-검토-상태)를 따른다. |
+| 문서 제목과 안내문 | 0.13.0 | `updateDocumentTitle`, `insertAdmonition`, `updateAdmonitionVariant`, `updateAdmonitionInlineContent`, `ADMONITION_VARIANTS`, `AdmonitionVariant`. |
+| 표 주석 | 0.16.0 | `insertTableNote`, `updateTableNote`, `removeTableNote`, `moveTableNote`. [표 주석 계약](table-caption-v1.md#cell-breaks-and-table-notes-1973)을 따른다. |
+| 복잡한 표 | 0.21.0 | [복잡한 표](table-caption-v1.md#complex-tables-2015)의 `grid: "complex"` 읽기·공식 작성·`insertTable` 입력, `updateTableCellBlocks`, `tableCellAtPath`, 타입 `TableCellBlock`, `ComplexTableInput`, `ComplexTableCellInput`, `EditableComplexTableCell`. |
+| 목록 간격 | 0.24.0 | 문서 작성 입력과 `machineNodes` 출력의 선택 필드 `loose`. 새 목록과 체크리스트는 생략한다. [목록 간격 계약](document-support-v1.md#loose-and-tight-lists-2064)을 따른다. |
+| 코드 펜스 정보 | 0.25.0 | 문서 작성 입력의 코드 블록과 `machineNodes` 출력의 선택 필드 `meta`. 읽은 블록을 다시 쓸 때 언어와 본문에 이 값을 함께 전달한다. [코드 펜스 정보 계약](document-support-v1.md#code-fence-info-2071)을 따른다. |
+| 독립 HTML 주석 | 0.26.0 | `machineNodes` 출력의 `{type: "htmlComment", source}`와 작성 입력의 `{kind: "htmlComment", source}`. [HTML 주석 블록 계약](document-support-v1.md#standalone-html-comments-2078)을 따른다. |
+| 문서 보기 내용 편집 | 0.14.0 | `ui.DocumentView`의 `editContent`·`onEditStateChange`·`onSave`와 타입 `ScreenDocumentEditState`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
+| 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
+| 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
+| 화면 머리 구역의 뒤로 가기 | 0.12.0 | `ui.ScreenLayout`의 `back`과 타입 `ScreenLayoutBack`. [머리 구역](plugin-screens-v1.md#머리-구역과-작업-흐름)을 따른다. |
+| 화면 머리 구역의 대상 정보 | 0.20.0 | `ui.ScreenLayout`의 `details`. [머리 구역](plugin-screens-v1.md#머리-구역과-작업-흐름)을 따른다. |
 
-SDK 0.24.0은 문서 작성 입력과 `machineNodes` 출력에 목록별 선택 필드 `loose`를 추가한다. 새 목록과 체크리스트는 이 필드를 생략한다. 이 입력을 제공하는 플러그인은 SDK 0.24.0 이상이 필요하다. [목록 간격 계약](document-support-v1.md#loose-and-tight-lists-2064)을 따른다.
-
-SDK 0.25.0부터 문서 작성 입력의 코드 블록(`kind: "code"`)과 `machineNodes` 출력은 선택 필드 `meta`를 지원한다. 언어 뒤의 구분 공백부터 줄 끝까지 담는다. 읽은 블록을 다시 작성할 때는 언어와 본문에 이 값을 함께 전달한다. [코드 펜스 정보 계약](document-support-v1.md#code-fence-info-2071)을 따른다.
-
-SDK 0.26.0부터 `machineNodes`는 독립 HTML 주석 블록을 `type: "htmlComment"`과 `source`로 반환한다. 작성 입력은 `{kind: "htmlComment", source}`를 받는다. [HTML 주석 블록 계약](document-support-v1.md#standalone-html-comments-2078)을 따른다.
+[파일 동작](#파일-동작-2018), [플러그인 저장소](#플러그인-저장소), [화면 알림](plugin-screens-v1.md#화면-알림-2056), [Node 문서 저장 결과](#node-처리-코드의-공식-cli)의 최소 버전은 각 계약을 따른다.
 
 ## 신분증
 
@@ -38,7 +48,7 @@ SDK 0.26.0부터 `machineNodes`는 독립 HTML 주석 블록을 `type: "htmlComm
 
 ### 파일 동작 (#2018)
 
-SDK 0.19.0의 선택 필드 `fileActions`는 신분증 최상위에 선언한다. 생략하면 빈 배열이며 SDK는 `contributes.fileActions`로 정규화한다.
+선택 필드 `fileActions`를 사용하려면 SDK 0.19.0 이상을 포함한 Litzio가 필요하다. 이 필드는 신분증 최상위에 선언한다. 생략하면 빈 배열이며 SDK는 `contributes.fileActions`로 정규화한다.
 
 ```json
 {
@@ -61,7 +71,7 @@ SDK 0.19.0의 선택 필드 `fileActions`는 신분증 최상위에 선언한다
 
 소스 Host는 현재 checkout의 CLI와 tsx loader, 패키징된 Desktop daemon과 독립 HTTP Host는 자기 CLI 배포물의 entry를 사용한다. 비서의 CLI shim도 같은 Host resolver를 사용한다. 이 값은 Host 주소·인증·문서 API가 아니며 `--host`를 자동 추가하지 않는다. `create`, `check`, `apply-batch`의 파일 경로는 이 PC에서 해석된다. SDK/Core나 Host에 명령별 wrapper·문서 의미를 새로 구현하지 않는다. CLI 파일 쓰기는 미저장 Editor 상태를 알지 못하므로 저장된 파일에만 사용한다.
 
-Node 전용 진입점 `@litzio/plugin-sdk/node`는 `readDocument(path): {revision, document}`와 `writeDocument(path, document, expectedRevision): {revision, document}`를 제공한다. SDK 0.15.0부터 `writeDocument`가 돌려주는 `document`는 정규 쓰기 검증에서 결과 바이트를 다시 읽은 Core 모델이다. 이어서 `machineNodes(getEditableDocument(receipt.document))`로 읽기 결과를 만들 수 있다. `document`는 비열거 프로퍼티여서 영수증을 JSON으로 전달할 때는 `revision`만 직렬화된다. Core 정규 직렬화와 유효성 검사, file-commit의 revision 검사·임시 형제 파일·교체는 CLI 단일 명령 및 apply-batch와 공유한다. revision 충돌은 `FileChangedError`로 거부하고 파일을 바꾸지 않는다. revision은 Host·문서 보기·CLI와 같은 `textRevision`이다. SDK 루트의 `machineNodes`는 CLI inspect JSON의 경로·종류 투영을 공유한다. 루트는 `mergeParagraphWithPrevious`, `splitParagraph`, `updateHeadingLevel`을 재수출하며 블록 넣기는 기존 `insertParagraph` 등을 쓴다.
+Node 전용 진입점 `@litzio/plugin-sdk/node`는 `readDocument(path): {revision, document}`와 `writeDocument(path, document, expectedRevision): {revision, document}`를 제공한다. `writeDocument`의 저장 결과에서 `document`를 사용하려면 SDK 0.15.0 이상이 필요하다. 이 값은 정규 쓰기 검증에서 결과 바이트를 다시 읽은 Core 모델이다. 이어서 `machineNodes(getEditableDocument(receipt.document))`로 읽기 결과를 만들 수 있다. `document`는 비열거 프로퍼티여서 영수증을 JSON으로 전달할 때는 `revision`만 직렬화된다. Core 정규 직렬화와 유효성 검사, file-commit의 revision 검사·임시 형제 파일·교체는 CLI 단일 명령 및 apply-batch와 공유한다. revision 충돌은 `FileChangedError`로 거부하고 파일을 바꾸지 않는다. revision은 Host·문서 보기·CLI와 같은 `textRevision`이다. SDK 루트의 `machineNodes`는 CLI inspect JSON의 경로·종류 투영을 공유한다. 루트는 `mergeParagraphWithPrevious`, `splitParagraph`, `updateHeadingLevel`을 재수출하며 블록 넣기는 기존 `insertParagraph` 등을 쓴다.
 
 이 함수도 미저장 Editor 상태를 알지 못하므로 저장된 파일에만 사용한다. 열린 폴더 제한·Host HTTP API·새 RPC는 없으며 CLI처럼 이 PC의 파일 경로를 해석한다. 화면 코드는 Node 진입점을 import할 수 없고 화면 소스/번들 검증에서 거부한다.
 
@@ -145,7 +155,7 @@ export function activate(context) {
 
 ## 플러그인 저장소
 
-SDK 0.22.0은 플러그인 저장소와 `PluginStorage`, `JsonValue` 타입을 제공한다.
+플러그인 저장소와 타입 `PluginStorage`, `JsonValue`를 사용하려면 SDK 0.22.0 이상을 포함한 Litzio가 필요하다.
 
 SDK의 `PluginContext.storage`와 화면의 `storage`는 같은 Host의 같은 플러그인 ID에 속한다. 둘 다 `get(key): Promise<JsonValue | undefined>`, `set(key, value): Promise<void>`, `delete(key): Promise<void>`를 제공한다. 없는 키는 `undefined`이며 저장된 `null`과 구별한다. 없는 키를 지워도 성공한다. 값은 JSON이고, 계정별로 구분하려면 플러그인이 키 이름을 정한다. 비밀값은 `secrets`에 둔다.
 
