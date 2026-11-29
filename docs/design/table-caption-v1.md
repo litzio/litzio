@@ -2,24 +2,7 @@
 
 
 - Status: Implemented
-- Fixed numbering: 2026-10-29 (#720 Core/CLI and Editor property controls/warnings); [shared number contract](heading-numbering-v1.md#fixed-numbers-720).
-- Empty-caption surface (#577): every editable table exposes its inline caption without
-  an Add caption action. An empty surface uses the caption typography and a muted
-  italic `Enter a table caption…` / `표 캡션을 입력하세요…` hint while the ProseMirror
-  selection is outside it; clicking it starts normal inline input and hides the hint.
-  Clearing the text and moving the selection away restores it. Opening alone creates
-  neither dirty state nor Undo history, and empty captions are omitted on Save.
-- Empty-caption verification: 2026-10-27 (#577: Editor tests, typecheck/build,
-  caption/table authoring, references, recovery and layout browser checks;
-  [same-state comparison](#always-available-empty-caption-577)).
-- Direct-editing verification: 2026-10-26 (#555 and the approved table-caption portion of #557; scope and evidence below).
-- Caption-label verification: 2026-10-26 (#462 Core template rule, CLI inspect, cross-reference browser immediate update, Undo/Redo, Source and Save → Reload).
-- CLI insertion verification: 2026-10-15 (#280 caption/label in one write, label-only table, invalid/duplicate label refusal and rich batch caption; Core/CLI tests).
 - Last verified: 2026-11-26 — #2015 칸 글자 편집: 복잡한 표의 칸 문단·목록 항목 글자 편집과 블록 편집 저장, 뼈대 변경 거부를 Editor 단위 검사와 로컬 `table-cell-editing`·`document-view-editing`(production HTTP) 실행으로 확인했다. Desktop 실행 재검증 없음.
-- Previous verification: 2026-11-26 — #2015 공개 입장: [복잡한 표](#complex-tables-2015)의 읽기·작성·칸 연산과 행·열 거부를 Core·CLI·Host 단위 검사로, 편집기 표시와 잠금을 Editor 단위 검사와 로컬 브라우저 실행으로 확인했다. Desktop 실행 재검증 없음.
-- Previous verification: 2026-11-26 — #2015: 칸 내용이 문단 하나를 담는 블록 구조로 바뀐 뒤 Editor 단위 검사와 로컬 `table-caption`·`table-cell-editing`·`table-authoring`·`markdown-paste`·`recovery-structure`·`focus-caret`·`save-error`·`continuous-editing`·`property-drafts`·`notification-center`·`document-view-editing` 실행, 1440 밝음·어두움·640·문서 보기 전후 캡처의 픽셀 비교로 확인했다. Desktop 실행 재검증 없음.
-- Previous verification: 2026-11-26 — #2013: 편집기 표 블록의 격자·캡션·주석 구조와 클립보드 HTML을 Editor 단위 검사, 로컬 `table-caption`·`table-cell-editing`·`table-authoring`·`recovery-structure`·`markdown-paste`·`document-view-editing` 실행과 1440·640px 전후 캡처로 확인했다. Desktop 실행 재검증 없음.
-- Previous verification: 2026-10-11 (contract compared with current code and regression coverage; caption inline math and reference display, #165).
 - Scope: Core table format, captions, notes, labels and their Editor/CLI interfaces. See [Table interaction](table-interaction-v1.md).
 
 Ctrl/Cmd+A in the inline caption first selects only its content, excluding the
@@ -66,7 +49,10 @@ The Editor uses Core numbering, without a separate prospective-number rule.
 Open table properties through the [Table interaction entry points](table-interaction-v1.md#whole-table-tools-793). The properties form contains Label and Number; completion and draft protection follow
 the [shared table popover contract](table-interaction-v1.md#property-entry-557). It preserves the live caption, including
 edits made while properties are open. The inline caret surface is present below every
-editable table, including after clearing and reopening. No Add caption button is needed.
+editable table, including after clearing and reopening. An empty surface shows the muted
+italic hint `Enter a table caption…` / `표 캡션을 입력하세요…` when the selection is outside it.
+Clicking the surface starts inline input and hides the hint. Clearing the text and moving
+the selection away restores it. Opening alone creates neither dirty state nor Undo history.
 Read-only captions retain existing content and official numbers, like Figure captions,
 but omit the editable empty-input hint. Save omits empty caption content. Cell and row coordinates remain
 unchanged. CLI and Editor share the Core read model and numbering rule.
@@ -387,122 +373,6 @@ No local Edge or packaged Desktop run; platform coverage belongs to CI.
 | --- | --- | --- |
 | 1440×900 | [PNG](assets/table-numbering-584/before-1440.png) | [PNG](assets/table-numbering-584/after-1440.png) |
 | 390×900 | [PNG](assets/table-numbering-584/before-390.png) | [PNG](assets/table-numbering-584/after-390.png) |
-
-## Always available empty caption (#577)
-
-This historical verification describes #577. Its number appearance/removal behavior is
-superseded by #584's all-table rule above; the caret, schema and history evidence remains.
-
-Baseline `97a73bb55aa93f31d67ed6b043cfaaa468ad29e4`: a temporary browser probe opened
-the uncaptioned `tmp/table-authoring/tables.md` and immediately checked the caption
-surface. It failed with expected **1**, actual **0**, before product changes.
-The extended existing regressions now cover clean Open/no Undo, immediate empty-caption
-click and typing, blank-caption ArrowDown/ArrowUp, refused line breaks, one-step
-Undo/Redo, official-number appearance/removal, empty Save omission and Reload.
-Previously valid captionless recovery snapshots are normalized in both checkpoints;
-stored records remain unchanged. Rich content, cell addresses, move/delete and references
-keep their existing coverage.
-
-Immediate typing after closing properties exposed a real caret defect: the native caret
-was inside the empty caption while the engine retained a GapCursor after the table.
-Empty-surface mousedown now selects its existing inline position synchronously; the
-regression asserts that state immediately, without a poll or retry. Grid-tool geometry
-continues to compare tools with the last row, since native table bounds include captions.
-
-Local checks: Editor **296/296**, workspace typecheck, Editor production build,
-docs/whitespace and `table-caption`, `table-authoring`, `table-cell-editing`,
-`cross-reference`, `property-drafts`, `recovery-structure`, `layout-rules` and
-`quiet-document` passed. Windows Chrome used this checkout's persistent profile and
-dedicated Vite origin `http://127.0.0.1:5377`. No local Edge or packaged Desktop run.
-
-The first PR CI run exposed the external-HTML paste path: its table lacked the empty
-caption until Reload, so the existing exact structure-preservation assertion failed.
-Artifact/input-state analysis led to adding the surface in the existing clipboard Slice
-conversion. The original Save/Reload equality assertion is retained, with an immediate
-input-surface assertion added before Save. This is a product initialization fix, not a
-retry or relaxed comparison.
-The corrected product also passes local `external-html-paste` and
-`continuous-editing`, the unchanged exact Save/Reload comparison, Editor **296/296**,
-Editor typecheck/build and docs/whitespace checks.
-
-Independent review reproduced a range-deletion hole at `f0e80d2`: after selecting from
-the last cell to trailing prose and Backspace, the table remained but its caption count
-was **0**. The regression checks the surface and unchanged cells immediately after
-deletion, Undo and Redo. The schema requires the caption after the grid (`tableGrid tableCaption tableNotes?`), so native
-ProseMirror replacement owns that invariant. The earlier paste-only filler is removed;
-DOM/clipboard parsing fills required children. Older captionless snapshots retain their
-lossless compatibility preparation in both checkpoints before schema validation.
-Review-fix checks: Editor **296/296**, workspace typecheck, Editor build,
-`table-authoring`, `table-caption` (including runtime editable transitions),
-`external-html-paste`, `recovery-structure`, `continuous-editing`, docs and whitespace
-all pass. The range-deletion assertions do not poll after deletion, Undo or Redo.
-
-Manual captures use the same fresh scratch document, open tabs, preferences, scroll
-position, loaded fonts, DPR 1 and 100% zoom at 1440/390×900px. Capture-only
-`pnpm browser:test table-caption --screenshots` writes After images under ignored `tmp/`;
-only the small reviewed comparisons below are retained. Traces and generated logs are
-not committed.
-
-| Viewport | Before | After |
-| --- | --- | --- |
-| 1440px | [PNG](assets/table-caption-577/before-1440.png) | [PNG](assets/table-caption-577/after-1440.png) |
-| 390px | [PNG](assets/table-caption-577/before-390.png) | [PNG](assets/table-caption-577/after-390.png) |
-
-## Direct editing evidence (#555 / #557)
-
-Baseline product: `ff37a32e273dfad90bde84a9c30e2a28ec5e3af3`. The [fail-first result](assets/table-caption-555/fail-first.txt) from
-`pnpm browser:test table-caption` changed one caption word through the original
-properties UI. The preservation assertion failed: the saved caption was plain text
-`Updated with fig-a, alpha and x^2`, losing emphasis, the reference, citation and math.
-The first two preparation attempts (unsupported VM URL global, then Windows path
-separator) were harness errors and are not the product reproduction. The corrected
-scenario failed at the canonical-content assertion before any product edits.
-
-Manual comparisons use the same scratch document and checkout-owned persistent Windows
-Chrome profile, dedicated Vite origin `http://127.0.0.1:5355`, 1280/390 by 900 viewports,
-DPR 1, default zoom and loaded bundled fonts. Capture-only `table-caption --screenshots`
-is separate from behavioral assertions. Large traces and generated run artifacts stay
-under ignored `tmp/`; only small review images are committed.
-
-| State | Before | After |
-| --- | --- | --- |
-| Caption, 1280px | [PNG](assets/table-caption-555/before-1280.png) | [PNG](assets/table-caption-555/after-1280.png) |
-| Properties, 1280px | [PNG](assets/table-caption-555/before-1280-properties.png) | [PNG](assets/table-caption-555/after-1280-properties.png) |
-| Caption, 390px | [PNG](assets/table-caption-555/before-390.png) | [PNG](assets/table-caption-555/after-390.png) |
-| Properties, 390px | [PNG](assets/table-caption-555/before-390-properties.png) | [PNG](assets/table-caption-555/after-390-properties.png) |
-
-Recovery snapshots created with the former caption-attribute schema are refused by the
-existing lossless snapshot check rather than dropping caption content; their original
-recovery text remains available. No recovery-format migration is introduced.
-
-Local verification: Editor tests **292/292**, workspace typecheck, production Editor
-build, docs and whitespace checks passed. Targeted browser runs passed `table-caption`,
-`table-authoring`, `table-cell-editing`, `property-drafts`, `cross-reference`,
-`continuous-editing`, `citations`, `recovery-structure`, `desktop-updates`,
-`layout-rules` and `quiet-document`. The recovery language-switch assertion passed
-with a clean dedicated dev-server session after an HMR-era run failed to address the
-mounted language instance. The rich-caption regression's final helpers clone comparison
-JSON and exclude opening-snapshot locators, which legitimately change on moved-file
-reopening; neither helper changes product state or waits for a failed assertion to pass.
-The browser stop threshold was changed by the orchestrator from 2 to 6 during the work;
-every actual launch checked a value below 6. Profile and account policy were preserved.
-Figure/equation property entry and Apply/Cancel unification remain outside this PR.
-
-The initial HTTP CI run on both Windows and Linux failed because its synthetic
-`insertContentAt` fixture still supplied the former caption attribute; the caption
-was absent before crash/restore. The fixture now supplies the caption child and keeps
-all existing preservation assertions. The old-schema caption salvage regression and its
-attribute extraction were retired
-by the 2026-10-29 owner decision (#705). Current recovery accepts only the current
-schema; rejected records retain their separately stored plaintext copy. Historical
-#555 verification above does not establish ongoing support for obsolete attributes.
-
-The attempted additional local production-HTTP browser run was stopped before launch
-at `BadPasswordAttempts=6`; its temporary Host was shut down. The subsequent owner
-rule waits at two-minute intervals for a value below 3 (maximum 20 minutes) when the
-counter is at least 5. No local Edge or packaged Desktop run is used. HTTP CI validates
-the corrected fixture on both operating systems.
-
 
 ## Unnumbered tables (#1383)
 

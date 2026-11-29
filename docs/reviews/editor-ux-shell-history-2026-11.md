@@ -11,10 +11,10 @@
 
 - Image-link preview verification: 2026-10-29 (#731; [contract and captures](../design/editor-ux-shell-v1.md#relative-image-link-previews-731)).
 - Link opening verification: 2026-10-29 (#725; [contract and captures](../design/editor-ux-shell-v1.md#open-ordinary-links-725)).
-- Editor groups verification: 2026-10-29 (#488 phase 1; Editor 341 tests, workspace typecheck/build, related browser regressions and [group/visual evidence](../design/editor-ux-shell-v1.md#two-editor-groups-488-phase-1)).
+- Editor groups verification: 2026-10-29 (#488 phase 1; Editor 341 tests, workspace typecheck/build, related browser regressions and [group/visual evidence](../design/editor-ux-shell-v1.md#two-editor-groups-488)).
 - Tab-row actions update: 2026-10-29 (#695; [current contract and evidence](../design/editor-ux-shell-v1.md#title-strip-and-tab-row-actions-695)).
 - Non-overlapping roots verification: 2026-10-29 (#702: Editor 338 unit tests, typecheck/build; persistent Chrome folder-navigation/memory, layout-rules, quiet-document, document-tabs, editor-shell and reveal-folder; [behavior and captures](../design/editor-ux-shell-v1.md#non-overlapping-opened-folders-702)).
-- Document scroll verification: 2026-10-29 (#488 phase 0; [container contract and evidence](../design/editor-ux-shell-v1.md#document-scroll-container-488-phase-0)).
+- Document scroll verification: 2026-10-29 (#488 phase 0; [container contract and evidence](../design/editor-ux-shell-v1.md#document-scroll-container-488)).
 - Feature sample verification: 2026-10-28 (#528 Core read-model coverage, canonical CLI check/format, Desktop version unit tests, existing Command center browser entry and manual 1440/640px Korean/English captures; packaged execution deferred to CI).
 - Last verified: 2026-10-28 (#637: block Equation editing moves into the document; inline math retains its popover).
 - Explorer naming update: 2026-10-29 (#703: Explorer / 탐색기 replaces the Files panel name; [contract and captures](../design/editor-ux-shell-v1.md#explorer-name-703)).
@@ -32,13 +32,13 @@
 - Menu verification: 2026-10-26 (#516: action icons/danger tokens, adjacent block movement/Undo/Save→Reload, title/endnote/draft/boundary restrictions, conversions and slash editor focus; [contract and evidence](../design/editor-ux-shell-v1.md#unified-action-menus-516)).
 - Body-heading verification: 2026-10-26 (#472: Editor 287/287, typecheck/build, docs check and new-document, structural-block-authoring, document-title, basic-blocks, markdown-input browser regressions; persistent Chrome in the implementation worktree).
 - Double-click verification: 2026-10-26 (#470: figure-authoring and equation-insertion browser regressions verify the shared Edit path, focus, draft/history preservation and native Figure-caption word selection).
-- Previous verification: 2026-10-27 (#590: internal Outline close button removed; [verification and comparison](../design/editor-ux-shell-v1.md#outline-toggle-only-590)).
+- Previous verification: 2026-10-27 (#590: internal Outline close button removed; [current toggle](../design/editor-ux-shell-v1.md#outline-toggle-590)).
 - Previous verification: 2026-10-26 (#515 P1/P3 owner review correction: contrast-qualified tab edges, 600 list cue and stable Outline row extent; targeted regressions and [1440/390px comparison](editor-visual-language-history-2026-10-30.md#selection-cue-review-correction-515)).
 - Previous verification: 2026-10-26 (#515: owner A1 raised tab groups and background-only current lists; targeted browser regressions, Editor tests/typecheck/build and [1440/390px manual comparison](editor-visual-language-history-2026-10-30.md#selection-expression-verification-515)).
 - Previous verification: 2026-10-26 (#496: curated shortcut guide, Windows/macOS binding validity, desktop single-line rows and phone overflow; [verification and Before/After](editor-ux-shell-history-2026-11.md#curated-shortcut-guide-496)).
 - Previous verification: 2026-10-26 (#471 and #485 review follow-up after merging master d3cfd58: Editor tests, workspace typecheck, Editor build, command-center/layout-rules/quiet-document/continuous-editing/markdown-input browser regressions, input-rule parity and complete keymap audit; [verification](editor-ux-shell-history-2026-11.md#shortcut-guide-verification-471)).
 - Source wrapping verification: 2026-10-26 (#476: Source soft wrapping; Editor tests/typecheck/build, Source/layout/quiet-document browser checks and [1440/375px Before/After](../design/editor-ux-shell-v1.md#source-wrapping-476)).
-- Table deletion verification: 2026-10-26 (#474 / PR #486 review: transient table deletion/Undo through MessageArea, including revocation when Source starts; table-authoring, source-view-pending and bilingual cross-reference browser regressions, typecheck/build and [captures](../design/table-interaction-v1.md#table-deletion-notice-verification-474)).
+- Table deletion verification: 2026-10-26 (#474 / PR #486 review: transient table deletion/Undo through MessageArea, including revocation when Source starts; table-authoring, source-view-pending and bilingual cross-reference browser regressions, typecheck/build and [captures](../design/table-interaction-v1.md#table-deletion-notice-474)).
 - Previous verification: 2026-10-26 (#473: Display/command-center bibliography connection and conditional References; [verification and product captures](citations-history-2026-11.md#conditional-references-verification-473)).
 - Previous verification: 2026-10-26 (Sidebar summary checked against the file-listing contract and implementation; incoming heading links checked; no Editor/browser/Desktop re-execution).
 

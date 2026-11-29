@@ -1,17 +1,7 @@
 # Heading numbering v1
 
 - Status: Implemented
-- Number form verification: 2026-10-30 (#776; five shared Automatic/Fixed forms, empty fixed input refusal, automatic preview, existing draft/Undo and Save/Reload browser regression; Core/CLI semantics unchanged).
-- Title/body contract update: 2026-10-29 (#722; H1–H6 body numbering, frontmatter-only unnumbered title, installed MyST transform boundary below).
-- Fixed numbering: 2026-10-29 (#720 Core/CLI and Editor property entry, warning display and Save/Reload).
-- Document settings verification: 2026-11-17 — shared property controls, caption-mode conversion/Undo/Save/Reload, per-tab expansion and notation previews; [settings contract and captures](editor-ux-shell-v1.md#document-settings-placement-554). Core/CLI numbering semantics were not changed or reverified.
-- Accent verification: 2026-10-27 (#559: generated heading/Outline numbers share the local accent; all presets checked by the token contrast and existing Outline browser tests).
-- Body-heading authoring verification: 2026-10-26 (#472 Editor unit/browser checks; Core/CLI and numbering behavior unchanged). [Verification details](document-editing-v1.md).
-- Number column verification: 2026-11-20 — #1839: same-level heading text alignment in the page, Outline, reading view and print media; `pnpm browser:test outline` plus the related document-title, layout-rules, numbering-mode, panel-lists and document-scroll scenarios. Core/CLI unchanged.
-- Previous verification: 2026-11-16 — #1658: 번호 경고 위치·표 번호 숨김을 구현과 기존 테스트에 정적으로 대조했다. 제품·브라우저·Desktop 실행 재검증 없음.
-- Previous verification: 2026-10-26 (#462 caption-template Core/CLI/Editor tests and cross-reference browser Undo/Redo, Source and Save → Reload).
-- Reference-template verification: 2026-10-25 (#445 Core/CLI/Editor tests and cross-reference browser Save → Reload).
-- Previous verification: 2026-10-14 (#232 native metadata contract).
+- Last verified: 2026-11-20 — #1839: same-level heading text alignment in the page, Outline, reading view and print media; `pnpm browser:test outline` plus the related document-title, layout-rules, numbering-mode, panel-lists and document-scroll scenarios. Core/CLI unchanged.
 - Scope: Core-owned settings and Editor/CLI projection; [Native document support](document-support-v1.md).
 
 Core persists `numbering.headings: boolean` and `numbering.title: false` in
@@ -146,8 +136,7 @@ and Host replay calls Core `updateEnumerator`; no numbering semantics are implem
 The Editor adapts the live applied blocks (including inserted ones) to Core `numberingReport`.
 The window [notification center](ui-patterns-v1.md#p07-입력-오류와-알림-센터) lists each missing/duplicate
 warning with its document name and Go to problem action (#792). It explicitly says **Applied document**
-and that these numbering warnings allow saving; it does not predict overall writeability. The former
-document-top count and per-form warning Notices are removed. Unapplied number drafts do not alter
+and that these numbering warnings allow saving; it does not predict overall writeability. Unapplied number drafts do not alter
 the report. Automatic documents have no numbering notifications. Empty fixed equations can Apply, but the existing
 located Save error explains that the author must enter equation content or clear the number,
 in English and Korean. The original file and applied work are retained on refusal.
@@ -174,8 +163,7 @@ pairs: [before 1440px](assets/fixed-numbering-720/before-1440.png) /
 [after 640px](assets/fixed-numbering-720/after-640.png). Full generated diagnostics remain
 under ignored `tmp/`. The lazy Mermaid preview finishes between the narrow captures;
 these review the form and viewport fit, not pixel equivalence. Captures are manual evidence,
-separate from behavioral assertions. The [Korean warning at 640px](assets/fixed-numbering-720/warning-ko-640.png)
-records the former document/per-form Notice placement; current warnings follow the notification-center contract above.
+separate from behavioral assertions.
 
 ## Generated number color (#511 / #503)
 

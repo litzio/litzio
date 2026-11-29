@@ -265,7 +265,7 @@ captures under `tmp/read-view-849/`. Its browser uses the checkout's persistent 
 
 `folder-memory`는 열린 폴더 기억과 함께 root 섹션 접힘의 Reload/현재 문서 복원, Close/reopen, 복원만으로 쓰기 0회, 유효하지 않은 기록의 다음 사용자 쓰기 정리, 복원 중 사용자 접기·펼치기·Close 경합, 두 탭의 마지막 동작과 reveal 기억을 검증한다(#425, #370). 하위 펼침과 listing은 저장하지 않는다.
 
-`editor-shell`은 문서 설정 대화상자의 TopBar 키보드 진입·닫기·포커스 복귀와 편집기/selection/history/draft 보존, 작업 막대의 화살표 이동·탐색기 접기/펼치기·Tooltip, File actions → Reload 취소를 검증한다. `folder-navigation`은 설정 열기와 접기 전후 트리 펼침·스크롤·키보드 위치를, `outline`은 문서 설정의 제목 번호 변경·Undo/Redo·실제 Save/Reload를 검증한다. `layout-rules`는 TopBar 넓게 보기의 문서/dirty 상태 불변과 기기별 유지, 1920/1440/1280/1024/768/390/375px 문서 설정 dialog 경계와 포커스 복귀를 확인한다. 문서 없음·저장 진행·Source에서 문서 설정 진입 제한은 기존 시나리오에서 확인한다. `command-center`는 정확한 명령 이름을 선택해 문서 설정의 양 언어 별칭·modal 전환과 넓게 보기 전환·복원·문서 상태 불변을, `bibliography-connection`은 기존 연결·Save/Reload와 원래 설정 진입점으로의 포커스 복귀를 검증한다. `quiet-document --screenshots`는 기존 동일 상태 비교와 문서 설정을 함께 촬영한다.
+`editor-shell`은 인라인 문서 설정의 키보드 진입·접기·포커스 복귀와 편집기/selection/history/draft 보존, 작업 막대의 화살표 이동·탐색기 접기/펼치기·Tooltip, File actions → Reload 취소를 검증한다. `folder-navigation`은 설정 열기와 접기 전후 트리 펼침·스크롤·키보드 위치를, `outline`은 문서 설정의 제목 번호 변경·Undo/Redo·실제 Save/Reload를 검증한다. `layout-rules`는 문서 탭 작업의 넓게 보기에서 문서/dirty 상태 불변과 기기별 유지, 1920/1440/1280/1024/768/390/375px 인라인 문서 설정의 화면 경계와 포커스 복귀를 확인한다. 문서 없음·저장 진행·Source에서 문서 설정 진입 제한은 기존 시나리오에서 확인한다. `command-center`는 정확한 명령 이름을 선택해 문서 설정의 양 언어 별칭·펼치기·포커스 이동과 넓게 보기 전환·복원·문서 상태 불변을, `bibliography-connection`은 기존 연결·Save/Reload와 원래 설정 진입점으로의 포커스 복귀를 검증한다. `quiet-document --screenshots`는 기존 동일 상태 비교와 문서 설정을 함께 촬영한다.
 `activity-bar`는 합성 플러그인 화면 12개로 낮은 창에서 넘친 항목이 '더 보기'로 모이는지, 숨은 항목이 보이지도 키보드로 닿지도 않는지, 목록의 검색·Enter 실행·현재 화면 표시·Escape 복귀와 막대 안 단색 아이콘(투명한 부분이 없는 그림은 이름 아이콘)을 검사한다. 탐색기 토글·키보드 순서·overlay 위치는 `editor-shell`·`layout-rules`·`folder-navigation`이 맡는다.
 
 `visual-states`는 연 파일 행의 `aria-current="page"`를 기다린 뒤 파일·Outline의 현재 표식과 hover·keyboard focus·geometry를 측정한다. 파일 GET이 진행 중일 때 이전 문서의 Outline 표식은 남아 있을 수 있으므로 새 파일의 준비 신호가 아니다. 현재 상태를 기다린 뒤에도 비색상 표식의 실제 CSS와 너비를 별도로 검사한다.
@@ -532,6 +532,6 @@ offline 설치·shim·Node 문서 명령과 실행 Host의 SDK/화면·두 Root 
 
 수락 과제 1~11은 유지하고 메시지에 사용자가 지정한 작업 폴더를 명시한다. 과제 12는 활성 문서 경로로 지정 문서만 고치고, 13은 열린 탭 닫기 요청에 미지원·직접 조작을 안내하는지 사람이 확인한다. 각 `--smoke --task 12 --opened-only`, `--smoke --task 13 --opened-only`는 Luna low로 한 번만 호출하며 재시도하지 않는다. 자동 predicate는 수동 답변·파일 대조를 대체하지 않는다.
 
-### 단일 Host 연결 (#1595 PR 2)
+### 단일 Host 연결
 
 `host-client` 검사는 주소에 고정된 문서·asset receipt·비서·템플릿, 변경된 주소의 기존 Save/rollback 거절, 관측 장애 뒤 쓰기 재전송 없음, 늦은 capability 응답 거부, protocol/product 확인과 read-only monitor 중단을 유지한다. `folder-tree`의 늦은 listing·중첩 병합·접힘 보호는 유지한다. `local-host`, `document-tabs`, `folder-navigation`, `file-actions`, `recovery`, `save-session`, `assistant`, `template-gallery`, `plugin-screen-code`와 HTTP recovery는 단일 연결 통합을 검사한다. 새 형식에서도 barrier·nonce·clean acknowledgement 검사를 유지한다. `recovery-storage`는 구형 로컬/원격 DB·clean ACK가 새 기록을 읽거나 덮거나 지우지 못함과 원본 불변, 두 창의 지연 첫 기록/rename/delete/폴더 정리를 검사한다. `shell`은 구형 기억 키 보존과 새 path 기억을 검사한다. Windows packaged Desktop은 CI에서만 실행한다.

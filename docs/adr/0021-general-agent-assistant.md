@@ -4,7 +4,6 @@
 - Decision date: 2026-11-12
 - Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
 - Amended by: [보완 결정](#2026-11-13-보완-결정-1360) — 전용 도구 기준과 활성 문서 경로 전달.
-- Previous verification: 2026-11-13 — #1565 당시 결정과 #1360 보완 결정·구현 계약 대조. 실행 검증 범위는 구현 계약과 PR을 따른다.
 - Authority: [#1565 목표와 범위 1~6의 소유자 결정](https://github.com/litzio/litzio/issues/1565)
 
 ## 현재 적용 범위

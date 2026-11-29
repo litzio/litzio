@@ -10,7 +10,7 @@
 ## Previous verification metadata
 
 - Diff performance verification: 2026-11-03 (#1009 F09: recovery owns the representative large-input browser measurement; recovery-diff unit and recovery/pre-save browser checks).
-- Editor groups verification: 2026-10-29 (#488 phase 1; one mounted session per document across group moves, group actions/focused shortcuts, dirty-close and navigation-only reload; [contract and evidence](../design/editor-ux-shell-v1.md#two-editor-groups-488-phase-1)).
+- Editor groups verification: 2026-10-29 (#488 phase 1; one mounted session per document across group moves, group actions/focused shortcuts, dirty-close and navigation-only reload; [contract and evidence](../design/editor-ux-shell-v1.md#two-editor-groups-488)).
 - Recovery support verification: 2026-10-29 (#705: current-schema validation and stored plaintext refusal path; Editor tests and typecheck).
 - Pre-save comparison verification: 2026-10-28 (#655 stage 2: Save parity, read-only state, external revisions, refusal locations and missing files; [visual evidence](editor-visual-language-history-2026-10-30.md#pre-save-comparison-655)).
 - Visual comparison verification: 2026-11-05 (#1201: persistent-Chrome pre-save and bibliography regressions, paired 1440/640 light/dark captures, locale counts, mapping-failure Source fallback, Editor unit/type/build and documentation/boundary checks; [contract and captures](../design/editing-session-save-v1.md#pre-save-visual-comparison-1201)).

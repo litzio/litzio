@@ -2,8 +2,6 @@
 
 - Status: Accepted
 - Last verified: 2026-11-16 — 현재 계약과 완료된 계획·삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
-- Previous verification: 2026-10-16 (decision 1 revised: autosave deferred, #297; #204 implementation status compared with the current Editing session and Save contract).
-- Previous verification: 2026-10-15 (decision recorded and revised after PR #295 review: Host-specific close boundary, recovery guarantee limits; current switching/Save/unload contract compared with [Editing session and Save](../design/editing-session-save-v1.md) and `App.tsx`; #291 Open/New confirmation verified with browser regressions).
 - Authority: product and architectural decision under [AGENTS.md](../../AGENTS.md). Related: [#291](https://github.com/litzio/litzio/issues/291) · [#204](https://github.com/litzio/litzio/issues/204) · [#272](https://github.com/litzio/litzio/issues/272) · [ADR-0001](0001-single-document-editor-architecture.md) · [ADR-0002](0002-document-persistence-semantic-ownership.md) · [ADR-0004](0004-desktop-host-distribution.md)
 - Decision date: 2026-10-15
 

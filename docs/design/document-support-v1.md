@@ -1,27 +1,7 @@
 # Native document support v1
 
 - Status: Implemented
-- Other tools' frontmatter fields: 2026-11-28 (#2059; kept uninterpreted with exact source lines, metadata operations replace only their own key's lines; Core tests).
-- Minimal text escapes: 2026-11-28 (#2058; only escapes that keep the meaning or keep default MyST from reading a citation; Core `writer-bytes` tests and the full local-write corpus; contract after the line-start syntax rule below).
-- Checklists: 2026-11-23 (#1893; Core admission/canonical/operation tests, CLI tests, Editor unit tests and the `list-authoring` and `external-checklist-paste` browser scenarios; [contract](#checklists-1893)).
-- Line-start syntax: 2026-11-20 (#1846; a refused paragraph line that MyST reads as `+++`, `%`, `:::` or `(label)=` is escaped in a later write attempt; master-saved bytes pinned by Core `writer-bytes` tests).
-- Paragraph tail normalization: 2026-11-04 (#1107; shared Core writes, CLI file workflow and Editor Save/Reload/assistant-send regressions).
-- Template update: 2026-11-04 (#936 owner-approved optional `template: { name, description }`; [template contract](document-templates-v1.md)).
-- Title update: 2026-10-29 (#722; optional single-line plain frontmatter title, no leading-H1 title inference).
-- Fixed numbering: 2026-10-29 (#720 Core/CLI; [numbering contract](heading-numbering-v1.md#fixed-numbers-720)).
-- Feature sample verification: 2026-10-28 (#528 localized folders, Core read-model coverage and canonical CLI check/format; Desktop replacement/preservation unit tests and development browser entry/captures; no local packaged Desktop run).
-- Save diagnostics: 2026-10-28 (#578 phase 2; stable Core codes, CLI JSON pass-through and bilingual Editor guidance; [inventory](#save-diagnostic-codes-578-phase-2)).
-- Mermaid Figure update: 2026-10-28 (#651 PR 1; Core/CLI source/admission/canonical contract; [Figure authoring](figure-authoring-v1.md#mermaid-figures-651-core-and-cli)).
-- Empty structural elements: 2026-10-27 (#574; canonical forms and verification below).
-- Documentation verification: 2026-10-26 (Open protection and implemented Editor label rename compared with the session/reference contracts and current code; no new browser execution).
-- CLI insertion verification: 2026-10-15 (#280 Core body-end and CLI single/batch insertion tests; one-write and unchanged-file refusal).
 - Last verified: 2026-11-16 — #1658: 샘플 수명·표 번호 숨김·Read/Text를 구현과 기존 테스트에 정적으로 대조했다. 제품·브라우저·Desktop 실행 재검증 없음.
-- Previous verification: 2026-10-29 (#730 adjacent-list canonical boundaries, numbering/content preservation and stable reopen; Core regressions and Editor paragraph deletion through Host Save).
-- Previous verification: 2026-10-24 (#366 citation-only and footnote-only list admission, update and canonical reopen; Core list regressions).
-- Previous verification: 2026-10-22 (#332 citation roles and bibliography declarations; Core/CLI/Editor tests and browser Save → Reload, detailed in [Citations](citations-v1.md)).
-- Previous verification: 2026-10-20 (#328: literal @ admission, canonical escaping and bracket shorthand refusal; Core/CLI tests and Editor save-path code inspection).
-- Previous verification: 2026-10-19 (#255: the leading level-1 heading is the document title and stays first in Core operations; admission and format unchanged).
-- Previous verification: 2026-10-15 (#271 strict Unicode/UTF-8 admission and unchanged-file refusal; #266 metadata locator refusal in Core operations and single/batch CLI; #232 native admission; #236 Open refusal Alert).
 - Scope: Core, CLI and shared Editor Hosts; [ADR-0006](../adr/0006-native-document-boundary.md) and [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md).
 
 ## Text files in the Editor (#817)

@@ -121,7 +121,7 @@ See [document kinds](document-support-v1.md#text-files-in-the-editor-817) and
 The native Source screen remains read-only canonical Markdown from Core; it is not
 the text editor and never provides a raw native-document replacement path.
 
-## Two editor groups (#488 phase 1)
+## Two editor groups (#488)
 
 There are at most two editor groups, in fixed equal columns separated by a 1px
 structural boundary. Each has its own scrolling tablist and active-document
@@ -175,7 +175,6 @@ continues to remember flattened tab order and the focused active path, without a
 preference format or recovery mechanism. Reload restores those documents in one
 group through the existing Host validation and recovery precedence. No stored-data
 migration, Core semantic operation or CLI surface is needed for this editor interaction.
-Derived screens, a third group and divider dragging remain outside phase 1.
 
 ## Tab full screen (#2037)
 
@@ -211,8 +210,7 @@ are hidden when the group has no active document tab, including the empty start
 screen and plugin tabs (#973). Text document tabs retain their existing subset of
 actions. Pending document work retains its disabled guards. No special tab is added.
 
-Each row receives the actions and status of its own active document. #488 phase 1
-adds the groups described above. Existing independent tab sessions, Save/shortcut,
+Each row receives the actions and status of its own active document. Independent tab sessions, Save/shortcut,
 Source, Reload/discard, Compare, Copy path, Command center and error/conflict
 MessageArea paths are retained. Explorer → search → document tabs → document actions →
 content follows DOM keyboard order. Tabs retain roving navigation, close and dirty dots.
@@ -250,14 +248,14 @@ The folder-menu command **Open in File Explorer / 파일 탐색기에서 열기*
 still names the Windows application and keeps its existing wording.
 Only display strings change: icons, geometry, command IDs, keyboard/focus behavior,
 mounted tree and document semantics remain unchanged. No Core/CLI operation is needed.
-## Document scroll container (#488 phase 0)
+## Document scroll container (#488)
 
 Each mounted document tab owns one native `.document-scroll` viewport. Hiding a tab retains
 its scroll position with its existing editor/session; closing it releases that element. Visual
 and Source share the tab's viewport. No scroll position is persisted across application reloads.
 `documentScrollContainer` is the single lookup for the owning viewport; shell actions can use
-the focused surface, including the document start surface. #488 phase 1 bounds each
-visible document's viewport to its editor group; hidden tabs keep their viewport.
+the focused surface, including the document start surface. Each visible document’s
+viewport stays within its editor group. Hidden tabs keep their viewport.
 
 The viewport spans the window width **below the measured tab row** (#694 follow-up).
 Since #1183/#1182, Base UI ScrollArea hides native scrollbar paint while preserving
@@ -425,9 +423,8 @@ session; tab switches and Visual/Source switches preserve it without storage.
 Read-only documents show only the summary and status; the start screen and Source show no block.
 Pending work disables all field controls.
 
-The TopBar Document settings button and its modal are removed. Command center
-`Document settings…` closes its overlay, scrolls to the block, expands it and focuses
-its disclosure. It retains its existing no-document/busy/Source availability. A document
+Command Center’s `Document settings…` command closes the overlay, scrolls to the
+block, expands it and focuses its disclosure. It retains its existing no-document/busy/Source availability. A document
 without a connected bibliography file hides the bibliography row. When a bibliography is
 connected, the row opens the existing connection dialog and returns focus to that row's
 Connect button after selection or dismissal. The existing References-region connection
@@ -499,10 +496,8 @@ brand an additional action. DOM tab order follows the Activity bar (one Tab stop
 document navigation; the brand adds no tab stop.
 
 The Explorer heading and the Outline / Tables / Figures tab row begin directly below the title
-strip, aligned with the document tab row and its bottom boundary. The separate visible
-Outline title row is removed; the panel keeps its accessible Outline heading. Docking,
-width, overlay dismissal and list navigation are unchanged. Below the docking width the
-opened panel continues to overlay below the entire measured sticky header, leaving the
+strip, aligned with the document tab row and its bottom boundary. The panel has an accessible
+Outline heading. Below the docking width the opened panel overlays below the measured sticky header, leaving the
 document tabs, messages and title-strip controls usable.
 
 The title strip stays 40px at every supported width. Document actions and compact status
@@ -551,7 +546,7 @@ and [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터) own notification
 | MessageArea | Registers load/save errors, conflict and temporary notices with the window NotificationCenter; renders no row below tabs. Same-source/context/severity/type notifications form a collapsible counted group when there are multiple items; singleton rows retain existing actions. Dismissing the last item collapses the center and returns focus to its button; manually opening the empty center still shows its empty state (#1005, #986; grouping and lifecycle details in P07). Table deletion retains its existing five-second notice and Undo lifecycle. Unapplied draft context instead appears as a separate short status immediately left of Save in the owning tab row (#839): text at 1440px, icon at 640px/compact, full Save/Source explanation on hover/focus and in the accessible name. It stays available in Read, Edit and Source, takes no document height, and has no jump-to-draft action. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터) owns the message classification. |
 | Document | Continuous white writing surface with a subtle edge on a muted canvas, extending at least to the bottom of the viewport minus its outer gap. Block tools occupy its gutter. Empty editable documents expose a first-line hint and `+`. No fixed formatting toolbar. |
 
-General file navigation is Open folder… followed by choosing a `.md` or `.txt` file in the sidebar tree; there is no full-file-path dialog (#190). Closing the folder dialog returns focus to the control that opened it. Open folder uses the shared [file dialog contract](folder-picker-v1.md#behavior). A document clicked in the folder opens through Open and its checks ([Folder listing v1](filesystem-host-boundary-v1.md#folder-listing-v1-112)). Source previews canonical Markdown read-only. Long source lines, including unbroken URLs/words, soft-wrap to the available width without horizontal scrolling (#476). Line numbers count Markdown lines only; continuations align with their line's text and have no new number. Wrapping changes no document text or saved content, inserts no copied characters or line breaks, and the generated numbers are never copied. Native selection/Copy retains its existing omission of the terminal newline in Chromium. Source does not replace or reconstruct that tab's visual editor state. Pending Source work blocks switching tabs within its group. Unapplied drafts remain unsaved while Save/Source use applied content; Reload explicitly confirms discarding local work. See [Editing session and Save v1](editing-session-save-v1.md). Clean loaded state is silent; document changes/drafts show `Unsaved changes`. `Saved` is shown only following a successful save with no remaining edits. Saving/errors/conflict retain their meaning; there is no autosave.
+General file navigation is Open folder… followed by choosing a `.md` or `.txt` file in the sidebar tree. Closing the folder dialog returns focus to the control that opened it. Open folder uses the shared [file dialog contract](folder-picker-v1.md#behavior). A document clicked in the folder opens through Open and its checks ([Folder listing v1](filesystem-host-boundary-v1.md#folder-listing-v1-112)). Source previews canonical Markdown read-only. Long source lines, including unbroken URLs/words, soft-wrap to the available width without horizontal scrolling (#476). Line numbers count Markdown lines only; continuations align with their line's text and have no new number. Wrapping changes no document text or saved content, inserts no copied characters or line breaks, and the generated numbers are never copied. Native selection/Copy retains its existing omission of the terminal newline in Chromium. Source does not replace or reconstruct that tab's visual editor state. Pending Source work blocks switching tabs within its group. Unapplied drafts remain unsaved while Save/Source use applied content; Reload explicitly confirms discarding local work. See [Editing session and Save v1](editing-session-save-v1.md). Clean loaded state is silent; document changes/drafts show `Unsaved changes`. `Saved` is shown only following a successful save with no remaining edits. Saving/errors/conflict retain their meaning; there is no autosave.
 
 Opening another document or the folder heading's `+` opens a new tab after Host success; an already-open
 normalized path activates its existing tab in the requested group without a Host GET when the requested path matches exactly. Other
@@ -1169,7 +1164,7 @@ composition. No Core operation or CLI counterpart is needed for this focus/selec
 
 Selection follows [#378](https://github.com/litzio/litzio/issues/378). The two-key bindings are
 **Ctrl/Cmd+/** (slash character) for the center and **Ctrl/Cmd+'** (apostrophe character)
-for links. Neither uses Alt/AltGr or Shift. The old Ctrl/Cmd+Alt+Shift+P/K bindings are removed;
+for links. Neither uses Alt/AltGr or Shift.
 Ctrl/Cmd+P and Ctrl/Cmd+Shift+P remain unhandled so browser printing is preserved.
 
 Shortcut reference lists: [Chrome](https://support.google.com/chrome/answer/157179?hl=en),
@@ -1527,12 +1522,11 @@ open/closed choices survive resizing in page memory; entering overlay closes it 
 replacing that choice. Reload restores the default. This is Editor interaction only;
 Core/CLI semantics and persistent preferences do not change.
 
-## Outline toggle only #590
+## Outline toggle (#590)
 
-The internal Hide outline button is removed. The TopBar Outline toggle remains the panel's
-open/close control; overlay Escape still closes it and returns focus to that toggle.
-Command Center Show/Hide outline commands remain available. Title, list navigation, docking,
-page-memory choices and reload defaults are unchanged. This is Editor interaction only;
+The TopBar Outline toggle opens and closes the panel. Escape closes the overlay and
+returns focus to the toggle. Command Center offers Show/Hide outline commands.
+This is Editor interaction only;
 Core/CLI operations are not applicable.
 
 ## Figure image filename (#652)
@@ -1668,7 +1662,7 @@ The Activity bar's bottom group stacks Notifications, Settings and the icon-only
 
 All three entry points share the live App choice, `writeTheme` storage and `applyTheme`, including the Desktop bridge. Settings retains its existing selection markup with two choices. Failed storage retains the live choice and displays the localized Settings alert or notification-center error. Accent/page style remain in Settings. This device display preference has no Core operation or CLI parity requirement.
 
-`pnpm browser:test color-mode` checks first OS resolution, persistence across reload and later OS changes, Activity bar geometry, keyboard toggling, Settings and bilingual command parity, and storage refusal. This replaces the old menu-specific radio/focus checks because that menu is removed. The existing `ui-language` assertions retain explicit theme/native-control synchronization. No exhaustive combinations or subprocess tests are added.
+`pnpm browser:test color-mode` checks first OS resolution, persistence across reload and later OS changes, Activity bar geometry, keyboard toggling, Settings and bilingual command parity, and storage refusal. The existing `ui-language` assertions retain explicit theme/native-control synchronization.
 
 ## Document table display (#902)
 
@@ -1745,7 +1739,7 @@ common settings-row blocks are added (#1033 owns those). Container width, includ
 split groups, selects the stacked layout. Redundant return-document and category
 explanation prose is removed; document identity/dirty state remains in its tab.
 
-## Template gallery task tab (#936 phase 2)
+## Template gallery task tab (#936)
 
 The Activity bar and command center open a single Template gallery tab in the existing
 editor groups. It can be closed or moved like Settings, without a document Save,

@@ -178,7 +178,7 @@ The Editor-internal [`useDocumentSession`](../../apps/editor/src/useDocumentSess
 source, acknowledged revision and `savedEdits`, Source content/view, status/errors/notices,
 draft/asset/dirty flags, heading numbering, outline store and keyed `DocumentEditor` lifetime.
 It handles Save, Source, Reload and image selection. Each mounted `DocumentTab` owns one hook
-and `DocumentEditor`; each [editor group](editor-ux-shell-v1.md#two-editor-groups-488-phase-1)
+and `DocumentEditor`; each [editor group](editor-ux-shell-v1.md#two-editor-groups-488)
 shows its active tab. `host-tab-restore.ts` owns startup requests and tab navigation memory;
 `App` owns Open/New requests,
 the path-based tab list, folder tree, preferences, shared header/outline, Desktop integration
