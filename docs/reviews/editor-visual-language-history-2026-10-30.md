@@ -19,7 +19,7 @@ The current capture procedure is [Reviewing a visual change](../test/README.md#r
 - Original status: Implemented (before the #785 separation).
 - Contract cross-check: 2026-10-30 (#777 inventory; current Figure completion and the always-visible Endnote Edit exception aligned with #757/#714, without product changes).
 - Outline display update: 2026-10-29 (#719; single-line ellipsis, full title tooltip and accessible name; [evidence](#single-line-outline-719)).
-- Editor groups verification: 2026-10-29 (#488 phase 1; shared tokens, focused-group cue and [1440/640px comparison](../design/editor-ux-shell-v1.md#two-editor-groups-488-phase-1)).
+- Editor groups verification: 2026-10-29 (#488 phase 1; shared tokens, focused-group cue and [1440/640px comparison](../design/editor-ux-shell-v1.md#two-editor-groups-488)).
 - Tab-row actions update: 2026-10-29 (#695; [contract and evidence](../design/editor-ux-shell-v1.md#title-strip-and-tab-row-actions-695)).
 - Pre-save comparison verification: 2026-10-28 (#655 stage 2: shared dry run/Worker review, persistent-browser regressions and [640/1440px bilingual captures](#pre-save-comparison-655)).
 - Save refusal verification: 2026-10-28 (#578 phase 1: real collection/Host refusals, danger block/cell overlays, snapshot invalidation, keyboard reveal and [640/1440px light/dark captures](#save-refusal-highlights-578)).
@@ -32,7 +32,7 @@ The current capture procedure is [Reviewing a visual change](../test/README.md#r
 - Document settings verification: 2026-10-27 (#580: inline settings, per-tab expansion, notation previews and existing document operations; [integration, checks and captures](../design/editor-ux-shell-v1.md#document-settings-placement-554)).
 - Type-scale verification: 2026-10-27 ([#558](https://github.com/litzio/litzio/issues/558): Editor tests, typecheck/build, layout-rules and quiet-document pass; 1440px 15/16px manual comparison remains pending because the Windows account failure counter reached the owner stop threshold of 6).
 - Accent verification: 2026-10-27 (#559: six local accent presets, shared interaction/selection/number colors and neutral information states; [contract and contrast results](#single-accent-presets-559)).
-- Table handle verification: 2026-10-26 (#517: B2 transparent-rest line handles with S4 neutral current/open states, accessible address names/tooltips, keyboard discovery and touch fallback; [verification and actual Before/After](../design/table-interaction-v1.md#light-handle-verification-and-comparison)).
+- Table handle verification: 2026-10-26 (#517: B2 transparent-rest line handles with S4 neutral current/open states, accessible address names/tooltips, keyboard discovery and touch fallback; [current table tools](../design/table-interaction-v1.md#whole-table-tools-793)).
 - Previous verification: 2026-10-26 (#515 P1/P3 owner review correction: contrast-qualified tab edges, 600 list cue and stable Outline row extent; targeted regressions and [1440/390px comparison](#selection-cue-review-correction-515)).
 - Previous verification: 2026-10-26 (#515: owner A1 raised tab groups and background-only current lists; targeted browser regressions, Editor tests/typecheck/build and [1440/390px manual comparison](#selection-expression-verification-515)).
 - Previous verification: 2026-10-26 (#506: Korean eojeol wrapping with oversized-token fallback; [verification and same-state 1440px/375px captures](#korean-document-wrapping-506)).
@@ -42,7 +42,7 @@ The current capture procedure is [Reviewing a visual change](../test/README.md#r
 - Previous verification: 2026-10-26 (#497: document presentation token refactor; Editor tests, typecheck/build, layout-rules/quiet-document/footnotes and [byte-identical 1440px/375px comparisons](#document-presentation-token-verification-497)).
 - Previous verification: 2026-10-26 (#480: bounded active-image picker preview, layout-rules/quiet-document, same-state 1440px/375px [captures](../design/folder-picker-v1.md#active-image-preview-480) and byte-identical quiet-document rest pairs).
 - Source wrapping verification: 2026-10-26 (#476: Source soft wrapping; Editor tests/typecheck/build, Source/layout/quiet-document browser checks and [1440/375px Before/After](../design/editor-ux-shell-v1.md#source-wrapping-476)).
-- Table deletion verification: 2026-10-26 (#474: existing MessageArea/ghost Undo action, 1280/375px English/Korean captures and byte-identical quiet-document rest pairs; [verification](../design/table-interaction-v1.md#table-deletion-notice-verification-474)).
+- Table deletion verification: 2026-10-26 (#474: existing MessageArea/ghost Undo action, 1280/375px English/Korean captures and byte-identical quiet-document rest pairs; [verification](../design/table-interaction-v1.md#table-deletion-notice-474)).
 - Previous verification: 2026-10-26 (#469: typing/IME hover suppression, offset-aware Figure/Equation corners, targeted browser regressions and [1440px comparison](#typing-and-outline-verification-469)).
 - Previous verification: 2026-10-25 (#438: bibliography connection controls, bilingual notices, 1280/375px captures and unchanged quiet-document rest pairs; [verification](citations-history-2026-11.md#bibliography-connection-verification-438)).
 - Previous verification: 2026-10-25 (#425: collapsible folder sections; Editor tests/typecheck/build, folder-navigation/folder-memory/command-center/editor-shell/layout-rules/ui-language/quiet-document and [desktop/phone captures](editor-ux-shell-history-2026-11.md#section-disclosure-verification-and-captures)).
@@ -68,7 +68,7 @@ The current capture procedure is [Reviewing a visual change](../test/README.md#r
 
 ## Quiet segments and Command Center (#620)
 
-The two [editor groups](../design/editor-ux-shell-v1.md#two-editor-groups-488-phase-1) reuse the
+The two [editor groups](../design/editor-ux-shell-v1.md#two-editor-groups-488) reuse the
 existing tab, control, structural-border and selected-surface tokens. The focused
 group's tab-row background supplies a quiet group cue alongside each active tab's
 existing accent marker. The shared title strip and document typography do not change.

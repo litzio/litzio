@@ -43,7 +43,7 @@ The shared component is rendered with synthetic Host paths and entries for manua
 
 No native picker, upload, rename/delete/move, tree inside the dialog, search, watcher, workspace file,
 new persistence service or other file-picker UI. Copying is limited to the image choice above. (Each opened folder is shown as a lazily listed tree in the sidebar; see
-[Folder listing v1](filesystem-host-boundary-v1.md#folder-listing-v1-112).) The separate full-file-path dialog is removed (#190). No CLI parity command:
+[Folder listing v1](filesystem-host-boundary-v1.md#folder-listing-v1-112).) No CLI parity command:
 choosing a folder is interface/Host navigation, not a document semantic operation.
 
 ## New document in a sidebar folder
@@ -70,8 +70,7 @@ choosing a folder is interface/Host navigation, not a document semantic operatio
   A folder deeper than the tree has listed appears once its parent is expanded.
 - The dialog accepts a single filename.
   An omitted `.md` suffix is added; separators and `.`/`..` are rejected so this
-  entry point cannot choose another directory. All New entries reuse this form; the former
-  top-level full-path New was removed with the [sidebar chrome cleanup](editor-ux-shell-v1.md#structure).
+  entry point cannot choose another directory. All New entries reuse this form. See the [sidebar structure](editor-ux-shell-v1.md#structure).
 - Creation uses the existing Host API and Core's canonical empty Markdown. Success
   opens a new document tab and lists its folder again, so it appears in the tree. On close, a successful
   New focuses its first paragraph; Cancel/Escape or a rejected New returns focus to the New button

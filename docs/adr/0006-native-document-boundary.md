@@ -6,7 +6,6 @@
 - Amended by: [#2068 소유자 결정](https://github.com/litzio/litzio/issues/2068) — 식별 표식 없이 Core가 수용하는 Markdown 열기와 revision 기반 텍스트 저장.
 - Amended by: [#2078 소유자 결정](https://github.com/litzio/litzio/issues/2078) — 독립 HTML 주석 블록의 원문 보존.
 - Last verified: 2026-11-16 — #1658: #817·#939 소유자 결정, Read/Text 구현·기존 테스트와 개정 관계를 정적으로 대조했다. 제품·브라우저·Desktop 실행 재검증 없음.
-- Previous verification: 2026-10-14 (post-#234 implementation status and current design contract/supersession links checked).
 - Authority: product and architectural decision under [AGENTS.md](../../AGENTS.md). Related: [#232](https://github.com/litzio/litzio/issues/232) · [ADR-0001](0001-single-document-editor-architecture.md) · [ADR-0002](0002-document-persistence-semantic-ownership.md) · [ADR-0004](0004-desktop-host-distribution.md)
 - Decision date: 2026-10-14
 
