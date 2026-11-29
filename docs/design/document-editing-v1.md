@@ -477,15 +477,22 @@ inline elements reject the document at native admission.
 
 ## Table structure
 
-Table structure edits stay within what a GFM pipe table expresses. Core
+For a simple table with a GFM pipe grid, Core
 removes and moves body rows and columns and sets or clears column alignment (CLI
 remove-table-row/-column, move-table-row/-column, update-table-alignment); the header
 row stays first and a table keeps one column. The block menu applies them to the
 caret's cell in one engine transaction each. Each opening-snapshot cell carries its
 `row,column` as a session-only locator, like a block's `sourcePath` (ADR-0003), so Save
 maps the edited grid to the snapshot. The Host then removes, moves, adds and aligns
-through the same Core operations. Unsupported cells reject native admission.
-Cell merge has no GFM form and is not supported.
+through the same Core operations.
+
+Native documents also admit [complex tables](table-caption-v1.md#complex-tables-2015)
+with merged cells, multiple header rows, or paragraphs and lists in a cell.
+The Editor preserves the grid and lets authors edit text in existing cell paragraphs
+and list items. Row, column, and column alignment operations are unavailable for
+these tables. The Editor does not merge or split cells, and paste rejects external
+HTML tables with merged cells. See the complex table contract for the supported
+grid, clipboard, and save behavior.
 
 ## Document title (#255)
 

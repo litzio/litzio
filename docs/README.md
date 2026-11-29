@@ -39,7 +39,7 @@
 | [ADR-0021: 범용 에이전트 비서](adr/0021-general-agent-assistant.md) | Accepted | 범용 비서의 원본 직접 수정, CLI·스킬 기본, 공급자 권한과 앱 데이터 작업 폴더를 정한다. 활성 문서의 저장 경로는 메시지에 직접 전달한다. |
 | [ADR-0022: 플러그인 화면 코드](adr/0022-plugin-screen-code.md) | Accepted | 플러그인이 React 화면 코드를 제공하고 공통 부품·Core 의미·공식 저장 경로를 사용하는 경계를 정한다. 적용 범위는 같은 PC/개발 Host다. |
 | [ADR-0023: 표 칸 줄바꿈과 표 주석](adr/0023-table-inline-breaks-and-notes.md) | Accepted | 직사각형 MyST 표의 인라인 줄바꿈과 표가 소유하는 주석 문단의 저장 형식을 정한다. |
-| [ADR-0024: 복잡한 표의 저장 형식과 편집기 전환](adr/0024-complex-tables.md) | Accepted | 복잡한 격자에만 쓰는 HTML 부분집합, Core와 인터페이스 계약, Tiptap 표 전환 순서를 제안한다. |
+| [ADR-0024: 복잡한 표의 저장 형식과 편집기 전환](adr/0024-complex-tables.md) | Accepted | 복잡한 격자에만 쓰는 HTML 부분집합, Core와 인터페이스 계약, 편집기 전환 순서를 정한다. |
 
 UI 작업은 루트 [DESIGN.md](../DESIGN.md)에서 시작하고, 아래 세부 계약과 결정표에서 표면·공통 구현을 확인한다.
 
@@ -57,7 +57,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [Editing session and Save](design/editing-session-save-v1.md) | Implemented | opening snapshot과 Save acknowledgement, 미저장 편집·초안·복구 보호, Visual/소스 비교 및 path 기반 탭·기억·복구 식별을 정의한다. |
 | [Filesystem Host boundary](design/filesystem-host-boundary-v1.md) | Implemented | Vite·Desktop·HTTP Host가 공유하는 파일·asset·folder 작업과 revision·공식 쓰기 경계를 정의한다. |
 | [플러그인 실행·제작 계약](design/plugin-stage1-v1.md) | Implemented | 플러그인 manifest·공개 작업·오류, Node 실행·신뢰·설치·reload·설정·secret·스킬과 CLI·비서 제작 절차를 정의한다. |
-| [플러그인 화면 코드](design/plugin-screens-v1.md) | Implemented | React 화면 코드·공통 부품·invoke·receipt, 공식 새 문서 저장·DocumentView(구조를 잠근 내용 편집 포함)·연결 띠·파일/폴더 선택·문서 탭 열기를 정의한다. 화면은 단일 연결의 고정 client와 열린 폴더 범위를 사용한다. |
+| [플러그인 화면 코드](design/plugin-screens-v1.md) | Implemented | React 화면 코드·공통 부품·invoke·receipt, 화면 저장소·창 단위 알림, 공식 새 문서 저장·DocumentView(구조를 잠근 내용 편집 포함)·연결 띠·파일/폴더 선택·문서 탭 열기를 정의한다. 화면은 단일 연결의 고정 client와 열린 폴더 범위를 사용한다. |
 | [HTTP Host](design/http-host-v1.md) | Implemented | daemon CLI·탐색·수명·상태·버전·Root와 HTTP/Origin·프록시 경계, Desktop의 로컬 연결을 정의한다. |
 | [Desktop distribution and updates](design/desktop-distribution-v1.md) | Implemented | Windows Electron/NSIS 패키징·Stable/Beta 업데이트·서명·게시와 로컬 daemon 연결·종료 보호를 정의한다. |
 | [Desktop app icon](design/app-icon-v1.md) | Implemented | 승인된 SVG 원본·크기별 ICO, 브랜드 통합·재생성과 픽셀 검사 및 Windows 검증 경계를 정의한다. |
@@ -67,7 +67,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [Citations](design/citations-v1.md) | Implemented | ADR-0008 단위 A·B·C. role·선언 보존, Core 번호·제한 IEEE·readiness, CLI/Host 자료 읽기와 파생 References. 슬래시 검색·인용 폼 저작 UI. |
 | [Heading numbering](design/heading-numbering-v1.md) | Implemented | Core의 본문 H1–H6 번호, 그림·표·수식의 자동·고정 번호·참조 템플릿과 CLI·Editor 표시 및 쓰기 경계를 정의한다. |
 | [Section references](design/section-references-v1.md) | Implemented | 문서 안의 MyST heading label·참조와 Core·CLI·Editor의 대상 변경·표시·미해결 진단을 정의한다. |
-| [Table caption and label](design/table-caption-v1.md) | Implemented | 표 칸 줄바꿈, 표 주석·캡션·라벨·참조와 번호, 정규 table directive 저장 및 편집을 정의한다. |
+| [Table caption and label](design/table-caption-v1.md) | Implemented | 표 칸 줄바꿈, 표 주석·캡션·라벨·참조와 번호, 정규 table directive 저장 및 편집, 복잡한 표의 읽기·쓰기와 칸 편집 범위를 정의한다. |
 | [Table interaction](design/table-interaction-v1.md) | Implemented | 표 cell·행·열 handle·추가 도구·메뉴, 키보드·history·스크롤과 보존 경계를 정의한다. |
 | [Figure authoring](design/figure-authoring-v1.md) | Implemented | pending·image·Mermaid Figure의 Core·CLI 의미와 Editor 원문·미리보기·속성 초안, 정규 저장·readiness 경계를 정의한다. |
 | [Editor UX Shell](design/editor-ux-shell-v1.md) | Implemented | 공용 제목 줄·에디터 그룹·탭별 읽기/편집/소스·Sidebar와 초안 유지, 작성 interaction·상태 표시를 정의한다. |
