@@ -5,7 +5,7 @@
 // column fits the widest number of that level in the open document. Set it to false to use the
 // fixed widths in styles/tokens.css Adjustable values (`--heading-number-column-h1`…,
 // `--outline-number-column-h1`…) instead; no other rule changes.
-export const fitToDocument = true;
+const fitToDocument = true;
 
 export type NumberedHeading = { level: number; number: string };
 

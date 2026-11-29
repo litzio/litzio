@@ -7,7 +7,7 @@ import { i18n } from "../i18n.ts";
 import { activeHighlightSet, chooseHighlightSet, folderDefaultOf, setHighlightFolderDefault, useHighlightState, type HighlightSet } from "../highlight-sets.ts";
 
 /** Up to three of the set's colors, in word order. */
-export function HighlightSetColors({ set }: { set: HighlightSet }) {
+function HighlightSetColors({ set }: { set: HighlightSet }) {
   const colors = [...new Set(set.words.map(word => word.color))].slice(0, 3);
   return colors.length ? <span className="highlight-set-colors" aria-hidden="true">
     {colors.map(color => <span key={color} className="highlight-swatch" data-highlight={color} />)}

@@ -24,7 +24,7 @@ import { FRONT_MATTER_FIELD } from "./myst/constants.ts";
 import { supportedFootnoteContent } from "./myst/footnote.ts";
 import { type MystDocument, type MystNode, toText } from "./myst/tree.ts";
 
-export type EditableCaption = {
+type EditableCaption = {
   path: NodePath;
   text: string;
   content: InlineContent[];
@@ -42,7 +42,7 @@ export type EditableTableCell = {
   align?: "left" | "center" | "right";
 };
 
-export type EditableTableRow = {
+type EditableTableRow = {
   cells: EditableTableCell[];
 };
 
@@ -63,7 +63,7 @@ export type EditableComplexTableCell = {
   content?: InlineContent[];
 };
 
-export type EditableComplexTableRow = {
+type EditableComplexTableRow = {
   cells: EditableComplexTableCell[];
 };
 

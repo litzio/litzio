@@ -13,7 +13,7 @@ export function daemonLog(message: string, stream: LogStream = process.stdout): 
 
 export const DAEMON_LOG_ROTATE_BYTES = 1_000_000;
 export const SLOW_REQUEST_MS = 2_000;
-export const EVENT_LOOP_STALL_MS = 1_000;
+const EVENT_LOOP_STALL_MS = 1_000;
 const STACK_FRAMES = 8;
 
 /** Keep only file names: directories can carry the account name and user folders. */

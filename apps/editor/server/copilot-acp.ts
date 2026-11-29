@@ -213,7 +213,7 @@ export function sameOllama(left?: CopilotOllama, right?: CopilotOllama) { return
  * inherited from the daemon's parent never reach a process: the account connection launches without them and the
  * Ollama connection with exactly its own.
  */
-export function copilotEnvironment(inherited: NodeJS.ProcessEnv, ollama?: CopilotOllama): NodeJS.ProcessEnv {
+function copilotEnvironment(inherited: NodeJS.ProcessEnv, ollama?: CopilotOllama): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(inherited).filter(([key]) => !/^COPILOT_(PROVIDER_.*|MODEL)$/i.test(key)));
   return ollama ? { ...env, COPILOT_PROVIDER_BASE_URL: `${ollama.url}/v1`, COPILOT_PROVIDER_API_KEY: "", COPILOT_PROVIDER_WIRE_API: "responses", COPILOT_MODEL: ollama.model,
     ...(ollama.supportsVision ? { COPILOT_PROVIDER_VISION: "true" } : {}) } : env;

@@ -33,7 +33,7 @@ export function isEnglishWord(text: string): boolean {
   return /^[A-Za-z][A-Za-z0-9'’-]*$/u.test(text);
 }
 /** The identity a set keeps one color for. */
-export function highlightWordKey(text: string): string {
+function highlightWordKey(text: string): string {
   return isEnglishWord(text) ? text.toLowerCase() : text;
 }
 /** A usable entry: one line, trimmed, not empty, not overlong. */

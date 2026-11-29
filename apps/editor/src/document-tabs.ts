@@ -13,7 +13,7 @@ export function activeAfterClose<T extends { id: string }>(tabs: readonly T[], a
 }
 
 /** Navigation only. Sessions remain keyed by document id under one stable React parent. */
-export type EditorGroup = { id: number; tabs: string[]; active: string | null };
+type EditorGroup = { id: number; tabs: string[]; active: string | null };
 export type EditorGroups = { groups: EditorGroup[]; focused: number };
 export const initialEditorGroups: EditorGroups = { groups: [{ id: 0, tabs: [], active: null }], focused: 0 };
 export type GroupAction =

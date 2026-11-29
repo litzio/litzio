@@ -8,7 +8,7 @@ import { providerEngine } from "./provider-engine.ts";
  * provider error text, user messages, answers, paths and the Ollama host name never reach them.
  */
 export type ProviderDaemonLog = { report(group: string, key: string, message?: string): void };
-export type LaunchStage = "executable" | "spawn" | "initialize";
+type LaunchStage = "executable" | "spawn" | "initialize";
 /** What a provider connection knows while it starts one process. */
 export type Launch = { stage: LaunchStage; started: number; bin?: string | null; version?: string | null; child?: ChildProcess; fields?: string };
 

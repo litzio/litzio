@@ -1,7 +1,7 @@
 import { groupInlineLeaves, orderInlineMarks, type InlineContent, type InlineLeaf, type InlineMark, type ReferenceRole } from "@litzio/core";
 import { citationContentError, type CitationContent, type CitationRole } from "@litzio/core/citation";
 
-export type TiptapMark = {
+type TiptapMark = {
   type: string;
   attrs?: Record<string, null | string | number | boolean | null | undefined>;
 };
