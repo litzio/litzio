@@ -13,11 +13,12 @@ Public `parse()` checks citation shorthand through source diagnostics; public
 `literal-syntax.ts` therefore calls the installed tokenizer's `linkify.match()`.
 The raw internal parser alone does not exercise this path.
 
-MyST's HTML recognition stays enabled. Disabling it would turn unsupported HTML into literal
-text and change native admission. Recognized HTML remains refused, including a valid construct
-after a different unterminated construct. Escapes, code and malformed literal text retain their
-canonical round-trip contract. This is a dependency security correction, not a new semantic
-operation; existing CLI and Host callers use the same Core API without a new command.
+MyST's HTML recognition stays enabled so Core can enforce the native support boundary.
+Core preserves [standalone HTML comment blocks](document-support-v1.md#standalone-html-comments-2078)
+and reads the supported HTML grid inside a complex table under [ADR-0024](../adr/0024-complex-tables.md).
+Core refuses unsupported HTML, including a recognized inline construct after a different
+unterminated construct. Escapes, code and malformed literal text retain their canonical
+round-trip contract.
 
 ## Pinned backports
 
@@ -159,7 +160,7 @@ off as evidence about the manually called recognizer.
 | --- | --- | --- |
 | [GHSA-22p9-wv53-3rq4](https://github.com/advisories/GHSA-22p9-wv53-3rq4) | linkify-it 4.0.1 | Public parse/diagnostics reach `match`; fuzzy-link/email scan loop fixed by the `6be6d15` backport. |
 | [GHSA-v245-v573-v5vm](https://github.com/advisories/GHSA-v245-v573-v5vm) | linkify-it 4.0.1 | Same reachable recognizer; mailto/credential scans bounded by the `105e5d7` backport. |
-| [GHSA-vfgh-jcmw-g37q](https://github.com/advisories/GHSA-vfgh-jcmw-g37q) | markdown-it 13.0.2 | HTML inline rule is reachable; terminator search backport preserves 13.x grammar and native refusal. |
+| [GHSA-vfgh-jcmw-g37q](https://github.com/advisories/GHSA-vfgh-jcmw-g37q) | markdown-it 13.0.2 | The HTML inline rule is reachable. The terminator search backport preserves 13.x grammar and Core's refusal of unsupported inline HTML. |
 | [GHSA-38c4-r59v-3vqw](https://github.com/advisories/GHSA-38c4-r59v-3vqw) | markdown-it 13.0.2 | Automatic linkify rule is disabled. Manual URL diagnostics do not run markdown-it's linkify rule. No advisory-specific backport. |
 | [GHSA-253c-mchw-3w2r](https://github.com/advisories/GHSA-253c-mchw-3w2r) | markdown-it 13.0.2 | Automatic linkify rule is disabled; its token rewrite/asterisk scans are not the direct recognizer call. No advisory-specific backport. |
 | [GHSA-6v5v-wf23-fmfq](https://github.com/advisories/GHSA-6v5v-wf23-fmfq) | markdown-it 13.0.2 | Smartquotes is disabled at the shared Core options boundary; the existing replacement-batching backport is also retained. |
