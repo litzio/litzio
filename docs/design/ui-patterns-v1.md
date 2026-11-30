@@ -231,6 +231,8 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 비서 기록은 PanelHeader의 기존 기록 버튼으로 열며 ‘대화 기록’ 제목 아래에 접근성 이름 ‘대화 기록 검색’을 가진 Input을 둔다. 제목 줄 오른쪽의 ‘보관됨’은 top-bar-toggle과 같은 pressed 면을 쓰는 독립 토글이다. 기존 ghost Button 행의 제목과 보조 정보 역할을 사용하고, 행 오른쪽 위의 ⋯ DropdownMenu와 행의 ContextMenu는 탐색기 폴더 행처럼 같은 action 목록(이름 변경·보관/되살리기, 비활성 이유는 Tooltip)을 쓴다. 이름 변경은 탐색기 파일 이름 변경의 Dialog·Input·취소/이름 변경 버튼 구성을 따른다. 보관·되살리기로 행이 목록에서 빠지면 focus는 다음 행, 없으면 이전 행, 그것도 없으면 검색 Input으로 옮긴다. 재개 실패는 같은 패널의 오류 Notice에 표시한다. [비서 기록과 복원 계약](main-agent-v1.md#대화와-표시), [한국어 1440px 밝음](assets/assistant-history-1810/list-1440-light.png), [어두움](assets/assistant-history-1810/list-1440-dark.png), [검색 결과](assets/assistant-history-1810/search-1440-light.png), [행 메뉴](assets/assistant-history-1810/row-menu-1440-light.png), [이름 변경](assets/assistant-history-1810/renaming-1440-light.png), [보관 목록 밝음](assets/assistant-history-1810/archived-1440-light.png) / [어두움](assets/assistant-history-1810/archived-1440-dark.png).
 
+질문 기록 다음에 작업이 이어지는 1440px 기준 화면은 [밝음](assets/answered-question-2121/after-continued-1440-light.png)과 [어두움](assets/answered-question-2121/after-continued-1440-dark.png)에서 확인할 수 있다.
+
 ### 비서 패널 시각 확인 (#1686)
 
 fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 확인했다. 실제 AI 호출이나 소유자 시각 승인은 포함하지 않는다. 경로·실행 계정은 촬영 시 가렸다. 탐색기 접기/펼치기의 키보드 focus, 보이는 머리의 높이·여백·구분선 비교와 도구 상태 문구·tone은 브라우저 검사로 보호한다. 파일 트리와 좁은 창의 기존 overlay 수명은 유지한다.
