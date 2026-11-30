@@ -256,13 +256,16 @@ select row; the table block menu separates its View checkbox from mutation group
 
 ## Tab full screen (#2037)
 
-The focused tab begins at the window edges. The hidden shell contributes no grid width, header height, dividers or shadows. Document content retains its normal width preference and insets. The top-right exit overlay uses the shared compact ghost icon Button, Lucide Minimize and a Tooltip naming F11. It takes no row. The shared task header reserves its inline slot only during full screen. PDF controls and the document Find bar also clear the overlay.
+The focused tab fills the available content area. Desktop reserves the native caption overlay height for the window buttons and a drag strip. The browser extends the tab to the viewport edges. Document content retains its normal width preference and insets. The top-right exit overlay uses the shared compact ghost icon Button, Lucide Minimize and a Tooltip naming F11. On Desktop it sits beside the native buttons. In the browser the shared task header, PDF toolbar and document Find bar clear the overlay.
 
 The existing notification button moves to the lower left and the automatic card and manual popover open beside it. They use their usual edge insets and remain outside the editing history boundary.
 
-The captures show the [full-width plugin at 1920×1080](assets/tab-fullscreen-2037/plugin-1920-light-exit.png),
-[document Find beside the exit control](assets/tab-fullscreen-2037/document-1440-dark-find.png), and the
-[640px dark layout](assets/tab-fullscreen-2037/plugin-640-dark-exit.png).
+The plugin captures show [1920×1080 light](assets/tab-fullscreen/plugin-1920-light-exit.png),
+[1920×1080 dark](assets/tab-fullscreen/plugin-1920-dark-exit.png),
+[1440×900 light](assets/tab-fullscreen/plugin-1440-light-exit.png),
+[1440×900 dark](assets/tab-fullscreen/plugin-1440-dark-exit.png), and
+[640px dark](assets/tab-fullscreen/plugin-640-dark-exit.png). The
+[document Find capture](assets/tab-fullscreen/document-1440-dark-find.png) shows clearance beside the exit control.
 
 ## Activity bar notifications (#1994)
 

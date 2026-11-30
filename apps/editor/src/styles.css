@@ -987,7 +987,7 @@ button {
 
 /* Menus allow a single click/right-click to reach another trigger. While open, disable
  * underlying header drag directly instead of intercepting that input with a full-screen backdrop. */
-body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
+body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar, .fullscreen-window-drag) {
   app-region: no-drag;
 }
 
@@ -3500,12 +3500,28 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .app-shell.app-shell--fullscreen {
   --shell-sidebar: 0px;
   --shell-panel: 0px;
+  --app-header-height: env(titlebar-area-height, 0px);
   --fullscreen-exit-inset: calc(var(--size-control-compact) + var(--space-4));
   display: block;
 }
 .app-shell--fullscreen > :is(.app-titlebar, .activity-bar, .sidebar, .assistant-panel, .document-panel),
 .app-shell--fullscreen .app-header { display: none; }
 .app-shell--fullscreen .app-main { height: 100%; }
+/* Electron keeps its native caption controls above the tab content. */
+.fullscreen-window-drag {
+  position: fixed;
+  inset: 0 var(--window-controls-width) auto 0;
+  height: var(--app-header-height);
+  background: var(--id-color-surface-subtle);
+  app-region: drag;
+}
+.app-shell--fullscreen:has(> .fullscreen-window-drag) {
+  padding-top: var(--app-header-height);
+  --fullscreen-exit-inset: 0px;
+}
+.fullscreen-window-drag + .fullscreen-exit {
+  inset-inline-end: var(--window-controls-width);
+}
 .fullscreen-exit {
   position: fixed;
   inset: 0 0 auto;
@@ -3542,7 +3558,7 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
   bottom: var(--space-4);
   left: var(--space-2);
 }
-@media print { .fullscreen-exit { display: none; } }
+@media print { :is(.fullscreen-exit, .fullscreen-window-drag) { display: none; } }
 
 /* Shared controls; document blocks and handles remain immediate. */
 :where([data-slot="button"]:not(.document-editor *), .sidebar-folder-header,

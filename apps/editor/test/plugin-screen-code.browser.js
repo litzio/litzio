@@ -199,6 +199,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await page.getByRole('menuitem', {name:'View full screen',exact:true}).click();
   await expect(exitFullscreen).toHaveCSS('opacity', '1');
   await expect(exitHint).toBeVisible();
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
   for (const part of ['.activity-bar', '.sidebar', '.app-titlebar', '.app-header']) {
     await expect(page.locator(part)).toBeHidden();
   }
@@ -244,7 +245,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
       await page.keyboard.press('F11');
       await expect(exitHint).toBeVisible();
       await expect(exitHint).toHaveCSS('opacity', '1');
-      await page.screenshot({path:`tmp/2037/plugin-1920-${theme}-exit.png`});
+      await page.screenshot({path:`tmp/2110/plugin-1920-${theme}-exit.png`});
       await page.keyboard.press('F11');
       await expect(fullscreen).toBeHidden();
     }
@@ -253,11 +254,11 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; return document.fonts.ready; }, theme);
       await page.mouse.move(width - 24, 80);
       await expect(exitFullscreen).toHaveCSS('opacity', '0');
-      if (shown) await page.screenshot({path:`tmp/2037/${panel}-${width}-${theme}.png`});
+      if (shown) await page.screenshot({path:`tmp/2110/${panel}-${width}-${theme}.png`});
       if (width === 1920 && panel === 'plugin') return;
       await page.mouse.move(width - 24, 0);
       await expect(exitFullscreen).toHaveCSS('opacity', '1');
-      await page.screenshot({path:`tmp/2037/${panel}-${width}-${theme}-exit.png`});
+      await page.screenshot({path:`tmp/2110/${panel}-${width}-${theme}-exit.png`});
       await page.mouse.move(0, 80);
     };
     await command('>View full screen','View full screen');
@@ -281,7 +282,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
     const [exitBox, findBox, hintBox] = await Promise.all([exitFullscreen.boundingBox(), page.locator('.document-find').boundingBox(), exitHint.boundingBox()]);
     expect(findBox.x + findBox.width).toBeLessThanOrEqual(exitBox.x);
     expect(findBox.y + findBox.height).toBeLessThanOrEqual(hintBox.y);
-    await page.screenshot({path:'tmp/2037/document-1440-dark-find.png'});
+    await page.screenshot({path:'tmp/2110/document-1440-dark-find.png'});
     await page.keyboard.press('Escape');
     await command('>Exit full screen', 'Exit full screen');
     await barEntry.click();
