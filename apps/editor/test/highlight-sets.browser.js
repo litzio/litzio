@@ -155,8 +155,8 @@ async (page, { openPath, expect, screenshots }) => {
   // An external Host request updates this window. An unchanged poll preserves rendered marks.
   await page.keyboard.press('Escape');
   await editor().evaluate(el => { el.firstHighlight = el.querySelector('.highlight-word'); });
-  await page.waitForResponse(response => response.url().endsWith('/api/highlight-sets') &&
-    response.request().postDataJSON()?.action === 'snapshot' && response.ok());
+  await page.waitForResponse(response => response.url().split('?')[0] === origin + '/api/highlight-sets' &&
+    response.request().method() === 'GET' && response.ok());
   await expect.poll(() => editor().evaluate(el => el.firstHighlight === el.querySelector('.highlight-word'))).toBe(true);
   await hostChange({action:'apply',path:file('requirements.md'),choice:'off'});
   await expect(words()).toHaveCount(0);

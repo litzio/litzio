@@ -50,9 +50,24 @@ function accept(next: HighlightSnapshot) {
   if (updated !== state) { state = updated; notify(); }
 }
 
-function request(target: HostClient, body: object, signal?: AbortSignal) {
-  return target.request(HIGHLIGHT_API, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, paths: [...paths.keys()] }), signal, redirect: "error" });
+async function readSnapshot(target: HostClient, signal: AbortSignal): Promise<HighlightSnapshot> {
+  const batches: string[][] = [[]];
+  let length = 0;
+  for (const path of paths.keys()) {
+    const encodedLength = encodeURIComponent(JSON.stringify(path)).length + 3;
+    // All tabs may stay mounted. Keep their combined query below the Host request-line limit.
+    if (length && length + encodedLength > 8000) { batches.push([]); length = 0; }
+    batches.at(-1)!.push(path);
+    length += encodedLength;
+  }
+  const snapshots = await Promise.all(batches.map(async batch => {
+    const endpoint = batch.length ? `${HIGHLIGHT_API}?${new URLSearchParams({ paths: JSON.stringify(batch) })}` : HIGHLIGHT_API;
+    const response = await target.request(endpoint, { signal, redirect: "error" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json() as HighlightSnapshot;
+  }));
+  const last = snapshots.at(-1)!;
+  return snapshots.length === 1 ? last : { ...last, aliases: Object.assign({}, ...snapshots.map(snapshot => snapshot.aliases)) };
 }
 
 /** One observer for the window. The current listener's client is captured for each request. */
@@ -66,9 +81,7 @@ export function observeHighlightSets() {
     const started = epoch;
     const attempt = controller = new AbortController();
     const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]);
-    void request(target, { action: "snapshot" }, signal).then(async response => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const next: HighlightSnapshot = await response.json();
+    void readSnapshot(target, signal).then(next => {
       if (epoch !== started || client !== target) return;
       accept(next);
       if (saveProblem === "unavailable") setProblem(undefined);
@@ -143,7 +156,8 @@ function change(input: HighlightWrite): Promise<boolean> {
     epoch++;
     setProblem(undefined);
     try {
-      const response = await request(target, input, AbortSignal.timeout(30000));
+      const response = await target.request(HIGHLIGHT_API, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, paths: [...paths.keys()] }), signal: AbortSignal.timeout(30000), redirect: "error" });
       const result = await response.json();
       if (connected !== connectionEpoch) return false;
       if (!response.ok) { setProblem("rejected"); return false; }

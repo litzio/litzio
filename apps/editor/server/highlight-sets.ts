@@ -159,9 +159,7 @@ export class HighlightSetsStore {
   }
 
   run(value: unknown) {
-    const input = record(value);
-    if (input.action === "snapshot") return this.snapshot(input.paths);
-    return this.queue(() => this.execute(input));
+    return this.queue(() => this.execute(record(value)));
   }
 
   private execute(input: Record<string, unknown>) {

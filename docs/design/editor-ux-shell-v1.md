@@ -1343,7 +1343,8 @@ offers **Import existing sets from this device**. It copies set definitions to t
 new IDs. It leaves the original preference and its remembered paths in that profile. Profiles and
 origins that cannot see the existing preference cannot offer the import.
 
-The common Host work runs through `/api/highlight-sets`. `GET` returns the current Host snapshot.
+The common Host work runs through `/api/highlight-sets`. Browser refreshes use `GET` for the current
+Host snapshot and can pass open document paths to resolve path aliases.
 `POST` reads settings for an optional document or folder, or performs a mutation. Paths are absolute
 Host paths within the Host's Roots where configured. The operation writes only Host settings.
 A mutation returns its outcome, changed flag, before/after values and result revision. Create can

@@ -273,7 +273,10 @@ export async function handleDocumentRequest(
   const url = new URL(req.url ?? "", "http://localhost").pathname;
   if (url === HIGHLIGHT_API && services?.highlights) {
     try {
-      if (req.method === "GET") sendJson(res, 200, await services.highlights.snapshot());
+      if (req.method === "GET") {
+        const paths = JSON.parse(query.get("paths") ?? "[]");
+        sendJson(res, 200, await services.highlights.snapshot(paths));
+      }
       else if (req.method === "POST") {
         const text = decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, HIGHLIGHT_REQUEST_BYTES)));
         sendJson(res, 200, await services.highlights.run(JSON.parse(text)));
