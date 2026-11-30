@@ -585,8 +585,10 @@ async (page, { openFolderPicker, screenshots = false, openDocument, openPath, wi
     check(JSON.stringify(await hoverParagraph.boundingBox()) === JSON.stringify(beforeTyping),
       'Hiding the hover outline while typing moved content');
     // Scrolling moves blocks under a stationary pointer; it is not pointer movement.
+    const scroller = page.locator('.document-scroll[data-active="true"]');
+    const beforeWheel = await scroller.evaluate(node => node.scrollTop);
     await page.mouse.wheel(0,60);
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(beforeWheel);
     await equation.dispatchEvent('mouseover');
     const hiddenAfterScroll = !await extent.isVisible();
     check(hiddenAfterScroll, 'Scroll/mouseover restored the typing-suppressed outline');
@@ -595,9 +597,8 @@ async (page, { openFolderPicker, screenshots = false, openDocument, openPath, wi
     await page.setViewportSize({...viewport,height:viewport.height + 1});
     const hiddenAfterLayout = !await extent.isVisible();
     await page.setViewportSize(viewport);
-    const box = await equation.boundingBox();
-    await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height / 2);
-    check(await extent.isVisible(), 'Real pointer movement did not restore the hover outline');
+    await equation.hover({position:{x:8,y:8}});
+    await expect(extent, 'Real pointer movement did not restore the hover outline').toBeVisible();
     await page.keyboard.press('Control+z');
     check(await json() === initial, 'Typing probe did not undo to the original document');
     const keyboardChanges = [];
