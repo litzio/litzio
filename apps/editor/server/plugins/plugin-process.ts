@@ -90,7 +90,7 @@ process.on('message', async ({id, method, args, storageReply, result: storageRes
       validateStorageKey = sdk.validatePluginStorageKey;
       prepareStorageValue = sdk.preparePluginStorageValue;
       const module = await import(pathToFileURL(args.entry).href);
-      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
+      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
       if (!instance || typeof instance.status !== 'function' || typeof instance.dispose !== 'function' || !instance.operations || args.operations.some(key => typeof instance.operations[key] !== 'function' || !Object.hasOwn(instance.operations, key)) || Object.keys(instance.operations).some(key => typeof instance.operations[key] !== 'function' || !args.codeScreen && !args.operations.includes(key))) throw new Error('Invalid handlers');
       result = Object.keys(instance.operations);
     } else if (method === 'status') result = await instance.status();
@@ -114,7 +114,7 @@ export type PluginProcessActivationFailure = { kind: "processExit" } & PluginPro
 
 type StorageRequest = (action: unknown, key: unknown, value: unknown) => Promise<unknown>;
 
-export async function startPluginProcess(entry: string, manifest: PluginManifest, settings: Record<string, unknown>, secrets: Readonly<Record<string, string>>, storage: StorageRequest, failed: (exited: Promise<PluginProcessExit | undefined>) => void, artifactDirectory = path.dirname(entry), cli?: PluginCli, activation: { signal: AbortSignal; onFailure(failure: PluginProcessActivationFailure): void } | undefined = undefined): Promise<PluginInstance> {
+export async function startPluginProcess(entry: string, manifest: PluginManifest, dataDirectory: string, settings: Record<string, unknown>, secrets: Readonly<Record<string, string>>, storage: StorageRequest, failed: (exited: Promise<PluginProcessExit | undefined>) => void, artifactDirectory = path.dirname(entry), cli?: PluginCli, activation: { signal: AbortSignal; onFailure(failure: PluginProcessActivationFailure): void } | undefined = undefined): Promise<PluginInstance> {
   const runtimeUrl = await hostSdkUrl();
   activation?.signal.throwIfAborted();
   const child = spawn(process.execPath, ["--input-type=module", "--eval", bootstrap], {
@@ -178,7 +178,7 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
   const abort = () => { stopped = true; fail(); child.kill(); };
   activation?.signal.addEventListener("abort", abort, { once: true });
   let operationNames: string[];
-  try { operationNames = await request("activate", { entry, settings, secrets, cli, artifactDirectory, internalRoot, sdkUrl: runtimeUrl, nodeSdkUrl: await hostSdkUrl(true), sdkVersion: SDK_VERSION, operations: manifest.contributes.operations.map(op => op.id), codeScreen: manifest.contributes.screens?.some(screen => screen.entry) ?? false }); }
+  try { operationNames = await request("activate", { entry, settings, secrets, cli, artifactDirectory, dataDirectory, internalRoot, sdkUrl: runtimeUrl, nodeSdkUrl: await hostSdkUrl(true), sdkVersion: SDK_VERSION, operations: manifest.contributes.operations.map(op => op.id), codeScreen: manifest.contributes.screens?.some(screen => screen.entry) ?? false }); }
   catch (error) {
     await stop();
     activation?.signal.throwIfAborted();

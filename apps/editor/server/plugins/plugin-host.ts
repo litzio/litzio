@@ -17,7 +17,7 @@ import { rm } from "node:fs/promises";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_MOVED, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../../shared/plugin-registration-error.ts";
 import { publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
 import { assertNoPluginSecrets } from "./secret-redaction.ts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync, lstatSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { accessPath, canonicalFilePath, inside, RootAccess, FileAccessError, LOCAL_FILE_ACCESS, type FileAccess } from "../file-access.ts";
@@ -183,6 +183,7 @@ export class PluginHost {
   private disabling = new Set<string>();
   private secrets: PluginSecretStore;
   private readonly storage: PluginStorageStore;
+  private readonly dataRoot: string;
   private redactionSecrets = new Map<string, Map<string, string>>();
   private secretValues(id: string) { return [...(this.redactionSecrets.get(id)?.values() ?? [])]; }
   private rememberSecret(id: string, name: string, value: string) {
@@ -199,7 +200,7 @@ export class PluginHost {
   private slowActivationMs?: number;
   private readonly log?: PluginHostLogging["log"];
   private readonly warn: NonNullable<PluginHostLogging["warn"]>;
-  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number } = {}) {
+  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; dataDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number } = {}) {
     this.log = options.log;
     this.warn = options.warn ?? console.warn;
     this.slowActivationMs = options.slowActivationMs;
@@ -211,7 +212,18 @@ export class PluginHost {
     this.access = options.access ?? LOCAL_FILE_ACCESS;
     this.secrets = options.secrets ?? new WindowsPluginSecretStore(`${file}.secrets`);
     this.storage = new PluginStorageStore(options.storageDirectory ?? hostPaths().pluginStorage);
+    this.dataRoot = path.resolve(options.dataDirectory ?? hostPaths().pluginData);
     this.installed = readPluginRegistrations(file) ?? {};
+  }
+  private prepareDataDirectory(id: string): string {
+    // The same filename-safe ID encoding as JSON storage, including Windows device names.
+    const directory = path.join(this.dataRoot, createHash("sha256").update(id).digest("hex"));
+    this.copies.assertOutside(directory);
+    for (const folder of [this.dataRoot, directory]) {
+      mkdirSync(folder, { recursive: true });
+      if (!lstatSync(folder).isDirectory()) throw new Error("Plugin data path must be a directory without links");
+    }
+    return directory;
   }
   /** Check without creating anything, including when the data directory does not exist yet. */
   authoringPath(): string | undefined {
@@ -462,7 +474,7 @@ export class PluginHost {
     let storageWritable = false;
     try {
       if (attempt) attempt.stage = "process";
-      candidate = await startPluginProcess(artifact.entry, manifest, structuredClone(record.settings), secrets, (method, key, value) => {
+      candidate = await startPluginProcess(artifact.entry, manifest, this.prepareDataDirectory(id), structuredClone(record.settings), secrets, (method, key, value) => {
         if (method !== "get" && !storageWritable) throw new PluginPublicError("storage_unavailable", "Storage writes require an active plugin.");
         return this.storageEntry(id, method, key, value);
       }, exited => {
@@ -1026,6 +1038,7 @@ export class PluginHost {
           }
           this.errors.delete(id);
           this.reportedDigests.delete(id);
+          // ID-scoped data and JSON storage remain available for reinstalls.
           this.removeCopy(r);
           return { id, plugins: await this.list(), receipt: receipt("success") };
         } else if (action === "secret-status") {

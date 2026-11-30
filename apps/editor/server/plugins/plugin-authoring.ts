@@ -21,6 +21,7 @@ export function scaffoldPlugin(directory:string,id:string,access:FileAccess=LOCA
  const files:Record<string,string>={"litzio-plugin.json":JSON.stringify(card,null,2)+"\n","host.mjs":example?.source??`import {SDK_VERSION} from '@litzio/plugin-sdk';
 export function activate(context){return {operations:{greet:({name})=>({greeting:"Hello, "+name+"!"})},status:()=>({available:true,message:"Ready (SDK "+SDK_VERSION+")"}),dispose(){}}}
 `,"screen.jsx":example?.screen??`export default function Screen({ui}){return <ui.Notice>Ready</ui.Notice>}`};
+ files["host.mjs"] = "// For plugin-managed files, use context.dataDirectory (Host SDK 0.31.0+).\n" + files["host.mjs"];
  for(const [name,content]of Object.entries(files)){writeFileSync(path.join(directory,name),content,{flag:"wx"});checkDirectory();}
  return {id,directory,files:Object.keys(files)};
 }
