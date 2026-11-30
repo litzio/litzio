@@ -221,7 +221,7 @@ ACP 연결(GitHub Copilot·Ollama)에서 기록을 다시 열면 사용자 텍�
 
 입력창·머리 밝음 [전](assets/assistant-composer-1811/before-composer-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-composer-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-dark-ko.png) · 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)
 
-작업 과정은 기본 접힘이며 질문·확인은 과정 밖에 둔다. 위로 읽을 때 위치를 유지하고 새 내용과 하단 이동을 안내한다.
+작업 단계는 각각 기본 접힘이다. 답을 기다리거나 전달 중인 질문·확인은 턴 하단에 보인다. 답이 전달됐거나 더 이상 답할 수 없는 질문·확인은 물은 위치에 읽기 전용 기록으로 남으며 이후 작업 단계와 답변이 그 아래에 이어진다. 같은 턴의 여러 질문과 다시 연 대화에도 같은 순서를 적용한다. 위로 읽을 때 위치를 유지하고 새 내용과 하단 이동을 안내한다.
 닫힌 비서 버튼은 작업 중·읽지 않은 완료·답변 필요를 구분한다. 열린 동안 상태 표시는 숨긴다.
 전송 직후 메시지를 표시하고 공급자 관측과 접수 상태를 별도로 추적한다.
 활성 답변만 화면 출력을 완만하게 표시하며 완료·중단·실패 때는 수신한 원문 전체를 즉시 표시한다.

@@ -227,9 +227,11 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 탐색기와 비서의 펼친 머리는 PanelHeader를 쓰고 탐색기 접기·펼치기는 작업 막대의 탐색기 항목이 맡는다. 패널 머리와 문서 패널의 탭 줄은 가운데 문서 탭 줄의 높이 토큰을 함께 써 아래 경계를 맞춘다. 이름과 동작은 세로 가운데이며 좌우 여백은 내용의 기존 시작선에 맞춘다(탐색기 목록 줄의 안쪽 시작선, 비서의 맥락·대화 시작선). TaskHeader와는 좌우 여백·구분선만 공유하고 작업 탭의 높이·세로 여백은 별도로 유지한다. 비서 도구 줄은 native details/summary와 plain Status를 쓰며 완료에는 점을 표시하지 않는다. outline sm Button·Lucide ArrowDown을 재사용한다.
 
-좁은 창 비서의 Tab·Escape·이전 편집 focus 복귀와 넓은 창 비모달 패널은 [비서 계약](main-agent-v1.md#대화와-표시)을 따른다. 질문은 과정 밖의 기존 AssistantQuestion fieldset/radio·Input/Button을 사용하며 답변 뒤 같은 카드에 읽기 전용 기록을 남긴다. 끝난 차단 RPC는 입력을 닫고 콜백을 복원하지 않는다. 렌더 확인은 카드가 mount된 창에서만 보내고 숨김 패널·기록 목록에서는 보내지 않는다([질문 계약](main-agent-v1.md#질문과-사용량)).
+좁은 창 비서의 Tab·Escape·이전 편집 focus 복귀와 넓은 창 비모달 패널은 [비서 계약](main-agent-v1.md#대화와-표시)을 따른다. 답을 기다리는 질문은 턴 하단의 기존 AssistantQuestion fieldset/radio·Input/Button을 사용한다. 답이 전달됐거나 더 이상 답할 수 없으면 기존 카드의 간결한 읽기 전용 기록을 물은 위치에 표시한다. 질문 앞뒤의 작업 단계는 각각 접을 수 있다. 사라지는 양식에 포커스가 있으면 입력창으로 옮긴다. 끝난 차단 RPC는 입력을 닫고 콜백을 복원하지 않는다. 렌더 확인은 카드가 mount된 창에서만 보내고 숨김 패널·기록 목록에서는 보내지 않는다([질문 계약](main-agent-v1.md#질문과-사용량)).
 
 비서 기록은 PanelHeader의 기존 기록 버튼으로 열며 ‘대화 기록’ 제목 아래에 접근성 이름 ‘대화 기록 검색’을 가진 Input을 둔다. 제목 줄 오른쪽의 ‘보관됨’은 top-bar-toggle과 같은 pressed 면을 쓰는 독립 토글이다. 기존 ghost Button 행의 제목과 보조 정보 역할을 사용하고, 행 오른쪽 위의 ⋯ DropdownMenu와 행의 ContextMenu는 탐색기 폴더 행처럼 같은 action 목록(이름 변경·보관/되살리기, 비활성 이유는 Tooltip)을 쓴다. 이름 변경은 탐색기 파일 이름 변경의 Dialog·Input·취소/이름 변경 버튼 구성을 따른다. 보관·되살리기로 행이 목록에서 빠지면 focus는 다음 행, 없으면 이전 행, 그것도 없으면 검색 Input으로 옮긴다. 재개 실패는 같은 패널의 오류 Notice에 표시한다. [비서 기록과 복원 계약](main-agent-v1.md#대화와-표시), [한국어 1440px 밝음](assets/assistant-history-1810/list-1440-light.png), [어두움](assets/assistant-history-1810/list-1440-dark.png), [검색 결과](assets/assistant-history-1810/search-1440-light.png), [행 메뉴](assets/assistant-history-1810/row-menu-1440-light.png), [이름 변경](assets/assistant-history-1810/renaming-1440-light.png), [보관 목록 밝음](assets/assistant-history-1810/archived-1440-light.png) / [어두움](assets/assistant-history-1810/archived-1440-dark.png).
+
+질문 기록 다음에 작업이 이어지는 1440px 기준 화면은 [밝음](assets/answered-question-2121/after-continued-1440-light.png)과 [어두움](assets/answered-question-2121/after-continued-1440-dark.png)에서 확인할 수 있다.
 
 ### 비서 패널 시각 확인 (#1686)
 

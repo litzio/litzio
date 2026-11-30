@@ -1,10 +1,15 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AssistantQuestionRecord, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { i18n } from "../i18n.ts";
 
-export function AssistantQuestion({ question, disabled, submit }: { question: AssistantUserInput; disabled: boolean; submit(answers: AssistantUserInputAnswers): Promise<void> }) {
+export function AssistantQuestion({ question, disabled, composer, submit }: {
+  question: AssistantUserInput;
+  disabled?: boolean;
+  composer?: RefObject<HTMLTextAreaElement | null>;
+  submit?(answers: AssistantUserInputAnswers): Promise<void>;
+}) {
   const [values, setValues] = useState(() => new Map<string, string>());
   const [other, setOther] = useState(() => new Map<string, boolean>());
   const [sending, setSending] = useState(false);
@@ -13,12 +18,23 @@ export function AssistantQuestion({ question, disabled, submit }: { question: As
   const status = record?.status ?? "pending";
   const waiting = status === "pending";
   const approval = record?.approval === true;
+  const form = useRef<HTMLFormElement>(null);
+  const restoreFocus = (element: HTMLFormElement | null) => {
+    if (element?.contains(element.ownerDocument.activeElement)) composer?.current?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    const element = form.current;
+    // A provider update can remove the form while the reader is still using it.
+    return () => restoreFocus(element);
+  }, [composer, waiting]);
   const send = (answers: AssistantUserInputAnswers) => {
-    if (!waiting || lock.current || disabled) return;
+    if (!waiting || lock.current || disabled || !submit) return;
+    // Move before disabling the focused control. Keep the transcript's reading position.
+    restoreFocus(form.current);
     lock.current = true; setSending(true);
     void submit(answers).finally(() => { lock.current = false; setSending(false); });
   };
-  return <form className="assistant-question" data-testid="assistant-question" data-question-status={status} data-question-request={JSON.stringify([question.turnId, typeof question.requestId, question.requestId])} onSubmit={event => {
+  return <form ref={form} className="assistant-question" data-testid="assistant-question" data-question-status={status} data-question-request={JSON.stringify([question.turnId, typeof question.requestId, question.requestId])} onSubmit={event => {
     event.preventDefault();
     if (!waiting || lock.current || disabled || !question.questions.every(q => values.get(q.id)?.trim())) return;
     send(Object.fromEntries(question.questions.map(q => [q.id, { answers: [values.get(q.id)!] }])));
@@ -26,7 +42,7 @@ export function AssistantQuestion({ question, disabled, submit }: { question: As
     {question.questions.map(q => <fieldset key={q.id} disabled={disabled || sending}>
       <legend className="type-item-name">{q.header ? i18n.t(q.header, { defaultValue: q.header }) : q.question}</legend>{q.header ? <p>{q.question}</p> : null}
 
-      {!waiting ? <p className="assistant-question-answer">{record?.answers?.[q.id]?.answers.join(" · ")}</p> : approval ? <div className="assistant-approval-actions">
+      {!waiting ? record?.answers?.[q.id] && <p className="assistant-question-answer">{record.answers[q.id].answers.join(" · ")}</p> : approval ? <div className="assistant-approval-actions">
         {q.options?.map((option, index) => {
           const label = option.label.replace(/^\d+\. /, "");
           return <Button key={index} type="button" size="sm" variant={index === 0 ? "default" : "outline"} disabled={disabled || sending}

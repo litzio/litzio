@@ -356,7 +356,8 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
             <UserMessage text={item.text} references={item.references ?? []} previews={imagePreviews} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           </div>)}
           <div role="group" aria-label={i18n.t("Assistant response")}>
-            {turn.items.map(item => item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} onLayout={followLayout} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
+            {turn.items.map(item => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
+              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} onLayout={followLayout} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
               <span className="min-w-0 break-all flex-1" title={path}>{pathName(path)}</span>
               <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" disabled={pending || turn.status === "inProgress"} />} onClick={event => {
                 changeFocus.current = event.currentTarget;
@@ -368,7 +369,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
               })}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
             </div>)} /> : null)}
           </div>
-          {turn.items.filter(item => item.question).map(item => <AssistantQuestion key={item.id} question={item.question!} disabled={pending || !ready || !enabled || !!setup} submit={answers => submitAnswer(item.question!, answers)} />)}
+          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} composer={input} submit={answers => submitAnswer(question, answers)} /> : null)}
           {turn.items.map(item => {
             const result = createdDocument(item);
             if (!result) return null;
@@ -391,7 +392,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
             </div>;
           })}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
-            submit={answers => submitAnswer(conversation.userInput!, answers)} /> : null}
+            composer={input} submit={answers => submitAnswer(conversation.userInput!, answers)} /> : null}
           {turn.status === "inProgress" ? <p className="assistant-progress type-helper" role="status">{i18n.t(conversation.userInput?.turnId === turn.id ? "Needs your attention" : turn.items.at(-1)?.kind === "assistant" ? "Writing answer…" : "Thinking…")}</p> : null}
           {turn.status === "interrupted" ? <p>{i18n.t("Stopped")}</p> : null}
           {turn.error ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
@@ -494,6 +495,10 @@ function createdDocument(item: import("../../shared/assistant.ts").AssistantConv
 
 function isWorkDetail(item: AssistantConversation["turns"][number]["items"][number]) {
   return !["user", "assistant", "question"].includes(item.kind) && (item.kind !== "reasoning" || item.text.trim().length > 0);
+}
+
+function isQuestionInProgress(question: import("../../shared/assistant.ts").AssistantQuestionRecord) {
+  return question.status === "pending" || question.status === "sending";
 }
 
 /** A sent message can be copied or reused as new composer text; it is never edited in place. */
