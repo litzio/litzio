@@ -107,6 +107,13 @@ type ClosedTab =
 
 const CLOSED_TAB_LIMIT = 10;
 
+type ScreenFolderRequest = {
+  client: HostClient;
+  signal: AbortSignal;
+  root?: string;
+  finish(): void;
+};
+
 export function App() {
   return <NotificationProvider><EditorApp /></NotificationProvider>;
 }
@@ -135,6 +142,7 @@ function EditorApp() {
   const fileActionsToggle = useRef<HTMLButtonElement>(null);
   const [documentWidth, setDocumentWidth] = useState<DocumentWidth>(readDocumentWidth);
   const [folderDialog, setFolderDialog] = useState(false);
+  const screenFolderRequest = useRef<ScreenFolderRequest | null>(null);
   const [newAfterFolder, setNewAfterFolder] = useState(false);
   const folderNewReady = useRef(false);
   const [saveComparison, setSaveComparison] = useState<SaveComparison | null>(null);
@@ -341,6 +349,7 @@ function EditorApp() {
   const folders = useFolderTrees(requestFolder, setError, () => revisionChecks().map(check =>
     ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
+  const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   useEffect(() => {
     if (desktop?.setOpenedFolders) void desktop.setOpenedFolders(openedFolderPaths).catch(cause => setError(messageOf(cause)));
   }, [JSON.stringify(openedFolderPaths)]);
@@ -435,6 +444,10 @@ function EditorApp() {
   const browseImages = useCallback((path: string) => browseHostFolder(path, "image", imageClient), [imageClient]);
   const imagePlaces = useCallback(() => folderPlaces(imageClient), [imageClient]);
   const { openedPath = "", draftActive = false, documentDirty = false, reloadDialog = false } = session ?? {};
+  const visibleDocumentPath = openedPath || (!fullscreen ? navigation.groups.map(group =>
+    group.active ? sessions.current.get(group.active)?.openedPath : undefined).find(Boolean) : undefined);
+  const screenNewDirectory = visibleDocumentPath
+    ? openedFolderPaths.map(root => folderChain(root, visibleDocumentPath).at(-1)).find(Boolean) : undefined;
   const tableWrapPath = nativeSession ? openedPath : "";
   const tableWrap = useTableWrap(tableWrapPath);
   const highlightState = useHighlightState();
@@ -989,8 +1002,26 @@ function EditorApp() {
       setFolderDialog(true);
     }
   }
-  const templateBrowse = useCallback((path: string) => browseHostFolder(path, undefined, newTemplate?.client), [newTemplate]);
-  const templatePlaces = useCallback(() => folderPlaces(newTemplate?.client), [newTemplate]);
+  const folderDialogClient = screenFolderRequest.current?.client ?? newTemplate?.client;
+  const openFolderBrowse = useCallback((path: string) => browseHostFolder(path, undefined, folderDialogClient), [folderDialogClient]);
+  const openFolderPlaces = useCallback(() => folderPlaces(folderDialogClient), [folderDialogClient]);
+  function openScreenFolder(client: HostClient, returnFocus: HTMLElement | null, signal: AbortSignal): Promise<string | null> {
+    signal.throwIfAborted();
+    client.assertCurrent();
+    if (folderDialog || screenFolderRequest.current) throw new Error(i18n.t("Wait for the current operation to finish."));
+    dialogReturnFocus.current = returnFocus;
+    return new Promise(resolve => {
+      const abort = () => { setFolderDialog(false); request.finish(); };
+      const request: ScreenFolderRequest = { client, signal, finish() {
+        screenFolderRequest.current = null;
+        signal.removeEventListener("abort", abort);
+        resolve(request.root ?? null);
+      } };
+      screenFolderRequest.current = request;
+      signal.addEventListener("abort", abort, { once: true });
+      setFolderDialog(true);
+    });
+  }
   async function continueSession(shouldSave: boolean): Promise<void> {
     if (!continuation || continuationRunning.current || busy) return;
     const owner = sessions.current.get(continuation.id);
@@ -1018,16 +1049,19 @@ function EditorApp() {
   }
 
   /** Lists the folder the user chose; it becomes the sidebar folder on success. */
-  async function openFolder(path: string, createAfterOpen = false): Promise<string> {
+  async function openFolder(path: string, createAfterOpen = false, screenRequest?: ScreenFolderRequest): Promise<string> {
     const root = unquotePath(path);
     if (!root) return i18n.t("Enter a folder path.");
     try {
-      const listed = await requestFolder(root);
+      const listed = await requestFolder(root, undefined, false, screenRequest?.client, screenRequest?.signal);
+      screenRequest?.signal.throwIfAborted();
+      screenRequest?.client.assertCurrent();
       const parent = folders.open(listed, openedPath);
+      if (screenRequest) screenRequest.root = listed.root;
       if (parent) {
         chooseSidebarOpen(true);
         setNotice({ key: "Already inside the opened folder {{name}}.", values: { name: splitDocumentPath(parent).name || parent } });
-        if (!createAfterOpen) {
+        if (!createAfterOpen && !screenRequest) {
           if (folderDialog) pendingFolderFocus.current = listed.root;
           else setFolderFocus(listed.root);
         }
@@ -1046,9 +1080,9 @@ function EditorApp() {
   }
 
   /** Creates a folder; nothing about the open document changes. */
-  async function createFolder(parent: string, name: string): Promise<string> {
+  async function createFolder(parent: string, name: string, client?: HostClient): Promise<string> {
     try {
-      await requestCreateFolder(parent, name);
+      await requestCreateFolder(parent, name, client);
       folders.refresh(parent);
       return "";
     } catch (cause) {
@@ -1604,7 +1638,14 @@ function EditorApp() {
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex} style={{ "--editor-group-index": groupIndex } as React.CSSProperties}
               onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ? <ViewWorkspace client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} onOpenDocument={(path, signal) => openViewDocument(path, tab.client, signal)} /> : null}
+              {tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
+                <ViewWorkspace client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen}
+                  newFileLocation={{
+                    destinations: newLocations,
+                    directory: screenNewDirectory,
+                    openFolder: (focus, signal) => openScreenFolder(tab.client, focus, signal),
+                  }}
+                  onOpenDocument={(path, signal) => openViewDocument(path, tab.client, signal)} /> : null}
 
             </div>;
           })}
@@ -1704,19 +1745,23 @@ function EditorApp() {
         recent={visibleRecent}
         restricted={allowedRoots !== undefined}
         allowedRoots={allowedRoots}
-        browse={templateBrowse}
-        places={templatePlaces}
-        onOpen={path => openFolder(path, newAfterFolder)}
+        browse={openFolderBrowse}
+        places={openFolderPlaces}
+        onOpen={path => openFolder(path, newAfterFolder, screenFolderRequest.current ?? undefined)}
         onClosed={() => {
+          if (screenFolderRequest.current) {
+            screenFolderRequest.current.finish();
+            return;
+          }
           if (pendingFolderFocus.current) {
             setFolderFocus(pendingFolderFocus.current);
           }
           if (!folderNewReady.current) return;
           setNewDialog(true);
         }}
-        onCreateFolder={createFolder}
+        onCreateFolder={(parent, name) => createFolder(parent, name, screenFolderRequest.current?.client)}
         returnFocus={dialogReturnFocus}
-        finalFocus={() => folderNewReady.current || pendingFolderFocus.current ? false : shellReturnFocus(dialogReturnFocus.current)}
+        finalFocus={() => folderNewReady.current || pendingFolderFocus.current || screenFolderRequest.current?.root ? false : shellReturnFocus(dialogReturnFocus.current)}
         onClose={() => { setFolderDialog(false); setNewAfterFolder(false); if (!folderNewReady.current) setNewTemplate(undefined); }}
       />
       <HostClientContext.Provider value={imageClient}><FolderDialog
@@ -1736,7 +1781,7 @@ function EditorApp() {
         onSaved={() => { setSaveTemplate(undefined); setTemplateRevision(value => value + 1); setNotice({ key: "Template saved." }); }} /> : null}
       <NewDialog
         open={newDialog}
-        destinations={newDestinations(folders.trees)}
+        destinations={newLocations}
         directory={newDirectory}
         busy={busy}
         onCreate={(directory, name) => createFile(childPath(directory, name))}
@@ -1767,7 +1812,7 @@ function EditorApp() {
       <NewDialog
         kind="folder"
         open={newFolderDialog}
-        destinations={newDestinations(folders.trees)}
+        destinations={newLocations}
         directory={newDirectory}
         busy={false}
         onCreate={async (directory, name) => {

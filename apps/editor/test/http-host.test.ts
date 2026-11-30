@@ -890,6 +890,39 @@ test("HTTP authored creation preserves Core validity, receipt and exclusive publ
   assert.equal(fs.readFileSync(file, "utf8"), receipt.source);
 });
 
+test("new file targets check the directory entry within allowed roots without creating it", async t => {
+  const { a, outside, send } = await fixture(t);
+  const check = (directory: string, name: string) => send("/api/file-target?" + new URLSearchParams({ directory, name }));
+  const name = ".circuit.litzsim";
+  const target = path.join(a, name);
+  const available = await check(a, name);
+  assert.equal(available.status, 200);
+  assert.deepEqual(await available.json(), { path: target, exists: false });
+  assert.equal(fs.existsSync(target), false);
+  fs.writeFileSync(target, "original");
+  assert.deepEqual(await (await check(a, name)).json(), { path: target, exists: true });
+  assert.equal(fs.readFileSync(target, "utf8"), "original");
+  assert.equal((await check(a, "../circuit.litzsim")).status, 400);
+  assert.equal((await check(outside, "circuit.litzsim")).status, 403);
+  // Compare the exact same final component, including its extension, before creating it.
+  for (const [stem, allowed] of [
+    ["NUL", true],
+    ["회로?", process.platform !== "win32"],
+    ["a".repeat(279), false],
+    ["a".repeat(211), false], // The destination fits, but its staging sibling is one unit too long.
+    ["a".repeat(210), true],
+    ["한".repeat(process.platform === "win32" ? 90 : 69), true],
+  ] as const) {
+    const name = stem + ".md";
+    const file = path.join(a, name);
+    const candidate = await check(a, name);
+    const document = await send("/api/document", "PUT", { path: file });
+    assert.equal(document.status, allowed ? 201 : 400, name);
+    assert.equal(candidate.status, allowed ? 200 : 400, name);
+    if (allowed) assert.deepEqual(await candidate.json(), { path: file, exists: false });
+  }
+});
+
 test("HTTP starts with only allowed places and saves both roots through Core and revision checks", async t => {
   const { a, b, send, host, url } = await fixture(t);
   assert.deepEqual(await (await send("/api/document")).json(), { start: true, allowedRoots: [a, b] });

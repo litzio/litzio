@@ -53,6 +53,114 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(workspace.getByRole("button", { name: "Count: 1", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__pluginRefreshFocusEvents)).toEqual([]);
   await assistant.getByRole("button", { name: "Close assistant" }).click();
+
+  const sidebar = page.getByTestId("sidebar");
+  const startCircuit = workspace.getByRole("button", { name: "New circuit…" });
+  const folderPicker = page.getByRole("dialog", { name: "Open folder", exact: true });
+  const circuitDialog = page.getByRole("dialog", { name: "New circuit", exact: true });
+  const circuitName = circuitDialog.getByRole("textbox", { name: "New file name" });
+  const destination = circuitDialog.getByRole("combobox", { name: "Location" });
+  const separator = pluginFixture.folder.includes("\\") ? "\\" : "/";
+  const circuitFolder = pluginFixture.folder + separator + "circuits";
+  const picked = workspace.locator("output");
+  await expect(sidebar.getByTestId("folder")).toHaveCount(0);
+  await startCircuit.focus();
+  await page.keyboard.press("Enter");
+  await expect(folderPicker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picked).toHaveText("null");
+  await expect(startCircuit).toBeFocused();
+  const retryCircuit = workspace.getByRole("button", { name: "Choose circuit twice" });
+  await retryCircuit.click();
+  await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
+  await folderPicker.getByTestId("folder-path").fill(circuitFolder + separator);
+  await expect(folderPicker.getByTestId("folder-open")).toBeEnabled();
+  await folderPicker.getByTestId("folder-open").click();
+  await expect(circuitName).toBeFocused();
+  await expect(circuitName).toHaveValue("circuit");
+  await expect(destination).toHaveValue(circuitFolder);
+  await circuitName.fill("retry-circuit");
+  await circuitName.press("Enter");
+  await expect(circuitName).toHaveValue("retry-circuit.litzsim");
+  await expect(destination).toHaveValue(circuitFolder);
+  await expect(circuitName).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(circuitDialog).toBeHidden();
+  await expect(picked).toHaveText("null");
+  await expect(retryCircuit).toBeFocused();
+  await expect(sidebar.getByTestId("folder")).toHaveCount(1);
+  await startCircuit.click();
+  await expect(destination).toHaveValue(circuitFolder);
+  await expect(circuitName).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(circuitDialog.getByRole("alert")).toHaveText("A file or folder with this name already exists.");
+  await expect(circuitName).toBeFocused();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("copy.LITZSIM");
+  await page.keyboard.press("Enter");
+  await expect(picked).toHaveText(JSON.stringify({ path: circuitFolder + separator + "copy.litzsim", kind: "newFile" }));
+  await expect(startCircuit).toBeFocused();
+
+  await startCircuit.click();
+  await circuitName.fill("nested/circuit");
+  await circuitName.press("Enter");
+  await expect(circuitDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  if (separator === "\\") {
+    await circuitName.fill("회로?");
+    await circuitName.press("Enter");
+    await expect(circuitDialog.getByRole("alert")).toHaveText("Windows does not allow this file name.");
+    await expect(circuitName).toHaveValue("회로?");
+    await expect(picked).toHaveText("");
+  }
+  await circuitName.fill("circuit.");
+  await circuitName.press("Enter");
+  await expect(picked).toHaveText(JSON.stringify({ path: circuitFolder + separator + "circuit..litzsim", kind: "newFile" }));
+
+  const newDocumentButton = sidebar.getByRole("button", { name: "New document…", exact: true });
+  await newDocumentButton.click();
+  const documentDialog = page.getByRole("dialog", { name: "New document", exact: true });
+  const documentName = documentDialog.getByRole("textbox", { name: "New document name" });
+  await documentName.fill("nested/circuit");
+  await documentName.press("Enter");
+  await expect(documentDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await documentName.fill("circuit.");
+  await documentName.press("Enter");
+  await expect(page.getByRole("tab", { name: "circuit..md", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close circuit..md", exact: true }).click();
+  await startCircuit.click();
+  await page.keyboard.press("Escape");
+  await expect(picked).toHaveText("null");
+
+  if (screenshots) {
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await startCircuit.click();
+      await expect(circuitName).toBeFocused();
+      await page.screenshot({ path: `tmp/new-file-picker-2098/window-1440-${theme}.png` });
+      await circuitDialog.screenshot({ path: `tmp/new-file-picker-2098/plugin-1440-${theme}.png` });
+      await page.keyboard.press("Escape");
+      await expect(circuitDialog).toBeHidden();
+      await sidebar.getByRole("button", { name: "New document…", exact: true }).click();
+      const newDocument = page.getByRole("dialog", { name: "New document", exact: true });
+      await newDocument.screenshot({ path: `tmp/new-file-picker-2098/document-1440-${theme}.png` });
+      await page.keyboard.press("Escape");
+      await expect(newDocument).toBeHidden();
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  }
+  const examples = circuitFolder + separator + "examples";
+  await sidebar.locator(`[role="treeitem"][data-path=${JSON.stringify(examples)}]`).click();
+  const notes = examples + separator + "notes.md";
+  await sidebar.locator(`[role="treeitem"][data-path=${JSON.stringify(notes)}]`).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open to the right", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "notes.md", exact: true })).toBeVisible();
+  await startCircuit.click();
+  await expect(destination).toHaveValue(examples);
+  await page.keyboard.press("Escape");
+  await expect(picked).toHaveText("null");
+  await page.getByRole("button", { name: "Close notes.md", exact: true }).click();
+  await sidebar.getByTestId("folder").getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
   await forgetConversation();
   await managePlugin({ action: "unregister", id: "fixture.vite" });
   await page.setViewportSize(originalViewport);
@@ -387,7 +495,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByRole("status")).toHaveText("Running");
   const listing = await (await page.request.get(await page.evaluate(() => location.origin + "/api/plugins"), { headers: { Connection: "close" } })).json();
-  expect(listing.plugins.find(p => p.id === "fixture.vite").status.message).toBe("0.29.0");
+  expect(listing.plugins.find(p => p.id === "fixture.vite").status.message).toBe("0.30.0");
   if (screenshots) {
     for (const width of [1440, 640]) {
       await page.setViewportSize({ width, height: 900 });

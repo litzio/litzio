@@ -2,7 +2,7 @@ import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 // Use the published ESM entry: its UMD factory leaves dynamic relative require calls in CLI bundles.
 
-import { browseFolder, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
+import { browseFolder, checkFileTarget, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
 export { browseFolder, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
 import { executeCompareOperation } from "./document-compare.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
@@ -463,6 +463,16 @@ export async function handleDocumentRequest(
     try {
       sendJson(res, 200, url === "/api/folder-places" ? folderPlaces(access)
         : browseFolder(query.get("path") ?? undefined, access, query.get("files") === "image" ? "image" : query.get("files") === "pdf" ? "pdf" : "document"));
+    } catch (error) {
+      failure(error);
+    }
+    return;
+  }
+  if (url === "/api/file-target") {
+    if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      sendJson(res, 200, checkFileTarget(query.get("directory") ?? "", query.get("name") ?? "", access));
     } catch (error) {
       failure(error);
     }

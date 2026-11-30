@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { Input } from "@/components/ui/input.tsx";
+import { isNewItemName } from "../../shared/file-operations.ts";
 
 export type NewDestination = { path: string; label: string };
 
@@ -28,6 +29,8 @@ const TEXT = {
 type NewDialogProps = {
   /** A Markdown file (the default) or a folder. */
   kind?: "file" | "folder";
+  /** A plugin file uses the same form with a caller-supplied extension. */
+  newFile?: { extension: string; defaultName?: string; title?: string };
   open: boolean;
   busy: boolean;
   /** Host-resolved folders the item can be created in, in tree order. */
@@ -41,11 +44,13 @@ type NewDialogProps = {
   returnFocus?: RefObject<HTMLElement | null>;
   finalFocus?: () => HTMLElement | true;
   onClose(): void;
+  onClosed?(): void;
 };
 
-export function NewDialog({ kind = "file", open, busy, destinations, directory, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose }: NewDialogProps) {
+export function NewDialog({ kind = "file", newFile, open, busy, destinations, directory, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
   useTranslation();
-  const [name, setName] = useState("");
+  const defaultName = newFile?.defaultName ?? "";
+  const [name, setName] = useState(defaultName);
   const [destination, setDestination] = useState(directory);
   const [error, setError] = useMessageState("");
   const [pending, setPending] = useState(false);
@@ -54,19 +59,22 @@ export function NewDialog({ kind = "file", open, busy, destinations, directory, 
   const text = TEXT[kind];
   const disabled = busy || pending;
   const trimmed = name.trim();
-  const invalidName = !trimmed || trimmed === "." || trimmed === ".." || /[\\/]/.test(trimmed);
+  const extension = newFile?.extension ?? ".md";
+  const hasExtension = trimmed.toLowerCase().endsWith(extension.toLowerCase());
+  const invalidName = !isNewItemName(trimmed);
 
   useEffect(() => {
     if (open) {
       created.current = false;
-      setName("");
+      setName(defaultName);
       setDestination(directory);
       setError("");
     }
-  }, [open, directory]);
+  }, [open, directory, defaultName]);
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}
+      onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
       <DialogContent showCloseButton={false} initialFocus={nameField}
         finalFocus={() => created.current && createdFocusTarget ? createdFocusTarget() ?? true : finalFocus?.() ?? returnFocus?.current ?? true}>
         <form
@@ -79,11 +87,14 @@ export function NewDialog({ kind = "file", open, busy, destinations, directory, 
               return;
             }
             // One leaf name; the Host still resolves and validates the address.
-            const leaf = kind === "folder" || trimmed.toLowerCase().endsWith(".md") ? trimmed : `${trimmed}.md`;
+            const leaf = kind === "folder" ? trimmed
+              : hasExtension ? newFile ? trimmed.slice(0, -extension.length) + extension : trimmed
+              : trimmed + extension;
             setPending(true);
             const message = await onCreate(destination, leaf);
             setPending(false);
             setError(message);
+            if (message && newFile) nameField.current?.focus();
             if (!message) {
               created.current = true;
               onClose();
@@ -91,8 +102,8 @@ export function NewDialog({ kind = "file", open, busy, destinations, directory, 
           }}
         >
           <DialogHeader title={kind === "folder" ? text.description : undefined}>
-            <DialogTitle>{text.title}</DialogTitle>
-            {kind === "file" && <DialogDescription>{text.description}</DialogDescription>}
+            <DialogTitle>{newFile ? newFile.title ?? i18n.t("New file") : text.title}</DialogTitle>
+            {kind === "file" && <DialogDescription>{newFile ? i18n.t("Name your file. The {{extension}} extension is added if omitted.", { extension }) : text.description}</DialogDescription>}
           </DialogHeader>
           <label className="form-field">
             <span>{i18n.t("Location")}</span>
@@ -117,7 +128,7 @@ export function NewDialog({ kind = "file", open, busy, destinations, directory, 
               ref={nameField}
               id={`new-${kind}-name`}
               data-testid={`new-${kind}-name`}
-              aria-label={text.label}
+              aria-label={newFile ? i18n.t("New file name") : text.label}
               aria-invalid={error && invalidName ? true : undefined}
               aria-describedby={error ? "new-error" : undefined}
               className="text-foreground"
@@ -126,8 +137,9 @@ export function NewDialog({ kind = "file", open, busy, destinations, directory, 
                 setName(event.target.value);
                 setError("");
               }}
-              placeholder={text.placeholder}
-              disabled={disabled}
+              placeholder={newFile ? "new-file" + extension : text.placeholder}
+              disabled={!newFile && disabled}
+              readOnly={!!newFile && disabled}
               autoFocus
             />
           </label>

@@ -24,6 +24,7 @@
 | 미주 표시 번호 | 0.27.0 | 선택 작성 필드 `endnoteNumbering`, Core 수정 연산 `updateEndnoteNumbering`·`insertFootnote`, `machineNodes`의 정의에 `displayNumber`. [미주 표시 번호](footnotes-v1.md#display-numbering-2090)를 따른다. |
 | 미주 이름표 지정·삭제 | 0.29.0 | Core 수정 연산 `insertFootnote(document, path, offset, content, label?)`의 선택 이름표와 `removeFootnote(document, definitionPath)`. [미주 계약](footnotes-v1.md)을 따른다. |
 | 문서 보기 내용 편집 | 0.14.0 | `ui.DocumentView`의 `editContent`·`onEditStateChange`·`onSave`와 타입 `ScreenDocumentEditState`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
+| 플러그인 파일의 위치와 이름 | 0.30.0 | 화면 `pickPath({kind:"newFile", ...})`. [새 파일 위치와 이름](plugin-screens-v1.md#새-파일-위치와-이름-2098)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
