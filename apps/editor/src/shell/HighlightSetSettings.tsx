@@ -10,8 +10,8 @@ import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import {
-  createHighlightSet, deleteHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, HIGHLIGHT_NAME_MAX, HIGHLIGHT_WORD_MAX, highlightWordIn,
-  highlightWordText, renameHighlightSet, setHighlightWord, useHighlightSaveProblem, useHighlightState, type HighlightColor, type HighlightSet,
+  createHighlightSet, deleteHighlightSet, deviceHighlightSets, HIGHLIGHT_CONFLICT, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, HIGHLIGHT_NAME_MAX, HIGHLIGHT_WORD_MAX, highlightWordIn,
+  highlightWordText, importDeviceHighlightSets, renameHighlightSet, setHighlightWord, useHighlightSaveProblem, useHighlightState, type HighlightColor, type HighlightSet,
 } from "../highlight-sets.ts";
 
 const colorLabel = (color: HighlightColor) => i18n.t(HIGHLIGHT_COLOR_LABELS[color]);
@@ -23,7 +23,7 @@ export function HighlightColorChoice({ value, onChange, testId }: { value: Highl
     colorLabel={colorLabel} colorValue={colorValue} testId={testId} />;
 }
 
-function WordChip({ set, text, color }: { set: HighlightSet; text: string; color: HighlightColor }) {
+function WordChip({ set, text, color, revision }: { set: HighlightSet; text: string; color: HighlightColor; revision: string }) {
   return <li className="highlight-word-chip" data-testid="highlight-word">
     <Popover>
       <Tooltip>
@@ -34,40 +34,42 @@ function WordChip({ set, text, color }: { set: HighlightSet; text: string; color
         <TooltipContent>{i18n.t("Change color")}</TooltipContent>
       </Tooltip>
       <PopoverContent className="highlight-color-popover" align="start">
-        <HighlightColorChoice value={color} onChange={next => setHighlightWord(set.id, text, next)} />
+        <HighlightColorChoice value={color} onChange={next => setHighlightWord(set.id, text, next, revision)} />
       </PopoverContent>
     </Popover>
     <span className="highlight-word-text" data-highlight={color}>{text}</span>
     <Button type="button" variant="ghost" size="icon-xs" aria-label={i18n.t("Remove {{word}}", { word: text })} title={i18n.t("Remove {{word}}", { word: text })}
-      onClick={() => setHighlightWord(set.id, text, null)}><X aria-hidden="true" /></Button>
+      onClick={() => setHighlightWord(set.id, text, null, revision)}><X aria-hidden="true" /></Button>
   </li>;
 }
 
-function SetSection({ set }: { set: HighlightSet }) {
+function SetSection({ set, revision }: { set: HighlightSet; revision: string }) {
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [renameRevision, setRenameRevision] = useState<string>();
+  const saveProblem = useHighlightSaveProblem();
+  const [deleting, setDeleting] = useState<string>();
+  const [deleteError, setDeleteError] = useState(false);
+  const [pending, setPending] = useState(false);
   const [word, setWord] = useState("");
   const [color, setColor] = useState<HighlightColor>("blue");
   const deleteButton = useRef<HTMLButtonElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
   const wordText = highlightWordText(word);
   const existing = wordText ? highlightWordIn(set, wordText) : undefined;
-  const add = (event: FormEvent) => {
+  const add = async (event: FormEvent) => {
     event.preventDefault();
     if (!wordText) return;
-    setHighlightWord(set.id, wordText, color);
-    setWord("");
+    if (await setHighlightWord(set.id, wordText, color, revision)) setWord(current => current === word ? "" : current);
   };
   return <section className="highlight-set-section" aria-label={set.name} data-testid="highlight-set-section">
     <header className="highlight-set-section-header">
       {renaming === null ? <>
         <h3 className="type-item-name highlight-set-section-name">{set.name}</h3>
-        <Button ref={renameButton} type="button" variant="ghost" size="sm" onClick={() => setRenaming(set.name)}><Pencil aria-hidden="true" />{i18n.t("Rename")}</Button>
-        <Button ref={deleteButton} type="button" variant="ghost" size="sm" onClick={() => setDeleting(true)}><Trash2 aria-hidden="true" />{i18n.t("Delete set")}</Button>
-      </> : <form className="highlight-set-form" onSubmit={event => {
+        <Button ref={renameButton} type="button" variant="ghost" size="sm" onClick={() => { setRenameRevision(revision); setRenaming(set.name); }}><Pencil aria-hidden="true" />{i18n.t("Rename")}</Button>
+        <Button ref={deleteButton} type="button" variant="ghost" size="sm" onClick={() => { setDeleteError(false); setDeleting(revision); }}><Trash2 aria-hidden="true" />{i18n.t("Delete set")}</Button>
+      </> : <><form className="highlight-set-form" onSubmit={async event => {
         event.preventDefault();
-        if (!renaming.trim()) return;
-        renameHighlightSet(set.id, renaming);
+        if (!renaming.trim() || !await renameHighlightSet(set.id, renaming, renameRevision ?? revision, () => setRenameRevision(undefined))) return;
         setRenaming(null);
         requestAnimationFrame(() => renameButton.current?.focus());
       }}>
@@ -75,14 +77,14 @@ function SetSection({ set }: { set: HighlightSet }) {
           onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setRenaming(null); } }} />
         <Button type="submit" size="sm" disabled={!renaming.trim()}>{i18n.t("Done")}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>{i18n.t("Cancel")}</Button>
-      </form>}
+      </form>{renameRevision === undefined ? <p className="type-helper">{set.name}</p> : null}</>}
     </header>
     {set.words.length ? <ul className="highlight-word-list" aria-label={i18n.t("Words in {{name}}", { name: set.name })}>
-      {set.words.map(item => <WordChip key={item.text} set={set} text={item.text} color={item.color} />)}
+      {set.words.map(item => <WordChip key={item.text} set={set} text={item.text} color={item.color} revision={revision} />)}
     </ul> : <p className="type-helper">{i18n.t("No words yet.")}</p>}
     <form className="highlight-set-form" onSubmit={add}>
       <Input aria-label={i18n.t("Word or phrase")} placeholder={i18n.t("Word or phrase")} value={word} maxLength={HIGHLIGHT_WORD_MAX}
-        onChange={event => setWord(event.target.value)} title={i18n.t("English words match whole words in any case; other text matches exactly.")} />
+        onChange={event => setWord(event.target.value)} title={i18n.t("English words and phrases ignore case; other text matches exactly.")} />
       <HighlightColorChoice value={color} onChange={setColor} />
       <Button type="submit" size="sm" variant="outline" disabled={!wordText}>
         <Plus aria-hidden="true" />{existing ? i18n.t("Change color") : i18n.t("Add")}
@@ -90,28 +92,51 @@ function SetSection({ set }: { set: HighlightSet }) {
     </form>
     {deleting ? <DangerConfirmation title={i18n.t("Delete the highlight set “{{name}}”?", { name: set.name })}
       description={i18n.t("Its words and the documents and folders using it stop showing these highlights. Documents are not changed.")}
-      action={i18n.t("Delete set")} pending={false} error="" returnFocus={deleteButton}
-      onConfirm={() => { deleteHighlightSet(set.id); setDeleting(false); }} onClose={() => setDeleting(false)} /> : null}
+      confirmDisabled={deleteError}
+      action={i18n.t("Delete set")} pending={pending} error={deleteError ? i18n.t(saveProblem === "conflict" ? HIGHLIGHT_CONFLICT : "Could not confirm deletion. Close this dialog and check the current list.") : ""} returnFocus={deleteButton}
+      onConfirm={async () => {
+        if (pending || deleteError) return;
+        setPending(true);
+        if (await deleteHighlightSet(set.id, deleting)) setDeleting(undefined);
+        else setDeleteError(true);
+        setPending(false);
+      }} onClose={() => setDeleting(undefined)} /> : null}
   </section>;
 }
 
-/** Settings → Highlight sets: this device's named word lists (#2020). */
+/** Settings → Highlight sets on the connected Host. */
 export function HighlightSetSettings() {
   useTranslation();
   const state = useHighlightState();
   const saveProblem = useHighlightSaveProblem();
   const [name, setName] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const hasDeviceSets = deviceHighlightSets().length > 0;
   return <div className="highlight-set-settings" data-testid="highlight-set-settings">
-    <p className="type-helper">{i18n.t("Choose a set for a document from the highlighter in its tab row. Remembered here; never saved in the document.")}</p>
-    {state.sets.map(set => <SetSection key={set.id} set={set} />)}
-    <form className="highlight-set-form highlight-set-new" onSubmit={event => {
+    <p className="type-helper">{i18n.t("Choose a set for a document from the highlighter in its tab row.")}</p>
+    {hasDeviceSets ? <div className="highlight-set-form">
+      <Button type="button" variant="outline" size="sm" disabled={importing || !state.revision} onClick={async () => {
+        setImporting(true);
+        try { await importDeviceHighlightSets(); }
+        finally { setImporting(false); }
+      }}>{i18n.t("Import existing sets from this device")}</Button>
+    </div> : null}
+    {state.sets.map(set => <SetSection key={set.id} set={set} revision={state.revision} />)}
+    <form className="highlight-set-form highlight-set-new" onSubmit={async event => {
       event.preventDefault();
-      if (createHighlightSet(name)) setName("");
+      if (creating || !state.revision) return;
+      setCreating(true);
+      try { if (await createHighlightSet(name)) setName(current => current === name ? "" : current); }
+      finally { setCreating(false); }
     }}>
       <Input aria-label={i18n.t("New set name")} placeholder={i18n.t("New set name")} value={name} maxLength={HIGHLIGHT_NAME_MAX}
         onChange={event => setName(event.target.value)} />
-      <Button type="submit" size="sm" variant="outline" disabled={!name.trim()}><Plus aria-hidden="true" />{i18n.t("New set")}</Button>
+      <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || creating || !state.revision}><Plus aria-hidden="true" />{i18n.t("New set")}</Button>
     </form>
-    {saveProblem ? <p role="alert">{i18n.t("Highlight sets could not be saved. These changes apply until you close this page.")}</p> : null}
+    {saveProblem ? <p role="alert">{i18n.t(saveProblem === "unavailable" ? "Could not read highlight sets from the Host."
+      : saveProblem === "conflict" ? HIGHLIGHT_CONFLICT
+      : saveProblem === "rejected" ? "The Host rejected the highlight change. Refresh the settings and try again."
+      : "The highlight change could not be confirmed. Check the settings before trying again.")}</p> : null}
   </div>;
 }

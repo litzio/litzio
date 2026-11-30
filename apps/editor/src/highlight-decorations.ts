@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { isEnglishWord, type HighlightColor, type HighlightWord } from "./highlight-sets.ts";
+import { highlightWordKey, isEnglishHighlight, type HighlightColor, type HighlightWord } from "../shared/highlight-sets.ts";
 
 /**
  * Highlight sets (#2020) as view decorations, like Find (#1982): the document, dirty state, history,
@@ -21,10 +21,10 @@ function matcherFor(words: readonly HighlightWord[]): Matcher | null {
   if (matchers.has(words)) return matchers.get(words)!;
   const english = new Map<string, HighlightWord>();
   const literal = new Map<string, HighlightWord>();
-  for (const word of words) (isEnglishWord(word.text) ? english.set(word.text.toLowerCase(), word) : literal.set(word.text, word));
-  // Longest first, so a phrase wins over a word it contains. Only English words ignore case.
-  const parts = [...words].sort((a, b) => b.text.length - a.text.length).map(word => isEnglishWord(word.text)
-    ? `(?<![A-Za-z0-9])(?i:${escape(word.text)})(?![A-Za-z0-9])` : escape(word.text));
+  for (const word of words) (isEnglishHighlight(word.text) ? english.set(highlightWordKey(word.text), word) : literal.set(word.text, word));
+  // Longest first, so a phrase wins over a word it contains.
+  const parts = [...words].sort((a, b) => highlightWordKey(b.text).length - highlightWordKey(a.text).length).map(word => isEnglishHighlight(word.text)
+    ? `(?<![A-Za-z0-9])(?i:${escape(word.text).replace(/ +/gu, " +")})(?![A-Za-z0-9])` : escape(word.text));
   const matcher = parts.length ? { pattern: new RegExp(parts.join("|"), "gu"), english, literal } : null;
   matchers.set(words, matcher);
   return matcher;
@@ -42,7 +42,7 @@ function scanBlock(node: PmNode, pos: number, matcher: Matcher, found: Highlight
   if (node.type.spec.code) return;
   const text = blockText(node);
   for (const match of text.matchAll(matcher.pattern)) {
-    const word = matcher.english.get(match[0].toLowerCase()) ?? matcher.literal.get(match[0]);
+    const word = matcher.english.get(highlightWordKey(match[0])) ?? matcher.literal.get(match[0]);
     if (!word) continue;
     const from = pos + 1 + match.index;
     found.push({ from, to: from + match[0].length, color: word.color, text: word.text });

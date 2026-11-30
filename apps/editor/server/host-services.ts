@@ -6,12 +6,14 @@ import { createViewService } from "./view-service.ts";
 import { LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { resetHostPaths } from "./app-reset.ts";
 import { DocumentThread } from "./document-thread.ts";
+import { HighlightSetsStore } from "./highlight-sets.ts";
 
 export type HostServices = {
   documents?: DocumentThread;
   assistant?: ReturnType<typeof createAssistantHost>;
   plugins?: ReturnType<typeof createPluginService>;
   views?: ReturnType<typeof createViewService>;
+  highlights?: HighlightSetsStore;
 };
 
 /** Compose once per Host. Assistant initialization cannot block plugin/view requests. */
@@ -20,12 +22,13 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const plugins = createPluginService(access, paths.settingsFile("plugins"), paths.assistant, options, paths.pluginStorage);
   const views = createViewService(access, plugins);
   const documents = new DocumentThread(options, paths.settingsFile("local-write-statistics"));
+  const highlights = new HighlightSetsStore(paths.highlightSets, access);
   let assistant: ReturnType<typeof createAssistantHost> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
   return {
     resetPaths: resetHostPaths(paths),
-    documents,
+    documents, highlights,
     plugins, views,
     get assistant() {
       if (closed) throw new Error("The Host is closing.");

@@ -28,6 +28,7 @@ export type RenameFileRequest = FileOperationRequest & {
 };
 export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
+  highlightChoiceWarning?: true;
   figureDocument?: { revision: string; replacements: MediaReplacement[] } };
 
 /** Shared input feedback; Host remains the authority, including on non-Windows systems. */

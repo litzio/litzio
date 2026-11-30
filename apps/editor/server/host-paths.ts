@@ -19,6 +19,7 @@ export function hostPaths(run: HostRun = {}, env: NodeJS.ProcessEnv = process.en
     templates: path.join(base, "templates"),
     plugins: path.join(base, "plugins"),
     pluginStorage: path.join(base, "plugin-storage"),
+    highlightSets: path.join(base, "highlight-sets.json"),
     settingsFile: (id: string) => env[`LITZIO_${id.toUpperCase().replaceAll("-", "_")}_SETTINGS_FILE`] ?? path.join(base, `${id}.json`),
     assistant: env.LITZIO_ASSISTANT_CWD ?? path.join(packaged ? path.join(data, brand.folders.desktopData) : base, "assistant"),
   };
