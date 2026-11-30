@@ -2999,6 +2999,32 @@ test("CLI changes endnote display on a checked revision and allocates past it", 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("CLI inserts an explicitly labeled footnote in single and batch edits", () => {
+  const file = path.join(fixtures, "explicit-endnote-label.md");
+  const source = "Text.\n";
+  writeFileSync(file, source);
+  const single = run(["insert-footnote", file, "--path", "1", "--offset", "4", "--label", "018", "--text", "Source note."]);
+  assert.equal(single.status, 0, single.stderr);
+  const saved = "Text[^018].\n\n[^018]: Source note.\n";
+  assert.equal(readFileSync(file, "utf8"), saved);
+
+  const operations = path.join(fixtures, "explicit-endnote-label.json");
+  writeFileSync(operations, JSON.stringify([{ command: "insert-footnote", path: "1", offset: 0, label: "007", text: "Earlier note." }]));
+  const args = ["apply-batch", file, "--operations", operations, "--format", "json"];
+  const preview = run([...args, "--dry-run", "--if-revision", textRevision(saved)]);
+  assert.equal(preview.status, 0, preview.stderr);
+  const expected = "[^007]Text[^018].\n\n[^007]: Earlier note.\n\n[^018]: Source note.\n";
+  assert.equal(JSON.parse(preview.stdout).markdown, expected);
+  assert.equal(readFileSync(file, "utf8"), saved);
+
+  const stale = run([...args, "--if-revision", textRevision(source)]);
+  assert.equal(stale.status, 1);
+  assert.equal(readFileSync(file, "utf8"), saved);
+  const committed = run([...args, "--if-revision", textRevision(saved)]);
+  assert.equal(committed.status, 0, committed.stderr);
+  assert.equal(readFileSync(file, "utf8"), expected);
+});
+
 test("CLI heading numbering persists document settings and exposes the computed numbers", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-heading-numbering-"));
   const file = path.join(dir, "headings.md");

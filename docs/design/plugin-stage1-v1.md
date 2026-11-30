@@ -22,6 +22,7 @@
 | 코드 펜스 정보 | 0.25.0 | 문서 작성 입력의 코드 블록과 `machineNodes` 출력의 선택 필드 `meta`. 읽은 블록을 다시 쓸 때 언어와 본문에 이 값을 함께 전달한다. [코드 펜스 정보 계약](document-support-v1.md#code-fence-info-2071)을 따른다. |
 | 독립 HTML 주석 | 0.26.0 | `machineNodes` 출력의 `{type: "htmlComment", source}`와 작성 입력의 `{kind: "htmlComment", source}`. [HTML 주석 블록 계약](document-support-v1.md#standalone-html-comments-2078)을 따른다. |
 | 미주 표시 번호 | 0.27.0 | 선택 작성 필드 `endnoteNumbering`, Core 수정 연산 `updateEndnoteNumbering`·`insertFootnote`, `machineNodes`의 정의에 `displayNumber`. [미주 표시 번호](footnotes-v1.md#display-numbering-2090)를 따른다. |
+| 미주 이름표 지정·삭제 | 0.29.0 | Core 수정 연산 `insertFootnote(document, path, offset, content, label?)`의 선택 이름표와 `removeFootnote(document, definitionPath)`. [미주 계약](footnotes-v1.md)을 따른다. |
 | 문서 보기 내용 편집 | 0.14.0 | `ui.DocumentView`의 `editContent`·`onEditStateChange`·`onSave`와 타입 `ScreenDocumentEditState`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |

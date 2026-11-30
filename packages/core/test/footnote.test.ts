@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { authorDocument, countDocumentCharacters, getEditableDocument as readNative, insertFootnote as insertNativeFootnote, machineNodes, parse as parseNative, planFootnotePaste, serialize as serializeNative, updateEndnoteNumbering, writeIssueOf } from "@litzio/core";
+import { authorDocument, countDocumentCharacters, getEditableDocument as readNative, insertFootnote as insertNativeFootnote, machineNodes, parse as parseNative, planFootnotePaste, removeFootnote as removeNativeFootnote, serialize as serializeNative, updateEndnoteNumbering, writeIssueOf } from "@litzio/core";
 import {
   canonicalWriteError, endnotesInPlace, footnoteNumbers, getEditableDocument, insertFootnote,
   insertFootnoteDefinition, insertQuote, nextFootnoteLabel, parse, removeBlock, serialize,
@@ -178,6 +178,28 @@ test("source endnote numbering survives authoring and round-trip independently o
   const metadata = parseNative("---\nexternal: 0x10 # keep\nnumbering:\n  headings: true # keep\n  figure: 'Fig. %s'\n---\n\nBody.\n");
   assert.equal(serializeNative(updateEndnoteNumbering(updateEndnoteNumbering(metadata, "label"), "automatic")), serializeNative(metadata));
   assert.throws(() => parseNative(source.replace("endnotes: label", "endnotes: auto")), /endnotes: label/);
+});
+
+test("explicit footnote labels are preserved in either numbering mode and placed by first reference", () => {
+  const original = parseNative("Text[^122].\n\n[^122]: Old note.\n");
+  const content: InlineContent[] = [{ kind: "text", text: "Imported note." }];
+  for (const mode of ["automatic", "label"] as const) {
+    const document = mode === "label" ? updateEndnoteNumbering(original, mode) : original;
+    const markdown = serializeNative(insertNativeFootnote(document, [1], 4, content, "018"));
+    assert.match(markdown, /Text\[\^018\]\[\^122\]\.\n\n\[\^018\]: Imported note\.\n\n\[\^122\]: Old note\.\n$/);
+    const reloaded = parseNative(markdown);
+    assert.equal(serializeNative(reloaded), markdown);
+    const notes = machineNodes(readNative(reloaded)).filter(node => node.type === "footnote");
+    assert.deepEqual(notes.map(({ label, displayNumber }) => [label, displayNumber]),
+      mode === "label" ? [["018", "018"], ["122", "122"]] : [["018", "1"], ["122", "2"]]);
+    const removed = removeNativeFootnote(reloaded, notes[0].path);
+    assert.equal(serializeNative(removed), serializeNative(document));
+    assert.equal(serializeNative(insertNativeFootnote(removed, [1], 4, content, "018")), markdown);
+    assert.throws(() => insertNativeFootnote(document, [1], 4, content, "122"), /already in use/);
+  }
+  for (const invalid of ["", "two words", "line\nbreak", "tab\tlabel", "close]"]) {
+    assert.throws(() => insertNativeFootnote(original, [1], 4, content, invalid), /footnote label must be non-empty/);
+  }
 });
 
 test("label mode reserves incoming numeric labels and allocates past the maximum without losing precision", () => {
