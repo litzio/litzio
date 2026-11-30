@@ -240,17 +240,18 @@ export function writeTableWrapPreferences(defaultValue: boolean, documents: Reco
   } catch { return false; }
 }
 
-// Highlight sets (#2020): this device's named word colors, per-document choices and folder defaults.
-// View decorations only. No Markdown, Host writes or editor transactions.
+// Read the old profile's set definitions only when the user chooses to import them.
 export const HIGHLIGHT_SETS_KEY = `${brand.storagePrefix}.highlightSets.v1`;
 export function readHighlightSets(): unknown {
   try { return JSON.parse(globalThis.localStorage?.getItem(HIGHLIGHT_SETS_KEY) ?? "null"); }
   catch { return null; }
 }
-export function writeHighlightSets(value: unknown): boolean {
+export function deviceHighlightSetsImported(target: string): boolean {
+  try { return globalThis.localStorage?.getItem(`${HIGHLIGHT_SETS_KEY}.imported:${target}`) === "yes"; }
+  catch { return false; }
+}
+export function rememberDeviceHighlightImport(target: string): void {
   try {
-    if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(HIGHLIGHT_SETS_KEY, JSON.stringify(value));
-    return true;
-  } catch { return false; }
+    globalThis.localStorage?.setItem(`${HIGHLIGHT_SETS_KEY}.imported:${target}`, "yes");
+  } catch { /* The current window still remembers its confirmed import. */ }
 }

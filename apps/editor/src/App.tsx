@@ -20,7 +20,7 @@ import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } fr
 import { creationUndoNeedsConfirmation, type FolderTrashConfirmation, type FileIdentity } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
-import { activeHighlightSet, chooseHighlightSet, relocateHighlightChoice, useHighlightState } from "./highlight-sets.ts";
+import { activeHighlightSet, chooseHighlightSet, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
 import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { useShellLayout } from "./shell/useShellLayout.ts";
@@ -113,6 +113,7 @@ export function App() {
 
 function EditorApp() {
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
+  useEffect(observeHighlightSets, []);
   useTranslation();
   const [fileOperationPending, setFileOperationPending] = useState(false);
   const [error, setError, errorCause] = useMessageState("");
@@ -437,6 +438,12 @@ function EditorApp() {
   const tableWrapPath = nativeSession ? openedPath : "";
   const tableWrap = useTableWrap(tableWrapPath);
   const highlightState = useHighlightState();
+  const highlightProblem = useHighlightSaveProblem();
+  useEffect(() => {
+    if (activeId === "settings") return;
+    if (highlightProblem === "rejected") setError({ key: "The Host rejected the highlight change. Refresh the settings and try again." });
+    if (highlightProblem === "uncertain") setError({ key: "The highlight change could not be confirmed. Check the settings before trying again." });
+  }, [activeId, highlightProblem, setError]);
   const activeHighlight = activeHighlightSet(tableWrapPath, highlightState);
   const busy = Boolean(operation || fileOperationPending || session?.busy || continuationPending);
   // Match the window-level navigation guard; a tab-owned Save still permits Settings diagnostics.
@@ -709,7 +716,8 @@ function EditorApp() {
       catch { setError({ key: "The file changed, but local recovery could not be updated. Review local recovery in Settings." }); }
       if (action === "rename") {
         relocateTableWrap(entry.path, path);
-        relocateHighlightChoice(entry.path, path);
+        refreshHighlightSets();
+        if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
         owner?.relocate(path);
         setTabs(previous => previous.map(tab => {
           if (tab.path !== entry.path) return tab;

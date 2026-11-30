@@ -273,9 +273,15 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.equal((await send("/api/file", "GET")).status, 405);
   assert.equal((await send("/api/file", "PATCH", {root:a, path:file, name:"CON"})).status, 400);
   assert.equal((await send("/api/file", "DELETE", {root:a, path:path.join(outside,"document.md")})).status, 403);
+  const apply = await send("/api/highlight-sets", "POST", { action: "create", name: "Rename fixture", path: file });
+  assert.equal(apply.status, 200);
+  const selectedId = (await apply.json()).receipt.after.set.id;
   assert.equal((await send("/api/file", "PATCH", {root:a, path:file, name:"renamed"})).status, 200);
   const renamed = path.join(a, "renamed.md");
   assert.deepEqual(fs.readFileSync(renamed), original);
+  const selection = await send("/api/highlight-sets", "POST", { action: "read", path: renamed });
+  assert.equal(selection.status, 200);
+  assert.equal((await selection.json()).document.choice, selectedId);
   assert.equal((await send("/api/file", "DELETE", {root:a, path:renamed})).status, 200);
   assert.equal(fs.existsSync(renamed), false);
   assert.deepEqual(trashed, [renamed]);

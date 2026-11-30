@@ -9,9 +9,20 @@ async (page, { openPath, expect, screenshots }) => {
   const sep = initial.path.includes('\\') ? '\\' : '/';
   const root = initial.path.split(sep).slice(0, -4).join(sep);
   const file = name => [root, 'tmp', 'highlight-sets', name].join(sep);
+  const hostChange = async data => {
+    const response = await page.request.post(origin + '/api/highlight-sets', {headers:{Connection:'close',Origin:origin}, data});
+    expect(response.status()).toBe(200);
+    return response.json();
+  };
   const check = (ok, message) => { if (!ok) throw Error(message); };
   // The comparison's header names the file's full local path; captures hide it.
-  const shot = async (name, mask = []) => { if (!screenshots) return; await page.mouse.move(4, 500); await page.screenshot({path: `tmp/highlight-sets-captures/${name}.png`, mask, maskColor: '#ffffff'}); };
+  const shot = async (name, mask = []) => {
+    if (!screenshots) return;
+    await page.mouse.move(4, 500);
+    const sidebar = page.locator('.sidebar');
+    const maskColor = await sidebar.evaluate(node => getComputedStyle(node).getPropertyValue('--id-color-surface').trim());
+    await page.screenshot({path: `tmp/highlight-sets-captures/${name}.png`, mask: [sidebar, ...mask], maskColor});
+  };
   const configure = async (language, theme) => {
     await page.getByRole('button', {name:/^(Settings|설정)$/}).click();
     await page.getByTestId('ui-language').selectOption(language);
@@ -20,6 +31,12 @@ async (page, { openPath, expect, screenshots }) => {
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
   };
+  const legacy = { sets: [{ id: 'legacy', name: 'Device example', words: [{ text: 'SHALL NOT', color: 'red' }] }],
+    documents: { [file('requirements.md')]: 'legacy' }, folders: {} };
+  await page.evaluate(legacy => {
+    localStorage.setItem('litzio.highlightSets.v1', JSON.stringify(legacy));
+    for (const key of Object.keys(localStorage)) if (key.startsWith('litzio.highlightSets.v1.imported:')) localStorage.removeItem(key);
+  }, legacy);
   await configure('en', 'light');
   await page.setViewportSize({width: 1440, height: 900});
   await openPath(page, file('requirements.md'));
@@ -51,6 +68,26 @@ async (page, { openPath, expect, screenshots }) => {
     await section(set).getByRole('radio', {name:color}).check();
     await section(set).getByRole('button', {name:/^(Add|Change color)$/}).click();
   };
+  const deviceImport = settings.getByRole('button', {name:'Import existing sets from this device'});
+  await expect(deviceImport).toBeVisible();
+  await shot('import-1440-light');
+  if (screenshots) {
+    await page.setViewportSize({width:1920,height:1080});
+    await shot('import-1920-light');
+    await page.getByRole('button', {name:'Appearance & language', exact:true}).click();
+    await page.getByTestId('theme').selectOption('dark');
+    await page.getByRole('button', {name:'Highlight sets', exact:true}).click();
+    await shot('import-1920-dark');
+    await page.getByRole('button', {name:'Appearance & language', exact:true}).click();
+    await page.getByTestId('theme').selectOption('light');
+    await page.getByRole('button', {name:'Highlight sets', exact:true}).click();
+    await page.setViewportSize({width:1440,height:900});
+  }
+  await deviceImport.click();
+  await expect(section('Device example').getByTestId('highlight-word')).toHaveText('SHALL NOT');
+  await expect(deviceImport).toHaveCount(0);
+  check(await page.evaluate(legacy => localStorage.getItem('litzio.highlightSets.v1') === JSON.stringify(legacy), legacy),
+    'Import changed the old browser data');
   await addSet('Requirements');
   for (const [word, color] of [['shall', 'Violet'], ['must', 'Green'], ['해야 한다', 'Red'], ['Shall', 'Blue']]) await addWord('Requirements', word, color);
   await expect(section('Requirements').getByTestId('highlight-word')).toHaveCount(3);
@@ -68,13 +105,23 @@ async (page, { openPath, expect, screenshots }) => {
     await expect(otherSettings.getByRole('region', {name:'Contract'})).toBeVisible();
     await otherSettings.getByRole('textbox', {name:'New set name'}).fill('Review');
     await otherSettings.getByRole('button', {name:'New set'}).click();
+    await page.bringToFront();
     await expect(section('Review')).toBeVisible();
     await addWord('Contract', '해지', 'Amber');
+    await other.bringToFront();
     await other.reload();
     await other.getByRole('button', {name:/^Settings$/}).click();
     await other.getByRole('button', {name:'Highlight sets'}).click();
     for (const name of ['Requirements', 'Contract', 'Review']) await expect(otherSettings.getByRole('region', {name})).toBeVisible();
     await expect(otherSettings.getByRole('region', {name:'Contract'}).getByTestId('highlight-word')).toHaveCount(2);
+    await other.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await openPath(other, file('requirements.md'));
+    const theirHighlighter = other.locator('section[data-focused="true"]').getByTestId('highlight-set-button');
+    const catalog = await hostChange({action:'read'});
+    await hostChange({action:'apply',path:file('requirements.md'),choice:catalog.sets.find(set => set.name === 'Contract').id});
+    await expect(theirHighlighter).toHaveAccessibleName('Highlights: Contract');
+    await hostChange({action:'apply',path:file('requirements.md'),choice:null});
+    await expect(theirHighlighter).toHaveAccessibleName('Highlights: off');
   } finally { await other.close(); }
   await section('Review').getByRole('button', {name:'Delete set'}).click();
   await page.getByRole('dialog').getByRole('button', {name:'Delete set'}).click();
@@ -105,6 +152,20 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(menu.getByRole('menuitemradio', {name:'Requirements'})).toHaveAttribute('aria-checked', 'true');
   await shot('menu-1440-light');
 
+  // An external Host request updates this window. An unchanged poll preserves rendered marks.
+  await page.keyboard.press('Escape');
+  await editor().evaluate(el => { el.firstHighlight = el.querySelector('.highlight-word'); });
+  await page.waitForResponse(response => response.url().endsWith('/api/highlight-sets') &&
+    response.request().postDataJSON()?.action === 'snapshot' && response.ok());
+  await expect.poll(() => editor().evaluate(el => el.firstHighlight === el.querySelector('.highlight-word'))).toBe(true);
+  await hostChange({action:'apply',path:file('requirements.md'),choice:'off'});
+  await expect(words()).toHaveCount(0);
+  const external = await hostChange({action:'read'});
+  await hostChange({action:'apply',path:file('requirements.md'),choice:external.sets.find(set => set.name === 'Requirements').id});
+  await expect(words()).toHaveCount(29);
+  await clean();
+  await button().click();
+
   // Default for this folder turns the set on for the folder's other documents.
   await menu.getByRole('menuitemcheckbox', {name:'Default for this folder'}).click();
   await openPath(page, file('other.md'));
@@ -115,6 +176,13 @@ async (page, { openPath, expect, screenshots }) => {
   await menu.getByRole('menuitemradio', {name:'Off'}).click();
   await expect(words()).toHaveCount(0);
   await expect(button()).toHaveAccessibleName('Highlights: off');
+  await button().click();
+  await shot('folder-default-1440-light');
+  await menu.getByRole('menuitem', {name:'Use folder default'}).click();
+  await expect(button()).toHaveAccessibleName('Highlights: Requirements (folder default)');
+  await button().click();
+  await menu.getByRole('menuitemradio', {name:'Off'}).click();
+  await expect(words()).toHaveCount(0);
 
   // Both choices survive a reload; Read shows the words and Source does not.
   await page.reload();
@@ -160,14 +228,16 @@ async (page, { openPath, expect, screenshots }) => {
   await page.getByTestId('highlight-word-button').click();
   const popover = page.getByTestId('highlight-word-popover');
   await expect(popover).toContainText('confirm');
-  await popover.getByRole('radio', {name:'Teal'}).check();
+  await popover.getByRole('radio', {name:'Teal'}).click();
+  await expect(popover.getByRole('radio', {name:'Teal'})).toBeChecked();
   await expect.poll(async () => (await shown()).filter(item => item.startsWith('confirm'))).toEqual(['confirm:teal']);
   await expect(page.getByTestId('selection-toolbar')).toBeVisible();
   check(await editor().evaluate(el => el.editor.state.doc.textBetween(el.editor.state.selection.from, el.editor.state.selection.to)) === 'confirm', 'Highlighting moved the selection');
   await shot('toolbar-1440-light');
   await popover.getByRole('button', {name:'Remove highlight'}).click();
   await expect.poll(async () => (await shown()).some(item => item.startsWith('confirm'))).toBe(false);
-  await popover.getByRole('radio', {name:'Teal'}).check();
+  await popover.getByRole('radio', {name:'Teal'}).click();
+  await expect(popover.getByRole('radio', {name:'Teal'})).toBeChecked();
   await page.keyboard.press('Escape');
   await clean();
 
@@ -222,6 +292,8 @@ async (page, { openPath, expect, screenshots }) => {
   await page.getByRole('button', {name:/^Settings$/}).click();
   await page.getByRole('button', {name:'Highlight sets'}).click();
   await shot('settings-1440-dark');
+  await page.setViewportSize({width: 1920, height: 1080});
+  await shot('settings-1920-dark');
   await page.locator('[data-tab-id="settings"] .document-tab-close').click();
   await page.setViewportSize({width: 1920, height: 1080});
   await openPath(page, file('requirements.md'));
@@ -252,16 +324,5 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(button()).toHaveAccessibleName('Highlights: off');
   await clean();
 
-  // A plugin screen's document view (gallery example of ui.LinkedDocumentView) shows its path's set.
-  await page.evaluate(() => localStorage.setItem('litzio.highlightSets.v1', JSON.stringify({
-    sets: [{ id: 'procedure', name: 'Procedure', words: [{ text: 'valve', color: 'blue' }, { text: 'pump', color: 'red' }, { text: 'flow rate', color: 'green' }] }],
-    documents: { '/example/procedure.md': 'procedure' }, folders: {},
-  })));
-  await page.goto(`${origin}/ui-gallery`);
-  await page.getByRole('navigation', {name: 'Gallery elements'}).getByRole('button', {name: 'Linked document view', exact: true}).click();
-  const preview = page.getByRole('region', {name: 'Document preview content', exact: true});
-  await expect(preview.locator('.highlight-word[data-highlight="blue"]').first()).toHaveText('valve');
-  await expect(preview.locator('.highlight-word[data-highlight="green"]').first()).toHaveText('flow rate');
-  await shot('plugin-view-1440-light');
   return { highlighted: 29 };
 }

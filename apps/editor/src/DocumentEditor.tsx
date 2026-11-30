@@ -14,7 +14,7 @@ import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
 import { X } from "lucide-react";
 import { highlightExtension, highlightRedraw, highlightWordAt } from "./highlight-decorations.ts";
-import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightWordIn, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
+import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightWordIn, observeHighlightPath, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
 import { DocumentFindBar, type DocumentFindHandle } from "./DocumentFindBar.tsx";
 import { ImageRenameContext, imageRenameKey, renameSnapshot, type ImageRenamer } from "./image-rename.ts";
 import type { MediaReplacement } from "../shared/file-operations.ts";
@@ -419,12 +419,20 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   // A gallery owns one disposable reading state, with no drafts, saving or history to retain.
   // Replace state directly rather than authoring a transaction through the document write guard.
   useEffect(() => { if (editor && comparison) editor.view.dispatch(editor.state.tr.setMeta(comparisonLayoutKey, comparison)); }, [editor, comparison]);
-  // Highlight sets are this device's view preference: redraw without a document or history change.
+  // Reuse unchanged words across Host reads. A redraw never changes the document or history.
   useEffect(() => {
     if (!editor) return;
-    const redraw = () => { if (!editor.isDestroyed) editor.view.dispatch(highlightRedraw(editor.state.tr)); };
+    const release = highlights && documentPath ? observeHighlightPath(documentPath) : undefined;
+    let previous: readonly unknown[] | null | undefined;
+    const redraw = () => {
+      const next = highlights && documentPath ? activeHighlightSet(documentPath)?.set.words ?? null : null;
+      if (previous === next || editor.isDestroyed) return;
+      previous = next;
+      editor.view.dispatch(highlightRedraw(editor.state.tr));
+    };
     redraw();
-    return subscribeHighlightSets(redraw);
+    const unsubscribe = subscribeHighlightSets(redraw);
+    return () => { unsubscribe(); release?.(); };
   }, [editor, documentPath, highlights]);
   const previewModel = useRef(document);
   useLayoutEffect(() => {

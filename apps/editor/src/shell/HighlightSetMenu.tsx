@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
-import { activeHighlightSet, chooseHighlightSet, folderDefaultOf, setHighlightFolderDefault, useHighlightState, type HighlightSet } from "../highlight-sets.ts";
+import { activeHighlightSet, chooseHighlightSet, documentHighlightChoice, folderDefaultOf, setHighlightFolderDefault, useHighlightState, type HighlightSet } from "../highlight-sets.ts";
 
 /** Up to three of the set's colors, in word order. */
 function HighlightSetColors({ set }: { set: HighlightSet }) {
@@ -19,11 +19,12 @@ export function HighlightSetMenu({ path, compact, onManage }: { path: string; co
   useTranslation();
   const state = useHighlightState();
   const active = activeHighlightSet(path, state);
+  const choice = documentHighlightChoice(path, state);
   const folderDefault = folderDefaultOf(path, state);
   const label = active
     ? i18n.t(active.source === "folder" ? "Highlights: {{name}} (folder default)" : "Highlights: {{name}}", { name: active.set.name })
     : i18n.t("Highlights: off");
-  const tip = `${label} — ${i18n.t("Remembered here; never saved in the document.")}`;
+  const tip = `${label} — ${i18n.t("Shared on this Host. Stored outside the document.")}`;
   return <DropdownMenu>
     <Tooltip>
       <TooltipTrigger render={<DropdownMenuTrigger render={<Button type="button" variant="ghost" size={active ? "sm" : "icon-sm"}
@@ -42,10 +43,14 @@ export function HighlightSetMenu({ path, compact, onManage }: { path: string; co
         {folderDefault === set.id ? <span className="highlight-set-menu-hint">{i18n.t("Folder default")}</span> : null}
         <HighlightSetColors set={set} />
       </DropdownMenuItem>)}
-      <DropdownMenuItem role="menuitemradio" aria-checked={!active} onClick={() => chooseHighlightSet(path, "off")}>
-        <span className="highlight-set-menu-mark">{!active ? <Check aria-hidden="true" /> : null}</span>
+      <DropdownMenuItem role="menuitemradio" aria-checked={!active && (!folderDefault || choice === "off")} disabled={!state.revision} onClick={() => chooseHighlightSet(path, "off")}>
+        <span className="highlight-set-menu-mark">{!active && (!folderDefault || choice === "off") ? <Check aria-hidden="true" /> : null}</span>
         <span className="highlight-set-menu-name">{i18n.t("Off")}</span>
       </DropdownMenuItem>
+      {folderDefault && choice !== undefined ? <DropdownMenuItem onClick={() => chooseHighlightSet(path, null)}>
+        <span className="highlight-set-menu-mark" />
+        <span className="highlight-set-menu-name">{i18n.t("Use folder default")}</span>
+      </DropdownMenuItem> : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem role="menuitemcheckbox" aria-checked={Boolean(active && folderDefault === active.set.id)} disabled={!active}
         onClick={() => { if (active) setHighlightFolderDefault(path, folderDefault === active.set.id ? null : active.set.id); }}>

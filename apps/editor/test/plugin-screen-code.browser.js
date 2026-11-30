@@ -465,6 +465,11 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(workspace.getByTestId('document-view-highlight')).toBeVisible();
   await expect(highlight).toHaveAttribute('data-target-kind','cell');
   await expect.poll(()=>highlight.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.screen-document-view').querySelector('table').rows[1].cells[11].getBoundingClientRect();return Math.max(...['top','left','width','height'].map(key=>Math.abs(a[key]-b[key])));})).toBeLessThan(2);
+  // A Host write updates the already-mounted plugin document view without reopening it.
+  const setResponse = await page.request.post(origin + '/api/highlight-sets', {headers:{Connection:'close',Origin:origin},
+    data:{action:'create',name:'Preview terms',path:documentPath,words:[{text:'fixed sample',color:'violet'}]}});
+  expect(setResponse.status()).toBe(200);
+  await expect(preview.locator('.highlight-word[data-highlight="violet"]').first()).toHaveText('Fixed sample');
   // Read-only DocumentView uses the same table spacing policy as Read mode.
   expect(await preview.locator('.table-grid').evaluate(el=>{
     const css=getComputedStyle(el);return parseFloat(css.paddingBottom)===0&&parseFloat(css.paddingRight)===0;
