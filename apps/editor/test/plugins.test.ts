@@ -982,7 +982,13 @@ test("unregister succeeds and reports the remaining data path when cleanup is bl
     const directory = path.join(dataDirectory, key), outside = path.join(root, "outside");
     const host = new PluginHost(path.join(root, "state.json"), { dataDirectory, warn: message => warnings.push(message) });
     try {
-      await host.invoke("register", { directory: lifecycleFixture(root, id) });
+      const source = lifecycleFixture(root, id, `import {existsSync} from "node:fs";
+        import {join} from "node:path";
+        export function activate({dataDirectory}) {
+          const message = existsSync(join(dataDirectory, "model.bin")) ? "has model" : "empty";
+          return {operations: {}, status: () => ({available: true, message}), dispose() {}};
+        }`);
+      await host.invoke("register", { directory: source });
       const retained = blocked === "linked root" ? path.join(outside, key) : blocked === "linked directory" ? outside : directory;
       mkdirSync(retained, { recursive: true });
       const marker = path.join(retained, "model.bin");
@@ -1005,12 +1011,64 @@ test("unregister succeeds and reports the remaining data path when cleanup is bl
         assert.deepEqual(removed.plugins, []);
         assert.ok(warnings.some(message => message.includes(JSON.stringify(directory))));
         assert.equal(readFileSync(marker, "utf8"), "cache");
+        if (blocked === "locked directory") {
+          warnings.length = 0;
+          const registered = await host.invoke("register", { directory: source }) as any;
+          assert.equal(registered.receipt.outcome, "success");
+          assert.equal(registered.retainedDataDirectory, directory);
+          assert.ok(warnings.some(message => message.includes(JSON.stringify(directory))));
+          await host.invoke("unregister", { id });
+        }
       } finally { fault.mock.restore(); syncBuiltinESMExports(); }
+      if (blocked === "locked directory") {
+        const installed = await host.invoke("install", { directory: source }) as any;
+        assert.equal(installed.receipt.outcome, "success");
+        assert.equal(installed.retainedDataDirectory, undefined);
+        assert.equal(installed.plugins[0].status.message, "empty");
+        assert.equal(existsSync(marker), false);
+      }
     } finally {
       await host.close();
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+test("a restarted Host refuses to delete through a repointed data root junction", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-moved-data-"));
+  const a = path.join(root, "a"), b = path.join(root, "b"), alias = path.join(root, "data");
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  const id = "fixture.moved-data", key = createHash("sha256").update(id).digest("hex");
+  const state = path.join(root, "state.json"), dataDirectory = path.join(alias, "plugin-data");
+  const warnings: string[] = [], options = { dataDirectory, warn: (message: string) => warnings.push(message) };
+  const aModel = path.join(a, "plugin-data", key, "model.bin"), bModel = path.join(b, "plugin-data", key, "model.bin");
+  let host: PluginHost | undefined;
+  try {
+    mkdirSync(a);
+    symlinkSync(a, alias, linkType);
+    host = new PluginHost(state, options);
+    await host.invoke("install", { directory: lifecycleFixture(root, id) });
+    writeFileSync(aModel, "original model");
+    await host.invoke("disable", { id });
+    await host.close();
+    host = new PluginHost(state, options);
+    await host.start();
+    assert.equal((await host.list())[0]!.enabled, false);
+
+    mkdirSync(path.dirname(bModel), { recursive: true });
+    writeFileSync(bModel, "other model");
+    fs.renameSync(alias, path.join(root, "original-link"));
+    symlinkSync(b, alias, linkType);
+    const removed = await host.invoke("unregister", { id }) as any;
+    assert.equal(removed.receipt.outcome, "success");
+    assert.equal(removed.retainedDataDirectory, path.join(dataDirectory, key));
+    assert.ok(warnings.some(message => message.includes(JSON.stringify(removed.retainedDataDirectory))));
+    assert.equal(readFileSync(aModel, "utf8"), "original model");
+    assert.equal(readFileSync(bModel, "utf8"), "other model");
+  } finally {
+    await host?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("Host storage serializes concurrent changes and preserves data on quota or corruption failures", async () => {
