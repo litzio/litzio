@@ -14,6 +14,14 @@ type ExpectedConsoleErrorRule = {
 };
 
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
+  "html-preview": [
+    { text: "The frame attempting navigation of the top-level window is sandboxed", pathname: "", minimum: 0, maximum: 1, description: "preview navigation cannot move the app" },
+    { text: "A bad HTTP response code (404) was received when fetching the script.", pathname: "", minimum: 0, maximum: 1, description: "service worker registration script is denied" },
+    { status: 403, pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "preview cannot read the Host API" },
+    { text: "has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @", pathname: "", minimum: 0, maximum: 2, description: "other preview and Host origins do not allow access" },
+    { networkError: "net::ERR_FAILED", pathname: "/wiring.html", minimum: 0, maximum: 1, description: "foreign preview fetch is blocked" },
+    { networkError: "net::ERR_FAILED", pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "cross-origin Host refusal is blocked by CORS" },
+  ],
   "local-host": [{status:503,pathname:"/api/host-capabilities",minimum:1,description:"local observation recovers after outage"}],
   "vite-plugins": [
     { status: 400, pathname: "/api/folder-browse", minimum: 1, description: "A missing folder is rejected during explicit address navigation" },

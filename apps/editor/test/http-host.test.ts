@@ -821,18 +821,27 @@ test("HTML preview serves only its directory and never dispatches Host APIs", as
   const origin = new URL(preview.url).origin;
   assert.notEqual(origin, url);
   const read = (pathname: string) => requestPreview(pathname, { Host: new URL(origin).host });
-  const requestPreview = (pathname: string, headers: Record<string, string>) => new Promise<{ status: number; mime: string | undefined; body: string }>((resolve, reject) => {
+  const requestPreview = (pathname: string, headers: Record<string, string>) => new Promise<{ status: number; mime: string | undefined; allowOrigin?: string; body: string }>((resolve, reject) => {
     const req = request(url, { path: pathname, headers }, res => {
       res.setEncoding("utf8");
       let body = "";
       res.on("data", chunk => { body += chunk; });
-      res.on("end", () => resolve({ status: res.statusCode!, mime: res.headers["content-type"], body }));
+      res.on("end", () => resolve({ status: res.statusCode!, mime: res.headers["content-type"], allowOrigin: res.headers["access-control-allow-origin"], body }));
     });
     req.on("error", reject);
     req.end();
   });
-  assert.deepEqual(await read("/Report.htm"), { status: 200, mime: "text/html", body: "<title>Report</title>" });
+  assert.deepEqual(await read("/Report.htm"), { status: 200, mime: "text/html", allowOrigin: undefined, body: "<title>Report</title>" });
   assert.equal((await read("/style.css")).mime, "text/css");
+  fs.writeFileSync(path.join(folder, "worker.js"), "self.addEventListener('install', () => {});");
+  assert.equal((await read("/worker.js")).status, 200);
+  const previewHost = new URL(origin).host;
+  assert.equal((await requestPreview("/worker.js", { Host: previewHost, "Service-Worker": "script" })).status, 404);
+  for (const [requestOrigin, status] of [[origin, 200], ["http://other.localhost", 403]] as const) {
+    const response = await requestPreview("/Report.htm", { Host: previewHost, Origin: requestOrigin });
+    assert.equal(response.status, status);
+    assert.equal(response.allowOrigin, undefined);
+  }
   assert.equal((await read("/nested/inside.css")).status, 200);
   for (const pathname of ["/parent.css", "/%2e%2e/parent.css", "/.private.css", "/linked/inside.css", "/api/host-capabilities"]) {
     assert.equal((await read(pathname)).status, 404, pathname);

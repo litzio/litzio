@@ -15,7 +15,7 @@ import * as pluginSdk from "@litzio/plugin-sdk";
 import { readDocument, writeDocument } from "@litzio/plugin-sdk/node";
 import { test as base, expect, chromium, type BrowserContext, type ConsoleMessage, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, renameSync, unlinkSync, writeFileSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, renameSync, unlinkSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
@@ -351,6 +351,14 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     const githubFixture = name === "vite-plugins" && process.env.LITZIO_BROWSER_DAEMON_DIR
       ? readFileSync(path.join(process.env.LITZIO_BROWSER_DAEMON_DIR, "fixture-github-origin"), "utf8") : undefined;
     const htmlFixture = name === "html-preview" ? writeHtmlPreviewFixture(path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "html-preview"), screenshots) : undefined;
+    if (htmlFixture) {
+      copyFileSync(path.join(REPOSITORY_ROOT, "apps/editor/node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"), path.join(htmlFixture.folder, "local.ttf"));
+      writeFileSync(path.join(htmlFixture.folder, "data.json"), JSON.stringify({ label: "Local JSON" }));
+      writeFileSync(path.join(htmlFixture.folder, "local-data.mjs"), 'const data = await (await fetch("./data.json")).json(); document.body.dataset.localData = data.label;');
+      writeFileSync(path.join(htmlFixture.folder, "worker.js"), 'self.addEventListener("install", () => {});');
+      appendFileSync(path.join(htmlFixture.folder, "wiring.html"), '<script type="module" src="./local-data.mjs"></script>');
+      appendFileSync(path.join(htmlFixture.folder, "layout.css"), '@font-face{font-family:PreviewFixture;src:url("./local.ttf")} main{font-family:PreviewFixture,sans-serif}');
+    }
     const htmlPreviewFixture = htmlFixture && { folder: htmlFixture.folder, change: () => {
       const source = readFileSync(htmlFixture.report, "utf8");
       writeFileSync(htmlFixture.report, source.replaceAll("Converter validation", "Updated converter validation"));

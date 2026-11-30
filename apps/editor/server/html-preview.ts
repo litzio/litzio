@@ -93,6 +93,8 @@ export function createHtmlPreviews(access: FileAccess, enabled: boolean) {
       if (!authority) return false;
       const port = req.socket.localPort;
       const scope = enabled && port === Number(authority[2] ?? 80) ? current(authority[1]!) : undefined;
+      // Preview assets are private to their origin, including under development middleware.
+      res.removeHeader("Access-Control-Allow-Origin");
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("Referrer-Policy", "no-referrer");
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -100,6 +102,9 @@ export function createHtmlPreviews(access: FileAccess, enabled: boolean) {
       res.setHeader("Content-Security-Policy", `sandbox allow-same-origin allow-scripts allow-forms allow-popups allow-downloads; object-src 'none'; frame-ancestors 'self' http://localhost:${port} http://127.0.0.1:${port} ${DESKTOP_ORIGIN}`);
       if (!scope || req.headers["service-worker"] === "script" || req.headers["sec-fetch-dest"] === "serviceworker") {
         res.statusCode = 404; res.end(); return true;
+      }
+      if (req.headers.origin !== undefined && req.headers.origin !== `http://${authority[1]}.localhost${port === 80 ? "" : `:${port}`}`) {
+        res.statusCode = 403; res.end(); return true;
       }
       if (req.method !== "GET" && req.method !== "HEAD") {
         res.statusCode = 405; res.end(); return true;

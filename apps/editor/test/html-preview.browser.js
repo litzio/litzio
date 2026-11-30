@@ -4,6 +4,8 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   await page.getByTestId("folder-open").click();
   const report = page.frameLocator('iframe[title="converter-report.html"]');
   const wiring = page.frameLocator('iframe[title="wiring.html"]');
+  const appUrl = page.url();
+  const appOrigin = appUrl.split("/").slice(0, 3).join("/");
   const reportTab = page.getByRole("tab", { name: "converter-report.html", exact: true });
   await page.getByRole("treeitem", { name: "converter-report.html", exact: true }).click();
   await expect(report.getByRole("heading", { name: "Converter validation", exact: true })).toBeVisible();
@@ -11,7 +13,7 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
     let parentAccessible = true;
     try { void parent.document.body; } catch { parentAccessible = false; }
     return { parentAccessible, foreignOrigin: location.origin !== appOrigin, node: typeof window.require, bridge: typeof window.litzioDesktop };
-  }, page.url().split("/").slice(0, 3).join("/"));
+  }, appOrigin);
   expect(boundary).toEqual({ parentAccessible: false, foreignOrigin: true, node: "undefined", bridge: "undefined" });
   await report.getByRole("tab", { name: "Test method" }).click();
   await expect(report.getByRole("heading", { name: "Test method" })).toBeVisible();
@@ -24,7 +26,31 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   await expect(wiring.getByRole("img", { name: "Converter bench connections" })).toBeVisible();
   await expect.poll(() => wiring.locator("img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   await expect(wiring.locator("body")).toHaveCSS("background-color", "rgb(239, 243, 248)");
+  await expect(wiring.locator("body")).toHaveAttribute("data-local-data", "Local JSON");
+  expect(await wiring.locator("main").evaluate(async () =>
+    (await document.fonts.load('20px PreviewFixture')).some(face => face.status === "loaded"))).toBe(true);
+  const wiringUrl = await page.locator('iframe[title="wiring.html"]').getAttribute("src");
+  const reportUrl = await page.locator('iframe[title="converter-report.html"]').getAttribute("src");
+  const reportOrigin = reportUrl.split("/").slice(0, 3).join("/");
+  const host = await page.request.get(appOrigin + "/api/host-capabilities", { headers: { Origin: reportOrigin, Connection: "close" } });
+  expect(host.status()).toBe(403);
   await reportTab.click();
+  expect(await report.locator("body").evaluate(async (_body, { appOrigin, wiringUrl }) => {
+    let navigationBlocked = false;
+    try { top.location = appOrigin + "/?preview-navigation-test"; } catch (error) { navigationBlocked = error.name === "SecurityError"; }
+    const rejected = url => fetch(url).then(() => false, error => error instanceof TypeError);
+    const workerScriptAvailable = (await fetch('./worker.js')).ok;
+    let registrationBlocked = false;
+    if (navigator.serviceWorker) {
+      try {
+        const registration = await navigator.serviceWorker.register("./worker.js");
+        await registration.unregister();
+      } catch { registrationBlocked = true; }
+    } else registrationBlocked = true;
+    return { navigationBlocked, hostBlocked: await fetch(appOrigin + "/api/host-capabilities").then(response => response.status === 403, error => error instanceof TypeError),
+      foreignBlocked: await rejected(wiringUrl), registrationBlocked, workerScriptAvailable };
+  }, { appOrigin, wiringUrl })).toEqual({ navigationBlocked: true, hostBlocked: true, foreignBlocked: true, registrationBlocked: true, workerScriptAvailable: true });
+  expect(page.url()).toBe(appUrl);
   await expect(report.getByRole("heading", { name: "Test method" })).toBeVisible();
   await expect(report.getByText(/Input voltage was held/)).toBeVisible();
   htmlPreviewFixture.change();

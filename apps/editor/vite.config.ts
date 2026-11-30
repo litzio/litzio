@@ -169,6 +169,9 @@ export default defineConfig({
   ],
   server: {
     host: "127.0.0.1",
+    // The development UI is same-origin. Vite's default CORS runs before our
+    // middleware and also matches the isolated preview's *.localhost origins.
+    cors: false,
     port: 5173,
     strictPort: true,
   },
