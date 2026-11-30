@@ -49,7 +49,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(barEntry).toHaveAttribute('aria-current','page');
   const target = workspace.getByRole('button',{name:'Menu target',exact:true});
   await page.keyboard.press('F11');
-  await expect(page.locator('.app-titlebar')).toBeHidden();
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
   await target.click({button:'right'});
   await expect(page.getByRole('menuitem',{name:'Run action'})).toBeVisible();
   const bounds = await page.getByRole('menu').boundingBox();
@@ -58,7 +58,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(workspace.locator('output')).toHaveText('Ready');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(page.locator('.app-titlebar')).toBeHidden();
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
   await expect(target).toBeFocused();
   await page.keyboard.press('F11');
   await expect(barEntry).toBeVisible();
@@ -187,7 +187,20 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   const select = workspace.getByRole('combobox',{name:'Display'});
   const fullscreen = page.locator('.app-shell--fullscreen');
   const exitFullscreen = page.getByRole('button', {name:'Exit full screen',exact:true});
-  const exitHint = page.locator('[data-slot="tooltip-content"][data-open]').filter({hasText:'Exit full screen (F11)'});
+  const enterFullscreen = page.getByRole('button', {name:'Full screen',exact:true});
+  const titleAssistant = page.locator('.title-actions').getByRole('button', {name:'Assistant',exact:true});
+  const assistant = page.getByTestId('assistant-panel');
+  const titleButtonBounds = () => page.locator('.title-actions button').evaluateAll(buttons =>
+    buttons.map(button => button.getBoundingClientRect().toJSON()));
+  const normalBounds = await titleButtonBounds();
+  const assistantSettings = {provider:'codex', permissionMode:'opened-folders', model:'gpt-6-luna', reasoningEffort:'low'};
+  await page.route('**/api/assistant/diagnostics*', route => route.fulfill({json:{provider:'codex', connected:false, checkedAt:0}}));
+  await page.route('**/api/assistant/settings', route => route.fulfill({json:assistantSettings}));
+  await page.route('**/api/assistant/models*', route => route.fulfill({
+    json:{provider:'codex', fullAccessAllowed:false, models:[], updatedAt:1793590000000},
+  }));
+  await page.route('**/api/assistant/conversations*', route => route.fulfill({json:[]}));
+  await page.route('**/api/assistant/environment*', route => route.fulfill({json:{cwd:'C:/assistant', instructions:'C:/assistant/AGENTS.md', skills:[]}}));
   const command = async (name, label = name) => {
     await page.keyboard.press('Control+/');
     const search = page.getByRole('combobox', {name:'Search documents and commands'});
@@ -197,15 +210,16 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   };
   await page.getByRole('button', {name:'Tab actions',exact:true}).click();
   await page.getByRole('menuitem', {name:'View full screen',exact:true}).click();
-  await expect(exitFullscreen).toHaveCSS('opacity', '1');
-  await expect(exitHint).toBeVisible();
+  await expect(exitFullscreen).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(titleButtonBounds).toEqual(normalBounds);
+  await expect(assistant).toBeHidden();
   expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
-  for (const part of ['.activity-bar', '.sidebar', '.app-titlebar', '.app-header']) {
+  for (const part of ['.activity-bar', '.sidebar', '.app-brand', '.command-center-trigger', '.app-header']) {
     await expect(page.locator(part)).toBeHidden();
   }
   await expect.poll(() => workspace.evaluate(node => {
     const rect = node.getBoundingClientRect();
-    return [rect.left, rect.top, rect.right - innerWidth, rect.bottom - innerHeight];
+    return [rect.left, rect.top - document.querySelector(".app-titlebar").getBoundingClientRect().bottom, rect.right - innerWidth, rect.bottom - innerHeight];
   })).toEqual([0, 0, 0, 0]);
   await select.press('ArrowDown');
   await select.press('Escape');
@@ -226,65 +240,88 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(fullscreen).toBeVisible();
   await command('Measurements');
   await expect(workspace).toBeVisible();
-  await expect(exitFullscreen).toHaveCSS('opacity', '0');
-  await expect(exitHint).toBeHidden();
-  await page.mouse.move(720, 0);
-  await expect(exitFullscreen).toHaveCSS('opacity', '1');
-  await page.mouse.move(720, 80);
-  await expect(exitFullscreen).toHaveCSS('opacity', '0');
-  await page.mouse.move(1416, 0);
-  await expect(exitFullscreen).toHaveCSS('opacity', '1');
+  await titleAssistant.click();
+  await expect(assistant).toBeVisible();
+  await expect.poll(titleButtonBounds).toEqual(normalBounds);
+  await expect.poll(async () => (await workspace.boundingBox()).width + (await assistant.boundingBox()).width).toBe(1440);
+  const draft = assistant.locator('textarea');
+  await draft.fill('Summarize the measurements.');
+  await titleAssistant.click();
+  await expect(assistant).toBeHidden();
   await exitFullscreen.click();
+  await expect(assistant).toBeHidden();
   await expect(page.locator('.app-header')).toBeVisible();
 
+  await titleAssistant.click();
+  await expect(draft).toHaveValue('Summarize the measurements.');
+  await enterFullscreen.click();
+  await expect(assistant).toBeVisible();
+  await expect(draft).toHaveValue('Summarize the measurements.');
+  await expect.poll(titleButtonBounds).toEqual(normalBounds);
+  await exitFullscreen.click();
+  await expect(assistant).toBeVisible();
+  await expect(draft).toHaveValue('Summarize the measurements.');
+
+  await page.setViewportSize({width:640, height:900});
+  const narrowBounds = await titleButtonBounds();
+  const searchBounds = await page.locator('.command-center-trigger').boundingBox();
+  expect(searchBounds.x + searchBounds.width).toBeLessThanOrEqual(narrowBounds[0].left);
+  await enterFullscreen.click();
+  await expect(assistant).toBeVisible();
+  await expect.poll(titleButtonBounds).toEqual(narrowBounds);
+  await expect.poll(async () => (await assistant.boundingBox()).width).toBe(640);
+  expect((await assistant.boundingBox()).y).toBeGreaterThanOrEqual(narrowBounds[0].bottom);
+  await page.setViewportSize({width:1440, height:900});
+  await expect.poll(titleButtonBounds).toEqual(normalBounds);
+  await expect.poll(async () => (await workspace.boundingBox()).width + (await assistant.boundingBox()).width).toBe(1440);
+  await page.setViewportSize({width:640, height:900});
+  await expect.poll(async () => (await assistant.boundingBox()).width).toBe(640);
+  await titleAssistant.click();
+  await expect(assistant).toBeHidden();
+  await page.keyboard.press('Control+Shift+Y');
+  await expect(assistant).toBeVisible();
+  await command('>Assistant', 'Assistant');
+  await expect(assistant).toBeHidden();
+  await command('>Assistant', 'Assistant');
+  await expect(assistant).toBeVisible();
+  await exitFullscreen.click();
+  await expect(assistant).toBeVisible();
+  await titleAssistant.click();
+  await command('a.md');
+  await enterFullscreen.click();
+  await command('>Find in document', 'Find in document');
+  const findInput = page.getByTestId('document-find-input');
+  await expect(findInput).toBeFocused();
+  expect((await findInput.boundingBox()).width).toBeGreaterThan(80);
+  expect((await page.locator('.document-find').boundingBox()).y).toBeGreaterThanOrEqual(narrowBounds[0].bottom);
+  await page.keyboard.press('Escape');
+  await command('>Exit full screen', 'Exit full screen');
+  await barEntry.click();
+  await page.setViewportSize({width:1440,height:1000});
+
   if (screenshots) {
-    await page.setViewportSize({width:1920, height:1080});
-    for (const theme of ['light', 'dark']) {
-      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; return document.fonts.ready; }, theme);
-      await page.mouse.move(720, 80);
-      await page.keyboard.press('F11');
-      await expect(exitHint).toBeVisible();
-      await expect(exitHint).toHaveCSS('opacity', '1');
-      await page.screenshot({path:`tmp/2110/plugin-1920-${theme}-exit.png`});
-      await page.keyboard.press('F11');
-      await expect(fullscreen).toBeHidden();
-    }
-    const capture = async (width, theme, panel, shown = true) => {
+    const capture = async (width, theme, tab) => {
       await page.setViewportSize({width, height:width === 1920 ? 1080 : 900});
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; return document.fonts.ready; }, theme);
-      await page.mouse.move(width - 24, 80);
-      await expect(exitFullscreen).toHaveCSS('opacity', '0');
-      if (shown) await page.screenshot({path:`tmp/2110/${panel}-${width}-${theme}.png`});
-      if (width === 1920 && panel === 'plugin') return;
-      await page.mouse.move(width - 24, 0);
-      await expect(exitFullscreen).toHaveCSS('opacity', '1');
-      await page.screenshot({path:`tmp/2110/${panel}-${width}-${theme}-exit.png`});
-      await page.mouse.move(0, 80);
+      for (const panel of ['closed', 'open']) {
+        if (panel === 'open') await titleAssistant.click();
+        for (const mode of ['normal', 'fullscreen']) {
+          if (mode === 'fullscreen') await enterFullscreen.click();
+          await page.mouse.move(0, 75);
+          await page.screenshot({path:`tmp/2117/${tab}-${width}-${theme}-${panel}-${mode}.png`});
+        }
+        await exitFullscreen.click();
+        if (panel === 'open') await titleAssistant.click();
+      }
     };
-    await command('>View full screen','View full screen');
     for (const width of [1920, 1440]) {
       for (const theme of ['light', 'dark']) await capture(width, theme, 'plugin');
     }
-    await capture(640, 'dark', 'plugin', false);
     await command('a.md');
     await expect(page.locator('.tiptap:visible')).toBeVisible();
     for (const width of [1920, 1440]) {
       for (const theme of ['light', 'dark']) await capture(width, theme, 'document');
     }
-    await command('>Find in document', 'Find in document');
-    await expect(page.locator('.document-find')).toBeVisible();
-    await page.mouse.move(1416, 0);
-    const findInput = page.getByTestId('document-find-input');
-    await expect(findInput).toBeFocused();
-    expect((await findInput.boundingBox()).width).toBeGreaterThan(80);
-    await exitFullscreen.hover();
-    await expect(exitHint).toBeVisible();
-    const [exitBox, findBox, hintBox] = await Promise.all([exitFullscreen.boundingBox(), page.locator('.document-find').boundingBox(), exitHint.boundingBox()]);
-    expect(findBox.x + findBox.width).toBeLessThanOrEqual(exitBox.x);
-    expect(findBox.y + findBox.height).toBeLessThanOrEqual(hintBox.y);
-    await page.screenshot({path:'tmp/2110/document-1440-dark-find.png'});
-    await page.keyboard.press('Escape');
-    await command('>Exit full screen', 'Exit full screen');
     await barEntry.click();
     await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(() => document.documentElement.dataset.theme = 'light');

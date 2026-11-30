@@ -406,9 +406,9 @@ real-user Windows acceptance or all display-scale behavior.
 
 ## Tab full screen
 
-Tab full screen hides the Editor title strip and other shell panels inside the current window. The window keeps its size, position and maximized state, and the Windows taskbar follows its usual visibility rules. The native minimize, maximize and close buttons remain visible. A strip beside them keeps the window draggable and places the tab's exit control clear of the native buttons.
+Tab full screen hides the brand and command search in the Editor title strip. The window keeps its size, position and maximized state, and the Windows taskbar follows its usual visibility rules. The native minimize, maximize and close buttons remain visible. The draggable strip retains the Full screen toggle and Assistant controls to their left, in the same position in both modes. The active tab and Assistant start below the caption controls.
 
-[Tab full screen in a non-maximized Windows window](assets/tab-fullscreen/desktop-windowed-light.png).
+In the same non-maximized Windows window with Assistant open: [normal](assets/tab-fullscreen/desktop-windowed-light-normal.png) and [tab full screen](assets/tab-fullscreen/desktop-windowed-light.png).
 
 ## Plugin source folder (#1928)
 

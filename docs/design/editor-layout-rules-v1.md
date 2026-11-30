@@ -256,16 +256,16 @@ select row; the table block menu separates its View checkbox from mutation group
 
 ## Tab full screen (#2037)
 
-The focused tab fills the available content area. Desktop reserves the native caption overlay height for the window buttons and a drag strip. The browser extends the tab to the viewport edges. Document content retains its normal width preference and insets. The top-right exit overlay uses the shared compact ghost icon Button, Lucide Minimize and a Tooltip naming F11. On Desktop it sits beside the native buttons. In the browser the shared task header, PDF toolbar and document Find bar clear the overlay.
+The focused tab fills the available area below the title strip and beside a docked Assistant. Below the existing Explorer/Assistant breakpoint the Assistant overlays the tab and keeps the title actions reachable. Keyboard focus stays within the overlay and the two title actions while the covered content is inert.
+
+Full screen and Assistant share one right-aligned action group in both modes. Desktop reserves the native caption overlay and keeps the group to its left. Full screen uses the shared compact ghost icon Button, Lucide Maximize/Minimize and a Tooltip naming F11. Assistant keeps its title-strip icon, label, shortcut and width-based compact treatment. Task headers, PDF controls, document Find and the Assistant header all start below the title actions.
 
 The existing notification button moves to the lower left and the automatic card and manual popover open beside it. They use their usual edge insets and remain outside the editing history boundary.
 
-The plugin captures show [1920×1080 light](assets/tab-fullscreen/plugin-1920-light-exit.png),
-[1920×1080 dark](assets/tab-fullscreen/plugin-1920-dark-exit.png),
-[1440×900 light](assets/tab-fullscreen/plugin-1440-light-exit.png),
-[1440×900 dark](assets/tab-fullscreen/plugin-1440-dark-exit.png), and
-[640px dark](assets/tab-fullscreen/plugin-640-dark-exit.png). The
-[document Find capture](assets/tab-fullscreen/document-1440-dark-find.png) shows clearance beside the exit control.
+| View | Normal | Tab full screen |
+| --- | --- | --- |
+| Plugin, 1920×1080, light, Assistant open | [Normal](assets/tab-fullscreen/plugin-1920-light-open-normal.png) | [Full screen](assets/tab-fullscreen/plugin-1920-light-open-fullscreen.png) |
+| Document, 1440×900, dark, Assistant closed | [Normal](assets/tab-fullscreen/document-1440-dark-closed-normal.png) | [Full screen](assets/tab-fullscreen/document-1440-dark-closed-fullscreen.png) |
 
 ## Activity bar notifications (#1994)
 

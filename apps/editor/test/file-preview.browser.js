@@ -140,14 +140,23 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout }) => {
   const pdf = page.locator('.pdf-viewer');
   await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
   await page.keyboard.press('F11');
-  await expect(page.getByRole('button',{name:'Exit full screen'})).toHaveCSS('opacity','1');
-  await expect(page.locator('.app-titlebar')).toBeHidden();
+  await expect(page.getByRole('button',{name:'Exit full screen'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
   await expect(pdf.getByRole('button',{name:'Zoom in',exact:true})).toBeEnabled();
+  const titleAssistant = page.locator('.title-actions .assistant-trigger');
+  const assistantPanel = page.getByTestId('assistant-panel');
+  await titleAssistant.click();
+  await expect(assistantPanel).toBeVisible();
+  await expect.poll(async () => {
+    const tab = await pdf.boundingBox(), panel = await assistantPanel.boundingBox();
+    return tab.x + tab.width - panel.x;
+  }).toBe(0);
+  await titleAssistant.click();
   await page.keyboard.press('F11');
   await expect(page.getByRole('tab',{name:'reading.pdf',selected:true})).toBeVisible();
   await page.getByRole('button',{name:'Tab actions',exact:true}).click();
   await page.getByRole('menuitem',{name:'View full screen',exact:true}).click();
-  await expect(page.locator('.app-titlebar')).toBeHidden();
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
   await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
   await page.keyboard.press('F11');
   await expect(page.getByRole('tab',{name:'reading.pdf',selected:true})).toBeVisible();

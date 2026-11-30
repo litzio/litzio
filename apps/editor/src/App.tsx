@@ -24,7 +24,6 @@ import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHigh
 import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { useShellLayout } from "./shell/useShellLayout.ts";
-import { FullscreenExit } from "./shell/FullscreenExit.tsx";
 import { AssistantPanel, rememberAssistantWidth, type AssistantLocalSubmission, type AssistantButtonStatus } from "./shell/AssistantPanel.tsx";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
@@ -97,7 +96,7 @@ const SPLIT_MIN_WIDTH = 432 * 2 + 1;
 const desktop = typeof window === "undefined" ? undefined : window.litzioDesktop;
 const hasVisiblePopup = (includeMenus = false) => [...globalThis.document.querySelectorAll(
   includeMenus ? '[role="dialog"], [aria-modal="true"], [role="menu"]' : '[role="dialog"], [aria-modal="true"]',
-)].some(element => element.getClientRects().length > 0);
+)].some(element => !element.matches(".app-shell") && element.getClientRects().length > 0);
 
 type ClosedTab =
   | { kind: "file"; path: string }
@@ -125,7 +124,7 @@ function EditorApp() {
   const [error, setError, errorCause] = useMessageState("");
   const [fullscreen, setTabFullscreen] = useState(false);
   const {
-    assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
+    assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
@@ -803,7 +802,7 @@ function EditorApp() {
     if (operationRef.current || settingsDisabled) return;
     if (sidebarOverlay) closeSidebar();
     if (activeId !== "settings") settingsReturnTab.current = activeId;
-    if (assistantOverlay && !fullscreen) setAssistantOpen(false);
+    if (assistantOverlay) setAssistantOpen(false);
     settingsFocusRequested.current = true;
     if (settingsGroup) {
       settingsFocusRequested.current = false;
@@ -1125,7 +1124,7 @@ function EditorApp() {
       }
       return;
     }
-    if (!fullscreen && ASSISTANT_SHORTCUT.matches(event) && event.key !== "Process" && event.keyCode !== 229 && assistantAvailable) {
+    if (ASSISTANT_SHORTCUT.matches(event) && event.key !== "Process" && event.keyCode !== 229 && assistantAvailable) {
       if (globalThis.document.querySelector('[data-slot="dialog-content"]')) return;
       event.preventDefault(); toggleAssistant(); return;
     }
@@ -1315,8 +1314,11 @@ function EditorApp() {
     ...(fullscreen && activeId ? [{ id: "close-active-tab", kind: "command" as const, label: i18n.t("Close tab"), icon: X,
       disabled: busy || Boolean(continuation), run: () => closeTab(activeId) }] : []),
     ...screens.filter((screen,index,all)=>all.findIndex(s=>s.plugin===screen.plugin&&s.id===screen.id)===index).map(screen=>({id:`screen:${screen.plugin}:${screen.id}`,kind:"command" as const,label:`${screen.plugin}: ${screen.title} ${i18n.t("Open view")}`,icon:viewScreenIcon(screen.icon),takesFocus:true,run:()=>openScreen(screen)})),
-    ...(assistantAvailable && !fullscreen ? [{ id: "assistant", kind: "command" as const, label: i18n.t("Assistant"), icon: MessageSquare, takesFocus: true,
-      shortcut: ASSISTANT_SHORTCUT.label, keywords: ["assistant", "비서"], run: () => { assistantReturn.current = commandReturnFocus.current; setAssistantOpen(true); } }] : []),
+    ...(assistantAvailable ? [{ id: "assistant", kind: "command" as const, label: i18n.t("Assistant"), icon: MessageSquare, takesFocus: true,
+      shortcut: ASSISTANT_SHORTCUT.label, keywords: ["assistant", "비서"], run: () => {
+        if (fullscreen && assistantOpen) closeAssistant();
+        else { assistantReturn.current = commandReturnFocus.current; setAssistantOpen(true); }
+      } }] : []),
     ...(samplePath ? [{ id: "open-sample", kind: "command" as const, label: i18n.t("Open sample document"), icon: FileText, takesFocus: true, disabled: busy || Boolean(continuation),
       keywords: ["sample", "샘플"], run: openSample }] : []),
     ...tabs.map((tab, index) => ({
@@ -1448,9 +1450,8 @@ function EditorApp() {
     })];
 
   return (<>
-    <div ref={shell} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} className={`app-shell${fullscreen ? " app-shell--fullscreen" : assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${split && !fullscreen ? " app-shell--split" : ""}`}>
-      {fullscreen && desktop ? <div className="fullscreen-window-drag" aria-hidden="true" /> : null}
-      {fullscreen ? <FullscreenExit onExit={() => setTabFullscreen(false)} /> : null}
+    <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
+      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${split && !fullscreen ? " app-shell--split" : ""}`}>
       <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
@@ -1519,6 +1520,8 @@ function EditorApp() {
         </div>
         <div className="top-bar-container">
           <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activePdf?.pdf ?? openedPath}
+            fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
+            onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
             onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen} assistantStatus={assistantStatus}
 
             location={documentLocation(activePdf?.pdf ?? openedPath, activePdf?.root ?? folders.rootOf(openedPath))} />
@@ -1820,8 +1823,8 @@ function EditorApp() {
       <OpenRefusalDialog openRefusal={openRefusal} setOpenRefusal={setOpenRefusal} openRefusalReturnFocus={openRefusalReturnFocus} document={document} />
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />
     </div>
-    <ShellNotificationCenter ref={notifications} fullscreen={fullscreen} onKeyDown={fullscreen ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={fullscreen ? "0px" : assistantOpen
+    <ShellNotificationCenter ref={notifications} fullscreen={fullscreen} onKeyDown={fullscreen ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
-      : documentPanelOpen ? "var(--document-panel-effective-width)" : "0px"} />
+      : !fullscreen && documentPanelOpen ? "var(--document-panel-effective-width)" : "0px"} />
   </>);
 }
