@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-11-17 — 문서 설정의 대상 unit·browser, 상태 Save/Reload·Undo/Redo·읽기 전용, 1440px·640px 영어/한국어·밝음/어두움 캡처를 확인했다. 다른 Shell 계약 전체의 실행 재검증은 포함하지 않는다.
+- Last verified: 2026-11-30 — #2097의 강조 세트 Host 저장·CLI·이름 변경과 브라우저 표시를 대상 검사로 확인했다. 다른 Shell 계약 전체의 실행 재검증은 포함하지 않는다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -1288,10 +1288,14 @@ Save preview in progress: [1440 light](assets/document-replace-2039/replace-busy
 
 A highlight set is a named list of words, each shown in one of eight palette colors at weight 650
 ([palette](editor-visual-language-v1.md#tokens-and-palette)); there is no free color picker, regular
-expression or per-word style. English words (a letter, then letters, digits, `'` or `-`) match as whole
-words in any case: `shall` finds `SHALL` and `shall-like`, not `Marshall` or `shallow`. Every other entry,
-Korean text and phrases with spaces included, matches letter for letter wherever it occurs; where two entries
-match at one place the longer wins. Text blocks are matched across formatting marks; inline math, references
+expression or per-word style. An English entry consists of one or more words (a letter, then letters,
+digits, apostrophes or hyphens) joined by ASCII spaces. It matches on word boundaries in any case,
+with one or more ASCII spaces between words. It does not cross tabs, rendered line breaks or block
+boundaries. For example, `shall` finds `SHALL` and `shall-like`, while `shall not` finds `SHALL  NOT`
+and `Shall not`. Neither finds a match inside `Marshall nothing`. English entries of the same spelling
+after lowercasing and collapsing spaces share one color. Other entries, including Korean, match
+letter for letter. A longer entry takes precedence where two entries start at the same position.
+Text blocks are matched across formatting marks; inline math, references
 and citations interrupt a match, and code blocks keep their syntax colors.
 
 Highlights are view decorations like [Find](#find-in-document-1982): they change no document content, dirty
@@ -1303,7 +1307,8 @@ text-mode tabs and template previews show none. A current Find match keeps its o
 The tab row's highlighter button (after Outline) chooses the document's set. While a set is on, the button shows
 up to three of its colors and its name; at widths up to 1024px it keeps the icon and colors. Its tooltip and
 accessible name give the set and whether it comes from the folder default. The menu lists the sets (radio, with
-their colors and a Folder default hint), Off, then the **Default for this folder** checkbox and **Manage sets…**,
+their colors and a Folder default hint), Off, a **Use folder default** action when an explicit choice
+overrides a default, then the **Default for this folder** checkbox and **Manage sets…**,
 which opens Settings → Highlight sets. The Command Center offers `Highlight set: {name}` for each set (with
 Current), Turn off highlights and Manage highlight sets.
 
@@ -1316,22 +1321,55 @@ it says so. A secondary click, or Shift+F10 with the caret, on a highlighted wor
 as a second menu with the current color checked, and **Remove “word” from highlights**. Read views, plugin document
 views without content editing and comparisons only show highlights; their context menus are unchanged.
 
-A document's own choice, Off included, wins over the default of the folder directly containing it; subfolders do
-not inherit it. Choices are remembered per path like other tab memory (not per Host), follow a successful rename,
-and are dropped with a deleted set; a renamed folder's default stays with the old path. Settings → Highlight sets
-creates, renames and deletes (with confirmation) sets and adds words with a color, changes a word's color through
-a swatch Popover, and removes words. Sets live in this device's preference storage (`litzio.highlightSets.v1`,
-[preferences](editor-visual-language-v1.md#adjustable-values-and-preferences)); a failed write keeps the change
-for the page and Settings shows an alert. Each change is applied to the latest saved sets, so windows and tabs of the
-same origin never drop each other's changes, and each shows another's saved change on its `storage` event. Like [UI display language](#ui-display-language-256) and
-[document table display](#document-table-display-902) this is a local display preference: no Core operation or
-CLI command, and no shared or team-wide sets.
+A document's own choice, Off included, wins over the default of the folder directly containing it.
+Subfolders do not inherit it. Sets, explicit choices and folder defaults live in one UTF-8
+`highlight-sets.json` in the Host data directory. Windows on the same Host share them. Choices use
+canonical document paths and follow a successful Litzio rename. If moving the choice fails, Litzio
+reports the successful file rename and warns that its highlight choice could not move. A renamed
+folder's default stays with the old path. Removing a set clears choices and defaults referring to it.
+The file is committed once per operation, with in-process serialization and revision checks before
+replacement. Corrupt data is preserved and reported. Separate processes pointing at the same data
+directory can still race between the revision check and replacement ([#1933](https://github.com/litzio/litzio/issues/1933)).
+
+Settings → Highlight sets creates, renames and deletes (with confirmation) sets and adds words with
+a color, changes a word's color through a swatch Popover, and removes words. After a successful Host
+write, the current window updates immediately. Changes to a set or a path choice use the revision
+displayed by the control. Rename uses the revision captured when editing begins. On conflict the window
+reports the change and reads the latest settings while retaining input that is still open. A subsequent
+explicit save can use the latest revision. The revision covers the whole file, so unrelated changes
+can also conflict and require a retry.
+Other visible windows re-read on a two-second interval,
+and on connection, focus and return to visibility. An unchanged read keeps existing decoration state.
+The settings screen reports Host failures. A write whose result could not be confirmed is re-read, so
+the user can check the result before retrying.
+
+When this browser profile and origin still have definitions under `litzio.highlightSets.v1`, Settings
+offers **Import existing sets from this device**. It copies set definitions to the current Host with
+new IDs. It leaves the original preference and its remembered paths in that profile. Profiles and
+origins that cannot see the existing preference cannot offer the import.
+
+The common Host work runs through `/api/highlight-sets`. Browser refreshes use `GET` for the current
+Host snapshot and can pass open document paths to resolve path aliases. Both read and write snapshots
+include choices only for the requested canonical documents and their immediate folder defaults.
+Without requested paths they include the set definitions and revision.
+`POST` reads settings for an optional document or folder, or performs a mutation. Paths are absolute
+Host paths within the Host's Roots where configured. The operation writes only Host settings.
+A mutation returns its outcome, changed flag, before/after values and result revision. Deletion reports
+the counts of cleared document choices and folder defaults. Create can
+store words and apply the set to a document in one commit. Updates add, recolor or remove multiple
+words. The optional revision condition guards writes, and deletion requires it. The CLI exposes
+`litzio highlight-sets list|read|create|update|delete|apply|folder --host <origin> --json`
+(see `litzio highlight-sets --help` for command arguments). CLI failures exit nonzero. A dispatched
+write with a lost response is reported as uncertain and never automatically run again.
 
 A full rescan happens when a set or choice changes; an edit rescans only the text blocks it touched. With 5,000
 blocks and about 34,000 highlights a full rescan takes about 10–35 ms and an edit under 1 ms (node). In Chrome,
 turning a set on or off in such a document redraws its blocks in one frame of about 1.2 s.
 `pnpm browser:test highlight-sets` covers the entry points, persistence across reload, Read/Source, copy, the
-640px row, the selection toolbar, the word's context menu, the comparison before saving and a plugin document view; `highlight-sets.test.ts` covers matching, the per-block rescan and the preference store.
+640px row, the selection toolbar, the word's context menu, the comparison before saving and
+updates from another Host caller. The plugin screen browser scenario covers updates in an open
+document view. `highlight-sets.test.ts` covers matching, the per-block rescan, unchanged snapshots
+and the Host store.
 
 Captures (synthetic document, persistent Chrome): [1440 light](assets/highlight-sets-2020/document-1440-light.png) ·
 [menu · 1440 light](assets/highlight-sets-2020/menu-1440-light.png) · [Settings · 1440 light](assets/highlight-sets-2020/settings-1440-light.png) ·
@@ -1340,6 +1378,10 @@ Captures (synthetic document, persistent Chrome): [1440 light](assets/highlight-
 [640 dark, Korean](assets/highlight-sets-2020/document-640-dark-ko.png) · [menu · 640 dark, Korean](assets/highlight-sets-2020/menu-640-dark-ko.png) ·
 [selection toolbar](assets/highlight-sets-2020/toolbar-1440-light.png) · [word menu](assets/highlight-sets-2020/word-menu-1440-light.png) ·
 [comparison](assets/highlight-sets-2020/compare-1440-light.png) · [plugin document view](assets/highlight-sets-2020/plugin-view-1440-light.png).
+[Device import · 1440 light](assets/highlight-sets-2020/import-1440-light.png) ·
+[Device import · 1920×1080 light](assets/highlight-sets-2020/import-1920-light.png) ·
+[Settings · 1920×1080 dark](assets/highlight-sets-2020/settings-1920-dark.png) ·
+[Use folder default · 1440 light](assets/highlight-sets-2020/folder-default-1440-light.png).
 
 ## Writing interactions
 

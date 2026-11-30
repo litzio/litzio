@@ -28,6 +28,7 @@ export type RenameFileRequest = FileOperationRequest & {
 };
 export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
+  highlightChoiceWarning?: true;
   figureDocument?: { revision: string; replacements: MediaReplacement[] } };
 
 /** New items take one name, with final path validation owned by the Host. */

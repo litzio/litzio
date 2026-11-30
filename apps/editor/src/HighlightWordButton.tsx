@@ -46,9 +46,9 @@ export function HighlightWordButton({ editor, path, toolbarRef, onLeave }: { edi
       {active && word ? <><p className="highlight-word-popover-title">
         <strong>{word}</strong><span>{active.set.name}</span>
       </p>
-      <HighlightColorChoice value={existing?.color ?? null} onChange={color => setHighlightWord(active.set.id, word, color)} />
+      <HighlightColorChoice value={existing?.color ?? null} onChange={color => setHighlightWord(active.set.id, word, color, state.revision)} />
       {existing ? <div className="highlight-word-popover-actions">
-        <Button type="button" variant="ghost" size="sm" onClick={() => setHighlightWord(active.set.id, word, null)}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setHighlightWord(active.set.id, word, null, state.revision)}>
           <X aria-hidden="true" />{i18n.t("Remove highlight")}
         </Button>
       </div> : null}</> : <p className="highlight-word-popover-title">{reason}</p>}

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { build } from "esbuild";
@@ -128,6 +128,19 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     assert.equal(first.instanceId, second.instanceId); assert.equal(first.pid, second.pid);
     assert.equal(first.url, `http://127.0.0.1:${daemonPort("development")}`);
     assert.equal((await fetch(first.url + "/api/document")).status, 200);
+    const document = path.join(base, "requirements.md"), input = path.join(base, "highlights.json");
+    fs.writeFileSync(document, "# Requirements\n\nThe controller SHALL NOT trip.\n");
+    fs.writeFileSync(input, JSON.stringify({ name: "Requirements", path: document,
+      words: [{ text: "shall", color: "blue" }, { text: "shall not", color: "red" }] }));
+    const highlights = (...args: string[]) => JSON.parse(execFileSync(process.execPath,
+      [entry, "highlight-sets", ...args, "--host", first.url, "--json"], { env, encoding: "utf8", windowsHide: true, timeout: 15_000 }));
+    const created = highlights("create", "--file", input).receipt;
+    assert.equal(created.outcome, "success");
+    assert.equal(created.after.set.words.length, 2);
+    const selected = highlights("list", "--path", document);
+    assert.equal(selected.document.effective, created.after.set.id);
+    assert.equal(selected.revision, created.revision);
+    assert.equal(fs.readFileSync(document, "utf8"), "# Requirements\n\nThe controller SHALL NOT trip.\n");
     const sourceFolderRoute = first.url + "/daemon/plugin-source-folder";
     const protocolHeaders = { "X-Litzio-Protocol": DAEMON_PROTOCOL };
     const sourceFolder = await fetch(sourceFolderRoute, { headers: protocolHeaders });

@@ -17,6 +17,8 @@ import { folderVersion } from "./folder-watch.ts";
 import { documentRevisions } from "./document-revisions.ts";
 import { readBibliographySources } from "./bibliography.ts";
 import type { HostServices } from "./host-services.ts";
+import { HIGHLIGHT_API } from "../shared/highlight-sets.ts";
+import { HighlightError, HIGHLIGHT_REQUEST_BYTES } from "./highlight-sets.ts";
 import { MAX_ASSET_BYTES } from "../shared/asset-policy.ts";
 import { ImageValidationError, validateImage } from "./image-validation.ts";
 import fs, { readFileSync, statSync } from "node:fs";
@@ -269,6 +271,22 @@ export async function handleDocumentRequest(
   try { query = requestQuery(req.url ?? ""); }
   catch (error) { failure(error); return; }
   const url = new URL(req.url ?? "", "http://localhost").pathname;
+  if (url === HIGHLIGHT_API && services?.highlights) {
+    try {
+      if (req.method === "GET") {
+        const paths = JSON.parse(query.get("paths") ?? "[]");
+        sendJson(res, 200, await services.highlights.snapshot(paths));
+      }
+      else if (req.method === "POST") {
+        const text = decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, HIGHLIGHT_REQUEST_BYTES)));
+        sendJson(res, 200, await services.highlights.run(JSON.parse(text)));
+      } else { res.statusCode = 405; res.end(); }
+    } catch (error) {
+      if (error instanceof HighlightError) sendJson(res, error.status, { error: error.message, code: error.code });
+      else failure(error);
+    }
+    return;
+  }
   if (url === "/api/local-write-statistics" || url === "/api/local-write-status") {
     if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
     try {
@@ -330,7 +348,20 @@ export async function handleDocumentRequest(
     if (req.method !== "DELETE" && req.method !== "PATCH") { res.statusCode = 405; res.end(); return; }
     try {
       const request = JSON.parse(await readBody(req));
-      sendJson(res, 200, req.method === "DELETE" ? await deleteFile(request as FileOperationRequest, access, removeFile) : renameFile(request as RenameFileRequest, access));
+      if (req.method === "DELETE") sendJson(res, 200, await deleteFile(request as FileOperationRequest, access, removeFile));
+      else {
+        let previous: string | undefined;
+        if (services?.highlights && typeof request?.path === "string" && !request.figureDocument && path.extname(request.path).toLowerCase() === ".md") {
+          try { previous = canonicalFilePath(accessPath(request.path, access)); }
+          catch { /* The file operation reports invalid rename targets. */ }
+        }
+        const result = renameFile(request as RenameFileRequest, access);
+        if (previous && services?.highlights) {
+          try { await services.highlights.relocate(previous, canonicalFilePath(result.path)); }
+          catch { result.highlightChoiceWarning = true; }
+        }
+        sendJson(res, 200, result);
+      }
     } catch (error) {
       if (error instanceof ReferencedImageError) sendJson(res, 400, { error: error.message, references: error.references });
       else if (error instanceof ImageRenameError) sendJson(res, 400, { error: error.message, updatedDocuments: error.updatedDocuments, skippedDocuments: error.skippedDocuments });

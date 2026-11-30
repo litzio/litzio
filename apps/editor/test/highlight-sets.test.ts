@@ -1,25 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { getSchema } from "@tiptap/core";
 import { history, undoDepth } from "@tiptap/pm/history";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { editorExtensions } from "../src/editor-schema.tsx";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { highlightKey, highlightPlugin, highlightRanges, highlightRedraw, highlightSet, highlightWordAt } from "../src/highlight-decorations.ts";
-import type { HighlightWord } from "../src/highlight-sets.ts";
+import { parseHighlightState, type HighlightWord } from "../shared/highlight-sets.ts";
+import { activeHighlightSet, retainHighlightSnapshot } from "../src/highlight-sets.ts";
+import { HighlightSetsStore } from "../server/highlight-sets.ts";
+import { canonicalFilePath, RootAccess } from "../server/file-access.ts";
 import { toTiptapDocument } from "../src/tiptap-document.ts";
 import { loadEditableDocument, nativeSource } from "./helpers/document.ts";
-
-// Highlight sets (#2020). The store is this device's preference; the decorations are view-only like Find.
-// Browser scenario highlight-sets covers the entry points, persistence across reload and other screens.
-const memory = new Map<string, string>();
-let refuse = false;
-Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
-  getItem: (key: string) => memory.get(key) ?? null,
-  setItem: (key: string, value: string) => { if (refuse) throw new Error("quota"); memory.set(key, value); },
-  removeItem: (key: string) => memory.delete(key),
-} });
-const store = await import("../src/highlight-sets.ts");
 
 const source = nativeSource([
   "# The system shall start",
@@ -28,10 +23,10 @@ const source = nativeSource([
   "Inline $x$ math: sha$y$ll stays split, **sh**all joins across marks.",
   "```python\nshall = 1\n```",
   ":::{table} Caption shall\n:label: tbl-hl\n\n| Must cell | Other |\n| --- | --- |\n| One | Two |\n:::",
-  "The API Key and api key differ.",
+  "The API Key and api key match. APIs key, capi keys and apikey do not. SHaLL   noT or shall not; Marshall nothing.",
 ].join("\n\n") + "\n");
 const words: HighlightWord[] = [
-  { text: "shall", color: "blue" }, { text: "must", color: "blue" }, { text: "위약금", color: "red" },
+  { text: "shall", color: "blue" }, { text: "shall not", color: "red" }, { text: "must", color: "blue" }, { text: "위약금", color: "red" },
   { text: "기한", color: "amber" }, { text: "확인 필요", color: "amber" }, { text: "확인", color: "gray" }, { text: "API Key", color: "violet" },
 ];
 
@@ -44,14 +39,15 @@ function editorState(getWords: () => readonly HighlightWord[] | null = () => wor
 const shown = (state: EditorState) => highlightKey.getState(state)!.decorations.find()
   .map(item => `${state.doc.textBetween(item.from, item.to)}:${(item as unknown as { type: { attrs: Record<string, string> } }).type.attrs["data-highlight"]}`);
 
-test("English words match whole and in any case; Korean and phrases match letter for letter", () => {
+test("English words and phrases ignore case and honor word boundaries; Korean matches literally", () => {
   const texts = shown(editorState());
-  assert.deepEqual(texts.filter(text => /^shall/i.test(text)), ["shall:blue", "SHALL:blue", "shall:blue", "shall:blue", "shall:blue"],
+  assert.deepEqual(texts.filter(text => /^shall:/i.test(text)), ["shall:blue", "SHALL:blue", "shall:blue", "shall:blue", "shall:blue"],
     "heading, upper case, before a hyphen, joined across a bold mark and in a table caption; not Marshall, shallow or code");
   assert.ok(texts.includes("Must:blue"), "table cells are text blocks too");
   assert.ok(texts.includes("위약금:red") && texts.includes("기한:amber"), "Korean matches inside a word with its particle");
   assert.deepEqual(texts.filter(text => text.startsWith("확인")), ["확인 필요:amber", "확인:gray"], "the longer phrase wins where both match");
-  assert.deepEqual(texts.filter(text => /api/i.test(text)), ["API Key:violet"], "a phrase keeps its case");
+  assert.deepEqual(texts.filter(text => /api/i.test(text)), ["API Key:violet", "api key:violet"], "each end respects a word boundary");
+  assert.deepEqual(texts.filter(text => /^shall +not:/i.test(text)), ["SHaLL   noT:red", "shall not:red"], "the longer phrase wins across runs of spaces");
   assert.ok(!texts.some(text => text.startsWith("sha$") || text === "sha"), "inline math interrupts a match");
   // The block menu names the set's word under the caret, as the set spells it.
   const state = editorState();
@@ -122,62 +118,66 @@ test("edits rescan only what they touch and agree with a full scan", () => {
   }
 });
 
-test("the store resolves a document's own choice before its folder default and forgets deleted sets", () => {
-  const a = store.createHighlightSet(" Requirements ")!;
-  const b = store.createHighlightSet("Contract")!;
-  assert.equal(store.highlightState().sets.find(set => set.id === a)!.name, "Requirements");
-  assert.equal(store.createHighlightSet("  "), null);
-  store.setHighlightWord(a, "Shall", "blue");
-  store.setHighlightWord(a, "SHALL", "green");
-  store.setHighlightWord(a, " 해야 한다 ", "red");
-  assert.deepEqual(store.highlightState().sets.find(set => set.id === a)!.words, [{ text: "Shall", color: "green" }, { text: "해야 한다", color: "red" }],
-    "an English word is one entry in any case");
-  assert.equal(store.setHighlightWord(a, "two\nlines", "blue"), false);
+test("the Host applies a whole set in one revision and preserves path choices across rename and reload", async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-highlights-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const settings = path.join(directory, "highlight-sets.json");
+  const docs = path.join(directory, "docs");
+  fs.mkdirSync(path.join(docs, "sub"), { recursive: true });
+  const one = path.join(docs, "one.md"), two = path.join(docs, "two.md"), three = path.join(docs, "sub", "three.md");
+  for (const filename of [one, two, three]) fs.writeFileSync(filename, source);
+  const access = new RootAccess([docs]);
+  const store = new HighlightSetsStore(settings, access);
+  const initial = await store.snapshot();
+  const outside = path.join(directory, "outside.md");
+  fs.writeFileSync(outside, source);
+  await assert.rejects(store.run({ action: "create", name: "Invalid", path: outside }), /outside/);
+  await assert.rejects(store.run({ action: "create", name: "Invalid", words: [{ text: "broken", color: "orange" }], path: one }), /palette/);
+  assert.deepEqual(await store.snapshot(), initial, "a rejected combined operation publishes no partial set");
+  const created = await store.run({ action: "create", name: " Requirements ", path: one, paths: [one],
+    words: [{ text: "Shall Not", color: "blue" }, { text: "SHALL   NOT", color: "green" }, { text: " 해야 한다 ", color: "red" }] });
+  assert.ok("receipt" in created && created.receipt && created.snapshot);
+  assert.equal(created.receipt.changed, true);
+  const [a] = created.snapshot.sets;
+  assert.equal(a!.name, "Requirements");
+  assert.deepEqual(a!.words, [{ text: "Shall Not", color: "green" }, { text: "해야 한다", color: "red" }]);
+  assert.equal(created.snapshot.documents[canonicalFilePath(one)], a!.id);
+  const made = await store.run({ action: "create", name: "Contract" });
+  assert.ok("snapshot" in made && made.snapshot);
+  const b = made.snapshot.sets.find(set => set.name === "Contract")!;
+  await Promise.all([
+    store.run({ action: "folder", path: docs, choice: a!.id }),
+    store.run({ action: "apply", path: one, choice: b.id }),
+    store.run({ action: "apply", path: two, choice: "off" }),
+  ]);
+  const reloaded = await new HighlightSetsStore(settings, access).snapshot([one, two, three]);
+  assert.equal(activeHighlightSet(canonicalFilePath(one), reloaded)?.set.id, b.id);
+  assert.equal(activeHighlightSet(canonicalFilePath(two), reloaded), null, "explicit Off masks the folder default");
+  assert.equal(activeHighlightSet(canonicalFilePath(three), reloaded), null, "subfolders do not inherit");
+  await store.run({ action: "update", id: a!.id, name: "Different set edited", revision: reloaded.revision });
+  await assert.rejects(store.run({ action: "update", id: b.id, name: "Stale revision", revision: reloaded.revision }),
+    /current highlight revision/, "a revision condition also detects concurrent edits to different sets");
+  await assert.rejects(store.run({ action: "delete", id: b.id, revision: initial.revision }), /current highlight revision/);
 
-  assert.equal(store.activeHighlightSet("/docs/one.md"), null);
-  store.setHighlightFolderDefault("/docs/one.md", a);
-  assert.deepEqual([store.activeHighlightSet("/docs/two.md")?.set.id, store.activeHighlightSet("/docs/two.md")?.source], [a, "folder"]);
-  assert.equal(store.activeHighlightSet("/docs/sub/three.md"), null, "a folder default covers that folder only");
-  store.chooseHighlightSet("/docs/one.md", b);
-  store.chooseHighlightSet("/docs/two.md", "off");
-  assert.deepEqual(store.activeHighlightSet("/docs/one.md")?.set.id, b);
-  assert.equal(store.activeHighlightSet("/docs/two.md"), null, "Off wins over the folder default");
-
-  store.relocateHighlightChoice("/docs/one.md", "/docs/renamed.md");
-  assert.equal(store.activeHighlightSet("/docs/renamed.md")?.set.id, b);
-  store.deleteHighlightSet(b);
-  assert.equal(store.activeHighlightSet("/docs/renamed.md")?.set.id, a, "a deleted choice falls back to the folder default");
-  assert.ok(!Object.values(store.highlightState().documents).includes(b));
-
-  const saved = store.parseHighlightState(JSON.parse(memory.get("litzio.highlightSets.v1")!));
-  assert.deepEqual(saved, store.highlightState(), "a reload reads back the same state");
-  assert.deepEqual(store.parseHighlightState({ sets: [{ id: "x", name: "X", words: [{ text: "a", color: "orange" }] }], documents: { "/d.md": "gone" } }),
-    { sets: [{ id: "x", name: "X", words: [] }], documents: {}, folders: {} }, "unknown colors and sets are dropped");
-
-  refuse = true;
-  assert.equal(store.chooseHighlightSet("/docs/three.md", a), false, "a refused write is reported");
-  assert.equal(store.activeHighlightSet("/docs/three.md")?.set.id, a, "and still applies");
-  refuse = false;
-});
-
-test("a change from another window is kept by the next change here and shown on its storage event", () => {
-  const key = "litzio.highlightSets.v1";
-  const here = store.createHighlightSet("Here")!;
-  // Another window then saves its own set; this page's copy does not have it yet.
-  const theirs = JSON.parse(memory.get(key)!);
-  theirs.sets.push({ id: "there", name: "There", words: [{ text: "shall", color: "red" }] });
-  memory.set(key, JSON.stringify(theirs));
-  store.setHighlightWord(here, "must", "green");
-  const saved = store.parseHighlightState(JSON.parse(memory.get(key)!));
-  assert.deepEqual(saved.sets.filter(set => ["here", "there"].includes(set.name.toLowerCase())).map(set => [set.name, set.words.map(word => word.text)]),
-    [["Here", ["must"]], ["There", ["shall"]]], "neither window's set is lost");
-
-  const unchanged = store.highlightState().sets.find(set => set.id === here)!;
-  theirs.sets = saved.sets.map(set => (set.id === "there" ? { ...set, name: "Renamed there" } : set));
-  memory.set(key, JSON.stringify(theirs));
-  store.reloadHighlightSets();
-  assert.equal(store.highlightState().sets.find(set => set.id === "there")!.name, "Renamed there");
-  assert.equal(store.highlightState().sets.find(set => set.id === here), unchanged, "an unchanged set keeps its object, so editors do not rescan");
-  // A malformed saved word is skipped rather than failing the page.
-  assert.deepEqual(store.parseHighlightState({ sets: [{ id: "x", name: "X", words: [{ text: { toString: null }, color: "red" }] }] }).sets[0]!.words, []);
+  const renamed = path.join(docs, "renamed.md"), previous = canonicalFilePath(one);
+  fs.renameSync(one, renamed);
+  const renamedPath = canonicalFilePath(renamed);
+  await store.relocate(previous, renamedPath);
+  const relocated = await store.snapshot([renamed]);
+  assert.equal(activeHighlightSet(renamedPath, relocated)?.set.id, b.id);
+  const deleted = await store.run({ action: "delete", id: b.id, revision: relocated.revision });
+  assert.ok("receipt" in deleted && deleted.receipt);
+  assert.deepEqual(deleted.receipt.before, { set: b, documentCount: 1, folderCount: 0 });
+  const after = await store.snapshot([renamed]);
+  assert.equal(activeHighlightSet(renamedPath, after)?.source, "folder", "deleting the selected set exposes the folder default");
+  assert.equal(await fs.promises.readFile(renamed, "utf8"), source);
+  assert.equal(retainHighlightSnapshot(after, structuredClone(after)), after, "a poll of the same state never publishes");
+  const modified = { ...structuredClone(after), revision: "renamed", sets: after.sets.map(set => ({ ...structuredClone(set), name: "Renamed" })) };
+  assert.equal(retainHighlightSnapshot(after, modified).sets[0]!.words, after.sets[0]!.words,
+    "name-only changes never invalidate open editors' word arrays");
+  assert.deepEqual(parseHighlightState({ sets: [{ id: "x", name: "X", words: [{ text: "a", color: "orange" }] }], documents: { "/d.md": "gone" } }),
+    { sets: [{ id: "x", name: "X", words: [] }], documents: {}, folders: {} }, "legacy device decoding skips unknown colors and sets");
+  fs.writeFileSync(settings, '{"sets":null}');
+  await assert.rejects(store.run({ action: "create", name: "Keep the damaged file" }), /original data was kept/);
+  assert.equal(fs.readFileSync(settings, "utf8"), '{"sets":null}');
 });
