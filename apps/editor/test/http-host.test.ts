@@ -884,6 +884,13 @@ test("new file targets check the directory entry within allowed roots without cr
   const pluginTarget = await check(a, longName + ".litzsim");
   assert.equal(pluginTarget.status, 200);
   assert.deepEqual(await pluginTarget.json(), { path: path.join(a, longName + ".litzsim"), exists: false });
+  for (const [stem, allowed] of [["NUL", true], ["회로?", process.platform !== "win32"]] as const) {
+    const document = await send("/api/document", "PUT", { path: path.join(a, stem + ".md") });
+    assert.equal(document.status, allowed ? 201 : 400, stem);
+    const candidate = await check(a, stem + ".litzsim");
+    assert.equal(candidate.status, allowed ? 200 : 400, stem);
+    if (allowed) assert.deepEqual(await candidate.json(), { path: path.join(a, stem + ".litzsim"), exists: false });
+  }
 });
 
 test("HTTP starts with only allowed places and saves both roots through Core and revision checks", async t => {

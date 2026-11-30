@@ -7,7 +7,7 @@ import { resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
 import { readModel } from "./document-replay.ts";
 import type { DocumentSaveCache } from "./document-save-cache.ts";
 import type { DocumentFileResponse, EditorFileResponse, FolderBrowseResponse, FolderCrumb, FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
-import { isNewItemName } from "../shared/file-operations.ts";
+import { hasWindowsFileNameSyntax, isNewItemName } from "../shared/file-operations.ts";
 
 /** Media a document can show from beside it, by extension; also what choosing an image lists. */
 export const MEDIA_TYPES: Record<string, string> = {
@@ -52,6 +52,9 @@ export function checkFileTarget(directory: string, requestedName: string, access
   assertUnicode(name);
   const parent = path.resolve(accessPath(directory, access));
   if (!statSync(parent).isDirectory()) throw new Error("folder path must point to a directory");
+  // Windows can report invalid characters as ENOENT. Check the final name before probing it.
+  // Node's absolute paths also allow names such as NUL.md that the document writer accepts.
+  if (process.platform === "win32" && !hasWindowsFileNameSyntax(name)) throw new Error("Windows does not allow this file name.");
   const target = path.join(parent, name);
   const exists = fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
   return { path: exists ? target : accessPath(target, access, true), exists };

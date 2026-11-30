@@ -15,7 +15,12 @@ type ExpectedConsoleErrorRule = {
 
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "local-host": [{status:503,pathname:"/api/host-capabilities",minimum:1,description:"local observation recovers after outage"}],
-  "vite-plugins": [{ status: 400, pathname: "/api/folder-browse", minimum: 1, description: "A missing folder is rejected during explicit address navigation" }, { status: 400, pathname: "/api/plugins", minimum: 1, description: "An existing folder without a valid external artifact keeps the picker open for correction" }],
+  "vite-plugins": [
+    { status: 400, pathname: "/api/folder-browse", minimum: 1, description: "A missing folder is rejected during explicit address navigation" },
+    { status: 400, pathname: "/api/plugins", minimum: 1, description: "An existing folder without a valid external artifact keeps the picker open for correction" },
+    ...(process.platform === "win32" ? [{ status: 400, pathname: "/api/file-target", minimum: 1, maximum: 1,
+      description: "An invalid Windows file name keeps the new-file form open" }] : []),
+  ],
   "plugin-file-actions": [{ status: 404, pathname: "/api/file-preview", minimum: 1, maximum: 1,
     queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "file-actions", "Preview.pdf"),
     description: "a missing PDF is refused before its tab is recreated" }],

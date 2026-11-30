@@ -105,6 +105,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await circuitName.fill("nested/circuit");
   await circuitName.press("Enter");
   await expect(circuitDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  if (separator === "\\") {
+    await circuitName.fill("회로?");
+    await circuitName.press("Enter");
+    await expect(circuitDialog.getByRole("alert")).toHaveText("Windows does not allow this file name.");
+    await expect(circuitName).toHaveValue("회로?");
+    await expect(picked).toHaveText("");
+  }
   await circuitName.fill("circuit.");
   await circuitName.press("Enter");
   await expect(picked).toHaveText(JSON.stringify({ path: circuitFolder + separator + "circuit..litzsim", kind: "newFile" }));
