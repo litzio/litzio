@@ -198,8 +198,71 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await betaSettings.screenshot({path:'docs/design/assets/plugin-github-install-1750/plugin-check-1440-light.png'});
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('en');});
   }
+  const switchTheme = async (language, theme) => page.evaluate(async ({language, theme}) => {
+    const { i18n } = await import("/src/i18n.ts");
+    const { applyTheme } = await import("/src/theme.ts");
+    await i18n.changeLanguage(language);
+    await applyTheme(theme, false);
+  }, {language, theme});
+  const captureApply = async (stage, translated) => {
+    if (!screenshots) return;
+    const viewport = page.viewportSize();
+    await page.mouse.move(0, 0);
+    for (const [width, height] of [[1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      for (const theme of ["light", "dark"]) {
+        await switchTheme("ko", theme);
+        if (translated) await expect(remote.locator('[aria-current="step"]:visible')).toContainText(translated);
+        await page.screenshot({
+          path: `tmp/plugin-apply-2099/${stage}-${width}-${theme}.png`,
+          mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")],
+          maskColor: theme === "dark" ? "#191d24" : "#f5f6f8",
+        });
+      }
+    }
+    await page.setViewportSize(viewport);
+    await switchTheme("en", "light");
+  };
+  const stageIn = target => target.locator('[aria-current="step"]');
+  const releaseApplyStage = async stage => {
+    const response = await page.request.post(pluginFixture.githubOrigin + "/fixture-release/" + stage, { headers: { Connection: "close" } });
+    expect(response.status()).toBe(204);
+  };
+  if (pluginFixture.githubOrigin) {
+    await page.keyboard.press("Escape");
+    const normalHeight = (await remote.boundingBox()).height;
+    await captureApply("before");
+    const settings = remote.getByRole("button", { name: "Beta fixture settings", exact: true });
+    await settings.click();
+    try {
+      await betaSettings.getByRole("button", { name: "Update", exact: true }).click();
+      await expect(stageIn(betaSettings)).toContainText("Download");
+      await page.keyboard.press("Escape");
+      await expect(betaSettings).toHaveCount(0);
+      await expect(stageIn(remote)).toContainText("Download");
+      await expect(remote.getByText(/kB \/ .*kB/)).toBeVisible();
+      expect(Math.abs((await remote.boundingBox()).height - normalHeight)).toBeLessThanOrEqual(2);
+      await captureApply("download", "내려받기");
+      await settings.click();
+      await expect(stageIn(betaSettings)).toContainText("Download");
+      await releaseApplyStage("download");
+      await expect(stageIn(betaSettings)).toContainText("Install dependencies");
+      await page.keyboard.press("Escape");
+      await expect(stageIn(remote)).toContainText("Install dependencies");
+      await captureApply("dependencies", "의존성 설치");
+      await releaseApplyStage("dependencies");
+      await expect(stageIn(remote)).toContainText("Install dependencies · Failed");
+      await expect(remote.getByText(/Package download failed \(E?404\)/)).toBeVisible();
+      await captureApply("failed", "의존성 설치");
+      await expect(remote.getByText(/^Version 0\.2\.0/)).toBeVisible();
+      await settings.click();
+    } finally {
+      await Promise.all([releaseApplyStage("download"), releaseApplyStage("dependencies")]);
+    }
+  }
   await betaSettings.getByRole("button", { name: "Update", exact: true }).click();
   await expect(betaSettings.getByRole("button", { name: "Update", exact: true })).toHaveCount(0);
+  await expect(stageIn(betaSettings)).toHaveCount(0);
   await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
   await page.keyboard.press("Escape");

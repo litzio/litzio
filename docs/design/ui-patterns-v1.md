@@ -217,6 +217,8 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 자동 또는 직접 켜는 동안 행은 진행 Status “불러오는 중”을 표시한다. Host가 30초 경과를 알리면 경고 Status “응답이 늦음”과 테두리 [다시 시작]을 표시한다. 상태의 설명은 자세히 보기 Tooltip에 둔다. 실패하면 “플러그인 오류”와 [실패 종류](plugin-stage1-v1.md#수명과-공용-작업)에 맞는 Tooltip을 표시한다. 준비 전 프로세스 종료에는 정해진 안내를, 그 밖의 실패에는 구체적인 사유가 있으면 그 사유를 표시한다. 기준 화면은 [불러오는 중](assets/plugin-startup-1918/loading-1440-light.png), [응답이 늦음](assets/plugin-startup-1918/slow-1440-light.png), [한국어 어두움](assets/plugin-startup-1918/slow-1440-dark-ko.png)이다.
 
+GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 위치에 단계 순서를 한 줄로 표시한다. 완료는 체크, 현재는 진행 아이콘, 남은 단계는 원, 건너뛴 단계는 짧은 선, 실패는 ×로 구분한다. 현재 단계는 이름과 함께 받은 용량 또는 경과 시간을 표시한다. 실패하면 같은 단계와 이유를 유지하며 추가 설명은 기존 자세히 보기 Tooltip으로 제공한다. 대화 상자를 닫았다 다시 열어도 Host에서 진행 중인 단계를 읽는다. 업데이트 목록 행에서는 기존 새 버전 상태 자리를 사용한다.
+
 일반 설정은 Dialog 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거될 때만 Dialog를 닫고 Notice를 보인다.
 
 첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·제목 행의 장식용 16px img를 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 작업 막대에서는 그림의 모양을 막대 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.

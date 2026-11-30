@@ -3379,6 +3379,39 @@ test("plugin CLI forwards authoring and registration consent without implicit ap
 
 });
 
+test("plugin CLI reads only its own apply stages and keeps the JSON receipt", async t => {
+  const origin = "http://127.0.0.1:5180";
+  const result = { id: "fixture.example", receipt: { outcome: "success" } };
+  let observationId: string | undefined, reads = 0;
+  t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
+    if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL });
+    if (url.searchParams.has("progress")) {
+      reads++;
+      return Response.json({ applyProgress: [
+        { requestId: "another-request", stages: ["dependencies"] },
+        { requestId: observationId, stages: ["checking", "downloading", "replacing", "restarting"] },
+      ] });
+    }
+    observationId = url.searchParams.get("observationId") ?? undefined;
+    assert.deepEqual(JSON.parse(init!.body as string), { action: "update", id: "fixture.example" });
+    return Response.json(result);
+  });
+  let stdout = "", stderr = "";
+  t.mock.method(process.stdout, "write", (chunk: string) => { stdout += chunk; return true; });
+  t.mock.method(process.stderr, "write", (chunk: string) => { stderr += chunk; return true; });
+  const args = ["plugins", "update", "fixture.example", "--host", origin];
+  assert.equal(await runCliAsync(args), 0);
+  assert.ok(observationId);
+  assert.equal(stderr, "Check source\nDownload\nReplace copy\nRestart\n");
+  assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
+  stdout = ""; stderr = "";
+  assert.equal(await runCliAsync([...args, "--json"]), 0);
+  assert.equal(observationId, undefined);
+  assert.equal(reads, 1);
+  assert.equal(stderr, "");
+  assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
+});
+
 test("plugin CLI forwards management requests and refuses malformed arguments before the Host", async t => {
   const settings = path.join(fixtures, "plugin-settings.json"); writeFileSync(settings, JSON.stringify({ folder: "notes" }));
   const host = ["--host", "http://127.0.0.1:5180", "--json"], bodies: unknown[] = [];
