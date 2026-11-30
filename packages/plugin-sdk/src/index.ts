@@ -21,7 +21,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.30.0";
+export const SDK_VERSION = "0.31.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const operation = z.strictObject({ id, version: z.number().int().positive().default(1), effect: z.enum(["read","write"]).default("read"), scope: z.enum(["host","folder"]).default("host"), assistant: z.boolean().default(false), inputSchema: schema.default({}), outputSchema: schema.default({}) });
@@ -90,7 +90,10 @@ export type PluginStatus={available:boolean;message:string};
 export const statusSchema=z.strictObject({available:z.boolean(),message:z.string()});
 /** Shell-free launch descriptor for this Host's official CLI. Append command arguments. */
 export type PluginCli = Readonly<{ bin: string; args: readonly string[] }>;
-export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;platform:string;env:Readonly<Record<string,string|undefined>>;isDirectory(path:string):boolean};
+export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
+ /** Absolute path for replaceable plugin files. The Host deletes it on removal. Requires Host SDK 0.31.0+. */
+ dataDirectory:string;
+ platform:string;env:Readonly<Record<string,string|undefined>>;isDirectory(path:string):boolean};
 export type PluginInstance={operations:Record<string,(input:unknown)=>unknown|Promise<unknown>>;status():PluginStatus|Promise<PluginStatus>;dispose():void|Promise<void>};
 export type PluginModule={activate(context:PluginContext):PluginInstance|Promise<PluginInstance>};
 export type OperationReceipt={requestId:string;operation:string;version:number;scope:string;outcome:"success"|"refused"|"failure"|"uncertain"};

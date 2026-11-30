@@ -185,7 +185,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
     </Dialog>
     {removing && current ? <DangerConfirmation
       title={i18n.t("Remove {{name}}?", { name: current.name ?? current.id })}
-      description={i18n.t("The plugin will be disabled and its settings and secrets deleted. Its source folder stays on disk. Adding it again requires trust confirmation.")}
+      description={i18n.t("The plugin will be disabled and its settings, secrets, and data folder deleted. Its source folder stays on disk. Adding it again requires trust confirmation.")}
       action={i18n.t("Remove")} pending={busy} error={problem} returnFocus={removeButton}
       onClose={() => setRemoving(false)} onConfirm={async () => {
         setBusy(true); setProblem("");
