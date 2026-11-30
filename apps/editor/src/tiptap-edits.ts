@@ -264,8 +264,6 @@ export function collectSupportedEdits(snapshot: EditableDocument, next: TiptapJS
   if (changedSettings && settings !== null && JSON.stringify(settings) !== JSON.stringify(defaultHeadingNumbering(true))) {
     throw new Error("unsupported heading numbering settings");
   }
-  const endnoteNumbering = next.attrs?.endnoteNumbering ?? "automatic";
-  if (endnoteNumbering !== "label" && endnoteNumbering !== "automatic") throw new Error("unsupported endnote numbering settings");
   const status = (next.attrs?.status ?? null) as DocumentStatus | null;
   if (status !== null && !DOCUMENT_STATUSES.includes(status)) throw new Error("invalid document status");
   const title = next.attrs?.title ?? null;
@@ -274,7 +272,6 @@ export function collectSupportedEdits(snapshot: EditableDocument, next: TiptapJS
     ...(status !== (document.status ?? null) ? { status } : {}),
     ...(title !== (document.title ?? null) ? { title } : {}),
     ...(changedSettings ? { headingNumbering: settings !== null } : {}),
-    ...(endnoteNumbering !== (document.endnoteNumbering ?? "automatic") ? { endnoteNumbering } : {}),
     ...(changedTemplates ? { referenceTemplates: Object.fromEntries(NUMBERED_KINDS.map(kind => [kind, templates?.[kind] ?? null])) } : {}),
     ...(next.attrs?.bibliography !== null && next.attrs?.bibliography !== undefined ? { bibliography: next.attrs.bibliography as string[] } : {}),
     ...(reordered ? { order } : {}),

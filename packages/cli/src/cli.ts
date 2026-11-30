@@ -742,7 +742,7 @@ const COMMANDS: CommandSpec[] = [
     group: "Edit — labels, footnotes and numbering",
     summary: "Show endnotes in first-reference order or by their written labels",
     usage: `${brand.cliCommand} update-endnote-numbering <file> --mode <automatic|label>`,
-    details: ["Changes endnote display only. Definitions stay in first-reference order."],
+    details: ["Definitions stay in first-reference order. New notes use the lowest unused positive integer label in automatic mode, or one above the highest numeric label in label mode."],
   },
   {
     name: "update-heading-numbering",

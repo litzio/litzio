@@ -61,7 +61,6 @@ import {
   sameInlineContent,
   updateDocumentTitle,
   updateHeadingNumbering,
-  updateEndnoteNumbering,
   updateReferenceTemplates,
   updateBibliography,
   updateParagraphInlineContent,
@@ -579,7 +578,6 @@ export function replayEdits(
   }
   if (edits.title !== undefined) document = updateDocumentTitle(document, edits.title);
   if (edits.headingNumbering !== undefined) document = updateHeadingNumbering(document, edits.headingNumbering);
-  if (edits.endnoteNumbering !== undefined) document = updateEndnoteNumbering(document, edits.endnoteNumbering);
   if (edits.status !== undefined) document = updateDocumentStatus(document, edits.status);
   if (edits.referenceTemplates !== undefined) document = updateReferenceTemplates(document, edits.referenceTemplates);
   if (edits.bibliography !== undefined && JSON.stringify(edits.bibliography) !== JSON.stringify(citationReport(document).bibliography)) {
