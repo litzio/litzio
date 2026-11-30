@@ -9,7 +9,9 @@ export function useDocumentViewInteractions(viewport: RefObject<HTMLDivElement |
   const latest = useRef({ revision, positions, enabled, onVisibleBlockChange, onBlockClick });
   latest.current = { revision, positions, enabled, onVisibleBlockChange, onBlockClick };
   const cancel = useRef(() => {});
+  const armUserScroll = useRef(() => {});
   const cancelScroll = useCallback(() => cancel.current(), []);
+  const startUserScroll = useCallback(() => armUserScroll.current(), []);
   useLayoutEffect(() => {
     const element = viewport.current;
     if (!element || (!onVisibleBlockChange && !onBlockClick)) return;
@@ -34,6 +36,7 @@ export function useDocumentViewInteractions(viewport: RefObject<HTMLDivElement |
       if (!user) { lastKey = blocks().find(block => block.top + block.height > previousTop)?.key ?? ""; lastTime = 0; sent = false; }
       user = true; clearTimeout(timer); timer = setTimeout(reset, 200);
     };
+    armUserScroll.current = arm;
     const wheel = (event: WheelEvent) => { if (event.deltaY) arm(); };
     const key = (event: KeyboardEvent) => {
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) arm();
@@ -77,7 +80,7 @@ export function useDocumentViewInteractions(viewport: RefObject<HTMLDivElement |
     element.addEventListener("pointermove", move, true);
     element.addEventListener("click", click);
     return () => {
-      reset(); cancel.current = () => {};
+      reset(); cancel.current = () => {}; armUserScroll.current = () => {};
       element.removeEventListener("wheel", wheel, true); element.removeEventListener("keydown", key, true);
       element.removeEventListener("scroll", scroll); element.removeEventListener("pointerdown", pointer, true);
       element.removeEventListener("pointermove", move, true); element.removeEventListener("click", click);
@@ -85,5 +88,5 @@ export function useDocumentViewInteractions(viewport: RefObject<HTMLDivElement |
   }, [viewport, request, !!revision, !!onVisibleBlockChange, !!onBlockClick]);
   // Geometry changes and snapshot/target invalidation must not masquerade as user scrolling.
   useLayoutEffect(cancelScroll, [positions, enabled, cancelScroll]);
-  return cancelScroll;
+  return { cancelScroll, startUserScroll };
 }

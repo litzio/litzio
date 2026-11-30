@@ -89,6 +89,7 @@ export function LinkedDocumentViewExample() {
   const [scale, setScale] = useState(1);
   const [selected, select] = useState<string>();
   const [target, setTarget] = useState<ScreenDocumentViewProps["target"]>();
+  const [visibleBlockReports, setVisibleBlockReports] = useState(0);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -134,7 +135,7 @@ export function LinkedDocumentViewExample() {
       boxes: [{ ...box, top: top + 2 * branchPitch }] }];
   }), [sample, korean, inset, inlineInset, pitch, width, height, branches, branchPitch]);
   return <DocumentViewScope.Provider value={{ client: sample.client, roots: ["/example"] }}>
-    <div className="task-surface gallery-document-view"><ScreenFrame title={korean ? "문서 블록 대조" : "Linked document view"}>
+    <div className="task-surface gallery-document-view" data-visible-block-reports={visibleBlockReports}><ScreenFrame title={korean ? "문서 블록 대조" : "Linked document view"}>
     <ui.ScreenLayout fillHeight={fillHeight} actions={<ui.Button aria-pressed={fillHeight} onClick={() => setFillHeight(value => !value)}>
       {korean ? "남은 높이 채우기" : "Fill available height"}
     </ui.Button>}>
@@ -144,7 +145,8 @@ export function LinkedDocumentViewExample() {
         <ui.Button aria-pressed={large} onClick={() => { select(undefined); setTarget(undefined); setLarge(!large); }}>{korean ? "1,200개 블록" : "1,200 blocks"}</ui.Button>
         <ui.Button aria-pressed={branches} onClick={() => setBranches(!branches)}>{korean ? "원본 구역 합류" : "Source branches"}</ui.Button>
       </ui.Toolbar>
-      <ui.LinkedDocumentView document={{ path: sample.samplePath, height: fillHeight ? "fill" : undefined, target }}
+      <ui.LinkedDocumentView document={{ path: sample.samplePath, height: fillHeight ? "fill" : undefined, target,
+        onVisibleBlockChange: () => setVisibleBlockReports(count => count + 1) }}
         sourceLabel={korean ? "원본 자료" : "Source material"} sourceRef={setViewport} sourceScale={scale}
         revision={stale ? "b".repeat(64) : revision} items={items} selectedId={selected} onSelect={select}
         source={<div style={{ position: "relative", height: 2 * inset + pitch * sample.document.blocks.length + (branches ? 2 * branchPitch : 0) }}>
