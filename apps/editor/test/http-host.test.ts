@@ -904,18 +904,22 @@ test("new file targets check the directory entry within allowed roots without cr
   assert.equal(fs.readFileSync(target, "utf8"), "original");
   assert.equal((await check(a, "../circuit.litzsim")).status, 400);
   assert.equal((await check(outside, "circuit.litzsim")).status, 403);
-  // The document writer adds a temporary sibling suffix on byte-limited filesystems.
-  const longName = "한".repeat(process.platform === "win32" ? 90 : 69);
-  assert.equal((await send("/api/document", "PUT", { path: path.join(a, longName + ".md") })).status, 201);
-  const pluginTarget = await check(a, longName + ".litzsim");
-  assert.equal(pluginTarget.status, 200);
-  assert.deepEqual(await pluginTarget.json(), { path: path.join(a, longName + ".litzsim"), exists: false });
-  for (const [stem, allowed] of [["NUL", true], ["회로?", process.platform !== "win32"]] as const) {
-    const document = await send("/api/document", "PUT", { path: path.join(a, stem + ".md") });
-    assert.equal(document.status, allowed ? 201 : 400, stem);
-    const candidate = await check(a, stem + ".litzsim");
-    assert.equal(candidate.status, allowed ? 200 : 400, stem);
-    if (allowed) assert.deepEqual(await candidate.json(), { path: path.join(a, stem + ".litzsim"), exists: false });
+  // Compare the exact same final component, including its extension, before creating it.
+  for (const [stem, allowed] of [
+    ["NUL", true],
+    ["회로?", process.platform !== "win32"],
+    ["a".repeat(279), false],
+    ["a".repeat(211), false], // The destination fits, but its staging sibling is one unit too long.
+    ["a".repeat(210), true],
+    ["한".repeat(process.platform === "win32" ? 90 : 69), true],
+  ] as const) {
+    const name = stem + ".md";
+    const file = path.join(a, name);
+    const candidate = await check(a, name);
+    const document = await send("/api/document", "PUT", { path: file });
+    assert.equal(document.status, allowed ? 201 : 400, name);
+    assert.equal(candidate.status, allowed ? 200 : 400, name);
+    if (allowed) assert.deepEqual(await candidate.json(), { path: file, exists: false });
   }
 });
 

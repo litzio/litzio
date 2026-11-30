@@ -36,15 +36,10 @@ export function isNewItemName(name: string): boolean {
   return !!name.trim() && name !== "." && name !== ".." && !/[\\/]/.test(name);
 }
 
-/** Character and ending rules, independent of reserved device aliases. */
-export function hasWindowsFileNameSyntax(name: string): boolean {
-  return !/[<>:"/\\|?*\u0000-\u001f]/.test(name) && !/[. ]$/.test(name);
-}
-
 /** Shared input feedback; Host remains the authority, including on non-Windows systems. */
 export function validFileStem(name: string): boolean {
   return !!name.trim() && name === name.trim() && name !== "." && name !== ".." &&
-    hasWindowsFileNameSyntax(name) && !name.includes("\u007f") &&
+    !/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(name) && !/[. ]$/.test(name) &&
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name) &&
     !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(name);
 }

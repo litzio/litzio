@@ -68,6 +68,31 @@ export function commitFile(filePath: string, text: string, revision: string): vo
   }
 }
 
+/** Validate a new name against the same staging name used for exclusive publication. */
+export function prepareFileCreation(filePath: string): { target: string; temporary: string } {
+  assertUnicode(filePath);
+  const name = path.basename(filePath);
+  const directory = fs.realpathSync(path.dirname(filePath));
+  const temporaryName = `.${name}.${randomUUID()}.tmp`;
+  const temporary = path.join(directory, temporaryName);
+  const tooLong = () => new Error("The file name is too long.");
+  if (process.platform === "win32") {
+    // Windows lstat can report both invalid characters and overlong names as missing.
+    // Node's absolute paths allow device-like leaf names, including NUL.md.
+    if (/[<>:"/\\|?*\u0000-\u001f]/.test(name) || /[. ]$/.test(name)) throw new Error("Windows does not allow this file name.");
+    if (temporaryName.length > 255) throw tooLong();
+  } else {
+    // POSIX reports an overlong component separately from a missing directory entry.
+    // Probe read-only so the filesystem decides how many bytes the component allows.
+    try { fs.lstatSync(temporary, { throwIfNoEntry: false }); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") throw tooLong();
+      throw error;
+    }
+  }
+  return { target: path.join(directory, name), temporary };
+}
+
 /**
  * Publish completed UTF-8 text under a new name, atomically refusing any existing
  * directory entry (including a symlink). Requires same-filesystem hard links;
@@ -76,10 +101,8 @@ export function commitFile(filePath: string, text: string, revision: string): vo
  * fsync completes before publication; power-loss directory durability is not promised.
  */
 export function createFile(filePath: string, text: string): void {
-  assertUnicode(filePath);
   assertUnicode(text);
-  const target = path.join(fs.realpathSync(path.dirname(filePath)), path.basename(filePath));
-  const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID()}.tmp`);
+  const { target, temporary } = prepareFileCreation(filePath);
   let descriptor: number | undefined;
   try {
     descriptor = fs.openSync(temporary, "wx", 0o600);
