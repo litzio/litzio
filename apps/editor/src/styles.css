@@ -3558,7 +3558,10 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
   bottom: var(--space-4);
   left: var(--space-2);
 }
-@media print { :is(.fullscreen-exit, .fullscreen-window-drag) { display: none; } }
+@media print {
+  .app-shell--fullscreen:has(> .fullscreen-window-drag) { padding-top: 0; }
+  :is(.fullscreen-exit, .fullscreen-window-drag) { display: none; }
+}
 
 /* Shared controls; document blocks and handles remain immediate. */
 :where([data-slot="button"]:not(.document-editor *), .sidebar-folder-header,
