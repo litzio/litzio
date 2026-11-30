@@ -1,5 +1,5 @@
 // Runtime display preferences preserve the editor, drafts, selection and real Save path.
-async (page, { openPath, screenshots }) => {
+async (page, { openPath, screenshots, waitForEditorFocus }) => {
   page.setDefaultTimeout(15000);
   await page.emulateMedia({colorScheme:'light'});
   const check = (ok, reason) => { if (!ok) throw Error(reason); };
@@ -48,6 +48,8 @@ async (page, { openPath, screenshots }) => {
     check(await admonitionLabel.innerText() === 'Note', 'English Admonition label is missing');
     // A real applied edit plus an unapplied property draft must both survive.
     await editor.evaluate(node => node.editor.chain().focus().setTextSelection(3).insertContent('LANGUAGE-PRESERVED ').run());
+    // Tiptap focuses and scrolls the caret on the next frame.
+    await waitForEditorFocus(page);
     const equation = page.locator('[data-document-tab][data-active=true] [data-block="equation"]').first();
     await equation.hover();
     await equation.getByRole('button', { name: 'Equation properties', exact: true }).click();
