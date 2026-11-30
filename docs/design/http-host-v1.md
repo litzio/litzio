@@ -164,6 +164,7 @@ Desktop invokes the same local `run`/lock path with a private IPC pipe (`LITZIO_
 
 The daemon writes `<UTC ISO time> <message>` lines to its own output through [`daemon-log.ts`](../../apps/editor/server/daemon-log.ts). Desktop and `daemon start` redirect that output to `daemon.log` in the daemon home (`daemon status` shows the path); a foreground `daemon run` prints the same lines, banner and non-loopback warning included, to its terminal. Node's own crash output keeps its format. The daemon records these events.
 
+- For a background launch, the parent logs its PID and the candidate PID at spawn and when the startup handshake receives ready or exit. The candidate logs its PID at directory preparation, process creation time lookup (begin and result), lock attempt and result, and local discovery publication. These timestamped lines in `daemon.log` also appear in the lifecycle test's failure snapshot.
 - `daemon starting:` product version, build commit (as `--version`), PID, instance ID, launcher and protocol; the existing banner lines then mark readiness.
 - `daemon stopping: reason=` `SIGINT`/`SIGTERM`, `HTTP stop request`, `Desktop disconnected` or `startup failed: <error>`, then `daemon stopped`. A forced kill leaves no stop line.
 - `daemon uncaught exception:` / `daemon unhandled rejection:` through `uncaughtExceptionMonitor`; existing exit behavior is unchanged.

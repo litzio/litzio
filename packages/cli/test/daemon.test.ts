@@ -197,6 +197,12 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     const repeated = await execute(["start"]); assert.match(repeated.stderr, /Already running.*cli-start/);
     assert.equal((await execute(["stop", "--confirm"])).code, 0);
     const lifecycle = fs.readFileSync(path.join(directory, "daemon.log"), "utf8");
+    for (const stage of ["process start lookup begin", "process start lookup complete", "lock attempt", "lock acquired", "instance published"]) {
+      assert.ok(lifecycle.includes(`candidate pid=${first.pid} ${stage}`), stage);
+    }
+    for (const stage of ["spawned", "ready received"]) {
+      assert.match(lifecycle, new RegExp(`parent pid=\\d+ child=${first.pid} ${stage}`));
+    }
     const at = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z `;
     for (const launcher of ["cli-start", "desktop"]) {
       assert.match(lifecycle, new RegExp(String.raw`^${at}daemon starting: version=test-version commit=test pid=\d+ instance=[\w-]+ launcher=${launcher} protocol=${DAEMON_PROTOCOL}$`, "m"));
@@ -213,6 +219,7 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
       const conflict = await execute(["start"]);
       assert.equal(conflict.code, 1);
       const failed = fs.readFileSync(path.join(directory, "daemon.log"), "utf8");
+      assert.match(failed, /parent pid=\d+ child=\d+ exit received code=1 signal=null/);
       assert.match(failed, /EADDRINUSE/);
       assert.match(failed, /^\S+Z daemon stopping: reason=startup failed: Error: listen EADDRINUSE/m);
       assert.ok(failed.length < 10_000, "the oversized log moved to daemon.log.old");

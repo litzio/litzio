@@ -7,7 +7,7 @@ import { Agent } from "undici";
 import { brand } from "../../../brand.ts";
 import { DAEMON_PROTOCOL, sameInstance, type DaemonHealth, type DaemonIdentity } from "./daemon-protocol.ts";
 import { DAEMON_INSTANCE_HEADER } from "../shared/daemon-version.ts";
-import { DAEMON_LOG_ROTATE_BYTES } from "./daemon-log.ts";
+import { daemonLog, DAEMON_LOG_ROTATE_BYTES } from "./daemon-log.ts";
 
 export type DaemonRecord = DaemonHealth & { url: string };
 export type DaemonChannel = "stable" | "beta" | "development";
@@ -34,17 +34,25 @@ export async function startDaemonChild(options: {
         ...(launcher === "desktop" ? { LITZIO_DESKTOP_DAEMON: "1" } : { LITZIO_DAEMON_START: "1" }) },
     });
     options.onChild?.(child);
-    await new Promise<void>((resolve, reject) => {
+    const trace = (event: string) => daemonLog(`parent pid=${process.pid} child=${child.pid} ${event}`, {
+      write: line => fs.writeSync(fd, line),
+    });
+    if (child.pid !== undefined) trace("spawned");
+    const event = await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (child.connected) child.disconnect();
         reject(new Error(`Daemon startup was not confirmed. Inspect ${log}`));
       }, 15_000);
-      const done = () => { clearTimeout(timer); resolve(); };
+      const done = (event: string) => { clearTimeout(timer); resolve(event); };
       child.once("error", error => { clearTimeout(timer); reject(error); });
-      child.once("message", (message: any) => { if (message?.ready === true) identity = message.identity; done(); });
-      child.once("exit", done); // A concurrent candidate may own the lock.
+      child.once("message", (message: any) => {
+        if (message?.ready === true) identity = message.identity;
+        done(message?.ready === true ? "ready received" : "message received");
+      });
+      child.once("exit", (code, signal) => done(`exit received code=${code} signal=${signal}`)); // A concurrent candidate may own the lock.
       if (launcher === "cli-start") child.unref();
     });
+    trace(event);
   } finally { fs.closeSync(fd); }
   let record: DaemonRecord | undefined;
   for (let i = 0; i < 100; i++) {

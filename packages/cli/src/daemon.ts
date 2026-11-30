@@ -40,16 +40,28 @@ export async function daemonCli(action: string, args: string[], editorDir: strin
     const desktopOwned = process.env.LITZIO_DESKTOP_DAEMON === "1", fromStart = process.env.LITZIO_DAEMON_START === "1";
     delete process.env.LITZIO_DESKTOP_DAEMON; delete process.env.LITZIO_DAEMON_START;
     if (desktopOwned && (!process.connected || !config.local)) throw new Error("Desktop daemon requires its parent IPC pipe and local mode.");
+    const trace = (event: string) => {
+      if (desktopOwned || fromStart) daemonLog(`candidate pid=${process.pid} ${event}`);
+    };
+    trace("preparing directory");
     prepareDaemonDirectory(directory);
     const launcher = desktopOwned ? "desktop" as const : fromStart ? "cli-start" as const : "cli-run" as const;
     const details = { daemonHome: directory, executable: process.execPath, roots: (config.root ?? []).map(root => fs.realpathSync(root)), nonLoopback: !!config.host && config.host !== "::1" && !/^127\./.test(config.host),
       ...((desktopOwned || fromStart) && fs.existsSync(path.join(directory, "daemon.log")) ? { log: path.join(directory, "daemon.log") } : {}) };
-    const processStartedAt = processStart(process.pid);
-    if (!processStartedAt) throw new Error("Could not determine daemon process creation identity.");
+    trace("process start lookup begin");
+    let processStartedAt: string | undefined;
+    try {
+      processStartedAt = processStart(process.pid);
+      if (!processStartedAt) throw new Error("Could not determine daemon process creation identity.");
+    } finally { trace(processStartedAt ? "process start lookup complete" : "process start lookup failed"); }
     const identity = { processStartedAt, launcher, pid: process.pid, startedAt: new Date().toISOString(), instanceId: randomUUID() };
     const lock = path.join(directory, config.local ? "daemon.lock" : `manual-${config.host ?? "127.0.0.1"}-${config.port}.lock`.replaceAll(":", "_"));
     const manualRecord = { ...identity, ...details, productVersion, protocolVersion: DAEMON_PROTOCOL, url: config["public-origin"] ?? `http://${config.host?.includes(":") ? `[${config.host}]` : config.host ?? "127.0.0.1"}:${config.port}` };
-    const release = acquireDaemonLock(lock, config.local ? identity : manualRecord);
+    trace("lock attempt");
+    let release: () => void;
+    try { release = acquireDaemonLock(lock, config.local ? identity : manualRecord); }
+    catch (error) { trace("lock failed"); throw error; }
+    trace("lock acquired");
     daemonLog(`daemon starting: version=${productVersion} commit=${buildCommit} pid=${process.pid} instance=${identity.instanceId} launcher=${launcher} protocol=${DAEMON_PROTOCOL}`);
     // Observe only: Node's existing exit behavior for uncaught exceptions and rejections is unchanged.
     process.on("uncaughtExceptionMonitor", (error, origin) => daemonLog(`daemon ${origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception"}: ${describeError(error)}`, process.stderr));
@@ -86,6 +98,7 @@ export async function daemonCli(action: string, args: string[], editorDir: strin
         const temp = path.join(directory, `${identity.instanceId}.tmp`);
         fs.writeFileSync(temp, JSON.stringify({ ...identity, ...details, productVersion, protocolVersion: DAEMON_PROTOCOL, url: host.url }), { flag: "wx", mode: 0o600 });
         fs.renameSync(temp, path.join(directory, "instance.json"));
+        trace("instance published");
       }
       process.once("SIGINT", onSigint); process.once("SIGTERM", onSigterm);
       daemonLog(`${brand.name.en} HTTP: ${host.url}`);
