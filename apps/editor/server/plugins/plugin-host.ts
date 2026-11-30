@@ -5,8 +5,9 @@ import { compileScreen, bundleScreens } from "./screen-code.ts";
 import { PluginSettingsError } from "../../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../../shared/plugin-artifact-error.ts";
 import { PLUGIN_OPERATION_UNAVAILABLE, type PluginActivation, type PluginActivationFailure } from "../../shared/plugin-activation.ts";
+import type { PluginApplyProgress, PluginApplyStage } from "../../shared/plugin-apply-progress.ts";
 import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistantSkills } from "./assistant-skills.ts";
-import { PLUGIN_REGISTRATION_CHANGED, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
+import { PLUGIN_REGISTRATION_CHANGED, PluginOperationError, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { InstalledArtifacts } from "./installed-artifacts.ts";
@@ -136,6 +137,18 @@ const safeManagementMessages = new Set([
   "Plugin source validation failed",
 ]);
 
+function enterApplyStage(progress: PluginApplyProgress | undefined, stage: PluginApplyStage) {
+  if (!progress) return;
+  progress.stages.push(stage);
+  progress.stageStartedAt = Date.now();
+}
+
+function applyFailureMessage(error: unknown) {
+  if (error instanceof GitHubSourceError || error instanceof PluginOperationError ||
+      error instanceof Error && safeManagementMessages.has(error.message)) return error.message;
+  return "Plugin operation failed";
+}
+
 function describeManagementError(error: unknown, stage: ManagementAttempt["stage"]) {
   if (!(error instanceof Error)) return describeError(error);
   // JSON, compilers, filesystem and secret-store errors can quote private input.
@@ -164,6 +177,7 @@ export class PluginHost {
   private processes = new Map<string, PluginInstance>();
   private errors = new Map<string, { error: string; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true }>();
   private updates = new Map<string, { installationId: string; check: UpdateCheck }>();
+  private applyAttempts = new Map<string, PluginApplyProgress>();
   private serial: Promise<unknown> = Promise.resolve();
   private closed = false;
   private disabling = new Set<string>();
@@ -537,10 +551,11 @@ export class PluginHost {
     return { cache: path.join(npmFolder, "cache"), logs: path.join(npmFolder, "logs") };
   }
   /** A downloaded plugin brings its node_modules, or a lockfile that npm ci reproduces without scripts. */
-  private async prepareDependencies(directory: string) {
+  private async prepareDependencies(directory: string, progress?: PluginApplyProgress) {
     const packageFile = path.join(directory, "package.json");
     if (!existsSync(packageFile) || existsSync(path.join(directory, "node_modules"))) return;
     if (!Object.keys((readArtifactJson(packageFile) as { dependencies?: Record<string, string> }).dependencies ?? {}).length) return;
+    enterApplyStage(progress, "dependencies");
     if (!["package-lock.json", "npm-shrinkwrap.json"].some(file => existsSync(path.join(directory, file)))) {
       throw GitHubSourceError.fromHost("This plugin declares dependencies without package-lock.json. Ask its author to commit the lockfile.");
     }
@@ -555,23 +570,27 @@ export class PluginHost {
    * the same apply path as a local folder. Staging is removed whether or not it applies.
    */
   private async applyGitHub(source: GitHubSource, action: "register" | "install" | "reload" | "update", url: string, { location, target }: { location: GitHubLocation; target: Pick<GitHubTarget, "commit" | "tree" | "track"> },
-    expectedId?: string, options: { sourceDirectory?: string; inspecting?: (file: string) => void; attempt?: ManagementAttempt } = {}) {
+    expectedId?: string, options: { sourceDirectory?: string; inspecting?: (file: string) => void; attempt?: ManagementAttempt; progress?: PluginApplyProgress } = {}) {
     const staging = this.staging();
+    const { progress } = options;
     try {
-      await source.download(location, target.commit, staging);
+      enterApplyStage(progress, "downloading");
+      await source.download(location, target.commit, staging, progress && ((received, total) => {
+        progress.download = { received, ...(total !== undefined ? { total } : {}) };
+      }));
       const manifest = this.precheckSourceManifest(staging, options.inspecting, () => GitHubSourceError.fromHost("No litzio-plugin.json in this GitHub folder."));
       if (options.attempt) {
         options.attempt.id ??= manifest.id;
         options.attempt.stage = "dependencies";
       }
-      await this.prepareDependencies(staging);
+      await this.prepareDependencies(staging, progress);
       if (options.attempt) options.attempt.stage = "artifact";
       const origin = {
         ...(options.sourceDirectory ? { sourceDirectory: options.sourceDirectory } : {}),
         // The resolved repository, folder and track are pinned; checks and updates never re-resolve the address.
         github: { url, owner: location.owner, repo: location.repo, ...(location.ref !== undefined ? { ref: location.ref } : {}), path: location.path, track: target.track, commit: target.commit, tree: target.tree },
       };
-      return await this.applySource(action, staging, { expectedId, origin, inspecting: options.inspecting, attempt: options.attempt });
+      return await this.applySource(action, staging, { expectedId, ...options, origin });
     } finally { await rm(staging, { recursive: true, force: true }); }
   }
   /** The pinned folder, or for a local manifest not yet applied from GitHub, its repository resolved by this plugin ID. */
@@ -670,11 +689,12 @@ export class PluginHost {
   }
   /** Stage the same local snapshot for folder registration, install, reload and update. */
   private async applySource(action: "register" | "install" | "reload" | "update", sourceDirectory: string,
-    { expectedId, inspecting = () => {}, origin, attempt }: { expectedId?: string; inspecting?: (file: string) => void; origin?: Pick<InstalledPlugin, "sourceDirectory" | "github">; attempt?: ManagementAttempt } = {}) {
+    { expectedId, inspecting = () => {}, origin, attempt, progress }: { expectedId?: string; inspecting?: (file: string) => void; origin?: Pick<InstalledPlugin, "sourceDirectory" | "github">; attempt?: ManagementAttempt; progress?: PluginApplyProgress } = {}) {
     if (!origin) {
       const manifest = this.precheckSourceManifest(sourceDirectory, inspecting);
       if (attempt) attempt.id ??= manifest.id;
     }
+    enterApplyStage(progress, "replacing");
     const copy = await this.copies.copy(sourceDirectory);
     let applied = false;
     try {
@@ -716,7 +736,10 @@ export class PluginHost {
       const record: InstalledPlugin = { registrationId: (active || kept?.trusted) && previous && "installationId" in previous ? previous.registrationId : randomUUID(),
         installationId: copy.installationId, ...(origin ?? localOrigin(sourceDirectory, manifest, (action === "reload" || action === "update") && previous && "installationId" in previous ? previous : undefined, copy.sourceDigest)), sourceDigest: copy.sourceDigest,
         digest: artifact.digest, trusted: kept ? !!kept.trusted : active, enabled: active, settings: previous?.settings ?? {}, operationNames };
-      if (active) await this.activate(record, copy.directory, artifact, previous, true, attempt);
+      if (active) {
+        enterApplyStage(progress, "restarting");
+        await this.activate(record, copy.directory, artifact, previous, true, attempt);
+      }
       else {
         if (attempt) attempt.stage = "settings";
         assertStoredSettings(manifest, record.settings);
@@ -855,7 +878,9 @@ export class PluginHost {
     }
   }
 
-  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; track?: GitHubTrack } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS): Promise<unknown> {
+  applyProgress() { return structuredClone([...this.applyAttempts.values()].reverse()); }
+
+  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; track?: GitHubTrack } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error("Plugin Host is closing"));
     if (action === "screen-invoke") return this.invokeOperation(args.operation!, args.input, undefined, args.plugin);
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
@@ -867,6 +892,20 @@ export class PluginHost {
       receipt: { requestId: randomUUID(), operation: "plugins.source-plugins", version: 1, scope: "host", outcome: "success" } }));
     const attempt: ManagementAttempt | undefined = this.log && managementLogActions.has(action) ? { id: args.id, stage: "artifact" } : undefined;
     let started: number, source: "github" | "local" | undefined;
+    let progress: PluginApplyProgress | undefined;
+    const beginProgress = (action: PluginApplyProgress["action"], target: string, willRestart: boolean) => {
+      const requestId = observationId ?? randomUUID();
+      progress = { requestId, target, action, willRestart, stages: ["checking"], stageStartedAt: Date.now() };
+      this.applyAttempts.delete(requestId);
+      this.applyAttempts.set(requestId, progress);
+      // The queue has one active apply. Keep a bounded tail so observers can catch short phases.
+      if (this.applyAttempts.size > 32) this.applyAttempts.delete(this.applyAttempts.keys().next().value!);
+    };
+    const finishProgress = (outcome: "success" | "failure", error?: unknown) => {
+      if (!progress || progress.finishedAt !== undefined) return;
+      progress.finishedAt = Date.now();
+      if (outcome === "failure") progress.error = applyFailureMessage(error);
+    };
     const logResult = (outcome: "success" | "failure", error?: unknown) => {
       if (!attempt) return;
       const operation = action === "unregister" ? "remove" : action;
@@ -892,6 +931,7 @@ export class PluginHost {
       if (action === "register" || action === "install") source = args.source ? "github" : "local";
       let id = args.id!;
       const receipt = (outcome: "success" | "failure", error?: unknown) => {
+        finishProgress(outcome, error);
         logResult(outcome, error);
         return { requestId: randomUUID(), operation: `plugins.${action}`, version: 1, scope: "host", outcome };
       };
@@ -899,11 +939,12 @@ export class PluginHost {
         let file = "artifact directory";
         try {
           if (args.source) {
+            beginProgress("install", args.source, true);
             file = "GitHub source";
             const resolved = await github.resolve(args.source, { track: args.track });
             if ("candidates" in resolved) return { valid: false, plugins: resolved.candidates, errors: [{ file, line: null, column: null, kind: "GitHub source unavailable", path: "source", code: "github_source",
               message: "This address holds several plugins. Install one with its folder address from plugins[].source." }], receipt: receipt("failure", GitHubSourceError.fromHost("This address holds several plugins. Install one with its folder address.")) };
-            const result = await this.applyGitHub(github, "install", args.source, resolved, undefined, { inspecting: current => { file = current; }, attempt });
+            const result = await this.applyGitHub(github, "install", args.source, resolved, undefined, { inspecting: current => { file = current; }, attempt, progress });
             id = result.id;
             if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
             return { id, plugins: await this.list(), receipt: receipt("success") };
@@ -955,9 +996,10 @@ export class PluginHost {
       }
       if (action === "register") {
         if (args.source) {
+          beginProgress("register", args.source, false);
           const resolved = await github.resolve(args.source, { track: args.track });
           if ("candidates" in resolved) throw GitHubSourceError.fromHost("This address holds several plugins. Choose one.");
-          ({ id } = await this.applyGitHub(github, "register", args.source, resolved, undefined, { attempt }));
+          ({ id } = await this.applyGitHub(github, "register", args.source, resolved, undefined, { attempt, progress }));
           return { id, plugins: await this.list(), receipt: receipt("success") };
         }
         const directory = this.artifactDirectory(args.directory!, creationScope);
@@ -979,6 +1021,9 @@ export class PluginHost {
           delete next[id];
           this.save(next);
           this.installed = next;
+          for (const [requestId, attempt] of this.applyAttempts) {
+            if (attempt.action === "update" && attempt.target === id) this.applyAttempts.delete(requestId);
+          }
           this.errors.delete(id);
           this.reportedDigests.delete(id);
           this.removeCopy(r);
@@ -1016,12 +1061,13 @@ export class PluginHost {
           // Reload rereads the folder it was added from; update follows GitHub whenever the record names it.
           if (r.sourceDirectory && (action === "reload" || !r.github)) await this.applySource(action, this.sourceDirectory({ ...r, sourceDirectory: r.sourceDirectory }, creationScope), { expectedId: id, attempt });
           else if (r.github) {
+            if (action === "update") beginProgress("update", id, r.enabled && !!r.trusted);
             const { commit, tree, track, path: folder } = r.github;
             // Reload of a GitHub-only registration downloads the commit it applied again.
             const resolved = action === "reload" && commit && tree && track && folder !== undefined
               ? { location: { owner: r.github.owner, repo: r.github.repo, ...(r.github.ref !== undefined ? { ref: r.github.ref } : {}), path: folder }, target: { commit, tree, track } }
               : await this.githubTarget(github, id, r.github);
-            await this.applyGitHub(github, action, r.github.url, resolved, id, { sourceDirectory: r.sourceDirectory, attempt });
+            await this.applyGitHub(github, action, r.github.url, resolved, id, { sourceDirectory: r.sourceDirectory, attempt, progress });
           } else throw new Error(PLUGIN_SOURCE_UNAVAILABLE);
           return { id, plugins: await this.list(), receipt: receipt("success") };
         }
@@ -1050,6 +1096,7 @@ export class PluginHost {
     });
     this.serial = run.catch(() => {});
     return run.then(value => finishEnable ? finishEnable() : value).catch(error => {
+      finishProgress("failure", error);
       logResult("failure", error);
       throw error;
     });

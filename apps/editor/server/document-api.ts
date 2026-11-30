@@ -492,7 +492,11 @@ export async function handleDocumentRequest(
         if (!operation) { res.statusCode = 405; res.end(); return; }
         const args = req.method === "GET" ? Object.fromEntries(query) : JSON.parse(url.startsWith("/api/assistant/") ? decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, ASSISTANT_TRANSPORT_LIMITS.requestBytes))) : await readBody(req));
         let result;
-        try { result = await service!.invoke(operation, args); }
+        try {
+          result = operation === "pluginsManage" && services?.plugins
+            ? await services.plugins.invoke(operation, args, query.get("observationId") ?? undefined)
+            : await service!.invoke(operation, args);
+        }
         catch (error) {
           if (error instanceof PluginSettingsError) { sendJson(res, 400, { error: error.message, settingsIssues: error.settingsIssues }); return; }
           if (error instanceof PluginArtifactChangedError) { sendJson(res, 400, { error: error.message, artifactChanged: true }); return; }

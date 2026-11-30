@@ -31,8 +31,8 @@ export async function installScreenDependencies(directory: string, npmData: { ca
     child.on("exit", code => {
       if (code === 0) resolve({ installed: true, ...(npm ? { npm: { extracted: npm.extracted, milliseconds: npm.milliseconds } } : {}) });
       else {
-        const kind = diagnostics.match(/(?:code|errno)\s+(E[A-Z_]+|[45]\d\d)/)?.[1] ?? "failed";
         const reported = diagnostics.match(/^npm (?:error|ERR!) (?:code|errno) ([A-Z_]+|E?[45]\d\d)\s*$/m)?.[1] ?? "";
+        const kind = reported || diagnostics.match(/(?:code|errno)\s+(E[A-Z_]+|[45]\d\d)/)?.[1] || "failed";
         const status = /^E?([45]\d\d)$/.exec(reported)?.[1];
         const logMessage = npmTimeoutCodes.has(reported) ? `npm dependency download timed out (${reported}).`
           : npmNetworkCodes.has(reported) ? `npm registry network request failed (${reported}).`
