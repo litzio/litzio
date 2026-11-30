@@ -28,9 +28,14 @@ export function activate(){return {operations:{},status:()=>({available:true,mes
     await server.listen();
     const address = server.httpServer!.address();
     assert.ok(address && typeof address !== "string");
-    const endpoint = `http://127.0.0.1:${address.port}/api/plugins`;
+    const origin = `http://127.0.0.1:${address.port}`;
+    const endpoint = origin + "/api/plugins";
+    const foreign = await fetch(origin + "/api/host-capabilities", { headers: { Origin: "https://preview.invalid" } });
+    assert.equal(foreign.status, 403);
+    const wrongType = await fetch(origin + "/api/figure-validation", { method: "POST", headers: { Origin: origin }, body: "not JSON" });
+    assert.equal(wrongType.status, 415);
     const manage = async (body: object) => {
-      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const response = await fetch(endpoint, { method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
       assert.equal(response.status, 200, JSON.stringify(result));
       return result;
@@ -80,7 +85,8 @@ test("Vite retains its reset writer lease until an accepted mutation settles aft
     const address = server.httpServer!.address();
     assert.ok(address && typeof address !== "string");
     const controller = new AbortController();
-    const response = fetch(`http://127.0.0.1:${address.port}/api/file`, { method: "DELETE", signal: controller.signal })
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = fetch(origin + "/api/file", { method: "DELETE", headers: { Origin: origin, "Content-Type": "application/json" }, signal: controller.signal })
       .catch(error => { if (error.name !== "AbortError") throw error; });
     await began; controller.abort(); await response;
     const listenerClosed = once(server.httpServer!, "close");

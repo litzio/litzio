@@ -83,7 +83,7 @@ cross-site API/media, lookalike/foreign/null origin과 잘못된 TCP Host는 계
 추가 허용한다. CSP script-src의 blob 허용은 신뢰·활성 플러그인 화면 코드 실행에 사용한다.
 이는 daemon의 JavaScript/HTML을 제품 앱 UI로 로드하는 것과 구별한다. 현재 실행 경계는
 [화면 코드 계약](plugin-screens-v1.md)을 따른다. 문서
-SVG/HTML과 파일 미리보기의 sandbox·script-src none, frame 금지는 그대로다.
+SVG/HTML과 파일 미리보기의 sandbox·script-src none, frame 금지는 그대로다. Vite 개발 서버의 API·문서 미디어도 같은 Origin·쓰기 메서드·본문 형식 검사를 사용한다. Vite는 로컬 UI Origin만 허용하며 Desktop CORS는 운영 HTTP Host에서만 제공한다.
 브라우저 UI·같은 origin 요청·기존 Core write path는 유지한다. 인증은 #1145에 보류한다.
 
 검증은 HTTP 경계 단위 검사, production HTTP browser Save/Reload/충돌·재연결,

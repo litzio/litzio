@@ -20,6 +20,7 @@ test("bundled origin serves only app files; CSP permits Host data and blob plugi
   assert.doesNotMatch(csp, /https:\/\/remote|https:\/\/unregistered/);
   for (const origin of ["http://*.example", "http://%2a.example", "http://＊.example", "http://localhost/path", "http://user@localhost", "http://localhost?", "http://localhost#", "http://localhost;img-src"]) assert.throws(() => bundledUiResponse(ui, new Request("litzio://app/"), origin));
   assert.match(csp, /script-src 'self' blob:;/);
+  assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /frame-src 'none'/);
   assert.equal(respond("litzio://foreign/index.html").status, 403);
   assert.equal(respond("litzio://app/index.html", "POST").status, 405);

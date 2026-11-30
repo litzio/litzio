@@ -13,6 +13,7 @@ import { SECURITY_HEADERS, serveEditorFile } from "./editor-static.ts";
 import { LOCAL_FILE_ACCESS, RootAccess } from "./file-access.ts";
 import { daemonRequest, type DaemonControl } from "./daemon-protocol.ts";
 import { trashFile } from "./os-trash.ts";
+import { requestMethodRefusal, requestOriginAllowed } from "./host-request-policy.ts";
 import { requestQuery } from "./request-query.ts";
 import { ResetGuard } from "./reset-guard.ts";
 import { requestRecorder } from "./daemon-log.ts";
@@ -96,13 +97,8 @@ export async function startHttpHost(options: HttpHostOptions) {
     } catch { return json(res, 400, "Invalid request path."); }
     const api = url.pathname.startsWith("/api/");
     const media = url.pathname.startsWith("/document/");
-    const writing = req.method === "POST" || req.method === "PUT" || req.method === "PATCH" || req.method === "DELETE";
-    const origin = req.headers.origin;
-    const desktop = origin === DESKTOP_ORIGIN;
-    if ((origin !== undefined && !desktop && !origins.has(origin)) || (writing && !origin) ||
-        ((api || media || writing) && req.headers["sec-fetch-site"] === "cross-site" && !desktop)) {
-      return json(res, 403, "Request origin is not allowed.");
-    }
+    const desktop = req.headers.origin === DESKTOP_ORIGIN;
+    if (!requestOriginAllowed(req, origins, api || media, desktop)) return json(res, 403, "Request origin is not allowed.");
     if (desktop) {
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Origin", DESKTOP_ORIGIN);
@@ -125,12 +121,8 @@ export async function startHttpHost(options: HttpHostOptions) {
       res.setHeader("Access-Control-Allow-Headers", api && options.daemon ? `${names}, ${DAEMON_INSTANCE_HEADER}` : names);
       res.statusCode = 204; res.end(); return;
     }
-    if ((req.method === "GET" || req.method === "HEAD") && (Number(req.headers["content-length"]) > 0 || req.headers["transfer-encoding"])) {
-      return json(res, 400, "This request must not have a body.");
-    }
-    if (writing && (url.pathname !== "/api/asset" || req.method === "DELETE") && !/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] ?? "")) {
-      return json(res, 415, "Expected application/json.");
-    }
+    const refusal = requestMethodRefusal(req, url.pathname);
+    if (refusal) return json(res, ...refusal);
     if (options.daemon && (url.pathname === "/daemon/health" || url.pathname === "/daemon/stop" || url.pathname === "/daemon/plugin-source-folder")) routed.add(res);
     if (options.daemon && await daemonRequest(req, res, url, options.daemon)) return;
     const instanceId = req.headers[DAEMON_INSTANCE_HEADER];
