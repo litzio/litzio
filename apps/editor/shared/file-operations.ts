@@ -30,6 +30,11 @@ export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
   figureDocument?: { revision: string; replacements: MediaReplacement[] } };
 
+/** New items take one name, with final path validation owned by the Host. */
+export function isNewItemName(name: string): boolean {
+  return !!name.trim() && name !== "." && name !== ".." && !/[\\/]/.test(name);
+}
+
 /** Shared input feedback; Host remains the authority, including on non-Windows systems. */
 export function validFileStem(name: string): boolean {
   return !!name.trim() && name === name.trim() && name !== "." && name !== ".." &&

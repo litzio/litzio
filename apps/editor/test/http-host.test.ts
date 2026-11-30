@@ -878,6 +878,12 @@ test("new file targets check the directory entry within allowed roots without cr
   assert.equal(fs.readFileSync(target, "utf8"), "original");
   assert.equal((await check(a, "../circuit.litzsim")).status, 400);
   assert.equal((await check(outside, "circuit.litzsim")).status, 403);
+  // The document writer adds a temporary sibling suffix on byte-limited filesystems.
+  const longName = "한".repeat(process.platform === "win32" ? 90 : 69);
+  assert.equal((await send("/api/document", "PUT", { path: path.join(a, longName + ".md") })).status, 201);
+  const pluginTarget = await check(a, longName + ".litzsim");
+  assert.equal(pluginTarget.status, 200);
+  assert.deepEqual(await pluginTarget.json(), { path: path.join(a, longName + ".litzsim"), exists: false });
 });
 
 test("HTTP starts with only allowed places and saves both roots through Core and revision checks", async t => {

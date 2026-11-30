@@ -36,31 +36,32 @@ export function useScreenPathPicker(client: HostClient, roots: string[], lifetim
     const input: ScreenPickPathInput = request;
     const signal = lifetime.current?.signal;
     signal?.throwIfAborted(); client.assertCurrent();
-    if (latest.current.rootsKey !== rootsKey) throw new DOMException("Screen folders changed.", "AbortError");
+    let scope = latest.current;
+    if (input.kind !== "newFile" && scope.rootsKey !== rootsKey) throw new DOMException("Screen folders changed.", "AbortError");
     if (!["pdf", "folder", "document", "file", "newFile"].includes(input.kind)) throw new Error("Choose pdf, folder, document, file or newFile.");
     if (input.kind === "file" && input.extensions !== undefined && (!Array.isArray(input.extensions) || input.extensions.some(extension => typeof extension !== "string" || !/^\.[^/\\]+$/.test(extension)))) throw new Error("Use dotted file extensions, such as .csv.");
     if (pending.current || openingFolder.current) throw new Error(i18n.t("Wait for the current operation to finish."));
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let initialPath = input.initialPath ?? roots[0];
+    let initialPath = input.initialPath ?? scope.roots[0];
     if (input.kind === "newFile") {
       if (typeof input.extension !== "string" || !/^\.[a-z0-9_-]+$/i.test(input.extension) || /^\.md$/i.test(input.extension)) {
         throw new Error("Use one dotted extension for a plugin file, such as .litzsim. For .md use saveDocument.");
       }
       if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim() || /[\r\n]/.test(input.title))) throw new Error("Use a single-line title.");
       if (input.defaultName !== undefined && typeof input.defaultName !== "string") throw new Error("Use a string for defaultName.");
-      const { location } = latest.current;
-      initialPath = input.initialPath ?? location?.directory ?? roots[0];
-      if (!roots.length && location?.openFolder && signal) {
+      const { location } = scope;
+      initialPath = input.initialPath ?? location?.directory ?? scope.roots[0];
+      if (!scope.roots.length && location?.openFolder && signal) {
         openingFolder.current = true;
         try {
           const folder = await location.openFolder(returnFocus, signal);
           signal.throwIfAborted(); client.assertCurrent();
           if (!folder) return null;
           initialPath = folder;
+          scope = latest.current;
         } finally { openingFolder.current = false; }
       }
     }
-    const scope = latest.current;
     if (!initialPath || !isScreenPath(initialPath, scope.roots, true)) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
     const kind: Kind = request.kind;
     return new Promise((resolve, reject) => {

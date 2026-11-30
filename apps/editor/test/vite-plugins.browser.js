@@ -70,7 +70,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await page.keyboard.press("Escape");
   await expect(picked).toHaveText("null");
   await expect(startCircuit).toBeFocused();
-  await page.keyboard.press("Enter");
+  const retryCircuit = workspace.getByRole("button", { name: "Choose circuit twice" });
+  await retryCircuit.click();
   await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
   await folderPicker.getByTestId("folder-path").fill(circuitFolder + separator);
   await expect(folderPicker.getByTestId("folder-open")).toBeEnabled();
@@ -78,12 +79,17 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(circuitName).toBeFocused();
   await expect(circuitName).toHaveValue("circuit");
   await expect(destination).toHaveValue(circuitFolder);
+  await circuitName.fill("retry-circuit");
+  await circuitName.press("Enter");
+  await expect(circuitName).toHaveValue("retry-circuit.litzsim");
+  await expect(destination).toHaveValue(circuitFolder);
+  await expect(circuitName).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(circuitDialog).toBeHidden();
   await expect(picked).toHaveText("null");
-  await expect(startCircuit).toBeFocused();
+  await expect(retryCircuit).toBeFocused();
   await expect(sidebar.getByTestId("folder")).toHaveCount(1);
-  await page.keyboard.press("Enter");
+  await startCircuit.click();
   await expect(destination).toHaveValue(circuitFolder);
   await expect(circuitName).toBeFocused();
   await page.keyboard.press("Enter");
@@ -94,6 +100,29 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await page.keyboard.press("Enter");
   await expect(picked).toHaveText(JSON.stringify({ path: circuitFolder + separator + "copy.litzsim", kind: "newFile" }));
   await expect(startCircuit).toBeFocused();
+
+  await startCircuit.click();
+  await circuitName.fill("nested/circuit");
+  await circuitName.press("Enter");
+  await expect(circuitDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await circuitName.fill("circuit.");
+  await circuitName.press("Enter");
+  await expect(picked).toHaveText(JSON.stringify({ path: circuitFolder + separator + "circuit..litzsim", kind: "newFile" }));
+
+  const newDocumentButton = sidebar.getByRole("button", { name: "New document…", exact: true });
+  await newDocumentButton.click();
+  const documentDialog = page.getByRole("dialog", { name: "New document", exact: true });
+  const documentName = documentDialog.getByRole("textbox", { name: "New document name" });
+  await documentName.fill("nested/circuit");
+  await documentName.press("Enter");
+  await expect(documentDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await documentName.fill("circuit.");
+  await documentName.press("Enter");
+  await expect(page.getByRole("tab", { name: "circuit..md", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close circuit..md", exact: true }).click();
+  await startCircuit.click();
+  await page.keyboard.press("Escape");
+  await expect(picked).toHaveText("null");
 
   if (screenshots) {
     for (const theme of ["light", "dark"]) {

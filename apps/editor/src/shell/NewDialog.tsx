@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { Input } from "@/components/ui/input.tsx";
-import { validFileStem } from "../../shared/file-operations.ts";
+import { isNewItemName } from "../../shared/file-operations.ts";
 
 export type NewDestination = { path: string; label: string };
 
@@ -61,8 +61,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
   const trimmed = name.trim();
   const extension = newFile?.extension ?? ".md";
   const hasExtension = trimmed.toLowerCase().endsWith(extension.toLowerCase());
-  const stem = hasExtension ? trimmed.slice(0, -extension.length) : trimmed;
-  const invalidName = newFile ? !validFileStem(stem) : !trimmed || trimmed === "." || trimmed === ".." || /[\\/]/.test(trimmed);
+  const invalidName = !isNewItemName(trimmed);
 
   useEffect(() => {
     if (open) {
@@ -84,11 +83,13 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
             event.preventDefault();
             if (disabled) return;
             if (invalidName) {
-              setError({ key: newFile ? "Enter a valid file name." : text.invalid });
+              setError({ key: text.invalid });
               return;
             }
             // One leaf name; the Host still resolves and validates the address.
-            const leaf = newFile ? stem + extension : kind === "folder" || hasExtension ? trimmed : trimmed + extension;
+            const leaf = kind === "folder" ? trimmed
+              : hasExtension ? newFile ? trimmed.slice(0, -extension.length) + extension : trimmed
+              : trimmed + extension;
             setPending(true);
             const message = await onCreate(destination, leaf);
             setPending(false);

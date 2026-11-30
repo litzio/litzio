@@ -1,13 +1,13 @@
 import fs, { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { writeIssueOf } from "@litzio/core";
-import { decodeUtf8, textRevision } from "@litzio/file-commit";
+import { assertUnicode, decodeUtf8, textRevision } from "@litzio/file-commit";
 import { accessPath, inside, LOCAL_FILE_ACCESS, rootIdentity, type FileAccess } from "./file-access.ts";
 import { resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
 import { readModel } from "./document-replay.ts";
 import type { DocumentSaveCache } from "./document-save-cache.ts";
 import type { DocumentFileResponse, EditorFileResponse, FolderBrowseResponse, FolderCrumb, FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
-import { validFileStem } from "../shared/file-operations.ts";
+import { isNewItemName } from "../shared/file-operations.ts";
 
 /** Media a document can show from beside it, by extension; also what choosing an image lists. */
 export const MEDIA_TYPES: Record<string, string> = {
@@ -45,14 +45,16 @@ export function loadEditorFile(requestedPath?: string, access: FileAccess = LOCA
 const entryOrder = new Intl.Collator(undefined, { numeric: true });
 
 /** Check the directory entry itself, including hidden files and dangling symlinks. */
-export function checkFileTarget(directory: string, name: string, access: FileAccess): { path: string; exists: boolean } {
+export function checkFileTarget(directory: string, requestedName: string, access: FileAccess): { path: string; exists: boolean } {
   if (!path.isAbsolute(directory)) throw new Error("An absolute folder path is required.");
-  if (!validFileStem(name)) throw new Error("Enter a valid file name.");
-  if (Buffer.byteLength(name, "utf8") > 255) throw new Error("The file name is too long.");
+  const name = requestedName.trim();
+  if (!isNewItemName(name)) throw new Error("Enter a file name without a directory path.");
+  assertUnicode(name);
   const parent = path.resolve(accessPath(directory, access));
   if (!statSync(parent).isDirectory()) throw new Error("folder path must point to a directory");
   const target = path.join(parent, name);
-  return { path: target, exists: fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined };
+  const exists = fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
+  return { path: exists ? target : accessPath(target, access, true), exists };
 }
 
 /**
