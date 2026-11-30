@@ -1444,7 +1444,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '보관']);
   await page.getByRole('menuitem', { name: '보관', exact: true }).click();
   await expect(weekly).toBeHidden();
-  await expect(page.getByRole('dialog').and(page.locator(':not([data-testid="assistant-panel"])')), 'Archiving asks no confirmation').toHaveCount(0);
+  await expect(page.getByRole('dialog').filter({hasNot: panel}), 'Archiving asks no confirmation').toHaveCount(0);
   await expect(older).toBeVisible();
   const archivedToggle = history.getByRole('button', { name: '보관됨' });
   await archivedToggle.click();

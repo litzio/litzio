@@ -829,6 +829,18 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(workspace.locator('output')).toHaveText('Loading');
   await workspace.getByRole('button',{name:'Toggle preview',exact:true}).click();
   await expect(preview).toContainText('Externally changed sample');
+  await enterFullscreen.click();
+  await titleAssistant.click();
+  await expect(assistant).toBeVisible();
+  await expect(preview).toContainText('Externally changed sample');
+  await expect.poll(async () => {
+    const view = await workspace.boundingBox(), panel = await assistant.boundingBox();
+    return view.x + view.width - panel.x;
+  }).toBe(0);
+  const previewBounds = await preview.boundingBox();
+  expect(previewBounds.x + previewBounds.width).toBeLessThanOrEqual((await assistant.boundingBox()).x);
+  await titleAssistant.click();
+  await exitFullscreen.click();
   await workspace.getByRole('button',{name:'Missing document',exact:true}).click();
   await expect(workspace.locator('output')).toHaveText('Failed');
   await expect(workspace.locator('.screen-document-view [role="alert"]')).toBeVisible();
