@@ -7,7 +7,14 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
   await page.reload();
   await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
   const origin = page.url().split('/').slice(0, 3).join('/');
-  const reconnectOrigin = origin.replace('127.0.0.1', 'localhost');
+  // Use a distinct client base for reconnection without treating another browser
+  // origin as an authorized Host connection.
+  const reconnectOrigin = origin + '/reconnected-host-fixture';
+  await page.route(`${reconnectOrigin}/api/**`, async route => {
+    const response = await route.fetch({ url: origin + route.request().url().slice(reconnectOrigin.length),
+      headers: { ...route.request().headers(), Connection: 'close' } });
+    await route.fulfill({ response });
+  });
   // Background folder observation is independent of the stale operation under test.
   await page.route(`${reconnectOrigin}/api/folder-version?*`, route => route.fulfill({
     headers: { 'access-control-allow-origin': origin }, json: { version: 'reconnected-fixture', revisions: [] },

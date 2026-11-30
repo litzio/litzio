@@ -18,6 +18,8 @@ UI를 `litzio://app/index.html`로 연다. custom scheme은 static UI 전용이�
 
 검증 이력은 [별도 기록](../reviews/desktop-distribution-history-2026-11.md)에 보존한다.
 
+Desktop 번들 UI의 응답은 CSP `frame-ancestors 'none'`으로 다른 프레임 안에서 열리지 않도록 한다.
+
 ## Shared daemon Desktop
 
 Desktop discovers only unrestricted local-mode records at the fixed loopback origin. Without a live record it starts the shipped CLI's `daemon run` through a private IPC pipe, using the shared lock/HTTP/asset path. A ready identity proves which generation it spawned. Actual Desktop exit disconnects that pipe and waits for matching record removal and child-process exit; parent death also disconnects the pipe. Other clients/jobs are not counted. A CLI-started daemon survives Desktop exit. Explicit start/reconnect reclaims only OS-proven dead/reused process identities, never an HTTP timeout.

@@ -10,6 +10,7 @@ import { faviconSvg } from "../../scripts/brand-icons.ts";
 import { collectPackages, packageNotices } from "../../scripts/third-party-notices.ts";
 import path from "node:path";
 import { brand } from "../../brand.ts";
+import { requestMethodRefusal, requestOriginAllowed } from "./server/host-request-policy.ts";
 import { ResetGuard } from "./server/reset-guard.ts";
 
 export default defineConfig({
@@ -120,16 +121,28 @@ export default defineConfig({
           const base = server.config.base;
           const localUrl = requestUrl.startsWith(base) ? `/${requestUrl.slice(base.length)}` : requestUrl;
           const url = localUrl.split("?")[0];
+          res.setHeader("X-Frame-Options", "DENY");
+          if (!url.startsWith("/api/") && !url.startsWith("/document/")) {
+            next();
+            return;
+          }
+          const port = req.socket.localPort;
+          const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
+          const refusal = !requestOriginAllowed(req, origins, true) ? [403, "Request origin is not allowed."] as const
+            : req.method === "OPTIONS" ? [405, "Method not allowed."] as const : requestMethodRefusal(req, url);
+          res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+          if (refusal) {
+            res.statusCode = refusal[0];
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ error: refusal[1] }));
+            return;
+          }
           if (url === "/api/asset") {
             track(server.ssrLoadModule("/server/asset-api.ts").then(mod => mod.handleAssetRequest(req, res, assetSigningKey, LOCAL_FILE_ACCESS)).catch((error: unknown) => {
               res.statusCode = 500;
               res.setHeader("Content-Type", "application/json; charset=utf-8");
               res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
             }));
-            return;
-          }
-          if (!url.startsWith("/api/") && !url.startsWith("/document/")) {
-            next();
             return;
           }
           req.url = localUrl;

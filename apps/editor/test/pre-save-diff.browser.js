@@ -282,7 +282,7 @@ async (page, { openPath, reloadDocument, activeDocument, screenshots = false, re
   await page.unroute('**/api/document-compare', hold);
   const external = await read();
   const target = external.document.blocks.find(block => block.block === 'paragraph');
-  const written = await page.request.post(`${origin}/api/document`, { headers: { Connection: "close" }, data: { path: file, revision: external.revision,
+  const written = await page.request.post(`${origin}/api/document`, { headers: { Origin: origin, Connection: "close" }, data: { path: file, revision: external.revision,
     base: { source: external.source }, paragraphs: [{ path: target.path, content: [{ kind: 'text', text: 'External version.' }] }] } });
   check(written.ok(), 'External write failed');
   await compare();

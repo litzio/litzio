@@ -12,6 +12,7 @@ export function bundledUiResponse(directory: string, request: Request, hostUrl: 
   // App scripts and blob plugin modules run locally; fetches/images target the local daemon.
   response.headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY
     .replace("connect-src 'self'", `connect-src 'self' ${sources}`)
-    .replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${sources}`));
+    .replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${sources}`)
+    .concat("; frame-ancestors 'none'"));
   return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
 }
