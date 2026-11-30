@@ -143,6 +143,14 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout }) => {
   await expect(page.getByRole('button',{name:'Exit full screen'})).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.command-center-trigger')).toBeHidden();
   await expect(pdf.getByRole('button',{name:'Zoom in',exact:true})).toBeEnabled();
+  // Exercise the dock without depending on a model provider in the test environment.
+  await page.route('**/api/assistant/settings', route => route.fulfill({
+    json:{provider:'codex', permissionMode:'opened-folders', model:'gpt-6-luna', reasoningEffort:'low'},
+  }));
+  await page.route('**/api/assistant/models*', route => route.fulfill({
+    json:{provider:'codex', fullAccessAllowed:false, models:[], updatedAt:1793590000000},
+  }));
+  await page.route('**/api/assistant/diagnostics*', route => route.fulfill({json:{provider:'codex', connected:false, checkedAt:0}}));
   const titleAssistant = page.locator('.title-actions .assistant-trigger');
   const assistantPanel = page.getByTestId('assistant-panel');
   await titleAssistant.click();

@@ -47,13 +47,17 @@ async (page, { showNotifications }) => {
     result.filesToTopBar = await page.getByRole('button',{name:'Find documents and commands',exact:true}).evaluate(n=>n===document.activeElement);
 
     await page.keyboard.press('Tab');
-    result.searchToAssistant = await page.getByRole('button',{name:'Assistant',exact:true}).evaluate(n=>n===document.activeElement);
+    result.searchToFullscreen = await page.getByRole('button',{name:'Full screen',exact:true}).evaluate(n=>n===document.activeElement);
     await page.keyboard.press('Tab');
-    result.searchToActiveTab = await page.getByRole('tab', {name:'technical-document.md',exact:true}).evaluate(n=>n===document.activeElement);
+    result.fullscreenToAssistant = await page.getByRole('button',{name:'Assistant',exact:true}).evaluate(n=>n===document.activeElement);
+    await page.keyboard.press('Tab');
+    result.assistantToActiveTab = await page.getByRole('tab', {name:'technical-document.md',exact:true}).evaluate(n=>n===document.activeElement);
     await page.keyboard.press('Shift+Tab');
     result.tabToAssistant = await page.getByRole('button',{name:'Assistant',exact:true}).evaluate(n=>n===document.activeElement);
     await page.keyboard.press('Shift+Tab');
-    result.tabToSearch = await page.getByRole('button',{name:'Find documents and commands',exact:true}).evaluate(n=>n===document.activeElement);
+    result.assistantToFullscreen = await page.getByRole('button',{name:'Full screen',exact:true}).evaluate(n=>n===document.activeElement);
+    await page.keyboard.press('Shift+Tab');
+    result.fullscreenToSearch = await page.getByRole('button',{name:'Find documents and commands',exact:true}).evaluate(n=>n===document.activeElement);
 
     // Folder entry is the only general Open action; Escape and Cancel return focus to it.
     const isFocused = locator => locator.evaluate(node => node === document.activeElement);
