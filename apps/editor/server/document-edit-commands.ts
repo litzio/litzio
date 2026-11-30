@@ -142,7 +142,7 @@ export function changeFor(command: string, flags: string[], deferEndnotes = fals
       return (document) => updateQuoteInlineContent(document, pathFlag(flags), textOrContent(flags));
     }
     case "insert-footnote": {
-      return (document) => insertFootnote(document, pathFlag(flags), intFlag(flags, "--offset"), textOrContent(flags));
+      return (document) => insertFootnote(document, pathFlag(flags), intFlag(flags, "--offset"), textOrContent(flags), optionalFlag(flags, "--label"));
     }
     case "update-bibliography": {
       return document => updateBibliography(document, jsonFlag(flags, "--paths"));
@@ -446,7 +446,7 @@ export const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "update-admonition-variant": ["--path", "--variant"],
   "insert-quote": ["--at", "--text", "--content"],
   "update-quote": ["--path", "--text", "--content"],
-  "insert-footnote": ["--path", "--offset", "--text", "--content"],
+  "insert-footnote": ["--path", "--offset", "--text", "--content", "--label"],
   "update-footnote": ["--path", "--text", "--content"],
   "remove-footnote": ["--path"],
   "update-bibliography": ["--paths"],

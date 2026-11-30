@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {validateManifest,compileOperationInputSchema,authoredDocumentRequestSchema} from '../src/index.ts';
+import { readDocument, writeDocument } from '@litzio/plugin-sdk/node';
 const card={id:'fixture.code',name:'Code',entry:'host.mjs',screen:'screen.jsx'};
 test('code identity declares settings, connection secrets, skills and public operations',()=>{
  const m=validateManifest({...card,settingsSchema:{type:'object',properties:{url:{type:'string'}},additionalProperties:false},secrets:[{id:'token',title:'Token',scope:'connection'}],skills:[{id:'guide',directory:'skills/guide'}],operations:[{id:'read',assistant:true,inputSchema:{type:'object'},outputSchema:{type:'string'}}]});
@@ -98,6 +102,27 @@ test('SDK exposes table note operations', () => {
   assert.equal(table?.block, 'table');
   assert.deepEqual(table?.block === 'table' && table.notes?.map(note => sdk.inlineContentText(note)), ['Second']);
   assert.throws(() => sdk.removeTableNote(doc, [1], 1));
+});
+
+test('SDK can remove and restore a saved endnote with its original label and bytes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'litzio-sdk-endnote-'));
+  const file = join(directory, 'document.md');
+  const source = '---\nnumbering:\n  endnotes: label\n---\n\nText[^018].\n\n[^018]: **Imported** note.\n';
+  try {
+    writeFileSync(file, source);
+    const originalBytes = readFileSync(file);
+    const original = readDocument(file);
+    const note = sdk.getEditableDocument(original.document).blocks.find(block => block.block === 'footnote');
+    assert.ok(note?.editable);
+    const removed = sdk.removeFootnote(original.document, note.path);
+    const receipt = writeDocument(file, removed, original.revision);
+    assert.equal(readFileSync(file, 'utf8'), '---\nnumbering:\n  endnotes: label\n---\n\nText.\n');
+    const restored = sdk.insertFootnote(receipt.document, [1], 4, note.content, note.label);
+    writeDocument(file, restored, receipt.revision);
+    assert.deepEqual(readFileSync(file), originalBytes);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('documentViewChange gives the changed blocks with the changed document read model', () => {
