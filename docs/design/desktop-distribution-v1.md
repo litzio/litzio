@@ -404,9 +404,11 @@ and press at the bottom edge), double-click maximize, non-default Windows displa
 rendered light/dark symbols and taskbar/Alt+Tab presentation. CI screen pixels do not establish
 real-user Windows acceptance or all display-scale behavior.
 
-## Native tab full screen (#2037)
+## Tab full screen
 
-The Editor requests native full screen through the existing trusted renderer bridge. The main process uses the owning BrowserWindow's native full-screen API and reports enter/leave changes to the Editor, including changes initiated outside the renderer. The Windows taskbar and native caption overlay are out of the content area in full screen. Leaving restores the normal or maximized window state and the integrated caption controls.
+Tab full screen hides the Editor title strip and other shell panels inside the current window. The window keeps its size, position and maximized state, and the Windows taskbar follows its usual visibility rules. The native minimize, maximize and close buttons remain visible. A strip beside them keeps the window draggable and places the tab's exit control clear of the native buttons.
+
+[Tab full screen in a non-maximized Windows window](assets/tab-fullscreen/desktop-windowed-light.png).
 
 ## Plugin source folder (#1928)
 

@@ -24,7 +24,6 @@ import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHigh
 import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { useShellLayout } from "./shell/useShellLayout.ts";
-import { useTabFullscreen } from "./shell/useTabFullscreen.ts";
 import { FullscreenExit } from "./shell/FullscreenExit.tsx";
 import { AssistantPanel, rememberAssistantWidth, type AssistantLocalSubmission, type AssistantButtonStatus } from "./shell/AssistantPanel.tsx";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
@@ -124,14 +123,13 @@ function EditorApp() {
   useTranslation();
   const [fileOperationPending, setFileOperationPending] = useState(false);
   const [error, setError, errorCause] = useMessageState("");
-  const fullscreenError = useCallback((cause: unknown) => setError(messageOf(cause)), [setError]);
-  const { fullscreen, changing: fullscreenChanging, setTabFullscreen } = useTabFullscreen(desktop, fullscreenError);
+  const [fullscreen, setTabFullscreen] = useState(false);
   const {
     assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
-  } = useShellLayout({ fileOperationPending, fullscreen: fullscreen || fullscreenChanging });
+  } = useShellLayout({ fileOperationPending, fullscreen });
   const [assistantStatus, setAssistantStatus] = useState<AssistantButtonStatus>();
   const newFileButton = useRef<HTMLElement | null>(null);
   const newFolderButton = useRef<HTMLElement>(null);
@@ -242,14 +240,9 @@ function EditorApp() {
 
   const focusedGroup = navigation.groups.find(group => group.id === navigation.focused)!;
   const activeId = focusedGroup.active;
-  const exitedEmpty = useRef(false);
   useEffect(() => {
-    if (activeId || !fullscreen) { exitedEmpty.current = false; return; }
-    if (!fullscreenChanging && !exitedEmpty.current) {
-      exitedEmpty.current = true;
-      setTabFullscreen(false);
-    }
-  }, [activeId, fullscreen, fullscreenChanging, setTabFullscreen]);
+    if (!activeId && fullscreen) setTabFullscreen(false);
+  }, [activeId, fullscreen]);
   const settingsGroup = navigation.groups.find(group => group.tabs.includes("settings"));
   const settingsOpen = settingsGroup?.active === "settings";
   const settingsFocused = activeId === "settings";
@@ -543,7 +536,7 @@ function EditorApp() {
   }, [activeId, tabs.length, navigation, fullscreen]);
 
   function enterFullscreen(groupActive = activeId): void {
-    if (!groupActive || fullscreen || fullscreenChanging) return;
+    if (!groupActive || fullscreen) return;
     if (groupActive !== activeId) activateTab(groupActive);
     setTabFullscreen(true);
   }
@@ -579,7 +572,7 @@ function EditorApp() {
 
   useLayoutEffect(() => {
     const area = main.current;
-    if (!area || fullscreen || fullscreenChanging) return;
+    if (!area || fullscreen) return;
     const measure = () => {
       const available = area.getBoundingClientRect().width >= SPLIT_MIN_WIDTH;
       splitAvailable.current = available;
@@ -590,7 +583,7 @@ function EditorApp() {
     observer.observe(area);
     measure();
     return () => observer.disconnect();
-  }, [split, fullscreen, fullscreenChanging]);
+  }, [split, fullscreen]);
 
   const { acceptFile, restoreRecovery, addInitial } = createTabAdmission({
     tabs, latestTabs, nextId, startupOverrides, splitAvailable, focused: navigation.focused,
@@ -1114,7 +1107,7 @@ function EditorApp() {
     }
     if (event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
       event.preventDefault();
-      if (!event.repeat && !fullscreenChanging) {
+      if (!event.repeat) {
         if (fullscreen) setTabFullscreen(false);
         else if (!fileOperationPending && !hasVisiblePopup()) enterFullscreen();
       }
@@ -1317,7 +1310,7 @@ function EditorApp() {
       disabled: busy || Boolean(continuation) || reopeningTab.current || !closedTabs.current.length,
       keywords: ["restore tab", "닫은 탭"], run: () => void reopenClosedTab() },
     { id: "fullscreen", kind: "command", label: i18n.t(fullscreen ? "Exit full screen" : "View full screen"),
-      icon: fullscreen ? Minimize : Maximize, shortcut: "F11", disabled: fullscreenChanging || !fullscreen && (!activeId || fileOperationPending),
+      icon: fullscreen ? Minimize : Maximize, shortcut: "F11", disabled: !fullscreen && (!activeId || fileOperationPending),
       keywords: ["fullscreen", "전체화면"], run: () => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); } },
     ...(fullscreen && activeId ? [{ id: "close-active-tab", kind: "command" as const, label: i18n.t("Close tab"), icon: X,
       disabled: busy || Boolean(continuation), run: () => closeTab(activeId) }] : []),
@@ -1456,6 +1449,7 @@ function EditorApp() {
 
   return (<>
     <div ref={shell} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} className={`app-shell${fullscreen ? " app-shell--fullscreen" : assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${split && !fullscreen ? " app-shell--split" : ""}`}>
+      {fullscreen && desktop ? <div className="fullscreen-window-drag" aria-hidden="true" /> : null}
       {fullscreen ? <FullscreenExit onExit={() => setTabFullscreen(false)} /> : null}
       <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}

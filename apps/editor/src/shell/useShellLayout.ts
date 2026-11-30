@@ -103,6 +103,10 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
   // The overlaid Document panel starts below the sticky header, whose height changes when
   // a message appears; it never covers Save, File actions or the Outline toggle.
   useLayoutEffect(() => {
+    if (fullscreen) {
+      for (const target of [shell.current, notifications.current]) target?.style.removeProperty("--app-header-height");
+      return;
+    }
     const element = header.current;
     const title = titlebar.current;
     if (!element || !title) return;
