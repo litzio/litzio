@@ -7,6 +7,7 @@ import { resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
 import { readModel } from "./document-replay.ts";
 import type { DocumentSaveCache } from "./document-save-cache.ts";
 import type { DocumentFileResponse, EditorFileResponse, FolderBrowseResponse, FolderCrumb, FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
+import { validFileStem } from "../shared/file-operations.ts";
 
 /** Media a document can show from beside it, by extension; also what choosing an image lists. */
 export const MEDIA_TYPES: Record<string, string> = {
@@ -42,6 +43,17 @@ export function loadEditorFile(requestedPath?: string, access: FileAccess = LOCA
 }
 
 const entryOrder = new Intl.Collator(undefined, { numeric: true });
+
+/** Check the directory entry itself, including hidden files and dangling symlinks. */
+export function checkFileTarget(directory: string, name: string, access: FileAccess): { path: string; exists: boolean } {
+  if (!path.isAbsolute(directory)) throw new Error("An absolute folder path is required.");
+  if (!validFileStem(name)) throw new Error("Enter a valid file name.");
+  if (Buffer.byteLength(name, "utf8") > 255) throw new Error("The file name is too long.");
+  const parent = path.resolve(accessPath(directory, access));
+  if (!statSync(parent).isDirectory()) throw new Error("folder path must point to a directory");
+  const target = path.join(parent, name);
+  return { path: target, exists: fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined };
+}
 
 /**
  * One level of a folder the user chose. Regular folders and files of every extension are listed:

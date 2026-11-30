@@ -243,13 +243,25 @@ SDK props에는 엔진·DOM 타입이 없다. 구조 편집·복구 기록·문�
 
 열린 폴더 범위 확인은 경로 문자열 기준이며 폴더 안의 링크를 따라간 실제 위치까지는 보장하지 않는다. Host의 허용 Root 제한은 그대로 적용된다. 이 한계는 pickPath 결과·openDocument·saveDocument에 공통이다. 예를 들어 Host가 A·B를 허용하고 화면에는 A만 열려 있을 때 A 안의 junction이 B를 가리키면, 그 주소를 통한 선택·열기·하위 폴더 저장이 B에 도달할 수 있다. Host가 A만 허용하면 기존 실제 경로 검증이 이를 거부한다. 화면의 열린 폴더 범위는 보안 경계가 아니다.
 
-- pickPath는 기존 FolderDialog를 화면의 고정 client·현재 열린 폴더에 묶는다. initialPath는 탐색을 시작할 폴더의 Host 절대 경로이며 기본은 첫 열린 폴더다. PDF, 폴더, .md 문서 또는 일반 파일을 선택한다. 일반 파일은 기존 Folder listing의 `/api/folder`를 열린 Root에 고정해 재사용하며 숨김·정렬·허용 범위 규칙을 그대로 따른다. 나머지 종류는 기존 folder-browse를 쓴다. 파일 내용은 브라우저로 전달하지 않으며 플러그인은 받은 경로를 Node invoke에 넘겨 읽는다. 성공은 `{path,kind}`, 사용자 취소는 null, 읽기 실패·잘못된 초기 경로·중복 호출은 Error로 거부한다. 화면 reload/unmount·열린 폴더 목록 변경은 AbortError로 거부하고 읽기를 취소한다. 경로는 선택 직전에도 확인하며 열린 폴더 밖은 돌려주지 않는다. 새 폴더 열기·만들기와 최근 폴더 기록은 하지 않는다.
+- 기존 파일·폴더 선택은 FolderDialog를 화면의 고정 client·현재 열린 폴더에 묶는다. initialPath는 탐색을 시작할 폴더의 Host 절대 경로이며 기본은 첫 열린 폴더다. PDF, 폴더, .md 문서 또는 일반 파일을 선택한다. 일반 파일은 기존 Folder listing의 `/api/folder`를 열린 Root에 고정해 재사용하며 숨김·정렬·허용 범위 규칙을 그대로 따른다. 나머지 종류는 기존 folder-browse를 쓴다. 파일 내용은 브라우저로 전달하지 않으며 플러그인은 받은 경로를 Node invoke에 넘겨 읽는다. 성공은 `{path,kind}`, 사용자 취소는 null, 읽기 실패·잘못된 초기 경로·중복 호출은 Error로 거부한다. 화면 reload/unmount·열린 폴더 목록 변경은 AbortError로 거부하고 읽기를 취소한다. 경로는 선택 직전에도 확인하며 열린 폴더 밖은 돌려주지 않는다. 새 폴더 열기·만들기와 최근 폴더 기록은 하지 않는다.
 - openDocument는 .md 문서만 같은 Host의 기존 탭 열기 경로로 연다. 열린 폴더의 실제 식별자를 확인하고, 비동기 읽기 뒤에도 폴더 소속과 화면 수명을 확인한다. `{status:"opened",path}` 또는 `{status:"refused",path,message}`로 응답한다. reload/unmount의 취소는 AbortError다. 기존 미저장 탭은 그대로 활성화하고 저장본으로 교체하지 않는다. 대상 위치 이동은 제공하지 않는다.
 - saveDocument의 open:true도 이 경로를 쓴다. 생성 성공 뒤에는 항상 생성 receipt를 유지하며 `opening:{status:"opened"|"refused",path,message?}`를 추가한다. 열기 거부·오류·화면 취소가 생성 실패로 바뀌지 않는다. opening이 refused여도 생성은 완료됐으므로 재시도하지 말고 receipt.path를 표시한다. open이 없거나 false면 opening도 없다. 생성 자체의 오류·통신 중단은 기존대로 reject하며 자동 재시도하지 않는다.
 
 UI 갤러리 Screen parts의 Screen path selection은 합성 Host의 선택·폴더 범위 변경 예제다. 기존 FolderDialog·Dialog·Button·경로 필드·스크롤을 재사용하며 새 공통 표면이나 토큰은 추가하지 않는다.
 
 선택 창의 배치·선택·탐색·정렬·키보드는 [공통 선택 창 계약](folder-picker-v1.md#behavior)을 따른다.
+
+### 새 파일 위치와 이름 (#2098)
+
+`pickPath({kind:"newFile", extension:string, defaultName?:string, initialPath?:string, title?:string}): Promise<{path:string, kind:"newFile"} | null>`은 SDK 0.28.0 이상을 포함한 Litzio에서 쓴다. 플러그인 신분증의 `description`과 배포 안내에 이 요구 사항을 표기한다.
+
+- 위치와 이름은 [새 문서와 같은 양식](editor-ux-shell-v1.md#new-document-entry-553)에서 고른다. 열린 폴더가 있으면 `initialPath`는 그 폴더 또는 하위 폴더의 Host 절대 경로다. 기본 위치는 현재 보이는 문서가 속한 열린 폴더 안의 위치 또는 첫 열린 폴더다.
+- 열린 폴더가 없으면 창의 폴더 열기를 먼저 띄운다. 폴더를 열면 그 폴더를 선택한 채 이름 양식으로 이어진다. 어느 양식에서든 사용자 취소는 `null`이다. 이름 양식을 취소해도 앞에서 연 폴더는 탐색기에 남는다. 이 폴더 열기는 `newFile` 흐름에서만 제공한다.
+- `title`은 플러그인이 현지화한 한 줄 제목이다. 생략하면 ‘새 파일’을 쓴다. `defaultName`은 처음 표시할 이름이다. `extension`은 점 하나로 시작하고 영문자·숫자·밑줄·하이픈으로 이루어진 접미사다. 이름에 같은 접미사가 있으면 대소문자와 관계없이 한 번만 붙인다. 이름은 한 파일의 이름이어야 한다. `.md`는 `saveDocument`로 만든다.
+- 확인할 때 고정 client로 Host에 경로를 조회한다. 이미 파일이나 폴더가 있거나 위치를 확인할 수 없으면 오류를 양식 안에 표시한다. 열린 폴더 목록이 이름 양식 도중 바뀌거나 화면을 다시 읽거나 닫으면 대기 요청은 `AbortError`로 거부한다.
+- 양식은 경로를 반환한다. 플러그인은 그 경로를 Node 처리 코드에 넘겨 배타적으로 파일을 생성한다. 생성 순간에 이름이 이미 점유됐으면 오류를 알리고 `initialPath`와 `defaultName`을 넣어 다시 호출할 수 있다.
+
+1440px 합성 회로 화면은 [밝음](assets/new-file-picker-2098/window-1440-light.png)과 [어두움](assets/new-file-picker-2098/window-1440-dark.png)에서 확인할 수 있다. 새 문서 양식은 비교 이미지의 왼쪽에 있다. [밝음 비교](assets/new-file-picker-2098/comparison-1440-light.png) · [어두움 비교](assets/new-file-picker-2098/comparison-1440-dark.png)
 
 ## 새 문서 저장
 

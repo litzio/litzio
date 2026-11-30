@@ -226,9 +226,19 @@ for (const name of scenarios) {
     }
     if (name === "vite-plugins") {
       mkdirSync(pluginDirectory, { recursive: true });
-      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({React, ui}) {
+      mkdirSync(path.join(pluginFolder, "circuits", "examples"), { recursive: true });
+      writeFileSync(path.join(pluginFolder, "circuits", "circuit.litzsim"), "existing circuit");
+      writeFileSync(path.join(pluginFolder, "circuits", "examples", "notes.md"), "# Circuit notes\n");
+      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({React, ui, pickPath}) {
         const [count, setCount] = React.useState(0);
-        return <ui.Button onClick={() => setCount(previous => previous + 1)}>Count: {count}</ui.Button>;
+        const [picked, setPicked] = React.useState("");
+        const choose = () => {
+          setPicked("");
+          return pickPath({kind:"newFile", extension:".litzsim", defaultName:"circuit", title:"New circuit"})
+            .then(value => setPicked(JSON.stringify(value)), error => setPicked(error.message));
+        };
+        return <><ui.Button onClick={() => setCount(previous => previous + 1)}>Count: {count}</ui.Button>
+          <ui.Button onClick={choose}>New circuit…</ui.Button><output>{picked}</output></>;
       }`);
       writeCodePluginManifest(pluginDirectory,{id: "fixture.vite",name: "Vite fixture",version: "0.1.0",entry: "host.mjs",description: "Connection settings fixture",settingsSchema: { type: "object", properties: { serverUrl: { type: "string", title: "Service URL", minLength: 1, description: "HTTP(S) service URL" }, failure: { type: "boolean", title: "Simulate failure", description: "Simulates service availability" } }, additionalProperties: false },secrets: [{ id: "api-key", title: "Access token", scope: "connection", required: false }],operations: [{ id: "connection", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", additionalProperties: false }, outputSchema: { type: "object" } }],healthCheck: "connection",screen:"screen.jsx"});
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `import { SDK_VERSION } from '@litzio/plugin-sdk';
