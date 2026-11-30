@@ -253,7 +253,7 @@ UI 갤러리 Screen parts의 Screen path selection은 합성 Host의 선택·폴
 
 ### 새 파일 위치와 이름 (#2098)
 
-`pickPath({kind:"newFile", extension:string, defaultName?:string, initialPath?:string, title?:string}): Promise<{path:string, kind:"newFile"} | null>`은 SDK 0.28.0 이상을 포함한 Litzio에서 쓴다. 플러그인 신분증의 `description`과 배포 안내에 이 요구 사항을 표기한다.
+`pickPath({kind:"newFile", extension:string, defaultName?:string, initialPath?:string, title?:string}): Promise<{path:string, kind:"newFile"} | null>`은 SDK 0.30.0 이상을 포함한 Litzio에서 쓴다. 플러그인 신분증의 `description`과 배포 안내에 이 요구 사항을 표기한다.
 
 - 위치와 이름은 [새 문서와 같은 양식](editor-ux-shell-v1.md#new-document-entry-553)에서 고른다. 열린 폴더가 있으면 `initialPath`는 그 폴더 또는 하위 폴더의 Host 절대 경로다. 기본 위치는 현재 보이는 문서가 속한 열린 폴더 안의 위치 또는 첫 열린 폴더다.
 - 열린 폴더가 없으면 창의 폴더 열기를 먼저 띄운다. 폴더를 열면 그 폴더를 선택한 채 이름 양식으로 이어진다. 어느 양식에서든 사용자 취소는 `null`이다. 이름 양식을 취소해도 앞에서 연 폴더는 탐색기에 남는다. 이 폴더 열기는 `newFile` 흐름에서만 제공한다.

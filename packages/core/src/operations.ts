@@ -399,16 +399,24 @@ const FOOTNOTE_FAILURE = "footnote definition cannot round-trip losslessly throu
 /**
  * Insert a new footnote: a reference at `offset` (Core inline offsets) in the paragraph, heading,
  * quote or simple admonition at `[index]`, or the table cell at `[table,row,cell]`, and its
- * definition with the endnotes; canonical write places it by its reference. The label is the
- * next unused number.
+ * definition with the endnotes; canonical write places it by its reference. An omitted label
+ * is allocated using the document's numbering mode.
  */
-export function insertFootnote(document: MystDocument, path: NodePath, offset: number, content: InlineContent[]): MystDocument {
+export function insertFootnote(document: MystDocument, path: NodePath, offset: number, content: InlineContent[], label?: string): MystDocument {
   const target = inlineTarget(document, path);
   if (!target) throw new DocumentDiagnosticError("invalid-operation", `a footnote cannot be inserted at [${path.join(",")}]`);
   if (!Number.isInteger(offset) || offset < 0 || offset > inlineContentLength(target.content)) {
     throw new DocumentDiagnosticError("invalid-operation", `footnote offset out of range: ${offset}`);
   }
-  const label = nextFootnoteLabel(footnoteLabels(document), getEndnoteNumbering(document));
+  const usedLabels = footnoteLabels(document);
+  if (label === undefined) {
+    label = nextFootnoteLabel(usedLabels, getEndnoteNumbering(document));
+  } else {
+    assertFootnoteLabel(label);
+    if (usedLabels.includes(label)) {
+      throw new DocumentDiagnosticError("invalid-footnote", `footnote label [^${label}] is already in use`);
+    }
+  }
   const [left, right] = splitInlineContent(target.content, offset);
   const next = target.update(document, path, concatenateInlineContent(left, [{ kind: "footnote", label }], right));
   return insertFootnoteDefinition(next, next.children.length, label, content);
@@ -477,10 +485,14 @@ function replaceCitationAt(content: InlineContent[], offset: number, replacement
   throw new DocumentDiagnosticError("invalid-operation", `no citation at inline offset ${offset}`);
 }
 
-/** Insert the definition of footnote `label`: one paragraph of supported inline content. */
-export function insertFootnoteDefinition(document: MystDocument, index: number, label: string, content: InlineContent[]): MystDocument {
+function assertFootnoteLabel(label: string): void {
   const error = typeof label === "string" ? footnoteLabelError(label) : "footnote label must be a string";
   if (error) throw new DocumentDiagnosticError("invalid-label", error);
+}
+
+/** Insert the definition of footnote `label`: one paragraph of supported inline content. */
+export function insertFootnoteDefinition(document: MystDocument, index: number, label: string, content: InlineContent[]): MystDocument {
+  assertFootnoteLabel(label);
   if (document.children.some(node => node.type === "footnoteDefinition" && node.label === label)) {
     throw new DocumentDiagnosticError("invalid-footnote", `footnote [^${label}] is already defined`);
   }

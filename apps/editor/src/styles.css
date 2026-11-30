@@ -3628,7 +3628,7 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .highlight-set-menu-hint { flex: none; font-size: var(--font-size-xs); color: var(--id-color-text-muted); }
 .highlight-set-settings { display: flex; flex-direction: column; gap: var(--space-4); }
 .highlight-set-section { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
-.highlight-set-section-header { display: flex; align-items: center; gap: var(--space-1); min-height: var(--size-control); }
+.highlight-set-section-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-height: var(--size-control); }
 .highlight-set-section-name { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .highlight-set-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .highlight-set-form > input { flex: 1 1 12rem; min-width: 0; max-width: var(--layout-settings-control-width); }

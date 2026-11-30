@@ -205,6 +205,13 @@ export const chooseHighlightSet = (path: string, choice: string | null, revision
 export const setHighlightFolderDefault = (path: string, choice: string | null, revision: string) =>
   change({ action: "folder", path, choice, fromDocument: true, revision });
 export const createHighlightSet = (name: string) => change({ action: "create", name });
+export const importHighlightPreset = (preset: string, revision: string) => change({ action: "import", preset, revision });
+export async function importHighlightFile(file: File, revision: string) {
+  const connected = connectionEpoch;
+  const definition: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
+  if (connected !== connectionEpoch) return false;
+  return change({ action: "import", definition, revision });
+}
 export const renameHighlightSet = (id: string, name: string, revision: string, onConflict: () => void) =>
   change({ action: "update", id, name, revision }, onConflict);
 export const deleteHighlightSet = (id: string, revision: string) => change({ action: "delete", id, revision });
