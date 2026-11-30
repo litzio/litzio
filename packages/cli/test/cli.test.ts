@@ -774,7 +774,7 @@ test("litzio help exits successfully", () => {
       "Edit — text and content": ["insert-hard-break", "replace-text", "update-heading", "update-admonition-variant", "update-quote", "update-figure", "update-media-references", "update-list", "update-list-item-checked", "update-code-block", "update-node-text", "update-equation-latex"],
       "Edit — structure": ["split-paragraph", "merge-paragraph", "update-heading-level", "convert-block", "remove-block", "move-block", "move-section", "remove-section"],
       "Edit — tables": ["insert-table", "insert-table-row", "insert-table-column", "remove-table-row", "remove-table-column", "move-table-row", "move-table-column", "update-table-alignment", "update-table-caption", "insert-table-note", "update-table-note", "remove-table-note", "move-table-note", "update-table-cell"],
-      "Edit — labels, footnotes and numbering": ["insert-citation", "insert-footnote", "insert-target", "remove-citation", "remove-footnote", "update-bibliography", "update-citation", "update-enumerator", "update-footnote", "update-heading-numbering", "update-label", "update-numbering-mode", "update-reference-templates", "update-status", "update-title"],
+      "Edit — labels, footnotes and numbering": ["insert-citation", "insert-footnote", "insert-target", "remove-citation", "remove-footnote", "update-bibliography", "update-citation", "update-endnote-numbering", "update-enumerator", "update-footnote", "update-heading-numbering", "update-label", "update-numbering-mode", "update-reference-templates", "update-status", "update-title"],
       "Format": ["format"],
       "Serve": ["app-reset", "assistant", "daemon", "local-write-statistics", "operation", "plugins"],
     };
@@ -1034,7 +1034,7 @@ test("CLI inserts footnotes and edits their definitions in a real file and rejec
       assert.equal(result.status, 0, `${args.join(" ")}\n${result.stderr}`);
     }
     assert.equal(readFileSync(file, "utf8"), nativeSource("# Title\n\nA claim[^1].\n\n[^1]: See $x$.\n"));
-    assert.match(run(["inspect", file]).stdout, /^3 footnote label="1" inlineEditable=true text="See \$x\$\."$/m);
+    assert.match(run(["inspect", file]).stdout, /^3 footnote label="1" inlineEditable=true text="See \$x\$\." displayNumber="1"$/m);
 
     const unchanged = readFileSync(file);
     for (const args of [
@@ -1768,7 +1768,7 @@ test("inspect prints Core editable targets", () => {
     if (quotedParagraph?.block === "paragraph") {
       assert.equal(
         quoted.stdout,
-        `status: absent\ntitle: absent\n1 paragraph inlineEditable=${quotedParagraph.editable} text=${JSON.stringify(quotedParagraph.text)}\nnumbering: automatic\n` +
+        `status: absent\ntitle: absent\nendnoteNumbering: automatic\n1 paragraph inlineEditable=${quotedParagraph.editable} text=${JSON.stringify(quotedParagraph.text)}\nnumbering: automatic\n` +
         "Characters (with spaces): 38\nCharacters (without spaces): 32\n",
       );
       assert.equal(quoted.stdout.includes("\n\n"), false);
@@ -2963,6 +2963,42 @@ test("CLI authors table captions and labels through Core and rejects multiline c
 });
 
 
+test("CLI changes endnote display on a checked revision and allocates past it", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "litzio-cli-source-endnotes-"));
+  const file = path.join(dir, "source.md");
+  const source = "Text[^12].\n\n[^12]: Source note.\n";
+  writeFileSync(file, source);
+  const inspect = () => {
+    const result = run(["inspect", file, "--format", "json"]);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  try {
+    const initial = inspect();
+    assert.equal(initial.endnoteNumbering, "automatic");
+    const args = ["update-endnote-numbering", file, "--mode", "label", "--if-revision", initial.revision, "--format", "json"];
+    const preview = run([...args, "--dry-run"]);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(JSON.parse(preview.stdout).markdown, /endnotes: label/);
+    assert.equal(readFileSync(file, "utf8"), source);
+    const saved = run(args);
+    assert.equal(saved.status, 0, saved.stderr);
+    assert.equal(inspect().revision, JSON.parse(saved.stdout).revision);
+    const changed = readFileSync(file, "utf8");
+    assert.notEqual(run(args).status, 0);
+    assert.equal(readFileSync(file, "utf8"), changed);
+    const inserted = run(["insert-footnote", file, "--path", "1", "--offset", "4", "--text", "Added."]);
+    assert.equal(inserted.status, 0, inserted.stderr);
+    const after = inspect();
+    assert.equal(after.endnoteNumbering, "label");
+    assert.deepEqual(after.nodes.filter((node: { type: string }) => node.type === "footnote").map((node: { label: string; displayNumber: string }) => [node.label, node.displayNumber]), [["13", "13"], ["12", "12"]]);
+    const reset = run(["update-endnote-numbering", file, "--mode", "automatic"]);
+    assert.equal(reset.status, 0, reset.stderr);
+    assert.equal(inspect().endnoteNumbering, "automatic");
+    assert.doesNotMatch(readFileSync(file, "utf8"), /^numbering:/m);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("CLI heading numbering persists document settings and exposes the computed numbers", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-heading-numbering-"));
   const file = path.join(dir, "headings.md");
@@ -3409,13 +3445,14 @@ test("inspect preserves Core inline content at every native location", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-inline-read-"));
   const file = path.join(dir, "sample.md");
   const rich = "**bold** *italic* {sup}`2` {sub}`n` $x$ `code` [link](https://example.com) {ref}`section`";
-  const source = nativeSource(`(section)=\n# ${rich}\n\n${rich}[^n]\n\n> ${rich}\n\n:::{note}\n${rich}\n:::\n\n- ${rich}\n  - Nested $y$\n\n:::{table} ${rich}\n:label: tbl\n\n| Value |\n| --- |\n| ${rich}[^n] |\n:::\n\n:::{figure} ./image.png\n${rich}\n:::\n\n[^n]: ${rich}\n`);
+  const source = `---\nnumbering:\n  endnotes: label\n---\n\n(section)=\n# ${rich}\n\n${rich}[^n]\n\n> ${rich}\n\n:::{note}\n${rich}\n:::\n\n- ${rich}\n  - Nested $y$\n\n:::{table} ${rich}\n:label: tbl\n\n| Value |\n| --- |\n| ${rich}[^n] |\n:::\n\n:::{figure} ./image.png\n${rich}\n:::\n\n[^n]: ${rich}\n`;
   try {
     writeFileSync(file, source);
     const model = getEditableDocument(parse(source));
     const result = run(["inspect", file, "--format", "json"]);
     assert.equal(result.status, 0, result.stderr);
-    const nodes = JSON.parse(result.stdout).nodes;
+    const { nodes, endnoteNumbering } = JSON.parse(result.stdout);
+    assert.equal(endnoteNumbering, "label");
     for (const block of model.blocks) {
       const node = nodes.find((n: any) => JSON.stringify(n.path) === JSON.stringify(block.path));
       if ("content" in block) assert.deepEqual(node.content, block.content);
@@ -3433,14 +3470,14 @@ test("inspect preserves Core inline content at every native location", () => {
         rows: block.rows.map(row => row.cells.map(cell => nodes.find((n: any) => JSON.stringify(n.path) === JSON.stringify(cell.path)).content)) };
       if (block.block === "figure") return { kind: "figure", imageUrl: node.imageUrl, imageAlt: node.imageAlt,
         caption: nodes.find((n: any) => JSON.stringify(n.path) === JSON.stringify(block.caption.path)).content };
-      const { type: kind, path, text, editable, section, numbers, headingNumber, referenceText, captionNumberText, ...fields } = node;
+      const { type: kind, path, text, editable, section, numbers, headingNumber, referenceText, captionNumberText, displayNumber, ...fields } = node;
       return { kind, ...fields };
     });
     const input = path.join(dir, "input.json"), rebuilt = path.join(dir, "rebuilt.md");
-    writeFileSync(input, JSON.stringify({ authoring: { inputs: [{ key: "read", blocks }] } }));
+    writeFileSync(input, JSON.stringify({ authoring: { endnoteNumbering, inputs: [{ key: "read", blocks }] } }));
     const created = runProcess(["create", rebuilt, "--input", input, "--format", "json"]);
     assert.equal(created.status, 0, created.stderr);
-    assert.equal(readFileSync(rebuilt, "utf8"), serialize(parse(source)).slice(nativeSource("").length));
+    assert.equal(readFileSync(rebuilt, "utf8"), serialize(parse(source)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

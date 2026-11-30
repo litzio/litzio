@@ -314,6 +314,7 @@ export function appliedDocument(document: TiptapJSON): TiptapJSON {
     ...(document.attrs?.status != null ? { status: document.attrs.status } : {}),
     ...(document.attrs?.title !== null && document.attrs?.title !== undefined ? { title: document.attrs.title } : {}),
     ...(document.attrs?.headingNumbering ? { headingNumbering: document.attrs.headingNumbering } : {}),
+    ...(document.attrs?.endnoteNumbering === "label" ? { endnoteNumbering: document.attrs.endnoteNumbering } : {}),
     ...(document.attrs?.referenceTemplates && Object.keys(document.attrs.referenceTemplates).length ? { referenceTemplates: document.attrs.referenceTemplates } : {}),
     ...(document.attrs?.bibliography !== null && document.attrs?.bibliography !== undefined ? { bibliography: document.attrs.bibliography } : {}),
   };

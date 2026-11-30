@@ -1047,7 +1047,7 @@ export function structureGuardPlugin(opening: TiptapJSON, onReject: (reason?: Ui
 
 const DocumentNumbering = Extension.create({
   name: "documentNumbering",
-  addGlobalAttributes() { return [{ types: ["doc"], attributes: { status: { default: null, rendered: false }, title: { default: null, rendered: false }, headingNumbering: { default: null, rendered: false }, referenceTemplates: { default: null, rendered: false }, bibliography: { default: null, rendered: false } } }]; },
+  addGlobalAttributes() { return [{ types: ["doc"], attributes: { status: { default: null, rendered: false }, title: { default: null, rendered: false }, headingNumbering: { default: null, rendered: false }, endnoteNumbering: { default: null, rendered: false }, referenceTemplates: { default: null, rendered: false }, bibliography: { default: null, rendered: false } } }]; },
   addProseMirrorPlugins() {
     const numbering = new PluginKey<HeadingNumberDecorations>("headingNumbers");
     return [new Plugin<HeadingNumberDecorations>({

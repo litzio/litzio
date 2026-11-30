@@ -873,5 +873,66 @@ async (page, { screenshots = false, openPath, reloadDocument, expect, recoveryRe
   assert(await page.getByTestId('error').count() === 0, 'Successful correction retained save guidance');
   result.emptyEndnoteGuidance = true;
 
+  const labeledFile = fixture('source-numbers.md');
+  await open(labeledFile);
+  await expect(chips).toHaveText(['12', 'source-note-very-long-label']);
+  const numbers = editor.getByTestId('footnote-number');
+  await expect(numbers).toHaveText(['12', 'source-note-very-long-label']);
+  const longNote = editor.locator('[data-testid="footnote-definition"][data-label="source-note-very-long-label"]');
+  if (screenshots) {
+    for (const [width, theme] of [[1440, 'light'], [640, 'dark']]) {
+      await page.setViewportSize({width, height: 900});
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      await longNote.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      if (width === 640) {
+        await page.getByRole('button', {name:'Settings', exact:true}).click();
+        await page.getByTestId('ui-language').selectOption('ko');
+        await page.keyboard.press('Escape');
+        await page.getByTestId('settings-dialog').waitFor({state:'detached'});
+      }
+      await editor.screenshot({path:`tmp/endnote-source-numbers/${width}-${theme}.png`});
+      if (width === 640) {
+        await page.getByRole('button', {name:'설정', exact:true}).click();
+        await page.getByTestId('ui-language').selectOption('en');
+        await page.keyboard.press('Escape');
+        await page.getByTestId('settings-dialog').waitFor({state:'detached'});
+      }
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await page.setViewportSize({width: 1280, height: 720});
+  }
+  await expect.poll(() => longNote.evaluate(note => {
+    const number = note.querySelector('.footnote-number').getBoundingClientRect();
+    const body = note.querySelector('.footnote-definition-body').getBoundingClientRect();
+    return number.right <= body.left;
+  })).toBe(true);
+  await chips.first().locator('sup').click();
+  await expect(editor.locator('[data-testid="footnote-definition"][data-label="12"]')).toHaveAttribute('data-selected', 'true');
+  await numbers.first().click();
+  await expect(chips.first()).toHaveAttribute('data-selected', 'true');
+
+  await editor.getByText('Edit here.', {exact: true}).click();
+  // The browser moves the DOM caret before ProseMirror observes the selection change.
+  await expect.poll(() => editor.evaluate(element => {
+    const { selection } = element.editor.state;
+    return selection.empty && selection.$from.parent.textContent === 'Edit here.';
+  })).toBe(true);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' /footnote');
+  await page.getByRole('menuitem', {name:'Endnote', exact:true}).waitFor();
+  await page.keyboard.press('Enter');
+  await caretIn('13');
+  await page.keyboard.type('Added to the imported document.');
+  await save.click();
+  await saved();
+  const labeledSaved = await reader(labeledFile)();
+  expect(labeledSaved).toContain('endnotes: label');
+  expect(labeledSaved).toContain('[^13]: Added to the imported document.');
+  await reloadDocument(page); await ready();
+  await expect(chips).toHaveText(['12', 'source-note-very-long-label', '13']);
+  await expect(numbers).toHaveText(['12', 'source-note-very-long-label', '13']);
+  result.sourceNumbersSurviveSave = true;
+
   return result;
 }

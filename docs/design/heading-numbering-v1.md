@@ -257,7 +257,7 @@ Section references and target identities are unchanged.
 an object containing only `template`. Templates must be non-empty strings with `%s`,
 MyST's `{number}` or `{subEnumerator}` numeric substitution; every occurrence is replaced.
 Native flat counters give the same number for these numeric forms. `{name}` (caption
-substitution) is unsupported. Unknown numbering keys and other per-kind options remain
+substitution) is unsupported. The shared `numbering` mapping also accepts the [endnote display setting](footnotes-v1.md#display-numbering-2090). Unknown numbering keys and other per-kind options remain
 rejected; this does not admit arbitrary MyST numbering metadata.
 
 `updateReferenceTemplates(document, { figure?, table?, equation? })` leaves omitted keys

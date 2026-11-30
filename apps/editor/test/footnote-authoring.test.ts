@@ -79,6 +79,22 @@ test("reference cut/paste preserves definitions, fresh locators and one-event Un
   assert.ok(run(target, undo).doc.eq(selected.doc), "one Undo restores replaced reference, old definition and placement");
 });
 
+test("pasting a conflicting definition in label mode allocates after the highest destination label", () => {
+  const source = "---\nnumbering:\n  endnotes: label\n---\n\nFirst[^12].\n\nSecond[^12] and third[^27].\n\n[^12]: Original.\n\n[^27]: Other.\n";
+  const before = engine(source);
+  let pos: number | undefined;
+  before.doc.descendants((node, at) => {
+    if (pos === undefined && node.type.name === "footnoteReference") pos = at;
+  });
+  const selected = before.apply(before.tr.setSelection(NodeSelection.create(before.doc, pos!)));
+  const incoming = [{ label: "12", content: [{ kind: "text" as const, text: "Incoming." }] }];
+  const after = selected.apply(pasteFootnotes(selected, selected.selection.content(), incoming));
+  assert.equal(after.doc.nodeAt(pos!)?.attrs.label, "28");
+  assert.equal(endnoteNumber(after.doc, "28"), "28");
+  assert.equal(endnoteNumber(after.doc, "12"), "12");
+  assert.ok(run(after, undo).doc.eq(selected.doc));
+});
+
 test("definition deletion removes reference-only ordinary paragraphs and restores all with one Undo", () => {
   for (const tail of ["Other.\n\n", ""]) {
     const markdown = nativeSource(`[^a]\n\n${tail}[^a]: Note.\n`);
@@ -203,7 +219,7 @@ test("changing reference order moves the endnotes in one undoable step, and Save
     schema.nodes.footnoteReference.create({ label: "a" }), schema.text("."),
   ]));
   assert.deepEqual(labels(swapped.doc), ["heading", "paragraph", "b", "a"]);
-  assert.equal(endnoteNumber(swapped.doc, "b"), 1);
+  assert.equal(endnoteNumber(swapped.doc, "b"), "1");
   // Edit the editable definition too: its snapshot path is still its own.
   const definition = blockPos(swapped.doc, 3) + swapped.doc.child(3).nodeSize - 1;
   const edited = swapped.apply(swapped.tr.insertText(" Edited.", definition));

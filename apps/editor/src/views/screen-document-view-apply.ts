@@ -120,7 +120,7 @@ export function useDocumentViewApply(options: {
       const { document } = change;
       const { inserted, ...replaced } = editor.applyViewChange(change.from, change.removed, nodes, {
         title: document.title ?? null, status: document.status ?? null,
-        headingNumbering: document.headingNumbering ?? null, referenceTemplates: document.referenceTemplates ?? null,
+        headingNumbering: document.headingNumbering ?? null, endnoteNumbering: document.endnoteNumbering, referenceTemplates: document.referenceTemplates ?? null,
       });
       decided.current.add(apply.request);
       pending.current = { request: apply.request, revision, from: change.from, count: inserted, ...replaced };

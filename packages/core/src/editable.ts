@@ -5,7 +5,8 @@ import { getDocumentStatus } from "./myst/status.ts";
 import type { DocumentStatus } from "./status.ts";
 import { getDocumentTitle } from "./myst/title.ts";
 import { getHeadingNumbering } from "./myst/heading-numbering.ts";
-import type { HeadingNumbering, ReferenceTemplates } from "./numbering.ts";
+import { endnoteDisplayNumbers, type HeadingNumbering, type ReferenceTemplates } from "./numbering.ts";
+import { getEndnoteNumbering } from "./myst/endnote-numbering.ts";
 import { getReferenceTemplates } from "./myst/reference-templates.ts";
 import { tableCellContent, tableOf, tableCaptionParagraph, tableNoteParagraphs, tableNoteContent } from "./myst/table.ts";
 import { isComplexGrid, tableCellBlocks } from "./myst/table-grid.ts";
@@ -21,7 +22,7 @@ import { htmlCommentSource } from "./myst/html-comment.ts";
 import { supportedTargetLabel } from "./myst/reference.ts";
 import { supportedHeadingContent as headingContent } from "./myst/native.ts";
 import { FRONT_MATTER_FIELD } from "./myst/constants.ts";
-import { supportedFootnoteContent } from "./myst/footnote.ts";
+import { endnoteBlocks, supportedFootnoteContent } from "./myst/footnote.ts";
 import { type MystDocument, type MystNode, toText } from "./myst/tree.ts";
 
 type EditableCaption = {
@@ -182,6 +183,8 @@ export type EditableDocument = {
   referenceTemplates?: ReferenceTemplates;
   blocks: EditableBlock[];
   headingNumbering?: HeadingNumbering;
+  endnoteNumbering?: "label";
+  endnoteDisplay?: Record<string, string>;
 };
 
 export function getEditableDocument(document: MystDocument): EditableDocument {
@@ -190,7 +193,12 @@ export function getEditableDocument(document: MystDocument): EditableDocument {
   const referenceTemplates = getReferenceTemplates(document);
   const title = getDocumentTitle(document);
   const status = getDocumentStatus(document);
-  return { blocks, ...(status !== undefined ? { status } : {}), ...(title !== undefined ? { title } : {}), ...(Object.keys(referenceTemplates).length ? { referenceTemplates } : {}), ...(headingNumbering ? { headingNumbering } : {}) };
+  const endnoteNumbering = getEndnoteNumbering(document);
+  const endnoteDisplay = blocks.some(block => block.block === "footnote") ? endnoteDisplayNumbers(endnoteBlocks(document), endnoteNumbering) : undefined;
+  return { blocks, ...(status !== undefined ? { status } : {}), ...(title !== undefined ? { title } : {}),
+    ...(Object.keys(referenceTemplates).length ? { referenceTemplates } : {}), ...(headingNumbering ? { headingNumbering } : {}),
+    ...(endnoteNumbering === "label" ? { endnoteNumbering } : {}),
+    ...(endnoteDisplay?.size ? { endnoteDisplay: Object.fromEntries(endnoteDisplay) } : {}) };
 }
 
 function toBlock(node: MystNode, path: NodePath): EditableBlock {

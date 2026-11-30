@@ -55,7 +55,7 @@ export function pasteFootnotes(state: EditorState, slice: Slice, incoming: Footn
   if (references.some(label => !incoming.some(note => note.label === label))) throw new Error("Clipboard endnote definition is missing.");
   const existing = definitionsOf(state.doc);
   const labels = [...referenceLabels(state.doc.content), ...existing.map(note => note.label)];
-  const plan = planFootnotePaste(labels, existing, incoming.filter(note => references.includes(note.label)));
+  const plan = planFootnotePaste(labels, existing, incoming.filter(note => references.includes(note.label)), state.doc.attrs.endnoteNumbering ?? undefined);
   const rename = new Map(plan.labels.map(item => [item.from, item.to]));
   const copy = (node: PMNode): PMNode => node.isText ? node : node.type.create(
     node.type.name === "footnoteReference" ? { ...node.attrs, label: rename.get(String(node.attrs.label)) ?? node.attrs.label } : node.attrs,

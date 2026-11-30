@@ -2098,6 +2098,21 @@ ul.list[data-type="taskList"] > li > label > input {
   grid-area: 1 / 1;
 }
 
+.footnote-definition[data-endnote-numbering="label"] {
+  padding-left: 0;
+  grid-template-columns: fit-content(30%) minmax(0, 1fr) auto;
+}
+
+.footnote-definition[data-endnote-numbering="label"] > .footnote-number {
+  position: static;
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.footnote-definition[data-endnote-numbering="label"] > .footnote-definition-body { grid-area: 1 / 2; }
+.footnote-definition[data-endnote-numbering="label"] > .endnote-actions { grid-area: 1 / 3; }
+
 /* A section label is authoring metadata, like a Figure label. It takes no layout space (its
  * margins collapse through), sits in the heading's top margin, and is hidden and inert at rest. */
 .label-target {

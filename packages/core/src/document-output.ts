@@ -33,8 +33,11 @@ export function machineNodes(document: EditableDocument): MachineNode[] {
   const headings = headingNumbers(document.blocks, document.headingNumbering);
   return document.blocks.flatMap((block, index) => {
     const [first, ...rest] = machineBlock(block);
+    const displayNumber = block.block === "footnote" && document.endnoteDisplay && Object.hasOwn(document.endnoteDisplay, block.label)
+      ? document.endnoteDisplay[block.label] : undefined;
     return [{
       ...first,
+      ...(displayNumber !== undefined ? { displayNumber } : {}),
       ...("enumerator" in block && block.enumerator !== undefined ? { enumerator: block.enumerator } : {}),
       ...(block.block === "heading" ? { referenceText: sectionReferenceText(block.text, headings[index]) } : {}),
       ...(headings[index] ? { headingNumber: headings[index] } : {}),

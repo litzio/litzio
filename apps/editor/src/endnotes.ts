@@ -5,7 +5,7 @@ import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
-import { endnoteOrder, footnoteNumbers, nextFootnoteLabel, planEndnoteLifecycle, type EndnoteBlock } from "@litzio/core/numbering";
+import { endnoteOrder, endnoteDisplayNumbers, nextFootnoteLabel, planEndnoteLifecycle, type EndnoteBlock } from "@litzio/core/numbering";
 import { endnoteRemovalEmptiesParagraph } from "@litzio/core";
 import { LABEL_PROPERTIES_META } from "./label-rename.ts";
 import { fromTiptapContent } from "./tiptap-inline.ts";
@@ -54,25 +54,20 @@ export function endnoteBlocks(doc: ProseMirrorNode): EndnoteBlock[] {
   return blocks;
 }
 
-const numbersOf = new WeakMap<ProseMirrorNode, { numbers: Map<string, number>; defined: Set<string> }>();
+const numbersOf = new WeakMap<ProseMirrorNode, Map<string, string>>();
 
-/** An endnote's number as MyST shows it, in the order references are read; undefined when the
- * document defines no such endnote. Computed once per engine document; numbers are display only. */
-export function endnoteNumber(doc: ProseMirrorNode, label: string): number | undefined {
-  let numbering = numbersOf.get(doc);
-  if (!numbering) {
-    const blocks = endnoteBlocks(doc);
-    numbering = {
-      numbers: footnoteNumbers(blocks.flatMap(block => block.references)),
-      defined: new Set(blocks.flatMap(block => block.definition === undefined ? [] : [block.definition])),
-    };
-    numbersOf.set(doc, numbering);
+/** The Core display values for this immutable editor document. */
+export function endnoteNumber(doc: ProseMirrorNode, label: string): string | undefined {
+  let numbers = numbersOf.get(doc);
+  if (!numbers) {
+    numbers = endnoteDisplayNumbers(endnoteBlocks(doc), doc.attrs.endnoteNumbering ?? undefined);
+    numbersOf.set(doc, numbers);
   }
-  return numbering.defined.has(label) ? numbering.numbers.get(label) : undefined;
+  return numbers.get(label);
 }
 
 /** An endnote's number, following every change to the editor document. */
-export function useEndnoteNumber(editor: Editor, label: string): number | undefined {
+export function useEndnoteNumber(editor: Editor, label: string): string | undefined {
   return useEditorState({
     editor,
     selector: ({ editor: current }) => current ? endnoteNumber(current.state.doc, label) : undefined,
@@ -413,7 +408,7 @@ export function insertEndnote(editor: Editor, range: { from: number; to: number 
   const $from = state.doc.resolve(range.from);
   if (!$from.sameParent(state.doc.resolve(range.to)) ||
       !$from.parent.canReplaceWith($from.index(), $from.index(), state.schema.nodes.footnoteReference)) return false;
-  const label = nextFootnoteLabel(footnoteLabels(state.doc));
+  const label = nextFootnoteLabel(footnoteLabels(state.doc), state.doc.attrs.endnoteNumbering ?? undefined);
   const marks = (state.storedMarks ?? $from.marks()).filter((mark) => mark.type.name === "bold" || mark.type.name === "italic");
   // `/` opens after a space; the reference follows the word, as footnotes are written.
   // An empty range (after a selection) removes nothing.

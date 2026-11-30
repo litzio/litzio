@@ -132,9 +132,25 @@ export function firstReferenceNumbers(references: Iterable<string>): Map<string,
 /** Endnotes and bibliography keys use the same order policy, with independent namespaces/maps. */
 export const footnoteNumbers = firstReferenceNumbers;
 
+export type EndnoteNumbering = "automatic" | "label";
+
+export function isEndnoteNumbering(value: unknown): value is EndnoteNumbering {
+  return value === "automatic" || value === "label";
+}
+
 /** A top-level block as endnote ordering sees it: the footnote label it defines, if it is a
  * definition, and the footnote references it holds in document order. */
 export type EndnoteBlock = { definition?: string; references: readonly string[] };
+
+/** Display values for references with definitions, independent of definition placement. */
+export function endnoteDisplayNumbers(blocks: readonly EndnoteBlock[], mode: EndnoteNumbering = "automatic"): Map<string, string> {
+  const defined = new Set(blocks.flatMap(block => block.definition === undefined ? [] : [block.definition]));
+  const display = new Map<string, string>();
+  for (const [label, number] of footnoteNumbers(blocks.flatMap(block => block.references))) {
+    if (defined.has(label)) display.set(label, mode === "label" ? label : String(number));
+  }
+  return display;
+}
 
 /** Reconcile a completed user edit, never an intermediate replay step. A deleted definition
  * removes all its references; a definition whose last reference disappeared is removed too.
@@ -182,9 +198,17 @@ export function orphanedEndnotes(blocks: readonly EndnoteBlock[], removed: (inde
     before.has(block.definition) && !after.has(block.definition) ? [block.definition] : []);
 }
 
-/** The label a new footnote takes: the smallest positive number no footnote in `labels` uses.
- * Labels match exactly, as in MyST; the shown number still follows reference order. */
-export function nextFootnoteLabel(labels: Iterable<string>): string {
+/** Fill gaps in automatic mode. In label mode, allocate above every numeric label in use. */
+export function nextFootnoteLabel(labels: Iterable<string>, mode: EndnoteNumbering = "automatic"): string {
+  if (mode === "label") {
+    let maximum = 0n;
+    for (const label of labels) {
+      if (!/^\d+$/.test(label)) continue;
+      const number = BigInt(label);
+      if (number > maximum) maximum = number;
+    }
+    return String(maximum + 1n);
+  }
   const used = new Set(labels);
   let number = 1;
   while (used.has(String(number))) number++;

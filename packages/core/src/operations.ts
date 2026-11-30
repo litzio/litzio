@@ -43,7 +43,8 @@ import {
   bodyIndex, completeFootnotes, createFootnoteDefinition, endnoteBlocks, endnotePlacement, footnoteLabels, footnoteReferences,
   supportedFootnoteContent,
 } from "./myst/footnote.ts";
-import { nextFootnoteLabel, planEndnoteLifecycle, planNumberingChange } from "./numbering.ts";
+import { nextFootnoteLabel, planEndnoteLifecycle, planNumberingChange, type EndnoteNumbering } from "./numbering.ts";
+import { getEndnoteNumbering } from "./myst/endnote-numbering.ts";
 import { canonicalCitation, type CitationContent } from "./citation.ts";
 import { FRONT_MATTER_FIELD } from "./myst/constants.ts";
 import { parse } from "./myst/parse.ts";
@@ -407,7 +408,7 @@ export function insertFootnote(document: MystDocument, path: NodePath, offset: n
   if (!Number.isInteger(offset) || offset < 0 || offset > inlineContentLength(target.content)) {
     throw new DocumentDiagnosticError("invalid-operation", `footnote offset out of range: ${offset}`);
   }
-  const label = nextFootnoteLabel(footnoteLabels(document));
+  const label = nextFootnoteLabel(footnoteLabels(document), getEndnoteNumbering(document));
   const [left, right] = splitInlineContent(target.content, offset);
   const next = target.update(document, path, concatenateInlineContent(left, [{ kind: "footnote", label }], right));
   return insertFootnoteDefinition(next, next.children.length, label, content);
@@ -505,7 +506,7 @@ export function updateFootnoteDefinition(document: MystDocument, path: NodePath,
 export type FootnoteDefinition = { label: string; content: InlineContent[] };
 
 /** Core owns exact-label matching, content equality and collision-free clipboard labels. */
-export function planFootnotePaste(labels: readonly string[], existing: readonly FootnoteDefinition[], incoming: readonly FootnoteDefinition[]): {
+export function planFootnotePaste(labels: readonly string[], existing: readonly FootnoteDefinition[], incoming: readonly FootnoteDefinition[], mode?: EndnoteNumbering): {
   labels: { from: string; to: string }[]; definitions: FootnoteDefinition[];
 } {
   const used = new Set([...labels, ...incoming.map(note => note.label)]);
@@ -517,7 +518,7 @@ export function planFootnotePaste(labels: readonly string[], existing: readonly 
     seen.add(note.label);
     const content = footnoteContent(note.content);
     const current = existing.find(item => item.label === note.label);
-    const label = current && !sameInlineContent(current.content, content) ? nextFootnoteLabel(used) : note.label;
+    const label = current && !sameInlineContent(current.content, content) ? nextFootnoteLabel(used, mode) : note.label;
     used.add(label);
     mapping.push({ from: note.label, to: label });
     if (!current || label !== note.label) definitions.push({ label, content });

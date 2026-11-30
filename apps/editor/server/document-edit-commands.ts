@@ -1,4 +1,5 @@
 import { serializeChange, machineNodes, snapshotSection } from "@litzio/core";
+import { isEndnoteNumbering } from "@litzio/core/numbering";
 export { serializeChange, machineNodes, snapshotSection } from "@litzio/core";
 import {
   bodyEndIndex,
@@ -59,6 +60,7 @@ import {
   removeTableNote,
   moveTableNote,
   updateHeadingNumbering,
+  updateEndnoteNumbering,
   updateDocumentTitle,
   updateDocumentStatus,
   type DocumentStatus,
@@ -309,6 +311,11 @@ export function changeFor(command: string, flags: string[], deferEndnotes = fals
       if (flags.includes("--text") === flags.includes("--remove")) throw new Error("choose --text or --remove");
       return document => updateDocumentTitle(document, flags.includes("--remove") ? null : flag(flags, "--text"));
     }
+    case "update-endnote-numbering": {
+      const mode = flag(flags, "--mode");
+      if (!isEndnoteNumbering(mode)) throw new Error("--mode must be automatic or label");
+      return document => updateEndnoteNumbering(document, mode);
+    }
     case "update-heading-numbering": {
       const enabled = flag(flags, "--enabled");
       if (enabled !== "true" && enabled !== "false") throw new Error("--enabled must be true or false");
@@ -466,6 +473,7 @@ export const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "move-table-column": ["--path", "--from", "--to"],
   "update-table-alignment": ["--path", "--column", "--align"],
   "insert-table-column": ["--path", "--at"],
+  "update-endnote-numbering": ["--mode"],
   "update-heading-numbering": ["--enabled"],
   "update-status": ["--value", "--remove"],
   "update-title": ["--text", "--remove"],

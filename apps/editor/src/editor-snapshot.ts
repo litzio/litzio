@@ -56,6 +56,7 @@ export function prepareEditorSnapshot(schema: Schema, opening: TiptapJSON, snaps
     }
     const templateError = referenceTemplatesError(node.attrs.referenceTemplates ?? {});
     if (templateError) throw new Error(templateError);
+    if (node.attrs.endnoteNumbering !== null && node.attrs.endnoteNumbering !== "label") throw new Error("Invalid editor endnote numbering");
     const numbering = node.attrs.headingNumbering;
     if (numbering !== null && (typeof numbering !== "object" ||
         !Array.isArray(numbering.enabled) || !numbering.enabled.every((value: unknown) => typeof value === "boolean") ||

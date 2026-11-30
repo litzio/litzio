@@ -108,8 +108,13 @@ test('documentViewChange gives the changed blocks with the changed document read
   assert.deepEqual([change.from, change.removed], [1, 2]);
   assert.deepEqual(change.blocks.map(block => block.block === 'paragraph' && block.text), ['First halfsecond half.']);
   assert.deepEqual(change.blocks[0]?.path, [2]);
-  assert.deepEqual(change.document, {title: null, status: null, headingNumbering: null, referenceTemplates: null});
+  assert.deepEqual(change.document, {title: null, status: null, headingNumbering: null, endnoteNumbering: null, referenceTemplates: null});
   const titled = sdk.documentViewChange(before, sdk.updateDocumentTitle(before, 'Report'));
   assert.deepEqual([titled.from, titled.removed, titled.blocks.length, titled.document.title], [5, 0, 0, 'Report']);
+  const numbered = sdk.updateEndnoteNumbering(before, 'label');
+  const modeChange = sdk.documentViewChange(before, numbered);
+  assert.equal(modeChange.document.endnoteNumbering, 'label');
+  assert.deepEqual(modeChange.blocks, []);
+  assert.equal(sdk.documentViewChange(numbered, before).document.endnoteNumbering, null);
   assert.deepEqual(sdk.documentViewChange(before, before).blocks, []);
 });
