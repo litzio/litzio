@@ -12,8 +12,8 @@ import type { TiptapJSON } from "./tiptap-document.ts";
 const changes = new WeakMap<Transaction, { baseline?: TiptapJSON }>();
 
 /** Document attributes a change sets; null removes one. */
-export type DocumentViewAttrs = { title: string | null; status: string | null; headingNumbering: unknown; referenceTemplates: object | null };
-const ATTRS = ["title", "status", "headingNumbering", "referenceTemplates"] as const;
+export type DocumentViewAttrs = { title: string | null; status: string | null; headingNumbering: unknown; endnoteNumbering?: "label" | null; referenceTemplates: object | null };
+const ATTRS = ["title", "status", "headingNumbering", "endnoteNumbering", "referenceTemplates"] as const;
 
 export function isDocumentViewChange(tr: Transaction): boolean {
   return changes.has(tr);
@@ -54,7 +54,10 @@ export function replaceTopLevel(state: EditorState, from: number, removed: numbe
     return created;
   });
   const tr = state.tr.replaceWith(start, end, content);
-  for (const name of ATTRS) if (differs(doc.attrs[name], attrs[name])) tr.setDocAttribute(name, attrs[name] ?? null);
+  for (const name of ATTRS) {
+    if (name === "endnoteNumbering" && attrs[name] === undefined) continue;
+    if (differs(doc.attrs[name], attrs[name])) tr.setDocAttribute(name, attrs[name] ?? null);
+  }
   tr.doc.check();
   tr.setMeta("addToHistory", false);
   changes.set(tr, {});

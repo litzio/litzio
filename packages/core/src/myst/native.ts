@@ -67,11 +67,12 @@ function metadata(document: MystDocument): void {
       const key = pair.key.value;
       if (key === "headings") return !isScalar(pair.value) || typeof pair.value.value !== "boolean";
       if (key === "title") return !isScalar(pair.value) || pair.value.value !== false;
+      if (key === "endnotes") return !isScalar(pair.value) || pair.value.value !== "label";
       if (!NUMBERED_KINDS.includes(key as NumberedKind)) return true;
       const template = referenceTemplateValue(pair.value);
       return template === undefined || referenceTemplatesError({ [String(key)]: template }) !== undefined;
     })) {
-      throw new NativeDocumentError("native-metadata", "Numbering supports only headings: boolean, title: false and figure/table/equation templates", [0], 1);
+      throw new NativeDocumentError("native-metadata", "Numbering supports only headings: boolean, title: false, endnotes: label and figure/table/equation templates", [0], 1);
     }
   }
 }

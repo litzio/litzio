@@ -26,10 +26,11 @@ export function pathKey(path: NodePath): string {
 export function toTiptapDocument(document: EditableDocument): TiptapJSON {
   return {
     type: "doc",
-    ...(document.status !== undefined || document.title !== undefined || document.headingNumbering || document.referenceTemplates ? { attrs: {
+    ...(document.status !== undefined || document.title !== undefined || document.headingNumbering || document.endnoteNumbering || document.referenceTemplates ? { attrs: {
       ...(document.status !== undefined ? { status: document.status } : {}),
       ...(document.title !== undefined ? { title: document.title } : {}),
       ...(document.headingNumbering ? { headingNumbering: document.headingNumbering } : {}),
+      ...(document.endnoteNumbering ? { endnoteNumbering: document.endnoteNumbering } : {}),
       ...(document.referenceTemplates ? { referenceTemplates: document.referenceTemplates } : {}),
     } } : {}),
     content: [

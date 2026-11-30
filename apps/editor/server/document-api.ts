@@ -24,6 +24,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createDocument, serialize, NativeDocumentError, writeIssueOf } from "@litzio/core";
+import { isEndnoteNumbering } from "@litzio/core/numbering";
 import { assertUnicode, commitFile, decodeUtf8, FileChangedError } from "@litzio/file-commit";
 import { accessPath, canonicalFilePath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { readRequestBody, RequestBodyError } from "./request-body.ts";
@@ -588,13 +589,14 @@ function supportedEditsOf(value: unknown): SupportedEdits {
   const arrayFields = ["headings", "headingLevels", "paragraphs", "equations", "figures", "cells", "tables", "tableCaptions", "tableNotes",
     "admonitions", "quotes", "footnotes", "lists", "codes", "labels", "enumerators", "splits", "merges", "inserts", "deletes", "order", "bibliography"] as const;
   for (const key of Object.keys(value)) {
-    if (key !== "status" && key !== "title" && key !== "headingNumbering" && key !== "referenceTemplates" && !arrayFields.some(field => field === key)) throw new Error(`invalid ${key} edits`);
+    if (key !== "status" && key !== "title" && key !== "headingNumbering" && key !== "endnoteNumbering" && key !== "referenceTemplates" && !arrayFields.some(field => field === key)) throw new Error(`invalid ${key} edits`);
   }
   for (const key of arrayFields) {
     if (value[key] !== undefined && !Array.isArray(value[key])) throw new Error(`invalid ${key} edits`);
   }
   if (value.title !== undefined && value.title !== null && typeof value.title !== "string") throw new Error("invalid document title");
   if (value.headingNumbering !== undefined && typeof value.headingNumbering !== "boolean") throw new Error("invalid heading numbering");
+  if (value.endnoteNumbering !== undefined && !isEndnoteNumbering(value.endnoteNumbering)) throw new Error("invalid endnote numbering");
   return value as SupportedEdits;
 }
 

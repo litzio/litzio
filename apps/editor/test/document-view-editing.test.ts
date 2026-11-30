@@ -14,7 +14,7 @@ import { holdInput, isInputHeld, ReadOnlyBoundary } from "../src/read-only-bound
 import { isDocumentViewChange, rebaseTopLevel, replaceTopLevel } from "../src/document-view-change.ts";
 import { collectSupportedEdits } from "../src/tiptap-document.ts";
 import { structuralEditKinds } from "../src/editor-save.ts";
-import { convertBlock, documentViewChange, mergeParagraphWithPrevious, parse } from "@litzio/plugin-sdk";
+import { convertBlock, documentViewChange, mergeParagraphWithPrevious, parse, updateEndnoteNumbering } from "@litzio/plugin-sdk";
 import { toTiptapBlock } from "../src/tiptap-document.ts";
 
 // The view's Save sequencing (#1976): one Save at a time, revisions continued by its own Saves,
@@ -228,6 +228,21 @@ test("a change from documentViewChange keeps unchanged document fields, so the v
     title: change.document.title, status: change.document.status ?? null,
     headingNumbering: change.document.headingNumbering, referenceTemplates: change.document.referenceTemplates ?? null });
   assert.deepEqual(tr.steps.map(step => step.constructor.name), ["ReplaceStep"], JSON.stringify(tr.steps.map(step => step.toJSON())));
+});
+
+test("a mode-only preview restores its previous display when withdrawn and during rebase", () => {
+  const { state } = lockedState();
+  const before = parse(changeSource);
+  const numbered = updateEndnoteNumbering(before, "label");
+  const change = documentViewChange(before, numbered);
+  const shown = replaceTopLevel(state, change.from, change.removed, change.blocks.map(toTiptapBlock), {
+    ...attrs, endnoteNumbering: change.document.endnoteNumbering,
+  });
+  const preview = state.apply(shown.tr);
+  assert.equal(preview.doc.attrs.endnoteNumbering, "label");
+  assert.equal(preview.apply(replaceTopLevel(preview, shown.tr.doc.childCount, 0, [], attrs).tr).doc.attrs.endnoteNumbering, "label");
+  assert.ok(preview.apply(replaceTopLevel(preview, change.from, shown.inserted, shown.replaced, shown.attrs).tr).doc.eq(state.doc));
+  assert.equal(preview.apply(rebaseTopLevel(preview, toTiptapDocument(loadEditableDocument(changeSource))).tr).doc.attrs.endnoteNumbering, null);
 });
 
 test("putting back a change that removed every block restores the document exactly", () => {

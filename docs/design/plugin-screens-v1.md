@@ -189,9 +189,11 @@ SDK props에는 엔진·DOM 타입이 없다. 구조 편집·복구 기록·문�
 
 ### 고친 결과 먼저 보이기
 
+`ui.DocumentView`는 문서의 [미주 표시 모드](footnotes-v1.md#display-numbering-2090)를 읽기·내용 편집·재조회에 적용한다. `documentViewChange`의 `document.endnoteNumbering`은 `"label"` 또는 자동을 뜻하는 `null`이며, 해당 필드 생략은 현재 표시 모드를 유지한다.
+
 화면 코드가 Node 처리 코드에서 문서를 고치고(SDK Core 연산 뒤 `writeDocument`) 그 결과를 보기에 먼저 보이게 하는 속성이다(#1995). 쓰기는 화면 코드의 공식 쓰기 경로(revision 확인, Core 연산, 파일 교체)가 그대로 맡고, 보기는 결과를 먼저 보이고 쓰기 결과에 따라 확정하거나 되돌리기만 한다. 별도 쓰기 경로나 Core 문서 의미의 재구현은 없다.
 
-- `apply?: {request,revision,change,saved?,failed?}`: `change`는 SDK의 `documentViewChange(before, after)`가 두 Core 문서의 읽기 모델을 비교해 만든 `{from,removed,blocks,document}`다. 처음과 끝에서 내용이 같은 최상위 블록을 빼고 남은 범위 `[from, from+removed)`를 바뀐 문서의 블록 `blocks`로 바꾸고, 문서 제목·검토 상태·제목 번호·참조 문구는 `document` 값으로 둔다. `revision`은 고치기 시작한 저장본, 곧 보기의 최신 revision이다. `request`가 새 값이면 새 고치기다. 쓰기가 끝나면 같은 `request`에 `saved`(쓴 revision) 또는 `failed`(이유)를 넣는다.
+- `apply?: {request,revision,change,saved?,failed?}`: `change`는 SDK의 `documentViewChange(before, after)`가 두 Core 문서의 읽기 모델을 비교해 만든 `{from,removed,blocks,document}`다. 처음과 끝에서 내용이 같은 최상위 블록을 빼고 남은 범위 `[from, from+removed)`를 바뀐 문서의 블록 `blocks`로 바꾸고, 문서 제목·검토 상태·제목 번호·미주 표시 모드·참조 문구는 `document` 값으로 둔다. `revision`은 고치기 시작한 저장본, 곧 보기의 최신 revision이다. `request`가 새 값이면 새 고치기다. 쓰기가 끝나면 같은 `request`에 `saved`(쓴 revision) 또는 `failed`(이유)를 넣는다.
 - `onApplyStateChange?({request,state,revision,message?})`: `pending`(보이고 쓰기를 기다림, 직전 revision), `saved`(쓴 파일을 이어받음, 그 revision), `failed`(직전 저장본으로 돌아감, 직전 revision과 이유), `refused`(아무것도 바꾸지 않음과 이유).
 - 보이기: 바뀐 블록만 편집기에 갈아 끼우며 편집기와 나머지 블록은 그대로다. 되돌리기 기록에 넣지 않는다. 내용 편집의 구조 잠금과 읽기 전용 보기의 입력 경계는 이 고치기만 통과시키며, 그 표식은 보기가 만든 트랜잭션 객체 자체여서 입력·붙여 넣기·비서 편집이 흉내 낼 수 없다.
 - 기다리는 동안: 입력을 막되 편집 가능 상태는 바꾸지 않는다(바꾸면 모든 블록을 다시 그린다). `onEditStateChange`는 `saving`이다. 경로가 아직 저장본과 맞지 않으므로 target 이동·강조·클릭과 스크롤 알림을 멈추고, `onVisibleBlockLayoutChange`는 빈 blocks를 알리며 LinkedDocumentView의 연결 띠는 보이지 않는다. 쓰기가 끝나 화면 코드가 새 revision의 대응을 넘길 때까지(큰 PDF에서 약 1~3초) 띠가 멈추는 것을 감수한다. 쓰기 전에 대응의 revision을 미리 계산하면 피할 수 있지만 그만큼 직렬화 비용이 앞으로 오므로 제공하지 않는다.

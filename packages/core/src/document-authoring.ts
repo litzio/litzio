@@ -3,6 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { canonicalNativeSnapshot, createDocument } from "./myst/native.ts";
 import { updateDocumentStatus } from "./myst/status.ts";
 import { updateDocumentTitle } from "./myst/title.ts";
+import { updateEndnoteNumbering } from "./myst/endnote-numbering.ts";
 import * as operations from "./operations.ts";
 import { getEditableDocument } from "./editable.ts";
 import { labelAvailability } from "./myst/label.ts";
@@ -42,6 +43,7 @@ export async function authorDocument(raw: unknown, imageAssets: Readonly<Record<
     const empty = createDocument();
     if (input.title !== undefined) document = updateDocumentTitle(document, input.title);
     if (input.status !== undefined) document = updateDocumentStatus(document, input.status);
+    if (input.endnoteNumbering !== undefined) document = updateEndnoteNumbering(document, input.endnoteNumbering);
     const authoredNodes: typeof document.children = [];
     for (const [inputIndex, item] of input.inputs.entries()) for (const [blockIndex, block] of item.blocks.entries()) {
       location = ["inputs", inputIndex, "blocks", blockIndex];

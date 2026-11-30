@@ -738,6 +738,13 @@ const COMMANDS: CommandSpec[] = [
     details: ["An empty --text stores an empty title. --remove deletes the field. Body headings and labels are unchanged."],
   },
   {
+    name: "update-endnote-numbering",
+    group: "Edit — labels, footnotes and numbering",
+    summary: "Show endnotes in first-reference order or by their written labels",
+    usage: `${brand.cliCommand} update-endnote-numbering <file> --mode <automatic|label>`,
+    details: ["Changes endnote display only. Definitions stay in first-reference order."],
+  },
+  {
     name: "update-heading-numbering",
     group: "Edit — labels, footnotes and numbering",
     summary: "Enable or disable document heading numbers through Core",
@@ -1213,7 +1220,7 @@ function commandHelp(name: string): string {
 function inspectFile(file: string, bibliographyRoot?: string): string {
   const document = parse(readFile(file));
   const editable = getEditableDocument(document);
-  return `status: ${editable.status ?? "absent"}\ntitle: ${editable.title === undefined ? "absent" : quote(editable.title)}\n${formatInspect(editable)}\n${formatNumbering(numberingReport(editable.blocks))}${formatCitations(resourceReport(document, file, bibliographyRoot))}${formatCharacterCount(editable)}`;
+  return `status: ${editable.status ?? "absent"}\ntitle: ${editable.title === undefined ? "absent" : quote(editable.title)}\nendnoteNumbering: ${editable.endnoteNumbering ?? "automatic"}\n${formatInspect(editable)}\n${formatNumbering(numberingReport(editable.blocks))}${formatCitations(resourceReport(document, file, bibliographyRoot))}${formatCharacterCount(editable)}`;
 }
 
 function formatCharacterCount(document: ReturnType<typeof getEditableDocument>): string {
@@ -1231,6 +1238,7 @@ function inspectFileJson(file: string, bibliographyRoot?: string): string {
     revision: textRevision(source),
     status: editable.status ?? null,
     title: editable.title ?? null,
+    endnoteNumbering: editable.endnoteNumbering ?? "automatic",
     nodes: machineNodes(editable),
     numbering: numberingReport(editable.blocks),
     citations: resourceReport(document, file, bibliographyRoot),
@@ -1268,7 +1276,9 @@ function formatInspect(document: EditableDocument): string {
     const [first, ...rest] = formatBlock(block);
     const section = typeof markers[index] === "number" ? snapshotSection(document, index) : undefined;
     const numbered = Object.entries(numbers[index]).map(([kind, number]) => `${kind}:${number}`).join(",");
-    return [`${first}${section ? ` section=[${section.start},${section.end})` : ""}${numbered ? ` numbers=${numbered}` : ""}${"enumerator" in block && block.enumerator !== undefined ? ` enumerator=${quote(block.enumerator)}` : ""}`, ...rest];
+    const endnotes = document.endnoteDisplay;
+    const display = block.block === "footnote" && endnotes && Object.hasOwn(endnotes, block.label) ? endnotes[block.label] : undefined;
+    return [`${first}${section ? ` section=[${section.start},${section.end})` : ""}${numbered ? ` numbers=${numbered}` : ""}${display !== undefined ? ` displayNumber=${quote(display)}` : ""}${"enumerator" in block && block.enumerator !== undefined ? ` enumerator=${quote(block.enumerator)}` : ""}`, ...rest];
   }).join("\n");
 }
 

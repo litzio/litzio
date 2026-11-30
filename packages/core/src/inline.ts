@@ -66,8 +66,8 @@ export type InlineContent =
       label: string;
     }
   | {
-      /** A footnote reference `[^label]`. MyST numbers footnotes in first-reference order; the
-       * definition is its own block. The label is kept as written and matched exactly. */
+      /** A footnote reference `[^label]`. The definition is its own block. The label is kept
+       * as written and matched exactly, independent of the document's display mode. */
       kind: "footnote";
       label: string;
     };

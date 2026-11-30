@@ -10,7 +10,7 @@ export type ScreenDocumentViewChange = {
   removed: number;
   blocks: EditableBlock[];
   document: { title: string | null; status: EditableDocument["status"] | null;
-    headingNumbering: EditableDocument["headingNumbering"] | null; referenceTemplates: EditableDocument["referenceTemplates"] | null };
+    headingNumbering: EditableDocument["headingNumbering"] | null; endnoteNumbering?: "label" | null; referenceTemplates: EditableDocument["referenceTemplates"] | null };
 };
 
 // Paths move with the blocks before them; a block's content is what it shows.
@@ -30,6 +30,6 @@ export function documentViewChange(before: Document, after: Document): ScreenDoc
     removed: a.length - from - tail,
     blocks: next.blocks.slice(from, next.blocks.length - tail),
     document: { title: next.title ?? null, status: next.status ?? null,
-      headingNumbering: next.headingNumbering ?? null, referenceTemplates: next.referenceTemplates ?? null },
+      headingNumbering: next.headingNumbering ?? null, endnoteNumbering: next.endnoteNumbering ?? null, referenceTemplates: next.referenceTemplates ?? null },
   };
 }

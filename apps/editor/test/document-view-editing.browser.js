@@ -301,6 +301,9 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   await open();
   await expect(paragraph('Second paragraph')).toBeVisible();
 
+  await expect(content.getByTestId('footnote-reference')).toHaveText('12');
+  await expect(content.getByTestId('footnote-number')).toHaveText('12');
+
   // Turning content editing off keeps targets of the revisions this view saved.
   await page.evaluate(([revision, path]) => globalThis.__viewTarget({revision, path, highlight: true}), [endnoteOpening.revision, endnoteOpening.document.blocks[1].path]);
   await expect(workspace.getByTestId('document-view-highlight')).toBeVisible();
@@ -310,8 +313,13 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   await page.evaluate(() => globalThis.__viewEditing(false));
   await expect.poll(async () => (await saves()).length).toBe(1);
   await expect(editor).toHaveAttribute('contenteditable', 'false');
-  expect((await read(endnotePath)).source).toContain('Second paragraph. Edited.');
+  const endnoteSaved = await read(endnotePath);
+  expect(endnoteSaved.source).toContain('Second paragraph. Edited.');
+  expect(endnoteSaved.source).toContain('endnotes: label');
+  expect(endnoteSaved.document.endnoteNumbering).toBe('label');
   await expect(workspace.getByTestId('document-view-highlight')).toBeVisible();
+  await workspace.getByRole('button', {name: 'Read again'}).click();
+  await expect(content.getByTestId('footnote-number')).toHaveText('12');
   await expect.poll(() => page.evaluate(() => globalThis.__viewStates.at(-1).state)).toBe('ready');
 
   // HTTP tests inject verification mismatches in the worker. Here use the same

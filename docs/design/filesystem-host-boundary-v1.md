@@ -287,7 +287,11 @@ write failures leave the original untouched. The same options are available to `
 as `"all": true` and `"ignore-case": true`. A batch containing only zero-change replace-all
 operations also leaves the file untouched. The batch receipt counts completed operations.
 
-### CLI batch application (#215)
+#### Endnote numbering (#2090)
+
+`update-endnote-numbering <file> --mode <automatic|label>` uses the Core endnote numbering operation. CLI local edits support revision checks, JSON revision receipts, dry-run, and batch. The native `POST /api/document` Save accepts the same mode as an optional `endnoteNumbering` edit, with the ordinary document path, Host Root, opening snapshot, revision, and Save result rules. Omission preserves the mode in the replayed snapshot. Structured creation accepts the official authoring field and uses the existing path and revision receipt. See [Endnotes](footnotes-v1.md#display-numbering-2090).
+
+## CLI batch application (#215)
 
 Stdin verification: 2026-10-28 (#681: actual piped UTF-8/BOM input, file-byte/output equivalence, dry run and failure preservation).
 

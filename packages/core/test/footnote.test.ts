@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeIssueOf } from "@litzio/core";
+import { authorDocument, countDocumentCharacters, getEditableDocument as readNative, insertFootnote as insertNativeFootnote, machineNodes, parse as parseNative, planFootnotePaste, serialize as serializeNative, updateEndnoteNumbering, writeIssueOf } from "@litzio/core";
 import {
   canonicalWriteError, endnotesInPlace, footnoteNumbers, getEditableDocument, insertFootnote,
   insertFootnoteDefinition, insertQuote, nextFootnoteLabel, parse, removeBlock, serialize,
@@ -155,3 +155,39 @@ test("a definition is inserted before or after its reference, and the write rule
 function labels(content: InlineContent[]): string[] {
   return content.flatMap(item => item.kind === "footnote" ? [item.label] : "children" in item ? labels(item.children) : []);
 }
+
+test("source endnote numbering survives authoring and round-trip independently of first-reference placement", async () => {
+  const ref = (label: string) => [{ kind: "footnote", label }];
+  const { source } = await authorDocument({ endnoteNumbering: "label", inputs: [{ key: "source", blocks: [
+    { kind: "paragraph", content: [{ kind: "text", text: "Starts here" }, ...ref("12")] },
+    { kind: "table", rows: [["Head"], [ref("009")]] },
+    { kind: "paragraph", content: [{ kind: "text", text: "See again" }, ...ref("12"), ...ref("note-1")] },
+    ...["note-1", "009", "12"].map(label => ({ kind: "footnote", label, text: "Definition " + label })),
+  ] }] });
+  assert.match(source, /^---\nnumbering:\n  endnotes: label\n---/);
+  const document = parseNative(source);
+  const display = (snapshot: typeof document) => machineNodes(readNative(snapshot))
+    .filter(node => node.type === "footnote").map(({ label, displayNumber }) => [label, displayNumber]);
+  assert.deepEqual(display(document), [["12", "12"], ["009", "009"], ["note-1", "note-1"]]);
+  assert.equal(serializeNative(document), source);
+  const automatic = updateEndnoteNumbering(document, "automatic");
+  assert.doesNotMatch(serializeNative(automatic), /^(---|numbering:)/m);
+  assert.deepEqual(display(automatic), [["12", "1"], ["009", "2"], ["note-1", "3"]]);
+  assert.deepEqual(countDocumentCharacters(readNative(automatic)), countDocumentCharacters(readNative(document)));
+  assert.equal(serializeNative(updateEndnoteNumbering(automatic, "label")), source);
+  const metadata = parseNative("---\nexternal: 0x10 # keep\nnumbering:\n  headings: true # keep\n  figure: 'Fig. %s'\n---\n\nBody.\n");
+  assert.equal(serializeNative(updateEndnoteNumbering(updateEndnoteNumbering(metadata, "label"), "automatic")), serializeNative(metadata));
+  assert.throws(() => parseNative(source.replace("endnotes: label", "endnotes: auto")), /endnotes: label/);
+});
+
+test("label mode reserves incoming numeric labels and allocates past the maximum without losing precision", () => {
+  const document = updateEndnoteNumbering(parseNative("Text[^09].\n\n[^09]: Old note.\n"), "label");
+  const inserted = insertNativeFootnote(document, [1], 4, [{ kind: "text", text: "New note." }]);
+  assert.match(serializeNative(inserted), /\[\^10\]: New note\./);
+  assert.equal(nextFootnoteLabel(["note-1"], "label"), "1");
+  assert.equal(nextFootnoteLabel(["9007199254740993", "2"], "label"), "9007199254740994");
+  const note = (label: string, text: string) => ({ label, content: [{ kind: "text" as const, text }] });
+  const existing = [note("09", "Old note.")];
+  const incoming = [note("09", "Different note."), note("12", "Uncontested.")];
+  assert.deepEqual(planFootnotePaste(["09"], existing, incoming, "label").labels, [{ from: "09", to: "13" }, { from: "12", to: "12" }]);
+});

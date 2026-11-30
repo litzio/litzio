@@ -856,6 +856,15 @@ test("HTTP authored creation preserves Core validity, receipt and exclusive publ
 
   assert.equal((await send("/api/document", "PUT", { path: path.join(outside, "new", "blocked.md"), authoring })).status, 403);
   assert.equal(fs.existsSync(path.join(outside, "new")), false);
+
+  const modeRequest = { path: file, revision: receipt.revision, base: { source: receipt.source } };
+  assert.equal((await send("/api/document", "POST", { ...modeRequest, endnoteNumbering: "invalid" })).status, 400);
+  assert.equal(fs.readFileSync(file, "utf8"), receipt.source);
+  const modeSave = await send("/api/document", "POST", { ...modeRequest, endnoteNumbering: "label" });
+  assert.equal(modeSave.status, 200, await modeSave.clone().text());
+  const numbered = await (await send(documentQuery(file))).json();
+  assert.equal(numbered.revision, (await modeSave.json()).revision);
+  assert.equal(numbered.document.endnoteNumbering, "label");
 });
 
 test("HTTP starts with only allowed places and saves both roots through Core and revision checks", async t => {

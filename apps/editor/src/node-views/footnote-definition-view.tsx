@@ -12,6 +12,7 @@ export function FootnoteDefinitionView({ node, editor, getPos, selected }: React
   useTranslation();
   const editable = useEditorState({ editor, selector: ({ editor: current }) => current.isEditable });
   const label = String(node.attrs.label ?? "");
+  const numbering = useEditorState({ editor, selector: ({ editor: current }) => current.state.doc.attrs.endnoteNumbering });
   const editing = useEditorState({ editor, selector: ({ editor: current }) => !!current && endnoteEditingKey.getState(current.state)?.label === label });
   const begin = () => {
     const pos = getPos();
@@ -32,6 +33,7 @@ export function FootnoteDefinitionView({ node, editor, getPos, selected }: React
       as="div"
       className="footnote-definition"
       data-block="footnote"
+      data-endnote-numbering={numbering === "label" ? "label" : undefined}
       data-testid="footnote-definition"
       data-label={label}
       data-selected={String(selected)}

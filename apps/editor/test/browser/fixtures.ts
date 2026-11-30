@@ -216,7 +216,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   "http-host-a/content-edit": { files: [
     { name: "content.md", create: () => nativeSource("# Content editing\n\nTeh first paragraph has a typo.\n\nSecond paragraph stays.\n\n" +
       ":::{table} Measured values\n\n| Item | Formula |\n| --- | --- |\n| Area |  |\n| Mass | m |\n:::\n\n- First item\n- Second item\n\nClosing paragraph.\n") },
-    { name: "endnote.md", create: () => nativeSource("First paragraph with a note[^a]\n\nSecond paragraph.\n\n[^a]: The note text.\n") },
+    { name: "endnote.md", create: () => "---\nnumbering:\n  endnotes: label\n---\n\nFirst paragraph with a note[^12]\n\nSecond paragraph.\n\n[^12]: The note text.\n" },
     { name: "local-write.md", create: () => nativeSource("First paragraph.\n\nSecond paragraph.\n") },
     // Corrections screen code shows before its write (#1995).
     { name: "apply.md", create: () => nativeSource("# Corrections\n\nFirst part of a sentence\n\nsecond part of it.\n\nThird paragraph stays.\n\n" +
@@ -423,6 +423,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
         "[^a]: A short note.\n\n" +
           "Body continues after the group.\n\n[^d]: The final note.\n") },
         { name: "repeat.md", create: () => nativeSource("# Repeated note\n\nFirst[^x].\n\nSecond[^x] and other[^y].\n\n[^y]: Other note.\n\n[^x]: Shared note.\n") },
+        { name: "source-numbers.md", create: () => "---\nnumbering:\n  endnotes: label\n---\n\n# Source numbers\n\nFirst claim[^12] and another[^source-note-very-long-label].\n\nEdit here.\n\n[^12]: First source note.\n\n[^source-note-very-long-label]: Note with a longer label.\n" },
         { name: "sections.md", create: () => nativeSource("# Document\n\n## Section A\n\nFirst claim[^b] and another[^a].\n\n[^a]: Second note.\n\n" +
           "## Section B\n\nAnother paragraph[^b].\n\n[^b]: First note.\n") }],
     scenarios: ["footnotes", "save-session"],
