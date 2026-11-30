@@ -913,6 +913,11 @@ async (page, { screenshots = false, openPath, reloadDocument, expect, recoveryRe
   await expect(chips.first()).toHaveAttribute('data-selected', 'true');
 
   await editor.getByText('Edit here.', {exact: true}).click();
+  // The browser moves the DOM caret before ProseMirror observes the selection change.
+  await expect.poll(() => editor.evaluate(element => {
+    const { selection } = element.editor.state;
+    return selection.empty && selection.$from.parent.textContent === 'Edit here.';
+  })).toBe(true);
   await page.keyboard.press('End');
   await page.keyboard.type(' /footnote');
   await page.getByRole('menuitem', {name:'Endnote', exact:true}).waitFor();
