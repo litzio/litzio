@@ -13,7 +13,7 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
     return ready ??= host.start();
   };
   const start = async () => begin();
-  const invoke = async (operation: string, args: any = {}): Promise<any> => {
+  const invoke = async (operation: string, args: any = {}, observationId?: string): Promise<any> => {
     begin();
     if (operation === "pluginSecretSet") {
       try { return await host.setSecret(args.id, args.name, args.value); }
@@ -21,8 +21,14 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
         throw new Error("Unable to store plugin secret. Check plugin status and Windows store support.");
       }
     }
-    if (operation === "pluginsList") return { plugins: await host.list() };
-    if (operation === "pluginsManage") { const { action, ...input } = args; return host.invoke(action, input); }
+    if (operation === "pluginsList") return args.progress === "1" ? { applyProgress: host.applyProgress() } : { plugins: await host.list() };
+    if (operation === "pluginsManage") {
+      const { action, ...input } = args;
+      if (observationId !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(observationId)) {
+        throw new Error("Invalid plugin observation ID.");
+      }
+      return host.invoke(action, input, undefined, observationId);
+    }
     throw new Error("Unknown plugin operation.");
   };
   const route = (url: string): Record<string, string> | undefined => {

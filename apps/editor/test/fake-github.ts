@@ -25,6 +25,9 @@ export class FakeGitHub {
   truncated = false;
   /** Runs after each archive is served, so a fixture can publish the next commit. */
   onTarball?: () => void;
+  archiveGate?: { commit: string; resume: Promise<void> };
+  dependencyRequest?: () => Promise<void>;
+  releaseGate?: (stage: string) => void;
   /** Runs when a repository's own record is read, which a repository-address search does first. */
   onRepository?: (name: string) => void;
   url = "";
@@ -66,8 +69,27 @@ export class FakeGitHub {
 
   async start() {
     this.server = createServer((request, response) => {
+      const url = request.url ?? "/";
+      if (request.method === "POST" && url.startsWith("/fixture-release/") && this.releaseGate) {
+        this.releaseGate(url.split("/").at(-1)!);
+        response.writeHead(204).end();
+        return;
+      }
+      if (url === "/fixture-dependency.tgz" && this.dependencyRequest) {
+        void this.dependencyRequest().then(() => response.writeHead(404).end());
+        return;
+      }
       this.authorization.push(request.headers.authorization);
-      void this.handle(request.url ?? "/").then(result => {
+      void this.handle(url).then(async result => {
+        const gate = this.archiveGate;
+        if (gate && url.endsWith(`/tarball/${gate.commit}`) && Buffer.isBuffer(result.body)) {
+          response.writeHead(result.status, { "Content-Type": "application/gzip", "Content-Length": result.body.length });
+          const middle = Math.floor(result.body.length / 2);
+          response.write(result.body.subarray(0, middle));
+          await gate.resume;
+          response.end(result.body.subarray(middle));
+          return;
+        }
         response.writeHead(result.status, { "Content-Type": result.type ?? "application/json", ...result.headers });
         response.end(result.body);
       }, error => { response.writeHead(500); response.end(String(error)); });
@@ -133,7 +155,7 @@ export class FakeGitHub {
 }
 
 /** Browser fixture: two plugin folders, with only Alpha in the latest formal release. */
-export async function browserGitHub() {
+export async function browserGitHub(progressFixture = false) {
   const github = new FakeGitHub(), repo = github.repository("litzio-fixtures", "plugins");
   github.failures.set(/^\/repos\/litzio-fixtures\/rate-limited$/, {
     status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" },
@@ -149,7 +171,23 @@ export async function browserGitHub() {
   // installed from it is then immediately behind the branch, so a check finds a new version.
   const start = () => {
     repo.push("main", { ...plugin("alpha", "Alpha fixture", "1.0.0"), ...plugin("beta", "Beta fixture", "0.2.0") });
-    github.onTarball = () => { github.onTarball = undefined; repo.push("main", { ...plugin("alpha", "Alpha fixture", "1.0.0"), ...plugin("beta", "Beta fixture", "0.3.0") }); };
+    github.onTarball = () => {
+      github.onTarball = undefined;
+      const updated = { ...plugin("alpha", "Alpha fixture", "1.0.0"), ...plugin("beta", "Beta fixture", "0.3.0") };
+      if (!progressFixture) { repo.push("main", updated); return; }
+      const archive = Promise.withResolvers<void>(), npm = Promise.withResolvers<void>();
+      const dependencies = { "fixture-dependency": "1.0.0" };
+      const commit = repo.push("main", { ...updated,
+        "plugins/beta/package.json": JSON.stringify({ name: "beta", dependencies }),
+        "plugins/beta/package-lock.json": JSON.stringify({ name: "beta", lockfileVersion: 3, packages: {
+          "": { name: "beta", dependencies },
+          "node_modules/fixture-dependency": { version: "1.0.0", resolved: github.url + "/fixture-dependency.tgz" },
+        } }),
+      });
+      github.archiveGate = { commit, resume: archive.promise };
+      github.dependencyRequest = async () => { await npm.promise; repo.push("main", updated); };
+      github.releaseGate = stage => { if (stage === "download") archive.resolve(); if (stage === "dependencies") npm.resolve(); };
+    };
   };
   start();
   github.onRepository = name => { if (name === "litzio-fixtures/plugins") start(); };

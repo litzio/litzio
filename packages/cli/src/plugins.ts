@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
+import { PLUGIN_APPLY_LABELS, type PluginApplyProgress, type PluginApplyStage } from "../../../apps/editor/shared/plugin-apply-progress.ts";
 
 type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
@@ -96,6 +98,19 @@ function pluginRequest(tokens: string[]): PluginRequest {
   return body;
 }
 
+async function readApplyStages(origin: URL, observationId: string, printed: Set<PluginApplyStage>) {
+  try {
+    const response = await fetch(new URL("/api/plugins?progress=1", origin), { redirect: "error", signal: AbortSignal.timeout(1500) });
+    if (!response.ok) return;
+    const { applyProgress } = await response.json() as { applyProgress?: PluginApplyProgress[] };
+    for (const stage of applyProgress?.find(attempt => attempt.requestId === observationId)?.stages ?? []) {
+      if (!Object.hasOwn(PLUGIN_APPLY_LABELS, stage) || printed.has(stage)) continue;
+      printed.add(stage);
+      process.stderr.write(PLUGIN_APPLY_LABELS[stage] + "\n");
+    }
+  } catch { /* Observation is optional. The management response carries the outcome. */ }
+}
+
 export async function pluginCli(args: string[]): Promise<number> {
   let dispatched = false;
   try {
@@ -111,8 +126,22 @@ export async function pluginCli(args: string[]): Promise<number> {
     dispatched = true;
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
     const timeout = body.source || ["update", "reload"].includes(String(body.action)) ? 600_000 : 30_000;
-    const endpoint = body.action === "file-actions" ? "/api/plugin-screens" : "/api/plugins";
-    const response = await fetch(new URL(endpoint, origin), { method: "POST", headers: { "Content-Type": "application/json", Origin: origin.origin }, body: JSON.stringify(body), redirect: "error", signal: waitsForActivation ? undefined : AbortSignal.timeout(timeout) });
+    const endpoint = new URL(body.action === "file-actions" ? "/api/plugin-screens" : "/api/plugins", origin);
+    const observationId = !args.includes("--json") && (body.action === "update" || body.action === "install" && body.source) ? randomUUID() : undefined;
+    if (observationId) endpoint.searchParams.set("observationId", observationId);
+    const printed = new Set<PluginApplyStage>();
+    let observation: Promise<void> | undefined;
+    const observer = observationId && setInterval(() => {
+      observation ??= readApplyStages(origin, observationId, printed).finally(() => { observation = undefined; });
+    }, 1000);
+    let response: Response;
+    try {
+      response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin.origin }, body: JSON.stringify(body), redirect: "error", signal: waitsForActivation ? undefined : AbortSignal.timeout(timeout) });
+    } finally {
+      if (observer) clearInterval(observer);
+      await observation;
+    }
+    if (observationId) await readApplyStages(origin, observationId, printed);
     const value = await response.json();
     process.stdout.write((args.includes("--json") || command !== "operation" || !value.error ? JSON.stringify({ target: origin.origin, ...value }) : `${value.code ? value.code + ": " : ""}${value.message ?? value.error}`) + "\n");
     return response.ok && (!value.receipt || value.receipt.outcome === "success") ? 0 : 1;
