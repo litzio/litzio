@@ -233,7 +233,7 @@ async (page, { openPath, activeDocument, expect, recoveryRecords, screenshots, t
   const checkpoint = await read(file('notes.txt'));
   await input().fill('local recovery after conflict');
   await expect.poll(async () => (await recoveryRecords(page)).some(r => r.path === file('notes.txt') && r.recoveryText === 'local recovery after conflict')).toBe(true);
-  const external = await page.request.post(origin + '/api/document',{ headers: { Connection: "close" },data:{kind:'text',path:file('notes.txt'),revision:checkpoint.revision,source:'external writer'}});
+  const external = await page.request.post(origin + '/api/document',{ headers: { Origin: origin, Connection: "close" },data:{kind:'text',path:file('notes.txt'),revision:checkpoint.revision,source:'external writer'}});
   expect(external.status()).toBe(200);
   page.once('dialog',dialog => dialog.accept()); await page.reload();
   await expect(page.getByTestId('recovery-prompt')).toBeVisible();

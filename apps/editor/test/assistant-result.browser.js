@@ -8,13 +8,13 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: 'codex', models: [{ id: 'sol', model: settings.model, displayName: 'GPT Sol', defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] }] } }));
   await page.route('**/api/assistant/diagnostics*', route => route.fulfill({ json: { provider: 'codex', connected: true, account: { type: 'chatgpt' } } }));
   // #1128: use an actual template creation receipt through the same result-card/Undo path.
-  expect((await page.request.delete(origin + '/api/file', { headers: { Connection: "close" }, data: { root, path: paths[0] } })).ok()).toBe(true);
-  const templated = await page.request.put(origin + '/api/document', { headers: { Connection: "close" }, data: { path: paths[0], template: 'builtin:ai-report', language: 'en' } });
+  expect((await page.request.delete(origin + '/api/file', { headers: { Origin: origin, Connection: "close" }, data: { root, path: paths[0] } })).ok()).toBe(true);
+  const templated = await page.request.put(origin + '/api/document', { headers: { Origin: origin, Connection: "close" }, data: { path: paths[0], template: 'builtin:ai-report', language: 'en' } });
   expect(templated.ok()).toBe(true);
   const templateReceipt = await templated.json();
   expect(templateReceipt.source).not.toContain('template:');
   const files = await Promise.all(paths.map(async path => (await page.request.get(origin + '/api/document?path=' + encodeURIComponent(path), { headers: { Connection: "close" } })).json()));
-  const identities = await Promise.all(paths.map(async path => (await page.request.delete(origin + '/api/file', { headers: { Connection: "close" }, data: { root, path, checkOnly: true } })).json()));
+  const identities = await Promise.all(paths.map(async path => (await page.request.delete(origin + '/api/file', { headers: { Origin: origin, Connection: "close" }, data: { root, path, checkOnly: true } })).json()));
   const conversation = { id: 'created-thread', title: 'Create a document', folders: [root], createdAt: Date.now(), updatedAt: Date.now(), ...settings,
     turns: [{ id: 'created-turn', status: 'completed', items: [{ id: 'answer', kind: 'assistant', text: 'Created documents. A suggestion mentioning /untrusted.md is only text.' },
       ...files.map((file, i) => ({ id: 'created-' + i, kind: 'tool', text: 'create_document', status: 'completed', toolResult: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ path: file.path, identity: i === 0 ? templateReceipt.identity : identities[i].identity, revision: i === 0 ? templateReceipt.revision : i === 2 ? '0'.repeat(64) : file.revision }) }] } }))] }] };

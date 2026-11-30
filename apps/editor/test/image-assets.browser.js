@@ -167,7 +167,7 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   assert((await page.request.get(media(failedReceipt.path), { headers: { Connection: "close" } })).status() === 200, 'Failure fixture still exists before cleanup');
   assert(JSON.stringify(await documentJSON()) === beforeFailure, 'Rollback failure does not insert a Figure');
   await restoreInsertion(); await page.unroute('**/api/asset');
-  const cleaned = await page.request.delete(`${origin}/api/asset`, { headers: { Connection: "close" },data:{documentPath:file, ...failedReceipt}});
+  const cleaned = await page.request.delete(`${origin}/api/asset`, { headers: { Origin: origin, Connection: "close" },data:{documentPath:file, ...failedReceipt}});
   assert(cleaned.status() === 204, 'Clean up only the failed request asset with its receipt');
   result.rollbackFailureVisible = true;
   await dismiss(); await page.unrouteAll();
