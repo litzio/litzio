@@ -37,10 +37,20 @@ async (page, { expect, brand, screenshots }) => {
   await page.evaluate(prefix => { localStorage.removeItem(prefix + '.assistantConversation.v2'); localStorage.setItem(prefix + '.uiLanguage', 'en'); }, brand.storagePrefix);
   await page.reload(); await page.setViewportSize({ width: 1440, height: 1000 });
   const trigger = page.locator('.assistant-trigger'), panel = page.getByTestId('assistant-panel');
+  const capture = async stage => {
+    if (!screenshots) return;
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await page.screenshot({ path: `tmp/2121/after-${stage}-1440-${theme}.png`, style: ".activity-bar-status { visibility: hidden; }" });
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  };
   await trigger.click();
   const message = panel.getByRole('textbox', { name: 'Message assistant', exact: true });
   await expect(message).toBeEnabled(); await message.fill('여행 계획을 도와주세요.'); await message.press('Enter');
   await expect(panel.locator('.assistant-turn .assistant-user')).toHaveCount(1);
+  const transcript = panel.getByLabel('Conversation', { exact: true });
+  const distanceFromBottom = () => transcript.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
   const addQuestion = (id) => {
     const sourceQuestions = [{ title: '예시 여행 계획에서 어떤 여행 방식을 선호하시나요?', options: ['휴식 중심', '관광 중심', '음식 탐방'] }];
     const question = { requestId: id, turnId: 'travel-turn', delivery: 'async', status: 'pending', sourceQuestions,
@@ -68,18 +78,44 @@ async (page, { expect, brand, screenshots }) => {
   await page.evaluate(()=>{document.documentElement.dataset.theme='light';document.documentElement.dataset.accent='plum';});
   await pending.getByRole('radio', { name: '음식 탐방', exact: true }).check();
   if(screenshots) await pending.screenshot({path:'tmp/consistency-radio.png'});
-  await pending.getByRole('button', { name: 'Submit answers' }).click();
-  await expect(panel.locator('[data-question-status="answered"]')).toContainText('음식 탐방');
+  await capture('waiting');
+  const submit = pending.getByRole('button', { name: 'Submit answers' });
+  await submit.focus();
+  await submit.press('Enter');
+  const answered = panel.locator('[data-question-status="answered"]');
+  await expect(answered).toContainText('음식 탐방');
+  await capture('answered');
+  const items = conversation.turns[0].items;
+  items.push({ id: 'continued', kind: 'tool', text: 'Checking local food markets.', work: { kind: 'execute' }, status: 'completed' });
+  const continued = panel.getByText('Checking local food markets.', { exact: false }).filter({ visible: true });
+  await expect(continued).toBeVisible();
+  await capture('continued');
+  const expectBefore = async (record, following) => {
+    await expect.poll(async () => record.evaluate((el, next) =>
+      !!(el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await following.elementHandle())).toBe(true);
+  };
+  await expect(message).toBeFocused();
+  await expectBefore(answered, continued);
   await expect(panel.getByText('Litzio question answers (JSON):', { exact: false })).toHaveCount(0);
   expect(await panel.locator('.assistant-question-answer').evaluate(el => getComputedStyle(el).fontWeight)).toBe(weights[0]);
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   addQuestion('host-question');
   await expect(trigger).toHaveAttribute('data-status', 'attention');
   await trigger.click();
+  await page.setViewportSize({ width: 1440, height: 620 });
   await pending.getByRole('radio', { name: 'Write another answer' }).check();
   await pending.getByLabel('Your answer').fill('아이와 쉬는 시간을 넣어 주세요.');
+  await expect.poll(() => transcript.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await transcript.hover();
+  await page.mouse.wheel(0, -240);
+  await panel.getByRole('button', { name: /Jump to bottom$/ }).click();
+  await expect.poll(distanceFromBottom).toBeLessThanOrEqual(2);
   await pending.getByRole('button', { name: 'Submit answers' }).click();
   await expect(panel.locator('[data-question-status="answered"]')).toHaveCount(2);
+  await expect.poll(distanceFromBottom).toBeLessThanOrEqual(2);
+  await expect(message).toBeFocused();
+  await expectBefore(continued, answered.last());
+  await page.setViewportSize({ width: 1440, height: 1000 });
   addQuestion('ended-question');
   conversation.turns[0].status = 'completed';
   await expect(pending.getByRole('radio', { name: '음식 탐방', exact: true })).toBeEnabled();
@@ -88,10 +124,22 @@ async (page, { expect, brand, screenshots }) => {
   await panel.getByRole('button', { name: /^Travel planning/ }).click();
   await expect.poll(() => resumes).toBeGreaterThan(0);
   await expect(panel.locator('[data-question-status="answered"]').last()).toContainText('아이와 쉬는 시간을 넣어 주세요.');
+  await expectBefore(answered.first(), continued);
+  await expectBefore(continued, answered.last());
   await expect(panel.getByText('Litzio question answers (JSON):', { exact: false })).toHaveCount(0);
   await pending.getByRole('radio', { name: '음식 탐방', exact: true }).check();
   await pending.getByRole('button', { name: 'Submit answers' }).click();
   await expect(panel.locator('[data-question-status="answered"]')).toHaveCount(3);
+  addQuestion('expired-question');
+  const option = pending.getByRole('radio', { name: '음식 탐방', exact: true });
+  await expect(option).toBeEnabled();
+  await option.focus();
+  items.at(-1).question.status = 'expired'; refreshInput();
+  items.push({ id: 'final', kind: 'assistant', text: 'Here is your travel plan.' });
+  const expired = panel.locator('[data-question-status="expired"]');
+  await expect(expired.getByRole('status')).toHaveText('Response ended');
+  await expectBefore(expired, panel.getByText('Here is your travel plan.', { exact: true }));
+  await expect(message).toBeFocused();
   await page.setViewportSize({ width: 640, height: 1000 });
   expect(await panel.locator('.assistant-question').last().evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
