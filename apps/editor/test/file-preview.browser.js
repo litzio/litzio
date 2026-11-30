@@ -1,5 +1,5 @@
 // Actual folder/media Host requests; document state remains owned by the same editor instance.
-async (page, { openDocument, screenshots, expect, waitForExplorerLayout }) => {
+async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }) => {
   page.setDefaultTimeout(10000);
   const longDialogFailures = [];
   const longDialogLayouts = [];
@@ -140,14 +140,36 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout }) => {
   const pdf = page.locator('.pdf-viewer');
   await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
   await page.keyboard.press('F11');
-  await expect(page.getByRole('button',{name:'Exit full screen'})).toHaveCSS('opacity','1');
-  await expect(page.locator('.app-titlebar')).toBeHidden();
+  await expect(page.getByRole('button',{name:'Exit full screen'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
   await expect(pdf.getByRole('button',{name:'Zoom in',exact:true})).toBeEnabled();
+  // The browser profile can retain a synthetic conversation from an earlier scenario.
+  await page.evaluate(prefix => localStorage.removeItem(prefix + '.assistantConversation.v2'), brand.storagePrefix);
+  // Exercise the dock without depending on a model provider in the test environment.
+  await page.route('**/api/assistant/settings', route => route.fulfill({
+    json:{provider:'codex', permissionMode:'opened-folders', model:'gpt-6-luna', reasoningEffort:'low'},
+  }));
+  await page.route('**/api/assistant/models*', route => route.fulfill({
+    json:{provider:'codex', fullAccessAllowed:false, models:[], updatedAt:1793590000000},
+  }));
+  await page.route('**/api/assistant/diagnostics*', route => route.fulfill({json:{provider:'codex', connected:false, checkedAt:0}}));
+  await page.route('**/api/assistant/environment*', route => route.fulfill({
+    json:{cwd:'C:/assistant', instructions:'C:/assistant/AGENTS.md', skills:[]},
+  }));
+  const titleAssistant = page.locator('.title-actions .assistant-trigger');
+  const assistantPanel = page.getByTestId('assistant-panel');
+  await titleAssistant.click();
+  await expect(assistantPanel).toBeVisible();
+  await expect.poll(async () => {
+    const tab = await pdf.boundingBox(), panel = await assistantPanel.boundingBox();
+    return tab.x + tab.width - panel.x;
+  }).toBe(0);
+  await titleAssistant.click();
   await page.keyboard.press('F11');
   await expect(page.getByRole('tab',{name:'reading.pdf',selected:true})).toBeVisible();
   await page.getByRole('button',{name:'Tab actions',exact:true}).click();
   await page.getByRole('menuitem',{name:'View full screen',exact:true}).click();
-  await expect(page.locator('.app-titlebar')).toBeHidden();
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
   await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
   await page.keyboard.press('F11');
   await expect(page.getByRole('tab',{name:'reading.pdf',selected:true})).toBeVisible();

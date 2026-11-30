@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { usePanelWidth } from "./panel-width.ts";
 import { assistantWidth } from "./AssistantPanel.tsx";
 
@@ -27,6 +27,7 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
     else { assistantReturn.current = globalThis.document.activeElement as HTMLElement; setAssistantOpen(true); }
   };
   const sidebarOverlay = assistantOverlay;
+  const sidebarLayout = useRef(sidebarOverlay);
   const [sidebarOpen, setSidebarOpen] = useState(() => !matchMedia(navigationOverlayLayout()).matches);
   const dockedSidebarOpen = useRef(true);
   const chooseSidebarOpen = (open: boolean) => {
@@ -39,15 +40,17 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
   useEffect(() => {
     const media = matchMedia(navigationOverlayLayout());
     const change = () => {
-      if (media.matches && globalThis.document.activeElement?.closest('.sidebar')) sidebarFocus.current = "sidebar";
       setAssistantOverlay(media.matches);
-      setSidebarOpen(media.matches ? false : dockedSidebarOpen.current);
+      if (!fullscreen && sidebarLayout.current !== media.matches) {
+        if (media.matches && globalThis.document.activeElement?.closest(".sidebar")) sidebarFocus.current = "sidebar";
+        sidebarLayout.current = media.matches;
+        setSidebarOpen(media.matches ? false : dockedSidebarOpen.current);
+      }
     };
-    if (fullscreen) return;
-    if (media.matches !== assistantOverlay) change();
+    change();
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
-  }, [fullscreen, assistantOverlay]);
+  }, [fullscreen]);
   useEffect(() => {
     if (fullscreen || !sidebarOverlay || !sidebarOpen || assistantOpen) return;
     const outside = (event: PointerEvent) => {
@@ -86,13 +89,30 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
   const titlebar = useRef<HTMLDivElement>(null);
   const notifications = useRef<HTMLDivElement>(null);
   const notificationSlot = useRef<HTMLSpanElement>(null);
+  const assistantModal = assistantOpen && assistantOverlay;
+  function keepAssistantFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (!assistantModal || event.defaultPrevented || event.key !== "Tab" || event.ctrlKey || event.metaKey ||
+        !(event.target instanceof Element) || !event.target.closest(".title-actions, .assistant-panel")) return;
+    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
+      ':is(.title-actions, .assistant-panel) :is(a[href], button, select, input, textarea, [tabindex="0"])',
+    )].filter(element => !element.matches(':disabled, [tabindex="-1"]') && !element.closest("[inert]") && element.getClientRects().length);
+    const edge = event.shiftKey ? controls[0] : controls.at(-1);
+    if (event.target !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+  }
   // Remove the operation guard before newly mounted Explorer rows restore focus in layout.
   useLayoutEffect(() => {
-    if (!(assistantOpen && assistantOverlay && !fullscreen) && !fileOperationPending) return;
-    const elements = globalThis.document.querySelectorAll<HTMLElement>(".activity-bar, .sidebar, .app-main, .app-titlebar, .document-panel, .notification-center");
-    elements?.forEach(element => { element.inert = true; });
-    return () => elements?.forEach(element => { element.inert = false; });
-  }, [assistantOpen, assistantOverlay, fileOperationPending, fullscreen]);
+    if (!assistantModal && !fileOperationPending) return;
+    const elements = globalThis.document.querySelectorAll<HTMLElement>(".activity-bar, .sidebar, .app-main, .app-brand, .command-center-trigger, .document-panel, .notification-center");
+    const titleActions = fileOperationPending ? shell.current?.querySelector<HTMLElement>(".title-actions") : null;
+    if (titleActions) titleActions.inert = true;
+    elements.forEach(element => { element.inert = true; });
+    return () => {
+      if (titleActions) titleActions.inert = false;
+      elements.forEach(element => { element.inert = false; });
+    };
+  }, [assistantModal, fileOperationPending]);
 
   // Resolve when an overlay closes: a viewport change can replace its original opener.
   function shellReturnFocus(preferred: HTMLElement | null): HTMLElement | true {
@@ -159,7 +179,7 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
   }, [fullscreen, panelOverlay]);
 
   return {
-    assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
+    assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,

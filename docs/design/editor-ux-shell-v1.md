@@ -178,9 +178,9 @@ migration, Core semantic operation or CLI surface is needed for this editor inte
 
 ## Tab full screen (#2037)
 
-The window shows its focused tab full screen through the tab row's ellipsis, Command Center, or F11. Command Center, F11 and the exit button at the top right return to the shell. On entry, the button shows its hover surface and F11 tooltip for 2.5 seconds. Afterward, top-edge hover or keyboard focus reveals the button. The focused tab fills the available space inside the current app window on Desktop and in the browser. The window keeps its size, position and maximized state. Browser-owned F11 stays with the browser when it takes the keystroke. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
+The title strip keeps the Full screen and Assistant buttons at the same coordinates in both modes. The shared toggle shows the current state through its icon, accessible pressed state and F11 tooltip. The tab row's ellipsis can also enter full screen. Command Center and F11 toggle it. Browser-owned F11 stays with the browser when it takes the keystroke. The window retains its size, position and maximized state. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
 
-The activity bar, Explorer, title strip, tab rows, Assistant and document navigation panel are hidden. Tabs and panels stay mounted, preserving their sessions, scroll and layout choices. Only the focused tab is visible, including in a split window. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
+The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The focused tab fills the available area below the title actions. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Only the focused tab is visible, including in a split window. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
 
 Settings retains its existing Escape close behavior, including selecting the originating tab when it is still open. Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
 
@@ -1822,7 +1822,7 @@ The tree stays mounted; folder expansion and scroll state remain. Wide-window us
 collapse/expand choices survive narrow-window use; overlay choices do not replace them.
 Both navigation overlays reuse z-index 4; the later-painted right Document panel wins
 any overlap. At 640px their default widths leave both usable. Assistant remains modal
-above them at z-index 20 and makes the underlying shell inert. No new Host operation,
+above them at z-index 20. It makes the covered shell inert and keeps the two title actions in the keyboard focus loop. No new Host operation,
 document meaning or CLI interaction is introduced.
 
 ## 활성 Host 실행 계정 (#1199)
