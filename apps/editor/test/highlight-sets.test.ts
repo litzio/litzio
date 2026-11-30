@@ -9,7 +9,7 @@ import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { editorExtensions } from "../src/editor-schema.tsx";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { highlightKey, highlightPlugin, highlightRanges, highlightRedraw, highlightSet, highlightWordAt } from "../src/highlight-decorations.ts";
-import { parseHighlightState, type HighlightWord } from "../shared/highlight-sets.ts";
+import { HIGHLIGHT_PRESETS, parseHighlightState, type HighlightWord } from "../shared/highlight-sets.ts";
 import { activeHighlightSet, retainHighlightSnapshot } from "../src/highlight-sets.ts";
 import { HighlightSetsStore } from "../server/highlight-sets.ts";
 import { canonicalFilePath, RootAccess } from "../server/file-access.ts";
@@ -49,6 +49,8 @@ test("English words and phrases ignore case and honor word boundaries; Korean ma
   assert.deepEqual(texts.filter(text => /api/i.test(text)), ["API Key:violet", "api key:violet"], "each end respects a word boundary");
   assert.deepEqual(texts.filter(text => /^shall +not:/i.test(text)), ["SHaLL   noT:red", "shall not:red"], "the longer phrase wins across runs of spaces");
   assert.ok(!texts.some(text => text.startsWith("sha$") || text === "sha"), "inline math interrupts a match");
+  const standard = editorState(() => HIGHLIGHT_PRESETS[0]!.words, nativeSource("The controller shall start and SHALL NOT trip.\n"));
+  assert.deepEqual(shown(standard), ["shall:red", "SHALL NOT:red"], "the bundled preset highlights the entire prohibition");
   // The block menu names the set's word under the caret, as the set spells it.
   const state = editorState();
   let at = -1;
@@ -142,6 +144,17 @@ test("the Host applies a whole set in one revision and preserves path choices ac
   assert.equal(a!.name, "Requirements");
   assert.deepEqual(a!.words, [{ text: "Shall Not", color: "green" }, { text: "해야 한다", color: "red" }]);
   assert.equal(created.snapshot.documents[canonicalFilePath(one)], a!.id);
+  const exported = await store.run({ action: "export", id: a!.id });
+  assert.deepEqual(exported, { name: a!.name, words: a!.words });
+  await assert.rejects(store.run({ action: "import", definition: { name: a!.name,
+    words: [...a!.words, { text: "invalid", color: "orange" }] } }), /palette/);
+  assert.deepEqual(await store.snapshot([one]), created.snapshot, "a malformed import does not save even the valid prefix");
+  const imported = await store.run({ action: "import", definition: exported, revision: created.snapshot.revision, paths: [one] });
+  assert.ok("snapshot" in imported && imported.snapshot);
+  const copy = imported.snapshot.sets.find(set => set.name === "Requirements (2)")!;
+  assert.notEqual(copy.id, a!.id);
+  assert.deepEqual(copy.words, a!.words);
+  assert.deepEqual(imported.snapshot.documents, created.snapshot.documents);
   const made = await store.run({ action: "create", name: "Contract" });
   assert.ok("snapshot" in made && made.snapshot);
   const b = made.snapshot.sets.find(set => set.name === "Contract")!;

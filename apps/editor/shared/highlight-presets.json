@@ -1,0 +1,18 @@
+[
+  {
+    "id": "english-standards",
+    "name": "English standards",
+    "words": [
+      { "text": "shall", "color": "red" },
+      { "text": "must", "color": "red" },
+      { "text": "required", "color": "red" },
+      { "text": "shall not", "color": "red" },
+      { "text": "must not", "color": "red" },
+      { "text": "should", "color": "amber" },
+      { "text": "recommended", "color": "amber" },
+      { "text": "may", "color": "blue" },
+      { "text": "NOTE", "color": "gray" },
+      { "text": "informative", "color": "gray" }
+    ]
+  }
+]

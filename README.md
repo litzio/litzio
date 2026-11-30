@@ -99,6 +99,11 @@ pnpm cli assistant settings
 문서를 수정할 때는 저장소 밖의 사본을 사용하세요. 단건 명령은 `help <command>`, 여러 수정은 [배치 예제](docs/design/filesystem-host-boundary-v1.md#cli-batch-application-215)를 참고합니다.
 `inspect`로 경로와 revision을 확인하고 [`--if-revision`](docs/design/filesystem-host-boundary-v1.md#cli-revision-precondition-214)으로 외부 변경을 보호하며, [`--dry-run`](docs/design/filesystem-host-boundary-v1.md#cli-dry-run-292)으로 쓰기 전에 확인할 수 있습니다. [버전 출력·Desktop CLI 설정](docs/design/desktop-distribution-v1.md#optional-command-line-tools-604)도 제공합니다.
 
+`litzio highlight-sets <명령> --host <origin> --json`으로 [강조 세트](docs/design/editor-ux-shell-v1.md#highlight-sets-2020)를 관리합니다.
+`export <세트 ID>`는 `{name, words: [{text, color}]}` JSON을 표준 출력에 쓰고, `--out <새 파일>`을 지정하면 파일로 저장합니다.
+`import --file <파일>`은 사본을 만들고 `receipt.after.set.id`로 새 ID를 반환합니다.
+`presets`로 기본 제공 세트의 ID와 이름을 확인하고, `presets <ID>`로 JSON을 보거나 `import --preset <ID>`로 사본을 만들 수 있습니다.
+
 
 <a id="standalone-http-editor"></a>
 

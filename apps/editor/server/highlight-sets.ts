@@ -3,12 +3,11 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { assertUnicode, commitFile, createFile, decodeUtf8, FileChangedError, textRevision } from "@litzio/file-commit";
-import { highlightWordKey, highlightWordText, HIGHLIGHT_NAME_MAX, isHighlightColor, parseHighlightState,
+import { highlightDefinition, highlightWordKey, highlightWordText, HIGHLIGHT_NAME_MAX, HIGHLIGHT_PRESETS, HIGHLIGHT_REQUEST_BYTES, isHighlightColor, parseHighlightState,
   type HighlightColor, type HighlightSet, type HighlightSnapshot, type HighlightState, type HighlightWord } from "../shared/highlight-sets.ts";
 import { resolveDocumentPath } from "./document-path.ts";
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
 
-export const HIGHLIGHT_REQUEST_BYTES = 1024 * 1024;
 const empty: HighlightState = { sets: [], documents: {}, folders: {} };
 
 export class HighlightError extends Error {
@@ -49,6 +48,17 @@ function setById(sets: readonly HighlightSet[], id: unknown): HighlightSet {
   const set = sets.find(entry => entry.id === id);
   if (!set) throw new HighlightError("set_not_found", "The highlight set was not found.", 404);
   return set;
+}
+
+function copyName(name: string, sets: readonly HighlightSet[]): string {
+  const taken = new Set(sets.map(set => set.name));
+  let candidate = name;
+  for (let number = 2; taken.has(candidate); number++) {
+    const suffix = ` (${number})`;
+    const prefix = name.slice(0, HIGHLIGHT_NAME_MAX - suffix.length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd();
+    candidate = prefix + suffix;
+  }
+  return candidate;
 }
 
 function changedChoices(entries: Readonly<Record<string, string>>, target: string, choice: string | null) {
@@ -159,8 +169,12 @@ export class HighlightSetsStore {
   }
 
   private execute(input: Record<string, unknown>) {
+    if (input.action === "presets") return input.id === undefined
+      ? HIGHLIGHT_PRESETS.map(({ id, name }) => ({ id, name }))
+      : highlightDefinition(setById(HIGHLIGHT_PRESETS, input.id));
     const { state, revision } = this.read();
     const currentRevision = revision ?? "empty";
+    if (input.action === "export") return highlightDefinition(setById(state.sets, input.id));
     if (input.action === "read") {
       const target = input.path === undefined ? undefined : this.target(input.path, false);
       const folder = input.folder === undefined ? (target ? path.dirname(target) : undefined) : this.target(input.folder, true);
@@ -228,6 +242,16 @@ export class HighlightSetsStore {
         });
         next = { ...state, sets: [...state.sets, ...sets] };
         after = { sets };
+        break;
+      }
+      case "import": {
+        if (Object.hasOwn(input, "definition") === Object.hasOwn(input, "preset")) {
+          throw new HighlightError("invalid_input", "Provide a highlight definition or a preset ID.");
+        }
+        const { name, words } = input.preset === undefined ? record(input.definition) : setById(HIGHLIGHT_PRESETS, input.preset);
+        const set = { id: randomUUID(), name: copyName(nameOf(name), state.sets), words: updateWords(words) };
+        next = { ...state, sets: [...state.sets, set] };
+        after = { set };
         break;
       }
       default: throw new HighlightError("invalid_action", "Unknown highlight operation.");

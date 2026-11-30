@@ -144,6 +144,8 @@ const COMMANDS: CommandSpec[] = [
     usage: `${brand.cliCommand} highlight-sets <command> --host <origin> --json`,
     details: ["list | read <id> [--path <document>] [--folder <folder>]", "create --file <json> | update <id> --file <json>",
       "delete <id> --if-revision <revision>", "apply <document> <id|off|clear> | folder <folder> <id|clear>",
+      "export <id> [--out <new-json-file>] | import --file <json> | import --preset <id> | presets [<id>]",
+      "Exchange JSON: {name, words: [{text, color}]}. Export writes it to stdout or a new file. Presets lists IDs and names or prints one preset as exchange JSON. Import returns the new set in receipt.after.set.",
       "Create file: {name, words?: [{text, color}], path?: absoluteDocumentPath}. The optional application is saved with the set.",
       "Update file: {name?, words?: [{text, color}]}. Use color:null to remove the entry. All writes accept --if-revision.",
       "Uses absolute Host paths and only the named Host. Re-read after uncertainty. No dry run or automatic retry."] },

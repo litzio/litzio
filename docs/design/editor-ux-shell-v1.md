@@ -1348,6 +1348,15 @@ offers **Import existing sets from this device**. It copies set definitions to t
 new IDs. It leaves the original preference and its remembered paths in that profile. Profiles and
 origins that cannot see the existing preference cannot offer the import.
 
+**Export set** downloads the set definition as UTF-8 JSON. **Import set from file** reads that
+format. **Add from built-in presets** offers **English standards** (영문 표준 문서), the bundled
+read-only set for English standards. It covers obligations and prohibitions (red), recommendations
+(amber), permissions (blue), and notes and informative text (gray). Where matches overlap,
+`shall not` takes precedence over `shall`. Imports create editable copies with fresh IDs and use
+` (2)`, ` (3)` and so on when a name is already used. The exchange format is
+`{name, words: [{text, color}]}`. It contains only the name and words with palette colors.
+The same Host validation as set creation applies to every imported word before the copy is saved.
+
 The common Host work runs through `/api/highlight-sets`. Browser refreshes use `GET` for the current
 Host snapshot and can pass open document paths to resolve path aliases. Both read and write snapshots
 include choices only for the requested canonical documents and their immediate folder defaults.
@@ -1357,9 +1366,9 @@ Host paths within the Host's Roots where configured. The operation writes only H
 A mutation returns its outcome, changed flag, before/after values and result revision. Deletion reports
 the counts of cleared document choices and folder defaults. Create can
 store words and apply the set to a document in one commit. Updates add, recolor or remove multiple
-words. The optional revision condition guards writes, and deletion requires it. The CLI exposes
-`litzio highlight-sets list|read|create|update|delete|apply|folder --host <origin> --json`
-(see `litzio highlight-sets --help` for command arguments). CLI failures exit nonzero. A dispatched
+words. The optional revision condition guards writes, and deletion requires it. The Host also
+serves preset listings and individual exchange definitions and returns the imported set in a write
+receipt. The CLI exposes these operations under `litzio highlight-sets --help`. CLI failures exit nonzero. A dispatched
 write with a lost response is reported as uncertain and never automatically run again.
 
 A full rescan happens when a set or choice changes; an edit rescans only the text blocks it touched. With 5,000
@@ -1382,6 +1391,8 @@ Captures (synthetic document, persistent Chrome): [1440 light](assets/highlight-
 [Device import · 1920×1080 light](assets/highlight-sets-2020/import-1920-light.png) ·
 [Settings · 1920×1080 dark](assets/highlight-sets-2020/settings-1920-dark.png) ·
 [Use folder default · 1440 light](assets/highlight-sets-2020/folder-default-1440-light.png).
+[File import and presets · 1440 light](assets/highlight-sets-2020/presets-1440-light.png) ·
+[File import and presets · 1440 dark](assets/highlight-sets-2020/presets-1440-dark.png).
 
 ## Writing interactions
 
