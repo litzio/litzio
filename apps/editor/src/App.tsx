@@ -20,7 +20,7 @@ import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } fr
 import { creationUndoNeedsConfirmation, type FolderTrashConfirmation, type FileIdentity } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
-import { activeHighlightSet, chooseHighlightSet, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
+import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
 import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { useShellLayout } from "./shell/useShellLayout.ts";
@@ -441,6 +441,7 @@ function EditorApp() {
   const highlightProblem = useHighlightSaveProblem();
   useEffect(() => {
     if (activeId === "settings") return;
+    if (highlightProblem === "conflict") setError({ key: HIGHLIGHT_CONFLICT });
     if (highlightProblem === "rejected") setError({ key: "The Host rejected the highlight change. Refresh the settings and try again." });
     if (highlightProblem === "uncertain") setError({ key: "The highlight change could not be confirmed. Check the settings before trying again." });
   }, [activeId, highlightProblem, setError]);
@@ -1373,10 +1374,10 @@ function EditorApp() {
     ...highlightState.sets.map(set => ({ id: `highlight-set:${set.id}`, kind: "command" as const,
       label: i18n.t("Highlight set: {{name}}", { name: set.name }), icon: Highlighter, disabled: !tableWrapPath || busy,
       detail: activeHighlight?.set.id === set.id ? i18n.t("Current") : undefined, keywords: ["highlight", "강조"],
-      run: () => { chooseHighlightSet(tableWrapPath, set.id); } })),
+      run: () => { chooseHighlightSet(tableWrapPath, set.id, highlightState.revision); } })),
     { id: "highlight-off", kind: "command", label: i18n.t("Turn off highlights"), icon: Highlighter,
       disabled: !tableWrapPath || busy || !activeHighlight, keywords: ["highlight", "강조"],
-      run: () => { chooseHighlightSet(tableWrapPath, "off"); } },
+      run: () => { chooseHighlightSet(tableWrapPath, "off", highlightState.revision); } },
     { id: "highlight-settings", kind: "command", label: i18n.t("Manage highlight sets"), icon: Highlighter, takesFocus: true,
       disabled: settingsDisabled, keywords: ["highlight", "강조", "settings", "설정"],
       run: () => { settingsReturnFocus.current = commandReturnFocus.current; openHighlightSettings(); } },

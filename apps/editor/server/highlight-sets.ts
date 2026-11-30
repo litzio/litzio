@@ -127,15 +127,6 @@ export class HighlightSetsStore {
     }
   }
 
-  private visible(state: HighlightState): HighlightState {
-    if (!this.access) return state;
-    const allowed = (target: string) => {
-      try { return this.access!.resolve(target) === target; }
-      catch { return false; }
-    };
-    return { sets: state.sets, documents: selectChoices(state.documents, allowed), folders: selectChoices(state.folders, allowed) };
-  }
-
   snapshot(paths: unknown = []): Promise<HighlightSnapshot> {
     return this.queue(() => {
       const { state, revision } = this.read();
@@ -148,14 +139,19 @@ export class HighlightSetsStore {
       throw new HighlightError("invalid_path", "Expected an array of Host paths.");
     }
     const aliases: Record<string, string> = {};
+    const documents: Record<string, string> = {};
+    const folders: Record<string, string> = {};
     for (const locator of paths) {
       // An opened tab may point at an alias or at a file just renamed or removed by another window.
       let target: string;
       try { target = this.target(locator, false); }
       catch { continue; }
       if (target !== locator) aliases[locator] = target;
+      const folder = path.dirname(target);
+      if (Object.hasOwn(state.documents, target)) documents[target] = state.documents[target]!;
+      if (Object.hasOwn(state.folders, folder)) folders[folder] = state.folders[folder]!;
     }
-    return { ...this.visible(state), aliases };
+    return { sets: state.sets, documents, folders, aliases };
   }
 
   run(value: unknown) {
@@ -204,11 +200,10 @@ export class HighlightSetsStore {
       }
       case "delete": {
         const set = setById(state.sets, input.id);
-        const visible = this.visible(state);
-        const matches = (_: string, choice: string) => choice === set.id;
-        before = { set, documents: selectChoices(visible.documents, matches), folders: selectChoices(visible.folders, matches) };
         const keep = (_: string, choice: string) => choice !== set.id;
         next = { sets: state.sets.filter(entry => entry !== set), documents: selectChoices(state.documents, keep), folders: selectChoices(state.folders, keep) };
+        before = { set, documentCount: Object.keys(state.documents).length - Object.keys(next.documents).length,
+          folderCount: Object.keys(state.folders).length - Object.keys(next.folders).length };
         break;
       }
       case "apply":

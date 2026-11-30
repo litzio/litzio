@@ -14,7 +14,7 @@ import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
 import { X } from "lucide-react";
 import { highlightExtension, highlightRedraw, highlightWordAt } from "./highlight-decorations.ts";
-import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightWordIn, observeHighlightPath, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
+import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightSnapshot, highlightWordIn, observeHighlightPath, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
 import { DocumentFindBar, type DocumentFindHandle } from "./DocumentFindBar.tsx";
 import { ImageRenameContext, imageRenameKey, renameSnapshot, type ImageRenamer } from "./image-rename.ts";
 import type { MediaReplacement } from "../shared/file-operations.ts";
@@ -83,7 +83,7 @@ import type { SaveErrorLocation } from "./save-error.ts";
 import { forEachTableRow } from "./table-structure.ts";
 
 /** `highlight` is the set's word under a context menu (#2020). */
-type BlockMenu = { kind: "insert" | "block" | "list-format" | "highlight-color"; index: number; top: number; left?: number; context?: boolean; highlight?: string };
+type BlockMenu = { kind: "insert" | "block" | "list-format" | "highlight-color"; index: number; top: number; left?: number; context?: boolean; highlight?: { word: string; color: HighlightColor; setId: string; revision: string } };
 type InlineMathDraft = { pos: number; path: string; marks: readonly Mark[]; deleted: boolean };
 
 /** An insert command or reference item as the insert menu shows it: grouped, with its icon. */
@@ -522,7 +522,11 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     const open = (index: number, x: number, y: number) => {
       const rect = host.current?.getBoundingClientRect();
       if (!rect || !editor.state.doc.maybeChild(index)) return false;
-      const highlight = highlightsRef.current ? highlightWordAt(editor.state, editor.state.selection.from) : undefined;
+      const word = highlightsRef.current ? highlightWordAt(editor.state, editor.state.selection.from) : undefined;
+      const snapshot = highlightSnapshot();
+      const active = word ? activeHighlightSet(documentPathRef.current ?? "", snapshot) : null;
+      const match = active && word ? highlightWordIn(active.set, word) : undefined;
+      const highlight = active && match ? { word: match.text, color: match.color, setId: active.set.id, revision: snapshot.revision } : undefined;
       setBlockMenu({ kind: "block", index, left: x - rect.left, top: y - rect.top, context: true, highlight });
       return true;
     };
@@ -981,14 +985,10 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     editor.view.dispatch(command.run(editor.state, index));
     editor.view.focus();
   };
-  const highlightColorOf = (word: string) => {
-    const active = activeHighlightSet(documentPath ?? "");
-    return active ? highlightWordIn(active.set, word)?.color : undefined;
-  };
   // A highlighted word's own actions lead the menu opened on it (#2020).
-  const highlightMenuItems = (word: string | undefined): CommandMenuItem[] => {
-    const color = word ? highlightColorOf(word) : undefined;
-    if (!word || !color) return [];
+  const highlightMenuItems = (highlight: BlockMenu["highlight"]): CommandMenuItem[] => {
+    if (!highlight) return [];
+    const { word, color } = highlight;
     const group = i18n.t("Highlight");
     return [
       { id: "highlight-color", label: i18n.t("Change color of “{{word}}”", { word }), group, marker: <span className="highlight-swatch" data-highlight={color} /> },
@@ -1317,8 +1317,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
           onSelect={id => {
             if (id === "highlight-color") setBlockMenu(menu => menu ? { ...menu, kind: "highlight-color" } : null);
             else if (id === "highlight-remove") {
-              const active = activeHighlightSet(documentPath ?? "");
-              if (active && blockMenu.highlight) setHighlightWord(active.set.id, blockMenu.highlight, null);
+              const highlight = blockMenu.highlight;
+              if (highlight) setHighlightWord(highlight.setId, highlight.word, null, highlight.revision);
               closeBlockMenu(); editor.view.focus();
             } else if (id === "table-wrap") {
               setTableWrap(documentPath ?? "", !tableWrap);
@@ -1334,14 +1334,14 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
           key={`highlight-color-${blockMenu.index}`}
           label={i18n.t("Highlight color")}
           items={HIGHLIGHT_COLORS.map(color => ({ id: color, label: i18n.t(HIGHLIGHT_COLOR_LABELS[color]),
-            checked: highlightColorOf(blockMenu.highlight!) === color,
+            checked: blockMenu.highlight?.color === color,
             marker: <span className="highlight-swatch" data-highlight={color} /> }))}
           focusOnOpen
           onReturnFocus={() => editor.view.focus()}
           style={blockMenuStyle}
           onSelect={id => {
-            const active = activeHighlightSet(documentPath ?? "");
-            if (active) setHighlightWord(active.set.id, blockMenu.highlight!, id as HighlightColor);
+            const highlight = blockMenu.highlight;
+            if (highlight) setHighlightWord(highlight.setId, highlight.word, id as HighlightColor, highlight.revision);
             setBlockMenu(null);
             editor.view.focus();
           }}

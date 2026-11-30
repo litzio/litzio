@@ -14,6 +14,8 @@ async (page, { openPath, expect, screenshots }) => {
     expect(response.status()).toBe(200);
     return response.json();
   };
+  const isSnapshot = response => response.url().split('?')[0] === origin + '/api/highlight-sets' &&
+    response.request().method() === 'GET' && response.ok();
   const check = (ok, message) => { if (!ok) throw Error(message); };
   // The comparison's header names the file's full local path; captures hide it.
   const shot = async (name, mask = []) => {
@@ -67,6 +69,7 @@ async (page, { openPath, expect, screenshots }) => {
     await section(set).getByRole('textbox', {name:'Word or phrase'}).fill(word);
     await section(set).getByRole('radio', {name:color}).check();
     await section(set).getByRole('button', {name:/^(Add|Change color)$/}).click();
+    await expect(section(set).getByRole('textbox', {name:'Word or phrase'})).toHaveValue('');
   };
   const deviceImport = settings.getByRole('button', {name:'Import existing sets from this device'});
   await expect(deviceImport).toBeVisible();
@@ -114,15 +117,45 @@ async (page, { openPath, expect, screenshots }) => {
     await other.getByRole('button', {name:'Highlight sets'}).click();
     for (const name of ['Requirements', 'Contract', 'Review']) await expect(otherSettings.getByRole('region', {name})).toBeVisible();
     await expect(otherSettings.getByRole('region', {name:'Contract'}).getByTestId('highlight-word')).toHaveCount(2);
+    // Both Rename forms start at the same revision, even if the second window polls before submitting.
+    await page.bringToFront();
+    await section('Requirements').getByRole('button', {name:'Rename'}).click();
+    await settings.getByRole('textbox', {name:'Set name', exact:true}).fill('First saved name');
+    await other.bringToFront();
+    await otherSettings.getByRole('region', {name:'Requirements'}).getByRole('button', {name:'Rename'}).click();
+    const draft = otherSettings.getByRole('textbox', {name:'Set name', exact:true});
+    await draft.fill('Second window draft');
+    await page.bringToFront();
+    await settings.getByRole('button', {name:'Done'}).click();
+    await expect(section('First saved name')).toBeVisible();
+    await other.bringToFront();
+    await expect(otherSettings.getByRole('region', {name:'First saved name'})).toBeVisible();
+    const conflict = other.waitForResponse(response => response.url() === origin + '/api/highlight-sets' &&
+      response.request().method() === 'POST' && response.status() === 409);
+    await otherSettings.getByRole('button', {name:'Done'}).click();
+    await conflict;
+    await expect(otherSettings.getByRole('alert')).toContainText('Highlight settings changed elsewhere');
+    await expect(draft).toHaveValue('Second window draft');
+    await expect(section('First saved name')).toBeVisible();
+    await draft.fill('Requirements');
+    await otherSettings.getByRole('button', {name:'Done'}).click();
+    await expect(otherSettings.getByRole('heading', {name:'Requirements', exact:true})).toBeVisible();
     await other.locator('[data-tab-id="settings"] .document-tab-close').click();
     await openPath(other, file('requirements.md'));
     const theirHighlighter = other.locator('section[data-focused="true"]').getByTestId('highlight-set-button');
     const catalog = await hostChange({action:'read'});
     await hostChange({action:'apply',path:file('requirements.md'),choice:catalog.sets.find(set => set.name === 'Contract').id});
     await expect(theirHighlighter).toHaveAccessibleName('Highlights: Contract');
-    await hostChange({action:'apply',path:file('requirements.md'),choice:null});
+    const {receipt} = await hostChange({action:'apply',path:file('requirements.md'),choice:null});
     await expect(theirHighlighter).toHaveAccessibleName('Highlights: off');
+    // Re-enter A with the revision it will use for the next confirmed write.
+    const refreshed = page.waitForResponse(async response => isSnapshot(response) &&
+      (await response.json()).revision === receipt.revision);
+    await page.bringToFront();
+    await refreshed;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   } finally { await other.close(); }
+  await expect(section('Requirements')).toBeVisible();
   await section('Review').getByRole('button', {name:'Delete set'}).click();
   await page.getByRole('dialog').getByRole('button', {name:'Delete set'}).click();
   await expect(section('Review')).toHaveCount(0);
@@ -152,14 +185,24 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(menu.getByRole('menuitemradio', {name:'Requirements'})).toHaveAttribute('aria-checked', 'true');
   await shot('menu-1440-light');
 
-  // An external Host request updates this window. An unchanged poll preserves rendered marks.
+  // Check highlight transactions after the response has reached the editor.
   await page.keyboard.press('Escape');
-  await editor().evaluate(el => { el.firstHighlight = el.querySelector('.highlight-word'); });
-  await page.waitForResponse(response => response.url().split('?')[0] === origin + '/api/highlight-sets' &&
-    response.request().method() === 'GET' && response.ok());
-  await expect.poll(() => editor().evaluate(el => el.firstHighlight === el.querySelector('.highlight-word'))).toBe(true);
+  await editor().evaluate(el => {
+    const key = el.editor.state.plugins.find(plugin => /^highlightSets\$\d*$/.test(plugin.key)).key;
+    el.highlightTransactions = 0;
+    el.recordHighlight = ({transaction}) => { if (transaction.getMeta(key)) el.highlightTransactions++; };
+    el.editor.on('transaction', el.recordHighlight);
+  });
+  const poll = await page.waitForResponse(isSnapshot);
+  expect(await poll.finished()).toBeNull();
+  expect(await editor().evaluate(el => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.highlightTransactions)))))).toBe(0);
   await hostChange({action:'apply',path:file('requirements.md'),choice:'off'});
   await expect(words()).toHaveCount(0);
+  expect(await editor().evaluate(el => {
+    el.editor.off('transaction', el.recordHighlight);
+    return el.highlightTransactions;
+  })).toBe(1);
   const external = await hostChange({action:'read'});
   await hostChange({action:'apply',path:file('requirements.md'),choice:external.sets.find(set => set.name === 'Requirements').id});
   await expect(words()).toHaveCount(29);

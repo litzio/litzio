@@ -14,7 +14,8 @@ export const HIGHLIGHT_COLOR_LABELS = {
 
 const empty: HighlightSnapshot = { sets: [], documents: {}, folders: {}, aliases: {}, revision: "" };
 let state = empty;
-let saveProblem: "unavailable" | "rejected" | "uncertain" | undefined;
+let saveProblem: "unavailable" | "conflict" | "rejected" | "uncertain" | undefined;
+export const HIGHLIGHT_CONFLICT = "Highlight settings changed elsewhere. Review the latest settings before trying again.";
 let client: HostClient | undefined;
 let refresh: (() => void) | undefined;
 let epoch = 0;
@@ -50,7 +51,7 @@ function accept(next: HighlightSnapshot) {
   if (updated !== state) { state = updated; notify(); }
 }
 
-async function readSnapshot(target: HostClient, signal: AbortSignal): Promise<HighlightSnapshot> {
+async function readSnapshot(target: HostClient, signal: AbortSignal): Promise<HighlightSnapshot | undefined> {
   const batches: string[][] = [[]];
   let length = 0;
   for (const path of paths.keys()) {
@@ -67,7 +68,11 @@ async function readSnapshot(target: HostClient, signal: AbortSignal): Promise<Hi
     return await response.json() as HighlightSnapshot;
   }));
   const last = snapshots.at(-1)!;
-  return snapshots.length === 1 ? last : { ...last, aliases: Object.assign({}, ...snapshots.map(snapshot => snapshot.aliases)) };
+  if (!snapshots.every(snapshot => snapshot.revision === last.revision)) return;
+  return snapshots.length === 1 ? last : { ...last,
+    documents: Object.assign({}, ...snapshots.map(snapshot => snapshot.documents)),
+    folders: Object.assign({}, ...snapshots.map(snapshot => snapshot.folders)),
+    aliases: Object.assign({}, ...snapshots.map(snapshot => snapshot.aliases)) };
 }
 
 /** One observer for the window. The current listener's client is captured for each request. */
@@ -82,7 +87,7 @@ export function observeHighlightSets() {
     const attempt = controller = new AbortController();
     const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]);
     void readSnapshot(target, signal).then(next => {
-      if (epoch !== started || client !== target) return;
+      if (!next || epoch !== started || client !== target) return;
       accept(next);
       if (saveProblem === "unavailable") setProblem(undefined);
     }).catch(() => {
@@ -144,10 +149,11 @@ export function subscribeHighlightSets(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 export const useHighlightState = () => useSyncExternalStore(subscribeHighlightSets, () => state);
+export const highlightSnapshot = () => state;
 export const useHighlightSaveProblem = () => useSyncExternalStore(subscribeHighlightSets, () => saveProblem);
 
 let writeQueue: Promise<unknown> = Promise.resolve();
-function change(input: HighlightWrite): Promise<boolean> {
+function change(input: HighlightWrite, onConflict?: () => void): Promise<boolean> {
   const target = client;
   const connected = connectionEpoch;
   const run = writeQueue.then(async () => {
@@ -160,7 +166,11 @@ function change(input: HighlightWrite): Promise<boolean> {
         body: JSON.stringify({ ...input, paths: [...paths.keys()] }), signal: AbortSignal.timeout(30000), redirect: "error" });
       const result = await response.json();
       if (connected !== connectionEpoch) return false;
-      if (!response.ok) { setProblem("rejected"); return false; }
+      if (!response.ok) {
+        if (response.status === 409) { setProblem("conflict"); onConflict?.(); }
+        else setProblem("rejected");
+        return false;
+      }
       accept(result.snapshot);
       return true;
     } catch {
@@ -191,13 +201,15 @@ export function activeHighlightSet(path: string, from: HighlightSnapshot = state
   return set ? { set, source: own ? "document" : "folder" } : null;
 }
 
-export const chooseHighlightSet = (path: string, choice: string | null) => change({ action: "apply", path, choice });
-export const setHighlightFolderDefault = (path: string, choice: string | null) =>
-  change({ action: "folder", path, choice, fromDocument: true });
+export const chooseHighlightSet = (path: string, choice: string | null, revision: string) => change({ action: "apply", path, choice, revision });
+export const setHighlightFolderDefault = (path: string, choice: string | null, revision: string) =>
+  change({ action: "folder", path, choice, fromDocument: true, revision });
 export const createHighlightSet = (name: string) => change({ action: "create", name });
-export const renameHighlightSet = (id: string, name: string) => change({ action: "update", id, name });
+export const renameHighlightSet = (id: string, name: string, revision: string, onConflict: () => void) =>
+  change({ action: "update", id, name, revision }, onConflict);
 export const deleteHighlightSet = (id: string, revision: string) => change({ action: "delete", id, revision });
-export const setHighlightWord = (id: string, text: string, color: HighlightColor | null) => change({ action: "update", id, words: [{ text, color }] });
+export const setHighlightWord = (id: string, text: string, color: HighlightColor | null, revision: string) =>
+  change({ action: "update", id, words: [{ text, color }], revision });
 
 export function deviceHighlightSets(): HighlightDefinition[] {
   if (!client) return [];

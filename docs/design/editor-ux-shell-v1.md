@@ -1333,7 +1333,12 @@ directory can still race between the revision check and replacement ([#1933](htt
 
 Settings → Highlight sets creates, renames and deletes (with confirmation) sets and adds words with
 a color, changes a word's color through a swatch Popover, and removes words. After a successful Host
-write, the current window updates immediately. Other visible windows re-read on a two-second interval,
+write, the current window updates immediately. Changes to a set or a path choice use the revision
+displayed by the control. Rename uses the revision captured when editing begins. On conflict the window
+reports the change and reads the latest settings while retaining input that is still open. A subsequent
+explicit save can use the latest revision. The revision covers the whole file, so unrelated changes
+can also conflict and require a retry.
+Other visible windows re-read on a two-second interval,
 and on connection, focus and return to visibility. An unchanged read keeps existing decoration state.
 The settings screen reports Host failures. A write whose result could not be confirmed is re-read, so
 the user can check the result before retrying.
@@ -1344,10 +1349,13 @@ new IDs. It leaves the original preference and its remembered paths in that prof
 origins that cannot see the existing preference cannot offer the import.
 
 The common Host work runs through `/api/highlight-sets`. Browser refreshes use `GET` for the current
-Host snapshot and can pass open document paths to resolve path aliases.
+Host snapshot and can pass open document paths to resolve path aliases. Both read and write snapshots
+include choices only for the requested canonical documents and their immediate folder defaults.
+Without requested paths they include the set definitions and revision.
 `POST` reads settings for an optional document or folder, or performs a mutation. Paths are absolute
 Host paths within the Host's Roots where configured. The operation writes only Host settings.
-A mutation returns its outcome, changed flag, before/after values and result revision. Create can
+A mutation returns its outcome, changed flag, before/after values and result revision. Deletion reports
+the counts of cleared document choices and folder defaults. Create can
 store words and apply the set to a document in one commit. Updates add, recolor or remove multiple
 words. The optional revision condition guards writes, and deletion requires it. The CLI exposes
 `litzio highlight-sets list|read|create|update|delete|apply|folder --host <origin> --json`

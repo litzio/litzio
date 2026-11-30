@@ -134,7 +134,7 @@ test("the Host applies a whole set in one revision and preserves path choices ac
   await assert.rejects(store.run({ action: "create", name: "Invalid", path: outside }), /outside/);
   await assert.rejects(store.run({ action: "create", name: "Invalid", words: [{ text: "broken", color: "orange" }], path: one }), /palette/);
   assert.deepEqual(await store.snapshot(), initial, "a rejected combined operation publishes no partial set");
-  const created = await store.run({ action: "create", name: " Requirements ", path: one,
+  const created = await store.run({ action: "create", name: " Requirements ", path: one, paths: [one],
     words: [{ text: "Shall Not", color: "blue" }, { text: "SHALL   NOT", color: "green" }, { text: " 해야 한다 ", color: "red" }] });
   assert.ok("receipt" in created && created.receipt && created.snapshot);
   assert.equal(created.receipt.changed, true);
@@ -150,20 +150,25 @@ test("the Host applies a whole set in one revision and preserves path choices ac
     store.run({ action: "apply", path: one, choice: b.id }),
     store.run({ action: "apply", path: two, choice: "off" }),
   ]);
-  const reloaded = await new HighlightSetsStore(settings, access).snapshot();
+  const reloaded = await new HighlightSetsStore(settings, access).snapshot([one, two, three]);
   assert.equal(activeHighlightSet(canonicalFilePath(one), reloaded)?.set.id, b.id);
   assert.equal(activeHighlightSet(canonicalFilePath(two), reloaded), null, "explicit Off masks the folder default");
   assert.equal(activeHighlightSet(canonicalFilePath(three), reloaded), null, "subfolders do not inherit");
+  await store.run({ action: "update", id: a!.id, name: "Different set edited", revision: reloaded.revision });
+  await assert.rejects(store.run({ action: "update", id: b.id, name: "Stale revision", revision: reloaded.revision }),
+    /current highlight revision/, "a revision condition also detects concurrent edits to different sets");
   await assert.rejects(store.run({ action: "delete", id: b.id, revision: initial.revision }), /current highlight revision/);
 
   const renamed = path.join(docs, "renamed.md"), previous = canonicalFilePath(one);
   fs.renameSync(one, renamed);
   const renamedPath = canonicalFilePath(renamed);
   await store.relocate(previous, renamedPath);
-  const relocated = await store.snapshot();
+  const relocated = await store.snapshot([renamed]);
   assert.equal(activeHighlightSet(renamedPath, relocated)?.set.id, b.id);
-  await store.run({ action: "delete", id: b.id, revision: relocated.revision });
-  const after = await store.snapshot();
+  const deleted = await store.run({ action: "delete", id: b.id, revision: relocated.revision });
+  assert.ok("receipt" in deleted && deleted.receipt);
+  assert.deepEqual(deleted.receipt.before, { set: b, documentCount: 1, folderCount: 0 });
+  const after = await store.snapshot([renamed]);
   assert.equal(activeHighlightSet(renamedPath, after)?.source, "folder", "deleting the selected set exposes the folder default");
   assert.equal(await fs.promises.readFile(renamed, "utf8"), source);
   assert.equal(retainHighlightSnapshot(after, structuredClone(after)), after, "a poll of the same state never publishes");

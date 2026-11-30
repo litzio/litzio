@@ -276,6 +276,26 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   const apply = await send("/api/highlight-sets", "POST", { action: "create", name: "Rename fixture", path: file });
   assert.equal(apply.status, 200);
   const selectedId = (await apply.json()).receipt.after.set.id;
+  const other = path.join(b, "other.md");
+  fs.writeFileSync(other, "# Other\n");
+  for (const [action, target] of [["apply", other], ["folder", a], ["folder", b]]) {
+    assert.equal((await send("/api/highlight-sets", "POST", { action, path: target, choice: selectedId })).status, 200);
+  }
+  const snapshots = await Promise.all([
+    send(`/api/highlight-sets?${new URLSearchParams({ paths: JSON.stringify([file]) })}`),
+    send("/api/highlight-sets", "POST", { action: "apply", path: file, choice: selectedId, paths: [file] }),
+    send("/api/highlight-sets"),
+  ]);
+  for (const response of snapshots) assert.equal(response.status, 200);
+  const [readSnapshot, { snapshot: writeSnapshot }, unscoped] = await Promise.all(snapshots.map(response => response.json()));
+  for (const snapshot of [readSnapshot, writeSnapshot]) {
+    assert.deepEqual(Object.values(snapshot.documents), [selectedId]);
+    assert.deepEqual(Object.values(snapshot.folders), [selectedId]);
+    assert.deepEqual(Object.keys(snapshot.documents).map(key => path.basename(key)), ["document.md"]);
+    assert.deepEqual(Object.keys(snapshot.folders).map(key => path.basename(key)), [path.basename(a)]);
+  }
+  assert.deepEqual(unscoped.documents, {});
+  assert.deepEqual(unscoped.folders, {});
   assert.equal((await send("/api/file", "PATCH", {root:a, path:file, name:"renamed"})).status, 200);
   const renamed = path.join(a, "renamed.md");
   assert.deepEqual(fs.readFileSync(renamed), original);
