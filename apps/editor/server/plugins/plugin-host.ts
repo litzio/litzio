@@ -184,6 +184,7 @@ export class PluginHost {
   private secrets: PluginSecretStore;
   private readonly storage: PluginStorageStore;
   private readonly dataRoot: string;
+  private canonicalDataRoot?: string;
   private redactionSecrets = new Map<string, Map<string, string>>();
   private secretValues(id: string) { return [...(this.redactionSecrets.get(id)?.values() ?? [])]; }
   private rememberSecret(id: string, name: string, value: string) {
@@ -215,15 +216,43 @@ export class PluginHost {
     this.dataRoot = path.resolve(options.dataDirectory ?? hostPaths().pluginData);
     this.installed = readPluginRegistrations(file) ?? {};
   }
-  private prepareDataDirectory(id: string): string {
+  private dataDirectory(id: string): string {
     // The same filename-safe ID encoding as JSON storage, including Windows device names.
-    const directory = path.join(this.dataRoot, createHash("sha256").update(id).digest("hex"));
+    return path.join(this.dataRoot, createHash("sha256").update(id).digest("hex"));
+  }
+  private checkDataRoot(): string {
+    const root = canonicalFilePath(this.dataRoot);
+    if (this.canonicalDataRoot && path.relative(this.canonicalDataRoot, root) !== "") throw new Error("Host plugin data root moved");
+    this.canonicalDataRoot = root;
+    return root;
+  }
+  private prepareDataDirectory(id: string): string {
+    const directory = this.dataDirectory(id);
     this.copies.assertOutside(directory);
     for (const folder of [this.dataRoot, directory]) {
       mkdirSync(folder, { recursive: true });
       if (!lstatSync(folder).isDirectory()) throw new Error("Plugin data path must be a directory without links");
+      if (folder === this.dataRoot) this.checkDataRoot();
     }
     return directory;
+  }
+  private async removeDataDirectory(id: string): Promise<string | undefined> {
+    const directory = this.dataDirectory(id);
+    try {
+      for (const folder of [this.dataRoot, directory]) {
+        const entry = lstatSync(folder, { throwIfNoEntry: false });
+        if (!entry) return;
+        if (!entry.isDirectory()) throw new Error("Plugin data path must be a directory without links");
+      }
+      const root = this.checkDataRoot();
+      const target = canonicalFilePath(directory);
+      if (path.relative(root, target) !== path.basename(directory)) throw new Error("Plugin data directory is outside its expected location");
+      this.copies.assertOutside(target);
+      await rm(target, { recursive: true, force: true });
+    } catch {
+      this.warn(`Plugin data cleanup failed for ${id}; files may remain at ${JSON.stringify(directory)}`);
+      return directory;
+    }
   }
   /** Check without creating anything, including when the data directory does not exist yet. */
   authoringPath(): string | undefined {
@@ -1038,9 +1067,9 @@ export class PluginHost {
           }
           this.errors.delete(id);
           this.reportedDigests.delete(id);
-          // ID-scoped data and JSON storage remain available for reinstalls.
           this.removeCopy(r);
-          return { id, plugins: await this.list(), receipt: receipt("success") };
+          const retainedDataDirectory = await this.removeDataDirectory(id);
+          return { id, plugins: await this.list(), receipt: receipt("success"), ...(retainedDataDirectory ? { retainedDataDirectory } : {}) };
         } else if (action === "secret-status") {
           return { id, secrets: await this.secretStatus(id, (await this.installedArtifact(id, r)).manifest), receipt: { requestId: randomUUID(), operation: "plugins.secret-status", version: 1, scope: "host", outcome: "success" } };
         } else if (action === "secret-delete") {

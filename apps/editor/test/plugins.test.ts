@@ -906,12 +906,12 @@ function lifecycleFixture(root: string, id: string, code = "export function acti
   return directory;
 }
 
-test("Host JSON storage and plugin data directories survive lifecycle changes", async () => {
+test("plugin data survives updates and Host restart, and unregister deletes only its folder", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-storage-"));
   const storageDirectory = path.join(root, "plugin-storage"), state = path.join(root, "state.json");
   const dataDirectory = path.join(root, "plugin-data");
   const id = "fixture.storage", otherId = "fixture.other-storage";
-  const code = `import {readFileSync, writeFileSync} from "node:fs";
+  const code = `import {accessSync, readFileSync, writeFileSync} from "node:fs";
   import {join} from "node:path";
   export function activate({storage, dataDirectory}) {
     const file = join(dataDirectory, "model.bin");
@@ -919,7 +919,7 @@ test("Host JSON storage and plugin data directories survive lifecycle changes", 
       read: async () => (await storage.get("view")) ?? null,
       writeFile: ({content}) => { writeFileSync(file, content); return dataDirectory; },
       readFile: () => readFileSync(file, "utf8"),
-    }, status: () => ({available:true,message:"Ready"}), dispose() {}};
+    }, status: () => ({available:true,message:"Ready"}), dispose() { accessSync(dataDirectory); }};
   }`;
   let host = new PluginHost(state, { storageDirectory, dataDirectory });
   const screen = (method: string, key: string, value?: unknown) => host.invoke("screen-storage", { plugin: id, method, key, value }) as Promise<any>;
@@ -958,17 +958,59 @@ test("Host JSON storage and plugin data directories survive lifecycle changes", 
     host = new PluginHost(state, { storageDirectory, dataDirectory });
     await host.start();
     assert.deepEqual((await screen("get", "view")).result, saved);
-    await host.invoke("unregister", { id });
+    assert.equal((await fileOperation(id, "readFile")).result, "first model");
+    const removed = await host.invoke("unregister", { id }) as any;
+    assert.equal(removed.receipt.outcome, "success");
+    assert.equal(removed.retainedDataDirectory, undefined);
     assert.deepEqual((await show(id)).storage.view, saved);
-    assert.equal(readFileSync(path.join(expectedData(id), "model.bin"), "utf8"), "first model");
+    assert.equal(existsSync(expectedData(id)), false);
     assert.equal((await fileOperation(otherId, "readFile")).result, "other model");
     await host.invoke("install", { directory });
     assert.deepEqual((await screen("get", "view")).result, saved);
-    assert.equal((await fileOperation(id, "readFile")).result, "first model");
+    assert.equal(existsSync(path.join(expectedData(id), "model.bin")), false);
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("unregister succeeds and reports the remaining data path when cleanup is blocked", async t => {
+  for (const blocked of ["locked directory", "linked root", "linked directory"]) await t.test(blocked, async t => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-data-cleanup-"));
+    const dataDirectory = path.join(root, "plugin-data"), warnings: string[] = [];
+    const id = "fixture.cleanup", key = createHash("sha256").update(id).digest("hex");
+    const directory = path.join(dataDirectory, key), outside = path.join(root, "outside");
+    const host = new PluginHost(path.join(root, "state.json"), { dataDirectory, warn: message => warnings.push(message) });
+    try {
+      await host.invoke("register", { directory: lifecycleFixture(root, id) });
+      const retained = blocked === "linked root" ? path.join(outside, key) : blocked === "linked directory" ? outside : directory;
+      mkdirSync(retained, { recursive: true });
+      const marker = path.join(retained, "model.bin");
+      writeFileSync(marker, "cache");
+      if (blocked !== "locked directory") {
+        if (blocked === "linked directory") mkdirSync(dataDirectory);
+        symlinkSync(outside, blocked === "linked root" ? dataDirectory : directory, process.platform === "win32" ? "junction" : "dir");
+      }
+      const target = canonicalFilePath(retained);
+      const rm = fs.promises.rm;
+      const fault = t.mock.method(fs.promises, "rm", async (...args: Parameters<typeof rm>) => {
+        if (args[0] === target && blocked === "locked directory") throw Object.assign(new Error("fixture lock"), { code: "EBUSY" });
+        return rm(...args);
+      });
+      syncBuiltinESMExports();
+      try {
+        const removed = await host.invoke("unregister", { id }) as any;
+        assert.equal(removed.receipt.outcome, "success");
+        assert.equal(removed.retainedDataDirectory, directory);
+        assert.deepEqual(removed.plugins, []);
+        assert.ok(warnings.some(message => message.includes(JSON.stringify(directory))));
+        assert.equal(readFileSync(marker, "utf8"), "cache");
+      } finally { fault.mock.restore(); syncBuiltinESMExports(); }
+    } finally {
+      await host.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 test("Host storage serializes concurrent changes and preserves data on quota or corruption failures", async () => {

@@ -91,7 +91,7 @@ export const statusSchema=z.strictObject({available:z.boolean(),message:z.string
 /** Shell-free launch descriptor for this Host's official CLI. Append command arguments. */
 export type PluginCli = Readonly<{ bin: string; args: readonly string[] }>;
 export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
- /** Absolute path to the Host-created directory for this plugin's ID. Available on Hosts with SDK 0.31.0 or later. */
+ /** Absolute path for replaceable plugin files. The Host deletes it on removal. Requires Host SDK 0.31.0+. */
  dataDirectory:string;
  platform:string;env:Readonly<Record<string,string|undefined>>;isDirectory(path:string):boolean};
 export type PluginInstance={operations:Record<string,(input:unknown)=>unknown|Promise<unknown>>;status():PluginStatus|Promise<PluginStatus>;dispose():void|Promise<void>};
