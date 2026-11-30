@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import type { ReadingPosition } from "../document-reading.ts";
 
 /** The preview owns scrolling; the renderer only reports snapshot geometry. */
@@ -73,7 +73,7 @@ export function useDocumentViewNavigation(viewport: RefObject<HTMLDivElement | n
     }
     return () => resize?.disconnect();
   }, [viewport, request, identity, selected, alignStart, onProgrammaticScroll, scale, alignTop]);
-  const pause = () => { manual.current = true; anchor.current = undefined; };
+  const pause = useCallback(() => { manual.current = true; anchor.current = undefined; }, []);
   return {
     onWheelCapture: pause,
     onPointerDownCapture: (event: React.PointerEvent<HTMLDivElement>) => {

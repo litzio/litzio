@@ -132,14 +132,34 @@ async (page, { expect, screenshots }) => {
   const gutterPoint = await gutterOf();
   await page.mouse.move(gutterPoint.x,gutterPoint.y);
   await expect(band(2)).toHaveAttribute('data-emphasis','hover');
-  const sourceLead = await linkedItem(2).evaluate(button => {
+  const sourceBandPoint = () => linkedItem(2).evaluate(button => {
     const pane = button.closest('.linked-document-source');
     const box = button.getBoundingClientRect();
     const edge = pane.getBoundingClientRect().left + pane.clientLeft + pane.clientWidth;
     return { x: (box.right + edge) / 2, y: (box.top + box.bottom) / 2 };
   });
+  const sourceLead = await sourceBandPoint();
+  const bandAt = point => page.evaluate(({ x, y }) =>
+    document.elementFromPoint(x, y)?.getAttribute('data-linked-band'), point);
   await page.mouse.move(sourceLead.x,sourceLead.y);
   await expect(band(2)).toHaveAttribute('data-emphasis','hover');
+  await expect.poll(() => bandAt(sourceLead)).toBe('2');
+  const sourceScrollTop = () => sourcePane.evaluate(pane => pane.scrollTop);
+  const beforeWheel = await sourceScrollTop();
+  await page.mouse.wheel(0,32);
+  await expect.poll(sourceScrollTop).toBeGreaterThan(beforeWheel);
+  await sourcePane.evaluate((pane, top) => pane.scrollTop = top, beforeWheel);
+  await expect.poll(() => bandAt(sourceLead)).toBe('2');
+  await sourcePane.evaluate(pane => {
+    pane.closest('.linked-document-view').addEventListener('wheel', event => {
+      pane.dataset.ctrlWheel = String(event.ctrlKey && !event.defaultPrevented);
+      event.preventDefault();
+    }, { once: true, passive: false });
+  });
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0,32);
+  await page.keyboard.up('Control');
+  await expect(sourcePane).toHaveAttribute('data-ctrl-wheel','true');
   await page.mouse.click(sourceLead.x,sourceLead.y);
   await expect(linkedItem(2)).toHaveAttribute('aria-pressed','true');
   await expect(band(2)).toHaveAttribute('data-emphasis','selected');
@@ -182,6 +202,18 @@ async (page, { expect, screenshots }) => {
   await expect.poll(clipping).toBe(true);
   await sourcePane.evaluate(pane => { pane.firstElementChild.style.minWidth = `${pane.clientWidth + 64}px`; });
   await expect.poll(() => clipping(true)).toBe(true);
+  const horizontalLead = await sourceBandPoint();
+  await expect.poll(() => bandAt(horizontalLead)).toBe('2');
+  await page.mouse.move(horizontalLead.x,horizontalLead.y);
+  const sourceScrollLeft = () => sourcePane.evaluate(pane => pane.scrollLeft);
+  await page.mouse.wheel(24,0);
+  await expect.poll(sourceScrollLeft).toBeGreaterThan(0);
+  const beforeShiftWheel = await sourceScrollLeft();
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0,24);
+  await page.keyboard.up('Shift');
+  await expect.poll(sourceScrollLeft).toBeGreaterThan(beforeShiftWheel);
+  expect(await sourceScrollTop()).toBe(0);
   await sourcePane.evaluate(pane => pane.firstElementChild.style.removeProperty('min-width'));
   await expect.poll(() => sourcePane.evaluate(pane => pane.scrollWidth === pane.clientWidth)).toBe(true);
   if (screenshots) {
@@ -368,8 +400,19 @@ async (page, { expect, screenshots }) => {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect((await documentScroll()).top).toBe(settled);
   // After the user scrolls the document, choosing the same box again (a new request) realigns it.
-  await linkedPreview.hover();
+  const documentLead = await band(10).evaluate(path => {
+    const origin = path.ownerSVGElement.getBoundingClientRect();
+    const d = path.getAttribute('d').match(/-?(?:\d*\.)?\d+/g).map(Number);
+    return { x: origin.left+(d[7]+d[9])/2, y: origin.top+(d[8]+d[10])/2 };
+  });
+  await page.mouse.move(documentLead.x,documentLead.y);
+  await expect.poll(() => bandAt(documentLead)).toBe('10');
+  const visibleBlockReports = () => linkedPreview.evaluate(pane =>
+    Number(pane.closest('.gallery-document-view').dataset.visibleBlockReports));
+  const priorReports = await visibleBlockReports();
   await page.mouse.wheel(0,200);
+  await expect.poll(async () => (await documentScroll()).top).toBeGreaterThan(settled);
+  await expect.poll(visibleBlockReports).toBeGreaterThan(priorReports);
   await expect.poll(() => levelGap(10)).toBeGreaterThan(8);
   await linkedItem(10).click();
   await expect.poll(() => levelGap(10)).toBeLessThan(1);

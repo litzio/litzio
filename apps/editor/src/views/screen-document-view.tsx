@@ -58,6 +58,8 @@ export type DocumentViewGeometry = {
   accepts(revision: string): boolean;
   scale: number;
   positions: ReadingPosition;
+  pauseTargetPlacement(): void;
+  startUserScroll(): void;
 };
 
 export function DocumentView(props: ScreenDocumentViewProps) {
@@ -197,7 +199,7 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
       width: selected.width / previewScale,
       height: selected.height / previewScale,
     }} /> : null;
-  const cancelScroll = useDocumentViewInteractions(viewport, request, latestRevision, positions, !!file && !stale && !problem && !applying, onVisibleBlockChange, onBlockClick);
+  const { cancelScroll, startUserScroll } = useDocumentViewInteractions(viewport, request, latestRevision, positions, !!file && !stale && !problem && !applying, onVisibleBlockChange, onBlockClick);
   const alignTop = typeof target?.top === "number" && Number.isFinite(target.top) ? target.top : undefined;
   // With top, only revision, path, top and request place the target again; highlight changes only the highlight.
   // Targets without top keep their value rule, including highlight.
@@ -205,15 +207,16 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
   // A Save by this view keeps paths and places nothing again; only another target revision does.
   const targetRevision = target && accepts(target.revision) ? file?.revision : target?.revision;
   const navigation = useDocumentViewNavigation(viewport, request, JSON.stringify([file?.revision, targetKey, targetRevision, ...placement, reloadKey]), selected, alignTop === undefined && target?.highlight === false, cancelScroll, previewScale, positions, alignTop);
+  const pauseTargetPlacement = navigation.onWheelCapture;
   useDocumentViewLayout(viewport, request, latestRevision, positions, !!file && !stale && !problem && !applying, onVisibleBlockLayoutChange);
   useLayoutEffect(() => {
     if (!onGeometry) return;
     const element = viewport.current;
     const paper = element?.querySelector<HTMLElement>(".document");
     onGeometry(element && paper && actions.current && positions && file && latestRevision && !stale && !problem && !applying
-      ? { viewport: element, paper, actionHost: actions.current, revision: latestRevision, accepts, scale: previewScale, positions }
+      ? { viewport: element, paper, actionHost: actions.current, revision: latestRevision, accepts, scale: previewScale, positions, pauseTargetPlacement, startUserScroll }
       : undefined);
-  }, [file, latestRevision, accepts, stale, problem, applying, positions, previewScale, onGeometry]);
+  }, [file, latestRevision, accepts, stale, problem, applying, positions, previewScale, onGeometry, pauseTargetPlacement, startUserScroll]);
   const fillHeight = height === "fill";
   const [notice, setNotice] = useState<UiMessage>("");
   // A refused edit or copy leaves the document unchanged. Say so briefly instead of failing the view:

@@ -256,9 +256,36 @@ function LinkedBands({ host, source, geometry, index, sourceScale, selectedId, o
       queue();
     };
     const leave = () => { pointer.current = null; queue(); };
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.defaultPrevented || !linkedId(event.target, root, "data-linked-band")) return;
+      // The SVG is a sibling of both scrollers. Wheel default actions cannot be retargeted.
+      const gapMiddle = (leftPane.getBoundingClientRect().right + rightPane.getBoundingClientRect().left) / 2;
+      const pane = event.clientX <= gapMiddle ? leftPane : rightPane;
+      if (pane === rightPane) geometry.pauseTargetPlacement();
+      const mode = event.deltaMode;
+      let { deltaX: left, deltaY: top } = event;
+      if (event.shiftKey && !left) [left, top] = [top, 0];
+      if (mode === WheelEvent.DOM_DELTA_LINE) {
+        const style = getComputedStyle(pane);
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+        left *= lineHeight;
+        top *= lineHeight;
+      } else if (mode === WheelEvent.DOM_DELTA_PAGE) {
+        left *= pane.clientWidth;
+        top *= pane.clientHeight;
+      }
+      const canScroll = (delta: number, offset: number, limit: number) =>
+        delta < 0 ? offset > 0 : delta > 0 && offset < limit;
+      if (!canScroll(left, pane.scrollLeft, pane.scrollWidth - pane.clientWidth) &&
+        !canScroll(top, pane.scrollTop, pane.scrollHeight - pane.clientHeight)) return;
+      event.preventDefault();
+      if (pane === rightPane && top) geometry.startUserScroll();
+      pane.scrollBy({ left, top, behavior: "instant" });
+    };
     const observer = new ResizeObserver(queue);
     for (const element of [root, leftPane, rightPane, paper, tokens]) observer.observe(element);
     root.addEventListener("scroll", queue, true);
+    root.addEventListener("wheel", wheel, { passive: false });
     root.addEventListener("pointermove", move);
     root.addEventListener("pointerleave", leave);
     root.addEventListener("focusin", queue);
@@ -268,6 +295,7 @@ function LinkedBands({ host, source, geometry, index, sourceScale, selectedId, o
       cancelAnimationFrame(frame);
       observer.disconnect();
       root.removeEventListener("scroll", queue, true);
+      root.removeEventListener("wheel", wheel);
       root.removeEventListener("pointermove", move);
       root.removeEventListener("pointerleave", leave);
       root.removeEventListener("focusin", queue);
