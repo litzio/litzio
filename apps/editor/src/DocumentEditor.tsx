@@ -1103,8 +1103,10 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     return false;
   };
 
-  const hostRect = visible ? host.current?.getBoundingClientRect() : undefined;
+  const deferCaretMeasurement = preview && (globalThis as typeof globalThis & { layoutSpikeDeferCaret?: boolean }).layoutSpikeDeferCaret;
+  let hostRect = visible && !deferCaretMeasurement ? host.current?.getBoundingClientRect() : undefined;
   const caretStyle = (pos: number, below: boolean): CSSProperties | undefined => {
+    if (visible && deferCaretMeasurement) hostRect ??= host.current?.getBoundingClientRect();
     if (!hostRect) return undefined;
     const coords = editor.view.coordsAtPos(pos);
     return below
