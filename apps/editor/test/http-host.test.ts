@@ -801,6 +801,48 @@ const rawStatus = (url: string, headers: Record<string, string>) => new Promise<
   const req = request(url, { headers }, res => { res.resume(); res.on("end", () => resolve(res.statusCode!)); });
   req.on("error", reject); req.end();
 });
+
+test("HTML preview serves only its directory and never dispatches Host APIs", async t => {
+  const { a, url, send } = await fixture(t);
+  const folder = path.join(a, "report");
+  fs.mkdirSync(folder);
+  const entry = path.join(folder, "Report.htm");
+  fs.writeFileSync(entry, "<title>Report</title>");
+  fs.writeFileSync(path.join(folder, "style.css"), "body { margin: 2rem; }");
+  fs.writeFileSync(path.join(folder, ".private.css"), "private");
+  fs.writeFileSync(path.join(a, "parent.css"), "outside preview");
+  const nested = path.join(folder, "nested");
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(nested, "inside.css"), "body { color: navy; }");
+  fs.symlinkSync(nested, path.join(folder, "linked"), process.platform === "win32" ? "junction" : "dir");
+  const register = await send("/api/html-preview", "POST", { root: a, path: entry });
+  assert.equal(register.status, 201);
+  const preview = await register.json() as { id: string; url: string };
+  const origin = new URL(preview.url).origin;
+  assert.notEqual(origin, url);
+  const read = (pathname: string) => requestPreview(pathname, { Host: new URL(origin).host });
+  const requestPreview = (pathname: string, headers: Record<string, string>) => new Promise<{ status: number; mime: string | undefined; body: string }>((resolve, reject) => {
+    const req = request(url, { path: pathname, headers }, res => {
+      res.setEncoding("utf8");
+      let body = "";
+      res.on("data", chunk => { body += chunk; });
+      res.on("end", () => resolve({ status: res.statusCode!, mime: res.headers["content-type"], body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  assert.deepEqual(await read("/Report.htm"), { status: 200, mime: "text/html", body: "<title>Report</title>" });
+  assert.equal((await read("/style.css")).mime, "text/css");
+  assert.equal((await read("/nested/inside.css")).status, 200);
+  for (const pathname of ["/parent.css", "/%2e%2e/parent.css", "/.private.css", "/linked/inside.css", "/api/host-capabilities"]) {
+    assert.equal((await read(pathname)).status, 404, pathname);
+  }
+  assert.equal((await send("/api/host-capabilities", "GET", undefined, { Origin: origin })).status, 403);
+  const rejected = await fetch(url + "/api/figure-validation", { method: "POST", headers: { Origin: origin }, body: "" });
+  assert.equal(rejected.status, 403);
+  assert.equal((await send("/api/html-preview", "DELETE", { id: preview.id })).status, 204);
+  assert.equal((await read("/Report.htm")).status, 404);
+});
 const saveBody = (file: string, text = "Edited.") => {
   const loaded = loadDocumentFile(file);
   return { path: file, revision: loaded.revision, base: { source: loaded.source },

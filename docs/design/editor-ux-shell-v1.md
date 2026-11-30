@@ -813,7 +813,7 @@ Image preview and file information open a transient
 shared Dialog, preserving the existing editor, selection, Undo, dirty work and property drafts.
 Other files show name/path and an editing-unavailable explanation only. Image loading/failure stays
 inside the dialog; closing or Escape returns focus to its tree row. The modal blocks Save shortcuts.
-The image picker remains independent. See the [Host preview contract](filesystem-host-boundary-v1.md#read-only-folder-preview-217).
+The image picker remains independent. HTML and HTM dispatch to [read-only HTML tabs](#read-only-html-tabs-2115). See the [Host preview contract](filesystem-host-boundary-v1.md#read-only-folder-preview-217).
 
 ### Plugin file actions (#2018)
 
@@ -1863,3 +1863,11 @@ Explorer activation of a `.pdf` opens a read-only task tab identified by path. R
 The first viewer supports vertical scrolling, zoom buttons, Ctrl+wheel, fit width, current/total pages, page-number navigation (Enter or field exit), and text selection/copy. Only pages within 800px of the viewport render canvas/text; inactive tabs release their rendered surfaces. Each canvas dimension is bounded to 4096 pixels with DPR at most 2. Paper stays white in dark mode; the surrounding surface follows theme. Unavailable/damaged/over-25-MiB files and password PDFs show fixed localized notices.
 
 Upstream viewer CSS is scoped to the PDF viewer to avoid changing the app shell. The app bundles pdfjs-dist 6.5.438 and a same-origin worker, CMaps, standard fonts and JavaScript image-decoder fallback assets. The library uses no eval compiler; WASM and XFA are disabled. Only canvas and TextLayer APIs are used: no scripting manager, annotation/form layer, link service, printing, search, thumbnails or editing. CSP and Electron webPreferences are unchanged. This Editor-only reading interaction adds no CLI command; byte delivery extends the existing Host preview API.
+
+## Read-only HTML tabs (#2115)
+
+Explorer and Command Center open `.html` and `.htm` from an opened folder in an ordinary task tab. Opening the same path selects that tab. The shared tab menu provides Reload, Open in browser and View full screen. The frame keeps its state while hidden, so audio and timers can continue. A detected change to the entry file reloads it through the Explorer's existing folder polling. Reload also refreshes its local resources. Closing the tab releases its preview scope. Closing its containing folder removes access and shows an unavailable view until the folder is opened again. Closed-tab reopen uses the current folder. HTML has no startup tab restoration, editing, Save, recovery record or CLI command.
+
+The iframe executes scripts, loads network and relative resources, and permits forms, browser popups and downloads within browser policy. Local HTML links can navigate the frame. Markdown links do not open the Litzio editor. The static server accepts GET and HEAD. External HTTP(S) popups go to the system browser in Desktop. Script-created blank popups, cross-origin JavaScript dialogs and Desktop viewer-specific find or zoom are unavailable. Standard browser find and zoom remain browser-owned. The frame uses the authored document's styles. [Host isolation and storage](filesystem-host-boundary-v1.md#active-html-preview-2115).
+
+Reference captures use a synthetic converter report with a CDN font and chart library. Browser [1920 light](assets/2115-html-preview/browser-1920-light.png), [1920 dark](assets/2115-html-preview/browser-1920-dark.png), [1440 light](assets/2115-html-preview/browser-1440-light.png), [1440 dark](assets/2115-html-preview/browser-1440-dark.png), [relative CSS and SVG](assets/2115-html-preview/browser-relative-assets.png), and [uninstalled Windows package](assets/2115-html-preview/desktop-unpacked.png).

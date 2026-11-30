@@ -3365,6 +3365,7 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 .shell-tab { position: fixed; top: var(--app-header-height, var(--layout-header-row)); bottom: 0; left: var(--shell-sidebar); right: var(--shell-panel); min-height: 0; min-width: 0; overflow: hidden; }
 .app-shell--split .shell-tab { --editor-group-width: calc((100vw - var(--shell-sidebar) - var(--shell-panel) - var(--border-width)) / 2); left: calc(var(--shell-sidebar) + var(--editor-group-index) * (var(--editor-group-width) + var(--border-width))); right: auto; width: var(--editor-group-width); }
 .shell-tab[hidden] { display: none; }
+.html-viewer { display: block; width: 100%; height: 100%; border: 0; background: white; }
 /* The button sits over its reserved Activity bar slot, above Settings; the shell sets the slot coordinates. */
 .notification-center { position: fixed; z-index: 40; top: var(--notification-top, calc(100dvh - var(--size-control-compact) - var(--space-4))); left: var(--notification-left, calc((var(--layout-activity-bar-width) - var(--size-control-compact)) / 2)); display: flex; width: var(--size-control-compact); height: var(--size-control-compact); color: var(--id-color-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-label); app-region: no-drag; }
 .notification-center > button { position: relative; color: inherit; }

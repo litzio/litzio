@@ -6,6 +6,9 @@ import { PluginIcon } from "./PluginIcon.tsx";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "./views/view-file-actions.ts";
+import { isHtmlPreviewFile } from "../shared/html-preview.ts";
+import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { matchesFileAction } from "../shared/plugin-file-actions.ts";
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
 import type { ViewScreen } from "./views/view-api.ts";
@@ -186,6 +189,7 @@ function EditorApp() {
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
   const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
+  const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const screenCatalog = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
@@ -250,8 +254,8 @@ function EditorApp() {
   const galleryOpen = galleryGroup?.active === "templates";
   const galleryFocused = activeId === "templates";
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
-  const activePdf = activeViewTab?.pdf ? activeViewTab : undefined;
-  const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
+  const activePreviewPath = activeViewTab?.pdf ?? activeViewTab?.html;
+  const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.html ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
   const allTabs = [...taskTabs, ...tabs];
   const split = navigation.groups.length === 2;
   const [canSplit, setCanSplit] = useState(false);
@@ -339,8 +343,10 @@ function EditorApp() {
   });
   // Opened folders are checked every 2 seconds. A file operation's own disk change can land there
   // before its reply updates the tabs, so those checks wait for the next one.
-  const folders = useFolderTrees(requestFolder, setError, () => revisionChecks().map(check =>
-    ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })));
+  const folders = useFolderTrees(requestFolder, setError, () => [
+    ...revisionChecks(),
+    ...viewTabs.flatMap(({ id, html }) => html ? [{ path: html, accept: (revision: string | null) => htmlViewers.current.get(id)?.observe(revision) }] : []),
+  ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   useEffect(() => {
@@ -762,7 +768,8 @@ function EditorApp() {
     const viewTab = viewTabs.find(tab => tab.id === id);
     if (viewTab) {
       if (busy || continuation) return false;
-      if (viewTab.pdf) rememberClosedTab({ kind: "file", path: viewTab.pdf });
+      const readOnlyPath = viewTab.pdf ?? viewTab.html;
+      if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
       if (viewTab.screen) {
         const { fileOpen, screen } = viewTab;
         rememberClosedTab({ kind: "screen", plugin: screen.plugin, screen: screen.id,
@@ -838,6 +845,17 @@ function EditorApp() {
     client.assertCurrent();
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
+    if (isHtmlPreviewFile(requestedPath)) {
+      if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
+      const root = folders.rootOf(requestedPath);
+      if (!root) return i18n.t("Open the HTML file’s folder to preview it.");
+      const id = viewTabs.find(tab => tab.html === requestedPath)?.id ?? `html-${++nextId.current}`;
+      setViewTabs(previous => previous.some(tab => tab.id === id) ? previous
+        : [...previous, { id, client, root, html: requestedPath, label: splitDocumentPath(requestedPath).name }]);
+      placeTab(id, group);
+      if (reopening) focusAfterClose.current = true;
+      return "";
+    }
     const pdf = /\.pdf$/i.test(requestedPath);
     const pdfRoot = pdf ? openedFolderPaths.find(root => folderChain(root, requestedPath).length > 0) : undefined;
     const openPdf = (root: string) => {
@@ -1284,11 +1302,11 @@ function EditorApp() {
     // Follow current parent listings, regardless of expansion. Disconnected caches stay in the
     // sidebar for reuse but do not contribute search results. No Host discovery is involved.
     for (const tree of folders.trees) for (const path of knownFolders(tree)) {
-      for (const entry of tree.nodes.get(path)?.entries ?? []) if (entry.kind === "document") listed.set(entry.path, entry);
+      for (const entry of tree.nodes.get(path)?.entries ?? []) if (entry.kind === "document" || isHtmlPreviewFile(entry.path)) listed.set(entry.path, entry);
     }
     return [...listed.values()].sort((a, b) => a.path.localeCompare(b.path));
   }, [commandOpen, folders.trees]);
-  const openedPaths = new Set(tabs.map(tab => tab.path));
+  const openedPaths = new Set([...tabs.map(tab => tab.path), ...viewTabs.flatMap(tab => tab.html ? [tab.html] : [])]);
   const inlineInsertionDisabled = !document || busy || view !== "visual" ||
     !editorRef.current?.canInsertInline() || commandReturnFocus.current !== editorRef.current?.getFocusTarget();
   const historyDisabled = !document || busy || view !== "visual";
@@ -1330,13 +1348,13 @@ function EditorApp() {
           : globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
       },
     })),
-    ...(fullscreen ? taskTabs.map(tab => ({
+    ...taskTabs.filter(tab => fullscreen || viewTabs.some(view => view.id === tab.id && view.html)).map(tab => ({
       id: `tab:${tab.id}`, kind: "document" as const, label: tab.title, detail: i18n.t("Opened tab"), icon: FileText,
       disabled: busy || Boolean(continuation), run: () => {
         activateTab(tab.id);
-        commandReturnFocus.current = globalThis.document.getElementById(`panel-${tab.id}`);
+        commandReturnFocus.current = globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
       },
-    })) : []),
+    })),
     ...listedDocuments.filter(entry => !openedPaths.has(entry.path)).map(entry => ({
       id: `file:${entry.path}`, kind: "file" as const, label: entry.name,
       detail: `${i18n.t("Explorer")} · ${entry.path}`,
@@ -1346,7 +1364,9 @@ function EditorApp() {
         // Run after dismissal so an admission/recovery dialog can own focus. Keep a live return
         // target for refusals, then focus a successful open only after its editor has mounted.
         commandReturnFocus.current?.focus({ preventScroll: true });
-        void openFolderDocument(entry.path).then(opened => { if (opened) setCommandFileFocus(entry.path); });
+        void openFolderDocument(entry.path).then(opened => {
+          if (opened && !isHtmlPreviewFile(entry.path)) setCommandFileFocus(entry.path);
+        });
       },
     })),
     { id: "template-gallery", kind: "command", label: i18n.t("Template gallery"), icon: FileText, takesFocus: true,
@@ -1473,7 +1493,7 @@ function EditorApp() {
         open={sidebarOpen}
         overlay={sidebarOverlay}
         onClose={closeSidebar}
-        documentPath={activePdf?.pdf ?? openedPath}
+        documentPath={activePreviewPath ?? openedPath}
         onOpenFolder={(returnFocus) => {
           dialogReturnFocus.current = returnFocus;
           setFolderDialog(true);
@@ -1518,10 +1538,10 @@ function EditorApp() {
           {sidebarOpen && !sidebarOverlay ? <span aria-hidden="true">{productName(i18n.language)}</span> : null}
         </div>
         <div className="top-bar-container">
-          <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activePdf?.pdf ?? openedPath}
+          <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activePreviewPath ?? openedPath}
             onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen} assistantStatus={assistantStatus}
 
-            location={documentLocation(activePdf?.pdf ?? openedPath, activePdf?.root ?? folders.rootOf(openedPath))} />
+            location={documentLocation(activePreviewPath ?? openedPath, (activePreviewPath && activeViewTab?.root) || folders.rootOf(openedPath))} />
         </div>
       </div>
       <div className="app-main" ref={main}>
@@ -1531,6 +1551,7 @@ function EditorApp() {
             const owner = group.active ? sessions.current.get(group.active) : undefined;
             const fileTab = tabs.find(tab => tab.id === group.active);
             const pdfTab = viewTabs.find(tab => tab.id === group.active && tab.pdf);
+            const htmlTab = viewTabs.find(tab => tab.id === group.active && tab.html);
             const path = owner?.openedPath ?? pdfTab?.pdf;
             const pluginActions = path && (fileTab?.client ?? pdfTab?.client) === getHostClient() ? viewFileActions(screens, path) : [];
             const groupBusy = Boolean(operation || fileOperationPending || owner?.busy || continuationPending);
@@ -1578,7 +1599,16 @@ function EditorApp() {
               onFullscreen={() => enterFullscreen(group.active)}
             /> : group.active ? <div className="top-bar-actions">
               <TabFileMenu documentPath={pdfTab?.pdf} pluginActions={pluginActions} onOpenPluginFile={openPluginFile} onFullscreen={() => enterFullscreen(group.active)}
-                disabled={groupBusy || Boolean(continuation)} fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined} />
+                disabled={groupBusy || Boolean(continuation)} fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}>
+                {htmlTab ? <>
+                  <DropdownMenuItem onClick={() => htmlViewers.current.get(htmlTab.id)?.reload()}>
+                    <RotateCw aria-hidden="true" />{i18n.t("Reload")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => htmlViewers.current.get(htmlTab.id)?.openInBrowser()}>
+                    <Monitor aria-hidden="true" />{i18n.t("Open in browser")}
+                  </DropdownMenuItem>
+                </> : null}
+              </TabFileMenu>
             </div> : null
           } />
           </section>;
@@ -1632,7 +1662,8 @@ function EditorApp() {
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex} style={{ "--editor-group-index": groupIndex } as React.CSSProperties}
               onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
+              {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
+                ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
                 <ViewWorkspace client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen}
                   newFileLocation={{
                     destinations: newLocations,
