@@ -244,13 +244,21 @@ export class GitHubSource {
   }
 
   /** Extract only the plugin folder of one commit into an empty staging directory. */
-  async download(location: GitHubLocation, commit: string, staging: string) {
+  async download(location: GitHubLocation, commit: string, staging: string, onDownload?: (received: number, total?: number) => void) {
     const { response, signal } = await this.request(this.repoRoute(location, `tarball/${commit}`), 120_000);
     if (!response.body) throw GitHubSourceError.fromHost("GitHub returned an empty archive.");
     await mkdir(staging, { recursive: true });
     const folder = location.path ? location.path.split("/") : [];
     let bytes = 0, linked = false;
-    const count = new Transform({ transform(chunk, _encoding, callback) { bytes += chunk.length; callback(null, chunk); } });
+    const encoding = response.headers.get("content-encoding");
+    const size = Number(response.headers.get("content-length"));
+    const total = (!encoding || encoding === "identity") && Number.isSafeInteger(size) && size > 0 ? size : undefined;
+    onDownload?.(0, total);
+    const count = new Transform({ transform(chunk, _encoding, callback) {
+      bytes += chunk.length;
+      onDownload?.(bytes, total);
+      callback(null, chunk);
+    } });
     // GitHub archives hold one top folder, `<owner>-<repo>-<sha>/`.
     const extract = x({ cwd: staging, strict: true, strip: 1 + folder.length, filter: (file, entry) => {
       const parts = file.replace(/\/+$/, "").split("/").slice(1);

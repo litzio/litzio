@@ -12,3 +12,45 @@
 .plugin-github-choice input { flex-shrink: 0; }
 .plugin-github-choice .settings-description { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-github-track { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+.plugin-apply {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--size-control-compact);
+  font-size: var(--font-size-xs);
+}
+.plugin-apply-stages {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-apply-stages li { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.plugin-apply-stages li + li::before {
+  content: "";
+  border-top: 1px solid var(--id-color-border);
+  width: var(--space-2);
+}
+.plugin-apply-stages svg { width: var(--space-3); height: var(--space-3); }
+.plugin-apply-stages [data-state="done"] { color: var(--id-color-success); }
+.plugin-apply-stages [data-state="active"] { color: var(--id-color-accent); font-weight: 600; }
+.plugin-apply-stages [data-state="failed"], .plugin-apply-error { color: var(--id-color-danger); }
+.plugin-apply-stages [data-state="failed"] { font-weight: 600; }
+.plugin-apply-label { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; }
+.plugin-apply-stages [aria-current="step"] .plugin-apply-label {
+  position: static;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  margin-inline-end: var(--space-1);
+}
+.plugin-apply-metric { color: var(--id-color-text-muted); font-variant-numeric: tabular-nums; }
+.plugin-apply-error { overflow-wrap: anywhere; }
+.plugin-register-progress { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .plugin-apply:has(.plugin-apply-error) { flex-wrap: wrap; }
+}

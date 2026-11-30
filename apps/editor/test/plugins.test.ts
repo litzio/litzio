@@ -330,7 +330,28 @@ test("GitHub sources list plugins, follow release or branch by folder tree and k
     // Updating keeps trust, registration and settings without asking again.
     await host.invoke("settings", { id: "acme.alpha", settings: { label: "+kept" } });
     const before = (await host.list()).find(p => p.id === "acme.alpha")!;
-    await host.invoke("update", { id: "acme.alpha" });
+    const releaseArchive = Promise.withResolvers<void>();
+    github.archiveGate = { commit: third, resume: releaseArchive.promise };
+    const applying = host.invoke("update", { id: "acme.alpha" });
+    const updateProgress = () => host.applyProgress().find(progress => progress.action === "update" && progress.target === "acme.alpha");
+    try {
+      const deadline = performance.now() + 5000;
+      while (!updateProgress()?.download?.received && performance.now() < deadline) await delay(10);
+      const downloading = updateProgress();
+      assert.deepEqual(downloading?.stages, ["checking", "downloading"]);
+      assert.equal(downloading?.finishedAt, undefined);
+      assert.ok(downloading!.download!.received > 0 && downloading!.download!.received < downloading!.download!.total!);
+      assert.deepEqual(updateProgress(), downloading, "a new observer reads the same in-flight work");
+      assert.equal(await read("acme.alpha"), "alpha-1+kept");
+    } finally {
+      releaseArchive.resolve();
+      await applying;
+      github.archiveGate = undefined;
+    }
+    const applied = updateProgress();
+    assert.deepEqual(applied?.stages, ["checking", "downloading", "replacing", "restarting"]);
+    assert.ok(applied?.finishedAt);
+    assert.equal(applied?.download?.received, applied?.download?.total);
     const after = (await host.list()).find(p => p.id === "acme.alpha")!;
     assert.deepEqual([after.version, after.trusted, after.registrationId, after.settings], ["0.2.0", true, before.registrationId, { label: "+kept" }]);
     assert.equal(await read("acme.alpha"), "alpha-2+kept");
@@ -345,6 +366,11 @@ test("GitHub sources list plugins, follow release or branch by folder tree and k
     repo.push("main", { ...base, ...plugin("alpha", "alpha-2", "0.2.0"), ...plugin("beta", "beta-3", "3.0.0", { "package-lock.json": JSON.stringify({ name: "beta", lockfileVersion: 3, requires: true,
       packages: { "": { dependencies: { "left-pad": "1.3.0" } }, "node_modules/left-pad": { version: "1.3.0", resolved: `${github.url}/${privateRegistryPath}/left-pad-1.3.0.tgz`, integrity: "sha512-AAAA" } } }) }, { type: "module", dependencies: { "left-pad": "1.3.0" } }) });
     await assert.rejects(host.invoke("update", { id: "acme.beta" }), /Package download failed/);
+    const [failed] = host.applyProgress();
+    assert.deepEqual(failed?.stages, ["checking", "downloading", "dependencies"]);
+    assert.ok(failed?.finishedAt);
+    assert.match(failed!.error!, /^Package download failed \(E?503\)/);
+    assert.doesNotMatch(JSON.stringify(failed), /fixture-private-registry-token/);
     assert.match(logs.at(-1)!, /^plugin update failed plugin=acme\.beta source=github elapsedMs=\d+ kind=other stage=dependencies: GitHubSourceError: npm registry request failed \(HTTP 503\)\.$/);
     assert.ok(github.requests.some(route => route.includes(privateRegistryPath)), "npm reached the fixture registry");
     assert.doesNotMatch(logs.join("\n"), /fixture-private-registry-token/);
