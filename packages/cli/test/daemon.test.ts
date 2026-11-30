@@ -132,14 +132,29 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     fs.writeFileSync(document, "# Requirements\n\nThe controller SHALL NOT trip.\n");
     fs.writeFileSync(input, JSON.stringify({ name: "Requirements", path: document,
       words: [{ text: "shall", color: "blue" }, { text: "shall not", color: "red" }] }));
-    const highlights = (...args: string[]) => JSON.parse(execFileSync(process.execPath,
-      [entry, "highlight-sets", ...args, "--host", first.url, "--json"], { env, encoding: "utf8", windowsHide: true, timeout: 15_000 }));
+    const highlightOutput = (...args: string[]) => execFileSync(process.execPath,
+      [entry, "highlight-sets", ...args, "--host", first.url, "--json"], { env, encoding: "utf8", windowsHide: true, timeout: 15_000 });
+    const highlights = (...args: string[]) => JSON.parse(highlightOutput(...args));
     const created = highlights("create", "--file", input).receipt;
     assert.equal(created.outcome, "success");
     assert.equal(created.after.set.words.length, 2);
     const selected = highlights("list", "--path", document);
     assert.equal(selected.document.effective, created.after.set.id);
     assert.equal(selected.revision, created.revision);
+    const exchange = path.join(base, "exchange.json");
+    const definition = { name: created.after.set.name, words: created.after.set.words };
+    assert.deepEqual(highlights("export", created.after.set.id), definition);
+    assert.equal(highlightOutput("export", created.after.set.id, "--out", exchange), "");
+    assert.deepEqual(JSON.parse(fs.readFileSync(exchange, "utf8")), definition);
+    const fileCopy = highlights("import", "--file", exchange).receipt.after.set;
+    assert.notEqual(fileCopy.id, created.after.set.id);
+    assert.deepEqual(fileCopy.words, definition.words);
+    const presetList = highlights("presets");
+    assert.deepEqual(presetList, [{ id: "english-standards", name: "English standards" }]);
+    const preset = highlights("presets", presetList[0].id);
+    const { id: presetCopyId, ...presetCopy } = highlights("import", "--preset", presetList[0].id).receipt.after.set;
+    assert.notEqual(presetCopyId, presetList[0].id);
+    assert.deepEqual(presetCopy, preset);
     assert.equal(fs.readFileSync(document, "utf8"), "# Requirements\n\nThe controller SHALL NOT trip.\n");
     const sourceFolderRoute = first.url + "/daemon/plugin-source-folder";
     const protocolHeaders = { "X-Litzio-Protocol": DAEMON_PROTOCOL };

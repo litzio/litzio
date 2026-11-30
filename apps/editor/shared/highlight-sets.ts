@@ -1,3 +1,5 @@
+import presets from "./highlight-presets.json" with { type: "json" };
+
 export const HIGHLIGHT_COLORS = ["blue", "green", "teal", "violet", "pink", "amber", "red", "gray"] as const;
 export type HighlightColor = typeof HIGHLIGHT_COLORS[number];
 export type HighlightWord = { text: string; color: HighlightColor };
@@ -11,6 +13,7 @@ export type HighlightState = {
 };
 export const HIGHLIGHT_WORD_MAX = 200;
 export const HIGHLIGHT_NAME_MAX = 80;
+export const HIGHLIGHT_REQUEST_BYTES = 1024 * 1024;
 
 export const isHighlightColor = (value: unknown): value is HighlightColor => HIGHLIGHT_COLORS.some(color => color === value);
 const record = (value: unknown): Record<string, string> => value && typeof value === "object" && !Array.isArray(value)
@@ -56,13 +59,20 @@ export function parseHighlightState(value: unknown): HighlightState {
 
 export type HighlightSnapshot = HighlightState & { revision: string; aliases: Readonly<Record<string, string>> };
 export type HighlightDefinition = Pick<HighlightSet, "name" | "words">;
+export const HIGHLIGHT_PRESETS: readonly Readonly<HighlightSet>[] = presets as HighlightSet[];
+export function highlightDefinition({ name, words }: HighlightSet): HighlightDefinition {
+  return { name, words: words.map(({ text, color }) => ({ text, color })) };
+}
 export type HighlightAction =
   | { action: "read"; id?: string; path?: string; folder?: string }
+  | { action: "export"; id: string }
+  | { action: "presets"; id?: string }
   | { action: "create"; name: string; words?: readonly HighlightWord[]; path?: string }
   | { action: "update"; id: string; name?: string; words?: readonly { text: string; color: HighlightColor | null }[] }
   | { action: "delete"; id: string }
   | { action: "apply"; path: string; choice: string | null }
   | { action: "folder"; path: string; choice: string | null; fromDocument?: true }
-  | { action: "import-device"; sets: readonly HighlightDefinition[] };
-export type HighlightWrite = Exclude<HighlightAction, { action: "read" }> & { revision?: string };
+  | { action: "import-device"; sets: readonly HighlightDefinition[] }
+  | ({ action: "import" } & ({ definition: unknown } | { preset: string }));
+export type HighlightWrite = Exclude<HighlightAction, { action: "read" | "export" | "presets" }> & { revision?: string };
 export const HIGHLIGHT_API = "/api/highlight-sets";

@@ -64,7 +64,7 @@ async (page, { openPath, expect, screenshots }) => {
     await settings.getByRole('textbox', {name:'New set name'}).fill(name);
     await settings.getByRole('button', {name:'New set'}).click();
   };
-  const section = name => settings.getByRole('region', {name});
+  const section = name => settings.getByRole('region', {name, exact:true});
   const addWord = async (set, word, color) => {
     await section(set).getByRole('textbox', {name:'Word or phrase'}).fill(word);
     await section(set).getByRole('radio', {name:color}).check();
@@ -91,6 +91,37 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(deviceImport).toHaveCount(0);
   check(await page.evaluate(legacy => localStorage.getItem('litzio.highlightSets.v1') === JSON.stringify(legacy), legacy),
     'Import changed the old browser data');
+  const addPreset = settings.getByRole('button', {name:'Add from built-in presets'});
+  await addPreset.click();
+  await expect(page.getByRole('menuitem', {name:'English standards'})).toBeVisible();
+  await shot('presets-1440-light');
+  await page.getByRole('menuitem', {name:'English standards'}).click();
+  const standard = section('English standards');
+  await expect(standard.getByText('shall not', {exact:true})).toBeVisible();
+  const exported = page.waitForEvent('download');
+  await standard.getByRole('button', {name:'Export set'}).click();
+  const download = await exported;
+  const fileChooser = page.waitForEvent('filechooser');
+  await settings.getByRole('button', {name:'Import set from file'}).click();
+  await (await fileChooser).setFiles(await download.path());
+  const copy = section('English standards (2)');
+  await expect(copy.getByText('shall not', {exact:true})).toBeVisible();
+  await copy.getByRole('button', {name:'Color of shall not: Red'}).click();
+  await page.locator('.highlight-color-popover').getByRole('radio', {name:'Green'}).click();
+  await expect(copy.getByRole('button', {name:'Color of shall not: Green'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(standard.getByRole('button', {name:'Color of shall not: Red'})).toBeVisible();
+  if (screenshots) {
+    await page.getByRole('button', {name:'Appearance & language', exact:true}).click();
+    await page.getByTestId('theme').selectOption('dark');
+    await page.getByRole('button', {name:'Highlight sets', exact:true}).click();
+    await addPreset.click();
+    await shot('presets-1440-dark');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name:'Appearance & language', exact:true}).click();
+    await page.getByTestId('theme').selectOption('light');
+    await page.getByRole('button', {name:'Highlight sets', exact:true}).click();
+  }
   await addSet('Requirements');
   for (const [word, color] of [['shall', 'Violet'], ['must', 'Green'], ['해야 한다', 'Red'], ['Shall', 'Blue']]) await addWord('Requirements', word, color);
   await expect(section('Requirements').getByTestId('highlight-word')).toHaveCount(3);
@@ -353,6 +384,17 @@ async (page, { openPath, expect, screenshots }) => {
   await button().click();
   await shot('menu-640-dark-ko');
   await page.keyboard.press('Escape');
+  await page.getByRole('button', {name:'설정', exact:true}).click();
+  await page.getByRole('button', {name:'강조 세트', exact:true}).click();
+  const narrowPreset = settings.getByRole('button', {name:'기본 제공 세트에서 추가'});
+  await narrowPreset.click();
+  await expect(page.getByRole('menuitem', {name:'영문 표준 문서'})).toBeInViewport({ratio:1});
+  await shot('presets-640-dark-ko');
+  await page.keyboard.press('Escape');
+  await expect(settings.getByRole('button', {name:'파일에서 세트 가져오기'})).toBeInViewport({ratio:1});
+  await section('English standards').getByRole('button', {name:'세트 내보내기'}).scrollIntoViewIfNeeded();
+  await expect(section('English standards').getByRole('button', {name:'세트 내보내기'})).toBeInViewport({ratio:1});
+  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
 
   // Deleting a set turns it off wherever it was chosen or a folder default.
   await page.setViewportSize({width: 1440, height: 900});
