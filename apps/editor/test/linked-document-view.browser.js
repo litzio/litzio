@@ -206,14 +206,16 @@ async (page, { expect, screenshots }) => {
   await expect.poll(() => bandAt(horizontalLead)).toBe('2');
   await page.mouse.move(horizontalLead.x,horizontalLead.y);
   const sourceScrollLeft = () => sourcePane.evaluate(pane => pane.scrollLeft);
+  const topBeforeHorizontalWheel = await sourceScrollTop();
   await page.mouse.wheel(24,0);
   await expect.poll(sourceScrollLeft).toBeGreaterThan(0);
+  expect(await sourceScrollTop()).toBe(topBeforeHorizontalWheel);
   const beforeShiftWheel = await sourceScrollLeft();
   await page.keyboard.down('Shift');
   await page.mouse.wheel(0,24);
   await page.keyboard.up('Shift');
   await expect.poll(sourceScrollLeft).toBeGreaterThan(beforeShiftWheel);
-  expect(await sourceScrollTop()).toBe(0);
+  expect(await sourceScrollTop()).toBe(topBeforeHorizontalWheel);
   await sourcePane.evaluate(pane => pane.firstElementChild.style.removeProperty('min-width'));
   await expect.poll(() => sourcePane.evaluate(pane => pane.scrollWidth === pane.clientWidth)).toBe(true);
   if (screenshots) {
