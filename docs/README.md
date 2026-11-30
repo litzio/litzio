@@ -196,6 +196,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [2026-11-27 Rust로 만든 얇은 CLI의 호출 비용 절감](spikes/2026-11-27-rust-cli-client.md) | Historical | 설치판 CLI 호출 비용을 기동·번들 로드·가드·Host 왕복으로 나누고, 비서의 호출 수와 Host 전용 Rust 클라이언트의 절감을 쟀다. 결론 미정. |
 | [2026-11-27 MyST 없이 CommonMark·GFM과 리치오 확장으로 문서 의미 담기](spikes/2026-11-27-markdown-without-myst.md) | Historical | remark 계열의 지시문 프로필과 외부 관례 프로필로 Core 의미 보존·속도·markdown-rs 일치와 Rust 부분 파이프라인을 쟀다. 결론 미정. |
 | [2026-11-30 회의 음성 로컬 전사와 Windows 녹음](spikes/2026-11-30-meeting-transcription.md) | Historical | 공개 말뭉치의 로컬 전사와 Electron의 마이크·시스템 출력 녹음을 검증했다. 결론 미정. |
+| [2026-11-30 Whisper turbo 전사 속도와 VAD](spikes/2026-11-30-whisper-speed.md) | Historical | 오프라인 Windows 전사 엔진의 속도·오류율과 VAD 적용을 비교했다. 결론 미정. |
 | [2026-11-30 긴 문서 보기의 스크롤 배치 비용](spikes/2026-11-30-document-view-layout-cost.md) | Historical | PDF 대조에서 배치 무효화·CSS containment·강제 배치 호출과 좌표 동작을 확인했다. 결론 미정. |
 
 ## Verification
