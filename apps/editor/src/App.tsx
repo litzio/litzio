@@ -23,7 +23,8 @@ import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
 import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
-import { useShellLayout } from "./shell/useShellLayout.ts";
+import { PanelResize } from "./shell/PanelResize.tsx";
+import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
 import { AssistantPanel, rememberAssistantWidth, type AssistantLocalSubmission, type AssistantButtonStatus } from "./shell/AssistantPanel.tsx";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
@@ -89,7 +90,7 @@ const SaveCompare = lazy(() => import("./shell/SaveCompare.tsx"));
 
 // Two groups plus their boundary. 432px per group keeps the split in the default 1440px window
 // (1440 - 72px Activity bar - 240px Explorer - 256px docked Outline = 872px of document area).
-const SPLIT_MIN_WIDTH = 432 * 2 + 1;
+const SPLIT_MIN_WIDTH = SPLIT_GROUP_MIN_WIDTH * 2 + SPLIT_DIVIDER_WIDTH;
 
 
 /** The Desktop app's bridge; the browser Editor has none and shows no Desktop UI. */
@@ -127,7 +128,7 @@ function EditorApp() {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
-    shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
+    splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
   } = useShellLayout({ fileOperationPending, fullscreen });
   const [assistantStatus, setAssistantStatus] = useState<AssistantButtonStatus>();
   const newFileButton = useRef<HTMLElement | null>(null);
@@ -253,7 +254,13 @@ function EditorApp() {
   const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
   const allTabs = [...taskTabs, ...tabs];
   const split = navigation.groups.length === 2;
-  const [canSplit, setCanSplit] = useState(false);
+  const [mainWidth, setMainWidth] = useState(0);
+  const canSplit = mainWidth >= SPLIT_MIN_WIDTH;
+  const showSplit = split && canSplit;
+  const focusOnly = fullscreen && !showSplit;
+  const splitWidth = mainWidth - SPLIT_DIVIDER_WIDTH;
+  const maxLeftWidth = splitWidth - SPLIT_GROUP_MIN_WIDTH;
+  const leftWidth = Math.max(SPLIT_GROUP_MIN_WIDTH, Math.min(maxLeftWidth, splitRatio * splitWidth));
   const splitAvailable = useRef(false);
   const tabMemory = useTabNavigationMemory(tabs, navigation, activeId);
   const { tabsRestored, rememberTabs, startupOverrides, markStartupOverride } = tabMemory;
@@ -436,7 +443,7 @@ function EditorApp() {
   const browseImages = useCallback((path: string) => browseHostFolder(path, "image", imageClient), [imageClient]);
   const imagePlaces = useCallback(() => folderPlaces(imageClient), [imageClient]);
   const { openedPath = "", draftActive = false, documentDirty = false, reloadDialog = false } = session ?? {};
-  const visibleDocumentPath = openedPath || (!fullscreen ? navigation.groups.map(group =>
+  const visibleDocumentPath = openedPath || (!focusOnly ? navigation.groups.map(group =>
     group.active ? sessions.current.get(group.active)?.openedPath : undefined).find(Boolean) : undefined);
   const screenNewDirectory = visibleDocumentPath
     ? openedFolderPaths.map(root => folderChain(root, visibleDocumentPath).at(-1)).find(Boolean) : undefined;
@@ -571,12 +578,12 @@ function EditorApp() {
 
   useLayoutEffect(() => {
     const area = main.current;
-    if (!area || fullscreen) return;
+    if (!area) return;
     const measure = () => {
-      const available = area.getBoundingClientRect().width >= SPLIT_MIN_WIDTH;
-      splitAvailable.current = available;
-      setCanSplit(available);
-      if (!available) navigate({ type: "merge" });
+      const width = area.getBoundingClientRect().width;
+      splitAvailable.current = width >= SPLIT_MIN_WIDTH;
+      setMainWidth(width);
+      if (!fullscreen && !splitAvailable.current) navigate({ type: "merge" });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(area);
@@ -1451,7 +1458,7 @@ function EditorApp() {
 
   return (<>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
-      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${split && !fullscreen ? " app-shell--split" : ""}`}>
+      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}`}>
       <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
@@ -1527,7 +1534,11 @@ function EditorApp() {
             location={documentLocation(activePdf?.pdf ?? openedPath, activePdf?.root ?? folders.rootOf(openedPath))} />
         </div>
       </div>
-      <div className="app-main" ref={main}>
+      <div className="app-main" ref={main} style={{
+        "--split-ratio": splitRatio,
+        "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`,
+        "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px`,
+      } as React.CSSProperties}>
         <div className="app-header" ref={header}>
           <div className="editor-group-headers">
           {navigation.groups.map((group, index) => {
@@ -1618,11 +1629,15 @@ function EditorApp() {
               onOpenSample={openSample}
             /></div></DocumentScroll>
           ) : null}
+          {showSplit ? <PanelResize label={i18n.t("Editor group width")} className="editor-group-resize"
+            side="left" preview min={SPLIT_GROUP_MIN_WIDTH} max={maxLeftWidth} width={leftWidth}
+            onWidth={width => { if (width !== leftWidth) setSplitRatio(width / splitWidth); }}
+            onReset={() => setSplitRatio(0.5)} /> : null}
           {tabs.map(tab => {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
             return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
-              active={fullscreen ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
+              active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onCompare={compareExternal} />;
           })}
@@ -1630,10 +1645,10 @@ function EditorApp() {
           <ScreenBoundary closing={!viewTabs.some(tab => tab.id === activeId)} resetKey={activeId ?? undefined}>{viewTabs.map(tab => {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
-            const visible = fullscreen ? activeId === tab.id : group?.active === tab.id;
+            const visible = focusOnly ? activeId === tab.id : group?.active === tab.id;
             return <div key={tab.id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
-              data-group-index={groupIndex} style={{ "--editor-group-index": groupIndex } as React.CSSProperties}
+              data-group-index={groupIndex}
               onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
                 <ViewWorkspace client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen}
@@ -1648,15 +1663,15 @@ function EditorApp() {
           })}
           </ScreenBoundary>
           {galleryGroup ? <div className="shell-tab" role="tabpanel" tabIndex={-1} id="panel-templates" aria-labelledby="tab-templates"
-            hidden={fullscreen ? !galleryFocused : !galleryOpen} inert={fullscreen ? !galleryFocused : !galleryOpen} data-document-tab="templates" data-active={galleryFocused ? "true" : "false"}
-            data-group-index={navigation.groups.indexOf(galleryGroup)} style={{ "--editor-group-index": navigation.groups.indexOf(galleryGroup) } as React.CSSProperties}
+            hidden={focusOnly ? !galleryFocused : !galleryOpen} inert={focusOnly ? !galleryFocused : !galleryOpen} data-document-tab="templates" data-active={galleryFocused ? "true" : "false"}
+            data-group-index={navigation.groups.indexOf(galleryGroup)}
             onFocusCapture={() => focusDocument("templates")} onPointerDownCapture={() => focusDocument("templates")}>
             <Suspense fallback={null}><TemplateGallery key="local" active={galleryOpen} revision={templateRevision} disabled={busy || Boolean(continuation)}
               onCreate={(item, focus, client) => newDocument(focus, { ...item, client })} onOpenFolder={openFolder} /></Suspense>
           </div> : null}
           {settingsGroup ? <div className="shell-tab settings-tab" role="tabpanel" tabIndex={-1} id="panel-settings" aria-labelledby="tab-settings"
-            hidden={fullscreen ? !settingsFocused : !settingsOpen} inert={fullscreen ? !settingsFocused : !settingsOpen} data-document-tab="settings" data-active={settingsFocused ? "true" : "false"}
-            data-group-index={navigation.groups.indexOf(settingsGroup)} style={{ "--editor-group-index": navigation.groups.indexOf(settingsGroup) } as React.CSSProperties}
+            hidden={focusOnly ? !settingsFocused : !settingsOpen} inert={focusOnly ? !settingsFocused : !settingsOpen} data-document-tab="settings" data-active={settingsFocused ? "true" : "false"}
+            data-group-index={navigation.groups.indexOf(settingsGroup)}
             onFocusCapture={() => focusDocument("settings")} onPointerDownCapture={() => focusDocument("settings")}>
             <SettingsDialog onAssistantSaved={() => setAssistantSettingsRevision(value => value + 1)} assistantProviderRevision={assistantProviderRevision}
                 theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}

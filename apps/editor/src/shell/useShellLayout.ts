@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { usePanelWidth } from "./panel-width.ts";
+import { usePanelWidth, useRememberedSize } from "./panel-width.ts";
 import { assistantWidth } from "./AssistantPanel.tsx";
 
 // Below the docking width of styles.css the Document panel starts closed and overlays the
 // document; at and above it the panel docks. Independent of the narrow sidebar (64rem).
+export const SPLIT_GROUP_MIN_WIDTH = 432;
+export const SPLIT_DIVIDER_WIDTH = 1;
+
 const PANEL_OVERLAY_LAYOUT = "(width < 89rem)";
 // CSS custom properties cannot be used in media queries. Both navigation surfaces consume
 // this adjustable token through matchMedia and expose their layout as shell classes.
@@ -16,6 +19,7 @@ const navigationOverlayLayout = () => `(width < ${getComputedStyle(globalThis.do
  */
 export function useShellLayout({ fileOperationPending, fullscreen }: { fileOperationPending: boolean; fullscreen: boolean }) {
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [splitRatio, setSplitRatio] = useRememberedSize("splitRatio", 1);
   const [sidebarSize, setSidebarSize] = usePanelWidth("sidebar");
   const [documentPanelSize, setDocumentPanelSize] = usePanelWidth("document-panel");
   const [assistantSize, setAssistantSize] = useState(assistantWidth);
@@ -182,6 +186,7 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
+    splitRatio: splitRatio ?? 0.5, setSplitRatio,
     shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
   };
 }

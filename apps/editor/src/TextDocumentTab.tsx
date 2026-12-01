@@ -1,5 +1,5 @@
 import { useHostClient } from "./host-context.tsx";
-import { memo, useMemo, useLayoutEffect, useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EditorFileResponse, TextFileResponse } from "../shared/document-protocol.ts";
 import { createDocumentSessionLifetime, messageOf, createDocumentRequests, SaveConflictError } from "./document-session.ts";
@@ -151,7 +151,7 @@ export const TextDocumentTab = memo(function TextDocumentTab({ id, file, restore
     <MessageArea onReveal={() => session.input.current?.focus()} notice="" onNoticeExpired={() => {}} error={session.status === "save-conflict" ? "" : session.error} errorCause={session.errorCause} warnings={session.recoveryError ? [{ id: "text-recovery", message: session.recoveryError }] : []} />
     <DocumentScroll className="text-document-scroll" role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={!active} inert={!active}
       data-document-tab={id} data-active={focused ? "true" : "false"} data-visible={active ? "true" : "false"} data-group-index={groupIndex}
-      style={{ "--editor-group-index": groupIndex } as CSSProperties} onFocusCapture={() => onFocus(id)} onPointerDownCapture={() => onFocus(id)}>
+      onFocusCapture={() => onFocus(id)} onPointerDownCapture={() => onFocus(id)}>
       <div className="text-document document-column" data-view={session.view}>
         <p className="text-mode-notice" data-testid="text-mode-notice">
           {i18n.t(session.view === "read" ? "Markdown · Not a {{product}} document" : "Text mode · Not a {{product}} document")}
