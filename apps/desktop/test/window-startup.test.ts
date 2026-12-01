@@ -123,6 +123,7 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
       mkdtempSync: () => "/fake-temp/litzio-reset-result-fixture", rmSync() {}, writeFileSync: (file: string) => resetCalls.push({ cancelledFile: file }),
     },
     "node:os": { tmpdir: () => "/fake-temp" },
+    "./reset-receipt.ts": { RESET_RECEIPT_PREFIX: "litzio-reset-result-" },
     "node:child_process": { spawn: (_exe: string, args: string[], settings: unknown) => {
       resetCalls.push({ spawn: args, settings });
       const child = Object.assign(new EventEmitter(), { connected: true, stdout: { resume() {} }, stderr: { resume() {} }, unref() {}, send(request: any) {

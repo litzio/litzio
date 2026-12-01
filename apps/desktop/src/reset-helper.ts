@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { localResetLocations, executeAppReset } from "../../editor/server/app-reset.ts";
 import { processStart } from "../../editor/server/daemon-state.ts";
+import { removeResetReceipt } from "./reset-receipt.ts";
 
 type Request = { parentPid: number; parentStarted: string; profile: string; updaterCache: string; revision: string;
   removeFolders: boolean; receipt: string; executable: string; args: string[] };
@@ -29,6 +30,12 @@ process.once("message", async message => {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   // The helper is hidden; the relaunched user-facing GUI must be visible.
   const child = spawn(request.executable, [...request.args, `--app-reset-result=${request.receipt}`], { detached: true, windowsHide: false, stdio: "ignore", env });
+  child.once("error", error => {
+    console.error("Desktop relaunch failed", error);
+    try { removeResetReceipt(request.receipt); }
+    catch (cleanupError) { console.error("Reset receipt cleanup failed", cleanupError); }
+    process.exitCode = 1;
+  });
   child.unref();
   if (process.connected) process.disconnect();
 });

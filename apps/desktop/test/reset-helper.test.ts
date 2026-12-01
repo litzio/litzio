@@ -8,6 +8,8 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { localResetLocations, inspectAppReset } from "../../editor/server/app-reset.ts";
 import { processStart } from "../../editor/server/daemon-state.ts";
+import { removeResetReceipt, RESET_RECEIPT_PREFIX } from "../src/reset-receipt.ts";
+import { isolatedHostEnvironment } from "../../../test/helpers/isolated-host-environment.ts";
 
 test("post-exit helper waits for its exact parent, resets only fixture data and relaunches with an observable receipt", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-reset-helper-"));
@@ -77,4 +79,37 @@ test("persisted cancellation prevents deletion after parent exit even when its I
   assert.equal((await exited)[0], 0);
   assert.equal(fs.readFileSync(file("profile", "canary"), "utf8"), "keep revoked work");
   assert.equal(fs.existsSync(file("result.json")), false);
+});
+
+test("failed Desktop relaunch discards the unclaimed reset receipt", async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), RESET_RECEIPT_PREFIX));
+  const receipt = path.join(directory, "result.json");
+  const helper = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/reset-helper.ts", import.meta.url))],
+    { windowsHide: true, stdio: ["ignore", "ignore", "pipe", "ipc"], env: { ...process.env, ...isolatedHostEnvironment(directory) } });
+  const closed = once(helper, "close");
+  t.after(async () => { if (helper.exitCode === null && helper.signalCode === null) helper.kill(); await closed; });
+  t.after(() => removeResetReceipt(receipt));
+  let stderr = "";
+  helper.stderr!.on("data", chunk => { stderr += chunk; });
+  // An exited parent and stale plan produce a refusal receipt without changing fixture data.
+  helper.send({ parentPid: 2147483647, parentStarted: "exited-generation", profile: path.join(directory, "absent-profile"),
+    updaterCache: path.join(directory, "absent-cache"), revision: "stale", removeFolders: false,
+    receipt, executable: path.join(directory, "absent-desktop.exe"), args: [] });
+  assert.equal((await closed)[0], 1);
+  assert.match(stderr, /Desktop relaunch failed/);
+  assert.equal(fs.existsSync(directory), false);
+});
+
+test("reset receipt cleanup removes an empty handoff and preserves unexpected entries", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), RESET_RECEIPT_PREFIX));
+  const receipt = path.join(directory, "result.json"), extra = path.join(directory, "other.txt");
+  t.after(() => { fs.rmSync(extra, { force: true }); removeResetReceipt(receipt); });
+  fs.writeFileSync(extra, "keep");
+  fs.writeFileSync(receipt, "{");
+  assert.throws(() => removeResetReceipt(receipt), { code: "ENOTEMPTY" });
+  assert.equal(fs.existsSync(receipt), false);
+  assert.equal(fs.readFileSync(extra, "utf8"), "keep");
+  fs.unlinkSync(extra);
+  removeResetReceipt(receipt);
+  assert.equal(fs.existsSync(directory), false);
 });
