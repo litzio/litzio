@@ -28,7 +28,7 @@ import { assertTableToolGeometry } from "./table-tool-geometry.ts";
 import { withBlockHover } from "./hover.ts";
 import { recoveryRecords } from "./recovery-records.ts";
 import { inputEventScript } from "./input-event-script.ts";
-import { catalogTestRoot } from "./host-environment.ts";
+import { catalogAccessPath } from "./host-environment.ts";
 import { verifyBuiltAppearance } from "./desktop-appearance.ts";
 
 const url = process.env.LITZIO_BROWSER_URL ?? process.env.LITZIO_BROWSER_SERVER_URL;
@@ -208,8 +208,8 @@ for (const name of scenarios) {
       report: (markdown: string, text: string) => citationReport(parse(markdown), [{ source: "../refs.bib", status: "ok", text }]),
     };
     const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "plugin-artifact");
-    const catalogRoot = catalogTestRoot(runDirectory);
-    const catalogAccess = catalogTestRoot(runDirectory, process.env.LITZIO_BROWSER_CATALOG_UNC === "1");
+    const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR ?? path.join(runDirectory, "plugin-catalog");
+    const catalogAccess = catalogAccessPath(catalogRoot, process.env.LITZIO_BROWSER_CATALOG_UNC === "1");
     const catalogPlugin = path.join(catalogRoot, "author");
     const catalogSource = path.join(catalogRoot, "source");
     const catalogEmpty = path.join(catalogRoot, "empty");

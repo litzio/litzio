@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -27,6 +27,19 @@ try {
     }
     process.env.LITZIO_BROWSER_HOST = "http";
     prepareBrowserFixtures();
+    if (scenarios.includes("http-plugins")) {
+      if (process.env.LITZIO_BROWSER_CATALOG_UNC === "1") {
+        const catalog = path.join(scratch.directory, "plugin-catalog");
+        mkdirSync(catalog);
+        process.env.LITZIO_BROWSER_CATALOG_DIR = catalog;
+      } else {
+        // Keep the package suite's two allowed roots. Only the standalone
+        // loopback probe needs to add a UNC spelling to the Host roots.
+        const catalog = ownedBrowserDirectory("plugin-catalog-", path.join(REPOSITORY_ROOT, "tmp", "http-host-a"));
+        cleanupOnExit(catalog.cleanup);
+        process.env.LITZIO_BROWSER_CATALOG_DIR = catalog.directory;
+      }
+    }
   }
   const unknown = scenarios.filter(name => !existsSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`)));
   if (unknown.length) throw new Error(`Unknown scenario: ${unknown.join(", ")}\nStable: ${STABLE_SCENARIOS.join(", ")}`);
