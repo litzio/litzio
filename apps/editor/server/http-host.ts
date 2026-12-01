@@ -14,6 +14,8 @@ import { LOCAL_FILE_ACCESS, RootAccess } from "./file-access.ts";
 import { daemonRequest, type DaemonControl } from "./daemon-protocol.ts";
 import { trashFile } from "./os-trash.ts";
 import { requestMethodRefusal, requestOriginAllowed } from "./host-request-policy.ts";
+import { createHtmlPreviews } from "./html-preview.ts";
+import { HTML_PREVIEW_API, htmlPreviewFrameSource } from "../shared/html-preview.ts";
 import { requestQuery } from "./request-query.ts";
 import { ResetGuard } from "./reset-guard.ts";
 import { requestRecorder } from "./daemon-log.ts";
@@ -61,6 +63,8 @@ export async function startHttpHost(options: HttpHostOptions) {
   const external = options.publicOrigin === undefined ? undefined : publicOrigin(options.publicOrigin);
   if (!loopback(host) && !external) throw new Error("Non-loopback binding requires --public-origin.");
   const access = options.roots.length ? new RootAccess(options.roots) : LOCAL_FILE_ACCESS;
+  const htmlPreviewEnabled = !external && host === "127.0.0.1";
+  const htmlPreviews = createHtmlPreviews(access, htmlPreviewEnabled);
   const editorDir = realpathSync(options.editorDir);
   if (!statSync(path.join(editorDir, "index.html")).isFile()) throw new Error("The production Editor build is missing.");
   // One runtime per daemon. HTTP client/window disconnects never close its
@@ -77,6 +81,7 @@ export async function startHttpHost(options: HttpHostOptions) {
   const inFlight = new Set<Promise<unknown>>();
 
   const respond = async (req: IncomingMessage, res: ServerResponse) => {
+    if (htmlPreviews.serve(req, res)) return;
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
@@ -123,6 +128,7 @@ export async function startHttpHost(options: HttpHostOptions) {
     }
     const refusal = requestMethodRefusal(req, url.pathname);
     if (refusal) return json(res, ...refusal);
+    if (url.pathname === HTML_PREVIEW_API) return htmlPreviews.control(req, res, url.searchParams);
     if (options.daemon && (url.pathname === "/daemon/health" || url.pathname === "/daemon/stop" || url.pathname === "/daemon/plugin-source-folder")) routed.add(res);
     if (options.daemon && await daemonRequest(req, res, url, options.daemon)) return;
     const instanceId = req.headers[DAEMON_INSTANCE_HEADER];
@@ -150,6 +156,10 @@ export async function startHttpHost(options: HttpHostOptions) {
     }
     if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, "Method not allowed.");
     const response = serveEditorFile(editorDir, url.pathname);
+    if (htmlPreviewEnabled && req.socket.localPort) {
+      response.headers.set("Content-Security-Policy", SECURITY_HEADERS["Content-Security-Policy"]
+        .replace("frame-src 'none'", `frame-src ${htmlPreviewFrameSource(req.socket.localPort)}`));
+    }
     if (response.status !== 404) routed.add(res);
     res.statusCode = response.status;
     response.headers.forEach((value, name) => res.setHeader(name, value));

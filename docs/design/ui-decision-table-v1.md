@@ -131,6 +131,7 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 | 저장·복구 비교 | VisualCompare·DocumentEditor Read NodeView·ChoiceGroup·Button·Tooltip; unchanged-run disclosure만 ProseMirror decoration 소유 native button 예외. editor 위치 mapping 안에 유지 | [저장 비교](editing-session-save-v1.md#pre-save-visual-comparison-1201), [복구 비교](editing-session-save-v1.md#recovery-visual-comparison-1201) |
 | 탭 전체화면 | 제목 줄의 공용 compact ghost icon Button·Lucide Maximize/Minimize·Tooltip. 전체화면과 비서 버튼은 두 모드에서 같은 위치 | [Editor UX Shell](editor-ux-shell-v1.md#tab-full-screen-2037) |
 | PDF 읽기 | task tab·DocumentTabs·Button·Tooltip·Input·Notice. 원본 종이는 테마와 무관하게 흰색 PDF paper 역할 | [Shell PDF](editor-ux-shell-v1.md#read-only-pdf-tabs-1337), [Host](filesystem-host-boundary-v1.md#pdf-byte-preview-1337) |
+| HTML 읽기 | 작업 탭·DocumentTabs·TabFileMenu·Notice. 본문은 원본 HTML 프레임을 사용하고 새 도구 줄을 추가하지 않는다. | [HTML 탭](editor-ux-shell-v1.md#read-only-html-tabs-2115) |
 | 자료와 문서 블록 대조 | 플러그인 `ui.LinkedDocumentView`와 기존 DocumentView·Button·블록 윤곽. 자료 내용과 분류 표시는 화면 코드가 제공 | [연결 띠 계약](plugin-screens-v1.md#자료와-문서-블록의-연결-띠) |
 | 템플릿 목록·미리보기 | task tab·카드·읽기 Popover·이름 Dialog, metadata 편집 폼과 구별 | [템플릿 갤러리](document-templates-v1.md#editor-gallery-phase-2) |
 

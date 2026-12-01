@@ -7,7 +7,7 @@ import { PluginArtifactChangedError } from "../../shared/plugin-artifact-error.t
 import { PLUGIN_OPERATION_UNAVAILABLE, type PluginActivation, type PluginActivationFailure } from "../../shared/plugin-activation.ts";
 import type { PluginApplyProgress, PluginApplyStage } from "../../shared/plugin-apply-progress.ts";
 import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistantSkills } from "./assistant-skills.ts";
-import { PLUGIN_REGISTRATION_CHANGED, PluginOperationError, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
+import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, InstalledArtifacts } from "./installed-artifacts.ts";
@@ -1058,7 +1058,7 @@ export class PluginHost {
     const sourceLocator = ["source-add", "source-remove", "source-show"].includes(action) ? sourceLocatorInput.parse(args).source : undefined;
     if (action === "source-list") z.strictObject({}).parse(args);
     else if (!publishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
-    if (action === "list") return this.list().then(plugins => ({ plugins }));
+    if (action === "list") return this.list().then(plugins => ({ plugins, pluginSdkVersion: SDK_VERSION }));
     const github = this.github.forOperation();
     if (action === "source-plugins") return github.find(args.source!).then(found => ({ ...found,
       receipt: { requestId: randomUUID(), operation: "plugins.source-plugins", version: 1, scope: "host", outcome: "success" } }));

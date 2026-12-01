@@ -1,3 +1,4 @@
+import { SDK_VERSION } from "@litzio/plugin-sdk";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -55,12 +56,12 @@ test("daemon health serves requests during and after a failed account lookup", {
       pending.reject(new Error("Simulated account lookup failure"));
     });
     const [capability] = await Promise.all([get("/api/host-capabilities"), arrived]);
-    assert.deepEqual(capability, { fileDeletion: "trash" });
+    assert.deepEqual(capability, { fileDeletion: "trash", pluginSdkVersion: SDK_VERSION });
     assert.deepEqual(await get("/daemon/health"), expectedHealth);
     assert.equal(attempts, 1);
 
     const identity = { runAs: account };
-    assert.deepEqual(await get("/api/host-capabilities"), { fileDeletion: "trash", identity });
+    assert.deepEqual(await get("/api/host-capabilities"), { fileDeletion: "trash", pluginSdkVersion: SDK_VERSION, identity });
     assert.deepEqual(await get("/daemon/health"), { ...expectedHealth, identity });
     assert.equal(attempts, 2);
   } finally {

@@ -169,6 +169,8 @@ Host는 daemon 데이터 폴더의 `plugin-storage`에 ID별 UTF-8 JSON 파일�
 
 저장소는 탭 닫기, 앱·daemon 재시작, reload, 업데이트, 비활성화, 제거 뒤에도 유지된다. 같은 ID로 다시 설치하면 이어 쓴다. child는 Host를 통해 자기 ID의 저장소를 사용한다. 활성화 후보는 읽을 수 있고, 전환이 성공한 뒤부터 쓸 수 있다. 기존 인스턴스에 이미 접수된 작업은 수명 계약대로 마친다. 여러 daemon이 같은 데이터 폴더를 공유하는 경우는 #1933 범위다.
 
+`plugins list` 출력의 `pluginSdkVersion`은 `POST /api/plugins`의 `list` 응답에 포함된 대상 Host의 SDK 버전이다.
+
 `plugins storage-show <id>`는 ID와 저장 내용(`storage`)을 반환하고, `plugins storage-clear <id>`는 해당 ID의 내용을 지운다. 두 명령은 제거된 ID에도 적용되며, `storage-clear`로 손상된 파일을 명시적으로 지울 수 있다. 명시적 `--host`로 `POST /api/plugins`의 동명 action을 호출하며 Host 공용 receipt를 받는다.
 
 ### 플러그인 데이터 폴더 (#2118)

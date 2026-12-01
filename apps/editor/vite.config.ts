@@ -11,6 +11,8 @@ import { collectPackages, packageNotices } from "../../scripts/third-party-notic
 import path from "node:path";
 import { brand } from "../../brand.ts";
 import { requestMethodRefusal, requestOriginAllowed } from "./server/host-request-policy.ts";
+import { createHtmlPreviews } from "./server/html-preview.ts";
+import { HTML_PREVIEW_API } from "./shared/html-preview.ts";
 import { ResetGuard } from "./server/reset-guard.ts";
 
 export default defineConfig({
@@ -78,6 +80,7 @@ export default defineConfig({
     {
       name: "litzio-document",
       async configureServer(server: ViteDevServer) {
+        const htmlPreviews = createHtmlPreviews(LOCAL_FILE_ACCESS, server.config.server.host === "127.0.0.1");
         const resetGuard = new ResetGuard();
         const releaseResetGuard = resetGuard.actor("host");
         const assetSigningKey = randomBytes(32);
@@ -117,6 +120,7 @@ export default defineConfig({
         })();
         const sampleAvailability = prepareSampleDocuments(fileURLToPath(new URL("./samples", import.meta.url)), fileURLToPath(new URL("../../tmp/sample-native-v1", import.meta.url)));
         server.middlewares.use((req, res, next) => {
+          if (htmlPreviews.serve(req, res)) return;
           const requestUrl = req.url ?? "";
           const base = server.config.base;
           const localUrl = requestUrl.startsWith(base) ? `/${requestUrl.slice(base.length)}` : requestUrl;
@@ -135,6 +139,10 @@ export default defineConfig({
             res.statusCode = refusal[0];
             res.setHeader("Content-Type", "application/json; charset=utf-8");
             res.end(JSON.stringify({ error: refusal[1] }));
+            return;
+          }
+          if (url === HTML_PREVIEW_API) {
+            track(htmlPreviews.control(req, res, new URLSearchParams(localUrl.split("?")[1])));
             return;
           }
           if (url === "/api/asset") {
@@ -161,6 +169,9 @@ export default defineConfig({
   ],
   server: {
     host: "127.0.0.1",
+    // The development UI is same-origin. Vite's default CORS runs before our
+    // middleware and also matches the isolated preview's *.localhost origins.
+    cors: false,
     port: 5173,
     strictPort: true,
   },

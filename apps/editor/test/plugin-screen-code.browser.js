@@ -263,6 +263,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(draft).toHaveValue('Summarize the measurements.');
 
   await page.setViewportSize({width:640, height:900});
+  await expect(page.getByRole('dialog', {name:'Assistant'})).toBeVisible();
   const narrowBounds = await titleButtonBounds();
   const searchBounds = await page.locator('.command-center-trigger').boundingBox();
   expect(searchBounds.x + searchBounds.width).toBeLessThanOrEqual(narrowBounds[0].left);
