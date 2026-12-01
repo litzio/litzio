@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import type { Document } from "@litzio/core";
 import { readDocument, writeDocument, FileChangedError } from "@litzio/plugin-sdk/node";
 import { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, removeBlock, insertParagraph, machineNodes } from "@litzio/plugin-sdk";
@@ -1444,7 +1445,7 @@ test("check follows directory links, warning for the directory but accepting a l
     assert.deepEqual(JSON.parse(result.stdout).readiness.missingImageFigures,
       [{ path: [1], label: "", source: "linked" }]);
     assert.equal(readFileSync(file, "utf8"), source);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(dir); }
 });
 
 test("check warns honestly when an image stat fails without failing or writing", t => {

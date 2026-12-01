@@ -1,28 +1,38 @@
 import { startOwnedDaemon } from "./owned-daemon.ts";
 import { brand } from "../../../../brand.ts";
-import { test, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { DAEMON_PROTOCOL } from "../../server/daemon-protocol.ts";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { prepareBrowserFixtures, REPOSITORY_ROOT } from "./fixtures.ts";
 import { openPath, reloadDocument } from "./navigation.ts";
 import { recoveryRecords, resetRecovery } from "./recovery-records.ts";
 import type { Editor } from "@tiptap/core";
+import { ownedBrowserDirectory } from "./host-environment.ts";
 
 // Same checkout-owned persistent Chrome profile as the serial HTTP harness.
 const profile = path.join(tmpdir(), `${brand.appName}-browser-profile`, createHash("sha256").update(REPOSITORY_ROOT).digest("hex").slice(0, 16));
 const ready = (page: Page) => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({ state: "attached" });
 
-test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reload and conflict", async ({}, info) => {
+const test = base.extend<{ data: string }>({
+  data: async ({}, use) => {
+    const runDirectory = process.env.LITZIO_BROWSER_RUN_DIR;
+    if (!runDirectory) throw new Error("Run recovery through pnpm browser:test to allocate the daemon fixture.");
+    const scratch = ownedBrowserDirectory("litzio-reconnect-", runDirectory);
+    try { await use(scratch.directory); }
+    finally { scratch.cleanup(); }
+  },
+});
+
+test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reload and conflict", async ({ data }, info) => {
   prepareBrowserFixtures();
   // Own a production CLI daemon so stop/restart preserves the existing packaged
   // Host recovery coverage. Only the native bridge is a stand-in.
-  const data = mkdtempSync(path.join(tmpdir(), "litzio-reconnect-"));
   const reservation = createServer();
   reservation.listen(0, "127.0.0.1"); await once(reservation, "listening");
   const port = (reservation.address() as { port: number }).port;
@@ -41,8 +51,6 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
   })();
   const nativeStopFinished = Promise.withResolvers<{ error?: unknown }>();
   const file = path.join(REPOSITORY_ROOT, "tmp/http-host-a/fixture/a.md");
-  writeFileSync(file, "---\nlitzio: 1\n---\n");
-  const original = readFileSync(file, "utf8");
   let context: BrowserContext | undefined;
   const processes: number[] = [];
   const launch = async (startupPath?: string) => {
@@ -105,6 +113,8 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     context = undefined;
   };
   try {
+    writeFileSync(file, "---\nlitzio: 1\n---\n");
+    const original = readFileSync(file, "utf8");
     let page = await launch();
     await resetRecovery(page);
     await openPath(page, file);
@@ -221,9 +231,14 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     writeFileSync(proof, JSON.stringify({ platform: process.platform, origin, profile, processes, forcedBrowserRestarts: 2, serverRestarted: true, reconnectPreservesUnsavedUndoSave: true, committedRecordSurvived: true, restoreDirty: true, originalUnchangedUntilSave: true, saveReload: true, externalConflict409: true }, null, 2));
     await info.attach("host-recovery-proof", { path: proof, contentType: "application/json" });
   } finally {
-    await context?.close();
-    try { await stop(); } finally { if (host.child.exitCode === null) { host.child.kill(); await host.exited; } }
-    rmSync(data, { recursive: true, force: true });
-    prepareBrowserFixtures();
+    try { await context?.close(); }
+    finally {
+      try { await stop(); }
+      finally {
+        if (host.child.exitCode === null && host.child.signalCode === null) host.child.kill();
+        await host.exited;
+        prepareBrowserFixtures();
+      }
+    }
   }
 });

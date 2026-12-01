@@ -1,7 +1,8 @@
+import { testDirectory } from "../../../test/helpers/test-directory.ts";
+import { isolatedHostEnvironment } from "../../../test/helpers/isolated-host-environment.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
@@ -17,8 +18,9 @@ import { largeAuthoringRequest, measureAuthoringSave } from "./helpers/large-aut
 // #1763: the Host must keep answering while the shared authoring path builds a large
 // document. The Host runs in its own process; this client measures it from outside.
 test("Host answers health and small reads while a large authored document is saved", { timeout: 300_000 }, async t => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-authoring-health-"));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const base = testDirectory(t, "litzio-authoring-health-");
   const editor = path.join(base, "editor"), root = path.join(base, "root");
   fs.mkdirSync(editor); fs.mkdirSync(root);
   fs.writeFileSync(path.join(editor, "index.html"), "<!doctype html><title>Fixture</title>");
@@ -26,10 +28,15 @@ test("Host answers health and small reads while a large authored document is sav
   fs.writeFileSync(small, "# Small\n\nStill readable.\n");
 
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("./helpers/host-process.ts", import.meta.url)), editor, root],
-    { windowsHide: true, stdio: ["pipe", "pipe", "inherit"] });
-  const exited = new Promise(resolve => child.once("exit", resolve));
-  t.after(async () => { child.stdin.end(); const timer = setTimeout(() => child.kill(), 10_000); await exited; clearTimeout(timer); });
+    { windowsHide: true, stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...isolatedHostEnvironment(base) } });
+  const exited = new Promise<void>(resolve => child.once("close", () => resolve()));
+  close = async () => {
+    child.stdin.end();
+    const timer = setTimeout(() => child.kill(), 10_000);
+    try { await exited; } finally { clearTimeout(timer); }
+  };
   const { url, protocol } = JSON.parse(await new Promise<string>((resolve, reject) => {
+    child.once("error", reject);
     child.once("exit", code => reject(new Error(`Host exited before listening: ${code}`)));
     createInterface({ input: child.stdout }).once("line", resolve);
   })) as { url: string; protocol: string };
@@ -60,8 +67,8 @@ test("Host answers health and small reads while a large authored document is sav
 // reachable inside one Host. Publication must still refuse to overwrite or to
 // report success: exclusive create, revision check, and failed thread calls.
 test("authoring off the main thread never overwrites a concurrent writer or reports a failed thread as saved", { timeout: 120_000 }, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-authoring-race-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => stopAuthoringThread());
+  const root = testDirectory(t, "litzio-authoring-race-");
   // Large enough that computing outlasts the next macrotask by a wide margin.
   const medium = largeAuthoringRequest(300);
   const titled = (title: string) => ({ ...medium, authoring: { ...medium.authoring, title } });

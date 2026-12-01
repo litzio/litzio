@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import fs, { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,7 +61,7 @@ test("opaque file creation bounds bytes, owns its snapshot and cleans failed pub
     rmSync(target);
     await assert.rejects(createFileFromPath(target, source, 100, () => { throw new Error("owner lost"); }), /owner lost/);
     assert.deepEqual(readdirSync(dir), ["staged"]);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(dir); }
 });
 
 test("partial write, flush and publication failures leave no reserved file", context => {
@@ -136,7 +137,7 @@ function withFile(run: (dir: string, file: string) => void): void {
     run(dir, file);
   } finally {
     chmodSync(file, 0o644);
-    rmSync(dir, { recursive: true, force: true });
+    removeTestDirectory(dir);
   }
 }
 

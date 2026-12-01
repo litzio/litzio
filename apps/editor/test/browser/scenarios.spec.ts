@@ -21,7 +21,7 @@ import path from "node:path";
 import { runInNewContext } from "node:vm";
 import { classifyConsoleErrors } from "./console-errors.ts";
 import { finishScenarioDiagnostics, savedSourceAssertion } from "./diagnostics.ts";
-import { hideFloatingNotifications, FILE_ACTIONS_ROOT, prepareBrowserFixtures, REPOSITORY_ROOT, SOURCE_DIRS } from "./fixtures.ts";
+import { hideFloatingNotifications, prepareBrowserFixtures, REPOSITORY_ROOT, SOURCE_DIRS } from "./fixtures.ts";
 import { NOTIFICATION_SCENARIOS, STABLE_SCENARIOS } from "./scenarios.ts";
 import { showNotifications, activeDocument, waitForExplorerLayout, openFolderPicker, openDocument, openPath, reloadDocument, waitForActivePath, waitForEditorFocus } from "./navigation.ts";
 import { assertTableToolGeometry } from "./table-tool-geometry.ts";
@@ -32,6 +32,9 @@ import { verifyBuiltAppearance } from "./desktop-appearance.ts";
 
 const url = process.env.LITZIO_BROWSER_URL ?? process.env.LITZIO_BROWSER_SERVER_URL;
 if (!url) throw new Error("Run scenarios through pnpm browser:test to start an owned server.");
+const runDirectory = process.env.LITZIO_BROWSER_RUN_DIR;
+if (!runDirectory) throw new Error("Run scenarios through pnpm browser:test to allocate the file actions fixture.");
+const fileActionsRoot = path.join(runDirectory, "file-actions");
 const scenarios: string[] = process.env.LITZIO_BROWSER_SCENARIOS ? JSON.parse(process.env.LITZIO_BROWSER_SCENARIOS) : [...STABLE_SCENARIOS];
 const screenshots = process.env.LITZIO_BROWSER_SCREENSHOTS === "true";
 const channel = process.env.LITZIO_BROWSER_CHANNEL ?? (process.platform === "win32" ? "chrome" : undefined);
@@ -69,7 +72,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       context.setDefaultTimeout(workerInfo.project.use.actionTimeout!);
       context.setDefaultNavigationTimeout(workerInfo.project.use.navigationTimeout!);
       await context.clearCookies();
-      const scratchRoots = [path.join(REPOSITORY_ROOT, "tmp"), FILE_ACTIONS_ROOT].map(root => root.replaceAll("\\", "/"));
+      const scratchRoots = [path.join(REPOSITORY_ROOT, "tmp"), fileActionsRoot].map(root => root.replaceAll("\\", "/"));
       const withinScratch = (file: string, root: string) => {
         if (file.split("/").includes("..")) return false;
         const relative = path.relative(root, file);
@@ -116,13 +119,13 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         try {
           expect(sourceDigest(), "Committed source fixtures changed").toBe(before);
         } finally {
-          prepareBrowserFixtures();
+          prepareBrowserFixtures(undefined, fileActionsRoot);
         }
       }
     }
   }, { scope: "worker" }],
   page: async ({ session, inputEvents }, use, testInfo) => {
-    prepareBrowserFixtures();
+    prepareBrowserFixtures(undefined, fileActionsRoot);
     // Keep action history cheap; capture UI state/ARIA/PNG separately on failure.
     await session.tracing.start({ screenshots: false, snapshots: false, sources: true });
     const page = await session.newPage();
@@ -331,9 +334,9 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       writeFileSync(path.join(process.env.LITZIO_PLUGINS_SETTINGS_FILE! + ".secrets", hash("fixture.drive"), hash("pat")), "invalid DPAPI ciphertext");
     }, cli: (args: string[]) => JSON.parse(execFileSync(process.execPath, [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args, ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])], { encoding: "utf8", windowsHide: true })) };
     let result;
-    const folderAliasRoot = path.join(FILE_ACTIONS_ROOT, "trash-alias");
+    const folderAliasRoot = path.join(fileActionsRoot, "trash-alias");
     const enableFolderTrash = async () => {
-      symlinkSync(path.join(FILE_ACTIONS_ROOT, "trash-target"), folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
+      symlinkSync(path.join(fileActionsRoot, "trash-target"), folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
       await page.route("**/api/host-capabilities", async route => {
         const response = await route.fetch({ headers: { Connection: "close" } });
         await route.fulfill({ response, json: { ...await response.json(), fileDeletion: "trash" } });
@@ -341,8 +344,8 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       await page.route("**/api/folder-trash", async route => {
         const input = route.request().postDataJSON();
         // This test adapter owns only the designated fixture; never invokes OS trash.
-        if (input.root !== FILE_ACTIONS_ROOT || input.path !== path.join(FILE_ACTIONS_ROOT, "trash-target")) throw new Error("Folder trash fixture scope violation");
-        const result = await executeFolderTrash(input, { remove: target => renameSync(target, path.join(FILE_ACTIONS_ROOT, ".trashed-folder")) });
+        if (input.root !== fileActionsRoot || input.path !== path.join(fileActionsRoot, "trash-target")) throw new Error("Folder trash fixture scope violation");
+        const result = await executeFolderTrash(input, { remove: target => renameSync(target, path.join(fileActionsRoot, ".trashed-folder")) });
         await route.fulfill({ status: result.receipt.outcome === "success" ? 200 : 400, json: result });
       });
       await page.reload();
@@ -363,7 +366,7 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       const source = readFileSync(htmlFixture.report, "utf8");
       writeFileSync(htmlFixture.report, source.replaceAll("Converter validation", "Updated converter validation"));
     } };
-    try { result = await scenario(page, { htmlPreviewFixture, folderAliasRoot, changeFolderContents: () => appendFileSync(path.join(FILE_ACTIONS_ROOT, "trash-target", "inside.md"), "\nExternal folder change.\n"), enableFolderTrash, pluginFixture: { ...pluginFixture, githubOrigin: githubFixture }, fullLayout: process.env.LITZIO_TEST_LAYOUT_SCOPE !== "representative", brand, assistantFixture: { document: path.join(REPOSITORY_ROOT, "tmp/assistant/document.md") }, assertSavedSource: savedSourceAssertion(test.info()), screenshots, showNotifications, fileActionsRoot: FILE_ACTIONS_ROOT, expect, recoveryRecords, openFolderPicker, openDocument, openPath, waitForActivePath, reloadDocument, waitForEditorFocus, activeDocument, waitForExplorerLayout, withBlockHover, assertTableToolGeometry, bibliographyFixture,
+    try { result = await scenario(page, { htmlPreviewFixture, folderAliasRoot, changeFolderContents: () => appendFileSync(path.join(fileActionsRoot, "trash-target", "inside.md"), "\nExternal folder change.\n"), enableFolderTrash, pluginFixture: { ...pluginFixture, githubOrigin: githubFixture }, fullLayout: process.env.LITZIO_TEST_LAYOUT_SCOPE !== "representative", brand, assistantFixture: { document: path.join(REPOSITORY_ROOT, "tmp/assistant/document.md") }, assertSavedSource: savedSourceAssertion(test.info()), screenshots, showNotifications, fileActionsRoot: fileActionsRoot, expect, recoveryRecords, openFolderPicker, openDocument, openPath, waitForActivePath, reloadDocument, waitForEditorFocus, activeDocument, waitForExplorerLayout, withBlockHover, assertTableToolGeometry, bibliographyFixture,
       // Screen code correcting a document (#1995): Core operations in memory, the change shown first, then the official write.
       viewChange: (file: string, edit: (sdk: typeof pluginSdk, document: pluginSdk.Document) => pluginSdk.Document) => {
         const { revision, document } = readDocument(file);

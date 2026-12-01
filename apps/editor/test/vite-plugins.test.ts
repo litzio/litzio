@@ -1,7 +1,8 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createServer, createLogger } from "vite";
@@ -50,7 +51,7 @@ export function activate(){return {operations:{},status:()=>({available:true,mes
   } finally {
     await server?.close();
     keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
-    rmSync(root, { recursive: true, force: true });
+    removeTestDirectory(root);
   }
 });
 
@@ -105,6 +106,6 @@ test("Vite retains its reset writer lease until an accepted mutation settles aft
     await server?.close();
     await new Promise(resolve => setImmediate(resolve));
     if (previous === undefined) delete process.env.LITZIO_RESET_DIR; else process.env.LITZIO_RESET_DIR = previous;
-    rmSync(root, { recursive: true, force: true });
+    removeTestDirectory(root);
   }
 });

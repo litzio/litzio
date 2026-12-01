@@ -32,6 +32,8 @@ export class FakeGitHub {
   onRepository?: (name: string) => void;
   url = "";
 
+  constructor(private readonly tempRoot = os.tmpdir()) {}
+
   private store(object: GitObject, body: Buffer) {
     const sha = createHash("sha1").update(Buffer.concat([Buffer.from(`${object.type} ${body.length}\0`), body])).digest("hex");
     this.objects.set(sha, object);
@@ -138,7 +140,7 @@ export class FakeGitHub {
     if (kind === "tarball") {
       const commit = this.commits.get(rest.join("/"));
       if (!commit) return missing;
-      const work = mkdtempSync(path.join(os.tmpdir(), "litzio-fake-github-")), top = `${parts[1]}-${parts[2]}-${rest[0]!.slice(0, 7)}`;
+      const work = mkdtempSync(path.join(this.tempRoot, "litzio-fake-github-")), top = `${parts[1]}-${parts[2]}-${rest[0]!.slice(0, 7)}`;
       try {
         for (const [file, content] of Object.entries(commit.files)) {
           mkdirSync(path.dirname(path.join(work, top, file)), { recursive: true });
@@ -155,8 +157,8 @@ export class FakeGitHub {
 }
 
 /** Browser fixture: two plugin folders, with only Alpha in the latest formal release. */
-export async function browserGitHub(progressFixture = false) {
-  const github = new FakeGitHub(), repo = github.repository("litzio-fixtures", "plugins");
+export async function browserGitHub(progressFixture: boolean, tempRoot: string) {
+  const github = new FakeGitHub(tempRoot), repo = github.repository("litzio-fixtures", "plugins");
   github.failures.set(/^\/repos\/litzio-fixtures\/rate-limited$/, {
     status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" },
   });

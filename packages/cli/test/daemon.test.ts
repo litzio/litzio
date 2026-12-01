@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { hostIdentity } from "../../../apps/editor/server/host-identity.ts";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/server/daemon-protocol.ts";
 import { DAEMON_INSTANCE_HEADER } from "../../../apps/editor/shared/daemon-version.ts";
@@ -306,7 +307,7 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
       assert.equal(cleanup.code, 0, `Owned daemon cleanup failed; inspect ${base}: ${cleanup.stderr}`);
     }
     if (previousState === undefined) delete process.env.LITZIO_DAEMON_DIR; else process.env.LITZIO_DAEMON_DIR = previousState;
-    fs.rmSync(base, { recursive: true, force: true });
+    removeTestDirectory(base);
     t.diagnostic(`CLI lifecycle subprocess integration: ${Date.now() - started} ms (includes bundle, concurrent start/status/stop and port conflict).`);
   }
 });
@@ -324,7 +325,7 @@ test("exclusive lock never reclaims a PID or releases another generation", () =>
     fs.writeFileSync(file, JSON.stringify({ ...identity, instanceId: "replacement" }));
     assert.throws(release, /ownership changed/);
     assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).instanceId, "replacement");
-  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(base); }
 });
 
 test("CLI failure diagnostics retain lifecycle events and bounded log tails after cleanup", async () => {
@@ -340,7 +341,7 @@ test("CLI failure diagnostics retain lifecycle events and bounded log tails afte
     child.stderr.on("data", data => { stderr += data; });
     await once(child, "close");
     const snapshot = diagnostics.snapshot(directory);
-    fs.rmSync(directory, { recursive: true, force: true });
+    removeTestDirectory(directory);
     const message = diagnostics.format(stdout, stderr, snapshot);
     const result = JSON.parse(message.slice("CLI failure diagnostics: ".length));
     assert.equal(result.stdoutTail, "ready"); assert.equal(result.stderrTail, "failure");
@@ -353,5 +354,5 @@ test("CLI failure diagnostics retain lifecycle events and bounded log tails afte
     assert.ok(Buffer.byteLength(snapshot["daemon.log"]) <= 8192);
     assert.ok(snapshot["daemon.log"].endsWith("ready tail"));
     assert.doesNotMatch(message, /discarded prefix/);
-  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(directory); }
 });

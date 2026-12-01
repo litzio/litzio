@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import { hostPaths } from "../server/host-paths.ts";
@@ -57,7 +58,7 @@ test("Host pins official settings and lazy agent cwd after environment restorati
   process.env.LITZIO_ASSISTANT_SETTINGS_FILE = path.join(root, "settings.json");
   process.env.LITZIO_ASSISTANT_CWD = path.join(root, "assistant");
   const host = createAssistantHost(); process.env = previous;
-  t.after(async () => { await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
   const settings = await host.invoke("settings");
   assert.deepEqual({ model: settings.model, reasoningEffort: settings.reasoningEffort }, { model: "gpt-6-luna", reasoningEffort: "low" });
   assert.equal((await host.invoke("assistantEnvironment")).cwd, path.join(root, "assistant"));

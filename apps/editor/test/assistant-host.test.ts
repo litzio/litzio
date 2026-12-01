@@ -1,3 +1,4 @@
+import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,12 +24,12 @@ test("Codex skill discovery proceeds during plugin activation; Copilot retains t
   try {
     assert.deepEqual((await host.invoke("assistantSkills", { provider: "codex" })).skills, [{ name: "internal", path: "/plugin/SKILL.md", description: "Review", displayName: "Fixture · documents" }, { name: "user", path: "/user/SKILL.md", description: "User" }]);
     await assert.rejects(host.invoke("assistantSkills", { provider: "copilot" }), /only with Codex/);
-  } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { await host.close(); removeTestDirectory(root); }
 });
 
 test("the plugin authoring skill is in the assistant working folder only on a Host with plugins", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-authoring-skill-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const plugins = { start: async () => {}, host: {} } as unknown as import("../server/plugin-service.ts").PluginService;
   // The same working folder: a Host without plugins also drops a copy an earlier Host left.
   for (const withPlugins of [true, false]) {
@@ -42,7 +43,7 @@ test("assistant history lists both providers in index order and retains explicit
   const root = mkdtempSync(path.join(tmpdir(), "litzio-assistant-history-"));
   const agent = new ProviderConnections(path.join(root, "assistant"));
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
-  t.after(async () => { await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
   agent.environment();
   const entries = [
     { id: "current", title: "Experiment", provider: "copilot", folders: [], createdAt: 1, updatedAt: 3 },
@@ -64,7 +65,7 @@ test("official settings HTTP and CLI share validation and the stored snapshot wi
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
   await listenForFetch(server);
   const url = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
-  t.after(async () => { server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); await host.close(); removeTestDirectory(root); });
   const settings = { ...await host.invoke("settings"), model: "gpt-6.1-sol", reasoningEffort: "high" };
   const put = (value: unknown) => fetch(`${url}/api/assistant/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
   assert.equal(settings.permissionMode, "full-access", "unsaved permission defaults to full access");
@@ -171,7 +172,7 @@ test("provider CLI update is one Host run shared by HTTP and the explicit-Host C
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
   await listenForFetch(server);
   const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
-  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
   const post = async (route: string, body: unknown) => fetch(`${origin}${route}`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify(body) });
   const pids = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).pid).filter(Boolean);
   const running = await (await post("/api/assistant/conversations", { action: "send", message: "Draft", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" })).json() as any;
@@ -216,7 +217,7 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
   await listenForFetch(server);
   const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
-  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
   const post = async (body: unknown) => (await fetch(`${origin}/api/assistant/conversations`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify(body) })).json() as Promise<any>;
   const c = await post({ action: "send", message: "Ask about travel", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" });
   const questions = [{ title: "예시 여행 계획에서 어떤 여행 방식을 선호하시나요?", options: ["휴식 중심", "관광 중심", "음식 탐방"] }];
@@ -259,7 +260,7 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
   await listenForFetch(server);
   const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
-  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
   const post = async (body: unknown) => {
     const response = await fetch(`${origin}/api/assistant/conversations`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() as any };
@@ -347,7 +348,7 @@ test("unavailable provider rejects new work with a reason; settings do not close
     args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url)), log] });
   const lines: string[] = [];
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent: connection, log: line => lines.push(line) });
-  t.after(async () => { await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
   const settings = { ...await host.invoke("settings"), model: "gpt-6.1-sol", reasoningEffort: "medium" };
   await host.invoke("configure", settings);
   const cachedArgs = { provider: "codex", cache: "prefer" };
@@ -458,7 +459,7 @@ test("provider log lookup binds Litzio index, provider RPC ID and original metad
   const { writeFileSync, mkdirSync, symlinkSync, unlinkSync } = await import("node:fs");
   const { validateProviderLog } = await import("../server/provider-session-log.ts");
   const directory = mkdtempSync(path.join(tmpdir(), "litzio-provider-log-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(directory));
   const id = "00000000-0000-4000-8000-000000000001", other = "00000000-0000-4000-8000-000000000002";
   const log = path.join(directory, "session.jsonl");
   writeFileSync(log, JSON.stringify({ type: "session_meta", payload: { id } }) + "\n");
@@ -526,7 +527,7 @@ test("submission IDs survive pending plugin activation, event-before-response, d
   const begin = () => { scheduled = true; return pendingActivation; };
   const plugins = { begin, start: begin, host: {} } as unknown as import("../server/plugin-service.ts").PluginService;
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent, plugins });
-  t.after(async () => { await host.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
   const input = { action: "send", submissionId: "submission-first", message: "Same message", folders: [root], model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const originalRequest = agent.client.request.bind(agent.client);
   let release!: () => void, observed!: () => void;
@@ -703,7 +704,9 @@ test("structured creation reuse Core batches and report image readiness separate
 test("provider edits retain turn-before content and refuse later or out-of-scope writes", async t => {
   const { AssistantConversations } = await import("../server/assistant-conversations.ts");
   const { RootAccess, canonicalFilePath } = await import("../server/file-access.ts");
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-1565-changes-"));
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-1565-changes-");
   const folder = path.join(root, "opened");
   const { mkdirSync } = await import("node:fs"); mkdirSync(folder);
   const file = path.join(folder, "sample.txt"), outside = path.join(root,"outside.txt");
@@ -711,7 +714,7 @@ test("provider edits retain turn-before content and refuse later or out-of-scope
   const canonical = canonicalFilePath(file);
   const connection = new ProviderConnections(path.join(root,"assistant"), {bin:process.execPath,args:[fileURLToPath(new URL("./fixtures/codex-app-server.mjs",import.meta.url))]}, {bin:process.execPath,args:[fileURLToPath(new URL("./fixtures/copilot-acp.mjs",import.meta.url))]});
   const history = new AssistantConversations(connection,new RootAccess([root]));
-  t.after(async()=>{await history.close();await connection.close();});
+  close = async()=>{await history.close();await connection.close();};
   const settings = {provider:"codex" as const,permissionMode:"opened-folders" as const,model:"gpt-6.1-sol",reasoningEffort:"medium",responseLanguage:"en" as const};
   const conversation = await history.send({message:"edit",folders:[folder],model:settings.model,reasoningEffort:settings.reasoningEffort},settings);
   const edit = (target:string,after:string,diff:string) => connection.client.request("fixture/edit",{threadId:conversation.id,path:target,after,diff});
@@ -743,9 +746,9 @@ test("provider edits retain turn-before content and refuse later or out-of-scope
 });
 
 
-test("Codex rejects a repeated-block diff when its declared block changed before completion", async () => {
+test("Codex rejects a repeated-block diff when its declared block changed before completion", async t => {
   const { AssistantFileChanges } = await import("../server/assistant-file-changes.ts");
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-1565-hunk-position-"));
+  const root = testDirectory(t, "litzio-1565-hunk-position-");
   const file = path.join(root, "repeated.txt");
   const original = "1\n2\n3\nA\n4\n5\n6\nseparator\n1\n2\n3\nB\n4\n5\n6\n";
   const assistantResult = original.replace("A\n", "B\n");
@@ -760,9 +763,9 @@ test("Codex rejects a repeated-block diff when its declared block changed before
 });
 
 
-test("Codex refuses a deletion without new-side context after another deletion", async () => {
+test("Codex refuses a deletion without new-side context after another deletion", async t => {
   const { AssistantFileChanges } = await import("../server/assistant-file-changes.ts");
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-1570-strict-diff-"));
+  const root = testDirectory(t, "litzio-1570-strict-diff-");
   const file = path.join(root, "deleted.txt");
   writeFileSync(file, "A\n");
   const changes = new AssistantFileChanges(null);
@@ -773,11 +776,11 @@ test("Codex refuses a deletion without new-side context after another deletion",
 });
 
 
-test("Codex declared-span restoration preserves exact text and rejects malformed hunks", async () => {
+test("Codex declared-span restoration preserves exact text and rejects malformed hunks", async t => {
   const { AssistantFileChanges } = await import("../server/assistant-file-changes.ts");
   const { canonicalFilePath } = await import("../server/file-access.ts");
   const { createTwoFilesPatch } = await import("diff");
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-1570-strict-diff-"));
+  const root = testDirectory(t, "litzio-1570-strict-diff-");
   const file = path.join(root, "text.txt");
   const cases = [
     ["one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n", "ONE\nextra\ntwo\nthree\nfour\nfive\nsix\nseven\nEIGHT\n"],

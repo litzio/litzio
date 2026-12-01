@@ -4,16 +4,23 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { prepareBrowserFixtures, REPOSITORY_ROOT } from "./fixtures.ts";
 import { HTTP_SCENARIOS, selectBrowserScenarios, STABLE_SCENARIOS } from "./scenarios.ts";
-import { browserHostEnvironment } from "./host-environment.ts";
+import { browserHostEnvironment, ownedBrowserDirectory } from "./host-environment.ts";
+
+function cleanupOnExit(cleanup: () => void) {
+  process.once("exit", () => {
+    try { cleanup(); }
+    catch (error) { console.error(error); process.exitCode ||= 1; }
+  });
+}
 
 try {
   const { scenarios, screenshots, shard } = selectBrowserScenarios(process.argv.slice(2));
   const host = browserHostEnvironment(process.env);
+  cleanupOnExit(host.cleanup);
   Object.assign(process.env, host.env);
-  process.once("exit", () => {
-    try { host.cleanup(); }
-    catch (error) { console.error(error); process.exitCode = 1; }
-  });
+  const scratch = ownedBrowserDirectory("litzio-file-actions-");
+  cleanupOnExit(scratch.cleanup);
+  process.env.LITZIO_BROWSER_RUN_DIR = scratch.directory;
   if (scenarios.some(name => HTTP_SCENARIOS.includes(name))) {
     if (!process.env.LITZIO_BROWSER_URL && !existsSync(path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"))) {
       throw new Error("Build the production HTTP Host first: pnpm --filter @litzio/cli build");
