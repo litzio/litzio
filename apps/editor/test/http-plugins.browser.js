@@ -80,7 +80,10 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.getByTestId("folder-open").click();
   await expect(page.getByTestId("folder-path")).not.toBeVisible();
   await expect(page.getByRole("switch", { name: "Enable Drive fixture", exact: true })).toBeEnabled();
-  const registered = pluginFixture.cli(["plugins", "list"]).plugins.find(p => p.id === "fixture.drive");
+  const catalog = pluginFixture.cli(["plugins", "list"]);
+  const registered = catalog.plugins.find(p => p.id === "fixture.drive");
+  expect(catalog.pluginSdkVersion).toMatch(/^\d+\.\d+\.\d+/);
+  await expect(page.getByText(`Plugin SDK ${catalog.pluginSdkVersion}`, { exact: true })).toBeVisible();
   expect(registered.running).toBe(false);
   await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
   if (registered.secrets.supported) {
@@ -125,6 +128,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await toggle.click();
   const confirmation = page.getByRole("dialog", { name: "Trust and enable Drive fixture?", exact: true });
   await expect(confirmation).toBeVisible();
+  await expect(confirmation).toHaveAccessibleDescription("This plugin runs with the Host OS permissions. Updates will not ask for trust again.");
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(toggle).not.toBeChecked();
   const cancelled = pluginFixture.cli(["plugins", "list"]).plugins.find(p => p.id === "fixture.drive");
@@ -280,17 +284,29 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await listCheck.click();
     const latestIn = scope => scope.getByText(statusName, { exact: true });
     await expect(latestIn(list)).toBeVisible();
-    const warning = list.getByRole("status").filter({ hasText: ko ? "플러그인은 Host OS 권한으로 실행됩니다" : "Plugins use Host OS permissions" });
-    const warningText = warning.getByText(ko ? "플러그인은 Host OS 권한으로 실행됩니다" : "Plugins use Host OS permissions", { exact: true });
-    const warningIcon = warning.getByRole("button");
-    const warningCenter = await measureCenter(warning);
     const offsets = {
       listStatus: (await measureCenter(latestIn(list))) - (await measureCenter(listCheck)),
-      warningText: (await measureCenter(warningText)) - warningCenter,
-      warningIcon: (await measureCenter(warningIcon)) - warningCenter,
     };
     const capture = view => page.screenshot({ path: `tmp/plugin-error-row-1909/after-alignment-${view}-1440-${theme}-ko.png`, mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path, .document-tab-name")] });
+    const info = page.getByRole("button", { name: ko ? "플러그인 접근 권한 자세히" : "Plugin access details", exact: true });
+    const explanation = ko ? "플러그인은 이 Host의 OS 권한으로 실행됩니다. 신뢰하는 코드만 활성화하세요." : "Plugins run on this Host with its OS permissions. Enable only code you trust.";
+    const tooltip = page.locator('[data-slot="tooltip-content"][data-open]').filter({ hasText: explanation });
+    await expect(page.getByText(ko ? "플러그인은 Host OS 권한으로 실행됩니다" : "Plugins use Host OS permissions", { exact: true })).toHaveCount(0);
+    await expect(tooltip).toBeHidden();
     if (screenshots) await capture("list");
+    await info.hover();
+    await expect(tooltip).toBeVisible();
+    const add = list.getByRole("button", { name: ko ? "플러그인 추가…" : "Add plugin…", exact: true });
+    await add.hover();
+    await expect(tooltip).toBeHidden();
+    await add.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(info).toBeFocused();
+    await expect(tooltip).toBeVisible();
+    if (screenshots && theme === "light") await capture("tooltip");
+    await page.keyboard.press("Tab");
+    await expect(add).toBeFocused();
+    await expect(tooltip).toBeHidden();
     await list.getByRole("button", { name: ko ? "Drive fixture 설정" : "Drive fixture settings", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Drive fixture", exact: true });
     await expect(latestIn(dialog)).toBeVisible();

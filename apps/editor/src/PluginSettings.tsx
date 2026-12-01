@@ -101,9 +101,6 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
     }
   };
   return <section className="settings-group" aria-label={i18n.t("Plugins")}>
-    <Notice tone="warning" className="host-access-warning"><span>{i18n.t("Plugins use Host OS permissions")}</span>
-      <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin access details")} />}><Info aria-hidden="true" /></TooltipTrigger><TooltipContent>{i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}</TooltipContent></Tooltip>
-    </Notice>
     <div className="settings-actions plugin-actions">
       <Button ref={addButton} size="sm" variant="outline" disabled={busy} onClick={() => { setListProblem(""); setChoosing(true); }}>{i18n.t("Add plugin…")}</Button>
       <Button ref={githubButton} size="sm" variant="outline" disabled={busy && activeApply?.action !== "register"} onClick={() => { setListProblem(""); setFromGitHub(true); }}>{i18n.t("Add from GitHub…")}</Button>

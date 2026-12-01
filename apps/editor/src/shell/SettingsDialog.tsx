@@ -21,6 +21,7 @@ import type { CliIntegrationState, DesktopBridge, DesktopInfo, OfferedUpdate, Re
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { Notice } from "../ui/primitives.tsx";
 import { PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
+import { hostConnection } from "../host-client.ts";
 import { applyPageBackground } from "../theme.ts";
 
 /** Explanations stay reachable by hover and keyboard focus beside the row name. */
@@ -171,6 +172,8 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
     setProblem("");
     void action().catch((error: unknown) => setProblem(error instanceof Error ? error.message : String(error)));
   };
+  const host = hostConnection.get();
+  const pluginSdkVersion = host.state === "connected" ? host.capabilities?.pluginSdkVersion : undefined;
   const categories = [
     { id: "appearance", label: i18n.t("Appearance & language"), icon: Palette },
     { id: "highlights", label: i18n.t("Highlight sets"), icon: Highlighter },
@@ -194,7 +197,15 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
           </aside>
           <main className="settings-content" aria-labelledby={`settings-category-${category}`}>
             <div className="settings-content-inner">
-              <header className="settings-category-header"><h2 id={`settings-category-${category}`}>{categories.find(item => item.id === category)?.label}</h2></header>
+              <header className="settings-category-header">
+                <div className="settings-category-title">
+                  <h2 id={`settings-category-${category}`}>{categories.find(item => item.id === category)?.label}</h2>
+                  {category === "plugins" ? <DetailsTip label={i18n.t("Plugin access details")}>
+                    {i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}
+                  </DetailsTip> : null}
+                </div>
+                {category === "plugins" && pluginSdkVersion ? <p className="type-helper">{i18n.t("Plugin SDK {{version}}", { version: pluginSdkVersion })}</p> : null}
+              </header>
               {category === "plugins" ? <PluginSettings desktop={desktop} /> : null}
               {category === "highlights" ? <HighlightSetSettings /> : null}
               {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} /> : null}
@@ -306,6 +317,7 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                     ) : null}
                     {problem ? <Notice tone="error" data-testid="update-problem">{problem}</Notice> : null}
                   </div>
+                  {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
                   <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
                     description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
                     options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />

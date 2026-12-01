@@ -1792,6 +1792,22 @@ common settings-row blocks are added (#1033 owns those). Container width, includ
 split groups, selects the stacked layout. Redundant return-document and category
 explanation prose is removed; document identity/dirty state remains in its tab.
 
+### Plugin settings (#2125)
+
+The Plugins category header uses the settings Info Tooltip to explain that plugins run with
+the Host OS permissions. Hover or keyboard focus reveals the explanation. First-time enablement
+shows the OS permissions warning and the update trust policy in the trust confirmation dialog.
+
+The Plugins header shows the connected Host's plugin SDK version as helper text. Desktop
+Settings → About & updates shows the same value on a fact row immediately below the app version.
+Both read `pluginSdkVersion` from `GET /api/host-capabilities`. When the connection or field is
+absent, the version label and value are omitted.
+
+1440px captures: [Plugins light](assets/plugin-settings-2125/after-1440-light.png),
+[Plugins dark](assets/plugin-settings-2125/after-1440-dark.png),
+[permission Tooltip](assets/plugin-settings-2125/tooltip-1440-light.png),
+[About & updates with a fixture Desktop bridge](assets/plugin-settings-2125/about-1440-light.png).
+
 ## Template gallery task tab (#936)
 
 The Activity bar and command center open a single Template gallery tab in the existing

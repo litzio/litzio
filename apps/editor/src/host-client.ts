@@ -10,7 +10,7 @@ export type HostRuntime = {
   reason?: string;
   failure?: "protocol-mismatch" | "unreachable";
   identity?: { runAs: string };
-  capabilities?: { fileDeletion: "trash" | "permanent" };
+  capabilities?: { fileDeletion: "trash" | "permanent"; pluginSdkVersion?: string };
 };
 /** One observed connection; requests and sessions keep their captured immutable client. */
 export function createHostConnection(client = createHostClient("/")) {
@@ -86,7 +86,10 @@ export function createHostConnection(client = createHostClient("/")) {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const body = await response.json();
         if (attempt !== current) return;
-        runtime.capabilities = { fileDeletion: body.fileDeletion === "trash" ? "trash" : "permanent" };
+        runtime.capabilities = {
+          fileDeletion: body.fileDeletion === "trash" ? "trash" : "permanent",
+          ...(typeof body.pluginSdkVersion === "string" && body.pluginSdkVersion.trim() ? { pluginSdkVersion: body.pluginSdkVersion } : {}),
+        };
         runtime.identity = typeof body.identity?.runAs === "string" && body.identity.runAs.trim() ? { runAs: body.identity.runAs } : undefined;
         runtime.state = "connected";
       } catch (error) { if (attempt === current) {
