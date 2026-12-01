@@ -144,7 +144,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await expect(panel.getByText("This source has no plugins")).toBeVisible();
   await captureSource("empty-catalog");
   await addSource(sourceFixture.source);
-  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", (cli("sources", "list").sources.find(source => source.name === "Team plugins")).path);
+  const teamSourcePath = cli("sources", "list").sources.find(source => source.name === "Team plugins").path;
+  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
   const filter = panel.getByLabel("Filter plugins");
   await filter.fill("No matching fixture");
   await expect(panel.getByText("No plugins match the filter")).toBeVisible();
@@ -171,7 +172,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.getByRole("button", { name: "Close Settings", exact: true }).click();
     await openSettings();
     await sourceTab.click();
-    await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+    await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
     await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
     await captureSource("applying");
