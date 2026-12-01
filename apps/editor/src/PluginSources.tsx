@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Info, Plus } from "lucide-react";
+import { Ellipsis, Info, Plus } from "lucide-react";
 import { Button } from "./components/ui/button.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { EmptyState } from "./components/ui/screen-parts.tsx";
@@ -15,34 +16,32 @@ import { PluginSourceError, type Plugin, type usePlugins } from "./plugin-state.
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, Notice } from "./ui/primitives.tsx";
 
-type Source = { sourceId: string; path: string };
+type Source = { sourceId: string; path: string; name?: string };
 type Entry = { id: string; name: string; description?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
 
-export function sourceName(path: string, sources: Source[]) {
-  const folderName = (value: string) => value.split(/[\\/]/).filter(Boolean).at(-1) ?? value;
-  const name = folderName(path);
-  return sources.some(source => source.path !== path && folderName(source.path) === name) ? path : name;
-}
-
-function sourceError(error: unknown) {
-  switch (error instanceof PluginSourceError ? error.code : undefined) {
+export function pluginSourceError(code?: string) {
+  switch (code) {
     case "invalid_source_path": return i18n.t("Enter an absolute folder path.");
-    case "source_permission": return i18n.t("Access denied. Check your permissions for the folder.");
-    case "source_timeout": return i18n.t("The source took too long to respond.");
-    case "invalid_catalog": return i18n.t("The plugin list is damaged or uses an unsupported format.");
-    case "catalog_missing": return i18n.t("The folder does not contain a plugin list.");
-    case "bundle_missing": return i18n.t("The plugin bundle is missing from the source.");
-    case "bundle_hash_mismatch": return i18n.t("The bundle does not match the source list.");
-    case "platform_mismatch":
+    case "source_permission": return i18n.t("Access denied. Ask the folder owner for read access.");
+    case "source_missing": return i18n.t("Folder not found. Check the path and try again.");
+    case "source_timeout": return i18n.t("The source did not respond. Check the connection and refresh.");
+    case "invalid_catalog": return i18n.t("The plugin list is unreadable. Ask the source owner to republish it.");
+    case "catalog_missing": return i18n.t("No plugin list found. Check the folder or ask the source owner.");
+    case "bundle_missing": return i18n.t("The plugin bundle is missing. Ask the source owner to republish it.");
+    case "bundle_hash_mismatch": return i18n.t("The bundle differs from the list. Ask the source owner to republish it.");
+    case "platform_mismatch": return i18n.t("This bundle does not run on this PC. Ask for a compatible bundle.");
     case "sdk_version_required":
-    case "host_version_required": return i18n.t("The bundle is incompatible with this PC.");
+    case "host_version_required": return i18n.t("This bundle requires a newer Litzio version.");
+    case "plugin_not_listed":
     case "source_changed": return i18n.t("The bundle changed. Refresh the list and try again.");
     case "plugin_already_registered": return i18n.t("This plugin is already installed.");
-    case "source_unavailable":
-    case "source_not_added": return i18n.t("Could not reach the source. Check the folder connection.");
+    case "source_not_added": return i18n.t("Add this source again to get updates.");
+    case "source_moved":
+    case "source_unavailable": return i18n.t("Could not reach the source. Check the folder path and connection.");
     default: return i18n.t("The plugin operation failed. Try again.");
   }
 }
+const sourceError = (error: unknown) => pluginSourceError(error instanceof PluginSourceError ? error.code : undefined);
 
 export function usePluginSources() {
   const client = useHostClient();
@@ -69,16 +68,24 @@ export function usePluginSources() {
     void refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
-  return { ...state, refresh, manage };
+  const rememberName = useCallback((id: string, name?: string) => {
+    setState(previous => {
+      if (!previous.sources?.some(source => source.sourceId === id && source.name !== name)) return previous;
+      return { ...previous, sources: previous.sources.map(source => source.sourceId === id ? { ...source, name } : source) };
+    });
+  }, []);
+  return { ...state, refresh, manage, rememberName };
 }
 
-export function PluginSources({ registry, plugins, applyProgress, change, busy }: {
+export function PluginSources({ registry, plugins, applyProgress, change, busy, active }: {
   registry: ReturnType<typeof usePluginSources>;
   busy: boolean;
+  active: boolean;
 } & Pick<ReturnType<typeof usePlugins>, "plugins" | "applyProgress" | "change">) {
-  const { sources, error, manage, refresh } = registry;
+  const { sources, error, manage, refresh, rememberName } = registry;
   const [selected, select] = useState("");
-  const source = sources?.find(item => item.sourceId === selected) ?? sources?.[0];
+  const applyingSourceId = applyProgress.find(item => item.sourceId && item.finishedAt === undefined)?.sourceId;
+  const source = sources?.find(item => item.sourceId === (selected || applyingSourceId)) ?? sources?.[0];
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
   const [filter, setFilter] = useState("");
@@ -88,60 +95,55 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirm, setConfirm] = useState<Entry>();
-  const [applying, setApplying] = useState(false);
-  const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string; problem?: string }>();
+  const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
+  const [failures, setFailures] = useState<Record<string, string>>({});
   const field = useId(), picker = useId(), filterId = useId();
-  const addButton = useRef<HTMLButtonElement>(null), removeButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null), sourceMenu = useRef<HTMLButtonElement>(null);
   const cancelInstall = useRef<HTMLButtonElement>(null), installButton = useRef<HTMLButtonElement>(null);
+  const filterInput = useRef<HTMLInputElement>(null);
   const sourceId = source?.sourceId;
-  const check = useRef(change);
-  check.current = change;
-  const installedForSource = JSON.stringify(plugins.filter(p => p.source?.kind === "catalog" && p.source.sourceId === sourceId).map(p => p.id));
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
-    setCatalog({});
-    if (!sourceId) return;
+    if (!active || !sourceId) return;
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
       try {
-        const { plugins: entries } = await manage<{ plugins: Entry[] }>("source-show", sourceId, signal);
-        const ids: string[] = JSON.parse(installedForSource);
-        for (const id of ids) {
-          if (signal.aborted) return;
-          await check.current("check-updates", { id });
+        const { plugins: entries, name } = await manage<{ plugins: Entry[]; name?: string }>("source-show", sourceId, signal);
+        if (!signal.aborted) {
+          rememberName(sourceId, name);
+          setCatalog({ entries });
         }
-        if (!signal.aborted) setCatalog({ entries });
       } catch (error) {
         if (!signal.aborted) setCatalog({ problem: sourceError(error) });
       }
     })();
     return () => controller.abort();
-  }, [sourceId, revision, manage, installedForSource]);
+  }, [active, sourceId, revision, manage, rememberName]);
 
   const choose = (value: string) => { setCatalog({}); select(value); };
   const startAdd = () => { setAddress(""); setProblem(""); setAdding(true); };
   const apply = async (entry: Entry, installed?: Plugin) => {
-    if (!sourceId) return;
+    if (!sourceId || locked) return;
+    const key = sourceId + ":" + entry.id;
     const requestId = crypto.randomUUID();
     setConfirm(undefined);
     setAttempt({ id: entry.id, requestId, sourceId });
-    setApplying(true);
+    setFailures(previous => ({ ...previous, [key]: "" }));
     try {
       await change(installed ? "update" : "install", installed
         ? { id: installed.id }
         : { id: entry.id, source: sourceId, sha256: entry.sha256 }, requestId);
-      setAttempt(undefined);
-      if (installed) reload();
+
     } catch (error) {
-      setAttempt({ id: entry.id, requestId, sourceId, problem: sourceError(error) });
-    } finally { setApplying(false); }
+      setFailures(previous => ({ ...previous, [key]: sourceError(error) }));
+    } finally { setAttempt(undefined); }
   };
 
   const query = filter.trim().toLocaleLowerCase();
   const visible = catalog.entries?.filter(entry => [entry.name, entry.description].some(value => value?.toLocaleLowerCase().includes(query)))
     .sort((a, b) => a.name.localeCompare(b.name, i18n.language));
-  const locked = busy || applying;
+  const locked = busy || !!attempt;
   return <div className="plugin-sources">
     {error ? <Notice tone="error">{error} <Button size="sm" variant="outline" onClick={() => void refresh()}>{i18n.t("Retry")}</Button></Notice> :
       !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
@@ -152,13 +154,20 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
       <div className="plugin-source-toolbar">
         <div className="plugin-source-field">
           <label className="type-helper" htmlFor={picker}>{i18n.t("Source folder")}</label>
-          <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={locked}
-            onValueChange={choose} options={sources!.map(item => ({ value: item.sourceId, label: sourceName(item.path, sources!) }))} />
+          <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={saving}
+            onValueChange={choose} aria-description={source.path} options={sources!.map(item => ({ value: item.sourceId, label: item.name ?? item.path }))} />
         </div>
         <div className="settings-actions">
           <Button ref={addButton} size="sm" variant="outline" disabled={locked} onClick={startAdd}>{i18n.t("Add source…")}</Button>
-          <Button size="sm" variant="outline" disabled={locked} onClick={() => { setCatalog({}); reload(); }}>{i18n.t("Refresh")}</Button>
-          <Button ref={removeButton} size="sm" variant="destructive" disabled={locked} onClick={() => { setProblem(""); setRemoving(true); }}>{i18n.t("Remove source…")}</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button ref={sourceMenu} size="icon-sm" variant="ghost" disabled={locked}
+              aria-label={i18n.t("Plugin source actions")} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onClick={() => { setCatalog({}); reload(); }}>{i18n.t("Refresh")}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => { setProblem(""); setRemoving(true); }}>{i18n.t("Remove source…")}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       {catalog.problem ? <Notice tone="error">{catalog.problem}</Notice> : null}
@@ -167,16 +176,19 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
       {catalog.entries?.length ? <>
         <div className="plugin-source-filter plugin-source-field">
           <label className="type-helper" htmlFor={filterId}>{i18n.t("Filter plugins")}</label>
-          <Input id={filterId} value={filter} onChange={event => setFilter(event.target.value)} />
+          <Input ref={filterInput} id={filterId} value={filter} onChange={event => setFilter(event.target.value)} />
         </div>
         {visible?.length === 0 ? <EmptyState title={i18n.t("No plugins match the filter")} /> : null}
         <div>
           {visible?.map(entry => {
             const installed = plugins.find(plugin => plugin.id === entry.id);
             const sameSource = installed?.source?.kind === "catalog" && installed.source.sourceId === sourceId;
-            const update = sameSource && installed.update?.available && !installed.update.error;
-            const relevant = attempt?.id === entry.id && attempt.sourceId === sourceId ? attempt : undefined;
-            const progress = relevant && applyProgress.find(item => item.requestId === relevant.requestId);
+            const update = sameSource && entry.compatible && !!installed.catalogSha256 && installed.catalogSha256 !== entry.sha256;
+            const local = attempt?.id === entry.id && attempt.sourceId === sourceId ? attempt : undefined;
+            const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === entry.id &&
+              (item.action === "install" || item.action === "update") && (!local || item.requestId === local.requestId));
+            const progressVisible = progress && (progress.error || progress.finishedAt === undefined);
+            const failure = failures[sourceId + ":" + entry.id];
             const detail = !entry.compatible ? compatibilityHint(entry) : installed && !sameSource ? i18n.t("Installed from another source.") : undefined;
             const version = i18n.t(entry.version ? "Version {{version}}" : "No version", { version: entry.version ?? "" });
             return <section key={entry.id} aria-label={entry.name}>
@@ -189,10 +201,10 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
                       <TooltipContent>{entry.description}</TooltipContent></Tooltip>
                   </> : null}
                 </div>
-                {progress && (progress.error || progress.finishedAt === undefined)
-                  ? <PluginApplySteps progress={progress} errorText={relevant?.problem ?? (progress.error ? i18n.t("The plugin operation failed. Try again.") : undefined)} catalog />
-                  : relevant?.problem ? <div className="plugin-apply-error" role="alert">{relevant.problem}</div>
-                    : relevant && applying ? <Status variant="plain" tone="progress" label={i18n.t("Applying…")} /> : null}
+                {progressVisible
+                  ? <PluginApplySteps progress={progress} errorText={progress.error ? pluginSourceError(progress.code) : undefined} catalog />
+                  : local ? <Status variant="plain" tone="progress" label={i18n.t("Applying…")} />
+                    : failure && !progress ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
               </>}>
                 <span className="plugin-status">
                   <Status variant="plain" tone={!entry.compatible || update ? "warning" : installed ? "ok" : "neutral"}
@@ -229,7 +241,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
         }}>
           <div className="plugin-source-field">
             <label className="type-body" htmlFor={field}>{i18n.t("Folder path")}</label>
-            <Input id={field} value={address} disabled={saving} autoComplete="off" placeholder={String.raw`\\서버\공유\plugins`}
+            <Input id={field} value={address} disabled={saving} autoComplete="off" placeholder={i18n.t("Plugin source path example")}
               aria-invalid={!!problem} aria-describedby={problem ? field + "-error" : undefined}
               onChange={event => { setAddress(event.target.value); setProblem(""); }} />
             <FieldError id={field + "-error"}>{problem}</FieldError>
@@ -242,8 +254,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
       </DialogContent>
     </Dialog>
     {removing && source ? <DangerConfirmation
-      title={i18n.t("Remove plugin source?")} description={<>{source.path}<br />{i18n.t("Installed plugins keep working. Add this source again to get updates.")}</>}
-      action={i18n.t("Remove")} pending={saving} error={problem} returnFocus={removeButton}
+      title={i18n.t("Remove plugin source?")} description={<><span title={source.path}>{source.name ?? source.path}</span><br />{i18n.t("Installed plugins keep working. Add this source again to get updates.")}</>}
+      action={i18n.t("Remove")} pending={saving} error={problem} returnFocus={sourceMenu}
       onClose={() => setRemoving(false)} onConfirm={async () => {
         setSaving(true); setProblem("");
         try { await manage("source-remove", source.sourceId); setCatalog({}); await refresh(); setRemoving(false); }
@@ -251,7 +263,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy }
         finally { setSaving(false); }
       }} /> : null}
     <Dialog open={!!confirm} onOpenChange={open => { if (!open) setConfirm(undefined); }}>
-      <DialogContent showCloseButton={false} initialFocus={cancelInstall} finalFocus={() => installButton.current?.disabled ? false : installButton.current ?? true}>
+      <DialogContent showCloseButton={false} initialFocus={cancelInstall} finalFocus={() => installButton.current?.disabled ? filterInput.current ?? true : installButton.current ?? true}>
         <DialogHeader><DialogTitle>{i18n.t("Trust and install {{name}}?", { name: confirm?.name ?? "" })}</DialogTitle>
           <DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader>
         <DialogFooter>

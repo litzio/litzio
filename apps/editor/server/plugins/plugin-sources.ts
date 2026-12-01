@@ -4,9 +4,9 @@ import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { type FileAccess } from "../file-access.ts";
-import { CatalogError, bundleFile, catalogDirectory, readCatalog, sha256, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, bundleFile, catalogDirectory, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
 
-const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")) });
+const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")), name: sourceName.optional() });
 const sourcesSchema = z.array(sourceSchema);
 type Source = z.infer<typeof sourceSchema>;
 
@@ -57,13 +57,13 @@ export class PluginSources {
   async add(locator: string) {
     const directory = await catalogDirectory(locator, this.access);
     this.assertOutside(directory);
-    await readCatalog(directory);
+    const { name } = await readCatalog(directory);
     const sourceId = createHash("sha256").update(directory).digest("hex");
     const sources = await this.list();
     const existing = sources.find(source => source.sourceId === sourceId);
-    if (existing) return existing;
-    const source = { path: directory, sourceId };
-    await this.save([...sources, source]);
+    if (existing?.name === name && existing) return existing;
+    const source = { path: directory, sourceId, name };
+    await this.save(existing ? sources.map(item => item === existing ? source : item) : [...sources, source]);
     return source;
   }
 

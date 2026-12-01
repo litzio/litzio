@@ -1,9 +1,10 @@
 import { fork } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
+import { catalogTestRoot } from "./host-environment.ts";
 
 const log = process.env.LITZIO_BROWSER_SERVER_LOG;
 if (log) for (const stream of [process.stdout, process.stderr]) {
@@ -33,9 +34,13 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
   });
   const port = (reservation.address() as { port: number }).port;
   await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
+  const catalogRoot = scenarios.includes("http-plugins") ? catalogTestRoot(process.env.LITZIO_BROWSER_RUN_DIR!) : undefined;
+  if (catalogRoot) mkdirSync(catalogRoot, { recursive: true });
+  const catalogAccess = catalogRoot && catalogTestRoot(process.env.LITZIO_BROWSER_RUN_DIR!, process.env.LITZIO_BROWSER_CATALOG_UNC === "1");
   const child = fork(path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), [
     "daemon", "run", "--channel", "development", "--port", String(port),
     "--root", "tmp/http-host-a", "--root", "tmp/http-host-b",
+    ...(catalogAccess ? ["--root", catalogAccess] : []),
   ], { cwd: REPOSITORY_ROOT, execArgv: rejectionFixture ? ["--import", rejectionFixture] : [],
     stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
   child.stdout!.on("data", chunk => process.stdout.write(chunk));

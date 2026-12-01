@@ -3,7 +3,7 @@ import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
 import { Tabs } from "@base-ui/react/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { PluginApplySteps as ApplySteps } from "./PluginApplySteps.tsx";
-import { PluginSources, sourceName, usePluginSources } from "./PluginSources.tsx";
+import { PluginSources, pluginSourceError, usePluginSources } from "./PluginSources.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -42,10 +42,8 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const [folderProblem, setFolderProblem] = useState(false);
   const [rowProblems, setRowProblems] = useState(new Map<string, { action: RowAction; message: string }>());
   const [reinstalling, setReinstalling] = useState<string>();
-  const [sourceDialog, setSourceDialog] = useState(false);
+  const [tab, setTab] = useState("installed");
   const registry = usePluginSources();
-  // Both layouts use the same Host and content while the owner reviews placement.
-  const dialogLayout = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("pluginSourcesLayout") === "dialog";
   const removeButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();
@@ -53,11 +51,11 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const browse = useCallback(async (path: string) => { const r = await client.request(`/api/folder-browse?path=${encodeURIComponent(path)}`); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v; }, [client]);
   const places = useCallback(async () => { const r = await client.request("/api/folder-places"); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v.places; }, [client]);
   const current = plugins.find(p => p.id === selected);
-  const catalogPath = (plugin: Plugin) => {
+  const sourceFor = (plugin: Plugin) => {
     const id = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
-    return registry.sources?.find(source => source.sourceId === id)?.path;
+    return registry.sources?.find(source => source.sourceId === id);
   };
-  const wasSourceRemoved = (plugin: Plugin) => plugin.source?.kind === "catalog" && !!registry.sources && !catalogPath(plugin);
+  const wasSourceRemoved = (plugin: Plugin) => plugin.source?.kind === "catalog" && !!registry.sources && !sourceFor(plugin);
   const activeApply = applyProgress.find(progress => progress.finishedAt === undefined);
   const busy = pending || !!activeApply;
   const registerApply = applyProgress.find(progress => progress.action === "register");
@@ -112,15 +110,14 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
       if (!enabling) setBusy(false);
     }
   };
-  const sources = <PluginSources registry={registry} plugins={plugins} applyProgress={applyProgress} change={change} busy={busy} />;
-  const installed = <section className="settings-group" aria-label={i18n.t("Installed plugins")}>
+  const sources = <PluginSources registry={registry} plugins={plugins} applyProgress={applyProgress} change={change} busy={busy} active={tab === "sources"} />;
+  const installed = <section className="settings-group" aria-label={i18n.t("Plugins")}>
     <div className="settings-actions plugin-actions">
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button ref={addButton} size="sm" variant="outline" disabled={busy && activeApply?.action !== "register"} />}>
-          {i18n.t(dialogLayout ? "Add plugin…" : "More ways to add")}<ChevronDown />
+          {i18n.t("More ways to add")}<ChevronDown />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          {dialogLayout ? <DropdownMenuItem onClick={() => setSourceDialog(true)}>{i18n.t("Plugin sources")}</DropdownMenuItem> : null}
           <DropdownMenuItem disabled={busy} onClick={() => { setListProblem(""); setChoosing(true); }}>{i18n.t("Add from local folder…")}</DropdownMenuItem>
           <DropdownMenuItem onClick={() => { setListProblem(""); setFromGitHub(true); }}>{i18n.t("Add from GitHub…")}</DropdownMenuItem>
         </DropdownMenuContent>
@@ -172,10 +169,10 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
       const activation = plugin.activation;
       const version = plugin.artifactChanged ? undefined : plugin.version ? i18n.t("Version {{version}}", { version: plugin.version }) : i18n.t("No version");
       const catalog = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
-      const sourcePath = catalogPath(plugin);
+      const origin = sourceFor(plugin);
       const sourceRemoved = wasSourceRemoved(plugin);
       return <section key={plugin.id} aria-label={plugin.name ?? plugin.id}>
-        <Row label={<span className="plugin-heading"><PluginIcon client={client} plugin={plugin.id} digest={plugin.iconDigest} />{plugin.name ?? plugin.id}</span>} description={<>{[version, sourceLabel(plugin), sourcePath && sourceName(sourcePath, registry.sources ?? []), plugin.description].filter(Boolean).join(" · ")}{progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <div><PluginSourceRemoved /></div> : <PluginUpdateState plugin={plugin} />}</>}>
+        <Row label={<span className="plugin-heading"><PluginIcon client={client} plugin={plugin.id} digest={plugin.iconDigest} />{plugin.name ?? plugin.id}</span>} description={<>{origin ? <>{version ? version + " · " : null}<span title={origin.path}>{i18n.t("Plugin sources")} · {origin.name ?? origin.path}</span>{plugin.description ? " · " + plugin.description : null}</> : [version, sourceLabel(plugin), plugin.description].filter(Boolean).join(" · ")}{progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <div><PluginSourceRemoved /></div> : <PluginUpdateState plugin={plugin} />}</>}>
           {plugin.artifactChanged ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button> : null}
           {plugin.update?.available && !sourceRemoved && (!catalog || !plugin.update.error) ? <Button size="sm" variant="outline" disabled={busy} aria-label={i18n.t("Update {{name}}", { name: plugin.name ?? plugin.id })} onClick={() => void runRow(plugin, "update")}>{i18n.t("Update")}</Button> : null}
           {activation === "slow" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button> : null}
@@ -216,22 +213,13 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
         finally { setBusy(false); }
       }} /> : null}
   </section>;
-  if (dialogLayout) return <>
-    {installed}
-    <Dialog open={sourceDialog} onOpenChange={setSourceDialog}>
-      <DialogContent className="plugin-settings-dialog plugin-source-browser" finalFocus={addButton}>
-        <DialogHeader><DialogTitle>{i18n.t("Plugin sources")}</DialogTitle></DialogHeader>
-        {sources}
-      </DialogContent>
-    </Dialog>
-  </>;
-  return <Tabs.Root defaultValue="installed" className="plugin-settings-tabs">
+  return <Tabs.Root value={tab} onValueChange={setTab} className="plugin-settings-tabs">
     <Tabs.List className="plugin-settings-tab-list" aria-label={i18n.t("Plugins")}>
       <Tabs.Tab value="installed" render={<Button size="sm" variant="ghost" />}>{i18n.t("Installed plugins")}</Tabs.Tab>
       <Tabs.Tab value="sources" render={<Button size="sm" variant="ghost" />}>{i18n.t("Plugin sources")}</Tabs.Tab>
     </Tabs.List>
     <Tabs.Panel value="installed">{installed}</Tabs.Panel>
-    <Tabs.Panel value="sources">{sources}</Tabs.Panel>
+    <Tabs.Panel value="sources" keepMounted>{sources}</Tabs.Panel>
   </Tabs.Root>;
 }
 function PluginSourceRemoved() {
@@ -253,7 +241,7 @@ function PluginUpdateState({ plugin, upToDate = false }: { plugin: Plugin; upToD
   const update = plugin.update, github = plugin.source?.kind === "github";
   if (upToDate && update && !update.available && !update.error) return <PluginState tone="ok" label={i18n.t("Up to date")} />;
   if (update?.error) {
-    const { text, hint } = githubErrorText(github ? update.error : PLUGIN_SOURCE_UNAVAILABLE);
+    const { text, hint } = plugin.source?.kind === "catalog" ? { text: pluginSourceError(update.code) } : githubErrorText(github ? update.error : PLUGIN_SOURCE_UNAVAILABLE);
     return <div><PluginState tone="error" label={i18n.t("Update check failed")} detail={hint ? `${text} ${hint}` : text} /></div>;
   }
   if (!update?.available) return null;
@@ -262,7 +250,9 @@ function PluginUpdateState({ plugin, upToDate = false }: { plugin: Plugin; upToD
   return <div><PluginState tone="warning" label={i18n.t(update.sourceVersion && update.sourceVersion !== update.currentVersion ? "Update available" : "New content available")} detail={versions} /></div>;
 }
 function PluginApplySteps({ progress }: { progress: PluginApplyProgress }) {
-  return <ApplySteps progress={progress} errorText={progress.error ? <GitHubError message={progress.error} /> : undefined} />;
+  return <ApplySteps progress={progress} catalog={!!progress.sourceId} errorText={progress.error
+    ? progress.sourceId ? pluginSourceError(progress.code) : <GitHubError message={progress.error} />
+    : undefined} />;
 }
 type GitHubPlugin = { path: string; source: string; id?: string; name?: string; version?: string | null; release: boolean; branch: boolean };
 /** Find plugin folders at a public GitHub address, choose one and its track, then register it like a local folder. */

@@ -2688,13 +2688,16 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const originalBundle = readFileSync(path.join(directory, "screen.bundle.js"));
   const first = await publish();
   assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
-  const repeated = await publish();
+  const repeated = await publisher.invoke("publish", { input: directory, to: source, sourceName: "Team plugins" }) as typeof first;
   assert.equal(repeated.entry.sha256, first.entry.sha256);
   assert.equal(repeated.changed, false);
+  assert.equal(repeated.sourceNameChanged, true);
   assert.equal(first.entry.targetPlatform, "any");
   assert.ok(first.contents.largest.some((item: { path: string }) => item.path === "host.mjs"));
   const saved = await receiver.invoke("source-add", { source }) as any;
   const sourceId = saved.source.sourceId;
+  assert.equal(saved.source.name, "Team plugins");
+  assert.equal((await show(sourceId)).name, "Team plugins");
   assert.equal((await show(sourceId)).plugins[0].compatible, true);
   assert.equal((await receiver.invoke("install", { id, source, sha256: "0".repeat(64) }) as any).code, "source_changed");
   const installed = await receiver.invoke("install", { id, source }) as any;
@@ -2708,6 +2711,9 @@ test("folder sources publish and apply immutable bundles while retaining the run
   writeHost("second");
   writeScreen("SCREEN_SECOND");
   const second = await publish();
+  assert.equal(second.sourceName, "Team plugins");
+  assert.equal(second.sourceNameChanged, false);
+  assert.equal((await show(sourceId)).name, "Team plugins");
   assert.deepEqual(readFileSync(path.join(directory, "screen.bundle.js")), originalBundle);
   assert.equal(second.entry.version, first.entry.version);
   assert.notEqual(second.entry.sha256, first.entry.sha256);
@@ -2910,7 +2916,7 @@ test("folder source readers see a complete catalog while a new bundle is being p
   };
   const first = await publishBundle(source, prepare("first"), plugin, {});
   let whileCopying: Promise<Awaited<ReturnType<typeof readCatalog>>> | undefined;
-  const second = await publishBundle(source, prepare("second"), plugin, {}, bytes => {
+  const second = await publishBundle(source, prepare("second"), plugin, {}, undefined, bytes => {
     if (bytes === 0) whileCopying = readCatalog(source);
   });
   const observed = (await whileCopying)?.plugins[0]?.sha256;

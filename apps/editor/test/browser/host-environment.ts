@@ -4,6 +4,15 @@ import path from "node:path";
 import { isolatedHostEnvironment } from "../../../../test/helpers/isolated-host-environment.ts";
 import { removeTestDirectory } from "../../../../test/helpers/test-directory.ts";
 
+export function catalogTestRoot(runDirectory: string, unc = false) {
+  const directory = path.join(runDirectory, "plugin-catalog");
+  if (!unc) return directory;
+  if (process.platform !== "win32" || !/^[a-z]:\\/i.test(directory)) {
+    throw new Error("The loopback UNC check requires a Windows local drive.");
+  }
+  return "\\\\localhost\\" + directory[0] + "$\\" + directory.slice(3);
+}
+
 export function ownedBrowserDirectory(prefix: string, root = tmpdir()) {
   const parent = realpathSync(root);
   const directory = mkdtempSync(path.join(parent, prefix));

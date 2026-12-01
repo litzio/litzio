@@ -63,7 +63,6 @@
   color: var(--id-color-accent);
   font-weight: var(--font-weight-semibold);
 }
-.plugin-source-browser [data-slot="dialog-header"] { padding-inline-end: var(--space-8); }
 .plugin-source-add-dialog[data-slot="dialog-content"] { max-width: min(var(--layout-settings-content-width), calc(100vw - 2rem)); }
 .plugin-sources, .plugin-source-form { display: grid; gap: var(--space-3); min-width: 0; }
 .plugin-source-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
@@ -79,3 +78,7 @@
 @media (max-width: 800px) {
   .plugin-apply:has(.plugin-apply-error) { flex-wrap: wrap; }
 }
+
+.plugin-sources .settings-label { overflow-wrap: anywhere; }
+.plugin-source-toolbar select { min-width: 0; }
+.plugin-sources .plugin-apply-stages { flex: 0 1 auto; flex-wrap: wrap; }

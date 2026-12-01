@@ -167,7 +167,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await page.reload();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
-  await page.getByRole("button", { name: "Add plugin…", exact: true }).click();
+  await page.getByRole("button", { name: "More ways to add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add from local folder…", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Edit path", exact: true }).click();
   const input = page.getByTestId("folder-path");
   const register = page.getByTestId("folder-open");
@@ -223,7 +224,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
   // A public GitHub repository: find its plugin folders, choose one and its track, then add it like a folder.
-  await page.getByRole("button", { name: "Add from GitHub…", exact: true }).click();
+  await page.getByRole("button", { name: "More ways to add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add from GitHub…", exact: true }).click();
   const github = page.getByRole("dialog", { name: "Add plugin from GitHub", exact: true });
   const captureRateLimit = async label => {
     await page.screenshot({
@@ -555,5 +557,5 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await confirmation.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(external).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add plugin…", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "More ways to add", exact: true })).toBeFocused();
 }
