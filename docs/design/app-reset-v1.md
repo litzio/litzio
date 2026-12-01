@@ -1,6 +1,6 @@
 # Complete app reset (#1285)
 
-- Status: Implemented
+- Last verified: 2026-12-01 — #2132의 Desktop receipt 정리를 Windows helper·main 단위 검사에서 확인했다. 실제 Electron 패키지의 재실행이나 브라우저 UI는 이번 변경에서 재검증하지 않았다.
 - Last verified: 2026-11-27 — #2047의 gate 등록 방식을 gate·CLI·Vite·helper 검사와 격리 폴더의 실제 CLI 종료 재현으로 확인했다. 브라우저·Desktop UI·AI 실행 재검증 없음.
 - Scope: 로컬 Desktop profile과 Litzio 소유 Host 데이터 초기화. 외부 서비스·외부 브라우저·공급자 계정은 삭제하지 않는다.
 - Authority: [#1285](https://github.com/litzio/litzio/issues/1285)의 소유자 결정, [ADR-0015](../adr/0015-shared-host-operations.md), [ADR-0016](../adr/0016-shared-local-daemon-host.md). 관련 현재 계약은 [Desktop distribution](desktop-distribution-v1.md), [HTTP Host](http-host-v1.md), [Editing session and Save](editing-session-save-v1.md)다.
@@ -84,7 +84,7 @@ Desktop 경로:
 3. 종료 후 helper의 준비 응답을 받은 다음 창을 닫는다. 기존 `window-all-closed` 경로가 업데이트 timer를 멈추고 자신이 시작한 daemon의 종료를 기다린다. daemon 종료를 확인하지 못하면 marker로 삭제를 막는다. CLI-owned daemon·다른 채널 writer는 남겨 두며 이후 gate가 삭제를 거부한다.
 4. helper는 정확한 부모 PID/생성 identity의 종료를 확인한 뒤 공용 apply를 호출한다. 다른 Desktop/Host/CLI actor 및 기존 discovery/work 기록의 live owner도 거부한다. Host 종료 실패는 marker로 남아 자식이 살아 있을 수 있는 상태의 삭제를 막는다.
 5. 경로 전체를 사전 검사하고 root·보호 위치·junction/symlink 대상/ancestor·종류 오류를 거부한다. 소유 디렉터리 내부 링크는 외부를 따라가지 않고 링크만 제거한다. 각 실제 삭제 뒤 잔존을 검사하며 실패를 성공으로 바꾸지 않는다. 외부 프로세스의 임의 경로 교체에 대한 OS sandbox를 주장하지 않는다.
-6. helper가 프로필 밖 임시 receipt를 남기고 앱을 다시 시작한다. 다음 시작은 실패/부분 실패를 실제 경로 결과와 함께 알린다. exclusive gate 해제 실패도 이미 얻은 삭제 receipt를 버리지 않고 uncertain으로 보고한다. receipt 쓰기 실패도 다시 시작해 누락 결과를 알린다. atomic rollback이나 자동 retry는 없다.
+6. helper가 프로필 밖 임시 receipt를 남기고 앱을 다시 시작한다. 다음 시작은 실패/부분 실패를 실제 경로 결과와 함께 알린다. exclusive gate 해제 실패도 이미 얻은 삭제 receipt를 버리지 않고 uncertain으로 보고한다. receipt 쓰기 실패도 다시 시작해 누락 결과를 알린다. 읽기 시도 뒤에는 결과 파일과 비어 있는 임시 폴더를 정리한다. 재실행 프로세스를 띄우지 못하면 helper가 같은 정리를 한다. 작업을 강제 종료한 뒤에는 공용 임시 폴더를 스캔하지 않는다. atomic rollback이나 자동 retry는 없다.
 
 ## 검증과 한계
 
@@ -95,7 +95,7 @@ Desktop 경로:
 - [gate fixture](../../apps/desktop/test/reset-guard.test.ts): 여러 actor 역할·새 writer·PID 세대·중단된 exclusive와 종료 실패 보호. 손상된 optional-cleanup SystemRoot에서도 필수 OS identity 확인이 되고 호출자 환경은 바꾸지 않는지 확인한다. Windows에서는 실제 자식 프로세스로 다음을 확인한다. 연 actor는 그 PID의 OS 조회 없이 초기화를 막는다. 등록의 세 단계(빈 파일 생성 뒤, 내용을 쓴 뒤 열기 전, 연 뒤 확인 전)에서 멈춘 writer는 살아 있는 동안 초기화를 막는다. 강제 종료하면 파일이 남고 다음 초기화가 회수한다. 살아 있는 다른 프로세스가 PID를 재사용한 기록은 회수한다. 잠금 없는 살아 있는 writer는 파일 생성 시각을 과거로 바꿔도 거부된다. 주입한 생성 시각으로는 다음을 확인한다. 시작 근사값보다 늦게 생긴 PID는 회수한다. 여유 안의 생성 시각, 알 수 없거나 비교할 수 없는 생성 시각, 조회 실패(ENOENT 포함), 비었거나 깨진 기록, 시작 근사값이 없거나 깨진 기록은 거부하고 기록을 남긴다. 종료된 PID의 기록은 조회 없이 회수한다. 자식 프로세스 6개가 필요하다. 종료와 OS 핸들 정리는 인메모리로 대체할 수 없다. Windows 로컬에서 합계 약 3초다.
 - [CLI fixture](../../packages/cli/test/app-reset.test.ts): 공용 작업 호출·검토 revision/명시 확인·live/불명확 owner 거부와 최초 설정 복원. 임시 경로만 삭제한다.
 - [main 연결](../../apps/desktop/test/window-startup.test.ts): 실제 main 코드를 격리 port로 실행해 sender·계획·미저장 작업·늦은 unload 거부와 helper 취소를 확인한다. 실제 앱/OS 파일을 조작하지 않는다.
-- [helper fixture](../../apps/desktop/test/reset-helper.test.ts): 실제 자식 프로세스에서 부모 종료 전 데이터 보존, 종료 후 삭제·receipt·재실행을 확인한다. 세 subprocess(가짜 부모, 실제 source helper, 즉시 종료하는 재실행 표식)가 필요하며 인메모리 mock으로 process-exit/IPC 경계를 증명할 수 없다. 별도 helper 한 개로 IPC 유실 뒤 취소 기록을 존중하는지도 검사한다. 취소 파일 확인 전 canary 삭제 실패를 재현한 뒤 수정했고 두 검사가 통과했다. Windows 단독 실행 관측 약 2초, 다른 검사 병렬 실행 중 약 6초. 폴더·secret은 합성이며 외부 서비스 호출은 없다.
+- [helper fixture](../../apps/desktop/test/reset-helper.test.ts): 실제 자식 프로세스에서 부모 종료 전 데이터 보존, 종료 후 삭제·receipt·재실행을 확인한다. 세 subprocess(가짜 부모, 실제 source helper, 즉시 종료하는 재실행 표식)가 필요하며 인메모리 mock으로 process-exit/IPC 경계를 증명할 수 없다. 별도 helper 한 개로 IPC 유실 뒤 취소 기록을 존중하는지도 검사한다. 재실행 실패 fixture는 존재하지 않는 실행 파일을 지정해 실제 spawn 오류를 내고, 결과 파일과 소유 디렉터리가 사라지는지 확인한다. 빈 handoff와 예상 밖 파일 보존은 파일 fixture에서 확인한다. 취소 파일 확인 전 canary 삭제 실패를 재현한 뒤 수정했고 두 검사가 통과했다. Windows 단독 실행 관측 약 2초, 다른 검사 병렬 실행 중 약 6초. 폴더·secret은 합성이며 외부 서비스 호출은 없다.
 - [HTTP 검사](../../apps/editor/test/http-host.test.ts): runtime 경로 고정과 활성 Host의 gate 참여·HTTP method 경계. 클라이언트 socket을 닫아도 이미 수락한 비동기 파일 변경은 계속될 수 있으므로 handler가 끝나기 전 Host close/gate 해제가 완료되지 않는지도 검사한다. 기존 close가 먼저 완료되는 실패를 재현했고, listener 종료 뒤 in-flight handler가 settle할 때까지 lease를 유지하도록 수정했다. subprocess·timeout 완화 없이 네트워크 close event와 명시적 fixture 작업 경계로 검사한다.
 - [Vite 경계 검사](../../apps/editor/test/vite-plugins.test.ts): 실제 config·Vite listener·middleware·ResetGuard에서 요청 단절 후 listener와 services가 닫혀도 대기 중인 쓰기가 있으면 exclusive와 close 완료를 거부하는지 확인한다. handler/service module만 fixture이며 명시적 Promise를 풀면 임시 파일 쓰기가 끝나고 lease가 해제된다. 기존 HTTP 검사와 달리 Vite의 configureServer/비동기 module loader/close 연결을 보호한다. 수정 전 배타권이 잘못 승인되는 실패를 확인했고 수정 후 약 2초에 통과했다. 새 subprocess·브라우저·OS trash 작업·전수 조합은 추가하지 않았다. 기존 플러그인 연결 검사도 guard를 임시 fixture로 격리한다.
 - [브라우저](../../apps/editor/test/app-reset.browser.js): 공통 확인 모달·Cancel focus·삭제/유지 안내·옵션 전달·실제 Editor restart-check의 미저장 작업 거부. bridge만 stand-in이며 실제 삭제 성공을 주장하지 않는다.

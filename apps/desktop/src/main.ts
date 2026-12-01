@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFile
 import os from "node:os";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { stopAgentProcess } from "../../editor/server/codex-app-server.ts";
+import { removeResetReceipt, resetReceiptDirectory, RESET_RECEIPT_PREFIX } from "./reset-receipt.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
@@ -316,7 +317,7 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
     if (!parentStarted) throw new Error("Could not identify the Desktop process.");
     const helper = path.join(app.isPackaged ? process.resourcesPath : path.dirname(appRoot), "reset-helper.cjs");
     if (!existsSync(helper)) throw new Error("The reset helper is missing. Rebuild or reinstall this version.");
-    temporary = mkdtempSync(path.join(os.tmpdir(), "litzio-reset-result-"));
+    temporary = mkdtempSync(path.join(os.tmpdir(), RESET_RECEIPT_PREFIX));
     child = spawn(process.execPath, [helper], { detached: true, windowsHide: true, stdio: ["pipe", "pipe", "pipe", "ipc"], env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }) as ChildProcessWithoutNullStreams;
     child.stdout.resume(); child.stderr.resume();
     const helperChild = child;
@@ -611,14 +612,15 @@ if (!app.requestSingleInstanceLock()) {
     const resetResult = process.argv.find(arg => arg.startsWith("--app-reset-result="))?.slice("--app-reset-result=".length);
     if (resetResult) {
       try {
-        if (path.basename(resetResult) !== "result.json" || path.dirname(path.dirname(path.resolve(resetResult))) !== path.resolve(os.tmpdir()) || !path.basename(path.dirname(resetResult)).startsWith("litzio-reset-result-")) throw new Error("Invalid reset receipt location.");
-        if (lstatSync(resetResult).isSymbolicLink() || lstatSync(path.dirname(resetResult)).isSymbolicLink()) throw new Error("Reset receipts must be local regular files.");
+        if (!lstatSync(resetReceiptDirectory(resetResult)).isDirectory() || !lstatSync(resetResult).isFile()) throw new Error("Reset receipts must be local regular files.");
         const result = JSON.parse(readFileSync(resetResult, "utf8"));
         if (result.outcome !== "success") dialog.showMessageBoxSync({ type: "warning", message: "App reset was not completed.",
           detail: `${result.reason ?? "Some data could not be deleted."}\n${JSON.stringify(result.receipt?.results ?? [])}`, buttons: ["OK"] });
-        rmSync(resetResult);
-        try { const { rmdirSync } = await import("node:fs"); rmdirSync(path.dirname(resetResult)); } catch { /* Preserve any unexpected extra files. */ }
-      } catch { dialog.showErrorBox(brand.name.en, "The app reset result could not be read. Inspect the reset result before trying again."); }
+      } catch { dialog.showErrorBox(brand.name.en, "The app reset result could not be read. Inspect local data before trying again."); }
+      finally {
+        try { removeResetReceipt(resetResult); }
+        catch (error) { log(`reset receipt cleanup failed: ${(error as NodeJS.ErrnoException).code ?? "invalid receipt path"}`); }
+      }
     }
     log(`starting ${app.getVersion()}`);
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
