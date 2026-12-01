@@ -57,44 +57,179 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await observer.goto(page.url());
   await expect(observer.locator('.sidebar')).toBeVisible();
   await page.bringToFront();
-  // Publish again with the first authoring bundle still present. The open
-  // workspace must observe the new Host code revision and render the new JSX.
-  const catalogPlugin = pluginFixture.catalog;
+  // Drive the real shared-folder workflow through Settings, and keep a peer
+  // screen open during the update so it must observe the applied bundle.
+  const sourceFixture = pluginFixture.catalog;
   const catalogId = "fixture.catalog-screen";
-  const catalogOrigin = await page.evaluate(() => location.origin);
-  const manage = async (action, input) => {
-    const response = await page.request.post(catalogOrigin + "/api/plugins", {
-      headers: { Origin: catalogOrigin, Connection: "close" }, data: { action, ...input },
-    });
-    expect(response.ok()).toBe(true);
-    const result = await response.json();
-    expect(result.receipt.outcome, JSON.stringify(result)).toBe("success");
-    return result;
+  const cli = (...args) => pluginFixture.cli(["plugins", ...args]);
+  const sourceTab = page.getByRole("tab", { name: "Plugin sources", exact: true });
+  const installedTab = page.getByRole("tab", { name: "Installed plugins", exact: true });
+  const panel = page.getByRole("tabpanel", { name: "Plugin sources", exact: true });
+  const row = (name = "Catalog screen fixture") => panel.getByRole("region", { name, exact: true });
+  const progress = row().getByRole("list", { name: "Plugin apply progress" });
+  const captureSource = async state => {
+    if (!screenshots) return;
+    await page.mouse.move(0, 0);
+    const viewport = page.viewportSize();
+    const original = await page.evaluate(() => document.documentElement.dataset.theme);
+    const pathLabel = state === "empty-catalog" ? await panel.getByLabel("Source folder").evaluate(select => {
+      const option = select.selectedOptions[0];
+      const label = option.text;
+      option.text = "\\\\server\\share\\plugins";
+      return label;
+    }) : undefined;
+    try {
+      // Use the actual renderer theme selectors while keeping the open dialog
+      // or Host apply stage intact for all four captures.
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+        for (const [width, height] of [[1920, 1080], [1440, 900]]) {
+          await page.setViewportSize({ width, height });
+          await page.screenshot({ path: "tmp/plugin-sources-2124/" + state + "-" + width + "-" + theme + ".png" });
+        }
+      }
+    } finally {
+      await page.setViewportSize(viewport);
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, original);
+      if (pathLabel) await panel.getByLabel("Source folder").evaluate((select, label) => {
+        select.selectedOptions[0].text = label;
+      }, pathLabel);
+    }
   };
-  await manage("bundle", { directory: catalogPlugin.directory });
-  const publish = () => manage("publish", { input: catalogPlugin.directory, to: catalogPlugin.source });
-  const firstCatalog = await publish();
-  await manage("source-add", { source: catalogPlugin.source });
-  await manage("install", { id: catalogId, source: catalogPlugin.source });
-  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  const addSource = async (directory, captureExample = false) => {
+    await panel.getByRole("button", { name: "Add source…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add plugin source", exact: true });
+    const input = dialog.getByLabel("Folder path");
+    await expect(input).toBeFocused();
+    if (captureExample && screenshots) await captureSource("add");
+    await input.fill(directory);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const menu = name => page.getByRole("menuitem", { name, exact: true });
+  const sourceAction = async name => {
+    await panel.getByRole("button", { name: "Plugin source actions", exact: true }).click();
+    await menu(name).click();
+  };
+  const confirmInstall = async (name = "Catalog screen fixture", checkFocus = false) => {
+    const trigger = row(name).getByRole("button", { name: "Install " + name, exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Trust and install " + name + "?", exact: true });
+    if (checkFocus) {
+      await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+    }
+    await dialog.getByRole("button", { name: "Trust and install", exact: true }).click();
+  };
+  const firstCatalog = cli("publish", sourceFixture.directory, "--to", sourceFixture.source, "--source-name", "Team plugins");
+  if (screenshots) for (const plugin of sourceFixture.other) {
+    cli("publish", plugin.directory, "--to", sourceFixture.source, ...(plugin.name === "Layout preview" ? ["--platform", "unsupported-cpu"] : []));
+  }
+  await openSettings();
+  await installedTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(sourceTab).toBeFocused();
+  await sourceTab.press("Enter");
+  await expect(panel.getByText("No plugin sources yet")).toBeVisible();
+  await captureSource("empty");
+  await addSource(sourceFixture.empty, true);
+  await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  await captureSource("empty-catalog");
+  await addSource(sourceFixture.source);
+  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", (cli("sources", "list").sources.find(source => source.name === "Team plugins")).path);
+  const filter = panel.getByLabel("Filter plugins");
+  await filter.fill("No matching fixture");
+  await expect(panel.getByText("No plugins match the filter")).toBeVisible();
+  await filter.fill("Catalog screen fixture");
+  await filter.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeFocused();
+  await filter.fill("");
+
+  sourceFixture.moveBundle(firstCatalog.entry.file, true);
+  try {
+    await confirmInstall();
+    await expect(row().getByText("The plugin bundle is missing. Ask the source owner to republish it.")).toBeVisible();
+    await captureSource("failed");
+  } finally { sourceFixture.moveBundle(firstCatalog.entry.file, false); }
+
+  try {
+    await confirmInstall(undefined, true);
+    await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
+    await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
+    await installedTab.click();
+    await sourceTab.click();
+    await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Close Settings", exact: true }).click();
+    await openSettings();
+    await sourceTab.click();
+    await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+    await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
+    await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
+    await captureSource("applying");
+  } finally { sourceFixture.releaseActivation(); }
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
+  await expect(progress).toBeHidden();
+  if (screenshots) {
+    await confirmInstall("Notes export");
+    await expect(row("Notes export").getByText("Installed", { exact: true })).toBeVisible();
+  }
   await openScreen("Catalog screen fixture");
   const catalogWorkspace = page.getByTestId("view-workspace");
   await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toBeVisible();
-  catalogPlugin.editScreen();
-  const secondCatalog = await publish();
+  sourceFixture.editScreen();
+  const secondCatalog = cli("publish", sourceFixture.directory, "--to", sourceFixture.source);
   expect(secondCatalog.entry.version).toBe(firstCatalog.entry.version);
   expect(secondCatalog.entry.sha256).not.toBe(firstCatalog.entry.sha256);
-  await manage("update", { id: catalogId });
+  expect(secondCatalog.sourceName).toBe("Team plugins");
+
+  await openSettings();
+  await sourceTab.click();
+  await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+  await sourceAction("Refresh");
+  const update = row().getByRole("button", { name: "Update Catalog screen fixture", exact: true });
+  await expect(update).toBeVisible();
+  await captureSource("list");
+  await page.setViewportSize({ width: 640, height: 900 });
+  const narrow = await panel.evaluate(element => ({
+    scroll: element.scrollWidth, width: element.clientWidth,
+  }));
+  expect(narrow.scroll).toBeLessThanOrEqual(narrow.width);
+  await expect(update).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await update.click();
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
+  await installedTab.click();
+  const installedCatalog = page.getByRole("region", { name: "Catalog screen fixture", exact: true });
+  await expect(installedCatalog.getByText("Plugin sources · Team plugins", { exact: true })).toBeVisible();
+  await captureSource("installed");
+  await openScreen("Catalog screen fixture");
   await expect(catalogWorkspace.getByText("Catalog screen second", { exact: true })).toBeVisible();
   await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Close Catalog screen fixture", exact: true }).click();
-  await manage("unregister", { id: catalogId });
-  await manage("source-remove", { source: catalogPlugin.source });
-
   await openSettings();
+  await sourceTab.click();
+  await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+  await sourceAction("Remove source…");
+  const removeSource = page.getByRole("dialog", { name: "Remove plugin source?", exact: true });
+  await expect(removeSource.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await removeSource.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  await installedTab.click();
+  await expect(installedCatalog.getByText("Source removed", { exact: true })).toBeVisible();
+  await expect(installedCatalog.getByText("Running", { exact: true })).toBeVisible();
+  await captureSource("removed");
+  cli("unregister", catalogId);
+  if (screenshots) cli("unregister", "fixture.catalog-notes");
+  cli("sources", "remove", sourceFixture.empty);
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+
   pluginFixture.cli(["plugins", "register", pluginFixture.directory]);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
-  await page.getByRole("button", { name: "Add plugin…", exact: true }).click();
+  await page.getByRole("button", { name: "More ways to add", exact: true }).click();
+  await menu("Add from local folder…").click();
   await page.getByRole("dialog").getByRole("button", { name: "Edit path", exact: true }).click();
   await page.getByTestId("folder-path").fill(pluginFixture.directory);
   // Deliver the same list refresh used after settings changes while the user is
@@ -330,17 +465,19 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     if (screenshots) await capture("list");
     await info.hover();
     await expect(tooltip).toBeVisible();
-    const add = list.getByRole("button", { name: ko ? "플러그인 추가…" : "Add plugin…", exact: true });
+    const add = list.getByRole("button", { name: ko ? "다른 방식으로 추가" : "More ways to add", exact: true });
     await add.hover();
     await expect(tooltip).toBeHidden();
-    await add.focus();
+    const activeTab = page.getByRole("tab", { name: ko ? "설치된 플러그인" : "Installed plugins" });
+    await activeTab.focus();
     await page.keyboard.press("Shift+Tab");
     await expect(info).toBeFocused();
     await expect(tooltip).toBeVisible();
     if (screenshots && theme === "light") await capture("tooltip");
     await page.keyboard.press("Tab");
-    await expect(add).toBeFocused();
+    await expect(activeTab).toBeFocused();
     await expect(tooltip).toBeHidden();
+    if (ko) await expect(page.getByRole("tab", { name: "플러그인 배포처", exact: true })).toBeVisible();
     await list.getByRole("button", { name: ko ? "Drive fixture 설정" : "Drive fixture settings", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Drive fixture", exact: true });
     await expect(latestIn(dialog)).toBeVisible();

@@ -12,7 +12,8 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   check(await page.getByTestId('cli-integration').count() === 0, 'Browser exposes Desktop CLI integration');
   check(await page.getByRole('button',{name:'Open log folder',exact:true}).count() === 0, 'Browser exposes Desktop logs');
   await page.getByRole('button',{name:'Plugins',exact:true}).click();
-  await page.getByRole('button',{name:'Add plugin…',exact:true}).waitFor();
+  await expect(page.getByRole('button',{name:'More ways to add',exact:true})).toBeVisible();
+  await expect(page.getByRole('tab',{name:'Plugin sources',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Open plugin folder',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
   check(await page.getByRole('heading',{name:'Local recovery',exact:true}).isVisible() && !await page.getByTestId('app-version').count(), 'Browser settings mixed recovery with Desktop-only information');

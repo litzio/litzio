@@ -28,6 +28,7 @@ import { assertTableToolGeometry } from "./table-tool-geometry.ts";
 import { withBlockHover } from "./hover.ts";
 import { recoveryRecords } from "./recovery-records.ts";
 import { inputEventScript } from "./input-event-script.ts";
+import { catalogAccessPath } from "./host-environment.ts";
 import { verifyBuiltAppearance } from "./desktop-appearance.ts";
 
 const url = process.env.LITZIO_BROWSER_URL ?? process.env.LITZIO_BROWSER_SERVER_URL;
@@ -207,8 +208,17 @@ for (const name of scenarios) {
       report: (markdown: string, text: string) => citationReport(parse(markdown), [{ source: "../refs.bib", status: "ok", text }]),
     };
     const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "plugin-artifact");
-    const catalogPlugin = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "catalog-plugin");
-    const catalogSource = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "catalog-source");
+    const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR ?? path.join(runDirectory, "plugin-catalog");
+    const catalogAccess = catalogAccessPath(catalogRoot, process.env.LITZIO_BROWSER_CATALOG_UNC === "1");
+    const catalogPlugin = path.join(catalogRoot, "author");
+    const catalogSource = path.join(catalogRoot, "source");
+    const catalogEmpty = path.join(catalogRoot, "empty");
+    const activationGate = path.join(catalogRoot, "activate");
+    const otherCatalogPlugins = [
+      { id: "fixture.catalog-notes", name: "Notes export", description: "Save a shareable copy of your review notes." },
+      { id: "fixture.catalog-layout", name: "Layout preview", description: "Preview document styles on supported PCs." },
+      { id: "fixture.catalog-checklist", name: "Document checklist", description: "Collect open questions, review criteria, and decisions for the next reviewer in one place." },
+    ];
     const writeCatalogScreen = (label: string) => writeFileSync(path.join(catalogPlugin, "screen.jsx"),
       `export default function Screen(){return <p>${label}</p>;}`);
     const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
@@ -264,8 +274,19 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       mkdirSync(pluginDirectory, { recursive: true });
       mkdirSync(catalogPlugin, { recursive: true });
       mkdirSync(catalogSource, { recursive: true });
-      writeCodePluginManifest(catalogPlugin, { id: "fixture.catalog-screen", name: "Catalog screen fixture", version: "1", entry: "host.mjs", screen: "screen.jsx" });
-      writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate(){return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}}");
+      mkdirSync(catalogEmpty, { recursive: true });
+      writeFileSync(path.join(catalogEmpty, "plugins.json"), '{"formatVersion":1,"plugins":[]}');
+      writeCodePluginManifest(catalogPlugin, { id: "fixture.catalog-screen", name: "Catalog screen fixture", version: "1.0.0", entry: "host.mjs",
+        description: "Review the document and its source side by side.", screen: "screen.jsx" });
+      const simpleHost = "return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}";
+      writeFileSync(path.join(catalogPlugin, "host.mjs"), "import { existsSync } from 'node:fs'; import { setTimeout } from 'node:timers/promises';\nexport async function activate(){" +
+        "const deadline=Date.now()+90000; while(!existsSync(" + JSON.stringify(activationGate) + ")){if(Date.now()>deadline)throw new Error('Activation gate expired'); await setTimeout(50);}" + simpleHost + "}");
+      if (screenshots) for (const plugin of otherCatalogPlugins) {
+        const directory = path.join(catalogRoot, plugin.id);
+        mkdirSync(directory, { recursive: true });
+        writeCodePluginManifest(directory, { ...plugin, entry: "host.mjs", version: "1.0.0", screen: "screen.jsx" });
+        writeFileSync(path.join(directory, "host.mjs"), "export function activate(){" + simpleHost + "}");
+      }
       writeCatalogScreen("Catalog screen first");
       writeFileSync(otherJobInput, JSON.stringify({ label: "CLI connection" }));
       writeCodePluginManifest(pluginDirectory,{id: "fixture.drive",name: "Drive fixture",version: "1.2.3",entry: "host.mjs",description: "Isolated folder fixture",operations: [{ id: "snapshot", outputSchema: { type: "string" } }],settingsSchema: { type: "object", properties: { label: { type: "string", title: "Connection label" } }, additionalProperties: false },secrets: [{ id: "pat", title: "Access token", scope: "connection", required: false }],screen:"screen.jsx"});
@@ -322,7 +343,17 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     }`);
     if (name === "http-plugins") writeDriveScreen("Runtime fixture");
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
-      catalog: { directory: catalogPlugin, source: catalogSource, editScreen: () => writeCatalogScreen("Catalog screen second") },
+      catalog: {
+        directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"),
+        editScreen: () => writeCatalogScreen("Catalog screen second"),
+        releaseActivation: () => writeFileSync(activationGate, ""),
+        moveBundle(file: string, away: boolean) {
+          if (!/^fixture\.catalog-screen--[a-f0-9]{64}\.litzio-plugin\.tgz$/.test(file)) throw new Error("Expected this fixture's catalog bundle");
+          const target = path.join(catalogSource, file);
+          renameSync(away ? target : target + ".hidden", away ? target + ".hidden" : target);
+        },
+        other: otherCatalogPlugins.map(plugin => ({ ...plugin, directory: path.join(catalogAccess, plugin.id) })),
+      },
       // An outside edit of a content-editing fixture (#1976), as another program would write it.
       fileActions: { folder: fileActionFolder, plugins: fileActionPlugins },
       writeContentEditDocument(name: string, source: string) {

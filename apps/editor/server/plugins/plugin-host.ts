@@ -11,7 +11,7 @@ import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginP
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, InstalledArtifacts } from "./installed-artifacts.ts";
-import { CatalogError, bundleRequirements, catalogDirectory, catalogError, pluginId, publishBundle, readCatalog, sha256, stageBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, bundleRequirements, catalogDirectory, catalogError, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, type CatalogEntry } from "./plugin-catalog.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
@@ -36,6 +36,7 @@ import { PluginStorageStore } from "./plugin-storage.ts";
 type StorageInput = { id?: string; plugin?: string; method?: unknown; key?: unknown; value?: unknown };
 const publishInput = z.strictObject({
   input: z.string().min(1), to: z.string().min(1), track: z.enum(GITHUB_TRACKS).optional(),
+  sourceName: sourceName.optional(),
   ...bundleRequirements, targetPlatform: bundleRequirements.targetPlatform.optional(),
 });
 const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional() });
@@ -435,7 +436,7 @@ export class PluginHost {
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
           iconDigest: m.icon && !!r.trusted ? digest : undefined, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
-          activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r) };
+          activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), catalogSha256: r.catalog?.entry.sha256 };
       } catch (e) {
         const failure = this.errors.get(id);
         const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
@@ -626,7 +627,7 @@ export class PluginHost {
   }
 
   private async publish(input: z.infer<typeof publishInput>, github: GitHubSource, creationScope: FileAccess, progress?: PluginApplyProgress) {
-    const { input: locator, to, track, ...requirements } = input;
+    const { input: locator, to, track, sourceName, ...requirements } = input;
     const fromGitHub = !!parseGitHubSource(locator);
     if (!fromGitHub && (track || locator.includes("://"))) throw new CatalogError("invalid_publish_input", "Provide a plugin folder or a GitHub plugin URL. Track applies only to GitHub.");
     const destination = await catalogDirectory(to, this.access);
@@ -674,7 +675,7 @@ export class PluginHost {
       return await publishBundle(destination, stage, {
         id: manifest.id, name: manifest.name, description: manifest.description, version: manifest.version ?? null,
         icon: manifest.contributes.screens[0]?.icon,
-      }, requirements, (sent, total) => {
+      }, requirements, sourceName, (sent, total) => {
         if (!progress) return;
         if (sent === 0) enterApplyStage(progress, "publishing");
         progress.upload = { sent, total };
@@ -737,6 +738,7 @@ export class PluginHost {
   private async applyCatalog(action: "install" | "update" | "reload", id: string, locator: string,
     progress?: PluginApplyProgress, attempt?: ManagementAttempt, pinned?: CatalogEntry, expectedSha256?: string) {
     const { sourceId, directory } = await this.sources.open(locator);
+    if (progress) progress.sourceId = sourceId;
     if (action === "install" && Object.hasOwn(this.installed, id)) {
       const previous = this.installed[id]!;
       const sameSource = "catalog" in previous && previous.catalog?.sourceId === sourceId;
@@ -1057,7 +1059,7 @@ export class PluginHost {
 
   applyProgress() { return structuredClone([...this.applyAttempts.values()].reverse()); }
 
-  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; track?: GitHubTrack; to?: string; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string; sha256?: string } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
+  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; sourceName?: string; track?: GitHubTrack; to?: string; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string; sha256?: string } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error("Plugin Host is closing"));
     if (action === "screen-invoke") return this.invokeOperation(args.operation!, args.input, undefined, args.plugin);
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
@@ -1074,9 +1076,9 @@ export class PluginHost {
     const attempt: ManagementAttempt | undefined = this.log && managementLogActions.has(action) ? { id: args.id, stage: "artifact" } : undefined;
     let started: number, source: "github" | "local" | "catalog" | undefined;
     let progress: PluginApplyProgress | undefined;
-    const beginProgress = (action: PluginApplyProgress["action"], target: string, willRestart: boolean) => {
+    const beginProgress = (action: PluginApplyProgress["action"], target: string, willRestart: boolean, sourceId?: string) => {
       const requestId = observationId ?? randomUUID();
-      progress = { requestId, target, action, willRestart, stages: ["checking"], stageStartedAt: Date.now() };
+      progress = { requestId, target, action, sourceId, willRestart, stages: ["checking"], stageStartedAt: Date.now() };
       this.applyAttempts.delete(requestId);
       this.applyAttempts.set(requestId, progress);
       // The queue has one active apply. Keep a bounded tail so observers can catch short phases.
@@ -1085,7 +1087,10 @@ export class PluginHost {
     const finishProgress = (outcome: "success" | "failure", error?: unknown) => {
       if (!progress || progress.finishedAt !== undefined) return;
       progress.finishedAt = Date.now();
-      if (outcome === "failure") progress.error = applyFailureMessage(error);
+      if (outcome === "failure") {
+        progress.error = applyFailureMessage(error);
+        if (error instanceof CatalogError) progress.code = error.code;
+      }
     };
     const logResult = (outcome: "success" | "failure", error?: unknown) => {
       if (!attempt) return;
@@ -1101,7 +1106,10 @@ export class PluginHost {
     // A reload candidate may be occupying the management queue while it activates.
     if (interruptId) this.cancelActivation(interruptId);
     let finishEnable: (() => Promise<unknown>) | undefined;
-    const run = this.serial.then(async () => {
+    // Registration and catalog reads use atomically replaced files. A reopened
+    // Settings tab can render the row while application still owns the queue.
+    const readingSource = action === "source-list" || action === "source-show";
+    const run = (readingSource ? Promise.resolve() : this.serial).then(async () => {
       if (this.closed) throw new Error("Plugin Host is closing");
       if (interruptId) {
         const activation = this.activating.get(interruptId);
@@ -1131,7 +1139,7 @@ export class PluginHost {
             const issue = compatibility(entry, this.productVersion);
             return { ...entry, compatible: !issue, ...(issue ? { code: issue.code, error: issue.message } : {}) };
           });
-          return { sourceId, formatVersion: catalog.formatVersion, plugins, receipt: receipt("success") };
+          return { sourceId, name: catalog.name, formatVersion: catalog.formatVersion, plugins, receipt: receipt("success") };
         } catch (error) { return catalogFailure(error); }
       }
       if (publishing) {
@@ -1143,7 +1151,7 @@ export class PluginHost {
         let file = "artifact directory";
         try {
           if (catalogInstall) {
-            beginProgress("install", id, true);
+            beginProgress("install", id, true, sha256.safeParse(catalogInstall.source).data);
             const result = await this.applyCatalog("install", id, catalogInstall.source, progress, attempt, undefined, catalogInstall.sha256);
             if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
             return { ...result, plugins: await this.list(), receipt: receipt("success") };
@@ -1270,7 +1278,7 @@ export class PluginHost {
         else if (action === "reload" || action === "update") {
           if (!("installationId" in r)) throw new Error(PLUGIN_SOURCE_READD_REQUIRED);
           if (r.catalog) {
-            beginProgress(action, id, action === "reload" || r.enabled && !!r.trusted);
+            beginProgress(action, id, action === "reload" || r.enabled && !!r.trusted, r.catalog.sourceId);
             try {
               const result = await this.applyCatalog(action, id, r.catalog.sourceId, progress, attempt, action === "reload" ? r.catalog.entry : undefined);
               if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
@@ -1314,7 +1322,7 @@ export class PluginHost {
       this.save();
       return { id, plugins: await this.list(), receipt: receipt("success") };
     });
-    this.serial = run.catch(() => {});
+    if (!readingSource) this.serial = run.catch(() => {});
     return run.then(value => finishEnable ? finishEnable() : value).catch(error => {
       finishProgress("failure", error);
       logResult("failure", error);

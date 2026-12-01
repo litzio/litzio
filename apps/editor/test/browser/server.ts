@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
+import { catalogAccessPath } from "./host-environment.ts";
 
 const log = process.env.LITZIO_BROWSER_SERVER_LOG;
 if (log) for (const stream of [process.stdout, process.stderr]) {
@@ -33,9 +34,12 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
   });
   const port = (reservation.address() as { port: number }).port;
   await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
+  const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR;
+  const uncCatalog = catalogRoot && process.env.LITZIO_BROWSER_CATALOG_UNC === "1" ? catalogAccessPath(catalogRoot, true) : undefined;
   const child = fork(path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), [
     "daemon", "run", "--channel", "development", "--port", String(port),
     "--root", "tmp/http-host-a", "--root", "tmp/http-host-b",
+    ...(uncCatalog ? ["--root", uncCatalog] : []),
   ], { cwd: REPOSITORY_ROOT, execArgv: rejectionFixture ? ["--import", rejectionFixture] : [],
     stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
   child.stdout!.on("data", chunk => process.stdout.write(chunk));

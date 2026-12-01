@@ -12,6 +12,7 @@ const suffix = ".litzio-plugin.tgz";
 const indexName = "plugins.json";
 export const pluginId = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 export const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+export const sourceName = z.string().trim().min(1).max(160).regex(/^[^\u0000-\u001f\u007f]+$/u);
 export const targetPlatform = z.string().regex(/^(?:any|[a-z0-9]+-[a-z0-9]+)$/);
 const minimumVersion = z.string().regex(/^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/);
 export const bundleRequirements = { targetPlatform, minSdkVersion: minimumVersion.optional(), minHostVersion: minimumVersion.optional() };
@@ -22,7 +23,7 @@ export const catalogEntry = z.strictObject({
   version: z.string().nullable(), file: z.string().max(255), sha256, ...bundleRequirements,
   icon: z.string().regex(/^[A-Za-z][A-Za-z0-9]*$/).optional(),
 }).refine(entry => entry.file === fileName(entry.id, entry.sha256), "Invalid plugin bundle filename");
-const catalogSchema = z.strictObject({ formatVersion: z.literal(1), plugins: z.array(catalogEntry) })
+const catalogSchema = z.strictObject({ formatVersion: z.literal(1), name: sourceName.optional(), plugins: z.array(catalogEntry) })
   .refine(value => new Set(value.plugins.map(item => item.id)).size === value.plugins.length, "Duplicate plugin ID");
 export type CatalogEntry = z.infer<typeof catalogEntry>;
 export type BundleRequirements = Omit<z.infer<typeof metadataSchema>, "formatVersion">;
@@ -58,9 +59,14 @@ export async function catalogDirectory(directory: string, access: FileAccess) {
   try {
     const locator = path.resolve(directory);
     const real = await catalogDeadline(access ? access.resolveDirectory(locator) : realpath(locator));
-    if (!(await catalogDeadline(lstat(real))).isDirectory()) throw new Error("Expected folder");
+    if (!(await catalogDeadline(lstat(real))).isDirectory()) throw new CatalogError("source_missing", "The plugin source folder was not found.");
     return real;
-  } catch (error) { throw catalogError(error); }
+  } catch (error) {
+    if (process.platform !== "win32" || !directory.startsWith("\\\\")) {
+      if (["ENOENT", "ENOTDIR"].includes(codeOf(error) ?? "")) throw new CatalogError("source_missing", "The plugin source folder was not found.");
+    }
+    throw catalogError(error);
+  }
 }
 
 export async function readCatalog(directory: string, allowMissing = false): Promise<Catalog> {
@@ -185,7 +191,7 @@ async function inspectFiles(directory: string) {
 }
 
 export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
-  requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, onCopy?: (bytes: number, total: number) => void) {
+  requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, name?: string, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
   const { entries, native, ...contents } = await inspectFiles(stage);
   const platform = requirements.targetPlatform ?? (native ? process.platform + "-" + process.arch : "any");
@@ -203,6 +209,8 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const temporaryIndex = temporary + ".json";
   const previous = catalog.plugins.find(item => item.id === plugin.id);
   const changed = previous?.sha256 !== digest;
+  const nextName = name ?? catalog.name;
+  const sourceNameChanged = nextName !== catalog.name;
   onCopy?.(0, bytes);
   try {
     if (archives.some(item => item.name === entry.file)) {
@@ -212,8 +220,8 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
       await transfer(archive, temporary, received => onCopy?.(received, bytes));
       await catalogDeadline(rename(temporary, target));
     }
-    if (changed) {
-      const next: Catalog = { formatVersion: 1, plugins: [...catalog.plugins.filter(item => item.id !== plugin.id), entry] };
+    if (changed || sourceNameChanged) {
+      const next: Catalog = { formatVersion: 1, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins };
       await catalogDeadline(writeFile(temporaryIndex, JSON.stringify(next, null, 2) + "\n", { flag: "wx" }));
       try { await catalogDeadline(rename(temporaryIndex, path.join(directory, indexName))); }
       catch (error) {
@@ -224,7 +232,7 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
     }
     const referenced = new Set(catalog.plugins.map(item => item.file));
     return {
-      entry, changed, bytes, contents,
+      entry, changed, sourceName: nextName, sourceNameChanged, bytes, contents,
       unreferencedBundles: archives.filter(item => item.isFile() && /--[0-9a-f]{64}\.litzio-plugin\.tgz$/.test(item.name) && !referenced.has(item.name)).length,
       warnings: contents.bytes >= 300 * 1024 ** 2 ? ["The expanded bundle exceeds 300 MiB. Review the largest files before distributing."] : [],
     };

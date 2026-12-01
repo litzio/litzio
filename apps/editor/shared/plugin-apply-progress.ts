@@ -14,12 +14,14 @@ export const PLUGIN_APPLY_LABELS = {
 export type PluginApplyProgress = {
   requestId: string;
   target: string;
+  sourceId?: string;
   action: "register" | "install" | "update" | "reload" | "publish";
   willRestart: boolean;
   stages: PluginApplyStage[];
   stageStartedAt: number;
   finishedAt?: number;
   error?: string;
+  code?: string;
   download?: { received: number; total?: number };
   upload?: { sent: number; total: number };
 };

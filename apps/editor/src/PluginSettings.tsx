@@ -1,5 +1,9 @@
 import { GITHUB_LOGIN_HINT, GITHUB_RATE_LIMIT, GITHUB_RETRY_AFTER, GITHUB_RETRY_LATER } from "../shared/github-source-error.ts";
-import { PLUGIN_APPLY_LABELS, PLUGIN_APPLY_STAGES, type PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
+import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
+import { Tabs } from "@base-ui/react/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
+import { PluginApplySteps as ApplySteps } from "./PluginApplySteps.tsx";
+import { PluginSources, pluginSourceError, usePluginSources } from "./PluginSources.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -15,7 +19,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { PLUGIN_REGISTRATION_CHANGED, healthCheckResultSchema, parseGitHubSource, type GitHubTrack, type HealthCheckResult } from "@litzio/plugin-sdk";
 import { ChoiceGroup } from "./components/ui/choice-group.tsx";
-import { Check, Circle, Info, LoaderCircle, Minus, Settings, X } from "lucide-react";
+import { ChevronDown, Info, Settings } from "lucide-react";
 import { useHostClient } from "./host-context.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -38,7 +42,8 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const [folderProblem, setFolderProblem] = useState(false);
   const [rowProblems, setRowProblems] = useState(new Map<string, { action: RowAction; message: string }>());
   const [reinstalling, setReinstalling] = useState<string>();
-  const githubButton = useRef<HTMLButtonElement>(null);
+  const [tab, setTab] = useState("installed");
+  const registry = usePluginSources();
   const removeButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();
@@ -46,9 +51,14 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const browse = useCallback(async (path: string) => { const r = await client.request(`/api/folder-browse?path=${encodeURIComponent(path)}`); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v; }, [client]);
   const places = useCallback(async () => { const r = await client.request("/api/folder-places"); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v.places; }, [client]);
   const current = plugins.find(p => p.id === selected);
+  const sourceFor = (plugin: Plugin) => {
+    const id = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
+    return registry.sources?.find(source => source.sourceId === id);
+  };
+  const wasSourceRemoved = (plugin: Plugin) => plugin.source?.kind === "catalog" && !!registry.sources && !sourceFor(plugin);
   const activeApply = applyProgress.find(progress => progress.finishedAt === undefined);
   const busy = pending || !!activeApply;
-  const registerApply = applyProgress.find(progress => progress.action !== "update");
+  const registerApply = applyProgress.find(progress => progress.action === "register");
   const updateApply = (id: string) => {
     const progress = applyProgress.find(item => item.action === "update" && item.target === id);
     return progress && (progress.finishedAt === undefined || progress.error) ? progress : undefined;
@@ -100,10 +110,18 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
       if (!enabling) setBusy(false);
     }
   };
-  return <section className="settings-group" aria-label={i18n.t("Plugins")}>
+  const sources = <PluginSources registry={registry} plugins={plugins} applyProgress={applyProgress} change={change} busy={busy} active={tab === "sources"} />;
+  const installed = <section className="settings-group" aria-label={i18n.t("Plugins")}>
     <div className="settings-actions plugin-actions">
-      <Button ref={addButton} size="sm" variant="outline" disabled={busy} onClick={() => { setListProblem(""); setChoosing(true); }}>{i18n.t("Add plugin…")}</Button>
-      <Button ref={githubButton} size="sm" variant="outline" disabled={busy && activeApply?.action !== "register"} onClick={() => { setListProblem(""); setFromGitHub(true); }}>{i18n.t("Add from GitHub…")}</Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button ref={addButton} size="sm" variant="outline" disabled={busy && activeApply?.action !== "register"} />}>
+          {i18n.t("More ways to add")}<ChevronDown />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem disabled={busy} onClick={() => { setListProblem(""); setChoosing(true); }}>{i18n.t("Add from local folder…")}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { setListProblem(""); setFromGitHub(true); }}>{i18n.t("Add from GitHub…")}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {!fromGitHub && registerApply && (registerApply.finishedAt === undefined || registerApply.error) ?
         <div className="plugin-register-progress"><span className="type-helper">{registerApply.target.replace(/^https:\/\/github\.com\//i, "")}</span><PluginApplySteps progress={registerApply} /></div> : null}
       <Button size="sm" variant="outline" disabled={busy || !plugins.length} onClick={async () => { setChecking(true); await run("check-updates", {}); setChecking(undefined); }}>{i18n.t(checking === true ? "Checking…" : "Check for updates")}</Button>
@@ -132,10 +150,11 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
           return message === PLUGIN_MANIFEST_MISSING ? i18n.t(PLUGIN_MANIFEST_MISSING) : message;
         }
       }} />
-    <GitHubPluginDialog open={fromGitHub} returnFocus={githubButton} onClose={() => setFromGitHub(false)}
+    <GitHubPluginDialog open={fromGitHub} returnFocus={addButton} onClose={() => setFromGitHub(false)}
       applyProgress={applyProgress} active={activeApply?.action === "register" ? activeApply : undefined}
       add={(source, track) => change("register", { source, track })} />
     {error || listProblem ? <Notice tone="error" className="plugin-list-error"><GitHubError message={error || listProblem} /></Notice> : null}
+    {!plugins.length && !error ? <p className="plugin-list-error type-helper">{i18n.t("No plugins installed")}</p> : null}
     {plugins.map(plugin => {
       const progress = updateApply(plugin.id);
       const rowProblem = progress ? undefined : rowProblems.get(plugin.registrationId ?? plugin.id);
@@ -149,10 +168,13 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
         (plugin.error === PLUGIN_SOURCE_READD_REQUIRED ? i18n.t(PLUGIN_SOURCE_READD_REQUIRED) : plugin.error);
       const activation = plugin.activation;
       const version = plugin.artifactChanged ? undefined : plugin.version ? i18n.t("Version {{version}}", { version: plugin.version }) : i18n.t("No version");
+      const catalog = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
+      const origin = sourceFor(plugin);
+      const sourceRemoved = wasSourceRemoved(plugin);
       return <section key={plugin.id} aria-label={plugin.name ?? plugin.id}>
-        <Row label={<span className="plugin-heading"><PluginIcon client={client} plugin={plugin.id} digest={plugin.iconDigest} />{plugin.name ?? plugin.id}</span>} description={<>{[version, sourceLabel(plugin), plugin.description].filter(Boolean).join(" · ")}{progress ? <PluginApplySteps progress={progress} /> : <PluginUpdateState plugin={plugin} />}</>}>
+        <Row label={<span className="plugin-heading"><PluginIcon client={client} plugin={plugin.id} digest={plugin.iconDigest} />{plugin.name ?? plugin.id}</span>} description={<>{origin ? <>{version ? version + " · " : null}<span title={origin.path}>{i18n.t("Plugin sources")} · {origin.name ?? origin.path}</span>{plugin.description ? " · " + plugin.description : null}</> : [version, sourceLabel(plugin), plugin.description].filter(Boolean).join(" · ")}{progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <div><PluginSourceRemoved /></div> : <PluginUpdateState plugin={plugin} />}</>}>
           {plugin.artifactChanged ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button> : null}
-          {plugin.update?.available ? <Button size="sm" variant="outline" disabled={busy} aria-label={i18n.t("Update {{name}}", { name: plugin.name ?? plugin.id })} onClick={() => void runRow(plugin, "update")}>{i18n.t("Update")}</Button> : null}
+          {plugin.update?.available && !sourceRemoved && (!catalog || !plugin.update.error) ? <Button size="sm" variant="outline" disabled={busy} aria-label={i18n.t("Update {{name}}", { name: plugin.name ?? plugin.id })} onClick={() => void runRow(plugin, "update")}>{i18n.t("Update")}</Button> : null}
           {activation === "slow" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button> : null}
           {activation ? <PluginState tone={activation === "slow" ? "warning" : "progress"} label={i18n.t(activation === "slow" ? "Not responding" : "Loading")}
             detail={i18n.t(activation === "slow" ? "The plugin is taking longer than expected. You can wait or restart it." : "Plugin features become available when loading finishes.")} /> :
@@ -172,9 +194,9 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
         {current && dialogProblem ? <Notice tone="error"><GitHubError message={dialogProblem} /></Notice> : null}
         {current ? <ConnectionSettings key={current.id} plugin={current} change={change} busy={busy} /> : null}
         {current ? <div className="settings-actions plugin-actions">
-          {currentApply ? <PluginApplySteps progress={currentApply} /> : checking !== current.id ? <PluginUpdateState plugin={current} upToDate /> : null}
-          {current.update?.available ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { setProblem(""); void runRow(current, "update"); }}>{i18n.t("Update")}</Button> : null}
-          <Button size="sm" variant="outline" disabled={busy} onClick={async () => { setChecking(current.id); await run("check-updates", { id: current.id }, setProblem); setChecking(undefined); }}>{i18n.t(checking === current.id ? "Checking…" : "Check for updates")}</Button>
+          {currentApply ? <PluginApplySteps progress={currentApply} /> : wasSourceRemoved(current) ? <PluginSourceRemoved /> : checking !== current.id ? <PluginUpdateState plugin={current} upToDate /> : null}
+          {current.update?.available && !wasSourceRemoved(current) && (current.source?.kind !== "catalog" || !current.update.error) ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { setProblem(""); void runRow(current, "update"); }}>{i18n.t("Update")}</Button> : null}
+          <Button size="sm" variant="outline" disabled={busy || wasSourceRemoved(current)} onClick={async () => { setChecking(current.id); await run("check-updates", { id: current.id }, setProblem); setChecking(undefined); }}>{i18n.t(checking === current.id ? "Checking…" : "Check for updates")}</Button>
           <Button ref={removeButton} size="sm" variant="destructive" disabled={busy} onClick={() => { setProblem(""); setRemoving(true); }}>{i18n.t("Remove")}</Button>
         </div> : null}
         <details><summary>{i18n.t("Details")}</summary><p className="settings-description">{i18n.t(current?.trusted ? "Trusted plugin" : "Trust required")}</p><p className="settings-status" style={{ overflowWrap: "anywhere" }}>{current?.digest}</p></details>
@@ -191,6 +213,17 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
         finally { setBusy(false); }
       }} /> : null}
   </section>;
+  return <Tabs.Root value={tab} onValueChange={setTab} className="plugin-settings-tabs">
+    <Tabs.List className="plugin-settings-tab-list" aria-label={i18n.t("Plugins")}>
+      <Tabs.Tab value="installed" render={<Button size="sm" variant="ghost" />}>{i18n.t("Installed plugins")}</Tabs.Tab>
+      <Tabs.Tab value="sources" render={<Button size="sm" variant="ghost" />}>{i18n.t("Plugin sources")}</Tabs.Tab>
+    </Tabs.List>
+    <Tabs.Panel value="installed">{installed}</Tabs.Panel>
+    <Tabs.Panel value="sources" keepMounted>{sources}</Tabs.Panel>
+  </Tabs.Root>;
+}
+function PluginSourceRemoved() {
+  return <PluginState tone="warning" label={i18n.t("Source removed")} detail={i18n.t("Installed plugins keep working. Add this source again to get updates.")} />;
 }
 /** Show the source used by the action available in the row. */
 function sourceLabel(plugin: Plugin) {
@@ -208,7 +241,7 @@ function PluginUpdateState({ plugin, upToDate = false }: { plugin: Plugin; upToD
   const update = plugin.update, github = plugin.source?.kind === "github";
   if (upToDate && update && !update.available && !update.error) return <PluginState tone="ok" label={i18n.t("Up to date")} />;
   if (update?.error) {
-    const { text, hint } = githubErrorText(github ? update.error : PLUGIN_SOURCE_UNAVAILABLE);
+    const { text, hint } = plugin.source?.kind === "catalog" ? { text: pluginSourceError(update.code) } : githubErrorText(github ? update.error : PLUGIN_SOURCE_UNAVAILABLE);
     return <div><PluginState tone="error" label={i18n.t("Update check failed")} detail={hint ? `${text} ${hint}` : text} /></div>;
   }
   if (!update?.available) return null;
@@ -217,33 +250,9 @@ function PluginUpdateState({ plugin, upToDate = false }: { plugin: Plugin; upToD
   return <div><PluginState tone="warning" label={i18n.t(update.sourceVersion && update.sourceVersion !== update.currentVersion ? "Update available" : "New content available")} detail={versions} /></div>;
 }
 function PluginApplySteps({ progress }: { progress: PluginApplyProgress }) {
-  const current = progress.stages.at(-1)!;
-  const elapsed = Math.max(0, Math.floor(((progress.finishedAt ?? Date.now()) - progress.stageStartedAt) / 1000));
-  const size = progress.download;
-  const bytes = (value: number) => new Intl.NumberFormat(i18n.language, {
-    style: "unit", unit: value < 1_000_000 ? "kilobyte" : "megabyte", maximumFractionDigits: 1,
-  }).format(value / (value < 1_000_000 ? 1_000 : 1_000_000));
-  const metric = current === "downloading" && size && size.received > 0
-    ? size.total ? `${bytes(size.received)} / ${bytes(size.total)}` : bytes(size.received)
-    : elapsed > 0 ? i18n.t("{{seconds}} s", { seconds: elapsed }) : undefined;
-  return <div className="plugin-apply">
-    <ol className="plugin-apply-stages" role="list" aria-label={i18n.t("Plugin apply progress")}>
-      {PLUGIN_APPLY_STAGES.filter(stage => progress.willRestart || stage !== "restarting").map((stage, index) => {
-        const state = stage === current ? progress.error ? "failed" : "active"
-          : progress.stages.includes(stage) ? "done" : index < PLUGIN_APPLY_STAGES.indexOf(current) ? "skipped" : "waiting";
-        const Icon = { done: Check, active: LoaderCircle, failed: X, skipped: Minus, waiting: Circle }[state];
-        const label = i18n.t(PLUGIN_APPLY_LABELS[stage]);
-        const status = i18n.t(({ done: "Completed", active: "In progress", failed: "Failed", skipped: "Skipped", waiting: "Waiting" } as const)[state]);
-        return <li key={stage} data-state={state} aria-current={stage === current ? "step" : undefined} title={`${label} · ${status}`}>
-          <Icon aria-hidden="true" className={state === "active" ? "motion-safe:animate-spin" : undefined} />
-          <span className="plugin-apply-label">{label}</span><span className="sr-only"> · {status}</span>
-        </li>;
-      })}
-    </ol>
-    <span className="sr-only" role="status">{i18n.t(PLUGIN_APPLY_LABELS[current])}{progress.error ? ` · ${i18n.t("Failed")}` : ""}</span>
-    {progress.error ? <span className="plugin-apply-error"><GitHubError message={progress.error} /></span>
-      : metric ? <span className="plugin-apply-metric">{metric}</span> : null}
-  </div>;
+  return <ApplySteps progress={progress} catalog={!!progress.sourceId} errorText={progress.error
+    ? progress.sourceId ? pluginSourceError(progress.code) : <GitHubError message={progress.error} />
+    : undefined} />;
 }
 type GitHubPlugin = { path: string; source: string; id?: string; name?: string; version?: string | null; release: boolean; branch: boolean };
 /** Find plugin folders at a public GitHub address, choose one and its track, then register it like a local folder. */

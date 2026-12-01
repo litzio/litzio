@@ -1810,11 +1810,37 @@ The Plugins header shows the connected Host's plugin SDK version as helper text.
 Settings → About & updates shows the same value on a fact row immediately below the app version.
 Both read `pluginSdkVersion` from `GET /api/host-capabilities`. When the connection or field is
 absent, the version label and value are omitted.
+[About & updates capture](assets/plugin-settings-2125/about-1440-light.png).
 
-1440px captures: [Plugins light](assets/plugin-settings-2125/after-1440-light.png),
-[Plugins dark](assets/plugin-settings-2125/after-1440-dark.png),
-[permission Tooltip](assets/plugin-settings-2125/tooltip-1440-light.png),
-[About & updates with a fixture Desktop bridge](assets/plugin-settings-2125/about-1440-light.png).
+플러그인 설정 본문은 **설치된 플러그인**과 **플러그인 배포처**(Plugin sources) 탭으로 나뉜다.
+설치 목록 머리의 [다른 방식으로 추가] 메뉴에서 로컬 폴더와 GitHub의 기존 추가 흐름을 연다.
+[업데이트 확인]과 행의 [업데이트]는 설치 목록에서 쓸 수 있다. 배포처에서 설치한 행은
+`플러그인 배포처 · <이름 또는 주소>`를 표시한다. 이름이 있을 때도 hover로 주소를 확인할 수 있다.
+
+배포처 탭의 [배포처 추가…]에서 조직이 제공한 폴더 주소를 붙여넣는다. 주소를 저장할 때 실행 권한을 안내하고,
+[설치]를 누르면 해당 등록에 대한 신뢰 확인을 한 번 연다. 취소하면 원래 [설치] 단추로 돌아온다.
+배포처 선택 목록과 설치 목록은 목록 파일의 이름을 사용하고, 이름이 생략된 곳에서는 주소를 표시한다.
+선택 줄의 [배포처 더 보기] 메뉴에서 목록을 새로고침하거나 배포처를 제거한다.
+제거하기 전 설치본은 계속 작동하고 업데이트가 중단된다고 알린다. 제거 뒤 설치 목록에는 배포처 제거됨을 표시한다.
+
+걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
+행에 이름·설명·버전·설치 여부·업데이트·호환성을 표시하고, 호환성 이유는 ⓘ의 hover와 키보드 focus로 제공한다.
+설치·업데이트 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
+탭을 바꾸거나 설정을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
+실패한 단계와 사용자가 할 수 있는 조치는 해당 행이나 입력 곁에 표시한다.
+화살표로 탭을 이동하고 Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
+
+화면 캡처는 같은 PC의 공유 경로를 사용한 격리 HTTP Host에서 만들었다.
+| 상태 | 1920 밝음 | 1920 어두움 | 1440 밝음 | 1440 어두움 |
+| --- | --- | --- | --- | --- |
+| 목록 | [보기](assets/plugin-sources-2124/list-1920-light.png) | [보기](assets/plugin-sources-2124/list-1920-dark.png) | [보기](assets/plugin-sources-2124/list-1440-light.png) | [보기](assets/plugin-sources-2124/list-1440-dark.png) |
+| 배포처 없음 | [보기](assets/plugin-sources-2124/empty-1920-light.png) | [보기](assets/plugin-sources-2124/empty-1920-dark.png) | [보기](assets/plugin-sources-2124/empty-1440-light.png) | [보기](assets/plugin-sources-2124/empty-1440-dark.png) |
+| 빈 배포처 | [보기](assets/plugin-sources-2124/empty-catalog-1920-light.png) | [보기](assets/plugin-sources-2124/empty-catalog-1920-dark.png) | [보기](assets/plugin-sources-2124/empty-catalog-1440-light.png) | [보기](assets/plugin-sources-2124/empty-catalog-1440-dark.png) |
+| 배포처 추가 | [보기](assets/plugin-sources-2124/add-1920-light.png) | [보기](assets/plugin-sources-2124/add-1920-dark.png) | [보기](assets/plugin-sources-2124/add-1440-light.png) | [보기](assets/plugin-sources-2124/add-1440-dark.png) |
+| 설치 진행 | [보기](assets/plugin-sources-2124/applying-1920-light.png) | [보기](assets/plugin-sources-2124/applying-1920-dark.png) | [보기](assets/plugin-sources-2124/applying-1440-light.png) | [보기](assets/plugin-sources-2124/applying-1440-dark.png) |
+| 꾸러미 누락 | [보기](assets/plugin-sources-2124/failed-1920-light.png) | [보기](assets/plugin-sources-2124/failed-1920-dark.png) | [보기](assets/plugin-sources-2124/failed-1440-light.png) | [보기](assets/plugin-sources-2124/failed-1440-dark.png) |
+| 설치 목록의 출처 | [보기](assets/plugin-sources-2124/installed-1920-light.png) | [보기](assets/plugin-sources-2124/installed-1920-dark.png) | [보기](assets/plugin-sources-2124/installed-1440-light.png) | [보기](assets/plugin-sources-2124/installed-1440-dark.png) |
+| 배포처 제거 뒤 | [보기](assets/plugin-sources-2124/removed-1920-light.png) | [보기](assets/plugin-sources-2124/removed-1920-dark.png) | [보기](assets/plugin-sources-2124/removed-1440-light.png) | [보기](assets/plugin-sources-2124/removed-1440-dark.png) |
 
 ## Template gallery task tab (#936)
 

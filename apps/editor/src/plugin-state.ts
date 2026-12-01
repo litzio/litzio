@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useHostClient } from "./host-context.tsx";
 import type { PluginStatus } from "@litzio/plugin-sdk";
 type SecretStatus = { supported: boolean; declarations: { id: string; title: string; description?: string; configured: boolean; error?: string }[] };
-export type Plugin = { registrationId?: string; iconDigest?: string; healthCheck?: string; secrets?: SecretStatus; id: string; name?: string; version?: string | null; description?: string; digest?: string; trusted?: boolean; enabled: boolean; running: boolean; error?: string; artifactChanged?: true; activation?: PluginActivation; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true; update?: { currentVersion: string | null; sourceVersion: string | null; available: boolean; track?: "release" | "branch"; error?: string }; source?: { kind: "catalog"; sourceId: string } | { kind: "local" } | { kind: "github"; url: string; path?: string; track?: "release" | "branch"; local: boolean }; status?: PluginStatus | null; settings?: Record<string, unknown>; settingsSchema?: { properties?: Record<string, { type?: string; title?: string; description?: string }> } };
+export type Plugin = { catalogSha256?: string; registrationId?: string; iconDigest?: string; healthCheck?: string; secrets?: SecretStatus; id: string; name?: string; version?: string | null; description?: string; digest?: string; trusted?: boolean; enabled: boolean; running: boolean; error?: string; artifactChanged?: true; activation?: PluginActivation; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true; update?: { currentVersion: string | null; sourceVersion: string | null; available: boolean; track?: "release" | "branch"; error?: string; code?: string }; source?: { kind: "catalog"; sourceId: string } | { kind: "local" } | { kind: "github"; url: string; path?: string; track?: "release" | "branch"; local: boolean }; status?: PluginStatus | null; settings?: Record<string, unknown>; settingsSchema?: { properties?: Record<string, { type?: string; title?: string; description?: string }> } };
 export function usePlugins(active = true, observeApply = false) {
   const client = useHostClient(), [plugins, setPlugins] = useState<Plugin[]>([]), [error, setError] = useState("");
   const [applyProgress, setApplyProgress] = useState<PluginApplyProgress[]>([]);
@@ -55,9 +55,9 @@ export function usePlugins(active = true, observeApply = false) {
       window.removeEventListener("plugins-changed", observe);
     };
   }, [client, active, observeApply]);
-  return { plugins, error, applyProgress, async change(action: string, args: Record<string, unknown>) {
+  return { plugins, error, applyProgress, async change(action: string, args: Record<string, unknown>, observationId?: string) {
     ++latestRequest.current;
-    const response = await client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
+    const response = await client.request(observationId ? `/api/plugins?observationId=${encodeURIComponent(observationId)}` : "/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
     const value = await response.json();
     if (!response.ok) {
       if (["enable", "settings", "secret-delete", "update", "register"].includes(action)) window.dispatchEvent(new Event("plugins-changed"));
@@ -65,6 +65,12 @@ export function usePlugins(active = true, observeApply = false) {
       if (value.artifactChanged === true) throw new PluginArtifactChangedError();
       throw new Error(value.error ?? "Plugin operation failed");
     }
-    window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
+    if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
+    else window.dispatchEvent(new Event("plugins-changed"));
+    if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error);
   } };
+}
+
+export class PluginSourceError extends Error {
+  constructor(readonly code?: string, message?: string) { super(message ?? "Plugin operation failed"); }
 }

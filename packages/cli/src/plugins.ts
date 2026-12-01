@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>]|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -21,7 +21,7 @@ const directoryRequest: ActionParser = ([, action, directory, ...rest]) => rest.
 
 const publishOptions = new Map([
   ["--to", "to"], ["--platform", "targetPlatform"], ["--track", "track"],
-  ["--min-sdk", "minSdkVersion"], ["--min-host", "minHostVersion"],
+  ["--min-sdk", "minSdkVersion"], ["--min-host", "minHostVersion"], ["--source-name", "sourceName"],
 ]);
 const publishRequest: ActionParser = ([, action, input, ...options]) => {
   if (!input) return undefined;
