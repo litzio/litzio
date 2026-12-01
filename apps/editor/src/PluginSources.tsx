@@ -93,7 +93,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const source = sources?.find(item => item.sourceId === (selected || applyingSourceId)) ?? sources?.[0];
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
-  const [writeAccess, setWriteAccess] = useState<{ id: string; writable: boolean }>();
+  const [sourceWriteCheck, setSourceWriteCheck] = useState<{ id: string; writable: boolean }>();
   const [publicationState, setPublicationState] = useState<{ id: string; rows: Record<string, Publication> }>();
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
@@ -135,11 +135,11 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   }, [active, sourceId, revision, manage, rememberName]);
   useEffect(() => {
     if (!active || !sourceId) return;
-    setWriteAccess(undefined);
+    setSourceWriteCheck(undefined);
     const controller = new AbortController();
     void manage<{ writable: boolean }>("source-writable", sourceId, controller.signal).then(({ writable }) => {
-      if (!controller.signal.aborted) setWriteAccess({ id: sourceId, writable });
-    }).catch(() => { if (!controller.signal.aborted) setWriteAccess({ id: sourceId, writable: false }); });
+      if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable });
+    }).catch(() => { if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable: false }); });
     return () => controller.abort();
   }, [active, sourceId, manage]);
   useEffect(() => {
@@ -151,7 +151,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     return () => controller.abort();
   }, [active, sourceId, revision, installRevision, manage]);
 
-  const choose = (value: string) => { if (value !== sourceId) { setCatalog({}); setWriteAccess(undefined); setPublicationState(undefined); } select(value); };
+  const choose = (value: string) => { if (value !== sourceId) { setCatalog({}); setSourceWriteCheck(undefined); setPublicationState(undefined); } select(value); };
   const startAdd = () => { setAddress(""); setProblem(""); setCreating(false); setName(""); setAdding(true); };
   const apply = async (entry: Entry, installed?: Plugin) => {
     if (!sourceId || locked) return;
@@ -170,7 +170,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     } finally { setAttempt(undefined); }
   };
 
-  const writable = writeAccess?.id === sourceId && writeAccess?.writable;
+  const writable = sourceWriteCheck?.id === sourceId && sourceWriteCheck?.writable;
   const publications = publicationState?.id === sourceId ? publicationState?.rows : undefined;
   const rows = catalog.entries && [...new Set([...catalog.entries.map(entry => entry.id), ...plugins.map(plugin => plugin.id)])].map(id => {
     const entry = catalog.entries!.find(item => item.id === id);
@@ -202,7 +202,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
         } catch (error) {
           setFailures(previous => ({ ...previous, [key]: error instanceof PluginSourceError && error.code === "source_permission"
-            ? i18n.t("Access denied. Ask the folder owner for write access.") : sourceError(error) }));
+            ? i18n.t("Could not write to the folder. Ask the folder owner for permission.") : sourceError(error) }));
           break;
         } finally { reload(); }
       }
