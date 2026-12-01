@@ -1,5 +1,6 @@
 import { GITHUB_LOGIN_HINT, GITHUB_RATE_LIMIT, GITHUB_RETRY_AFTER, GITHUB_RETRY_LATER } from "../shared/github-source-error.ts";
-import { PLUGIN_APPLY_LABELS, PLUGIN_APPLY_STAGES, type PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
+import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
+import { PluginApplySteps as ApplySteps } from "./PluginApplySteps.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -15,7 +16,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { PLUGIN_REGISTRATION_CHANGED, healthCheckResultSchema, parseGitHubSource, type GitHubTrack, type HealthCheckResult } from "@litzio/plugin-sdk";
 import { ChoiceGroup } from "./components/ui/choice-group.tsx";
-import { Check, Circle, Info, LoaderCircle, Minus, Settings, X } from "lucide-react";
+import { Info, Settings } from "lucide-react";
 import { useHostClient } from "./host-context.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -217,33 +218,7 @@ function PluginUpdateState({ plugin, upToDate = false }: { plugin: Plugin; upToD
   return <div><PluginState tone="warning" label={i18n.t(update.sourceVersion && update.sourceVersion !== update.currentVersion ? "Update available" : "New content available")} detail={versions} /></div>;
 }
 function PluginApplySteps({ progress }: { progress: PluginApplyProgress }) {
-  const current = progress.stages.at(-1)!;
-  const elapsed = Math.max(0, Math.floor(((progress.finishedAt ?? Date.now()) - progress.stageStartedAt) / 1000));
-  const size = progress.download;
-  const bytes = (value: number) => new Intl.NumberFormat(i18n.language, {
-    style: "unit", unit: value < 1_000_000 ? "kilobyte" : "megabyte", maximumFractionDigits: 1,
-  }).format(value / (value < 1_000_000 ? 1_000 : 1_000_000));
-  const metric = current === "downloading" && size && size.received > 0
-    ? size.total ? `${bytes(size.received)} / ${bytes(size.total)}` : bytes(size.received)
-    : elapsed > 0 ? i18n.t("{{seconds}} s", { seconds: elapsed }) : undefined;
-  return <div className="plugin-apply">
-    <ol className="plugin-apply-stages" role="list" aria-label={i18n.t("Plugin apply progress")}>
-      {PLUGIN_APPLY_STAGES.filter(stage => progress.willRestart || stage !== "restarting").map((stage, index) => {
-        const state = stage === current ? progress.error ? "failed" : "active"
-          : progress.stages.includes(stage) ? "done" : index < PLUGIN_APPLY_STAGES.indexOf(current) ? "skipped" : "waiting";
-        const Icon = { done: Check, active: LoaderCircle, failed: X, skipped: Minus, waiting: Circle }[state];
-        const label = i18n.t(PLUGIN_APPLY_LABELS[stage]);
-        const status = i18n.t(({ done: "Completed", active: "In progress", failed: "Failed", skipped: "Skipped", waiting: "Waiting" } as const)[state]);
-        return <li key={stage} data-state={state} aria-current={stage === current ? "step" : undefined} title={`${label} · ${status}`}>
-          <Icon aria-hidden="true" className={state === "active" ? "motion-safe:animate-spin" : undefined} />
-          <span className="plugin-apply-label">{label}</span><span className="sr-only"> · {status}</span>
-        </li>;
-      })}
-    </ol>
-    <span className="sr-only" role="status">{i18n.t(PLUGIN_APPLY_LABELS[current])}{progress.error ? ` · ${i18n.t("Failed")}` : ""}</span>
-    {progress.error ? <span className="plugin-apply-error"><GitHubError message={progress.error} /></span>
-      : metric ? <span className="plugin-apply-metric">{metric}</span> : null}
-  </div>;
+  return <ApplySteps progress={progress} errorText={progress.error ? <GitHubError message={progress.error} /> : undefined} />;
 }
 type GitHubPlugin = { path: string; source: string; id?: string; name?: string; version?: string | null; release: boolean; branch: boolean };
 /** Find plugin folders at a public GitHub address, choose one and its track, then register it like a local folder. */
