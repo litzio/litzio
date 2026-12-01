@@ -10,6 +10,15 @@ const includeSourceFile = (file: string) => path.basename(file).toLowerCase() !=
 // Dependency changes show in package.json and the lockfile; hashing node_modules would stall the Host.
 const digestSourceFile = (file: string) => includeSourceFile(file) && path.basename(file).toLowerCase() !== "node_modules";
 
+export async function copyPluginFiles(source: string, directory: string) {
+  await cp(source, directory, { recursive: true, filter: async file => {
+    if (!includeSourceFile(file)) return false;
+    const entry = await lstat(file);
+    if (!entry.isDirectory() && !entry.isFile()) throw new Error("Artifact must contain real files, not linked dependencies");
+    return true;
+  } });
+}
+
 /** Resolve aliases in the existing prefix even when the requested path does not exist. */
 export function canonicalRecordedPath(directory: string): string {
   try { return canonicalFilePath(directory); }
@@ -52,8 +61,12 @@ export class InstalledArtifacts {
 
   /** Authoring and management work never targets installed copies; only Host loading writes there. */
   assertOutside(directory: string) {
+    this.assertOutsideCanonical(canonicalRecordedPath(path.resolve(directory)));
+  }
+
+  assertOutsideCanonical(directory: string) {
     const storage = path.join(canonicalRecordedPath(path.dirname(this.location)), path.basename(this.location));
-    if (inside(storage, canonicalRecordedPath(path.resolve(directory)))) {
+    if (inside(storage, directory)) {
       throw Object.assign(new Error("Installed plugin copies belong to the Host; use the plugin source folder"), { code: "installed_copy" });
     }
   }
@@ -71,12 +84,7 @@ export class InstalledArtifacts {
     mkdirSync(root, { recursive: true });
     mkdirSync(directory);
     try {
-      await cp(source, directory, { recursive: true, filter: async file => {
-        if (!includeSourceFile(file)) return false;
-        const entry = await lstat(file);
-        if (!entry.isDirectory() && !entry.isFile()) throw new Error("Artifact must contain real files, not linked dependencies");
-        return true;
-      } });
+      await copyPluginFiles(source, directory);
       const sourceDigest = this.sourceDigest(directory);
       if (this.sourceDigest(source) !== sourceDigest) throw new Error("Plugin source changed while copying");
       return { installationId, directory, sourceDigest };

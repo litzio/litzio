@@ -7,6 +7,7 @@ import { c } from "tar";
 
 type GitObject = { type: "blob"; content: Buffer } | { type: "tree"; entries: { name: string; type: "blob" | "tree"; sha: string }[] };
 type Release = { tag: string; prerelease?: boolean; draft?: boolean };
+type GitFiles = Record<string, string | Buffer>;
 
 /**
  * The subset of the public GitHub REST API the plugin Host reads. Objects use Git's
@@ -14,7 +15,7 @@ type Release = { tag: string; prerelease?: boolean; draft?: boolean };
  */
 export class FakeGitHub {
   private objects = new Map<string, GitObject>();
-  private commits = new Map<string, { tree: string; files: Record<string, string> }>();
+  private commits = new Map<string, { tree: string; files: GitFiles }>();
   private repos = new Map<string, { defaultBranch: string; refs: Map<string, string>; releases: Release[] }>();
   private server?: Server;
   /** Routes requested, for asserting what a check needed. */
@@ -39,7 +40,7 @@ export class FakeGitHub {
     this.objects.set(sha, object);
     return sha;
   }
-  private tree(files: Record<string, string>, prefix = ""): string {
+  private tree(files: GitFiles, prefix = ""): string {
     const names = new Map<string, "blob" | "tree">();
     for (const file of Object.keys(files)) if (file.startsWith(prefix)) {
       const [name, ...rest] = file.slice(prefix.length).split("/");
@@ -56,7 +57,7 @@ export class FakeGitHub {
     this.repos.set(`${owner}/${repo}`, state);
     return {
       /** Replace a branch's whole content; returns the new commit SHA. */
-      push: (branch: string, files: Record<string, string>) => {
+      push: (branch: string, files: GitFiles) => {
         const tree = this.tree(files);
         const commit = createHash("sha1").update(`${tree}:${this.commits.size}`).digest("hex");
         this.commits.set(commit, { tree, files: { ...files } });

@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { GITHUB_TRACKS, parseGitHubSource } from "@litzio/plugin-sdk";
 import { installationIdPattern } from "./installed-artifacts.ts";
+import { catalogEntry } from "./plugin-catalog.ts";
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const gitSha = z.string().regex(/^[0-9a-f]{40}$/);
@@ -37,8 +38,10 @@ const installed = z.strictObject({
   installationId: z.string().regex(installationIdPattern),
   sourceDirectory: directory.optional(),
   github: github.optional(),
+  catalog: z.strictObject({ sourceId: digest, entry: catalogEntry }).optional(),
   sourceDigest: digest,
-}).refine(record => !!record.sourceDirectory || !!record.github?.commit, "A registration needs a local folder or an applied GitHub commit");
+}).refine(record => record.catalog ? !record.sourceDirectory && !record.github : !!record.sourceDirectory || !!record.github?.commit,
+  "A registration needs a local folder, an applied GitHub commit, or a catalog bundle");
 const legacy = z.strictObject({ ...fields, directory, enabledChoice: z.boolean().optional() });
 // 0.0.2 also persisted bundled registrations, even when bundle verification left an empty digest.
 const legacyBundled = legacy.extend({ bundled: z.literal(true), digest: z.union([digest, z.literal("")]) });

@@ -2647,3 +2647,274 @@ test("screen compilation refuses the Node document SDK entry", async () => {
     assert.throws(() => compileScreen(root, "screen.jsx", true), /Could not resolve|local plugin files|unsupported/);
   } finally { rmSync(root, {recursive:true,force:true}); }
 });
+
+test("folder sources publish and apply immutable bundles while retaining the running registration on failure", async t => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-catalog-"));
+  const root = process.platform === "win32" ? path.join(temp, "alias") : temp;
+  if (root !== temp) {
+    const real = path.join(temp, "real");
+    fs.mkdirSync(real);
+    symlinkSync(real, root, "junction");
+  }
+  const directory = path.join(root, "plugin");
+  const source = path.join(root, "source");
+  fs.mkdirSync(directory);
+  fs.mkdirSync(source);
+  const id = "fixture.catalog";
+  const options = { authoringDirectory: path.join(root, "authoring"), storageDirectory: path.join(root, "storage"), dataDirectory: path.join(root, "data") };
+  const publisher = new PluginHost(path.join(root, "publisher.json"), options);
+  const receiver = new PluginHost(path.join(root, "recipient.json"), options);
+  t.after(async () => {
+    await Promise.all([publisher.close(), receiver.close()]);
+    rmSync(temp, { recursive: true, force: true });
+  });
+  const screen = path.join(directory, "screen.jsx");
+  const writeScreen = (label: string) => writeFileSync(screen, `export default function Screen(){return <p>${label}</p>;}`);
+  writeScreen("SCREEN_FIRST");
+  writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({ id, name: "Catalog fixture", version: "1", entry: "host.mjs", screen: "screen.jsx" }));
+  const writeHost = (message: string, fail = false) => {
+    writeFileSync(path.join(directory, "host.mjs"), 'export function activate() {' +
+      (fail ? 'throw new Error("candidate failed");' : '') +
+      'return {operations:{},status:()=>({available:true,message:' + JSON.stringify(message) + '}),dispose(){}}}');
+  };
+  const publish = async (targetPlatform?: string) => await publisher.invoke("publish", { input: directory, to: source, ...(targetPlatform ? { targetPlatform } : {}) }) as any;
+  const show = async (ref: string) => await receiver.invoke("source-show", { source: ref }) as any;
+  const readInstalled = async () => (await receiver.list()).find(plugin => plugin.id === id)!;
+  const readScreen = () => receiver.viewScreens().find(screen => screen.plugin === id)!;
+  const apply = async (action: "update" | "reload" | "check-updates") => await receiver.invoke(action, { id }) as any;
+
+  writeHost("first");
+  assert.equal((await publisher.invoke("bundle", { directory }) as any).receipt.outcome, "success");
+  const originalBundle = readFileSync(path.join(directory, "screen.bundle.js"));
+  const first = await publish();
+  assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
+  const repeated = await publish();
+  assert.equal(repeated.entry.sha256, first.entry.sha256);
+  assert.equal(repeated.changed, false);
+  assert.equal(first.entry.targetPlatform, "any");
+  assert.ok(first.contents.largest.some((item: { path: string }) => item.path === "host.mjs"));
+  const saved = await receiver.invoke("source-add", { source }) as any;
+  const sourceId = saved.source.sourceId;
+  assert.equal((await show(sourceId)).plugins[0].compatible, true);
+  assert.equal((await receiver.invoke("install", { id, source, sha256: "0".repeat(64) }) as any).code, "source_changed");
+  const installed = await receiver.invoke("install", { id, source }) as any;
+  assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
+  const initial = await readInstalled();
+  const firstScreen = readScreen();
+  assert.match(firstScreen.code!, /SCREEN_FIRST/);
+  assert.deepEqual(initial.source, { kind: "catalog", sourceId });
+  assert.equal((await receiver.invoke("install", { directory }) as any).errors[0].code, "plugin_already_registered");
+
+  writeHost("second");
+  writeScreen("SCREEN_SECOND");
+  const second = await publish();
+  assert.deepEqual(readFileSync(path.join(directory, "screen.bundle.js")), originalBundle);
+  assert.equal(second.entry.version, first.entry.version);
+  assert.notEqual(second.entry.sha256, first.entry.sha256);
+  assert.equal(second.unreferencedBundles, 1);
+  assert.equal((await apply("check-updates")).updates[0].sourceSha256, second.entry.sha256);
+  assert.equal((await apply("reload")).receipt.outcome, "success");
+  assert.equal((await readInstalled()).status?.message, "first");
+  assert.equal(readScreen().codeRevision, firstScreen.codeRevision);
+  assert.equal((await apply("update")).receipt.outcome, "success");
+  assert.equal((await readInstalled()).registrationId, initial.registrationId);
+  assert.equal((await readInstalled()).status?.message, "second");
+  const updatedScreen = readScreen();
+  assert.notEqual(updatedScreen.codeRevision, firstScreen.codeRevision);
+  assert.match(updatedScreen.code!, /SCREEN_SECOND/);
+  assert.doesNotMatch(updatedScreen.code!, /SCREEN_FIRST/);
+  assert.equal((await apply("reload")).receipt.outcome, "success");
+  assert.deepEqual(readScreen(), updatedScreen);
+
+  writeHost("failing", true);
+  const candidate = await publish();
+  assert.equal(candidate.receipt.outcome, "success", "publish validates without starting the candidate");
+  assert.equal((await apply("update")).receipt.outcome, "failure");
+  assert.equal((await readInstalled()).status?.message, "second");
+
+  const bundle = path.join(source, candidate.entry.file);
+  fs.renameSync(bundle, bundle + ".backup");
+  assert.equal((await apply("check-updates")).updates[0].code, "bundle_missing");
+  fs.renameSync(bundle + ".backup", bundle);
+  fs.appendFileSync(bundle, "damage");
+  assert.equal((await apply("update")).code, "bundle_hash_mismatch");
+  const index = path.join(source, "plugins.json");
+  const snapshot = readFileSync(index);
+  writeFileSync(index, "{");
+  assert.equal((await show(sourceId)).code, "invalid_catalog");
+  assert.equal((await publish()).code, "invalid_catalog");
+  for (const file of ["../bundle.tgz", path.join(root, candidate.entry.file), "nested/" + candidate.entry.file]) {
+    writeFileSync(index, JSON.stringify({ formatVersion: 1, plugins: [{ ...candidate.entry, file }] }));
+    assert.equal((await show(sourceId)).code, "invalid_catalog");
+    assert.equal((await apply("update")).code, "invalid_catalog");
+  }
+  writeFileSync(index, snapshot);
+  assert.equal((await receiver.invoke("source-remove", { source }) as any).receipt.outcome, "success");
+  assert.equal((await apply("check-updates")).updates[0].code, "source_not_added");
+  assert.equal((await readInstalled()).status?.message, "second");
+  assert.equal((await receiver.invoke("source-add", { source }) as any).source.sourceId, sourceId);
+
+  writeHost("prepared only");
+  assert.equal((await publisher.invoke("bundle", { directory }) as any).receipt.outcome, "success");
+  fs.unlinkSync(screen);
+  assert.equal((await publish()).receipt.outcome, "success");
+  assert.equal((await apply("update")).receipt.outcome, "success");
+  assert.match(readScreen().code!, /SCREEN_SECOND/);
+});
+
+test("folder source verifies the checksum before extracting and confines archive entries to staging", async t => {
+  const { Header } = await import("tar");
+  const { gzipSync } = await import("node:zlib");
+  const { stageBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-boundary-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const listing = path.join(root, "source");
+  const stage = path.join(root, "stage");
+  const sentinel = path.join(root, "outside.txt");
+  fs.mkdirSync(listing);
+  writeFileSync(sentinel, "unchanged");
+  const member = (name: string, type: "File" | "Directory" | "Link" | "SymbolicLink", contents = "", linkpath?: string) => {
+    const size = Buffer.byteLength(contents);
+    const block = Buffer.alloc(512 + Math.ceil(size / 512) * 512);
+    new Header({ path: name, type, size, mode: 0o755, linkpath }).encode(block);
+    block.write(contents, 512);
+    return block;
+  };
+  const metadata = member("litzio-bundle.json", "File", JSON.stringify({ formatVersion: 1, targetPlatform: "any" }));
+  const plugin = member("plugin/", "Directory");
+  const content = member("plugin/first", "File", "payload");
+  const id = "fixture.boundary";
+  const cases = [
+    ["path traversal", member("plugin/../../outside.txt", "File", "changed")],
+    ["absolute path", member(sentinel.replaceAll("\\", "/"), "File", "changed")],
+    ["hard link", member("plugin/linked", "Link", "", "plugin/first")],
+    ["symbolic link", member("plugin/linked", "SymbolicLink", "", "../outside.txt")],
+    ["file outside plugin", member("unexpected.txt", "File", "unexpected")],
+    ["duplicate path", member("plugin/first", "File", "replacement")],
+    ["wrong checksum", undefined],
+  ] as const;
+  for (const [name, entry] of cases) await t.test(name, async () => {
+    fs.mkdirSync(stage);
+    try {
+      const archive = gzipSync(Buffer.concat([metadata, plugin, content, ...(entry ? [entry] : []), Buffer.alloc(1024)]));
+      const sha256 = entry ? createHash("sha256").update(archive).digest("hex") : "0".repeat(64);
+      const file = id + "--" + sha256 + ".litzio-plugin.tgz";
+      writeFileSync(path.join(listing, file), archive);
+      await assert.rejects(stageBundle(listing, { id, name, version: null, file, targetPlatform: "any", sha256 }, stage),
+        { code: entry ? "invalid_bundle" : "bundle_hash_mismatch" });
+      assert.equal(readFileSync(sentinel, "utf8"), "unchanged");
+      assert.deepEqual(fs.readdirSync(root).sort(), ["outside.txt", "source", "stage"]);
+      if (!entry) assert.deepEqual(fs.readdirSync(stage), ["bundle.tgz"]);
+    } finally { rmSync(stage, { recursive: true, force: true }); }
+  });
+});
+
+test("folder publication detects native files by extension and header throughout the plugin", async t => {
+  const { publishBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-native-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, "source");
+  fs.mkdirSync(source);
+  const plugin = { id: "fixture.native-bundle", name: "Native fixture", version: null };
+  const platform = process.platform + "-" + process.arch;
+  const peHeader = Buffer.alloc(68);
+  peHeader.write("MZ");
+  peHeader.writeUInt32LE(64, 0x3c);
+  peHeader.write("PE\0\0", 64);
+  const pe = process.platform === "win32" ? readFileSync(path.join(process.env.SystemRoot!, "System32", "where.exe")) : peHeader;
+  const notes = "MZ Notes for this cross-platform package\n";
+  const assets = [
+    ["runtime/python/_asyncio.pyd", pe, platform],
+    ["node_modules/addon/build/Release/addon.node", "native extension", platform],
+    ["nested/bin/runner", pe, platform],
+    ["nested/bin/elf", Buffer.from("7f454c4600000000", "hex"), platform],
+    ["nested/bin/mach", Buffer.from("feedfacf00000000", "hex"), platform],
+    ["nested/bin/portable.wasm", Buffer.from("0061736d01000000", "hex"), "any"],
+    ["guide.txt", notes, "any"],
+    ["guide.txt", notes, "any", "any"],
+  ] as const;
+  for (const [file, data, expected, targetPlatform] of assets) await t.test(targetPlatform ? file + " with explicit platform" : file, async () => {
+    const stage = mkdtempSync(path.join(root, "stage-"));
+    const asset = path.join(stage, "plugin", file);
+    fs.mkdirSync(path.dirname(asset), { recursive: true });
+    writeFileSync(asset, data);
+    if (expected !== "any") {
+      await assert.rejects(publishBundle(source, stage, plugin, { targetPlatform: "any" }), { code: "invalid_platform" });
+    }
+    const published = await publishBundle(source, stage, plugin, targetPlatform ? { targetPlatform } : {});
+    assert.equal(published.entry.targetPlatform, expected);
+  });
+});
+
+test("GitHub publication accepts committed native binaries and guides missing build outputs", async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-github-native-"));
+  const github = new FakeGitHub(), repo = github.repository("acme", "native");
+  const publisher = new PluginHost(path.join(root, "publisher.json"), { github: new GitHubSource(await github.start()) });
+  t.after(async () => {
+    await Promise.all([publisher.close(), github.close()]);
+    rmSync(root, { recursive: true, force: true });
+  });
+  const to = path.join(root, "source");
+  fs.mkdirSync(to);
+  const address = "https://github.com/acme/native/tree/main/plugin";
+  const platform = process.platform + "-" + process.arch;
+  const binary = process.platform === "win32" ? readFileSync(path.join(process.env.SystemRoot!, "System32", "where.exe")) : Buffer.from("4d5a000000000000", "hex");
+  const publishedFiles = {
+    "plugin/litzio-plugin.json": JSON.stringify({ id: "fixture.github-native", name: "Native fixture", version: "1", entry: "host.mjs", screen: "screen.jsx" }),
+    "plugin/host.mjs": "export function activate(){return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}}",
+    "plugin/screen.jsx": "export default function Screen(){return null}",
+    "plugin/bin/runner.exe": binary,
+  };
+  const publish = async (targetPlatform?: string) => await publisher.invoke("publish", { input: address, to, ...(targetPlatform ? { targetPlatform } : {}) }) as any;
+  repo.push("main", publishedFiles);
+  assert.equal((await publish("any")).code, "invalid_platform");
+  const explicit = await publish(platform);
+  assert.equal(explicit.receipt.outcome, "success", JSON.stringify(explicit));
+  const inferred = await publish();
+  assert.equal(inferred.entry.targetPlatform, platform);
+  assert.equal(inferred.entry.sha256, explicit.entry.sha256);
+  const { stageBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const stage = path.join(root, "received");
+  fs.mkdirSync(stage);
+  const plugin = await stageBundle(to, inferred.entry, stage);
+  assert.deepEqual(readFileSync(path.join(plugin, "bin", "runner.exe")), binary);
+
+  const { "plugin/host.mjs": _entry, ...missingEntry } = publishedFiles;
+  repo.push("main", missingEntry);
+  const missing = await publish(platform);
+  assert.equal(missing.code, "build_required");
+  assert.match(missing.error, /build the plugin and publish its output folder/);
+});
+
+test("a stalled source read returns within the Host deadline while the OS call is still pending", async () => {
+  const { catalogDeadline } = await import("../server/plugins/plugin-catalog.ts");
+  let finish!: (value: string) => void;
+  const pending = new Promise<string>(resolve => { finish = resolve; });
+  await assert.rejects(catalogDeadline(pending, 5), { code: "source_timeout" });
+  finish("late");
+  assert.equal(await pending, "late");
+});
+
+test("folder source readers see a complete catalog while a new bundle is being published", async t => {
+  const { publishBundle, readCatalog } = await import("../server/plugins/plugin-catalog.ts");
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-catalog-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, "source");
+  fs.mkdirSync(source);
+  const plugin = { id: "fixture.catalog-read", name: "Catalog read fixture", version: "1" };
+  const prepare = (name: string) => {
+    const directory = path.join(root, name);
+    fs.mkdirSync(path.join(directory, "plugin"), { recursive: true });
+    writeFileSync(path.join(directory, "plugin", "data"), name);
+    return directory;
+  };
+  const first = await publishBundle(source, prepare("first"), plugin, {});
+  let whileCopying: Promise<Awaited<ReturnType<typeof readCatalog>>> | undefined;
+  const second = await publishBundle(source, prepare("second"), plugin, {}, bytes => {
+    if (bytes === 0) whileCopying = readCatalog(source);
+  });
+  const observed = (await whileCopying)?.plugins[0]?.sha256;
+  assert.ok(observed === first.entry.sha256 || observed === second.entry.sha256);
+  assert.equal((await readCatalog(source)).plugins[0]?.sha256, second.entry.sha256);
+  assert.ok(existsSync(path.join(source, first.entry.file)));
+});

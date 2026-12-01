@@ -196,7 +196,7 @@ for (const name of scenarios) {
     if (name === "http-plugins") test.setTimeout(180_000);
     if (name === "desktop-updates") await verifyBuiltAppearance(page);
     const source = readFileSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`), "utf8");
-    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown }) => Promise<unknown>;
+    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown }) => Promise<unknown>;
     const bibliographyPath = path.join(REPOSITORY_ROOT, "tmp", name === "http-host" ? "http-host-a" : "bibliography", "refs.bib");
     const initialBibliography = ["bibliography", "http-host"].includes(name) ? readFileSync(bibliographyPath, "utf8") : "";
     const bibliographyFixture = {
@@ -207,6 +207,10 @@ for (const name of scenarios) {
       report: (markdown: string, text: string) => citationReport(parse(markdown), [{ source: "../refs.bib", status: "ok", text }]),
     };
     const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "plugin-artifact");
+    const catalogPlugin = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "catalog-plugin");
+    const catalogSource = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "catalog-source");
+    const writeCatalogScreen = (label: string) => writeFileSync(path.join(catalogPlugin, "screen.jsx"),
+      `export default function Screen(){return <p>${label}</p>;}`);
     const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
     const otherPluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-b", "fixture");
     const otherJobInput = path.join(REPOSITORY_ROOT, "tmp", "other-root-request.json");
@@ -258,6 +262,11 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     }
     if (name === "http-plugins") {
       mkdirSync(pluginDirectory, { recursive: true });
+      mkdirSync(catalogPlugin, { recursive: true });
+      mkdirSync(catalogSource, { recursive: true });
+      writeCodePluginManifest(catalogPlugin, { id: "fixture.catalog-screen", name: "Catalog screen fixture", version: "1", entry: "host.mjs", screen: "screen.jsx" });
+      writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate(){return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}}");
+      writeCatalogScreen("Catalog screen first");
       writeFileSync(otherJobInput, JSON.stringify({ label: "CLI connection" }));
       writeCodePluginManifest(pluginDirectory,{id: "fixture.drive",name: "Drive fixture",version: "1.2.3",entry: "host.mjs",description: "Isolated folder fixture",operations: [{ id: "snapshot", outputSchema: { type: "string" } }],settingsSchema: { type: "object", properties: { label: { type: "string", title: "Connection label" } }, additionalProperties: false },secrets: [{ id: "pat", title: "Access token", scope: "connection", required: false }],screen:"screen.jsx"});
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate(c){return {operations:{
@@ -313,6 +322,7 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     }`);
     if (name === "http-plugins") writeDriveScreen("Runtime fixture");
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
+      catalog: { directory: catalogPlugin, source: catalogSource, editScreen: () => writeCatalogScreen("Catalog screen second") },
       // An outside edit of a content-editing fixture (#1976), as another program would write it.
       fileActions: { folder: fileActionFolder, plugins: fileActionPlugins },
       writeContentEditDocument(name: string, source: string) {

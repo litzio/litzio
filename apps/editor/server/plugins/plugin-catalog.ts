@@ -1,0 +1,271 @@
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { lstat, open, readFile, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Transform, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { c, x } from "tar";
+import { z } from "zod";
+import { FileAccessError, type FileAccess } from "../file-access.ts";
+
+const suffix = ".litzio-plugin.tgz";
+const indexName = "plugins.json";
+export const pluginId = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
+export const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+export const targetPlatform = z.string().regex(/^(?:any|[a-z0-9]+-[a-z0-9]+)$/);
+const minimumVersion = z.string().regex(/^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/);
+export const bundleRequirements = { targetPlatform, minSdkVersion: minimumVersion.optional(), minHostVersion: minimumVersion.optional() };
+const metadataSchema = z.strictObject({ formatVersion: z.literal(1), ...bundleRequirements });
+const fileName = (id: string, digest: string) => id + "--" + digest + suffix;
+export const catalogEntry = z.strictObject({
+  id: pluginId, name: z.string().min(1), description: z.string().optional(),
+  version: z.string().nullable(), file: z.string().max(255), sha256, ...bundleRequirements,
+  icon: z.string().regex(/^[A-Za-z][A-Za-z0-9]*$/).optional(),
+}).refine(entry => entry.file === fileName(entry.id, entry.sha256), "Invalid plugin bundle filename");
+const catalogSchema = z.strictObject({ formatVersion: z.literal(1), plugins: z.array(catalogEntry) })
+  .refine(value => new Set(value.plugins.map(item => item.id)).size === value.plugins.length, "Duplicate plugin ID");
+export type CatalogEntry = z.infer<typeof catalogEntry>;
+export type BundleRequirements = Omit<z.infer<typeof metadataSchema>, "formatVersion">;
+export type Catalog = z.infer<typeof catalogSchema>;
+
+export class CatalogError extends Error {
+  constructor(readonly code: string, message: string) { super(message); }
+}
+const codeOf = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
+export function catalogError(error: unknown, fallback = "Plugin source operation failed. Check that the folder is accessible."): CatalogError {
+  if (error instanceof CatalogError) return error;
+  if (error instanceof FileAccessError) return new CatalogError("source_permission", "The plugin source is outside the Host's allowed folders.");
+  if (["EACCES", "EPERM", "EROFS"].includes(codeOf(error) ?? "")) {
+    return new CatalogError("source_permission", "Access denied. Check the Host account's permissions on the plugin source folder.");
+  }
+  return new CatalogError("source_unavailable", fallback);
+}
+
+export async function catalogDeadline<T>(operation: Promise<T>, milliseconds = 15_000, message = "Plugin source did not respond. Check the shared folder connection."): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([operation, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new CatalogError("source_timeout", message)), milliseconds);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+export async function catalogDirectory(directory: string, access: FileAccess) {
+  if (!path.isAbsolute(directory) || directory.includes("\0") ||
+      (process.platform === "win32" && !/^(?:[a-z]:[\\/]|\\\\[^?.\\/][^\\/]*\\[^\\/]+)/i.test(directory))) {
+    throw new CatalogError("invalid_source_path", "Enter an absolute folder path or a Windows UNC share path.");
+  }
+  try {
+    const locator = path.resolve(directory);
+    const real = await catalogDeadline(access ? access.resolveDirectory(locator) : realpath(locator));
+    if (!(await catalogDeadline(lstat(real))).isDirectory()) throw new Error("Expected folder");
+    return real;
+  } catch (error) { throw catalogError(error); }
+}
+
+export async function readCatalog(directory: string, allowMissing = false): Promise<Catalog> {
+  const file = path.join(directory, indexName);
+  let raw: string;
+  try {
+    raw = await catalogDeadline((async () => {
+      if (!(await lstat(file)).isFile()) throw new CatalogError("invalid_catalog", "plugins.json must be a regular file.");
+      return await readFile(file, "utf8");
+    })());
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") {
+      if (allowMissing) return { formatVersion: 1, plugins: [] };
+      throw new CatalogError("catalog_missing", "plugins.json was not found in the plugin source folder.");
+    }
+    throw catalogError(error);
+  }
+  try { return catalogSchema.parse(JSON.parse(raw)); }
+  catch { throw new CatalogError("invalid_catalog", "plugins.json is damaged or uses an unsupported format."); }
+}
+
+export async function bundleFile(directory: string, entry: CatalogEntry) {
+  const file = path.join(directory, entry.file);
+  try {
+    const info = await catalogDeadline(lstat(file));
+    if (!info.isFile()) throw new CatalogError("invalid_bundle", "The plugin bundle must be a regular file.");
+    return { file, bytes: info.size };
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") throw new CatalogError("bundle_missing", "The bundle listed in plugins.json was not found.");
+    throw catalogError(error);
+  }
+}
+
+/** Count and hash the bytes as they pass through the copy stream. */
+async function transfer(input: string, output?: string, progress?: (bytes: number) => void) {
+  const hash = createHash("sha256");
+  const controller = new AbortController();
+  let received = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new CatalogError("source_timeout", "Plugin bundle copy stopped making progress. Check the shared folder connection.");
+  const reset = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(timeout), 30_000);
+  };
+  reset();
+  const stopped = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener("abort", () => reject(timeout), { once: true });
+  });
+  const copy = pipeline(createReadStream(input), new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      hash.update(chunk);
+      received += chunk.length;
+      reset();
+      progress?.(received);
+      done(null, chunk);
+    },
+  }), output ? createWriteStream(output, { flags: "wx" }) : new Writable({ write(_chunk, _encoding, done) { done(); } }),
+  { signal: controller.signal });
+  try {
+    await Promise.race([copy, stopped]);
+    return { sha256: hash.digest("hex"), bytes: received };
+  } catch (error) {
+    throw controller.signal.aborted ? timeout : catalogError(error);
+  } finally { clearTimeout(timer!); }
+}
+
+function portablePath(name: string) {
+  return name.split("/").every(part => part && part !== "." && part !== ".." &&
+    !/[\\:*?"<>|\x00-\x1f]|[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part));
+}
+
+async function nativeFile(file: string, size: number) {
+  if (/\.(?:exe|dll|node|pyd|dylib|so(?:\.\d+)*)$/i.test(file)) return true;
+  // Windows does not expose executable mode bits for extensionless PE files.
+  const handle = await open(file, "r");
+  try {
+    const header = Buffer.alloc(64);
+    const { bytesRead } = await handle.read(header);
+    if (bytesRead < 4) return false;
+    if (header.readUInt16BE(0) === 0x4d5a) {
+      if (bytesRead < header.length) return false;
+      const peOffset = header.readUInt32LE(0x3c);
+      if (peOffset > size - 4) return false;
+      // Read the signature directly. A distant offset does not increase the read size.
+      const { bytesRead: signatureSize } = await handle.read(header, 0, 4, peOffset);
+      return signatureSize === 4 && header.readUInt32LE(0) === 0x00004550; // PE\0\0
+    }
+    const magic = header.subarray(0, 4).toString("hex");
+    // Fat Mach-O and Java class files share the CAFEBABE signature.
+    if (magic === "cafebabe" && path.extname(file).toLowerCase() === ".class") return false;
+    return /^(?:7f454c46|feedface|cefaedfe|feedfacf|cffaedfe|cafebabe|bebafeca|cafebabf|bfbafeca)$/.test(magic);
+  } finally { await handle.close(); }
+}
+
+async function inspectFiles(directory: string) {
+  const files: { path: string; bytes: number }[] = [];
+  const entries = ["plugin"];
+  const seen = new Set<string>();
+  let native = false;
+  let bytes = 0;
+  async function walk(parent: string) {
+    for (const name of (await readdir(path.join(directory, parent))).sort()) {
+      const relative = parent + "/" + name;
+      const folded = relative.toLowerCase();
+      if (!portablePath(relative) || seen.has(folded)) throw new CatalogError("invalid_bundle_path", "The plugin contains a filename that cannot be bundled across platforms.");
+      seen.add(folded);
+      const file = path.join(directory, relative);
+      const info = await lstat(file);
+      entries.push(relative);
+      if (info.isDirectory()) await walk(relative);
+      else {
+        if (!info.isFile() || info.nlink > 1) throw new CatalogError("invalid_bundle", "The plugin folder must contain regular files and directories without links.");
+        native ||= await nativeFile(file, info.size);
+        bytes += info.size;
+        files.push({ path: relative.slice("plugin/".length), bytes: info.size });
+      }
+    }
+  }
+  await walk("plugin");
+  return { entries, native, fileCount: files.length, bytes, largest: files.sort((a, b) => b.bytes - a.bytes).slice(0, 5) };
+}
+
+export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
+  requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, onCopy?: (bytes: number, total: number) => void) {
+  const catalog = await readCatalog(directory, true);
+  const { entries, native, ...contents } = await inspectFiles(stage);
+  const platform = requirements.targetPlatform ?? (native ? process.platform + "-" + process.arch : "any");
+  if (native && platform === "any") throw new CatalogError("invalid_platform", "Choose a target platform for the plugin's native files.");
+  const metadata = metadataSchema.parse({ formatVersion: 1, ...requirements, targetPlatform: platform });
+  await writeFile(path.join(stage, "litzio-bundle.json"), JSON.stringify(metadata), { flag: "wx" });
+  const archive = path.join(stage, "bundle.tgz");
+  await c({ cwd: stage, file: archive, gzip: { portable: true }, noDirRecurse: true, noMtime: true, portable: true, strict: true }, ["litzio-bundle.json", ...entries]);
+  const { sha256: digest, bytes } = await transfer(archive);
+  const { formatVersion: _, ...compatibility } = metadata;
+  const entry = catalogEntry.parse({ ...plugin, ...compatibility, file: fileName(plugin.id, digest), sha256: digest });
+  const archives = await catalogDeadline(readdir(directory, { withFileTypes: true }));
+  const target = path.join(directory, entry.file);
+  const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
+  const temporaryIndex = temporary + ".json";
+  const previous = catalog.plugins.find(item => item.id === plugin.id);
+  const changed = previous?.sha256 !== digest;
+  onCopy?.(0, bytes);
+  try {
+    if (archives.some(item => item.name === entry.file)) {
+      await bundleFile(directory, entry);
+      if ((await transfer(target)).sha256 !== digest) throw new CatalogError("bundle_hash_mismatch", "An existing bundle has the wrong SHA-256. Check the published file.");
+    } else {
+      await transfer(archive, temporary, received => onCopy?.(received, bytes));
+      await catalogDeadline(rename(temporary, target));
+    }
+    if (changed) {
+      const next: Catalog = { formatVersion: 1, plugins: [...catalog.plugins.filter(item => item.id !== plugin.id), entry] };
+      await catalogDeadline(writeFile(temporaryIndex, JSON.stringify(next, null, 2) + "\n", { flag: "wx" }));
+      try { await catalogDeadline(rename(temporaryIndex, path.join(directory, indexName))); }
+      catch (error) {
+        const issue = catalogError(error);
+        throw new CatalogError(issue.code, "Unable to confirm that plugins.json was replaced. Check the source list before retrying. " + issue.message);
+      }
+      catalog.plugins = next.plugins;
+    }
+    const referenced = new Set(catalog.plugins.map(item => item.file));
+    return {
+      entry, changed, bytes, contents,
+      unreferencedBundles: archives.filter(item => item.isFile() && /--[0-9a-f]{64}\.litzio-plugin\.tgz$/.test(item.name) && !referenced.has(item.name)).length,
+      warnings: contents.bytes >= 300 * 1024 ** 2 ? ["The expanded bundle exceeds 300 MiB. Review the largest files before distributing."] : [],
+    };
+  } finally {
+    // Cleanup is best effort on a disconnected share, including an OS operation that settles late.
+    void unlink(temporary).catch(() => {});
+    void unlink(temporaryIndex).catch(() => {});
+  }
+}
+
+export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total: number) => void) {
+  const { file, bytes } = await bundleFile(directory, entry);
+  const archive = path.join(stage, "bundle.tgz");
+  onCopy?.(0, bytes);
+  if ((await transfer(file, archive, received => onCopy?.(received, bytes))).sha256 !== entry.sha256) {
+    throw new CatalogError("bundle_hash_mismatch", "The plugin bundle SHA-256 differs from plugins.json.");
+  }
+  const directories = new Set<string>();
+  const files = new Set<string>();
+  let invalid = false;
+  try {
+    const extract = x({ cwd: stage, strict: true, filter(name, item) {
+      const type = "type" in item ? item.type : undefined;
+      const directory = type === "Directory";
+      const clean = name.replace(/\/$/, "");
+      const key = clean.toLowerCase();
+      const parent = clean.slice(0, clean.lastIndexOf("/"));
+      if ((!directory && type !== "File" && type !== "OldFile") || !portablePath(clean) || files.has(key) ||
+          !(clean === "litzio-bundle.json" && !directory || clean === "plugin" && directory || clean.startsWith("plugin/") && directories.has(parent))) {
+        invalid = true;
+        return false;
+      }
+      files.add(key);
+      if (directory) directories.add(clean);
+      return true;
+    } });
+    extract.on("ignoredEntry", () => { invalid = true; });
+    await pipeline(createReadStream(archive), extract);
+    if (invalid || !files.has("litzio-bundle.json") || !directories.has("plugin")) throw new Error("Invalid layout");
+    const metadata = metadataSchema.parse(JSON.parse(await readFile(path.join(stage, "litzio-bundle.json"), "utf8")));
+    if (metadata.targetPlatform !== entry.targetPlatform || metadata.minHostVersion !== entry.minHostVersion || metadata.minSdkVersion !== entry.minSdkVersion) throw new Error("Metadata differs");
+  } catch { throw new CatalogError("invalid_bundle", "The bundle layout or metadata does not match the plugin source."); }
+  return path.join(stage, "plugin");
+}

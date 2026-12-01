@@ -4,9 +4,11 @@ import { buildSync } from "esbuild";
 import { realpathSync, existsSync, writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+export const screenBundlePath = (entry: string) => entry.replace(/\.[^.]+$/, ".bundle.js");
+
 export function compileScreen(directory: string, entry: string, authoring = false): string {
   const root = realpathSync(directory);
-  const bundled = path.resolve(root, entry.replace(/\.[^.]+$/, ".bundle.js"));
+  const bundled = path.resolve(root, screenBundlePath(entry));
   const file = realpathSync(!authoring && existsSync(bundled) ? bundled : path.resolve(root, entry));
   if (!inside(root, file)) throw new Error("Screen entry must stay inside plugin folder");
   let result: ReturnType<typeof buildSync>;
@@ -33,7 +35,7 @@ export function bundleScreens(directory: string, outsideInstalledCopies: (file: 
   const started = Date.now();
   const files = [];
   for (const screen of manifest.screen ? [{entry: manifest.screen}] : manifest.contributes?.screens ?? []) if (screen.entry) {
-    const file = screen.entry.replace(/\.[^.]+$/, ".bundle.js");
+    const file = screenBundlePath(screen.entry);
     outsideInstalledCopies(path.join(directory, screen.entry)); outsideInstalledCopies(path.join(directory, file));
     const source = compileScreen(directory, screen.entry, true);
     writeFileSync(path.join(directory, file), source);
