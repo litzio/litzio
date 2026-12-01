@@ -201,6 +201,16 @@ Host는 원본 폴더의 실제 경로, 설치 식별자, 번들 전 출처 dige
 
 `plugins update <id>`는 `reload`와 같은 적용 경로로 출처를 다시 적용한다. 로컬 출처는 원본 폴더를 다시 복사하고, GitHub 출처는 아래 절차로 받는다. 등록 ID·신뢰·켜짐 상태·설정·비밀값을 유지한다. 꺼진 플러그인은 검증한 새 판으로 바꾸되 꺼진 채로 둔다. 켜짐 여부와 관계없이 저장된 설정이 새 판의 settingsSchema에 맞지 않으면 실패하고 기존 판과 등록을 유지한다. 신뢰하지 않은 등록은 새 registrationId를 받아 다음 신뢰 확인이 새 판을 대상으로 한다. 실패하면 기존 판과 확인 결과를 유지한다. 관리 작업은 순서대로 처리하므로 동시에 들어온 확인과 업데이트도 한 순서로 관찰된다.
 
+### 플러그인 배포처 (Plugin sources)
+
+배포처는 Host가 접근하는 폴더다. Windows UNC 경로도 지원한다. `plugins publish <폴더 또는 GitHub 주소> --to <폴더>`는 스냅샷을 준비하고 정적으로 검증한 뒤 `<id>--<sha256>.litzio-plugin.tgz`를 게시한다. 실행 폴더의 실제 파일과 디렉터리를 그대로 포함하고 `.git`은 제외한다. 실행에 필요한 `node_modules`, 자산·스킬·미리 빌드한 실행 파일·네이티브 모듈·WASM을 원래 상대 경로에 둔다. 배포자는 `target/` 같은 빌드 중간 폴더와 작성용 비밀값을 입력 폴더 밖에 둔다. 게시 Host는 기존 잠금 파일 기반 의존성 준비와 화면 번들을 사용한다. 플러그인별 빌드와 기동은 수행하지 않는다. GitHub 게시에는 기존 커밋·폴더 선택을 사용하며 빌드가 필요한 플러그인은 먼저 빌드한 실행 폴더에서 올린다.
+
+tar.gz의 루트에는 UTF-8 JSON `litzio-bundle.json`과 실행 폴더 `plugin/`이 있다. 꾸러미 설명은 `{formatVersion:1,targetPlatform,minSdkVersion?,minHostVersion?}`이다. `--platform`을 생략하면 네이티브 파일을 포함한 꾸러미는 게시 Host의 OS·CPU, 그 밖에는 `any`로 표시한다. 네이티브 파일에 `any`를 지정하면 거부한다. `--min-sdk`와 `--min-host`는 선택적인 최소 버전(세 자리 숫자 버전)이다. 플랫폼 지정은 Node/Electron ABI나 외부 라이브러리 호환을 판정하지 않는다.
+
+UTF-8 목록 `plugins.json`은 `{formatVersion:1,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체하며 이전 꾸러미는 보존한다. 동시 게시는 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
+
+게시 결과는 `entry`, `changed`, 압축 `bytes`, `contents: {fileCount,bytes,largest:[{path,bytes}]}`, `unreferencedBundles`, `warnings`와 receipt를 돌려준다. 큰 항목은 최대 5개이며 경로는 꾸러미 내부 상대 경로다. 펼친 크기가 300 MiB 이상이면 경고한다.
+
 ### GitHub 출처
 
 설정의 [GitHub에서 추가…]와 `plugins register <github 주소> [--track release|branch]`는 폴더 등록과 같이 비활성으로 등록하고, `plugins install <github 주소> [--track …]`은 등록·신뢰·활성을 한 작업으로 한다. 공개 저장소를 지원한다. 저장소·참조·폴더를 찾을 수 없으면 출처 오류를 낸다. `plugins source-plugins <github 주소>`는 폴더별 `{path, source, id, name, version, release, branch}`를 돌려준다. `release`·`branch`는 그 추적으로 설치할 수 있는지다. `/tree/<ref>/<폴더>` 주소가 플러그인 폴더면 설치와 같이 Release 태그와 브랜치의 tree를 각각 직접 확인하고 manifest를 검증한다(목록이 잘려도, Release에만 남은 폴더도 답한다). manifest가 깨졌으면 그 이유를 오류로 돌려준다. 저장소 주소와 상위 폴더 주소는 루트에 manifest가 있어도 주소의 브랜치 또는 기본 브랜치에서 `litzio-plugin.json`이 있는 폴더(루트 포함, `node_modules` 제외)를 최대 50개 찾는다. `source`는 ref·폴더의 각 구성 요소를 인코딩한 주소라 그대로 등록·설치에 쓸 수 있다. 설정 화면은 목록에서 고르게 하며, 주소를 고치면 이전 결과와 선택을 비운다.

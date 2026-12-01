@@ -10,10 +10,12 @@ import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistant
 import { PLUGIN_REGISTRATION_CHANGED, PluginOperationError, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
-import { canonicalRecordedPath, InstalledArtifacts } from "./installed-artifacts.ts";
+import { canonicalRecordedPath, copyPluginFiles, InstalledArtifacts } from "./installed-artifacts.ts";
+import { CatalogError, bundleRequirements, catalogDirectory, catalogError, publishBundle } from "./plugin-catalog.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
+import { z } from "zod";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_MOVED, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../../shared/plugin-registration-error.ts";
 import { publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
 import { assertNoPluginSecrets } from "./secret-redaction.ts";
@@ -23,7 +25,7 @@ import path from "node:path";
 import { accessPath, canonicalFilePath, inside, RootAccess, FileAccessError, LOCAL_FILE_ACCESS, type FileAccess } from "../file-access.ts";
 import { scaffoldPlugin } from "./plugin-authoring.ts";
 import { startPluginProcess, type PluginProcessActivationFailure } from "./plugin-process.ts";
-import { parseGitHubSource, type GitHubTrack, healthCheckResultSchema, validateManifest, validatePluginSource, compileSchema, statusSchema, pluginManagementSchema, type PluginManifest, type PluginInstance } from "@litzio/plugin-sdk";
+import { GITHUB_TRACKS, parseGitHubSource, type GitHubTrack, healthCheckResultSchema, validateManifest, validatePluginSource, compileSchema, statusSchema, pluginManagementSchema, type PluginManifest, type PluginInstance } from "@litzio/plugin-sdk";
 import { hostPaths } from "../host-paths.ts";
 import { describeError } from "../daemon-log.ts";
 
@@ -31,6 +33,10 @@ import { WindowsPluginSecretStore, type PluginSecretStore } from "./secret-store
 import { PluginStorageStore } from "./plugin-storage.ts";
 
 type StorageInput = { id?: string; plugin?: string; method?: unknown; key?: unknown; value?: unknown };
+const publishInput = z.strictObject({
+  input: z.string().min(1), to: z.string().min(1), track: z.enum(GITHUB_TRACKS).optional(),
+  ...bundleRequirements, targetPlatform: bundleRequirements.targetPlatform.optional(),
+});
 
 
 type ManifestIssue = { path: PropertyKey[]; code: string; message: string; issues?: ManifestIssue[] };
@@ -144,7 +150,7 @@ function enterApplyStage(progress: PluginApplyProgress | undefined, stage: Plugi
 }
 
 function applyFailureMessage(error: unknown) {
-  if (error instanceof GitHubSourceError || error instanceof PluginOperationError ||
+  if (error instanceof CatalogError || error instanceof GitHubSourceError || error instanceof PluginOperationError ||
       error instanceof Error && safeManagementMessages.has(error.message)) return error.message;
   return "Plugin operation failed";
 }
@@ -608,6 +614,52 @@ export class PluginHost {
         error instanceof ScreenDependencyError ? error.logMessage : "npm dependency installation failed.");
     }
   }
+
+  private async publish(input: z.infer<typeof publishInput>, github: GitHubSource, creationScope: FileAccess, progress?: PluginApplyProgress) {
+    const { input: locator, to, track, ...requirements } = input;
+    const fromGitHub = !!parseGitHubSource(locator);
+    if (!fromGitHub && (track || locator.includes("://"))) throw new CatalogError("invalid_publish_input", "Provide a plugin folder or a GitHub plugin URL. Track applies only to GitHub.");
+    const destination = await catalogDirectory(to, this.access);
+    if (creationScope) await catalogDirectory(destination, creationScope);
+    this.copies.assertOutside(destination);
+    const stage = this.staging();
+    const directory = path.join(stage, "plugin");
+    try {
+      await mkdir(stage, { recursive: true });
+      if (fromGitHub) {
+        const resolved = await github.resolve(locator, { track });
+        if ("candidates" in resolved) throw new CatalogError("ambiguous_source", "Use the GitHub URL of one plugin folder.");
+        enterApplyStage(progress, "downloading");
+        await github.download(resolved.location, resolved.target.commit, directory, (received, total) => {
+          if (progress) progress.download = { received, total };
+        });
+      } else {
+        const source = this.artifactDirectory(locator, creationScope);
+        if (inside(source, destination) || inside(source, stage)) throw new CatalogError("source_overlap", "Keep the plugin folder separate from the publishing folder and Host staging.");
+        this.precheckSourceManifest(source);
+        await copyPluginFiles(source, directory);
+      }
+      const manifest = this.precheckSourceManifest(directory);
+      await this.prepareDependencies(directory, progress);
+      enterApplyStage(progress, "packaging");
+      const screen = manifest.contributes.screens[0]?.entry;
+      if (screen && !existsSync(path.join(directory, screen.replace(/\.[^.]+$/, ".bundle.js")))) bundleScreens(directory);
+      const artifact = await this.artifact(directory);
+      const errors = validatePluginSource(readFileSync(artifact.entry, "utf8"), artifact.manifest);
+      if (errors.length) throw new CatalogError("invalid_plugin", "Plugin source validation failed. Run plugins validate on the prepared plugin folder.");
+      enterApplyStage(progress, "publishing");
+      return await publishBundle(destination, stage, {
+        id: manifest.id, name: manifest.name, description: manifest.description, version: manifest.version ?? null,
+        icon: manifest.contributes.screens[0]?.icon,
+      }, requirements, fromGitHub, (sent, total) => { if (progress) progress.upload = { sent, total }; });
+    } catch (error) {
+      if (error instanceof GitHubSourceError || error instanceof MissingPluginManifestError) throw new CatalogError("invalid_publish_input", error.message);
+      throw error;
+    } finally {
+      this.artifacts.delete(directory);
+      await rm(stage, { recursive: true, force: true });
+    }
+  }
   /**
    * Download one commit's plugin folder into Host staging, prepare dependencies, then use
    * the same apply path as a local folder. Staging is removed whether or not it applies.
@@ -924,12 +976,13 @@ export class PluginHost {
 
   applyProgress() { return structuredClone([...this.applyAttempts.values()].reverse()); }
 
-  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; track?: GitHubTrack } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
+  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; track?: GitHubTrack; to?: string; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error("Plugin Host is closing"));
     if (action === "screen-invoke") return this.invokeOperation(args.operation!, args.input, undefined, args.plugin);
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
     if (action === "screen-storage" || action === "storage-show" || action === "storage-clear") return this.invokeStorage(action, args);
-    pluginManagementSchema.parse({ action, ...args });
+    const publishing = action === "publish" ? publishInput.parse(args) : undefined;
+    if (!publishing) pluginManagementSchema.parse({ action, ...args });
     if (action === "list") return this.list().then(plugins => ({ plugins }));
     const github = this.github.forOperation();
     if (action === "source-plugins") return github.find(args.source!).then(found => ({ ...found,
@@ -979,6 +1032,14 @@ export class PluginHost {
         logResult(outcome, error);
         return { requestId: randomUUID(), operation: `plugins.${action}`, version: 1, scope: "host", outcome };
       };
+      if (publishing) {
+        beginProgress("publish", "plugin source", false);
+        try { return { ...await this.publish(publishing, github, creationScope, progress), receipt: receipt("success") }; }
+        catch (error) {
+          const issue = catalogError(error, "Unable to prepare and publish the plugin. Check the build output, dependencies, and source folder.");
+          return { code: issue.code, error: issue.message, receipt: receipt("failure", issue) };
+        }
+      }
       if (action === "install") {
         let file = "artifact directory";
         try {

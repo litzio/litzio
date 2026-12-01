@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>]|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -18,6 +18,22 @@ function parseOperationInvoke(tokens: string[]): PluginRequest {
 
 const idRequest: ActionParser = ([, action, id, ...rest]) => rest.length === 0 && id !== undefined ? { action, id } : undefined;
 const directoryRequest: ActionParser = ([, action, directory, ...rest]) => rest.length === 0 && directory !== undefined ? { action, directory } : undefined;
+
+const publishOptions = new Map([
+  ["--to", "to"], ["--platform", "targetPlatform"], ["--track", "track"],
+  ["--min-sdk", "minSdkVersion"], ["--min-host", "minHostVersion"],
+]);
+const publishRequest: ActionParser = ([, action, input, ...options]) => {
+  if (!input) return undefined;
+  const result: PluginRequest = { action, input };
+  for (let index = 0; index < options.length; index += 2) {
+    const key = publishOptions.get(options[index]!);
+    const value = options[index + 1];
+    if (!key || !value || value.startsWith("--") || Object.hasOwn(result, key)) return undefined;
+    result[key] = value;
+  }
+  return result.to ? result : undefined;
+};
 
 const githubRequest: ActionParser = tokens => {
   const [, action, source] = tokens;
@@ -65,6 +81,7 @@ const pluginActions: Record<string, ActionParser> = {
   install: tokens => githubRequest(tokens) ?? installRequest(tokens),
   register: tokens => githubRequest(tokens) ?? directoryRequest(tokens),
   "source-plugins": tokens => tokens.length === 3 ? githubRequest(tokens) : undefined,
+  publish: publishRequest,
   validate: directoryRequest,
   bundle: directoryRequest,
   dependencies: directoryRequest,
@@ -98,15 +115,24 @@ function pluginRequest(tokens: string[]): PluginRequest {
   return body;
 }
 
-async function readApplyStages(origin: URL, observationId: string, printed: Set<PluginApplyStage>) {
+async function readApplyStages(origin: URL, observationId: string, printed: Set<PluginApplyStage>, transfers: Map<string, number>) {
   try {
     const response = await fetch(new URL("/api/plugins?progress=1", origin), { redirect: "error", signal: AbortSignal.timeout(1500) });
     if (!response.ok) return;
     const { applyProgress } = await response.json() as { applyProgress?: PluginApplyProgress[] };
-    for (const stage of applyProgress?.find(attempt => attempt.requestId === observationId)?.stages ?? []) {
+    const attempt = applyProgress?.find(item => item.requestId === observationId);
+    for (const stage of attempt?.stages ?? []) {
       if (!Object.hasOwn(PLUGIN_APPLY_LABELS, stage) || printed.has(stage)) continue;
       printed.add(stage);
       process.stderr.write(PLUGIN_APPLY_LABELS[stage] + "\n");
+    }
+    for (const [label, bytes, total] of [
+      ["Download", attempt?.download?.received, attempt?.download?.total],
+      ["Publish", attempt?.upload?.sent, attempt?.upload?.total],
+    ] as const) {
+      if (bytes === undefined || transfers.get(label) === bytes) continue;
+      transfers.set(label, bytes);
+      process.stderr.write(`${label} ${bytes}${total === undefined ? "" : "/" + total} bytes\n`);
     }
   } catch { /* Observation is optional. The management response carries the outcome. */ }
 }
@@ -125,14 +151,15 @@ export async function pluginCli(args: string[]): Promise<number> {
     if (!health.ok || (await health.json()).protocolVersion !== DAEMON_PROTOCOL) throw new Error("Host protocol check failed");
     dispatched = true;
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
-    const timeout = body.source || ["update", "reload"].includes(String(body.action)) ? 600_000 : 30_000;
+    const timeout = body.source || ["update", "reload", "publish"].includes(String(body.action)) ? 600_000 : 30_000;
     const endpoint = new URL(body.action === "file-actions" ? "/api/plugin-screens" : "/api/plugins", origin);
-    const observationId = !args.includes("--json") && (body.action === "update" || body.action === "install" && body.source) ? randomUUID() : undefined;
+    const observationId = !args.includes("--json") && (body.action === "publish" || body.action === "update" || body.action === "install" && body.source) ? randomUUID() : undefined;
     if (observationId) endpoint.searchParams.set("observationId", observationId);
     const printed = new Set<PluginApplyStage>();
+    const transfers = new Map<string, number>();
     let observation: Promise<void> | undefined;
     const observer = observationId && setInterval(() => {
-      observation ??= readApplyStages(origin, observationId, printed).finally(() => { observation = undefined; });
+      observation ??= readApplyStages(origin, observationId, printed, transfers).finally(() => { observation = undefined; });
     }, 1000);
     let response: Response;
     try {
@@ -141,7 +168,7 @@ export async function pluginCli(args: string[]): Promise<number> {
       if (observer) clearInterval(observer);
       await observation;
     }
-    if (observationId) await readApplyStages(origin, observationId, printed);
+    if (observationId) await readApplyStages(origin, observationId, printed, transfers);
     const value = await response.json();
     process.stdout.write((args.includes("--json") || command !== "operation" || !value.error ? JSON.stringify({ target: origin.origin, ...value }) : `${value.code ? value.code + ": " : ""}${value.message ?? value.error}`) + "\n");
     return response.ok && (!value.receipt || value.receipt.outcome === "success") ? 0 : 1;

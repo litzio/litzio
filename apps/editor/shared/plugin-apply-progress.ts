@@ -1,4 +1,4 @@
-export const PLUGIN_APPLY_STAGES = ["checking", "downloading", "dependencies", "replacing", "restarting"] as const;
+export const PLUGIN_APPLY_STAGES = ["checking", "downloading", "dependencies", "replacing", "restarting", "packaging", "publishing"] as const;
 export type PluginApplyStage = typeof PLUGIN_APPLY_STAGES[number];
 
 export const PLUGIN_APPLY_LABELS = {
@@ -7,16 +7,19 @@ export const PLUGIN_APPLY_LABELS = {
   dependencies: "Install dependencies",
   replacing: "Replace copy",
   restarting: "Restart",
+  packaging: "Package",
+  publishing: "Publish",
 } as const satisfies Record<PluginApplyStage, string>;
 
 export type PluginApplyProgress = {
   requestId: string;
   target: string;
-  action: "register" | "install" | "update";
+  action: "register" | "install" | "update" | "publish";
   willRestart: boolean;
   stages: PluginApplyStage[];
   stageStartedAt: number;
   finishedAt?: number;
   error?: string;
   download?: { received: number; total?: number };
+  upload?: { sent: number; total: number };
 };
