@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>]|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>]|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -45,6 +45,11 @@ const githubRequest: ActionParser = tokens => {
 
 const installRequest: ActionParser = tokens => {
   const [, action, id] = tokens;
+  if (id && tokens[3] === "--source" && tokens[4]) {
+    if (tokens.length === 5) return { action, id, source: tokens[4] };
+    if (tokens.length === 7 && tokens[5] === "--sha256" && tokens[6]) return { action, id, source: tokens[4], sha256: tokens[6] };
+    return undefined;
+  }
   if (tokens.length !== 3) return undefined;
   return id && !id.includes("/") && !id.includes("\\") && !id.includes(":") ? { action, id } : { action, directory: id };
 };
@@ -82,6 +87,11 @@ const pluginActions: Record<string, ActionParser> = {
   register: tokens => githubRequest(tokens) ?? directoryRequest(tokens),
   "source-plugins": tokens => tokens.length === 3 ? githubRequest(tokens) : undefined,
   publish: publishRequest,
+  sources: ([, , action, source, ...rest]) => {
+    if (action === "list" && source === undefined) return { action: "source-list" };
+    if (action && ["add", "remove", "show"].includes(action) && source && !rest.length) return { action: "source-" + action, source };
+    return undefined;
+  },
   validate: directoryRequest,
   bundle: directoryRequest,
   dependencies: directoryRequest,
@@ -151,9 +161,11 @@ export async function pluginCli(args: string[]): Promise<number> {
     if (!health.ok || (await health.json()).protocolVersion !== DAEMON_PROTOCOL) throw new Error("Host protocol check failed");
     dispatched = true;
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
-    const timeout = body.source || ["update", "reload", "publish"].includes(String(body.action)) ? 600_000 : 30_000;
+    const action = String(body.action);
+    const timeout = ["update", "reload", "publish", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
+      ? 600_000 : action.startsWith("source-") ? 60_000 : 30_000;
     const endpoint = new URL(body.action === "file-actions" ? "/api/plugin-screens" : "/api/plugins", origin);
-    const observationId = !args.includes("--json") && (body.action === "publish" || body.action === "update" || body.action === "install" && body.source) ? randomUUID() : undefined;
+    const observationId = !args.includes("--json") && (["publish", "update", "reload"].includes(String(body.action)) || body.action === "install" && body.source) ? randomUUID() : undefined;
     if (observationId) endpoint.searchParams.set("observationId", observationId);
     const printed = new Set<PluginApplyStage>();
     const transfers = new Map<string, number>();

@@ -14,7 +14,7 @@ export const PLUGIN_APPLY_LABELS = {
 export type PluginApplyProgress = {
   requestId: string;
   target: string;
-  action: "register" | "install" | "update" | "publish";
+  action: "register" | "install" | "update" | "reload" | "publish";
   willRestart: boolean;
   stages: PluginApplyStage[];
   stageStartedAt: number;

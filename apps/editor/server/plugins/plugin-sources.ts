@@ -1,0 +1,103 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { SDK_VERSION } from "@litzio/plugin-sdk";
+import { z } from "zod";
+import { type FileAccess } from "../file-access.ts";
+import { CatalogError, bundleFile, catalogDirectory, readCatalog, sha256, type CatalogEntry } from "./plugin-catalog.ts";
+
+const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")) });
+const sourcesSchema = z.array(sourceSchema);
+type Source = z.infer<typeof sourceSchema>;
+
+const hostPlatform = process.platform + "-" + process.arch;
+function belowMinimum(current: string | undefined, minimum: string) {
+  const parsed = /^(\d+)\.(\d+)\.(\d+)(-[^+]+)?(?:\+.+)?$/.exec(current ?? "");
+  if (!parsed) return true;
+  const parts = minimum.split(".").map(Number);
+  for (let index = 0; index < parts.length; index++) {
+    const difference = Number(parsed[index + 1]) - parts[index]!;
+    if (difference !== 0) return difference < 0;
+  }
+  return !!parsed[4];
+}
+
+export function compatibility(entry: CatalogEntry, productVersion?: string): CatalogError | undefined {
+  if (entry.targetPlatform !== "any" && entry.targetPlatform !== hostPlatform) {
+    return new CatalogError("platform_mismatch", "This bundle requires " + entry.targetPlatform + ". The Host uses " + hostPlatform + ".");
+  }
+  if (entry.minSdkVersion && belowMinimum(SDK_VERSION, entry.minSdkVersion)) {
+    return new CatalogError("sdk_version_required", "This bundle requires plugin SDK " + entry.minSdkVersion + " or later.");
+  }
+  if (entry.minHostVersion && belowMinimum(productVersion, entry.minHostVersion)) {
+    return new CatalogError("host_version_required", "This bundle requires Litzio Host " + entry.minHostVersion + " or later.");
+  }
+}
+
+export class PluginSources {
+  constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void) {}
+
+  async list(): Promise<Source[]> {
+    try { return sourcesSchema.parse(JSON.parse(await readFile(this.file, "utf8"))); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return [];
+      throw new CatalogError("invalid_sources", "Unable to read the Host's saved plugin sources.");
+    }
+  }
+
+  private async save(sources: Source[]) {
+    const temporary = this.file + "." + randomUUID() + ".tmp";
+    await mkdir(path.dirname(this.file), { recursive: true });
+    try {
+      await writeFile(temporary, JSON.stringify(sources, null, 2) + "\n", { flag: "wx" });
+      await rename(temporary, this.file);
+    } finally { await unlink(temporary).catch(() => {}); }
+  }
+
+  async add(locator: string) {
+    const directory = await catalogDirectory(locator, this.access);
+    this.assertOutside(directory);
+    await readCatalog(directory);
+    const sourceId = createHash("sha256").update(directory).digest("hex");
+    const sources = await this.list();
+    const existing = sources.find(source => source.sourceId === sourceId);
+    if (existing) return existing;
+    const source = { path: directory, sourceId };
+    await this.save([...sources, source]);
+    return source;
+  }
+
+  private async lookup(locator: string, sources: Source[]) {
+    const known = sources.find(source => source.sourceId === locator || source.path === locator ||
+      (path.isAbsolute(locator) && source.path === path.resolve(locator)));
+    if (known) return known;
+    if (path.isAbsolute(locator)) {
+      const directory = await catalogDirectory(locator, this.access);
+      const byPath = sources.find(source => source.path === directory);
+      if (byPath) return byPath;
+    }
+    throw new CatalogError("source_not_added", "Add this plugin source to the Host before using it.");
+  }
+
+  async remove(locator: string) {
+    const sources = await this.list();
+    const source = await this.lookup(locator, sources);
+    await this.save(sources.filter(item => item.sourceId !== source.sourceId));
+    return source;
+  }
+
+  async open(locator: string) {
+    const source = await this.lookup(locator, await this.list());
+    const directory = await catalogDirectory(source.path, this.access);
+    if (directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
+    this.assertOutside(directory);
+    return { ...source, directory };
+  }
+
+  async entry(directory: string, id: string) {
+    const entry = (await readCatalog(directory)).plugins.find(item => item.id === id);
+    if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by this source.");
+    await bundleFile(directory, entry);
+    return entry;
+  }
+}

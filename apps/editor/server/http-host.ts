@@ -69,7 +69,7 @@ export async function startHttpHost(options: HttpHostOptions) {
   const releaseResetGuard = resetGuard.actor("host");
   let services: ReturnType<typeof createHostServices>;
   let origin: string | undefined;
-  try { services = createHostServices(access, { origin: () => origin, log: options.log, warn: options.warn }); }
+  try { services = createHostServices(access, { origin: () => origin, log: options.log, warn: options.warn, productVersion: options.daemon?.health.productVersion }); }
   catch (error) { releaseResetGuard(); throw error; }
   const key = randomBytes(32);
   const origins = new Set<string>();

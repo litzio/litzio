@@ -198,6 +198,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
 /** Show the source used by the action available in the row. */
 function sourceLabel(plugin: Plugin) {
   const source = plugin.source;
+  if (source?.kind === "catalog") return i18n.t("Plugin sources");
   if (source?.kind !== "github") return source ? i18n.t("Local folder") : undefined;
   if (plugin.artifactChanged && source.local) return i18n.t("Local folder");
   const parsed = parseGitHubSource(source.url);

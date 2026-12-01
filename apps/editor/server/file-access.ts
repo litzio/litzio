@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { realpath as realPathAsync, stat as statAsync } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileIdentity } from "../shared/file-operations.ts";
@@ -73,6 +74,28 @@ function within(entry: RootEntry, root: string, target: string): boolean {
 export class RootAccess {
   readonly roots: readonly string[];
   private readonly entries: readonly RootEntry[];
+
+  /** Existing folders on a share must be checked without blocking the Host event loop. */
+  async resolveDirectory(value: string): Promise<string> {
+    const target = locator(value);
+    if (!this.entries.some(entry => inside(entry.path, target) || inside(entry.real, target))) throw new FileAccessError();
+    for (const entry of this.entries) {
+      const real = await realPathAsync(entry.path);
+      const stat = await statAsync(real, { bigint: true });
+      if (real !== entry.real || stat.dev !== entry.dev || stat.ino !== entry.ino || !stat.isDirectory()) {
+        throw new FileAccessError("An allowed folder changed or is unavailable. Restart the Host after checking its roots.");
+      }
+    }
+    const real = await realPathAsync(target);
+    for (const entry of this.entries) {
+      if (!inside(entry.real, real)) continue;
+      let prefix = real;
+      while (path.relative(entry.real, prefix) && path.dirname(prefix) !== prefix) prefix = path.dirname(prefix);
+      const stat = await statAsync(prefix, { bigint: true });
+      if (stat.dev === entry.dev && stat.ino === entry.ino && (await statAsync(real)).isDirectory()) return real;
+    }
+    throw new FileAccessError();
+  }
 
   constructor(roots: readonly string[]) {
     if (!roots.length) throw new Error("At least one --root directory is required.");

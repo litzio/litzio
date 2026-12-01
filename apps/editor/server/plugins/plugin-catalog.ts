@@ -4,9 +4,9 @@ import { lstat, open, readFile, readdir, realpath, rename, unlink, writeFile } f
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { c } from "tar";
+import { c, x } from "tar";
 import { z } from "zod";
-import { accessPath, type FileAccess } from "../file-access.ts";
+import { FileAccessError, type FileAccess } from "../file-access.ts";
 
 const suffix = ".litzio-plugin.tgz";
 const indexName = "plugins.json";
@@ -34,6 +34,7 @@ export class CatalogError extends Error {
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 export function catalogError(error: unknown, fallback = "Plugin source operation failed. Check that the folder is accessible."): CatalogError {
   if (error instanceof CatalogError) return error;
+  if (error instanceof FileAccessError) return new CatalogError("source_permission", "The plugin source is outside the Host's allowed folders.");
   if (["EACCES", "EPERM", "EROFS"].includes(codeOf(error) ?? "")) {
     return new CatalogError("source_permission", "Access denied. Check the Host account's permissions on the plugin source folder.");
   }
@@ -56,7 +57,7 @@ export async function catalogDirectory(directory: string, access: FileAccess) {
   }
   try {
     const locator = path.resolve(directory);
-    const real = await catalogDeadline(realpath(accessPath(locator, access)));
+    const real = await catalogDeadline(access ? access.resolveDirectory(locator) : realpath(locator));
     if (!(await catalogDeadline(lstat(real))).isDirectory()) throw new Error("Expected folder");
     return real;
   } catch (error) { throw catalogError(error); }
@@ -93,7 +94,7 @@ export async function bundleFile(directory: string, entry: CatalogEntry) {
   }
 }
 
-/** The same stream copies and hashes the bytes. Only confirmed bytes count as progress. */
+/** Count and hash the bytes as they pass through the copy stream. */
 async function transfer(input: string, output?: string, progress?: (bytes: number) => void) {
   const hash = createHash("sha256");
   const controller = new AbortController();
@@ -105,6 +106,9 @@ async function transfer(input: string, output?: string, progress?: (bytes: numbe
     timer = setTimeout(() => controller.abort(timeout), 30_000);
   };
   reset();
+  const stopped = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener("abort", () => reject(timeout), { once: true });
+  });
   const copy = pipeline(createReadStream(input), new Transform({
     transform(chunk: Buffer, _encoding, done) {
       hash.update(chunk);
@@ -116,7 +120,7 @@ async function transfer(input: string, output?: string, progress?: (bytes: numbe
   }), output ? createWriteStream(output, { flags: "wx" }) : new Writable({ write(_chunk, _encoding, done) { done(); } }),
   { signal: controller.signal });
   try {
-    await copy;
+    await Promise.race([copy, stopped]);
     return { sha256: hash.digest("hex"), bytes: received };
   } catch (error) {
     throw controller.signal.aborted ? timeout : catalogError(error);
@@ -188,6 +192,7 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const temporaryIndex = temporary + ".json";
   const previous = catalog.plugins.find(item => item.id === plugin.id);
   const changed = previous?.sha256 !== digest;
+  onCopy?.(0, bytes);
   try {
     if (archives.some(item => item.name === entry.file)) {
       await bundleFile(directory, entry);
@@ -217,4 +222,37 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
     void unlink(temporary).catch(() => {});
     void unlink(temporaryIndex).catch(() => {});
   }
+}
+
+export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total: number) => void) {
+  const { file, bytes } = await bundleFile(directory, entry);
+  const archive = path.join(stage, "bundle.tgz");
+  onCopy?.(0, bytes);
+  if ((await transfer(file, archive, received => onCopy?.(received, bytes))).sha256 !== entry.sha256) {
+    throw new CatalogError("bundle_hash_mismatch", "The plugin bundle SHA-256 differs from plugins.json.");
+  }
+  const directories = new Set<string>();
+  const files = new Set<string>();
+  let invalid = false;
+  try {
+    await x({ cwd: stage, file: archive, strict: true, filter(name, item) {
+      const type = "type" in item ? item.type : undefined;
+      const directory = type === "Directory";
+      const clean = name.replace(/\/$/, "");
+      const key = clean.toLowerCase();
+      const parent = clean.slice(0, clean.lastIndexOf("/"));
+      if ((!directory && type !== "File" && type !== "OldFile") || !portablePath(clean) || files.has(key) ||
+          !(clean === "litzio-bundle.json" && !directory || clean === "plugin" && directory || clean.startsWith("plugin/") && directories.has(parent))) {
+        invalid = true;
+        return false;
+      }
+      files.add(key);
+      if (directory) directories.add(clean);
+      return true;
+    } });
+    if (invalid || !files.has("litzio-bundle.json") || !directories.has("plugin")) throw new Error("Invalid layout");
+    const metadata = metadataSchema.parse(JSON.parse(await readFile(path.join(stage, "litzio-bundle.json"), "utf8")));
+    if (metadata.targetPlatform !== entry.targetPlatform || metadata.minHostVersion !== entry.minHostVersion || metadata.minSdkVersion !== entry.minSdkVersion) throw new Error("Metadata differs");
+  } catch { throw new CatalogError("invalid_bundle", "The bundle layout or metadata does not match the plugin source."); }
+  return path.join(stage, "plugin");
 }

@@ -22,13 +22,14 @@ export function resetStorageTargets(locations: ResetStorageLocations): ResetStor
     { path: locations.host.assistant, kind: "directory", contents: "Local conversations, assistant files and skills" },
     { path: locations.host.settingsFile("assistant"), kind: "file", contents: "Assistant settings" },
     { path: plugins, kind: "file", contents: "Plugin registrations, trust and settings" },
+    { path: `${plugins}.sources`, kind: "file", contents: "Saved plugin sources" },
     { path: `${plugins}.secrets`, kind: "directory", contents: "Plugin secrets" },
     { path: `${plugins}.artifacts`, kind: "directory", contents: "Host-managed plugin artifacts" },
     ...locations.daemonDirectories.map(directory => ({ path: directory, kind: "directory" as const, contents: "Stopped daemon discovery, locks and logs" })),
     { path: locations.updaterCache, kind: "directory", contents: "Downloaded update cache" },
     { path: path.dirname(locations.host.templates), kind: "directory", contents: "All Host-owned data, including interrupted settings writes" },
     ...Array.from(new Set(locations.daemonDirectories.map(directory => path.dirname(directory)))).map(directory => ({ path: directory, kind: "directory" as const, contents: "All daemon channel data" })),
-    ...[locations.host.settingsFile("assistant"), plugins].flatMap(file => {
+    ...[locations.host.settingsFile("assistant"), plugins, `${plugins}.sources`].flatMap(file => {
       const parent = path.dirname(file);
       if (!fs.existsSync(parent)) return [];
       return fs.readdirSync(parent).sort().filter(name => name.startsWith(path.basename(file) + ".") && /^[0-9a-f-]{36}\.tmp$/i.test(name.slice(path.basename(file).length + 1)))

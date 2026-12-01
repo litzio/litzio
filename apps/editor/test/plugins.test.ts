@@ -2644,3 +2644,151 @@ test("screen compilation refuses the Node document SDK entry", async () => {
     assert.throws(() => compileScreen(root, "screen.jsx", true), /Could not resolve|local plugin files|unsupported/);
   } finally { rmSync(root, {recursive:true,force:true}); }
 });
+
+test("folder sources publish and apply immutable bundles while retaining the running registration on failure", async t => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-catalog-"));
+  const root = process.platform === "win32" ? path.join(temp, "alias") : temp;
+  if (root !== temp) {
+    const real = path.join(temp, "real");
+    fs.mkdirSync(real);
+    symlinkSync(real, root, "junction");
+  }
+  const directory = path.join(root, "plugin");
+  const source = path.join(root, "source");
+  fs.mkdirSync(directory);
+  fs.mkdirSync(source);
+  const id = "fixture.catalog";
+  const options = { authoringDirectory: path.join(root, "authoring"), storageDirectory: path.join(root, "storage"), dataDirectory: path.join(root, "data") };
+  const publisher = new PluginHost(path.join(root, "publisher.json"), options);
+  const receiver = new PluginHost(path.join(root, "recipient.json"), options);
+  t.after(async () => {
+    await Promise.all([publisher.close(), receiver.close()]);
+    rmSync(temp, { recursive: true, force: true });
+  });
+  const screen = path.join(directory, "screen.jsx");
+  writeFileSync(screen, "export default function Screen(){return null;}");
+  writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({ id, name: "Catalog fixture", version: "1", entry: "host.mjs", screen: "screen.jsx" }));
+  const writeHost = (message: string, fail = false) => {
+    writeFileSync(path.join(directory, "host.mjs"), 'export function activate() {' +
+      (fail ? 'throw new Error("candidate failed");' : '') +
+      'return {operations:{},status:()=>({available:true,message:' + JSON.stringify(message) + '}),dispose(){}}}');
+  };
+  const publish = async (targetPlatform?: string) => await publisher.invoke("publish", { input: directory, to: source, ...(targetPlatform ? { targetPlatform } : {}) }) as any;
+  const show = async (ref: string) => await receiver.invoke("source-show", { source: ref }) as any;
+  const readInstalled = async () => (await receiver.list()).find(plugin => plugin.id === id)!;
+  const apply = async (action: "update" | "reload" | "check-updates") => await receiver.invoke(action, { id }) as any;
+
+  writeHost("first");
+  const first = await publish();
+  assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
+  const repeated = await publish();
+  assert.equal(repeated.entry.sha256, first.entry.sha256);
+  assert.equal(repeated.changed, false);
+  assert.equal(first.entry.targetPlatform, "any");
+  assert.ok(first.contents.largest.some((item: { path: string }) => item.path === "host.mjs"));
+  const saved = await receiver.invoke("source-add", { source }) as any;
+  const sourceId = saved.source.sourceId;
+  assert.equal((await show(sourceId)).plugins[0].compatible, true);
+  assert.equal((await receiver.invoke("install", { id, source, sha256: "0".repeat(64) }) as any).code, "source_changed");
+  const installed = await receiver.invoke("install", { id, source }) as any;
+  assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
+  const initial = await readInstalled();
+  assert.deepEqual(initial.source, { kind: "catalog", sourceId });
+  assert.equal((await receiver.invoke("install", { directory }) as any).errors[0].code, "plugin_already_registered");
+
+  writeHost("second");
+  const second = await publish();
+  assert.equal(second.entry.version, first.entry.version);
+  assert.notEqual(second.entry.sha256, first.entry.sha256);
+  assert.equal(second.unreferencedBundles, 1);
+  assert.equal((await apply("check-updates")).updates[0].sourceSha256, second.entry.sha256);
+  assert.equal((await apply("reload")).receipt.outcome, "success");
+  assert.equal((await readInstalled()).status?.message, "first");
+  assert.equal((await apply("update")).receipt.outcome, "success");
+  assert.equal((await readInstalled()).registrationId, initial.registrationId);
+  assert.equal((await readInstalled()).status?.message, "second");
+
+  writeHost("failing", true);
+  const candidate = await publish();
+  assert.equal(candidate.receipt.outcome, "success", "publish validates without starting the candidate");
+  assert.equal((await apply("update")).receipt.outcome, "failure");
+  assert.equal((await readInstalled()).status?.message, "second");
+
+  const bundle = path.join(source, candidate.entry.file);
+  fs.renameSync(bundle, bundle + ".backup");
+  assert.equal((await apply("check-updates")).updates[0].code, "bundle_missing");
+  fs.renameSync(bundle + ".backup", bundle);
+  fs.appendFileSync(bundle, "damage");
+  assert.equal((await apply("update")).code, "bundle_hash_mismatch");
+  const index = path.join(source, "plugins.json");
+  const snapshot = readFileSync(index);
+  writeFileSync(index, "{");
+  assert.equal((await show(sourceId)).code, "invalid_catalog");
+  assert.equal((await publish()).code, "invalid_catalog");
+  writeFileSync(index, snapshot);
+  assert.equal((await receiver.invoke("source-remove", { source }) as any).receipt.outcome, "success");
+  assert.equal((await apply("check-updates")).updates[0].code, "source_not_added");
+  assert.equal((await readInstalled()).status?.message, "second");
+  assert.equal((await receiver.invoke("source-add", { source }) as any).source.sourceId, sourceId);
+});
+
+test("folder source rejects a linked archive member after verifying the archive checksum", async t => {
+  const { Header } = await import("tar");
+  const { gzipSync } = await import("node:zlib");
+  const { stageBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-link-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(stage);
+  const archive = path.join(root, "input.tgz");
+  const blocks: Buffer[] = [];
+  const append = (member: string, type: "File" | "Directory" | "Link", content = "", linkpath?: string) => {
+    const size = Buffer.byteLength(content);
+    const block = Buffer.alloc(512 + Math.ceil(size / 512) * 512);
+    new Header({ path: member, type, size, mode: 0o755, linkpath }).encode(block);
+    block.write(content, 512);
+    blocks.push(block);
+  };
+  append("litzio-bundle.json", "File", JSON.stringify({ formatVersion: 1, targetPlatform: "any" }));
+  append("plugin/", "Directory");
+  append("plugin/first", "File", "payload");
+  append("plugin/linked", "Link", "", "plugin/first");
+  writeFileSync(archive, gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)])));
+  await assert.rejects(stageBundle(root, {
+    id: "fixture.linked", name: "linked", version: null, file: "input.tgz", targetPlatform: "any",
+    sha256: createHash("sha256").update(readFileSync(archive)).digest("hex"),
+  }, stage), { code: "invalid_bundle" });
+});
+
+test("a stalled source read returns within the Host deadline while the OS call is still pending", async () => {
+  const { catalogDeadline } = await import("../server/plugins/plugin-catalog.ts");
+  let finish!: (value: string) => void;
+  const pending = new Promise<string>(resolve => { finish = resolve; });
+  await assert.rejects(catalogDeadline(pending, 5), { code: "source_timeout" });
+  finish("late");
+  assert.equal(await pending, "late");
+});
+
+test("folder source readers see a complete catalog while a new bundle is being published", async t => {
+  const { publishBundle, readCatalog } = await import("../server/plugins/plugin-catalog.ts");
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-catalog-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, "source");
+  fs.mkdirSync(source);
+  const plugin = { id: "fixture.catalog-read", name: "Catalog read fixture", version: "1" };
+  const prepare = (name: string) => {
+    const directory = path.join(root, name);
+    fs.mkdirSync(path.join(directory, "plugin"), { recursive: true });
+    writeFileSync(path.join(directory, "plugin", "data"), name);
+    return directory;
+  };
+  const first = await publishBundle(source, prepare("first"), plugin, {}, false);
+  let whileCopying: Promise<Awaited<ReturnType<typeof readCatalog>>> | undefined;
+  const second = await publishBundle(source, prepare("second"), plugin, {}, false, bytes => {
+    if (bytes === 0) whileCopying = readCatalog(source);
+  });
+  const observed = (await whileCopying)?.plugins[0]?.sha256;
+  assert.ok(observed === first.entry.sha256 || observed === second.entry.sha256);
+  assert.equal((await readCatalog(source)).plugins[0]?.sha256, second.entry.sha256);
+  assert.ok(existsSync(path.join(source, first.entry.file)));
+});
