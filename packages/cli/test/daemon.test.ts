@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { hostIdentity } from "../../../apps/editor/server/host-identity.ts";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/server/daemon-protocol.ts";
 import { DAEMON_INSTANCE_HEADER } from "../../../apps/editor/shared/daemon-version.ts";
@@ -28,17 +29,6 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
   const entry = path.join(base, "cli.mjs"), state = path.join(base, "state");
   const env = { ...process.env, LITZIO_DATA_DIR: path.join(base, "data"), LITZIO_PLUGINS_SETTINGS_FILE: path.join(base, "data", "plugins.json"), LITZIO_DAEMON_DIR: state,
     LITZIO_ASSISTANT_CWD: path.join(base, "assistant"), LITZIO_ASSISTANT_SETTINGS_FILE: path.join(base, "ai.json") };
-  // Real CLI dispatch + detached subprocess/IPC + TCP cannot be proved by in-process lock tests.
-  // Use a tiny static Editor fixture; production Save/Reload remains in the existing browser test.
-  fs.mkdirSync(path.join(base, "editor")); fs.writeFileSync(path.join(base, "editor/index.html"), "<!doctype html><title>Fixture</title>");
-  await build({ entryPoints: [fileURLToPath(new URL("../src/cli.ts", import.meta.url))], outfile: entry, bundle: true, platform: "node", format: "esm", logLevel: "silent",
-    define: {
-      __LITZIO_CLI_BUILD__: JSON.stringify({ version: "test-version", desktop: false, commit: "test" }),
-      // Match the production CLI build: relocated bundles have no source Markdown files.
-      __LITZIO_ASSISTANT_INSTRUCTIONS__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/AGENTS.md", import.meta.url), "utf8")),
-      __LITZIO_ASSISTANT_GUIDE__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")),
-    },
-    banner: { js: 'import {createRequire as __testCreateRequire} from "node:module"; const require=__testCreateRequire(import.meta.url);' } });
   const execute = (args: string[], inspect?: () => Promise<void>) => new Promise<{ code: number | null; stdout: string; stderr: string; failureDiagnostics: () => string }>((resolve, reject) => {
     const diagnostics = new CliDiagnostics(args);
     const child = spawn(process.execPath, [entry, "daemon", ...args, "--channel", "development"], { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -80,6 +70,17 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
   let stopped = false;
   let owned: DaemonRecord | undefined;
   try {
+    // Real CLI dispatch + detached subprocess/IPC + TCP cannot be proved by in-process lock tests.
+    // Use a tiny static Editor fixture; production Save/Reload remains in the existing browser test.
+    fs.mkdirSync(path.join(base, "editor")); fs.writeFileSync(path.join(base, "editor/index.html"), "<!doctype html><title>Fixture</title>");
+    await build({ entryPoints: [fileURLToPath(new URL("../src/cli.ts", import.meta.url))], outfile: entry, bundle: true, platform: "node", format: "esm", logLevel: "silent",
+      define: {
+        __LITZIO_CLI_BUILD__: JSON.stringify({ version: "test-version", desktop: false, commit: "test" }),
+        // Match the production CLI build: relocated bundles have no source Markdown files.
+        __LITZIO_ASSISTANT_INSTRUCTIONS__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/AGENTS.md", import.meta.url), "utf8")),
+        __LITZIO_ASSISTANT_GUIDE__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")),
+      },
+      banner: { js: 'import {createRequire as __testCreateRequire} from "node:module"; const require=__testCreateRequire(import.meta.url);' } });
     await t.test("status reads a missing account from the verified daemon instance", async () => {
       const runAs = "FixtureUser";
       const health = { pid: process.pid, startedAt: new Date().toISOString(), instanceId: "fixture", processStartedAt: "fixture",
@@ -306,7 +307,7 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
       assert.equal(cleanup.code, 0, `Owned daemon cleanup failed; inspect ${base}: ${cleanup.stderr}`);
     }
     if (previousState === undefined) delete process.env.LITZIO_DAEMON_DIR; else process.env.LITZIO_DAEMON_DIR = previousState;
-    fs.rmSync(base, { recursive: true, force: true });
+    removeTestDirectory(base);
     t.diagnostic(`CLI lifecycle subprocess integration: ${Date.now() - started} ms (includes bundle, concurrent start/status/stop and port conflict).`);
   }
 });
@@ -324,7 +325,7 @@ test("exclusive lock never reclaims a PID or releases another generation", () =>
     fs.writeFileSync(file, JSON.stringify({ ...identity, instanceId: "replacement" }));
     assert.throws(release, /ownership changed/);
     assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).instanceId, "replacement");
-  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(base); }
 });
 
 test("CLI failure diagnostics retain lifecycle events and bounded log tails after cleanup", async () => {
@@ -340,7 +341,7 @@ test("CLI failure diagnostics retain lifecycle events and bounded log tails afte
     child.stderr.on("data", data => { stderr += data; });
     await once(child, "close");
     const snapshot = diagnostics.snapshot(directory);
-    fs.rmSync(directory, { recursive: true, force: true });
+    removeTestDirectory(directory);
     const message = diagnostics.format(stdout, stderr, snapshot);
     const result = JSON.parse(message.slice("CLI failure diagnostics: ".length));
     assert.equal(result.stdoutTail, "ready"); assert.equal(result.stderrTail, "failure");
@@ -353,5 +354,5 @@ test("CLI failure diagnostics retain lifecycle events and bounded log tails afte
     assert.ok(Buffer.byteLength(snapshot["daemon.log"]) <= 8192);
     assert.ok(snapshot["daemon.log"].endsWith("ready tail"));
     assert.doesNotMatch(message, /discarded prefix/);
-  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(directory); }
 });

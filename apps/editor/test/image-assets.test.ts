@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { messageText } from "../src/ui-message.ts";
 import { nativeSource } from "./helpers/document.ts";
@@ -65,7 +66,7 @@ test("independent authoring owners retain the successful document image when the
 });
 function fixture(t: test.TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-asset-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const doc = path.join(root, "document.md");
   fs.writeFileSync(doc, nativeSource("# Images\n\nKeep this text.\n"));
   return { root, doc, assets: path.join(root, "assets") };
@@ -323,7 +324,7 @@ test("rollback does not adopt a quarantine file replaced just after byte validat
 test("asset and media symlink escapes are rejected", t => {
   const { root, doc, assets } = fixture(t);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-asset-outside-"));
-  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(outside));
   fs.writeFileSync(path.join(outside, "outside.png"), PNG);
   // Windows junctions do not require developer-mode symlink permission.
   fs.symlinkSync(outside, assets, process.platform === "win32" ? "junction" : "dir");
@@ -423,7 +424,7 @@ test("unwritable Core snapshots and abnormal document locators cannot create ass
 test("a chosen image inside the document's folder is linked in place; one elsewhere is copied like a paste", t => {
   const { root, doc, assets } = fixture(t);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-choice-outside-"));
-  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(outside));
   const choose = (source: string) => chooseImageAsset({ documentPath: doc, source }, key);
   fs.mkdirSync(path.join(root, "figures 1"));
   fs.writeFileSync(path.join(root, "figures 1", "회로도.png"), PNG);

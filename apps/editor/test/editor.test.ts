@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { readDocument as readSdkDocument, writeDocument as writeSdkDocument } from "@litzio/plugin-sdk/node";
 import { parse as parseTemplateDocument, getEditableDocument as templateReadModel, referenceNumberText as templateReference, captionNumberText as templateCaption } from "@litzio/core";
 import { saveTemplate, listTemplates as listDocumentTemplates } from "../server/document-templates.ts";
@@ -61,7 +62,7 @@ import { readFilePreview } from "../server/document-api.ts";
 
 test("folder preview validates bytes and size, rejects links, and stays within the selected folder", t => {
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-preview-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(dir));
   const chosen = path.join(dir, "chosen"); mkdirSync(chosen);
   const image = path.join(chosen, "한글.PNG");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
@@ -908,7 +909,7 @@ test("a chosen folder lists all regular files without an admission hint, and sta
     assert.throws(() => listFolder(path.join(dir, "missing")), /does not exist/);
     assert.throws(() => listFolder(""), /folder path is required/);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTestDirectory(dir);
   }
 });
 
@@ -2810,7 +2811,7 @@ test("template Host routes expose localized previews, save from authorized files
   mkdirSync(root);
   const policy = new RootAccess([root]);
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, policy, Infinity, undefined, undefined, undefined, templates); });
-  t.after(async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); removeTestDirectory(dir); });
   await listenForFetch(server);
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const send = (route: string, method: string, data: unknown) => fetch(url + route, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(data) });

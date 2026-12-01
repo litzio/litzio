@@ -1,3 +1,4 @@
+import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { PLUGIN_CLI_SOURCE, PLUGIN_CLI_OPERATION, verifyPluginCli } from "../../../test/helpers/external-plugin.ts";
 import { availableHostCli, hostCli } from "../server/host-cli.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
@@ -136,7 +137,7 @@ test("startup cleanup preserves registered paths inside artifact storage", async
     save(storage);
     await host.start();
     assert.equal(existsSync(orphan), true, "a registered ancestor protects its descendants");
-  } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { await host.close(); removeTestDirectory(root); }
 });
 
 test("legacy registrations show a recovery error and can be added again from the source", async () => {
@@ -677,7 +678,7 @@ test("authoring and management actions refuse installed copies", async () => {
     assert.equal(existsSync(path.join(copy, "screen.bundle.js")), false);
     const [after] = await host.list();
     assert.deepEqual([after!.digest, after!.running, after!.error], [before!.digest, true, undefined]);
-  } finally { await host.close(); rmSync(alias, { force: true }); rmSync(root, { recursive: true, force: true }); }
+  } finally { await host.close(); rmSync(alias, { force: true }); removeTestDirectory(root); }
 });
 
 // Host lifecycle and public-operation tests stay in-process.
@@ -894,7 +895,7 @@ test("Codex plugin tools share Host reads, enforce turn permission and restore m
     await connection.client.request("fixture/finish", { threadId: restricted.id });
     await host.invoke("disable", { id: manifest.id });
     await assert.rejects(host.invokeAssistantOperation("fixture.lookup.read", { mode: "success" }), (error: any) => error.kind === "unavailable");
-  } finally { await connection.close(); await host.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { await connection.close(); await host.close(); removeTestDirectory(root); }
 });
 
 function lifecycleFixture(root: string, id: string, code = "export function activate(){return {operations:{},status:()=>({available:true,message:'Fixture'}),dispose(){}}}") {
@@ -1029,7 +1030,7 @@ test("unregister succeeds and reports the remaining data path when cleanup is bl
       }
     } finally {
       await host.close();
-      rmSync(root, { recursive: true, force: true });
+      removeTestDirectory(root);
     }
   });
 });
@@ -1067,7 +1068,7 @@ test("a restarted Host refuses to delete through a repointed data root junction"
     assert.equal(readFileSync(bModel, "utf8"), "other model");
   } finally {
     await host?.close();
-    rmSync(root, { recursive: true, force: true });
+    removeTestDirectory(root);
   }
 });
 
@@ -1430,7 +1431,7 @@ test("subprocess isolation, fresh artifact reload, trust failure recovery and cr
     assert.equal(readFileSync(path.join(userSkill, "SKILL.md"), "utf8"), "User skill");
     assert.ok(existsSync(path.join(skills, "litzio-guide", "SKILL.md")));
     assert.ok(existsSync(path.join(skills, "litzio-authoring", "SKILL.md")), "plugin skill cleanup keeps the Host's authoring skill");
-  } finally { await connection.close(); await host.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { await connection.close(); await host.close(); removeTestDirectory(root); }
 });
 
 test("scaffolded skills report actionable diagnostics and accept documented YAML", async () => {
@@ -1661,7 +1662,7 @@ test("authoring: scaffold, nonexecuting validation, attach, invoke and fresh rel
     writeFileSync(entry, 'import "@litzio/core";\n' + source);
     await trust(); await assert.rejects(host.invoke("reload", { id }), /request failed/);
     assert.equal(existsSync(marker), false);
-  } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { await host.close(); removeTestDirectory(root); }
 });
 
 
@@ -1741,7 +1742,7 @@ export function activate(){return {operations:{},status:()=>({available:true,mes
     // Restore the ordinary SDK + artifact + dependency imports after all refusals.
     writeFileSync(entry, source); await trust(); await host.invoke("reload", { id });
     assert.match((await host.list())[0]!.status!.message, /okay\/local\/dependency$/);
-  } finally { await host.close(); rmSync(root, { recursive: true, force: true }); rmSync(checkoutScratch, { recursive: true, force: true }); }
+  } finally { await host.close(); removeTestDirectory(root); removeTestDirectory(checkoutScratch); }
 });
 
 test("scaffold enforces Host roots and the active assistant turn write scope before creation", async () => {
@@ -2046,7 +2047,9 @@ test("short secrets preserve keys and leave the plugin scope on replacement, del
 
 test("plugin service shutdown confirms both ready and loading children exit", { timeout: 30_000 }, async t => {
   const { createPluginService } = await import("../server/plugin-service.ts");
-  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-start-close-"));
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-start-close-");
   const file = path.join(root, "state.json");
   const holding = path.join(root, "hold"), childPid = path.join(root, "pid");
   const directory = lifecycleFixture(root, "fixture.start", `import {existsSync, writeFileSync} from "node:fs";
@@ -2070,7 +2073,7 @@ test("plugin service shutdown confirms both ready and loading children exit", { 
   const start = service.host.start.bind(service.host);
   t.mock.method(service.host, "start", async () => { await start(); entered(); await gate; });
   const cleanup = t.mock.method(service.host, "close", service.host.close.bind(service.host));
-  t.after(async () => { release(); await service.close(); rmSync(root, { recursive: true, force: true }); });
+  close = async () => { release(); await service.close(); };
   const starting = service.start();
   await waiting;
   const pid = Number((await service.host.list()).find(plugin => plugin.id === "fixture.start")!.status!.message);
@@ -2289,7 +2292,7 @@ test("registered icons enforce image bounds, artifact links and digest trust", a
     png.writeUInt32BE(257, 16); writeFileSync(path.join(directory, "icon.png"), png);
     await assert.rejects(host.invoke("register", { directory }), /dimensions/);
     writeFileSync(path.join(directory, "icon.png"), "not png"); await assert.rejects(host.invoke("register", { directory }), /PNG/);
-  } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { await host.close(); removeTestDirectory(root); }
 });
 
 
@@ -2359,8 +2362,8 @@ test("registration trust survives updates and restart, but not removal", async (
 
 
 
-test("screen code is active-only, reloads local JSX, reports compiler failures and accepts arbitrary JSON", async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-screen-code-"));
+test("screen code is active-only, reloads local JSX, reports compiler failures and accepts arbitrary JSON", async t => {
+  const root = testDirectory(t, "litzio-screen-code-");
   const host = new PluginHost(path.join(root, "state.json"), { });
   try {
     const { scaffoldPlugin } = await import("../server/plugins/plugin-authoring.ts");
@@ -2368,7 +2371,7 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
     const otherDrive = process.platform === "win32" ? ["C:", "D:"].map(drive => drive + path.sep).find(drive => drive.toLowerCase() !== path.parse(root).root.toLowerCase() && existsSync(drive)) : undefined;
     if (otherDrive) {
       const { compileScreen } = await import("../server/plugins/screen-code.ts");
-      const outside = mkdtempSync(path.join(otherDrive, "litzio-screen-boundary-"));
+      const outside = testDirectory(t, "litzio-screen-boundary-", otherDrive);
       const external = path.join(outside, "outside.jsx");
       writeFileSync(external, 'export default function Screen(){return "outside-drive-marker"}');
       assert.throws(() => compileScreen(directory, external), /inside plugin folder/);
@@ -2407,10 +2410,10 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
 });
 
 
-test("screen dependency bundle stays offline and shares the app React instance", async () => {
+test("screen dependency bundle stays offline and shares the app React instance", async t => {
   const { bundleScreens, compileScreen } = await import("../server/plugins/screen-code.ts");
   const React = await import("react"); const { renderToString } = await import("react-dom/server");
-  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-screen-bundle-"));
+  const root = testDirectory(t, "litzio-screen-bundle-");
   writeCodePluginManifest(root,{contributes:{screens:[{entry:"screen.jsx"}]}});
   const library = path.join(root, "node_modules", "fixture-chart"); mkdirSync(library, {recursive:true});
   writeFileSync(path.join(library, "package.json"), JSON.stringify({name:"fixture-chart",main:"index.js",type:"module"}));
@@ -2570,10 +2573,10 @@ test("install uses the authoring ID, preserves the active copy on failure and re
 });
 
 
-test("bundled npm cache publishes complete archives, reuses them and retries interruption", async () => {
+test("bundled npm cache publishes complete archives, reuses them and retries interruption", async t => {
   const { c } = await import("tar");
   const { prepareScreenNpm } = await import("../server/plugins/screen-npm.ts");
-  const root = mkdtempSync(path.join(os.tmpdir(),"litzio-npm-cache-"));
+  const root = testDirectory(t, "litzio-npm-cache-");
   const source = path.join(root,"source"), cache = path.join(root,"cache"), archive = path.join(root,"npm.tar.gz");
   mkdirSync(path.join(source,"bin"),{recursive:true});
   const entry = path.join(source,"bin/npm-cli.js");

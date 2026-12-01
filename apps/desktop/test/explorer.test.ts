@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -37,5 +38,5 @@ test("Explorer only opens existing directories in currently opened, Host-listed 
     await assert.rejects(() => folders.open(root, open));
     folders.setOpened([root]); rmSync(child, { recursive: true });
     await assert.rejects(() => folders.open(child, open));
-  } finally { rmSync(temp, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(temp); }
 });

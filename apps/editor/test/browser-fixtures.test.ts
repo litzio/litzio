@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -32,7 +32,11 @@ test("browser cleanup preserves explicit Host data and never owns an external se
   writeFileSync(file, "keep");
   const host = browserHostEnvironment({ LITZIO_DATA_DIR: directory });
   assert.equal(host.env.LITZIO_DATA_DIR, directory);
-  host.cleanup();
+  try {
+    // The assistant launcher can leave a directory link under Host-owned scratch.
+    symlinkSync(directory, path.join(host.env.LITZIO_BROWSER_DAEMON_DIR!, "external"),
+      process.platform === "win32" ? "junction" : "dir");
+  } finally { host.cleanup(); }
   assert.equal(readFileSync(file, "utf8"), "keep");
   const external = browserHostEnvironment({ LITZIO_BROWSER_URL: "http://127.0.0.1:1234", LITZIO_DATA_DIR: directory });
   assert.deepEqual(external.env, {});

@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -37,7 +38,7 @@ test("start-up skips malformed paths before I/O and accepts valid Unicode names"
   } finally {
     exists.mock.restore(); stat.mock.restore();
     syncBuiltinESMExports();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTestDirectory(dir);
   }
 });
 
@@ -66,7 +67,7 @@ function sampleFixture(run: (fixture: { dir: string; copy: string; source: strin
     fs.writeFileSync(valid, "---\nlitzio: 1\n---\n\n# My document\n");
     const warnings: string[] = [];
     run({ dir, source: path.join(dir, "sample"), copy: path.join(dir, "samples-development"), valid, warnings, warning: message => warnings.push(message) });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeTestDirectory(dir); }
 }
 
 function snapshot(folder: string): [string, string][] {

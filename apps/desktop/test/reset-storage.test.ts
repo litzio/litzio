@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import fs from "node:fs";
@@ -15,7 +16,7 @@ import { brand } from "../../../brand.ts";
 
 function fixture(t: TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-reset-storage-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const file = (...parts: string[]) => path.join(root, ...parts);
   const write = (target: string, value = "fixture data") => { fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, value); };
   const host = hostPaths({ packaged: true }, {

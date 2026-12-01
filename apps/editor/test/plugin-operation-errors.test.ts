@@ -1,7 +1,7 @@
+import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
-import os from 'node:os';
+import { writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
@@ -49,7 +49,9 @@ test('public failure bounds, secret masking and value-free schema diagnostics', 
 });
 
 test('scaffolded isolated plugin publishes failures through process, HTTP, CLI and assistant', async t => {
-  const root = mkdtempSync(path.join(os.tmpdir(),'litzio-public-errors-'));
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-public-errors-");
   const keys = ['LITZIO_DATA_DIR','LITZIO_ASSISTANT_CWD','LITZIO_ASSISTANT_SETTINGS_FILE','LITZIO_DAEMON_DIR','LITZIO_PLUGINS_SETTINGS_FILE'];
   const previous=keys.map(key=>process.env[key]);
   for(const key of keys) process.env[key]=path.join(root,key.endsWith('FILE')?key+'.json':key);
@@ -62,7 +64,11 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
     if(req.url==='/daemon/health'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({protocolVersion:DAEMON_PROTOCOL}));return;}
     void handleDocumentRequest(req,res,()=>{res.statusCode=404;res.end();},undefined,Infinity,undefined,undefined,{plugins:service} as any);
   });
-  t.after(async()=>{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));await service.close();});
+  close = async () => {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await service.close();
+  };
   await service.start();
   const directory = path.join(root,'artifact');
   await service.host.invoke('scaffold',{directory,id:'fixture.public-errors'});

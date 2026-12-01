@@ -65,7 +65,7 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
   }
   // The in-process Host reads GitHub plugin sources from this local fake, never the public API.
   const { browserGitHub } = await import("../fake-github.ts");
-  const github = await browserGitHub(scenarios.includes("vite-plugins"));
+  const github = await browserGitHub(scenarios.includes("vite-plugins"), process.env.LITZIO_BROWSER_RUN_DIR!);
   if (scenarios.includes("vite-plugins")) {
     writeFileSync(path.join(process.env.LITZIO_BROWSER_DAEMON_DIR!, "fixture-github-origin"), github.url);
   }

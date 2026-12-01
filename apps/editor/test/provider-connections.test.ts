@@ -1,3 +1,4 @@
+import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { PluginHost } from "../server/plugins/plugin-host.ts";
 import childProcess, { spawnSync, type ChildProcess } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -5,7 +6,6 @@ import { assistantCliEnvironment, hostCli } from "../server/assistant-cli.ts";
 import { brand } from "../../../brand.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rm } from "node:fs/promises";
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync, chmodSync, mkdirSync, symlinkSync, linkSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -27,7 +27,7 @@ export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs
 test("Copilot ACP rejects unsupported interactive questions instead of acknowledging them", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-question-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-question"] }, {}, () => "http://127.0.0.1:12345");
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
   const settings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "copilot-model", reasoningEffort: "low" };
   const c = await conversations.send({ message: "Ask about travel", folders: [], model: settings.model, reasoningEffort: settings.reasoningEffort }, settings);
@@ -44,7 +44,7 @@ test("Copilot ACP rejects unsupported interactive questions instead of acknowled
 test("Copilot session creation errors retain a readable message across the Host error boundary", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-error-"));
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), "", "--fixture-session-error"] });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   assert.equal((await connection.diagnostics("copilot")).error, "Copilot session fixture failure");
   await assert.rejects(connection.models("copilot"), error => {
     assert.ok(error instanceof Error, "Host boundaries require Error to preserve the message instead of [object Object]");
@@ -109,7 +109,7 @@ test("Ollama lists its own models, launches its process with the chosen model an
   connection.ollamaUrl = () => address;
   const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
   const lines = daemonLines(connection);
-  t.after(async () => { await connection.close(); await ollama.stop(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); await ollama.stop(); removeTestDirectory(root); });
   // Auto is GitHub's account routing and is not an Ollama model.
   const local = await connection.models("ollama", "fresh");
   assert.equal(local.provider, "ollama");
@@ -215,7 +215,7 @@ test("Copilot account and Ollama run as separate processes that never take over 
   await listenForFetch(server);
   conversations.mcp.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const clients: InstanceType<typeof Client>[] = [];
-  t.after(async () => { await Promise.all(clients.map(client => client.close())); await conversations.close(); await connection.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await ollama.stop(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await Promise.all(clients.map(client => client.close())); await conversations.close(); await connection.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await ollama.stop(); removeTestDirectory(root); });
   const accountSettings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "medium" };
   const ollamaSettings = { provider: "ollama" as const, permissionMode: "read-only" as const, model: "local-b:latest", reasoningEffort: "medium", ollamaUrl: ollama.url };
   // Both turns ask to write outside the read-only scope, so each waits on an approval card at the same time.
@@ -280,7 +280,7 @@ test("a Copilot CLI update runs once and each connection that uses it relaunches
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
   connection.ollamaUrl = () => ollama.url;
   const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
-  t.after(async () => { await conversations.close(); await connection.close(); await ollama.stop(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await conversations.close(); await connection.close(); await ollama.stop(); removeTestDirectory(root); });
   useReleaseSource(connection, { latest: async () => "1.0.115" });
   const accountSettings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "medium" };
   const ollamaSettings = { provider: "ollama" as const, permissionMode: "read-only" as const, model: "local-a:4b", reasoningEffort: "medium", ollamaUrl: ollama.url };
@@ -322,7 +322,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
   const lines = daemonLines(connection);
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const catalog = await connection.models("copilot");
   assert.deepEqual(catalog.models.map(model => model.model), ["auto", "copilot-model"]);
   assert.deepEqual(catalog.models[0]!.supportedReasoningEfforts.map(value => value.reasoningEffort), ["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -556,7 +556,7 @@ test("conversation streams summaries, steers and interrupts one Codex thread; on
   writeFileSync(input.document.path, "ON DISK");
   writeFileSync(path.join(root, "image.png"), "image fixture");
   writeFileSync(path.join(root, "report.pdf"), "REFERENCE CONTENT MUST NOT BE IN INPUT");
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const streamed: string[] = [];
   connection.client.on("notification", (method, params) => {
     if (method === "item/reasoning/summaryTextDelta") streamed.push(conversations.current(params.threadId).turns[0]!.items.find(item => item.kind === "reasoning")!.text);
@@ -722,7 +722,7 @@ test("stdio splits UTF-8 safely", () => {
 test("one lazy process initializes once, preserves caller home and cwd, pages models and reports partial diagnostics", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "ai-connection-")), cwd = path.join(root, "assistant"), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(cwd, { bin: process.execPath, args: [fakeServer, log, "account-fail"] });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   assert.equal(existsSync(log), false);
   const env = connection.environment(); assert.equal(env.cwd, cwd); assert.deepEqual(env.skills, ["litzio-guide"]);
   const guide = path.join(cwd, ".agents", "skills", "litzio-guide", "SKILL.md");
@@ -847,7 +847,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
 test("account usage shares the lazy connection, caches concurrent reads for 60s and refetches notifications without leaking provider fields", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "usage-connection-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   let now = Date.now(); t.mock.method(Date, "now", () => now);
   const count = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(line => line.method === "account/rateLimits/read").length;
   const [first, concurrent] = await Promise.all([connection.accountUsage(), connection.accountUsage()]);
@@ -979,7 +979,7 @@ test("provider CLI update runs the executable's own update once at a time, repor
   const root = mkdtempSync(path.join(tmpdir(), "provider-cli-update-")), log = path.join(root, "rpc.jsonl");
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "hang", next: "0.151.0" });
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: [fakeServer, log] });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   let releases = 0, release: () => Promise<string> = async () => "0.151.0";
   useReleaseSource(connection, { latest: () => { releases++; return release(); }, timeoutMs: 1500 });
   const pids = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).pid).filter(Boolean);
@@ -1047,7 +1047,7 @@ test("a send already on its way to the provider defers the relaunch after an upd
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "slow", next: "0.151.0" });
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: [fakeServer, log, "delay-turn-start"] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
-  t.after(async () => { await conversations.close(); await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
   useReleaseSource(connection, { latest: async () => "0.151.0" });
   await connection.client.connect();
   const settings = { provider: "codex", model: "gpt-6.1-sol", reasoningEffort: "medium", permissionMode: "full-access" } as const;
@@ -1064,7 +1064,7 @@ test("a Copilot send already on its way defers the relaunch after an update", as
   const cli = fakeProviderCli(root, { version: "1.0.114", update: "ok", next: "1.0.115" });
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-hold-new-session"] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
-  t.after(async () => { await conversations.close(); await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
   useReleaseSource(connection, { latest: async () => "1.0.115" });
   connection.environment();
   await connection.copilot.catalog();
@@ -1090,7 +1090,7 @@ test("dynamic document tools enforce turn scope and preserve results across proc
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
   const settings = { provider: "codex" as const, permissionMode: "opened-folders" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const input = { message: "Create Hello", folders: [folder], model: settings.model, reasoningEffort: "medium" };
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const conversation = await conversations.send(input, settings);
   const call = async (tool: string, args: unknown, extra = {}) => (await connection.client.request("fixture/tool", { threadId: conversation.id, tool, arguments: args, ...extra }));
   const file = path.join(folder, "Hello.md"), args = { path: file, title: "Hello", blocks: [{ type: "heading", level: 2, text: "Welcome" }, { type: "paragraph", text: "Hello world" }] };
@@ -1176,7 +1176,7 @@ test("user questions reply once with exact RPC id and expire on resolution, comp
   const root = mkdtempSync(path.join(tmpdir(), "ai-question-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const settings = { provider: "codex" as const, permissionMode: "read-only" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const input = { message: "Ask", folders: [root], model: settings.model, reasoningEffort: "medium" };
   const c = await conversations.send(input, settings);
@@ -1231,7 +1231,7 @@ test("async questions retain metadata and accept follow-up answers after complet
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
   let restarted: ProviderConnections | undefined;
-  t.after(async () => { await restarted?.close(); await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await restarted?.close(); await connection.close(); removeTestDirectory(root); });
   const settings = { provider: "codex" as const, permissionMode: "read-only" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   let c = await conversations.send({ message: "Ask about travel", folders: [], model: settings.model, reasoningEffort: settings.reasoningEffort }, settings);
   const turnId = c.turns.at(-1)!.id;
@@ -1297,7 +1297,7 @@ test("Host question tool accepts saved questions without a viewing window", asyn
   const root = mkdtempSync(path.join(tmpdir(), "ai-question-display-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
-  t.after(async () => { await conversations.close(); await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
   const settings = { provider: "codex" as const, permissionMode: "read-only" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const c = await conversations.send({ message: "Ask", folders: [], model: settings.model, reasoningEffort: settings.reasoningEffort }, settings);
   const accepted = await connection.client.request("fixture/tool", { threadId: c.id, tool: "request_litzio_user_input", arguments: { questions: [{ title: "Choose a travel style", options: ["A", "B"] }] } });
@@ -1317,7 +1317,7 @@ test("Host question tool accepts saved questions without a viewing window", asyn
 test("skills use only assistant cwd, enabled catalog, explicit input and context history", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "ai-skills-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(root, { bin: process.execPath, args: [fakeServer, log] });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const catalog = await connection.skills();
   assert.deepEqual(catalog.skills.map(skill => skill.name), ["litzio-guide"]);
   assert.match(catalog.errors[0]!.message, /frontmatter/);
@@ -1350,7 +1350,7 @@ test("Codex requirements disable full access; policy rejection retries once befo
   const root = mkdtempSync(path.join(tmpdir(), "litzio-policy-"));
   const opened = path.join(root, "opened"); mkdirSync(opened);
   const connection = new ProviderConnections(root, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const original = connection.client.request.bind(connection.client);
   let discovery = true;
   const policies: string[] = [];
@@ -1434,7 +1434,7 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   conversations.mcp.base = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
   const clients: InstanceType<typeof Client>[] = [];
-  t.after(async () => { await Promise.all(clients.map(client => client.close())); await connection.close(); await conversations.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await Promise.all(clients.map(client => client.close())); await connection.close(); await conversations.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); removeTestDirectory(root); });
   const settings = { provider: "copilot" as const, permissionMode: "opened-folders" as const, model: "auto", reasoningEffort: "low" };
   const input = { message: "Inspect files", folders: [root], model: "auto", reasoningEffort: "low" };
   const first = await conversations.send(input, settings);
@@ -1589,7 +1589,7 @@ test("Codex approvals forward card answers to the provider RPC", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "ai-approval-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
   const conversations = new AssistantConversations(connection, null);
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const settings = { provider: "codex" as const, permissionMode: "opened-folders" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const c = await conversations.send({ message: "Approve", folders: [root], model: settings.model, reasoningEffort: "medium" }, settings);
   const cases = [
@@ -1654,7 +1654,7 @@ test("a Copilot disconnect cleans up only its own conversations while a Codex tu
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] }, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), acpLog] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
   const lines = daemonLines(connection);
-  t.after(async () => { await conversations.close(); await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
   const codexSettings = { provider: "codex" as const, permissionMode: "opened-folders" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const codex = await conversations.send({ message: "Draft", folders: [root], model: codexSettings.model, reasoningEffort: codexSettings.reasoningEffort }, codexSettings);
   const copilotSettings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "medium" };
@@ -1687,7 +1687,7 @@ test("a Copilot disconnect cleans up only its own conversations while a Codex tu
 test("Copilot recovery preserves active prompts and never replays timed out requests", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-recovery-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log], timeoutMs: 2000 });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   connection.environment();
   const acp = connection.copilot, first = await acp.catalog(), client = await acp.connect();
   const disconnected = new Promise(resolve => acp.once("disconnected", resolve));
@@ -1728,7 +1728,7 @@ test("Copilot recovery preserves active prompts and never replays timed out requ
 test("Copilot resolved spawn failure reconnects the same owner", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-start-")), cwd = path.join(root, "missing");
   const connection = new ProviderConnections(cwd, undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url))], timeoutMs: 2000 });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   connection.environment();
   const missing = t.mock.getter(connection.copilot, "executable", () => path.join(root, "missing-executable"));
   await assert.rejects(connection.copilot.connect());
@@ -1740,7 +1740,7 @@ test("Copilot resolved spawn failure reconnects the same owner", async t => {
 test("Copilot exit before initialization and a rejected session recover on the next request", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-transient-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-exit-once", "--fixture-session-error-once"], timeoutMs: 2000 });
-  t.after(async () => { await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   connection.environment();
   const lines = daemonLines(connection);
   await assert.rejects(connection.copilot.connect(), /Copilot ACP (exited|stream closed)/);
@@ -1763,7 +1763,7 @@ test("Copilot unconfirmed termination of a retired process does not block the ne
   const orphan = (log: string): number => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).find(row => row.orphanPid).orphanPid;
   t.after(async () => {
     for (const log of logs) try { process.kill(orphan(log)); } catch { /* Absent or already stopped by the scenario. */ }
-    await Promise.all(owners.map(owner => owner.close())); rmSync(root, { recursive: true, force: true });
+    await Promise.all(owners.map(owner => owner.close())); removeTestDirectory(root);
   });
   // Initialization timeout and transport loss each retire a process whose
   // stdout stays open, so its termination check fails after the stop deadline.
@@ -1790,7 +1790,7 @@ test("Copilot late session load cannot trap explicit resume on an already loaded
   const options = { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-delay-load-once"] };
   const first = new ProviderConnections(cwd, undefined, options);
   const connection = new ProviderConnections(cwd, undefined, options);
-  t.after(async () => { await first.close(); await connection.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await first.close(); await connection.close(); removeTestDirectory(root); });
   const settings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "medium" };
   const input = { message: "COMPLETE THIS TURN", folders: [], model: "auto", reasoningEffort: "medium" };
   const original = new AssistantConversations(first, new RootAccess([root]));
@@ -1830,10 +1830,12 @@ test("Copilot late session load cannot trap explicit resume on an already loaded
 });
 
 test("Copilot ACP usage stays on its conversation and survives in-memory resume without summing prompt reports", async t => {
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-1581-"));
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-1581-");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url))] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
-  t.after(async () => { await conversations.close(); await connection.close(); });
+  close = async () => { await conversations.close(); await connection.close(); };
   const settings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "high" };
   const input = { message: "USAGE FIXTURE", folders: [root], model: "auto", reasoningEffort: "high" };
   const used = await conversations.send(input, settings);
@@ -1856,10 +1858,12 @@ test("Copilot ACP usage stays on its conversation and survives in-memory resume 
 });
 
 test("pasted images are Host-owned across permissions, restart, and deletion; crafted paths gain no exception", async t => {
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-paste-")), cwd = path.join(root, "assistant"), log = path.join(root, "rpc.jsonl");
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-paste-"), cwd = path.join(root, "assistant"), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(cwd, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url)), log] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
-  t.after(async () => { await conversations.close(); await connection.close(); });
+  close = async () => { await conversations.close(); await connection.close(); };
   const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=";
   const upload = () => conversations.attachments.upload({ mime: "image/png", data });
   assert.throws(() => conversations.attachments.upload({ mime: "image/svg+xml", data }), /Only/);
@@ -1897,10 +1901,12 @@ test("pasted images are Host-owned across permissions, restart, and deletion; cr
 });
 
 test("pasted images use ACP image bytes and retained Host attachments survive restart", async t => {
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-paste-acp-")), log = path.join(root, "rpc.jsonl"), cwd = path.join(root, "assistant");
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-paste-acp-"), log = path.join(root, "rpc.jsonl"), cwd = path.join(root, "assistant");
   const connection = new ProviderConnections(cwd, undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
-  t.after(async () => { await conversations.close(); await connection.close(); });
+  close = async () => { await conversations.close(); await connection.close(); };
   const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=";
   const image = conversations.attachments.upload({ mime: "image/png", data });
   const settings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "high" };
@@ -1919,9 +1925,7 @@ test("pasted images use ACP image bytes and retained Host attachments survive re
 });
 
 test("assistant CLI launchers keep absolute and non-ASCII paths out of the launcher and pass arguments and exit codes", t => {
-  const root = mkdtempSync(path.join(tmpdir(), "litzio-assistant-launcher-한글-"));
-  // Windows can briefly deny deletion even after the synchronous launcher chain exits.
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: process.platform === "win32" ? 3 : 0 }));
+  const root = testDirectory(t, "litzio-assistant-launcher-한글-");
   // An installed layout: the CLI entry lives inside the runtime's own folder.
   const app = path.join(root, "설치 app"), entry = path.join(app, "resources", "cli", "cli.mjs");
   const runtime = path.join(app, path.basename(process.execPath));

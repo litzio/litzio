@@ -1,19 +1,16 @@
 import { nativeSource } from "../helpers/document.ts";
-import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, serialize } from "@litzio/core";
+import { removeTestDirectory } from "../../../../test/helpers/test-directory.ts";
 
 /**
  * Scratch fixtures for the Editor browser regressions (`apps/editor/test/*.browser.js`).
- * Scenarios use ignored `tmp/<dir>/`, except destructive file-actions use FILE_ACTIONS_ROOT
- * in the OS temporary directory. Preparing recreates these copies from committed sources, so every run starts from the
- * same state. Source files are only read.
+ * Scenarios use ignored `tmp/<dir>/`. The runner gives destructive file-actions
+ * its own directory outside the checkout. Source files are only read.
  */
 export const REPOSITORY_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-export const FILE_ACTIONS_ROOT = path.join(tmpdir(), "litzio-file-actions-" + createHash("sha256").update(REPOSITORY_ROOT).digest("hex").slice(0, 16));
 const DOCUMENT_DIR = path.join(REPOSITORY_ROOT, "apps", "editor", "document");
 const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/", import.meta.url));
 
@@ -460,18 +457,25 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
 };
 
 /** Recreate every scratch directory under `tmpRoot` from its sources. Returns the directories. */
-export function prepareBrowserFixtures(tmpRoot = path.join(REPOSITORY_ROOT, "tmp")): string[] {
-  return Object.entries(SCRATCH_DIRS).map(([name, { files }]) => {
-    const dir = name === "file-actions" && tmpRoot === path.join(REPOSITORY_ROOT, "tmp") ? FILE_ACTIONS_ROOT : path.join(tmpRoot, name);
-    rmSync(dir, { recursive: true, force: true });
+export function prepareBrowserFixtures(tmpRoot?: string, fileActionsRoot?: string): string[] {
+  const directories: string[] = [];
+  const root = tmpRoot ?? path.join(REPOSITORY_ROOT, "tmp");
+  for (const [name, { files }] of Object.entries(SCRATCH_DIRS)) {
+    const dir = name === "file-actions" && !tmpRoot
+      ? fileActionsRoot
+      : path.join(root, name);
+    if (!dir) continue;
+    if (name === "file-actions") removeTestDirectory(dir);
+    else rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     for (const file of files) {
       mkdirSync(path.dirname(path.join(dir, file.name)), { recursive: true });
       writeFileSync(path.join(dir, file.name), file.create());
     }
     if (name === "http-host-a/fixture") writeFileSync(path.join(dir, "..", "refs.bib"), bibliography());
-    return dir;
-  });
+    directories.push(dir);
+  }
+  return directories;
 }
 
 /** Installed with page.addInitScript so scenario reloads keep the same isolation. */

@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,7 +11,7 @@ import { RootAccess } from "../server/file-access.ts";
 
 function fixture(t: TestContext) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-bibliography-"));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(base));
   const root = path.join(base, "root"), chapter = path.join(root, "chapters"), outside = path.join(base, "outside");
   fs.mkdirSync(chapter, { recursive: true }); fs.mkdirSync(outside);
   const document = path.join(chapter, "paper.md");

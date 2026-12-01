@@ -1,3 +1,4 @@
+import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { hostIdentity } from "../server/host-identity.ts";
 import { EventEmitter, once } from "node:events";
@@ -38,7 +39,7 @@ const isolatedData = fs.mkdtempSync(path.join(tmpdir(), "litzio-http-unit-data-"
 process.env.LITZIO_DATA_DIR = isolatedData;
 process.env.LITZIO_RESET_DIR = path.join(isolatedData, "reset-guard");
 process.env.LITZIO_PLUGINS_SETTINGS_FILE = path.join(isolatedData, "plugins.json");
-after(() => fs.rmSync(isolatedData, { recursive: true, force: true }));
+after(() => removeTestDirectory(isolatedData));
 
 test("owning HTTP listener pins assistant CLI operations across Hosts, turns and provider reconnects", async t => {
   const clients = new Map<string, CodexAppServer>();
@@ -397,7 +398,9 @@ test("folder image preview is read-only, root bounded and isolated for GET, HEAD
 });
 
 async function fixture(t: TestContext, external?: string, controlled: boolean | "desktop" = false, bind = "127.0.0.1", warn?: (message: string) => void) {
-  const base = fs.mkdtempSync(path.join(tmpdir(), "litzio-http-"));
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const base = testDirectory(t, "litzio-http-");
   const a = path.join(base, "문서 A"), b = path.join(base, "documents-B");
   const outside = path.join(base, "문서 A-other"), editorDir = path.join(base, "editor");
   for (const dir of [a, b, outside, editorDir]) fs.mkdirSync(dir);
@@ -413,10 +416,10 @@ async function fixture(t: TestContext, external?: string, controlled: boolean | 
   const host = await startFetchServer(() => startHttpHost({ editorDir, roots: controlled && !external ? [] : [a, b], port: 0, host: bind, publicOrigin: external, warn,
     ...(controlled ? { daemon: { health, stop: () => { stopped = true; } } } : {}),
     removeFile: file => { trashed.push(file); fs.renameSync(file, path.join(base, "trashed-" + path.basename(file))); } }));
+  close = () => host.close();
   const address = host.server.address();
   assert.ok(address && typeof address !== "string");
   const url = new URL(`http://${bind.includes(":") ? `[${bind}]` : bind}:${address.port}`).origin;
-  t.after(async () => { await host.close(); fs.rmSync(base, { recursive: true, force: true }); });
   const send = (route: string, method = "GET", body?: unknown, headers?: Record<string, string>) => fetch(url + route, {
     method, headers: { Origin: url, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),

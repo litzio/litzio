@@ -1,3 +1,4 @@
+import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { executeDocumentTool } from "../server/assistant-document-tools.ts";
 import { creationUndoNeedsConfirmation } from "../shared/file-operations.ts";
 import { textRevision } from "@litzio/file-commit";
@@ -14,7 +15,7 @@ import { loadDocumentFile } from "../server/document-api.ts";
 
 test("folder trash protects unsaved documents opened through a directory junction alias", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-alias-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const folder = path.join(root, "Child"), alias = path.join(root, "Alias"); fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "draft.txt"), "saved");
   fs.symlinkSync(folder, alias, process.platform === "win32" ? "junction" : "dir");
@@ -31,7 +32,7 @@ test("folder trash protects unsaved documents opened through a directory junctio
 
 test("folder trash cleanup candidates use real identities, preserving Kelvin siblings and missing paths", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-kelvin-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const folder = path.join(root, "k"), other = path.join(root, "K"), alias = path.join(root, "Alias");
   fs.mkdirSync(folder); fs.mkdirSync(other);
   const target = path.join(folder, "draft.txt"), sibling = path.join(other, "draft.txt"), missing = path.join(folder, "missing.txt");
@@ -48,7 +49,7 @@ test("folder trash cleanup candidates use real identities, preserving Kelvin sib
 
 for (const change of ["edit", "add", "remove", "rename"] as const) test(`folder confirmation refuses ${change} after inspection before invoking trash`, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-confirm-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const folder = path.join(root, "folder"), nested = path.join(folder, "nested"); fs.mkdirSync(nested, { recursive: true });
   const file = path.join(nested, "document.txt"); fs.writeFileSync(file, "before");
   let calls = 0;
@@ -65,7 +66,7 @@ for (const change of ["edit", "add", "remove", "rename"] as const) test(`folder 
 
 test("folder trash refuses roots, links, unavailable trash and dirty documents; moves the whole folder", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-trash-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(root));
   const folder = path.join(root, "child"); fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "keep.txt"), "keep");
   const access = new RootAccess([root]);
@@ -180,7 +181,7 @@ test("image rename detects references through differently cased file aliases by 
 
 test("file operations constrain roots, symlinks, regular files, names and extension; publish without overwrite", async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-file-ops-"));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  t.after(() => removeTestDirectory(base));
   const root = path.join(base, "root"); fs.mkdirSync(root);
   const file = path.join(root, "문서.md"); fs.writeFileSync(file, "original");
   const outside = path.join(base, "outside.md"); fs.writeFileSync(outside, "outside");

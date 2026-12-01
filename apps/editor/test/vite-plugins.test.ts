@@ -1,15 +1,15 @@
+import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createServer, createLogger } from "vite";
 import { ResetGuard } from "../server/reset-guard.ts";
 import { once } from "node:events";
 
-test("Vite development HTTP Host activates an external artifact with the Host SDK without import warnings", async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-vite-plugins-"));
+test("Vite development HTTP Host activates an external artifact with the Host SDK without import warnings", async t => {
+  const root = testDirectory(t, "litzio-vite-plugins-");
   const keys = ["LITZIO_DATA_DIR", "LITZIO_PLUGINS_SETTINGS_FILE", "LITZIO_ASSISTANT_SETTINGS_FILE", "LITZIO_ASSISTANT_CWD", "LITZIO_RESET_DIR"];
   const previous = keys.map(key => process.env[key]);
   for (const key of keys) process.env[key] = key.endsWith("FILE") ? path.join(root, `${key}.json`) : root;
@@ -48,14 +48,13 @@ export function activate(){return {operations:{},status:()=>({available:true,mes
     await manage({ action: "disable", id: "fixture.vite" });
     assert.deepEqual(warnings.filter(message => message.includes("dynamic import cannot be analyzed")), []);
   } finally {
-    await server?.close();
-    keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
-    rmSync(root, { recursive: true, force: true });
+    try { await server?.close(); }
+    finally { keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; }); }
   }
 });
 
-test("Vite retains its reset writer lease until an accepted mutation settles after disconnect and listener close", async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-vite-reset-"));
+test("Vite retains its reset writer lease until an accepted mutation settles after disconnect and listener close", async t => {
+  const root = testDirectory(t, "litzio-vite-reset-");
   const previous = process.env.LITZIO_RESET_DIR;
   process.env.LITZIO_RESET_DIR = path.join(root, "guard");
   let begin!: () => void, permit!: () => void, complete!: () => void, servicesClosed!: () => void;
@@ -102,9 +101,11 @@ test("Vite retains its reset writer lease until an accepted mutation settles aft
     const release = guard.exclusive(); release();
   } finally {
     permit();
-    await server?.close();
-    await new Promise(resolve => setImmediate(resolve));
-    if (previous === undefined) delete process.env.LITZIO_RESET_DIR; else process.env.LITZIO_RESET_DIR = previous;
-    rmSync(root, { recursive: true, force: true });
+    try {
+      await server?.close();
+      await new Promise(resolve => setImmediate(resolve));
+    } finally {
+      if (previous === undefined) delete process.env.LITZIO_RESET_DIR; else process.env.LITZIO_RESET_DIR = previous;
+    }
   }
 });
