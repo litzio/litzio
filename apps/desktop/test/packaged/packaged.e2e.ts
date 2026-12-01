@@ -20,6 +20,7 @@ import { recoveryRecords, resetRecovery } from "../../../editor/test/browser/rec
 import { processTree } from "./process-tree.ts";
 import { captionPixels } from "./caption-pixels.ts";
 import { verifyExternalPlugin } from "../../../../test/helpers/external-plugin.ts";
+import { writeHtmlPreviewFixture } from "../../../../test/helpers/html-preview-fixture.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -76,6 +77,46 @@ async function launch(userData: string, args: string[] = [], environment: Record
 
 const ready = (page: Page) => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({ state: "attached", timeout: 30_000 });
 const saved = (page: Page) => page.waitForFunction(() => document.querySelector('[data-testid="status"]')?.textContent === "Saved", null, { timeout: 15_000 });
+
+test("packaged HTML preview keeps script execution outside the Desktop bridge", { timeout: 90_000 }, async () => {
+  const capture = process.env.LITZIO_HTML_PREVIEW_SCREENSHOT === "1";
+  const fixture = writeHtmlPreviewFixture(path.join(work, "html-preview"), capture);
+  const { app, page } = await launch(profile("html-preview"));
+  try {
+    await openFolderPicker(page);
+    await page.getByTestId("folder-path").fill(fixture.folder);
+    await page.getByTestId("folder-open").click();
+    await page.getByRole("treeitem", { name: "converter-report.html", exact: true }).click();
+    const report = page.frameLocator('iframe[title="converter-report.html"]');
+    await expect(report.getByRole("heading", { name: "Converter validation" })).toBeVisible();
+    assert.equal(await page.evaluate(() => typeof window.litzioDesktop), "object");
+    assert.deepEqual(await report.locator("body").evaluate(() => {
+      let parentAccessible = true;
+      try { void parent.document.body; } catch { parentAccessible = false; }
+      return { parentAccessible, bridge: typeof window.litzioDesktop,
+        node: typeof (window as Window & { require?: unknown }).require, process: typeof (window as Window & { process?: unknown }).process };
+    }), { parentAccessible: false, bridge: "undefined", node: "undefined", process: "undefined" });
+    await report.getByRole("tab", { name: "Test method" }).click();
+    await expect(report.getByRole("heading", { name: "Test method" })).toBeVisible();
+    const previewOrigin = new URL((await page.locator('iframe[title="converter-report.html"]').getAttribute("src"))!).origin;
+    assert.match(previewOrigin, /^http:\/\/[0-9a-f]{32}\.localhost:/);
+    for (const [route, options] of [
+      ["/api/host-capabilities", {}],
+      ["/api/document", { method: "POST", body: "" }],
+    ] as const) {
+      const response = await fetch(origin + route, { ...options, headers: { Origin: previewOrigin } });
+      assert.equal(response.status, 403);
+      await response.arrayBuffer();
+    }
+    if (capture) {
+      await report.getByRole("tab", { name: "Efficiency" }).click();
+      await expect(report.locator("body")).toHaveAttribute("data-chart", "true");
+      await report.locator("body").evaluate(() => document.fonts.ready);
+      await page.mouse.move(1080, 50);
+      await page.screenshot({ path: path.join(repo, "tmp", "2115-html-preview", "desktop-unpacked.png") });
+    }
+  } finally { await closeApp(app); }
+});
 const figuresLoaded = (page: Page) => page.waitForFunction(() => {
   const images = [...document.querySelectorAll<HTMLImageElement>('[data-testid="figure-image"]')];
   return images.length > 0 && images.every((image) => image.complete && image.naturalWidth > 0);

@@ -1,3 +1,4 @@
+import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
@@ -6,7 +7,7 @@ import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Copy, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
+import { Copy, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FileCode, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
@@ -116,7 +117,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
   function activate(item: TreeItem) {
     const { kind, path } = item.entry;
     if (kind === "folder") { onToggleFolder(path); return; }
-    if (kind === "document" || /\.pdf$/i.test(path)) { onOpenDocument(path); return; }
+    if (kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path)) { onOpenDocument(path); return; }
     const candidates = kind === "file" ? defaultPluginActions(item) : [];
     if (!candidates.length) { previewFile(item); return; }
     if (fileActionsDisabled || !onOpenPluginFile) return;
@@ -185,9 +186,10 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           const expanded = folder && tree.expanded.has(entry.path);
           // Only known text entries are distinguished before Open.
           const pluginActions = folder ? [] : viewFileActions(pluginScreens, entry.path);
-          const usesPlugin = entry.kind === "file" && !/\.pdf$/i.test(entry.path) && pluginActions.some(({ action }) => action.openByDefault);
-          const description = entry.kind === "image" ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
-          const Icon = entry.kind === "image" ? ImageIcon : entry.kind === "file" ? File : FileText;
+          const html = entry.kind === "file" && isHtmlPreviewFile(entry.path);
+          const usesPlugin = !html && entry.kind === "file" && !/\.pdf$/i.test(entry.path) && pluginActions.some(({ action }) => action.openByDefault);
+          const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
+          const Icon = html ? FileCode : entry.kind === "image" ? ImageIcon : entry.kind === "file" ? File : FileText;
           const row = (
             <li
               key={entry.path}

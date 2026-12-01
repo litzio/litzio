@@ -18,7 +18,7 @@ UI를 `litzio://app/index.html`로 연다. custom scheme은 static UI 전용이�
 
 검증 이력은 [별도 기록](../reviews/desktop-distribution-history-2026-11.md)에 보존한다.
 
-Desktop 번들 UI의 응답은 CSP `frame-ancestors 'none'`으로 다른 프레임 안에서 열리지 않도록 한다.
+Desktop 번들 UI의 응답은 CSP `frame-ancestors 'none'`으로 다른 프레임 안에서 열리지 않도록 한다. HTML 탭의 프레임은 로컬 daemon 포트의 미리 보기 origin에만 연결된다. 서브프레임에는 앱 preload와 Node를 제공하지 않으며, HTTP(S) 새 창은 기존 시스템 브라우저 경로를 사용한다. [HTML 탭](editor-ux-shell-v1.md#read-only-html-tabs-2115).
 
 ## Shared daemon Desktop
 

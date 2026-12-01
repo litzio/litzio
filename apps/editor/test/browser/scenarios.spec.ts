@@ -1,3 +1,4 @@
+import { writeHtmlPreviewFixture } from "../../../../test/helpers/html-preview-fixture.ts";
 import {writeCodePluginManifest} from "../../../../test/helpers/code-plugin.ts";
 
 
@@ -14,7 +15,7 @@ import * as pluginSdk from "@litzio/plugin-sdk";
 import { readDocument, writeDocument } from "@litzio/plugin-sdk/node";
 import { test as base, expect, chromium, type BrowserContext, type ConsoleMessage, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, renameSync, unlinkSync, writeFileSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, renameSync, unlinkSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
@@ -192,7 +193,7 @@ for (const name of scenarios) {
     if (name === "http-plugins") test.setTimeout(180_000);
     if (name === "desktop-updates") await verifyBuiltAppearance(page);
     const source = readFileSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`), "utf8");
-    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown }) => Promise<unknown>;
+    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown }) => Promise<unknown>;
     const bibliographyPath = path.join(REPOSITORY_ROOT, "tmp", name === "http-host" ? "http-host-a" : "bibliography", "refs.bib");
     const initialBibliography = ["bibliography", "http-host"].includes(name) ? readFileSync(bibliographyPath, "utf8") : "";
     const bibliographyFixture = {
@@ -349,7 +350,20 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     };
     const githubFixture = name === "vite-plugins" && process.env.LITZIO_BROWSER_DAEMON_DIR
       ? readFileSync(path.join(process.env.LITZIO_BROWSER_DAEMON_DIR, "fixture-github-origin"), "utf8") : undefined;
-    try { result = await scenario(page, { folderAliasRoot, changeFolderContents: () => appendFileSync(path.join(FILE_ACTIONS_ROOT, "trash-target", "inside.md"), "\nExternal folder change.\n"), enableFolderTrash, pluginFixture: { ...pluginFixture, githubOrigin: githubFixture }, fullLayout: process.env.LITZIO_TEST_LAYOUT_SCOPE !== "representative", brand, assistantFixture: { document: path.join(REPOSITORY_ROOT, "tmp/assistant/document.md") }, assertSavedSource: savedSourceAssertion(test.info()), screenshots, showNotifications, fileActionsRoot: FILE_ACTIONS_ROOT, expect, recoveryRecords, openFolderPicker, openDocument, openPath, waitForActivePath, reloadDocument, waitForEditorFocus, activeDocument, waitForExplorerLayout, withBlockHover, assertTableToolGeometry, bibliographyFixture,
+    const htmlFixture = name === "html-preview" ? writeHtmlPreviewFixture(path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "html-preview"), screenshots) : undefined;
+    if (htmlFixture) {
+      copyFileSync(path.join(REPOSITORY_ROOT, "apps/editor/node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"), path.join(htmlFixture.folder, "local.ttf"));
+      writeFileSync(path.join(htmlFixture.folder, "data.json"), JSON.stringify({ label: "Local JSON" }));
+      writeFileSync(path.join(htmlFixture.folder, "local-data.mjs"), 'const data = await (await fetch("./data.json")).json(); document.body.dataset.localData = data.label;');
+      writeFileSync(path.join(htmlFixture.folder, "worker.js"), 'self.addEventListener("install", () => {});');
+      appendFileSync(path.join(htmlFixture.folder, "wiring.html"), '<script type="module" src="./local-data.mjs"></script>');
+      appendFileSync(path.join(htmlFixture.folder, "layout.css"), '@font-face{font-family:PreviewFixture;src:url("./local.ttf")} main{font-family:PreviewFixture,sans-serif}');
+    }
+    const htmlPreviewFixture = htmlFixture && { folder: htmlFixture.folder, change: () => {
+      const source = readFileSync(htmlFixture.report, "utf8");
+      writeFileSync(htmlFixture.report, source.replaceAll("Converter validation", "Updated converter validation"));
+    } };
+    try { result = await scenario(page, { htmlPreviewFixture, folderAliasRoot, changeFolderContents: () => appendFileSync(path.join(FILE_ACTIONS_ROOT, "trash-target", "inside.md"), "\nExternal folder change.\n"), enableFolderTrash, pluginFixture: { ...pluginFixture, githubOrigin: githubFixture }, fullLayout: process.env.LITZIO_TEST_LAYOUT_SCOPE !== "representative", brand, assistantFixture: { document: path.join(REPOSITORY_ROOT, "tmp/assistant/document.md") }, assertSavedSource: savedSourceAssertion(test.info()), screenshots, showNotifications, fileActionsRoot: FILE_ACTIONS_ROOT, expect, recoveryRecords, openFolderPicker, openDocument, openPath, waitForActivePath, reloadDocument, waitForEditorFocus, activeDocument, waitForExplorerLayout, withBlockHover, assertTableToolGeometry, bibliographyFixture,
       // Screen code correcting a document (#1995): Core operations in memory, the change shown first, then the official write.
       viewChange: (file: string, edit: (sdk: typeof pluginSdk, document: pluginSdk.Document) => pluginSdk.Document) => {
         const { revision, document } = readDocument(file);
