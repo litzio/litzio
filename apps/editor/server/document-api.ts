@@ -16,6 +16,7 @@ import { hostPaths } from "./host-paths.ts";
 import { folderVersion } from "./folder-watch.ts";
 import { documentRevisions } from "./document-revisions.ts";
 import { readBibliographySources } from "./bibliography.ts";
+import { SDK_VERSION } from "@litzio/plugin-sdk";
 import type { HostServices } from "./host-services.ts";
 import { HIGHLIGHT_API, HIGHLIGHT_REQUEST_BYTES } from "../shared/highlight-sets.ts";
 import { HighlightError } from "./highlight-sets.ts";
@@ -330,7 +331,7 @@ export async function handleDocumentRequest(
       removeFile && (removeFile !== trashFile || osTrashAvailable()),
       hostIdentity().catch(() => undefined),
     ]);
-    sendJson(res, 200, { fileDeletion: canTrash ? "trash" : "permanent", identity }); return;
+    sendJson(res, 200, { fileDeletion: canTrash ? "trash" : "permanent", pluginSdkVersion: SDK_VERSION, identity }); return;
   }
   if (url === "/api/templates" || url === "/api/template") {
     try {

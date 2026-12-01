@@ -1,3 +1,4 @@
+import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { hostIdentity } from "../server/host-identity.ts";
 import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
@@ -77,7 +78,9 @@ test("owning HTTP listener pins assistant CLI operations across Hosts, turns and
       return JSON.parse(result.stdout);
     };
     assert.equal((await cli(["plugins", "install", directory, "--json"])).receipt.outcome, "success");
-    assert.equal((await cli(["plugins", "list", "--json"])).plugins.find((plugin: { id: string }) => plugin.id === "fixture.target").version, "release candidate");
+    const listed = await cli(["plugins", "list", "--json"]);
+    assert.equal(listed.pluginSdkVersion, SDK_VERSION);
+    assert.equal(listed.plugins.find((plugin: { id: string }) => plugin.id === "fixture.target").version, "release candidate");
     // Real CLI install must keep serving after even a broken source edit.
     fs.writeFileSync(path.join(directory, "host.mjs"), "invalid plugin source ;");
     assert.deepEqual((await cli(["plugins", "check-updates", "fixture.target", "--json"])).updates, [{ id: "fixture.target", currentVersion: "release candidate", sourceVersion: "release candidate", available: true }]);
@@ -499,7 +502,7 @@ test("HTTP trash failure preserves the original file without permanent deletion"
       throw Object.assign(new Error("rename outside-secret-path"), { code: "EXDEV" });
     } }) }));
   t.after(() => host.close());
-  assert.deepEqual(await (await fetch(host.url + "/api/host-capabilities")).json(), { fileDeletion: "trash", identity: await hostIdentity() });
+  assert.deepEqual(await (await fetch(host.url + "/api/host-capabilities")).json(), { fileDeletion: "trash", pluginSdkVersion: SDK_VERSION, identity: await hostIdentity() });
   const file = path.join(a, "document.md"), original = fs.readFileSync(file);
   const response = await fetch(host.url + "/api/file", { method: "DELETE", headers: { Origin: host.url, "Content-Type": "application/json" }, body: JSON.stringify({ root: a, path: file }) });
   assert.equal(response.status, 400); assert.deepEqual(fs.readFileSync(file), original);

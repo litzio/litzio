@@ -4,10 +4,11 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   const health = await page.evaluate(async()=>({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL,productVersion:'test'}));
   await page.route('**/daemon/health',route=>route.fulfill({json:health}));
   let online = true, release;
+  let pluginSdkVersion = '0.31.0';
   const initial = new Promise(resolve => { release = resolve; });
   await page.route('**/api/host-capabilities', async route => {
     await initial;
-    return route.fulfill(online ? {json:{fileDeletion:'trash',identity:{runAs:'Fixture account'}}} : {status:503,json:{error:'Local Host unavailable'}});
+    return route.fulfill(online ? {json:{fileDeletion:'trash',pluginSdkVersion,identity:{runAs:'Fixture account'}}} : {status:503,json:{error:'Local Host unavailable'}});
   });
   await page.addInitScript(({version,prefix}) => {
     localStorage.setItem(prefix+'.theme','light');localStorage.setItem(prefix+'.uiLanguage','en');
@@ -59,6 +60,25 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   const runAs=page.getByTestId('settings-dialog').locator('dl').filter({has:page.getByText('Run as',{exact:true})});
   await expect(runAs).toContainText('Fixture account');
   await expect(runAs).toContainText("This Host performs file operations and assistant execution with this account's permissions.");
+  const sdkRow = page.getByTestId('settings-dialog').locator('dl').filter({has:page.getByText('Plugin SDK',{exact:true})});
+  await expect(sdkRow).toContainText('0.31.0');
+  if (screenshots) {
+    await page.screenshot({path:'tmp/plugin-settings-2125/about-1440-light.png',mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
+  }
+  pluginSdkVersion = '9.8.7';
+  await expect(sdkRow).toContainText('9.8.7',{timeout:12000});
+  await page.getByRole('button',{name:'Plugins',exact:true}).click();
+  const sdk = page.getByText(/^Plugin SDK /);
+  await expect(sdk).toHaveText('Plugin SDK 9.8.7');
+  online = false;
+  await expect(status).toHaveText('Unreachable',{timeout:12000});
+  await expect(sdk).toHaveCount(0);
+  pluginSdkVersion = undefined;
+  online = true;
+  await expect(status).toHaveText('Connected',{timeout:12000});
+  await expect(sdk).toHaveCount(0);
+  await page.getByRole('button',{name:'About & updates',exact:true}).click();
+  await expect(sdkRow).toHaveCount(0);
   await page.getByRole('button',{name:'Close Settings',exact:true}).click();
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));
   await page.route('**/api/assistant/models*',route=>route.fulfill({json:{provider:'codex',models:[{id:'fixture',model:'fixture',displayName:'Fixture model',supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}]}}));

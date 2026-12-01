@@ -343,6 +343,8 @@ The 2026-10-13 dependency audit still reports 16 existing transitive advisories 
 
 ### Host 실행 계정 (#1199)
 
+`GET /api/host-capabilities`는 이 Host의 플러그인 실행 환경이 제공하는 SDK 버전을 문자열 `pluginSdkVersion`으로 반환한다. 클라이언트는 이전 Host에서 이 필드가 생략된 응답도 처리한다.
+
 `GET /api/host-capabilities`와 `GET /daemon/health`는 확인한 OS 실행 계정을 선택 필드 `identity: { runAs: string }`으로 반환한다. 값은 대상 Host 프로세스의 계정이며 Windows는 `DOMAIN\user`, Linux는 사용자 이름이다. Desktop 로그인 이름이나 접속자 인증 정보가 아니다. 파일 작업과 비서 실행은 이 계정 권한으로 수행된다. `identity.viewer`는 인증 결정 #1145 이후의 확장 자리이며 현재 제공하지 않는다.
 
 이 변경은 기존 필드를 바꾸지 않는 추가 정보다. 새 클라이언트도 이 필드의 존재를 연결 조건으로 요구하지 않으므로 프로토콜 4를 유지한다. 값을 제공하지 않거나 연결되지 않은 Host의 계정은 추측하지 않는다. 구버전 호환 계층이나 데이터 migration은 추가하지 않는다.
