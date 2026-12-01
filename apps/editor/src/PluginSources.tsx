@@ -12,6 +12,8 @@ import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
+import { FolderDialog } from "./shell/FolderDialog.tsx";
+import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, Notice } from "./ui/primitives.tsx";
@@ -88,6 +90,12 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   active: boolean;
 } & Pick<ReturnType<typeof usePlugins>, "plugins" | "applyProgress" | "change">) {
   const { sources, error, manage, refresh, rememberName } = registry;
+  const client = useHostClient();
+  // The Host's own folder picker lists any folder the Host can reach, including mapped drives and typed UNC paths.
+  const browse = useCallback((folder: string) => browseHostFolder(folder, undefined, client), [client]);
+  const places = useCallback(() => folderPlaces(client), [client]);
+  const [choosingFolder, setChoosingFolder] = useState(false);
+  const chooseFolderButton = useRef<HTMLButtonElement>(null);
   const [selected, select] = useState("");
   const applyingSourceId = applyProgress.find(item => item.sourceId && item.finishedAt === undefined)?.sourceId;
   const source = sources?.find(item => item.sourceId === (selected || applyingSourceId)) ?? sources?.[0];
@@ -337,10 +345,14 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         }}>
           <div className="plugin-source-field">
             <label className="type-body" htmlFor={field}>{i18n.t(creating ? "Source name" : "Folder path")}</label>
-            <Input key={String(creating)} id={field} value={creating ? name : address} disabled={saving} autoFocus={creating}
-              maxLength={creating ? 160 : undefined} autoComplete="off" placeholder={creating ? undefined : i18n.t("Plugin source path example")}
-              aria-invalid={!!problem} aria-describedby={problem ? field + "-error" : undefined}
-              onChange={event => { (creating ? setName : setAddress)(event.target.value); setProblem(""); }} />
+            <div className={creating ? undefined : "plugin-source-path"}>
+              <Input key={String(creating)} id={field} value={creating ? name : address} disabled={saving} autoFocus={creating}
+                maxLength={creating ? 160 : undefined} autoComplete="off" placeholder={creating ? undefined : i18n.t("Plugin source path example")}
+                aria-invalid={!!problem} aria-describedby={problem ? field + "-error" : undefined}
+                onChange={event => { (creating ? setName : setAddress)(event.target.value); setProblem(""); }} />
+              {creating ? null : <Button ref={chooseFolderButton} type="button" variant="outline" disabled={saving}
+                onClick={() => setChoosingFolder(true)}>{i18n.t("Choose…")}</Button>}
+            </div>
             <FieldError id={field + "-error"}>{problem}</FieldError>
           </div>
           <DialogFooter>
@@ -348,6 +360,9 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             <Button type="submit" size="sm" disabled={saving || !(creating ? name : address).trim()}>{i18n.t(creating ? "Create" : saving ? "Adding…" : "Add")}</Button>
           </DialogFooter>
         </form>
+        <FolderDialog open={choosingFolder} title={i18n.t("Choose folder")} selectOnly initialPath={/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(address.trim()) ? address.trim() : ""}
+          recent={[]} browse={browse} places={places} returnFocus={chooseFolderButton} onClose={() => setChoosingFolder(false)}
+          onOpen={async folder => { setAddress(folder); setProblem(""); return ""; }} />
       </DialogContent>
     </Dialog>
     <Dialog open={!!publishConfirm} onOpenChange={open => { if (!open) setPublishConfirm(undefined); }}>
