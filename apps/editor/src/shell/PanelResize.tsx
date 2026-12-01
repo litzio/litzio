@@ -1,30 +1,46 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-/** The Assistant's pointer-captured separator, shared by shell navigation panels. */
-export function PanelResize({ label, side = "right", min = 340, max = 560, onWidth }: {
-  label: string; side?: "left" | "right"; min?: number; max?: number; onWidth(value: number): void;
+/** The pointer-captured separator shared by shell panels and editor groups. */
+export function PanelResize({ label, side = "right", min = 340, max = 560, width: controlledWidth, className = "", preview = false, onReset, onWidth }: {
+  label: string; side?: "left" | "right"; min?: number; max?: number; width?: number; className?: string; preview?: boolean; onReset?(): void; onWidth(value: number): void;
 }) {
   const drag = useRef({ x: 0, width: 0 });
   const handle = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number>();
+  const measureParent = controlledWidth === undefined;
   useLayoutEffect(() => {
+    if (!measureParent) return;
     const panel = handle.current!.parentElement!;
     const observer = new ResizeObserver(() => setWidth(panel.getBoundingClientRect().width));
     observer.observe(panel);
     return () => observer.disconnect();
-  }, []);
+  }, [measureParent]);
+  const currentWidth = (handle: HTMLDivElement) => controlledWidth ?? handle.parentElement!.getBoundingClientRect().width;
   const clamp = (value: number) => Math.max(min, Math.min(max, value));
-  return <div ref={handle} className={`panel-resize panel-resize--${side}`} role="separator" aria-label={label}
-    aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} tabIndex={0}
+  const direction = side === "left" ? 1 : -1;
+  const pointerWidth = (x: number) => clamp(drag.current.width + (x - drag.current.x) * direction);
+  return <div ref={handle} className={`panel-resize panel-resize--${side} ${className}`} role="separator" aria-label={label}
+    aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={controlledWidth ?? width} tabIndex={0}
+    onDoubleClick={onReset}
     onKeyDown={event => {
       if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
       event.preventDefault();
-      const direction = (event.key === "ArrowRight" ? 1 : -1) * (side === "left" ? 1 : -1);
-      onWidth(clamp(handle.current!.parentElement!.getBoundingClientRect().width + direction * 20));
+      const step = event.key === "ArrowRight" ? 20 : -20;
+      onWidth(clamp(currentWidth(event.currentTarget) + step * direction));
     }}
-    onPointerDown={event => { if (event.button === 0) { event.preventDefault(); drag.current = { x: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width }; event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId); } }}
+    onPointerDown={event => { if (event.button === 0) { event.preventDefault(); drag.current = { x: event.clientX, width: currentWidth(event.currentTarget) }; event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId); } }}
     onPointerMove={event => {
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-      onWidth(clamp(drag.current.width + (event.clientX - drag.current.x) * (side === "left" ? 1 : -1)));
-    }} />;
+      const width = pointerWidth(event.clientX);
+      if (preview) {
+        // Move only the handle while dragging. The content keeps its committed width.
+        event.currentTarget.style.translate = `${(width - currentWidth(event.currentTarget)) * direction}px`;
+      } else onWidth(width);
+    }}
+    onPointerUp={event => {
+      if (!preview || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+      event.currentTarget.style.translate = "";
+      if (event.clientX !== drag.current.x) onWidth(pointerWidth(event.clientX));
+    }}
+    onLostPointerCapture={preview ? event => { event.currentTarget.style.translate = ""; } : undefined} />;
 }

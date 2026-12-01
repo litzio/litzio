@@ -51,6 +51,14 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   Each needs 432px, so the default 1440px window (72px Activity bar, 240px Explorer, 256px
   docked Outline: 872px) can split. Available document area must therefore reach 865px before splitting. A narrower
   area merges groups without unmounting tabs or losing their editing/scroll state.
+  The 1px boundary aligns the two tab headers and the document, PDF and plugin viewports.
+  The shared panel resize separator adjusts the left group's width in 20px keyboard steps
+  or by dragging. Both groups keep at least 432px while preserving the preferred ratio
+  whenever it fits. The same boundary and minimum apply to split tab full screen.
+  Examples at [1920px, 70:30 (light)](assets/split-ratio/1920-70-30-light.png),
+  [1920px, 70:30 (dark)](assets/split-ratio/1920-70-30-dark.png),
+  [1440px, 432px minimum (light)](assets/split-ratio/1440-minimum-light.png) and
+  [1440px, 432px minimum (dark)](assets/split-ratio/1440-minimum-dark.png).
   Split paper uses the existing 80px starting gutter and 16px narrow trailing inset;
   each native scrollbar belongs to its group. The shared title strip stays 40px;
   both tab rows stay 32px plus the boundary. See the [group contract](editor-ux-shell-v1.md#two-editor-groups-488).
@@ -256,7 +264,7 @@ select row; the table block menu separates its View checkbox from mutation group
 
 ## Tab full screen (#2037)
 
-The focused tab fills the available area below the title strip and beside a docked Assistant. Below the existing Explorer/Assistant breakpoint the Assistant overlays the tab and keeps the title actions reachable. Keyboard focus stays within the overlay and the two title actions while the covered content is inert.
+The focused tab fills the available area below the title strip and beside a docked Assistant. With a split and sufficient width, both groups remain visible with their shared resize separator. Below the existing Explorer/Assistant breakpoint the Assistant overlays the tab and keeps the title actions reachable. Keyboard focus stays within the overlay and the two title actions while the covered content is inert.
 
 Full screen and Assistant share one right-aligned action group in both modes. Desktop reserves the native caption overlay and keeps the group to its left. Full screen uses the shared compact ghost icon Button, Lucide Maximize/Minimize and a Tooltip naming F11. Assistant keeps its title-strip icon, label, shortcut and width-based compact treatment. Task headers, PDF controls, document Find and the Assistant header all start below the title actions.
 

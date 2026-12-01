@@ -3,7 +3,7 @@ import type { HostClient } from "./host-client.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
-import { Fragment, memo, useLayoutEffect, useState, type CSSProperties } from "react";
+import { Fragment, memo, useLayoutEffect, useState } from "react";
 import type { DocumentFileResponse, EditorFileResponse } from "../shared/document-protocol.ts";
 import { TextDocumentTab, type TextSession, type TextSessionSnapshot } from "./TextDocumentTab.tsx";
 import { DocumentEditor } from "./DocumentEditor.tsx";
@@ -70,7 +70,6 @@ const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisa
       onReveal={() => session.editorRef.current?.focusEnd(0)} onNoticeExpired={() => session.setNotice("")} />
     <DocumentScroll role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={!active} inert={!active}
       data-document-tab={id} data-active={focused ? "true" : "false"} data-visible={active ? "true" : "false"} data-group-index={groupIndex}
-      style={{ "--editor-group-index": groupIndex } as CSSProperties}
       onFocusCapture={() => onFocus(id)} onPointerDownCapture={() => onFocus(id)}>
       <div className="document-column">
         {session.view === "source" ? (

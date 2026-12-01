@@ -170,6 +170,14 @@ lists in left-to-right order and retains the focused active tab. Tabs stay mount
 unsaved content, drafts, history and each document's scroll position survive. Widening
 the window does not split again automatically.
 
+Drag the shared panel resize separator between the groups to change the left group's
+share of the document area. The line previews the new boundary during the drag.
+Releasing it applies the width to both groups. The separator has an accessible name and exposes the
+current width and allowed range. Focus it and press Left or Right to adjust by 20px.
+Double-click it to restore equal widths. The window layout remembers the ratio in
+local preferences through merge, re-split and reload. Window and docked panel changes
+clamp the displayed widths without replacing the remembered ratio.
+
 Group layout is page memory. The existing [navigation-only tab memory](editing-session-save-v1.md#tab-navigation-memory-383)
 continues to remember flattened tab order and the focused active path, without a new
 preference format or recovery mechanism. Reload restores those documents in one
@@ -180,7 +188,7 @@ migration, Core semantic operation or CLI surface is needed for this editor inte
 
 The title strip keeps the Full screen and Assistant buttons at the same coordinates in both modes. The shared toggle shows the current state through its icon, accessible pressed state and F11 tooltip. The tab row's ellipsis can also enter full screen. Command Center and F11 toggle it. Browser-owned F11 stays with the browser when it takes the keystroke. The window retains its size, position and maximized state. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
 
-The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The focused tab fills the available area below the title actions. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Only the focused tab is visible, including in a split window. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
+The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The available area below the title actions shows the active tab of each group in a split window when both groups fit. The resize separator and ratio work the same way there. When only one group fits, the focused tab fills the area. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
 
 Settings retains its existing Escape close behavior, including selecting the originating tab when it is still open. Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
 

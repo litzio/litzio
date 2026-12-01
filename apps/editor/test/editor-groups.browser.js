@@ -250,6 +250,62 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expect(groups()).toHaveCount(1);
   await command('Open to the right');
   await expect(groups()).toHaveCount(2);
+  // The separator aligns both headers and both mounted viewports at either minimum.
+  const divider = page.getByRole('separator', { name: 'Editor group width', exact: true });
+  const widths = async () => Promise.all([left, right].map(async group => (await group.boundingBox()).width));
+  const drag = async (dx, preview = false) => {
+    const { x, y, width, height } = await divider.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + dx, y + height / 2, { steps: 8 });
+    if (preview) {
+      await expect.poll(async () => Math.abs((await divider.boundingBox()).x - x - dx)).toBeLessThan(1);
+      check(Math.abs((await widths())[0] - initialWidth) < 1, 'Drag resized the group before release');
+    }
+    await page.mouse.up();
+  };
+  await page.setViewportSize({width:1920,height:900});
+  await divider.dblclick();
+  await expect.poll(async () => { const [a,b] = await widths(); return Math.abs(a-b); }).toBeLessThan(1);
+  const [initialWidth] = await widths();
+  await drag(100, true);
+  await expect.poll(async () => Math.round((await widths())[0] - initialWidth)).toBe(100);
+  await drag(900);
+  await expect.poll(async () => (await widths())[1]).toBe(432);
+  await drag(-1200);
+  await expect.poll(async () => (await widths())[0]).toBe(432);
+  for (const [group, id] of [[left, bid], [right, aid]]) {
+    const header = await group.boundingBox(), body = await surface(id).boundingBox();
+    check(Math.abs(header.x - body.x) < 1 && Math.abs(header.width - body.width) < 1,
+      'Adjusted tab header and document viewport do not align');
+  }
+  await divider.dblclick();
+  await expect.poll(async () => { const [a,b] = await widths(); return Math.abs(a-b); }).toBeLessThan(1);
+  const centerWidth = (await widths())[0];
+  await divider.press('ArrowRight');
+  await expect.poll(async () => Math.round((await widths())[0] - centerWidth)).toBe(20);
+  await expect(divider).toBeFocused();
+  await expect(divider).toHaveAttribute('aria-valuemin', '432');
+  await expect.poll(async () => Math.round(Number(await divider.getAttribute('aria-valuenow')) - centerWidth)).toBe(20);
+  await context(aid,'Move to other group');
+  await expect(groups()).toHaveCount(1);
+  await context(aid,'Open to the right');
+  await expect.poll(async () => Math.round((await widths())[0] - centerWidth)).toBe(20);
+  await page.setViewportSize({width:1440,height:900});
+  await expect.poll(async () => (await widths())[1]).toBe(432);
+  await page.setViewportSize({width:1920,height:900});
+  await expect.poll(async () => Math.round((await widths())[0] - centerWidth)).toBe(20);
+  await page.getByRole('button',{name:'Full screen',exact:true}).click();
+  await expect(groups().first()).toBeHidden();
+  await expect(surface(aid)).toBeVisible();
+  await expect(surface(bid)).toBeVisible();
+  const fullWidth = Number(await divider.getAttribute('aria-valuenow'));
+  await divider.press('ArrowLeft');
+  await expect.poll(async () => Math.round(fullWidth - Number(await divider.getAttribute('aria-valuenow')))).toBe(20);
+  await page.getByRole('button',{name:'Exit full screen',exact:true}).click();
+  await expect(groups().first()).toBeVisible();
+  await divider.dblclick();
+  await page.setViewportSize({width:1440,height:900});
   // Each group closes through the ordinary dirty confirmation; cancellation retains both.
   await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
   const unsaved = page.getByRole('dialog',{name:'Save changes?',exact:true});
