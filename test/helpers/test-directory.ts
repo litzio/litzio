@@ -20,8 +20,15 @@ export function removeTestDirectory(directory: string): void {
   rmSync(directory, { recursive: true, force: true, maxRetries: process.platform === "win32" ? 3 : 0 });
 }
 
-export function testDirectory(t: Pick<TestContext, "after">, prefix: string, parent = tmpdir()): string {
+export function testDirectory(t: TestContext, prefix: string, parent = tmpdir()): string {
   const directory = mkdtempSync(path.join(parent, prefix));
-  t.after(() => removeTestDirectory(directory));
+  t.after(() => {
+    try { removeTestDirectory(directory); }
+    catch (error) {
+      // Node can report the body failure alone when body and teardown both fail.
+      t.diagnostic(`Temporary fixture cleanup failed: ${String(error)}`);
+      throw error;
+    }
+  });
   return directory;
 }
