@@ -26,6 +26,8 @@ Desktop discovers only unrestricted local-mode records at the fixed loopback ori
 
 The shipped CLI bundle includes `authoring-worker.mjs` beside its chunks. Under RunAsNode the daemon runs shared document-authoring computation on that Host-owned worker thread while its main thread keeps request ordering, file commit and health, as in [HTTP Host](http-host-v1.md#shared-local-daemon). The thread ends with the daemon process.
 
+The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md#windows-outbound-tls-trust) for its HTTPS requests and Node children.
+
 ### Close to tray (#1448)
 
 Ordinary close hides the existing BrowserWindow without unloading its renderer or disconnecting

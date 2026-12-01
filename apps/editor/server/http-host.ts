@@ -6,6 +6,7 @@ import { realpathSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { performance } from "node:perf_hooks";
 import { isIP } from "node:net";
+import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import path from "node:path";
 import { handleAssetRequest } from "./asset-api.ts";
 import { handleDocumentRequest } from "./document-api.ts";
@@ -67,6 +68,13 @@ export async function startHttpHost(options: HttpHostOptions) {
   const htmlPreviews = createHtmlPreviews(access, htmlPreviewEnabled);
   const editorDir = realpathSync(options.editorDir);
   if (!statSync(path.join(editorDir, "index.html")).isFile()) throw new Error("The production Editor build is missing.");
+  if (process.platform === "win32") {
+    // Node reads the environment flag at process startup. Extend the running
+    // Host's defaults before services open TLS connections, and let children
+    // enable the same policy when their own Node runtime starts.
+    setDefaultCACertificates([...getCACertificates("default"), ...getCACertificates("system")]);
+    process.env.NODE_USE_SYSTEM_CA = "1";
+  }
   // One runtime per daemon. HTTP client/window disconnects never close its
   // workers or AI connections; only Host shutdown does.
   const resetGuard = new ResetGuard();
