@@ -100,14 +100,22 @@ available; the current public-baseline test below does not establish that histor
 The installed helper remains available for diagnostics/tests. It compares canonical installed executable paths (including the CLI shim's junction), checks CLI ownership and OS
 creation identity, then requests installation exit intent and `WM_CLOSE` only from windows (including hidden ones) of that installation (rechecking
 path and creation identity before the request). The existing unsaved-work confirmation remains.
-The helper excludes itself and requires all other processes using that executable to exit and
-observed discovery/lock files to disappear before replacement/removal. It fails closed on a
-helper execution failure, unknown CLI listener, cleanup failure or a window that stays open. Silent
-removal uses the same gate. Optional CLI/PATH cleanup remains a separate best-effort operation.
-The mandatory OS-query child uses SystemRoot matching its Windows executable; the parent and optional CLI cleanup keep their original environment and failures. There is no image-name kill, automatic restart, stale-record deletion or remote Host handling.
-A same-installation CLI daemon in another channel blocks the operation without being stopped;
-other installations/channels are untouched. A CLI daemon started concurrently after a check can
-still block file replacement; there is no cross-process installation lock in this phase.
+The helper excludes itself and waits for all other processes using that executable to exit.
+If discovery or a lock remains where the helper observed discovery for that installed
+executable, it uses the shared stale-daemon cleanup regardless of channel. Cleanup requires
+proof that the recorded process exited or its PID was reused. It refuses a changed owner or
+inconsistent discovery and lock. With discovery alone, the helper rereads the expected record
+and removes it without creating a lock. A lock without any observed discovery cannot
+identify the installation and is left alone. When cleanup cannot be confirmed, the installer asks
+the user to open the existing app, quit it fully (from the tray if needed), and retry.
+The helper fails closed on an execution failure, unknown CLI listener, cleanup failure or a
+window that stays open. Silent removal uses the same gate. Optional CLI/PATH cleanup remains a
+separate best-effort operation.
+The mandatory OS-query child uses SystemRoot matching its Windows executable; the parent and optional CLI cleanup keep their original environment and failures. There is no image-name kill, automatic restart or remote Host handling.
+A live CLI daemon using the same installed executable blocks the operation in any channel and
+keeps running. Records for a different installation are preserved in every channel.
+A CLI daemon started concurrently after a check can still block file replacement.
+There is no cross-process installation lock in this phase.
 
 The existing Windows Stable/Beta update scenarios now assert old Desktop daemon process exit,
 new generation/version, and preservation of a live opposite-channel daemon from another tree.

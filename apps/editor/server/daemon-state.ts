@@ -104,15 +104,33 @@ export function processStart(pid: number): string | undefined {
   return execFileSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim() || undefined;
 }
 
-/** Only start/reconnect calls this: no background restart and no process killing. */
-export function reclaimStaleDaemon(directory: string): boolean {
+/** Start/reconnect or installation preparation: no background restart or process killing. */
+export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): boolean {
   const lock = path.join(directory, "daemon.lock"), file = path.join(directory, "instance.json");
+  const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: DaemonIdentity & { processStartedAt: string }) =>
+    sameInstance(a, b) && a.processStartedAt === b.processStartedAt;
+  const readExpectedRecord = () => {
+    const record = readDaemonRecord(directory);
+    if (expected && record && (!sameOwner(record, expected) || record.executable !== expected.executable)) {
+      throw new Error("Daemon discovery changed during installation preparation.");
+    }
+    return record;
+  };
   let bytes: string;
-  try { bytes = fs.readFileSync(lock, "utf8"); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
+  try { bytes = fs.readFileSync(lock, "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (!expected || !readExpectedRecord() || processStart(expected.pid) === expected.processStartedAt) return false;
+    // Installation preparation has already waited for every other process using this executable to exit.
+    if (!readExpectedRecord()) return false;
+    fs.unlinkSync(file);
+    return true;
+  }
   const owner = JSON.parse(bytes) as DaemonIdentity & { processStartedAt: string };
   if (!Number.isSafeInteger(owner.pid) || owner.pid < 1 || !owner.processStartedAt) throw new Error("Invalid daemon lock; inspect it before restarting.");
+  if (expected && !sameOwner(owner, expected)) throw new Error("Daemon lock differs from the discovery observed before installation.");
   if (processStart(owner.pid) === owner.processStartedAt) return false;
-  const record = readDaemonRecord(directory);
+  const record = readExpectedRecord();
   if (record && !sameInstance(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
   if (fs.readFileSync(lock, "utf8") !== bytes) throw new Error("Daemon lock changed during stale inspection.");
   if (record) fs.unlinkSync(file);
