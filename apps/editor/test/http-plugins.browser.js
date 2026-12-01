@@ -57,6 +57,40 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await observer.goto(page.url());
   await expect(observer.locator('.sidebar')).toBeVisible();
   await page.bringToFront();
+  // Publish again with the first authoring bundle still present. The open
+  // workspace must observe the new Host code revision and render the new JSX.
+  const catalogPlugin = pluginFixture.catalog;
+  const catalogId = "fixture.catalog-screen";
+  const catalogOrigin = await page.evaluate(() => location.origin);
+  const manage = async (action, input) => {
+    const response = await page.request.post(catalogOrigin + "/api/plugins", {
+      headers: { Origin: catalogOrigin, Connection: "close" }, data: { action, ...input },
+    });
+    expect(response.ok()).toBe(true);
+    const result = await response.json();
+    expect(result.receipt.outcome, JSON.stringify(result)).toBe("success");
+    return result;
+  };
+  await manage("bundle", { directory: catalogPlugin.directory });
+  const publish = () => manage("publish", { input: catalogPlugin.directory, to: catalogPlugin.source });
+  const firstCatalog = await publish();
+  await manage("source-add", { source: catalogPlugin.source });
+  await manage("install", { id: catalogId, source: catalogPlugin.source });
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await openScreen("Catalog screen fixture");
+  const catalogWorkspace = page.getByTestId("view-workspace");
+  await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toBeVisible();
+  catalogPlugin.editScreen();
+  const secondCatalog = await publish();
+  expect(secondCatalog.entry.version).toBe(firstCatalog.entry.version);
+  expect(secondCatalog.entry.sha256).not.toBe(firstCatalog.entry.sha256);
+  await manage("update", { id: catalogId });
+  await expect(catalogWorkspace.getByText("Catalog screen second", { exact: true })).toBeVisible();
+  await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close Catalog screen fixture", exact: true }).click();
+  await manage("unregister", { id: catalogId });
+  await manage("source-remove", { source: catalogPlugin.source });
+
   await openSettings();
   pluginFixture.cli(["plugins", "register", pluginFixture.directory]);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));

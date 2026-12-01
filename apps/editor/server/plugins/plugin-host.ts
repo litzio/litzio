@@ -1,7 +1,7 @@
 import { availableHostCli } from "../host-cli.ts";
 import type { PluginCli } from "@litzio/plugin-sdk";
 import { installScreenDependencies, ScreenDependencyError } from "./screen-dependencies.ts";
-import { compileScreen, bundleScreens } from "./screen-code.ts";
+import { compileScreen, bundleScreens, screenBundlePath } from "./screen-code.ts";
 import { PluginSettingsError } from "../../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../../shared/plugin-artifact-error.ts";
 import { PLUGIN_OPERATION_UNAVAILABLE, type PluginActivation, type PluginActivationFailure } from "../../shared/plugin-activation.ts";
@@ -658,7 +658,13 @@ export class PluginHost {
       preparation = "bundle the plugin screen";
       enterApplyStage(progress, "packaging");
       const screen = manifest.contributes.screens[0]?.entry;
-      if (screen && !existsSync(path.join(directory, screen.replace(/\.[^.]+$/, ".bundle.js")))) bundleScreens(directory);
+      if (fromGitHub && (!existsSync(path.join(directory, manifest.entry)) ||
+          screen && !existsSync(path.join(directory, screen)) && !existsSync(path.join(directory, screenBundlePath(screen))))) {
+        throw new CatalogError("build_required", "Required plugin files are missing from this GitHub folder. If they are build outputs, build the plugin and publish its output folder.");
+      }
+      if (screen && (existsSync(path.join(directory, screen)) || !existsSync(path.join(directory, screenBundlePath(screen))))) {
+        bundleScreens(directory);
+      }
       preparation = "load the prepared plugin files";
       const artifact = await this.artifact(directory);
       preparation = "validate the plugin Host entry";
@@ -668,7 +674,7 @@ export class PluginHost {
       return await publishBundle(destination, stage, {
         id: manifest.id, name: manifest.name, description: manifest.description, version: manifest.version ?? null,
         icon: manifest.contributes.screens[0]?.icon,
-      }, requirements, fromGitHub, (sent, total) => {
+      }, requirements, (sent, total) => {
         if (!progress) return;
         if (sent === 0) enterApplyStage(progress, "publishing");
         progress.upload = { sent, total };
@@ -883,7 +889,7 @@ export class PluginHost {
       const packageFile = path.join(copy.directory, "package.json");
       const dependencies = existsSync(packageFile) &&
         Object.keys((readArtifactJson(packageFile) as { dependencies?: Record<string, string> }).dependencies ?? {}).length > 0;
-      const hasBundle = screens.some(screen => existsSync(path.join(copy.directory, screen.entry!.replace(/\.[^.]+$/, ".bundle.js"))));
+      const hasBundle = screens.some(screen => existsSync(path.join(copy.directory, screenBundlePath(screen.entry!))));
       // Bundled distributions need no npm tree. Rebuild from editable sources when
       // local dependencies are available, or when a dependency-free bundle exists.
       if (!origin?.catalog && screens.length && (dependencies ? existsSync(path.join(copy.directory, "node_modules")) : hasBundle)) {

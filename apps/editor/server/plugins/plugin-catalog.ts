@@ -133,14 +133,19 @@ function portablePath(name: string) {
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part));
 }
 
-async function nativeFile(file: string, mode: number) {
-  if (/\.(?:exe|dll|node|dylib|so(?:\.\d+)*)$/i.test(file)) return true;
-  if (!(mode & 0o111)) return false;
+async function nativeFile(file: string) {
+  if (/\.(?:exe|dll|node|pyd|dylib|so(?:\.\d+)*)$/i.test(file)) return true;
+  // Windows does not expose executable mode bits for extensionless PE files.
   const handle = await open(file, "r");
   try {
-    const magic = Buffer.alloc(4);
-    if ((await handle.read(magic)).bytesRead !== 4) return false;
-    return /^(?:7f454c46|feedface|cefaedfe|feedfacf|cffaedfe|cafebabe|bebafeca|cafebabf|bfbafeca)$/.test(magic.toString("hex"));
+    const header = Buffer.alloc(4);
+    const { bytesRead } = await handle.read(header);
+    if (bytesRead >= 2 && header.readUInt16BE(0) === 0x4d5a) return true; // PE (MZ)
+    if (bytesRead < 4) return false;
+    const magic = header.subarray(0, 4).toString("hex");
+    // Fat Mach-O and Java class files share the CAFEBABE signature.
+    if (magic === "cafebabe" && path.extname(file).toLowerCase() === ".class") return false;
+    return /^(?:7f454c46|feedface|cefaedfe|feedfacf|cffaedfe|cafebabe|bebafeca|cafebabf|bfbafeca)$/.test(magic);
   } finally { await handle.close(); }
 }
 
@@ -162,7 +167,7 @@ async function inspectFiles(directory: string) {
       if (info.isDirectory()) await walk(relative);
       else {
         if (!info.isFile() || info.nlink > 1) throw new CatalogError("invalid_bundle", "The plugin folder must contain regular files and directories without links.");
-        native ||= await nativeFile(file, info.mode);
+        native ||= await nativeFile(file);
         bytes += info.size;
         files.push({ path: relative.slice("plugin/".length), bytes: info.size });
       }
@@ -173,11 +178,10 @@ async function inspectFiles(directory: string) {
 }
 
 export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
-  requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, github: boolean, onCopy?: (bytes: number, total: number) => void) {
+  requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
   const { entries, native, ...contents } = await inspectFiles(stage);
   const platform = requirements.targetPlatform ?? (native ? process.platform + "-" + process.arch : "any");
-  if (native && github) throw new CatalogError("build_required", "Publish this plugin from a folder containing its built files.");
   if (native && platform === "any") throw new CatalogError("invalid_platform", "Choose a target platform for the plugin's native files.");
   const metadata = metadataSchema.parse({ formatVersion: 1, ...requirements, targetPlatform: platform });
   await writeFile(path.join(stage, "litzio-bundle.json"), JSON.stringify(metadata), { flag: "wx" });
@@ -235,7 +239,7 @@ export async function stageBundle(directory: string, entry: CatalogEntry, stage:
   const files = new Set<string>();
   let invalid = false;
   try {
-    await x({ cwd: stage, file: archive, strict: true, filter(name, item) {
+    const extract = x({ cwd: stage, strict: true, filter(name, item) {
       const type = "type" in item ? item.type : undefined;
       const directory = type === "Directory";
       const clean = name.replace(/\/$/, "");
@@ -250,6 +254,8 @@ export async function stageBundle(directory: string, entry: CatalogEntry, stage:
       if (directory) directories.add(clean);
       return true;
     } });
+    extract.on("ignoredEntry", () => { invalid = true; });
+    await pipeline(createReadStream(archive), extract);
     if (invalid || !files.has("litzio-bundle.json") || !directories.has("plugin")) throw new Error("Invalid layout");
     const metadata = metadataSchema.parse(JSON.parse(await readFile(path.join(stage, "litzio-bundle.json"), "utf8")));
     if (metadata.targetPlatform !== entry.targetPlatform || metadata.minHostVersion !== entry.minHostVersion || metadata.minSdkVersion !== entry.minSdkVersion) throw new Error("Metadata differs");
