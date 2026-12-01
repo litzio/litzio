@@ -2814,7 +2814,12 @@ test("folder publication detects native files by extension and header throughout
   fs.mkdirSync(source);
   const plugin = { id: "fixture.native-bundle", name: "Native fixture", version: null };
   const platform = process.platform + "-" + process.arch;
-  const pe = process.platform === "win32" ? readFileSync(path.join(process.env.SystemRoot!, "System32", "where.exe")) : Buffer.from("4d5a000000000000", "hex");
+  const peHeader = Buffer.alloc(68);
+  peHeader.write("MZ");
+  peHeader.writeUInt32LE(64, 0x3c);
+  peHeader.write("PE\0\0", 64);
+  const pe = process.platform === "win32" ? readFileSync(path.join(process.env.SystemRoot!, "System32", "where.exe")) : peHeader;
+  const notes = "MZ Notes for this cross-platform package\n";
   const assets = [
     ["runtime/python/_asyncio.pyd", pe, platform],
     ["node_modules/addon/build/Release/addon.node", "native extension", platform],
@@ -2822,8 +2827,10 @@ test("folder publication detects native files by extension and header throughout
     ["nested/bin/elf", Buffer.from("7f454c4600000000", "hex"), platform],
     ["nested/bin/mach", Buffer.from("feedfacf00000000", "hex"), platform],
     ["nested/bin/portable.wasm", Buffer.from("0061736d01000000", "hex"), "any"],
+    ["guide.txt", notes, "any"],
+    ["guide.txt", notes, "any", "any"],
   ] as const;
-  for (const [file, data, expected] of assets) await t.test(file, async () => {
+  for (const [file, data, expected, targetPlatform] of assets) await t.test(targetPlatform ? file + " with explicit platform" : file, async () => {
     const stage = mkdtempSync(path.join(root, "stage-"));
     const asset = path.join(stage, "plugin", file);
     fs.mkdirSync(path.dirname(asset), { recursive: true });
@@ -2831,7 +2838,7 @@ test("folder publication detects native files by extension and header throughout
     if (expected !== "any") {
       await assert.rejects(publishBundle(source, stage, plugin, { targetPlatform: "any" }), { code: "invalid_platform" });
     }
-    const published = await publishBundle(source, stage, plugin, {});
+    const published = await publishBundle(source, stage, plugin, targetPlatform ? { targetPlatform } : {});
     assert.equal(published.entry.targetPlatform, expected);
   });
 });

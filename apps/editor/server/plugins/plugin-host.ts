@@ -685,7 +685,10 @@ export class PluginHost {
       const errno = value?.code && /^E[A-Z0-9]+$/.test(value.code) ? value.code : undefined;
       const diagnostic = errno ?? (value?.name === "ScreenCompileError" ? "screen compilation" : undefined);
       const detail = diagnostic ? " (" + diagnostic + ")" : "";
-      throw catalogError(error, "Unable to " + preparation + detail + ".");
+      const hint = preparation === "bundle the plugin screen" && value?.name === "ScreenCompileError"
+        ? " Check the screen source and include its imported files and build dependencies, or publish a prepared folder with the screen bundle and omit the editable screen source."
+        : "";
+      throw catalogError(error, "Unable to " + preparation + detail + "." + hint);
     } finally {
       this.artifacts.delete(directory);
       await rm(stage, { recursive: true, force: true }).catch(() => this.warn("Unable to clean up plugin publishing staging."));

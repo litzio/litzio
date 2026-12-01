@@ -133,15 +133,22 @@ function portablePath(name: string) {
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part));
 }
 
-async function nativeFile(file: string) {
+async function nativeFile(file: string, size: number) {
   if (/\.(?:exe|dll|node|pyd|dylib|so(?:\.\d+)*)$/i.test(file)) return true;
   // Windows does not expose executable mode bits for extensionless PE files.
   const handle = await open(file, "r");
   try {
-    const header = Buffer.alloc(4);
+    const header = Buffer.alloc(64);
     const { bytesRead } = await handle.read(header);
-    if (bytesRead >= 2 && header.readUInt16BE(0) === 0x4d5a) return true; // PE (MZ)
     if (bytesRead < 4) return false;
+    if (header.readUInt16BE(0) === 0x4d5a) {
+      if (bytesRead < header.length) return false;
+      const peOffset = header.readUInt32LE(0x3c);
+      if (peOffset > size - 4) return false;
+      // Read the signature directly. A distant offset does not increase the read size.
+      const { bytesRead: signatureSize } = await handle.read(header, 0, 4, peOffset);
+      return signatureSize === 4 && header.readUInt32LE(0) === 0x00004550; // PE\0\0
+    }
     const magic = header.subarray(0, 4).toString("hex");
     // Fat Mach-O and Java class files share the CAFEBABE signature.
     if (magic === "cafebabe" && path.extname(file).toLowerCase() === ".class") return false;
@@ -167,7 +174,7 @@ async function inspectFiles(directory: string) {
       if (info.isDirectory()) await walk(relative);
       else {
         if (!info.isFile() || info.nlink > 1) throw new CatalogError("invalid_bundle", "The plugin folder must contain regular files and directories without links.");
-        native ||= await nativeFile(file);
+        native ||= await nativeFile(file, info.size);
         bytes += info.size;
         files.push({ path: relative.slice("plugin/".length), bytes: info.size });
       }
