@@ -132,9 +132,15 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.keyboard.press("ArrowRight");
   await expect(sourceTab).toBeFocused();
   await sourceTab.press("Enter");
-  await expect(panel.getByText("No plugin sources yet")).toBeVisible();
-  await captureSource("empty");
-  await addSource(sourceFixture.empty, true);
+  if (sourceFixture.defaultCatalog) {
+    const { sources } = cli("sources", "list");
+    expect(sources.map(source => source.path)).toEqual([sourceFixture.defaultCatalog]);
+    await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", sourceFixture.defaultCatalog);
+  } else {
+    await expect(panel.getByText("No plugin sources yet")).toBeVisible();
+    await captureSource("empty");
+    await addSource(sourceFixture.empty, true);
+  }
   await expect(panel.getByText("This source has no plugins")).toBeVisible();
   await captureSource("empty-catalog");
   await addSource(sourceFixture.source);

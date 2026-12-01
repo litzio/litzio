@@ -1,14 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { type FileAccess } from "../file-access.ts";
-import { CatalogError, bundleFile, catalogDirectory, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, bundleFile, catalogDirectory, normalizeSourcePath, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
 
 const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")), name: sourceName.optional() });
 const sourcesSchema = z.array(sourceSchema);
 type Source = z.infer<typeof sourceSchema>;
+const idForPath = (directory: string) => createHash("sha256").update(directory).digest("hex");
 
 const hostPlatform = process.platform + "-" + process.arch;
 function belowMinimum(current: string | undefined, minimum: string) {
@@ -35,22 +36,42 @@ export function compatibility(entry: CatalogEntry, productVersion?: string): Cat
 }
 
 export class PluginSources {
-  constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void) {}
+  constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void,
+    private defaultFolder?: string) {}
 
-  async list(): Promise<Source[]> {
+  private async read(): Promise<Source[] | undefined> {
     try { return sourcesSchema.parse(JSON.parse(await readFile(this.file, "utf8"))); }
     catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return [];
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return undefined;
       throw new CatalogError("invalid_sources", "Unable to read the Host's saved plugin sources.");
     }
   }
 
-  private async save(sources: Source[]) {
+  async list(): Promise<Source[]> {
+    // A saved empty list also takes precedence over a packager's default.
+    const saved = await this.read();
+    if (saved || this.defaultFolder === undefined) return saved ?? [];
+    const directory = normalizeSourcePath(this.defaultFolder);
+    const initial = [{ path: directory, sourceId: idForPath(directory) }];
+    try { await this.save(initial, true); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
+        const existing = await this.read();
+        if (existing) return existing;
+      }
+      throw new CatalogError("invalid_sources", "Unable to initialize the Host's saved plugin sources.");
+    }
+    return initial;
+  }
+
+  private async save(sources: Source[], initialize = false) {
     const temporary = this.file + "." + randomUUID() + ".tmp";
     await mkdir(path.dirname(this.file), { recursive: true });
     try {
       await writeFile(temporary, JSON.stringify(sources, null, 2) + "\n", { flag: "wx" });
-      await rename(temporary, this.file);
+      // Initialize atomically without replacing a list written by another request.
+      if (initialize) await link(temporary, this.file);
+      else await rename(temporary, this.file);
     } finally { await unlink(temporary).catch(() => {}); }
   }
 
@@ -58,7 +79,7 @@ export class PluginSources {
     const directory = await catalogDirectory(locator, this.access);
     this.assertOutside(directory);
     const { name } = await readCatalog(directory);
-    const sourceId = createHash("sha256").update(directory).digest("hex");
+    const sourceId = idForPath(directory);
     const sources = await this.list();
     const existing = sources.find(source => source.sourceId === sourceId);
     if (existing?.name === name && existing) return existing;
