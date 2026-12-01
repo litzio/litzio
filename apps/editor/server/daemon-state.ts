@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, type ChildProcess, execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { Agent } from "undici";
 import { brand } from "../../../brand.ts";
 import { DAEMON_PROTOCOL, sameInstance, type DaemonHealth, type DaemonIdentity } from "./daemon-protocol.ts";
@@ -121,14 +121,9 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     if (!expected || !readExpectedRecord() || processStart(expected.pid) === expected.processStartedAt) return false;
-    // Reserve the existing lock path before deleting orphaned discovery so a concurrent
-    // daemon cannot publish a replacement between validation and unlink.
-    const processStartedAt = processStart(process.pid);
-    if (!processStartedAt) return false;
-    const reservation = { pid: process.pid, processStartedAt, startedAt: new Date().toISOString(), instanceId: randomUUID() };
-    const release = acquireDaemonLock(lock, reservation);
-    try { if (readExpectedRecord()) fs.unlinkSync(file); }
-    finally { release(); }
+    // Installation preparation has already waited for every other process using this executable to exit.
+    if (!readExpectedRecord()) return false;
+    fs.unlinkSync(file);
     return true;
   }
   const owner = JSON.parse(bytes) as DaemonIdentity & { processStartedAt: string };
@@ -136,7 +131,7 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
   if (expected && !sameOwner(owner, expected)) throw new Error("Daemon lock differs from the discovery observed before installation.");
   if (processStart(owner.pid) === owner.processStartedAt) return false;
   const record = readExpectedRecord();
-  if (record && !sameOwner(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
+  if (record && !sameInstance(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
   if (fs.readFileSync(lock, "utf8") !== bytes) throw new Error("Daemon lock changed during stale inspection.");
   if (record) fs.unlinkSync(file);
   fs.unlinkSync(lock);

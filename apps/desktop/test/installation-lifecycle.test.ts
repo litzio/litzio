@@ -58,9 +58,9 @@ function daemonFiles(t: TestContext) {
   } };
 }
 
-test("installation reclaims the dead generation for this executable and preserves another installation", async t => {
+test("installation reclaims the dead generation across channels for this executable and preserves another installation", async t => {
   const { port, write } = daemonFiles(t);
-  const stale = write("beta");
+  const stale = write("beta", { productVersion: "0.0.3", launcher: "cli-start" });
   const other = write("stable", { executable: import.meta.filename });
   await prepareInstallation(port);
   assert.deepEqual(stale.map(file => existsSync(file)), [false, false]);
