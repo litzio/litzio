@@ -104,6 +104,10 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const sourceId = source?.sourceId;
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
+    // Keep the automatically shown source available after its progress finishes.
+    if (active && !selected && sourceId && sourceId === applyingSourceId) select(sourceId);
+  }, [active, selected, sourceId, applyingSourceId]);
+  useEffect(() => {
     if (!active || !sourceId) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -121,7 +125,10 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     return () => controller.abort();
   }, [active, sourceId, revision, manage, rememberName]);
 
-  const choose = (value: string) => { setCatalog({}); select(value); };
+  const choose = (value: string) => {
+    if (value !== sourceId) setCatalog({});
+    select(value);
+  };
   const startAdd = () => { setAddress(""); setProblem(""); setAdding(true); };
   const apply = async (entry: Entry, installed?: Plugin) => {
     if (!sourceId || locked) return;

@@ -51,13 +51,17 @@ export async function catalogDeadline<T>(operation: Promise<T>, milliseconds = 1
   } finally { clearTimeout(timer); }
 }
 
-export async function catalogDirectory(directory: string, access: FileAccess) {
+export function normalizeSourcePath(directory: string) {
   if (!path.isAbsolute(directory) || directory.includes("\0") ||
       (process.platform === "win32" && !/^(?:[a-z]:[\\/]|\\\\[^?.\\/][^\\/]*\\[^\\/]+)/i.test(directory))) {
     throw new CatalogError("invalid_source_path", "Enter an absolute folder path or a Windows UNC share path.");
   }
+  return path.resolve(directory);
+}
+
+export async function catalogDirectory(directory: string, access: FileAccess) {
+  const locator = normalizeSourcePath(directory);
   try {
-    const locator = path.resolve(directory);
     const real = await catalogDeadline(access ? access.resolveDirectory(locator) : realpath(locator));
     if (!(await catalogDeadline(lstat(real))).isDirectory()) throw new CatalogError("source_missing", "The plugin source folder was not found.");
     return real;

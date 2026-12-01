@@ -132,13 +132,20 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.keyboard.press("ArrowRight");
   await expect(sourceTab).toBeFocused();
   await sourceTab.press("Enter");
-  await expect(panel.getByText("No plugin sources yet")).toBeVisible();
-  await captureSource("empty");
-  await addSource(sourceFixture.empty, true);
+  if (sourceFixture.defaultCatalog) {
+    const { sources } = cli("sources", "list");
+    expect(sources.map(source => source.path)).toEqual([sourceFixture.defaultCatalog]);
+    await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", sourceFixture.defaultCatalog);
+  } else {
+    await expect(panel.getByText("No plugin sources yet")).toBeVisible();
+    await captureSource("empty");
+    await addSource(sourceFixture.empty, true);
+  }
   await expect(panel.getByText("This source has no plugins")).toBeVisible();
   await captureSource("empty-catalog");
   await addSource(sourceFixture.source);
-  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", (cli("sources", "list").sources.find(source => source.name === "Team plugins")).path);
+  const teamSourcePath = cli("sources", "list").sources.find(source => source.name === "Team plugins").path;
+  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
   const filter = panel.getByLabel("Filter plugins");
   await filter.fill("No matching fixture");
   await expect(panel.getByText("No plugins match the filter")).toBeVisible();
@@ -165,19 +172,14 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.getByRole("button", { name: "Close Settings", exact: true }).click();
     await openSettings();
     await sourceTab.click();
-    // Reopening settings selects the source with the active apply progress.
-    await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
-    // Switch sources explicitly so Team plugins stays selected after the apply completes.
-    const sourceFolder = panel.getByLabel("Source folder");
-    await sourceFolder.selectOption({ index: 0 });
-    await expect(panel.getByText("This source has no plugins")).toBeVisible();
-    await sourceFolder.selectOption({ label: "Team plugins" });
+    await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
     await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
     await captureSource("applying");
   } finally { sourceFixture.releaseActivation(); }
-  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   await expect(progress).toBeHidden();
+  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   if (screenshots) {
     await confirmInstall("Notes export");
     await expect(row("Notes export").getByText("Installed", { exact: true })).toBeVisible();
