@@ -215,6 +215,7 @@ for (const name of scenarios) {
     const catalogPlugin = path.join(catalogRoot, "author");
     const catalogSource = path.join(catalogRoot, "source");
     const catalogEmpty = path.join(catalogRoot, "empty");
+    const catalogNew = path.join(catalogRoot, "new");
     const activationGate = path.join(catalogRoot, "activate");
     const otherCatalogPlugins = [
       { id: "fixture.catalog-notes", name: "Notes export", description: "Save a shareable copy of your review notes." },
@@ -277,6 +278,7 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       mkdirSync(catalogPlugin, { recursive: true });
       mkdirSync(catalogSource, { recursive: true });
       mkdirSync(catalogEmpty, { recursive: true });
+      mkdirSync(catalogNew, { recursive: true });
       writeFileSync(path.join(catalogEmpty, "plugins.json"), '{"formatVersion":1,"plugins":[]}');
       writeCodePluginManifest(catalogPlugin, { id: "fixture.catalog-screen", name: "Catalog screen fixture", version: "1.0.0", entry: "host.mjs",
         description: "Review the document and its source side by side.", screen: "screen.jsx" });
@@ -354,7 +356,7 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     }
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       catalog: {
-        directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"),
+        directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"), newSource: path.join(catalogAccess, "new"),
         defaultCatalog,
         editScreen: () => writeCatalogScreen("Catalog screen second"),
         releaseActivation: () => writeFileSync(activationGate, ""),

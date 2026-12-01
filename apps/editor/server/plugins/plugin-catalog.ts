@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { constants, createReadStream, createWriteStream } from "node:fs";
 import { lstat, open, readFile, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
@@ -90,6 +90,39 @@ export async function readCatalog(directory: string, allowMissing = false): Prom
   }
   try { return catalogSchema.parse(JSON.parse(raw)); }
   catch { throw new CatalogError("invalid_catalog", "plugins.json is damaged or uses an unsupported format."); }
+}
+
+export async function createEmptyCatalog(directory: string, name: string) {
+  await catalogDeadline((async () => {
+    if ((await readdir(directory)).length) {
+      throw new CatalogError("source_not_empty", "Choose an empty folder to create a plugin source.");
+    }
+    const file = path.join(directory, indexName);
+    const handle = await open(file, "wx");
+    try {
+      await handle.writeFile(JSON.stringify(catalogSchema.parse({ formatVersion: 1, name, plugins: [] }), null, 2) + "\n");
+    } catch (error) {
+      await handle.close();
+      await unlink(file);
+      throw error;
+    }
+    await handle.close();
+  })());
+}
+
+export async function catalogWritable(directory: string) {
+  const probe = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
+  try {
+    await catalogDeadline((async () => {
+      // Windows/SMB checks DELETE at open and removes the file on close.
+      const temporary = process.platform === "win32" && "UV_FS_O_TEMPORARY" in constants
+        ? Number(constants.UV_FS_O_TEMPORARY) : 0;
+      const handle = await open(probe, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | temporary);
+      try { await handle.close(); }
+      finally { if (!temporary) await unlink(probe); }
+    })());
+    return true;
+  } catch { return false; }
 }
 
 export async function bundleFile(directory: string, entry: CatalogEntry) {
@@ -197,10 +230,16 @@ async function inspectFiles(directory: string) {
 export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
   requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, name?: string, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
+  const previous = catalog.plugins.find(item => item.id === plugin.id);
   const { entries, native, ...contents } = await inspectFiles(stage);
-  const platform = requirements.targetPlatform ?? (native ? process.platform + "-" + process.arch : "any");
+  const inferredPlatform = native ? process.platform + "-" + process.arch : undefined;
+  const platform = requirements.targetPlatform ?? inferredPlatform ?? previous?.targetPlatform ?? "any";
   if (native && platform === "any") throw new CatalogError("invalid_platform", "Choose a target platform for the plugin's native files.");
-  const metadata = metadataSchema.parse({ formatVersion: 1, ...requirements, targetPlatform: platform });
+  const metadata = metadataSchema.parse({
+    formatVersion: 1, targetPlatform: platform,
+    minSdkVersion: requirements.minSdkVersion ?? previous?.minSdkVersion,
+    minHostVersion: requirements.minHostVersion ?? previous?.minHostVersion,
+  });
   await writeFile(path.join(stage, "litzio-bundle.json"), JSON.stringify(metadata), { flag: "wx" });
   const archive = path.join(stage, "bundle.tgz");
   await c({ cwd: stage, file: archive, gzip: { portable: true }, noDirRecurse: true, noMtime: true, portable: true, strict: true }, ["litzio-bundle.json", ...entries]);
@@ -211,7 +250,6 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const target = path.join(directory, entry.file);
   const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
   const temporaryIndex = temporary + ".json";
-  const previous = catalog.plugins.find(item => item.id === plugin.id);
   const changed = previous?.sha256 !== digest;
   const nextName = name ?? catalog.name;
   const sourceNameChanged = nextName !== catalog.name;

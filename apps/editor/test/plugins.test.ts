@@ -2700,6 +2700,25 @@ test("a build default seeds the Host's folder sources once without accessing the
   assert.deepEqual(await list(await start(folder)), []);
 });
 
+test("creating a folder source as the first request keeps the configured default", async t => {
+  const root = testDirectory(t, "litzio-create-with-default-");
+  const settings = path.join(root, "plugins.json");
+  const defaultPluginSource = path.join(root, "offline");
+  const source = path.join(root, "new-source");
+  mkdirSync(source);
+  const host = new PluginHost(settings, { defaultPluginSource });
+  try {
+    assert.equal(existsSync(settings + ".sources"), false);
+    const created = await host.invoke("source-create", { source, name: "Team source" }) as any;
+    assert.equal(created.receipt.outcome, "success", JSON.stringify(created));
+    const listed = await host.invoke("source-list") as any;
+    assert.deepEqual(listed.sources.map((entry: { path: string }) => entry.path), [defaultPluginSource, canonicalFilePath(source)]);
+    const catalog = await host.invoke("source-show", { source: created.source.sourceId }) as any;
+    assert.equal(catalog.name, "Team source");
+    assert.deepEqual(catalog.plugins, []);
+  } finally { await host.close(); }
+});
+
 test("folder sources publish and apply immutable bundles while retaining the running registration on failure", async t => {
   const temp = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-catalog-"));
   const root = process.platform === "win32" ? path.join(temp, "alias") : temp;
@@ -2762,7 +2781,29 @@ test("folder sources publish and apply immutable bundles while retaining the run
 
   writeHost("second");
   writeScreen("SCREEN_SECOND");
-  const second = await publish();
+  assert.equal((await publisher.invoke("install", { directory }) as any).receipt.outcome, "success");
+  const installedCopy = registeredCopy(path.join(root, "publisher.json"), id);
+  writeFileSync(path.join(installedCopy, "runtime-cache.json"), "synthetic runtime data");
+  writeFileSync(path.join(installedCopy, ".env.fixture"), "FIXTURE=installed-only");
+  await publisher.invoke("source-add", { source });
+  const publishRegistered = () => publisher.invoke("publish", { installed: id, to: sourceId, confirmEnv: [] }) as Promise<typeof first>;
+  const envFile = path.join(directory, ".env.fixture");
+  writeFileSync(envFile, "FIXTURE=synthetic");
+  assert.equal((await publishRegistered()).code, "publish_env_changed");
+  assert.equal((await show(sourceId)).plugins[0].sha256, first.entry.sha256);
+  fs.unlinkSync(envFile);
+  const second = await publishRegistered();
+  assert.equal(second.receipt.outcome, "success", JSON.stringify(second));
+  const receivedStage = path.join(root, "received-stage");
+  fs.mkdirSync(receivedStage);
+  const { stageBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const received = await stageBundle(source, second.entry, receivedStage);
+  assert.equal(existsSync(path.join(received, "runtime-cache.json")), false);
+  assert.equal(existsSync(path.join(received, ".env.fixture")), false);
+  const status = () => publisher.invoke("source-publications", { source: sourceId }) as Promise<any>;
+  const published = (await status()).publications[id];
+  assert.equal(published.sha256, second.entry.sha256);
+  assert.equal(published.originChanged, false);
   assert.equal(second.sourceName, "Team plugins");
   assert.equal(second.sourceNameChanged, false);
   assert.equal((await show(sourceId)).name, "Team plugins");
@@ -2818,6 +2859,52 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal((await publish()).receipt.outcome, "success");
   assert.equal((await apply("update")).receipt.outcome, "success");
   assert.match(readScreen().code!, /SCREEN_SECOND/);
+  const renamed = path.join(root, "moved-plugin");
+  fs.renameSync(directory, renamed);
+  assert.equal((await status()).publications[id].available, false);
+  assert.equal((await publishRegistered()).code, "publish_origin_unavailable");
+  const empty = path.join(root, "new-catalog");
+  fs.mkdirSync(empty);
+  assert.equal((await publisher.invoke("source-add", { source: empty }) as any).code, "empty_source");
+  const created = await publisher.invoke("source-create", { source: empty, name: "New team source" }) as any;
+  assert.equal(created.receipt.outcome, "success");
+  assert.deepEqual(JSON.parse(readFileSync(path.join(empty, "plugins.json"), "utf8")), { formatVersion: 1, name: "New team source", plugins: [] });
+  assert.equal((await publisher.invoke("source-create", { source: empty, name: "Overwrite" }) as any).code, "source_not_empty");
+  assert.equal((await publisher.invoke("source-show", { source: created.source.sourceId }) as any).name, "New team source");
+});
+
+test("publishing an installed origin preserves the existing bundle requirements", async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-publish-requirements-"));
+  const host = new PluginHost(path.join(root, "plugins.json"));
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  const id = "fixture.publish-requirements";
+  const directory = lifecycleFixture(root, id);
+  const source = path.join(root, "source");
+  mkdirSync(source);
+  const requirements = { targetPlatform: "win32-x64", minSdkVersion: "9.1.0", minHostVersion: "9.2.0" };
+  assert.equal((await host.invoke("install", { directory }) as any).receipt.outcome, "success");
+  const first = await host.invoke("publish", { input: directory, to: source, ...requirements }) as any;
+  assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
+  const { source: { sourceId } } = await host.invoke("source-add", { source }) as any;
+  writeFileSync(path.join(directory, "screen.jsx"), "export default function Screen(){return 'New content'}");
+  const republished = await host.invoke("publish", { installed: id, to: sourceId }) as typeof first;
+  assert.equal(republished.receipt.outcome, "success", JSON.stringify(republished));
+  assert.notEqual(republished.entry.sha256, first.entry.sha256);
+  const { plugins: [entry] } = await host.invoke("source-show", { source: sourceId }) as any;
+  assert.equal(entry.compatible, false);
+  assert.equal(entry.sha256, republished.entry.sha256);
+  const { stageBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const stage = path.join(root, "received");
+  mkdirSync(stage);
+  await stageBundle(source, entry, stage);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(stage, "litzio-bundle.json"), "utf8")), { formatVersion: 1, ...requirements });
+  const override = await host.invoke("publish", {
+    installed: id, to: sourceId, targetPlatform: "any", minSdkVersion: "1.0.0", minHostVersion: "2.0.0",
+  }) as typeof first;
+  assert.equal(override.receipt.outcome, "success");
+  assert.equal(override.entry.targetPlatform, "any");
+  assert.equal(override.entry.minSdkVersion, "1.0.0");
+  assert.equal(override.entry.minHostVersion, "2.0.0");
 });
 
 test("folder source verifies the checksum before extracting and confines archive entries to staging", async t => {
@@ -2871,8 +2958,6 @@ test("folder publication detects native files by extension and header throughout
   const { publishBundle } = await import("../server/plugins/plugin-catalog.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-native-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const source = path.join(root, "source");
-  fs.mkdirSync(source);
   const plugin = { id: "fixture.native-bundle", name: "Native fixture", version: null };
   const platform = process.platform + "-" + process.arch;
   const peHeader = Buffer.alloc(68);
@@ -2892,6 +2977,7 @@ test("folder publication detects native files by extension and header throughout
     ["guide.txt", notes, "any", "any"],
   ] as const;
   for (const [file, data, expected, targetPlatform] of assets) await t.test(targetPlatform ? file + " with explicit platform" : file, async () => {
+    const source = mkdtempSync(path.join(root, "source-"));
     const stage = mkdtempSync(path.join(root, "stage-"));
     const asset = path.join(stage, "plugin", file);
     fs.mkdirSync(path.dirname(asset), { recursive: true });
@@ -2936,12 +3022,16 @@ test("GitHub publication accepts committed native binaries and guides missing bu
   fs.mkdirSync(stage);
   const plugin = await stageBundle(to, inferred.entry, stage);
   assert.deepEqual(readFileSync(path.join(plugin, "bin", "runner.exe")), binary);
+  assert.equal((await publisher.invoke("install", { source: address }) as any).receipt.outcome, "success");
 
   const { "plugin/host.mjs": _entry, ...missingEntry } = publishedFiles;
   repo.push("main", missingEntry);
   const missing = await publish(platform);
   assert.equal(missing.code, "build_required");
   assert.match(missing.error, /build the plugin and publish its output folder/);
+  const installed = await publisher.invoke("publish", { installed: "fixture.github-native", to }) as any;
+  assert.equal(installed.receipt.outcome, "success");
+  assert.equal(installed.entry.sha256, inferred.entry.sha256, "the newer branch head must never substitute for the applied commit");
 });
 
 test("a stalled source read returns within the Host deadline while the OS call is still pending", async () => {

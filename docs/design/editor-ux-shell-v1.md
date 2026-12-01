@@ -1824,8 +1824,8 @@ absent, the version label and value are omitted.
 제거하기 전 설치본은 계속 작동하고 업데이트가 중단된다고 알린다. 제거 뒤 설치 목록에는 배포처 제거됨을 표시한다.
 
 걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
-행에 이름·설명·버전·설치 여부·업데이트·호환성을 표시하고, 호환성 이유는 ⓘ의 hover와 키보드 focus로 제공한다.
-설치·업데이트 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
+목록은 배포처 항목과 이 PC의 설치본을 함께 보여 준다. 행에 이름·버전·상태·동작을 표시하고, 설명과 상태 이유는 ⓘ의 hover와 키보드 focus로 제공한다. 쓰기 확인을 통과한 배포처에는 [올리기]와 [바뀐 것 모두 올리기]가 표시된다. 빈 폴더를 추가하면 배포처를 만들지 묻고 이름을 받는다.
+설치·업데이트·게시 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
 탭을 바꾸거나 설정을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
 실패한 단계와 사용자가 할 수 있는 조치는 해당 행이나 입력 곁에 표시한다.
 화살표로 탭을 이동하고 Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
@@ -1841,6 +1841,10 @@ absent, the version label and value are omitted.
 | 꾸러미 누락 | [보기](assets/plugin-sources-2124/failed-1920-light.png) | [보기](assets/plugin-sources-2124/failed-1920-dark.png) | [보기](assets/plugin-sources-2124/failed-1440-light.png) | [보기](assets/plugin-sources-2124/failed-1440-dark.png) |
 | 설치 목록의 출처 | [보기](assets/plugin-sources-2124/installed-1920-light.png) | [보기](assets/plugin-sources-2124/installed-1920-dark.png) | [보기](assets/plugin-sources-2124/installed-1440-light.png) | [보기](assets/plugin-sources-2124/installed-1440-dark.png) |
 | 배포처 제거 뒤 | [보기](assets/plugin-sources-2124/removed-1920-light.png) | [보기](assets/plugin-sources-2124/removed-1920-dark.png) | [보기](assets/plugin-sources-2124/removed-1440-light.png) | [보기](assets/plugin-sources-2124/removed-1440-dark.png) |
+| 게시 가능한 목록 | [보기](assets/plugin-sources-2124/four-states-1920-light.png) | [보기](assets/plugin-sources-2124/four-states-1920-dark.png) | [보기](assets/plugin-sources-2124/four-states-1440-light.png) | [보기](assets/plugin-sources-2124/four-states-1440-dark.png) |
+| 게시 중 | [보기](assets/plugin-sources-2124/publishing-1920-light.png) | [보기](assets/plugin-sources-2124/publishing-1920-dark.png) | [보기](assets/plugin-sources-2124/publishing-1440-light.png) | [보기](assets/plugin-sources-2124/publishing-1440-dark.png) |
+| 일괄 게시 뒤 | [보기](assets/plugin-sources-2124/after-publish-all-1920-light.png) | [보기](assets/plugin-sources-2124/after-publish-all-1920-dark.png) | [보기](assets/plugin-sources-2124/after-publish-all-1440-light.png) | [보기](assets/plugin-sources-2124/after-publish-all-1440-dark.png) |
+| 확인 안 됨 안내 | [보기](assets/plugin-sources-2124/unverified-1920-light.png) | [보기](assets/plugin-sources-2124/unverified-1920-dark.png) | [보기](assets/plugin-sources-2124/unverified-1440-light.png) | [보기](assets/plugin-sources-2124/unverified-1440-dark.png) |
 
 ## Template gallery task tab (#936)
 

@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -24,12 +24,13 @@ const publishOptions = new Map([
   ["--min-sdk", "minSdkVersion"], ["--min-host", "minHostVersion"], ["--source-name", "sourceName"],
 ]);
 const publishRequest: ActionParser = ([, action, input, ...options]) => {
-  if (!input) return undefined;
-  const result: PluginRequest = { action, input };
+  const installed = input === "--installed" ? options.shift() : undefined;
+  if (!input || (input === "--installed" && (!installed || installed.startsWith("--")))) return undefined;
+  const result: PluginRequest = installed ? { action, installed } : { action, input };
   for (let index = 0; index < options.length; index += 2) {
     const key = publishOptions.get(options[index]!);
     const value = options[index + 1];
-    if (!key || !value || value.startsWith("--") || Object.hasOwn(result, key)) return undefined;
+    if (!key || !value || value.startsWith("--") || Object.hasOwn(result, key) || (installed && key === "track")) return undefined;
     result[key] = value;
   }
   return result.to ? result : undefined;
@@ -89,6 +90,9 @@ const pluginActions: Record<string, ActionParser> = {
   publish: publishRequest,
   sources: ([, , action, source, ...rest]) => {
     if (action === "list" && source === undefined) return { action: "source-list" };
+    if (action === "create" && source && rest.length === 2 && rest[0] === "--name" && rest[1]) {
+      return { action: "source-create", source, name: rest[1] };
+    }
     if (action && ["add", "remove", "show"].includes(action) && source && !rest.length) return { action: "source-" + action, source };
     return undefined;
   },

@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { type FileAccess } from "../file-access.ts";
-import { CatalogError, bundleFile, catalogDirectory, normalizeSourcePath, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, normalizeSourcePath, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
 
 const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")), name: sourceName.optional() });
 const sourcesSchema = z.array(sourceSchema);
@@ -75,10 +75,20 @@ export class PluginSources {
     } finally { await unlink(temporary).catch(() => {}); }
   }
 
-  async add(locator: string) {
+  async add(locator: string, createName?: string, scope?: FileAccess) {
     const directory = await catalogDirectory(locator, this.access);
     this.assertOutside(directory);
-    const { name } = await readCatalog(directory);
+    if (createName !== undefined) {
+      if (scope) await catalogDirectory(directory, scope);
+      await createEmptyCatalog(directory, createName);
+    }
+    const { name } = await readCatalog(directory).catch(async error => {
+      if (error instanceof CatalogError && error.code === "catalog_missing" &&
+          !(await catalogDeadline(readdir(directory))).length) {
+        throw new CatalogError("empty_source", "This folder is empty. Create a plugin source first.");
+      }
+      throw error;
+    });
     const sourceId = idForPath(directory);
     const sources = await this.list();
     const existing = sources.find(source => source.sourceId === sourceId);
