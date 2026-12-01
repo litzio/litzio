@@ -1841,6 +1841,10 @@ absent, the version label and value are omitted.
 | 꾸러미 누락 | [보기](assets/plugin-sources-2124/failed-1920-light.png) | [보기](assets/plugin-sources-2124/failed-1920-dark.png) | [보기](assets/plugin-sources-2124/failed-1440-light.png) | [보기](assets/plugin-sources-2124/failed-1440-dark.png) |
 | 설치 목록의 출처 | [보기](assets/plugin-sources-2124/installed-1920-light.png) | [보기](assets/plugin-sources-2124/installed-1920-dark.png) | [보기](assets/plugin-sources-2124/installed-1440-light.png) | [보기](assets/plugin-sources-2124/installed-1440-dark.png) |
 | 배포처 제거 뒤 | [보기](assets/plugin-sources-2124/removed-1920-light.png) | [보기](assets/plugin-sources-2124/removed-1920-dark.png) | [보기](assets/plugin-sources-2124/removed-1440-light.png) | [보기](assets/plugin-sources-2124/removed-1440-dark.png) |
+| 게시 가능한 목록 | [보기](assets/plugin-sources-2124/four-states-1920-light.png) | [보기](assets/plugin-sources-2124/four-states-1920-dark.png) | [보기](assets/plugin-sources-2124/four-states-1440-light.png) | [보기](assets/plugin-sources-2124/four-states-1440-dark.png) |
+| 게시 중 | [보기](assets/plugin-sources-2124/publishing-1920-light.png) | [보기](assets/plugin-sources-2124/publishing-1920-dark.png) | [보기](assets/plugin-sources-2124/publishing-1440-light.png) | [보기](assets/plugin-sources-2124/publishing-1440-dark.png) |
+| 일괄 게시 뒤 | [보기](assets/plugin-sources-2124/after-publish-all-1920-light.png) | [보기](assets/plugin-sources-2124/after-publish-all-1920-dark.png) | [보기](assets/plugin-sources-2124/after-publish-all-1440-light.png) | [보기](assets/plugin-sources-2124/after-publish-all-1440-dark.png) |
+| 확인 안 됨 안내 | [보기](assets/plugin-sources-2124/unverified-1920-light.png) | [보기](assets/plugin-sources-2124/unverified-1920-dark.png) | [보기](assets/plugin-sources-2124/unverified-1440-light.png) | [보기](assets/plugin-sources-2124/unverified-1440-dark.png) |
 
 ## Template gallery task tab (#936)
 
