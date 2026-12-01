@@ -2802,6 +2802,40 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal((await publisher.invoke("source-show", { source: created.source.sourceId }) as any).name, "New team source");
 });
 
+test("publishing an installed origin preserves the existing bundle requirements", async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-publish-requirements-"));
+  const host = new PluginHost(path.join(root, "plugins.json"));
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  const id = "fixture.publish-requirements";
+  const directory = lifecycleFixture(root, id);
+  const source = path.join(root, "source");
+  mkdirSync(source);
+  const requirements = { targetPlatform: "win32-x64", minSdkVersion: "9.1.0", minHostVersion: "9.2.0" };
+  assert.equal((await host.invoke("install", { directory }) as any).receipt.outcome, "success");
+  const first = await host.invoke("publish", { input: directory, to: source, ...requirements }) as any;
+  assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
+  const { source: { sourceId } } = await host.invoke("source-add", { source }) as any;
+  writeFileSync(path.join(directory, "screen.jsx"), "export default function Screen(){return 'New content'}");
+  const republished = await host.invoke("publish", { installed: id, to: sourceId }) as typeof first;
+  assert.equal(republished.receipt.outcome, "success", JSON.stringify(republished));
+  assert.notEqual(republished.entry.sha256, first.entry.sha256);
+  const { plugins: [entry] } = await host.invoke("source-show", { source: sourceId }) as any;
+  assert.equal(entry.compatible, false);
+  assert.equal(entry.sha256, republished.entry.sha256);
+  const { stageBundle } = await import("../server/plugins/plugin-catalog.ts");
+  const stage = path.join(root, "received");
+  mkdirSync(stage);
+  await stageBundle(source, entry, stage);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(stage, "litzio-bundle.json"), "utf8")), { formatVersion: 1, ...requirements });
+  const override = await host.invoke("publish", {
+    installed: id, to: sourceId, targetPlatform: "any", minSdkVersion: "1.0.0", minHostVersion: "2.0.0",
+  }) as typeof first;
+  assert.equal(override.receipt.outcome, "success");
+  assert.equal(override.entry.targetPlatform, "any");
+  assert.equal(override.entry.minSdkVersion, "1.0.0");
+  assert.equal(override.entry.minHostVersion, "2.0.0");
+});
+
 test("folder source verifies the checksum before extracting and confines archive entries to staging", async t => {
   const { Header } = await import("tar");
   const { gzipSync } = await import("node:zlib");
@@ -2853,8 +2887,6 @@ test("folder publication detects native files by extension and header throughout
   const { publishBundle } = await import("../server/plugins/plugin-catalog.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-native-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const source = path.join(root, "source");
-  fs.mkdirSync(source);
   const plugin = { id: "fixture.native-bundle", name: "Native fixture", version: null };
   const platform = process.platform + "-" + process.arch;
   const peHeader = Buffer.alloc(68);
@@ -2874,6 +2906,7 @@ test("folder publication detects native files by extension and header throughout
     ["guide.txt", notes, "any", "any"],
   ] as const;
   for (const [file, data, expected, targetPlatform] of assets) await t.test(targetPlatform ? file + " with explicit platform" : file, async () => {
+    const source = mkdtempSync(path.join(root, "source-"));
     const stage = mkdtempSync(path.join(root, "stage-"));
     const asset = path.join(stage, "plugin", file);
     fs.mkdirSync(path.dirname(asset), { recursive: true });

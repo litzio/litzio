@@ -226,10 +226,16 @@ async function inspectFiles(directory: string) {
 export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
   requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, name?: string, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
+  const previous = catalog.plugins.find(item => item.id === plugin.id);
   const { entries, native, ...contents } = await inspectFiles(stage);
-  const platform = requirements.targetPlatform ?? (native ? process.platform + "-" + process.arch : "any");
+  const inferredPlatform = native ? process.platform + "-" + process.arch : undefined;
+  const platform = requirements.targetPlatform ?? inferredPlatform ?? previous?.targetPlatform ?? "any";
   if (native && platform === "any") throw new CatalogError("invalid_platform", "Choose a target platform for the plugin's native files.");
-  const metadata = metadataSchema.parse({ formatVersion: 1, ...requirements, targetPlatform: platform });
+  const metadata = metadataSchema.parse({
+    formatVersion: 1, targetPlatform: platform,
+    minSdkVersion: requirements.minSdkVersion ?? previous?.minSdkVersion,
+    minHostVersion: requirements.minHostVersion ?? previous?.minHostVersion,
+  });
   await writeFile(path.join(stage, "litzio-bundle.json"), JSON.stringify(metadata), { flag: "wx" });
   const archive = path.join(stage, "bundle.tgz");
   await c({ cwd: stage, file: archive, gzip: { portable: true }, noDirRecurse: true, noMtime: true, portable: true, strict: true }, ["litzio-bundle.json", ...entries]);
@@ -240,7 +246,6 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const target = path.join(directory, entry.file);
   const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
   const temporaryIndex = temporary + ".json";
-  const previous = catalog.plugins.find(item => item.id === plugin.id);
   const changed = previous?.sha256 !== digest;
   const nextName = name ?? catalog.name;
   const sourceNameChanged = nextName !== catalog.name;
