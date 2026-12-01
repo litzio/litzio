@@ -5,6 +5,7 @@ import { assistantCliEnvironment, hostCli } from "../server/assistant-cli.ts";
 import { brand } from "../../../brand.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { rm } from "node:fs/promises";
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync, chmodSync, mkdirSync, symlinkSync, linkSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1919,7 +1920,8 @@ test("pasted images use ACP image bytes and retained Host attachments survive re
 
 test("assistant CLI launchers keep absolute and non-ASCII paths out of the launcher and pass arguments and exit codes", t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-assistant-launcher-한글-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  // Windows can briefly deny deletion even after the synchronous launcher chain exits.
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: process.platform === "win32" ? 3 : 0 }));
   // An installed layout: the CLI entry lives inside the runtime's own folder.
   const app = path.join(root, "설치 app"), entry = path.join(app, "resources", "cli", "cli.mjs");
   const runtime = path.join(app, path.basename(process.execPath));
