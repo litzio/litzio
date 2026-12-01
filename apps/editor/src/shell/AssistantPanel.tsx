@@ -283,7 +283,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     </div>;
   };
   return <aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
-    role={overlay ? "dialog" : undefined} aria-modal={overlay ? true : undefined} data-testid="assistant-panel"
+    data-testid="assistant-panel"
     onKeyDown={event => {
       if (event.defaultPrevented) return;
       // Dialog owns these keys, including document-level Escape before its queued initial focus.
@@ -293,12 +293,6 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
         // Focus can still be on a chip before the portalled popup autofocus runs.
         if (choicesOpen) { event.stopPropagation(); setChoicesOpen(null); }
         else onClose();
-      }
-      if (event.key === "Tab" && overlay) {
-        const controls = Array.from(panel.current!.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]')).filter(element => !element.matches(":disabled") && element.getClientRects().length);
-        const first = controls[0], last = controls.at(-1);
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
     }}>
     {!overlay ? <PanelResize label={i18n.t("Assistant width")} onWidth={onWidth} /> : null}

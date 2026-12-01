@@ -332,23 +332,27 @@ test("tab full screen preserves the native window state", async () => {
     assert.equal(normal.fullscreen, false);
     assert.equal(normal.maximized, false);
     const active = page.locator('[data-document-tab][data-active="true"]');
+    const titleBounds = () => page.locator(".title-actions button").evaluateAll(buttons =>
+      buttons.map(button => button.getBoundingClientRect().toJSON()));
+    const normalBounds = await titleBounds();
     await page.keyboard.press("F11");
-    await expect(page.getByRole("button", { name: "Exit full screen" })).toHaveCSS("opacity", "1");
+    await expect(page.getByRole("button", { name: "Exit full screen" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(titleBounds).toEqual(normalBounds);
     await expect.poll(nativeState).toEqual(normal);
     assert.equal(await overlayVisible(), true);
-    await expect(page.locator(".app-titlebar")).toBeHidden();
+    await expect(page.locator(".command-center-trigger")).toBeHidden();
     const geometry = await page.evaluate(() => {
       const overlay = (navigator as Navigator & { windowControlsOverlay: { getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay.getTitlebarAreaRect();
-      const drag = document.querySelector(".fullscreen-window-drag")!;
-      const exit = document.querySelector(".fullscreen-exit button")!.getBoundingClientRect();
+      const drag = document.querySelector(".app-titlebar")!;
+      const actions = document.querySelector(".title-actions")!.getBoundingClientRect();
       const content = document.querySelector('[data-document-tab][data-active="true"]')!.getBoundingClientRect();
       return {
         draggable: drag.getBoundingClientRect().height > 0 && getComputedStyle(drag).getPropertyValue("app-region") === "drag",
-        exitClearsCaption: exit.right <= overlay.right,
+        actionsClearCaption: actions.right <= overlay.right,
         tabClearsCaption: content.top >= overlay.bottom,
       };
     });
-    assert.deepEqual(geometry, { draggable: true, exitClearsCaption: true, tabClearsCaption: true });
+    assert.deepEqual(geometry, { draggable: true, actionsClearCaption: true, tabClearsCaption: true });
     await expect(active).toContainText("Second full-screen tab");
     await page.keyboard.press("Control+Tab");
     await expect(active).not.toContainText("Second full-screen tab");
@@ -364,7 +368,7 @@ test("tab full screen preserves the native window state", async () => {
     const maximized = await nativeState();
     await page.getByRole("button", { name: "File actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "View full screen" }).click();
-    await expect(page.locator(".app-titlebar")).toBeHidden();
+    await expect(page.locator(".command-center-trigger")).toBeHidden();
     await expect.poll(nativeState).toEqual(maximized);
     await page.getByRole("button", { name: "Exit full screen" }).click();
     await expect(page.locator(".app-titlebar")).toBeVisible();
@@ -372,13 +376,13 @@ test("tab full screen preserves the native window state", async () => {
     await expect.poll(overlayVisible).toBe(true);
 
     await page.keyboard.press("F11");
-    await expect(page.locator(".app-titlebar")).toBeHidden();
+    await expect(page.locator(".command-center-trigger")).toBeHidden();
     await page.keyboard.press("Control+w");
     await expect(active).not.toContainText("Second full-screen tab");
-    await expect(page.locator(".app-titlebar")).toBeHidden();
+    await expect(page.locator(".command-center-trigger")).toBeHidden();
     await page.keyboard.press("Control+Shift+T");
     await expect(active).toContainText("Second full-screen tab");
-    await expect(page.locator(".app-titlebar")).toBeHidden();
+    await expect(page.locator(".command-center-trigger")).toBeHidden();
     await page.keyboard.press("Control+w");
     await expect(active).not.toContainText("Second full-screen tab");
     await page.keyboard.press("Control+w");

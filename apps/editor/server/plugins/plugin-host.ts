@@ -10,14 +10,14 @@ import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistant
 import { PLUGIN_REGISTRATION_CHANGED, PluginOperationError, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
-import { InstalledArtifacts } from "./installed-artifacts.ts";
+import { canonicalRecordedPath, InstalledArtifacts } from "./installed-artifacts.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
 import { rm } from "node:fs/promises";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_MOVED, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../../shared/plugin-registration-error.ts";
 import { publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
 import { assertNoPluginSecrets } from "./secret-redaction.ts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync, lstatSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { accessPath, canonicalFilePath, inside, RootAccess, FileAccessError, LOCAL_FILE_ACCESS, type FileAccess } from "../file-access.ts";
@@ -183,6 +183,8 @@ export class PluginHost {
   private disabling = new Set<string>();
   private secrets: PluginSecretStore;
   private readonly storage: PluginStorageStore;
+  private readonly dataRoot: string;
+  private readonly canonicalDataRoot?: string;
   private redactionSecrets = new Map<string, Map<string, string>>();
   private secretValues(id: string) { return [...(this.redactionSecrets.get(id)?.values() ?? [])]; }
   private rememberSecret(id: string, name: string, value: string) {
@@ -199,7 +201,7 @@ export class PluginHost {
   private slowActivationMs?: number;
   private readonly log?: PluginHostLogging["log"];
   private readonly warn: NonNullable<PluginHostLogging["warn"]>;
-  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number } = {}) {
+  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; dataDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number } = {}) {
     this.log = options.log;
     this.warn = options.warn ?? console.warn;
     this.slowActivationMs = options.slowActivationMs;
@@ -211,7 +213,48 @@ export class PluginHost {
     this.access = options.access ?? LOCAL_FILE_ACCESS;
     this.secrets = options.secrets ?? new WindowsPluginSecretStore(`${file}.secrets`);
     this.storage = new PluginStorageStore(options.storageDirectory ?? hostPaths().pluginStorage);
+    this.dataRoot = path.resolve(options.dataDirectory ?? hostPaths().pluginData);
+    // Pin the configured location even when every registered plugin is disabled.
+    try { this.canonicalDataRoot = canonicalRecordedPath(this.dataRoot); }
+    catch { /* An unresolvable root cannot authorize plugin data access. */ }
     this.installed = readPluginRegistrations(file) ?? {};
+  }
+  private dataDirectory(id: string): string {
+    // The same filename-safe ID encoding as JSON storage, including Windows device names.
+    return path.join(this.dataRoot, createHash("sha256").update(id).digest("hex"));
+  }
+  private checkDataRoot(): string {
+    const root = canonicalFilePath(this.dataRoot);
+    if (root !== this.canonicalDataRoot) throw new Error("Host plugin data root moved");
+    return root;
+  }
+  private prepareDataDirectory(id: string): string {
+    const directory = this.dataDirectory(id);
+    this.copies.assertOutside(directory);
+    for (const folder of [this.dataRoot, directory]) {
+      mkdirSync(folder, { recursive: true });
+      if (!lstatSync(folder).isDirectory()) throw new Error("Plugin data path must be a directory without links");
+      if (folder === this.dataRoot) this.checkDataRoot();
+    }
+    return directory;
+  }
+  private async removeDataDirectory(id: string): Promise<string | undefined> {
+    const directory = this.dataDirectory(id);
+    try {
+      for (const folder of [this.dataRoot, directory]) {
+        const entry = lstatSync(folder, { throwIfNoEntry: false });
+        if (!entry) return;
+        if (!entry.isDirectory()) throw new Error("Plugin data path must be a directory without links");
+      }
+      const root = this.checkDataRoot();
+      const target = canonicalFilePath(directory);
+      if (target !== path.join(root, path.basename(directory))) throw new Error("Plugin data directory is outside its expected location");
+      this.copies.assertOutside(target);
+      await rm(target, { recursive: true, force: true });
+    } catch {
+      this.warn(`Plugin data cleanup failed for ${id}; files may remain at ${JSON.stringify(directory)}`);
+      return directory;
+    }
   }
   /** Check without creating anything, including when the data directory does not exist yet. */
   authoringPath(): string | undefined {
@@ -462,7 +505,7 @@ export class PluginHost {
     let storageWritable = false;
     try {
       if (attempt) attempt.stage = "process";
-      candidate = await startPluginProcess(artifact.entry, manifest, structuredClone(record.settings), secrets, (method, key, value) => {
+      candidate = await startPluginProcess(artifact.entry, manifest, this.prepareDataDirectory(id), structuredClone(record.settings), secrets, (method, key, value) => {
         if (method !== "get" && !storageWritable) throw new PluginPublicError("storage_unavailable", "Storage writes require an active plugin.");
         return this.storageEntry(id, method, key, value);
       }, exited => {
@@ -736,6 +779,7 @@ export class PluginHost {
       const record: InstalledPlugin = { registrationId: (active || kept?.trusted) && previous && "installationId" in previous ? previous.registrationId : randomUUID(),
         installationId: copy.installationId, ...(origin ?? localOrigin(sourceDirectory, manifest, (action === "reload" || action === "update") && previous && "installationId" in previous ? previous : undefined, copy.sourceDigest)), sourceDigest: copy.sourceDigest,
         digest: artifact.digest, trusted: kept ? !!kept.trusted : active, enabled: active, settings: previous?.settings ?? {}, operationNames };
+      const retainedDataDirectory = !previous && (action === "register" || action === "install") ? await this.removeDataDirectory(id) : undefined;
       if (active) {
         enterApplyStage(progress, "restarting");
         await this.activate(record, copy.directory, artifact, previous, true, attempt);
@@ -750,7 +794,7 @@ export class PluginHost {
       this.updates.delete(id);
       this.reportedDigests.delete(id);
       if (previous) this.removeCopy(previous);
-      return { id };
+      return { id, ...(retainedDataDirectory ? { retainedDataDirectory } : {}) };
     } finally {
       if (!applied) this.removeCopy(copy);
     }
@@ -947,14 +991,14 @@ export class PluginHost {
             const result = await this.applyGitHub(github, "install", args.source, resolved, undefined, { inspecting: current => { file = current; }, attempt, progress });
             id = result.id;
             if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
-            return { id, plugins: await this.list(), receipt: receipt("success") };
+            return { ...result, plugins: await this.list(), receipt: receipt("success") };
           }
           const requested = args.directory ?? path.join(this.authoringAccess().roots[0]!, id);
           const directory = this.artifactDirectory(requested, creationScope);
           const result = await this.applySource("install", directory, { expectedId: args.id, inspecting: current => { file = current; }, attempt });
           id = result.id;
           if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
-          return { id, plugins: await this.list(), receipt: receipt("success") };
+          return { ...result, plugins: await this.list(), receipt: receipt("success") };
         } catch (error) {
           return { id, valid: false, errors: validationDiagnostics(error, file), receipt: receipt("failure", error) };
         }
@@ -999,12 +1043,12 @@ export class PluginHost {
           beginProgress("register", args.source, false);
           const resolved = await github.resolve(args.source, { track: args.track });
           if ("candidates" in resolved) throw GitHubSourceError.fromHost("This address holds several plugins. Choose one.");
-          ({ id } = await this.applyGitHub(github, "register", args.source, resolved, undefined, { attempt, progress }));
-          return { id, plugins: await this.list(), receipt: receipt("success") };
+          const result = await this.applyGitHub(github, "register", args.source, resolved, undefined, { attempt, progress });
+          return { ...result, plugins: await this.list(), receipt: receipt("success") };
         }
         const directory = this.artifactDirectory(args.directory!, creationScope);
-        ({ id } = await this.applySource("register", directory, { attempt }));
-        return { id, plugins: await this.list(), receipt: receipt("success") };
+        const result = await this.applySource("register", directory, { attempt });
+        return { ...result, plugins: await this.list(), receipt: receipt("success") };
       } else {
         const r = this.record(id);
         if (attempt && "installationId" in r) source = r.github && (action === "update" || !r.sourceDirectory) ? "github" : "local";
@@ -1027,7 +1071,8 @@ export class PluginHost {
           this.errors.delete(id);
           this.reportedDigests.delete(id);
           this.removeCopy(r);
-          return { id, plugins: await this.list(), receipt: receipt("success") };
+          const retainedDataDirectory = await this.removeDataDirectory(id);
+          return { id, plugins: await this.list(), receipt: receipt("success"), ...(retainedDataDirectory ? { retainedDataDirectory } : {}) };
         } else if (action === "secret-status") {
           return { id, secrets: await this.secretStatus(id, (await this.installedArtifact(id, r)).manifest), receipt: { requestId: randomUUID(), operation: "plugins.secret-status", version: 1, scope: "host", outcome: "success" } };
         } else if (action === "secret-delete") {

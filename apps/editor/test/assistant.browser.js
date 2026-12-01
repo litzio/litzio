@@ -1257,7 +1257,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.setViewportSize({ width: 640, height: 1000 });
   await editor.locator('p').first().click();
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel).toHaveAttribute('aria-modal', 'true');
+  await expect(page.getByRole('dialog', {name:'비서', exact:true})).toHaveAttribute('aria-modal', 'true');
   await expect(panel.getByRole('textbox')).toBeEnabled();
   expect(await panel.getByRole('textbox').evaluate(element => document.activeElement === element)).toBe(true);
   expect(await panel.evaluate(element => ({ width: element.getBoundingClientRect().width, overflow: element.scrollWidth > element.clientWidth }))).toEqual({ width: 640, overflow: false });
@@ -1287,7 +1287,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.keyboard.press('Tab');
   await expect(panel.locator('span[tabindex="0"]').and(panel.getByLabel('공급자 로그', { exact: true }))).toBeFocused();
   await expect(page.locator('[data-slot="tooltip-content"][data-open]').filter({ hasText: '공급자 로그 열기는 Windows Desktop에서 지원합니다.' })).toBeVisible();
-  // The modal overlay keeps a visible, named keyboard position in both directions until it wraps.
+  // The modal overlay keeps a visible, named keyboard position in the panel or title actions until it wraps.
   for (const key of ['Tab', 'Shift+Tab']) {
     await panel.getByRole('textbox').focus();
     const stops = [];
@@ -1295,7 +1295,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
       await page.keyboard.press(key);
       const stop = await page.evaluate(() => {
         const element = document.activeElement;
-        return { inside: !!element?.closest('[data-testid="assistant-panel"]'), visible: !!element?.matches(':focus-visible'),
+        return { inside: !!element?.closest('[data-testid="assistant-panel"], .title-actions'), visible: !!element?.matches(':focus-visible'),
           name: (element?.getAttribute('aria-label') || element?.textContent?.trim() || '').slice(0, 40), tag: element?.tagName, composer: element?.tagName === 'TEXTAREA' };
       });
       stops.push(stop);
@@ -1444,7 +1444,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '보관']);
   await page.getByRole('menuitem', { name: '보관', exact: true }).click();
   await expect(weekly).toBeHidden();
-  await expect(page.getByRole('dialog').and(page.locator(':not([data-testid="assistant-panel"])')), 'Archiving asks no confirmation').toHaveCount(0);
+  await expect(page.getByRole('dialog').filter({hasNot: panel}), 'Archiving asks no confirmation').toHaveCount(0);
   await expect(older).toBeVisible();
   const archivedToggle = history.getByRole('button', { name: '보관됨' });
   await archivedToggle.click();

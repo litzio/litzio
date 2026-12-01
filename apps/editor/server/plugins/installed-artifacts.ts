@@ -10,8 +10,8 @@ const includeSourceFile = (file: string) => path.basename(file).toLowerCase() !=
 // Dependency changes show in package.json and the lockfile; hashing node_modules would stall the Host.
 const digestSourceFile = (file: string) => includeSourceFile(file) && path.basename(file).toLowerCase() !== "node_modules";
 
-/** Resolve aliases in the existing prefix even when a registered source has gone missing. */
-function canonicalRecordedPath(directory: string): string {
+/** Resolve aliases in the existing prefix even when the requested path does not exist. */
+export function canonicalRecordedPath(directory: string): string {
   try { return canonicalFilePath(directory); }
   catch (error) {
     const parent = path.dirname(directory);

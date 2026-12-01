@@ -727,7 +727,7 @@ test("document settings summarizes current values and readonly has no editable c
 test("top bar shows filename while keeping the complete path in its title", () => {
   const html = renderToStaticMarkup(
     <TooltipProvider>
-      <TopBar documentPath={PATH} />
+      <TopBar fullscreen={false} fullscreenDisabled={false} onFullscreen={() => {}} documentPath={PATH} />
     </TooltipProvider>,
   );
   assert.match(html, /title="C:\\docs\\guide.md"/);
@@ -736,7 +736,7 @@ test("top bar shows filename while keeping the complete path in its title", () =
   // Without a document, Save is disabled.
   const blocked = renderToStaticMarkup(
     <TooltipProvider>
-      <TopBar documentPath="" /><DocumentActions documentPath="" status="ready" view="visual" onViewChange={noop} saveDisabled onSave={noop} />
+      <TopBar fullscreen={false} fullscreenDisabled={false} onFullscreen={() => {}} documentPath="" /><DocumentActions documentPath="" status="ready" view="visual" onViewChange={noop} saveDisabled onSave={noop} />
     </TooltipProvider>,
   );
   assert.match(blocked, /No file opened/);

@@ -99,7 +99,7 @@ button {
   grid-row: 1;
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 21;
   display: grid;
   grid-template-columns: var(--shell-sidebar) minmax(0, 1fr);
   height: var(--layout-header-row);
@@ -987,7 +987,7 @@ button {
 
 /* Menus allow a single click/right-click to reach another trigger. While open, disable
  * underlying header drag directly instead of intercepting that input with a full-screen backdrop. */
-body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar, .fullscreen-window-drag) {
+body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   app-region: no-drag;
 }
 
@@ -3498,60 +3498,27 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .task-header-trailing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
 @media (max-width: 640px) { .task-header-heading { flex-basis: 100%; } }
 
+/* The title actions stay in the same row when the app controls are hidden. */
+.title-actions {
+  position: absolute;
+  inset-inline-end: var(--layout-ui-inset);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .app-shell.app-shell--fullscreen {
   --shell-sidebar: 0px;
-  --shell-panel: 0px;
-  --app-header-height: env(titlebar-area-height, 0px);
-  --fullscreen-exit-inset: calc(var(--size-control-compact) + var(--space-4));
-  display: block;
+  --app-header-height: var(--layout-header-row);
 }
-.app-shell--fullscreen > :is(.app-titlebar, .activity-bar, .sidebar, .assistant-panel, .document-panel),
-.app-shell--fullscreen .app-header { display: none; }
-.app-shell--fullscreen .app-main { height: 100%; }
-/* Electron keeps its native caption controls above the tab content. */
-.fullscreen-window-drag {
-  position: fixed;
-  inset: 0 var(--window-controls-width) auto 0;
+.app-shell.app-shell--fullscreen:not(.app-shell--assistant) { --shell-panel: 0px; }
+.app-shell--fullscreen[data-desktop] { --app-header-height: env(titlebar-area-height, var(--layout-header-row)); }
+.app-shell--fullscreen > :is(.activity-bar, .sidebar, .document-panel),
+.app-shell--fullscreen :is(.app-brand, .command-center-trigger, .app-header) { display: none; }
+.app-shell--fullscreen .app-titlebar {
+  grid-template-columns: minmax(0, 1fr);
   height: var(--app-header-height);
-  background: var(--id-color-surface-subtle);
-  app-region: drag;
 }
-.app-shell--fullscreen:has(> .fullscreen-window-drag) {
-  padding-top: var(--app-header-height);
-  --fullscreen-exit-inset: 0px;
-}
-.fullscreen-window-drag + .fullscreen-exit {
-  inset-inline-end: var(--window-controls-width);
-}
-.fullscreen-exit {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 5;
-  app-region: no-drag;
-  pointer-events: none;
-}
-.fullscreen-exit > button {
-  position: absolute;
-  inset: 0 var(--space-4) auto auto;
-  opacity: 0;
-  pointer-events: none;
-  background: var(--id-color-surface);
-  color: var(--id-color-text);
-}
-.fullscreen-exit::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--space-1);
-  pointer-events: auto;
-}
-.fullscreen-exit:is(:hover, [data-preview]) > button,
-.fullscreen-exit > button:focus-visible { opacity: 1; pointer-events: auto; }
-.fullscreen-exit[data-preview] > button,
-.fullscreen-exit > button:hover { background: var(--id-color-surface-hover); }
-.app-shell--fullscreen .task-header { padding-inline-end: calc(var(--space-6) + var(--fullscreen-exit-inset)); }
-.app-shell--fullscreen .pdf-toolbar { padding-inline-end: calc(var(--space-2) + var(--fullscreen-exit-inset)); }
-.app-shell--fullscreen .document-find { margin-inline-end: var(--fullscreen-exit-inset); max-width: calc(var(--find-width) - var(--space-3) - var(--space-4) - var(--fullscreen-exit-inset)); }
+.app-shell--fullscreen > .assistant-panel { top: var(--app-header-height); }
 .shell-notifications[data-fullscreen] { --layout-activity-bar-width: calc(var(--size-control-compact) + var(--space-2)); }
 .shell-notifications[data-fullscreen] .notification-center {
   --notification-list-offset: var(--space-2);
@@ -3560,8 +3527,7 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
   left: var(--space-2);
 }
 @media print {
-  .app-shell--fullscreen:has(> .fullscreen-window-drag) { padding-top: 0; }
-  :is(.fullscreen-exit, .fullscreen-window-drag) { display: none; }
+  .app-shell.app-shell--fullscreen { --app-header-height: 0px; }
 }
 
 /* Shared controls; document blocks and handles remain immediate. */
