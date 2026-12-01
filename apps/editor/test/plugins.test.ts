@@ -2873,6 +2873,109 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal((await publisher.invoke("source-show", { source: created.source.sourceId }) as any).name, "New team source");
 });
 
+test("explicit folder source replacement preserves plugin state and commits fresh trust only on success", async t => {
+  const root = testDirectory(t, "litzio-catalog-replacement-");
+  const directory = path.join(root, "author"), source = path.join(root, "source"), otherSource = path.join(root, "other-source");
+  for (const folder of [directory, source, otherSource]) mkdirSync(folder);
+  const id = "fixture.replace";
+  const manifest = { id, name: "Replacement fixture", version: "1", entry: "host.mjs", screen: "screen.jsx",
+    settingsSchema: { type: "object", properties: { label: { type: "string" } }, additionalProperties: false },
+    secrets: [{ id: "token", title: "Token", scope: "connection" }] };
+  const originalCode = 'export function activate(){return {operations:{},status:()=>({available:true,message:"original"}),dispose(){}}}';
+  writeCodePluginManifest(directory, manifest);
+  const entryFile = path.join(directory, "host.mjs");
+  writeFileSync(entryFile, originalCode);
+  const github = new FakeGitHub();
+  const repo = github.repository("fixture", "replacement");
+  repo.push("main", { "plugin/litzio-plugin.json": JSON.stringify(manifest), "plugin/host.mjs": originalCode,
+    "plugin/screen.jsx": readFileSync(path.join(directory, "screen.jsx"), "utf8") });
+  const provider = new GitHubSource(await github.start());
+  const publisher = new PluginHost(path.join(root, "publisher.json"));
+  t.after(async () => { await Promise.all([publisher.close(), github.close()]); });
+
+  for (const origin of ["local", "github"]) await t.test(origin, async () => {
+    const dataDirectory = path.join(root, origin + "-data");
+    const storageDirectory = path.join(root, origin + "-storage");
+    const settingsFile = path.join(root, origin + ".json");
+    const tokens = new Map<string, string>();
+    const secrets = { supported: true,
+      async read(plugin: string) { return tokens.get(plugin); },
+      async status(plugin: string) { return tokens.has(plugin); },
+      async set(plugin: string, _name: string, value: string) { tokens.set(plugin, value); },
+      async delete(plugin: string) { tokens.delete(plugin); } };
+    const host = new PluginHost(settingsFile, { github: provider, dataDirectory, storageDirectory, secrets });
+    const read = async () => (await host.list()).find(plugin => plugin.id === id)!;
+    const settings = { label: "saved settings" }, storage = { filter: ["open"] }, token = "synthetic-token";
+    const readStorage = async () => ((await host.invoke("storage-show", { id })) as any).storage;
+    try {
+      writeFileSync(entryFile, originalCode);
+      const installed = await host.invoke("install", origin === "local" ? { directory } : {
+        source: "https://github.com/fixture/replacement/tree/main/plugin",
+      }) as any;
+      assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
+      await host.invoke("settings", { id, settings });
+      await host.setSecret(id, "token", token);
+      await host.invoke("screen-storage", { plugin: id, method: "set", key: "view", value: storage });
+      const model = path.join(dataDirectory, createHash("sha256").update(id).digest("hex"), "model.bin");
+      writeFileSync(model, "saved model");
+      const before = await read();
+      assert.equal(before.source?.kind, origin);
+      assert.equal(before.enabled, true);
+      assert.equal(before.running, true);
+
+      const publish = async (to: string, code: string) => {
+        writeFileSync(entryFile, code);
+        const result = await publisher.invoke("publish", { input: directory, to }) as any;
+        assert.equal(result.receipt.outcome, "success", JSON.stringify(result));
+        return result.entry.sha256;
+      };
+      await publish(source, originalCode.replace('()=>({available:true,message:"original"})', '()=>{throw new Error("candidate failed")}'));
+      const { source: saved } = await host.invoke("source-add", { source }) as any;
+      const install = (params: { replace?: boolean; sha256?: string } = {}, target = saved.sourceId) =>
+        host.invoke("install", { id, source: target, ...params }) as Promise<any>;
+      const refused = await install();
+      assert.equal(refused.code, "plugin_already_registered");
+      assert.match(refused.error, /--replace/);
+      assert.equal((await install({ replace: true })).receipt.outcome, "failure");
+      assert.deepEqual(await read(), before);
+      assert.equal(existsSync(registeredCopy(settingsFile, id)), true);
+
+      const candidate = 'export function activate({settings,secrets}){return {operations:{},status:()=>({available:secrets.token==="synthetic-token",message:settings.label}),dispose(){}}}';
+      const sha256 = await publish(source, candidate);
+      assert.equal((await install({ replace: true, sha256: "0".repeat(64) })).code, "source_changed");
+      assert.deepEqual(await read(), before);
+      assert.equal((await install({ replace: true, sha256 })).receipt.outcome, "success");
+      const switched = await read();
+      assert.deepEqual(switched.source, { kind: "catalog", sourceId: saved.sourceId });
+      assert.equal(switched.catalogSha256, sha256);
+      assert.notEqual(switched.registrationId, before.registrationId);
+      assert.notEqual(switched.installationId, before.installationId);
+      assert.equal(switched.trusted && switched.enabled && switched.running, true);
+      assert.deepEqual(switched.settings, settings);
+      assert.equal(switched.status?.available, true);
+      assert.equal(switched.status?.message, settings.label);
+      assert.equal(tokens.get(id), token);
+      assert.deepEqual((await readStorage()).view, storage);
+      assert.equal(readFileSync(model, "utf8"), "saved model");
+      assert.equal((await install({ replace: true })).code, "plugin_already_registered");
+
+      if (origin === "local") {
+        await host.invoke("disable", { id });
+        const otherSha = await publish(otherSource, candidate.replace("message:settings.label", 'message:"other source"'));
+        const { source: other } = await host.invoke("source-add", { source: otherSource }) as any;
+        assert.equal((await install({ replace: true, sha256: otherSha }, other.sourceId)).receipt.outcome, "success");
+        const disabled = await read();
+        assert.deepEqual(disabled.source, { kind: "catalog", sourceId: other.sourceId });
+        assert.equal(disabled.catalogSha256, otherSha);
+        assert.notEqual(disabled.registrationId, switched.registrationId);
+        assert.equal(disabled.trusted, true);
+        assert.equal(disabled.enabled, false);
+        assert.equal(disabled.running, false);
+      }
+    } finally { await host.close(); }
+  });
+});
+
 test("publishing an installed origin preserves the existing bundle requirements", async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-publish-requirements-"));
   const host = new PluginHost(path.join(root, "plugins.json"));

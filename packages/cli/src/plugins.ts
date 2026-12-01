@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-or-folder>|install <id> --source <source-id-or-folder> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -46,10 +46,16 @@ const githubRequest: ActionParser = tokens => {
 
 const installRequest: ActionParser = tokens => {
   const [, action, id] = tokens;
-  if (id && tokens[3] === "--source" && tokens[4]) {
-    if (tokens.length === 5) return { action, id, source: tokens[4] };
-    if (tokens.length === 7 && tokens[5] === "--sha256" && tokens[6]) return { action, id, source: tokens[4], sha256: tokens[6] };
-    return undefined;
+  if (id && tokens[3] === "--source" && tokens[4] && !tokens[4].startsWith("--")) {
+    const request: PluginRequest = { action, id, source: tokens[4] };
+    for (let index = 5; index < tokens.length; index++) {
+      const option = tokens[index];
+      if (option === "--replace" && request.replace === undefined) request.replace = true;
+      else if (option === "--sha256" && request.sha256 === undefined && tokens[index + 1] && !tokens[index + 1]!.startsWith("--")) {
+        request.sha256 = tokens[++index];
+      } else return undefined;
+    }
+    return request;
   }
   if (tokens.length !== 3) return undefined;
   return id && !id.includes("/") && !id.includes("\\") && !id.includes(":") ? { action, id } : { action, directory: id };

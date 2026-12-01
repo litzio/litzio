@@ -12,7 +12,7 @@ import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
-import { PluginSourceError, type Plugin, type usePlugins } from "./plugin-state.ts";
+import { PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, Notice } from "./ui/primitives.tsx";
 
@@ -103,7 +103,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [confirm, setConfirm] = useState<Entry>();
+  const [confirm, setConfirm] = useState<{ entry: Entry; replaceName?: string }>();
   const [publishConfirm, setPublishConfirm] = useState<PublishRow[]>();
   const [publishing, setPublishing] = useState(false);
   const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
@@ -164,7 +164,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     select(value);
   };
   const startAdd = () => { setAddress(""); setProblem(""); setCreating(false); setName(""); setAdding(true); };
-  const apply = async (entry: Entry, installed?: Plugin) => {
+  const apply = async (entry: Entry, action: "install" | "update" | "replace") => {
     if (!sourceId || locked) return;
     const key = sourceId + ":" + entry.id;
     const requestId = crypto.randomUUID();
@@ -172,9 +172,9 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     setAttempt({ id: entry.id, requestId, sourceId });
     setFailures(previous => ({ ...previous, [key]: "" }));
     try {
-      await change(installed ? "update" : "install", installed
-        ? { id: installed.id }
-        : { id: entry.id, source: sourceId, sha256: entry.sha256 }, requestId);
+      await change(action === "update" ? "update" : "install", action === "update"
+        ? { id: entry.id }
+        : { id: entry.id, source: sourceId, sha256: entry.sha256, ...(action === "replace" ? { replace: true } : {}) }, requestId);
 
     } catch (error) {
       setFailures(previous => ({ ...previous, [key]: sourceError(error) }));
@@ -189,10 +189,13 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     const publication = publications?.[id];
     const name = entry?.name ?? installed?.name ?? id;
     const sameSource = installed?.source?.kind === "catalog" && installed.source.sourceId === sourceId;
-    const same = !!entry && (installed?.catalogSha256 === entry.sha256 || publication?.sha256 === entry.sha256 && !publication.originChanged);
-    const update = !!entry && sameSource && entry.compatible && !!installed.catalogSha256 && !same;
+    const same = !!entry && (installed?.source?.kind === "catalog"
+      ? installed.catalogSha256 === entry.sha256
+      : publication?.sha256 === entry.sha256 && !publication.originChanged);
+    const update = !!entry && sameSource && entry.compatible && !same;
+    const replace = !!entry && entry.compatible && !!installed && !sameSource && !same;
     const canPublish = writable && publication?.available && !same;
-    return { id, entry, installed, publication, name, same, update, canPublish };
+    return { id, entry, installed, publication, name, same, update, replace, canPublish };
   }).sort((a, b) => a.name.localeCompare(b.name, i18n.language));
   const query = filter.trim().toLocaleLowerCase();
   const visible = rows?.filter(({ name, entry, installed }) => [name, entry?.description ?? installed?.description]
@@ -263,7 +266,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         </div>
         {visible?.length === 0 ? <EmptyState title={i18n.t("No plugins match the filter")} /> : null}
         <div>
-          {visible?.map(({ id, entry, installed, publication, name, same, update, canPublish }) => {
+          {visible?.map(({ id, entry, installed, publication, name, same, update, replace, canPublish }) => {
             const local = attempt?.id === id && attempt.sourceId === sourceId ? attempt : undefined;
             const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === id &&
               ["install", "update", "publish"].includes(item.action) && (!local || item.requestId === local.requestId));
@@ -293,13 +296,16 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
                   {detail || description || comparisonHint ? <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={[detail, comparisonHint, description].filter(Boolean).join(" ")} />}><Info /></TooltipTrigger>
                     <TooltipContent>{detail ? <div>{detail}</div> : null}{comparisonHint ? <div>{comparisonHint}</div> : null}{description ? <div>{description}</div> : null}</TooltipContent></Tooltip> : null}
                 </span>
-                {entry?.compatible && (update || !installed) ?
+                {entry?.compatible && (update || replace || !installed) ?
                   <Button size="sm" variant="outline" disabled={locked}
-                    aria-label={i18n.t(update ? "Update {{name}}" : "Install {{name}}", { name: entry.name })}
+                    aria-label={i18n.t(update ? "Update {{name}}" : replace ? "Get {{name}} from this source" : "Install {{name}}", { name: entry.name })}
                     onClick={event => {
-                      if (installed) void apply(entry, installed);
-                      else { installButton.current = event.currentTarget; setConfirm(entry); }
-                    }}>{i18n.t(update ? "Update" : "Install")}</Button> : null}
+                      if (update) void apply(entry, "update");
+                      else {
+                        installButton.current = event.currentTarget;
+                        setConfirm({ entry, replaceName: replace ? installed?.name ?? name : undefined });
+                      }
+                    }}>{i18n.t(update ? "Update" : replace ? "Get from this source" : "Install")}</Button> : null}
                 {canPublish ? <Button size="sm" variant="outline" disabled={locked} aria-label={i18n.t("Publish {{name}}", { name })}
                   onClick={event => startPublish([{ id, name, env: publication?.env ?? [] }], event.currentTarget)}>{i18n.t("Publish plugin")}</Button> : null}
               </Row>
@@ -365,12 +371,22 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         finally { setSaving(false); }
       }} /> : null}
     <Dialog open={!!confirm} onOpenChange={open => { if (!open) setConfirm(undefined); }}>
-      <DialogContent showCloseButton={false} initialFocus={cancelInstall} finalFocus={() => installButton.current?.disabled ? filterInput.current ?? true : installButton.current ?? true}>
-        <DialogHeader><DialogTitle>{i18n.t("Trust and install {{name}}?", { name: confirm?.name ?? "" })}</DialogTitle>
-          <DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader>
+      <DialogContent showCloseButton={false} initialFocus={cancelInstall} finalFocus={() => {
+        const button = installButton.current;
+        return (button?.isConnected && !button.disabled ? button : filterInput.current) ?? true;
+      }}>
+        <DialogHeader>
+          <DialogTitle>{i18n.t(confirm?.replaceName ? "Trust and get from this source?" : "Trust and install {{name}}?", { name: confirm?.entry.name ?? "" })}</DialogTitle>
+          <DialogDescription>
+            {confirm?.replaceName ? <>{i18n.t("This replaces {{name}} on this PC with the copy from this source. Settings and data are kept, and future updates come from this source.", { name: confirm.replaceName })}<br /></> : null}
+            {i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}
+          </DialogDescription>
+        </DialogHeader>
         <DialogFooter>
           <Button ref={cancelInstall} size="sm" variant="outline" onClick={() => setConfirm(undefined)}>{i18n.t("Cancel")}</Button>
-          <Button size="sm" disabled={locked} onClick={() => { if (confirm) void apply(confirm); }}>{i18n.t("Trust and install")}</Button>
+          <Button size="sm" disabled={locked} onClick={() => { if (confirm) void apply(confirm.entry, confirm.replaceName ? "replace" : "install"); }}>
+            {i18n.t(confirm?.replaceName ? "Get from this source" : "Trust and install")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

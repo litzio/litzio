@@ -247,6 +247,24 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await publishButton.click();
   await expect(row().getByText("Published", { exact: true })).toBeVisible();
   await expect(publishButton).toBeHidden();
+  // A copy installed from its local folder can switch to the source that already lists it, even where it can also publish.
+  await addSource(sourceFixture.source);
+  const receive = row().getByRole("button", { name: "Get Catalog screen fixture from this source", exact: true });
+  await expect(publishButton).toBeVisible();
+  expect(await receive.evaluate((button, other) => !!(button.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await publishButton.elementHandle())).toBe(true);
+  await captureSource("receive");
+  await receive.click();
+  const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
+  await expect(replaceDialog.getByText(/Settings and data are kept/)).toBeVisible();
+  await captureSource("receive-confirm");
+  await replaceDialog.getByRole("button", { name: "Get from this source", exact: true }).click();
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
+  await expect(publishButton).toBeHidden();
+  await captureSource("received");
+  await installedTab.click();
+  await expect(installedCatalog.getByText("Plugin sources · Team plugins", { exact: true })).toBeVisible();
+  cli("sources", "remove", sourceFixture.source);
   cli("sources", "remove", sourceFixture.newSource);
   cli("unregister", catalogId);
   cli("sources", "remove", sourceFixture.empty);
