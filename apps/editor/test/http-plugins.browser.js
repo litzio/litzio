@@ -165,7 +165,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.getByRole("button", { name: "Close Settings", exact: true }).click();
     await openSettings();
     await sourceTab.click();
-    await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+    // Reopening settings selects the source with the active apply progress.
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
     await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
     await captureSource("applying");
