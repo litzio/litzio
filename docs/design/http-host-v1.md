@@ -423,6 +423,17 @@ and checks the security floor independently of generated CLI engines. It is alre
 Desktop packaged/update checks; Windows packaging and update regressions run in merge queue
 and release CI, while PR CI runs the selected Linux checks. Historical runtime evidence is unchanged.
 
+### Windows outbound TLS trust
+
+The shared daemon, CLI daemon and standalone HTTP Host add certificates trusted by
+the Windows certificate store to Node's existing default CA list before Host services
+start. The Host sets `NODE_USE_SYSTEM_CA=1` in its process environment so Node children,
+including plugin workers and bundled npm, load the same system trust at startup. This
+applies to both standalone Node and the Desktop executable in RunAsNode mode.
+Standard TLS certificate and hostname verification still apply. Other platforms keep
+their runtime defaults. See [Node's CA API](https://github.com/nodejs/node/blob/v24.22.3/doc/api/tls.md#tlssetdefaultcacertificatescerts)
+and [startup flag](https://github.com/nodejs/node/blob/v24.22.3/doc/api/cli.md#node_use_system_ca1).
+
 ### Electron 45 compatibility evidence (2026-11-11)
 
 | 공식 변경 | Litzio 대조·검증 |

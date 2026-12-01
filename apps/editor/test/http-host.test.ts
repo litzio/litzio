@@ -2,7 +2,7 @@ import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-d
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { hostIdentity } from "../server/host-identity.ts";
 import { EventEmitter, once } from "node:events";
-import { randomUUID } from "node:crypto";
+import { randomUUID, X509Certificate } from "node:crypto";
 import { folderVersion } from "../server/folder-watch.ts";
 import { listenForFetch, startFetchServer } from "../../../test/helpers/fetch-server.ts";
 import { nativeSource } from "./helpers/document.ts";
@@ -10,6 +10,8 @@ import { getEditableDocument, machineNodes, parse } from "@litzio/core";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createServer, request } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { getCACertificates } from "node:tls";
 import { tmpdir, userInfo, networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +42,76 @@ process.env.LITZIO_DATA_DIR = isolatedData;
 process.env.LITZIO_RESET_DIR = path.join(isolatedData, "reset-guard");
 process.env.LITZIO_PLUGINS_SETTINGS_FILE = path.join(isolatedData, "plugins.json");
 after(() => removeTestDirectory(isolatedData));
+
+test("Windows HTTP Host, plugin and npm use Windows CAs and refuse an untrusted HTTPS root", { skip: process.platform !== "win32" }, async t => {
+  const pem = (name: string) => fs.readFileSync(new URL(`./fixtures/tls-untrusted/${name}`, import.meta.url));
+  const root = new X509Certificate(pem("root.pem"));
+  const leaf = pem("server.pem");
+  assert.ok(new X509Certificate(leaf).verify(root.publicKey));
+  const https = createHttpsServer({ key: pem("server.key"), cert: leaf }, (_req, res) => res.end("unexpected HTTPS request"));
+  await listenForFetch(https);
+  t.after(() => new Promise<void>((resolve, reject) => https.close(error => error ? reject(error) : resolve())));
+  const address = https.address();
+  assert.ok(address && typeof address !== "string");
+  const target = `https://127.0.0.1:${address.port}`;
+
+  const previousPolicy = process.env.NODE_USE_SYSTEM_CA;
+  delete process.env.NODE_USE_SYSTEM_CA;
+  t.after(() => { if (previousPolicy === undefined) delete process.env.NODE_USE_SYSTEM_CA; else process.env.NODE_USE_SYSTEM_CA = previousPolicy; });
+  const { a, send } = await fixture(t);
+  const fingerprints = (certs: string[]) => new Set(certs.map(cert => new X509Certificate(cert).fingerprint256));
+  const defaults = fingerprints(getCACertificates());
+  const bundled = fingerprints(getCACertificates("bundled"));
+  const system = fingerprints(getCACertificates("system"));
+  for (const cert of [...bundled, ...system]) assert.ok(defaults.has(cert), "Host default TLS trust includes bundled and system CAs");
+  assert.ok(!defaults.has(root.fingerprint256));
+  assert.equal(process.env.NODE_USE_SYSTEM_CA, "1");
+  const untrusted = "UNABLE_TO_VERIFY_LEAF_SIGNATURE";
+  await assert.rejects(fetch(target), (error: Error) => (error.cause as NodeJS.ErrnoException)?.code === untrusted);
+
+  const probe = `function trust() {
+    const defaults = new Set(getCACertificates().map(cert => new X509Certificate(cert).fingerprint256));
+    return { env: process.env.NODE_USE_SYSTEM_CA, system: getCACertificates("system").every(cert => defaults.has(new X509Certificate(cert).fingerprint256)) };
+  }`;
+  const directory = path.join(a, "tls-probe");
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({
+    id: "fixture.tls", name: "TLS probe", version: "0.1.0", entry: "host.mjs", screen: "screen.jsx",
+    operations: [{ id: "read", outputSchema: { type: "object" } }],
+  }));
+  fs.writeFileSync(path.join(directory, "screen.jsx"), "export default function Screen(){return null}");
+  fs.writeFileSync(path.join(directory, "host.mjs"), `import { getCACertificates } from "node:tls";
+    import { X509Certificate } from "node:crypto";
+    ${probe}
+    export function activate() { return { operations: { read: async () => {
+      const code = await fetch(${JSON.stringify(target)}).then(() => "accepted", error => error.cause?.code);
+      return { ...trust(), code };
+    } }, status: () => ({ available: true, message: "Ready" }), dispose() {} }; }`);
+  const install = await send("/api/plugins", "POST", { action: "install", directory });
+  const installed = await install.json();
+  assert.equal(install.status, 200, JSON.stringify(installed));
+  assert.equal(installed.receipt?.outcome, "success", JSON.stringify(installed));
+  const result = await send("/api/plugins", "POST", { action: "invoke", operation: "fixture.tls.read", input: {} });
+  const invoked = await result.json();
+  assert.equal(result.status, 200, JSON.stringify(invoked));
+  assert.deepEqual(invoked.result, { env: "1", system: true, code: untrusted }, JSON.stringify(invoked));
+
+  // Observe the actual npm process before its CLI runs, without enabling lifecycle scripts.
+  const npmProbe = path.join(a, "npm-probe.cjs"), npmResult = path.join(a, "npm-trust.json");
+  fs.writeFileSync(npmProbe, `const { getCACertificates } = require("node:tls");
+    const { X509Certificate } = require("node:crypto");
+    ${probe}
+    if (require("node:path").basename(process.argv[1] ?? "") === "npm-cli.js") {
+      require("node:fs").writeFileSync(${JSON.stringify(npmResult)}, JSON.stringify(trust()));
+    }`);
+  const previousOptions = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = `--require "${npmProbe.replaceAll("\\", "/")}" ${previousOptions ?? ""}`;
+  t.after(() => { if (previousOptions === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = previousOptions; });
+  fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ dependencies: { "tls-fixture": `${target}/fixture.tgz` } }));
+  const npm = await send("/api/plugins", "POST", { action: "dependencies", directory });
+  assert.match(await npm.text(), new RegExp(untrusted));
+  assert.deepEqual(JSON.parse(fs.readFileSync(npmResult, "utf8")), { env: "1", system: true });
+});
 
 test("owning HTTP listener pins assistant CLI operations across Hosts, turns and provider reconnects", async t => {
   const clients = new Map<string, CodexAppServer>();
