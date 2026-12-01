@@ -2648,6 +2648,77 @@ test("screen compilation refuses the Node document SDK entry", async () => {
   } finally { rmSync(root, {recursive:true,force:true}); }
 });
 
+test("a build default seeds the Host's folder sources once without accessing the folder", async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-default-catalog-"));
+  const settings = path.join(root, "plugins.json");
+  const folder = process.platform === "win32" ? String.raw`\\server\share\plugins` : path.join(root, "offline");
+  const access = new RootAccess([root]);
+  const resolve = t.mock.method(access, "resolveDirectory", async () => {
+    throw Object.assign(new Error("Fixture folder is inaccessible"), { code: "EACCES" });
+  });
+  const hosts: PluginHost[] = [];
+  t.after(async () => {
+    await Promise.all(hosts.map(host => host.close()));
+    rmSync(root, { recursive: true, force: true });
+  });
+  const start = async (defaultPluginSource?: string) => {
+    const host = new PluginHost(settings, { access, defaultPluginSource });
+    hosts.push(host);
+    await host.start();
+    return host;
+  };
+  const list = async (host: PluginHost) => {
+    const result = await host.invoke("source-list") as any;
+    assert.equal(result.receipt.outcome, "success");
+    return result.sources;
+  };
+
+  const unconfigured = await start();
+  assert.deepEqual(await list(unconfigured), []);
+  assert.equal(existsSync(settings + ".sources"), false);
+  await unconfigured.close();
+
+  const first = await start(folder);
+  const [sources, concurrent] = await Promise.all([list(first), list(first)]);
+  assert.deepEqual(concurrent, sources);
+  assert.equal(sources.length, 1);
+  const [source] = sources;
+  assert.equal(source.path, folder);
+  assert.equal(resolve.mock.callCount(), 0, "startup and the source list use only local settings");
+  const show = await first.invoke("source-show", { source: source.sourceId }) as any;
+  assert.equal(show.code, "source_permission");
+  assert.equal(resolve.mock.callCount(), 1);
+  await first.close();
+
+  const changedFolder = path.join(root, "new-default");
+  const upgraded = await start(changedFolder);
+  assert.deepEqual(await list(upgraded), sources);
+  const removed = await upgraded.invoke("source-remove", { source: source.sourceId }) as any;
+  assert.equal(removed.receipt.outcome, "success");
+  assert.deepEqual(await list(upgraded), []);
+  await upgraded.close();
+  assert.deepEqual(await list(await start(folder)), []);
+});
+
+test("creating a folder source as the first request keeps the configured default", async t => {
+  const root = testDirectory(t, "litzio-create-with-default-");
+  const settings = path.join(root, "plugins.json");
+  const defaultPluginSource = path.join(root, "offline");
+  const source = path.join(root, "new-source");
+  mkdirSync(source);
+  const host = new PluginHost(settings, { defaultPluginSource });
+  try {
+    assert.equal(existsSync(settings + ".sources"), false);
+    const created = await host.invoke("source-create", { source, name: "Team source" }) as any;
+    assert.equal(created.receipt.outcome, "success", JSON.stringify(created));
+    const listed = await host.invoke("source-list") as any;
+    assert.deepEqual(listed.sources.map((entry: { path: string }) => entry.path), [defaultPluginSource, canonicalFilePath(source)]);
+    const catalog = await host.invoke("source-show", { source: created.source.sourceId }) as any;
+    assert.equal(catalog.name, "Team source");
+    assert.deepEqual(catalog.plugins, []);
+  } finally { await host.close(); }
+});
+
 test("folder sources publish and apply immutable bundles while retaining the running registration on failure", async t => {
   const temp = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-catalog-"));
   const root = process.platform === "win32" ? path.join(temp, "alias") : temp;

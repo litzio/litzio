@@ -23,6 +23,7 @@
 | `folders.shared` | `.litzio`; 공식 AI 설정과 templates의 공용 상위 폴더 |
 | `cliCommand` | `litzio`; 생성 npm manifest의 bin, Desktop shim·충돌 탐지·도움말·버전 출력 |
 | `storagePrefix` | `litzio`; localStorage 키와 `litzio-recovery-v3` IndexedDB |
+| `defaultPluginSource` | `undefined`; Host에 배포처 등록 목록이 없을 때 한 번 저장할 절대 폴더 경로 |
 | `updates.repository` | 현재 `litzio/litzio`; 배포와 업데이트를 받는 GitHub 저장소 |
 | `updates.channels.stable`, `.beta` | `latest`, `beta`; 업데이트 메타데이터 파일명. Stable/Beta의 semver 선택·다운그레이드 거부 정책은 고정 |
 
@@ -33,6 +34,18 @@ pnpm --filter @litzio/desktop package
 ```
 
 `pnpm --filter @litzio/cli package`는 npm 배포용 CLI tarball을 만들 때만 필요하며 Desktop 빌드에는 필요 없다. Desktop 빌드가 CLI와 Editor를 직접 빌드한다.
+
+### 기본 플러그인 배포처
+
+공유 폴더를 미리 등록하려면 `brand.ts`의 `defaultPluginSource` 한 줄을 아래처럼 바꾸고 위의 Desktop 패키징 명령을 실행한다. UNC 예시의 역슬래시는 TypeScript 문자열에서 이스케이프한다.
+
+```ts
+  defaultPluginSource: "\\\\server\\share\\plugins",
+```
+
+로컬 폴더는 예를 들어 `"C:\\Plugins"`로 지정한다. Host가 링크를 거치지 않고 접근할 수 있는 실제 폴더 주소를 사용한다. 값은 빌드에 포함되며 별도 환경 변수는 없다. 기본 주소의 제거와 빌드 교체 시 동작은 [배포처 계약](../design/plugin-stage1-v1.md#빌드에-포함하는-기본-배포처)을 따른다.
+
+### 이미지와 개발 도구
 
 이미지를 교체할 때 기본·small·어두운 배경용 두 SVG와 생성 ICO 경로를 설정하고 `pnpm --filter @litzio/desktop icons`를 실행한다. 16·24·32px는 small, 48·64·128·256px는 기본 SVG를 Electron Chromium으로 직접 래스터화한다. 매 크기의 luminance mask 틈을 픽셀 비교로 검사한다. 새 의존성은 없다. 원본 SVG와 생성 ICO·public favicon을 함께 커밋한다. 패키징은 커밋된 ICO를 사용한다. Editor의 상단·시작 표시는 SVG를 쓰며 Editor 테마에 맞는 원본을 고른다. 웹 favicon은 `prefers-color-scheme`을 포함한 32KB 이하의 `apps/editor/public/favicon.svg`를 우선하고 ICO를 대체로 둔다. Vite는 brand.ts 경로에서 favicon을 제공·빌드하므로 경로만 교체해도 리브랜딩된다. 공개 파일 갱신은 생성 명령이 맡는다. Paseo의 실제 자동 인식은 검사하지 않는다. 상세는 [아이콘 계약](../design/app-icon-v1.md)을 따른다.
 소스 개발용 `pnpm cli`는 고정 개발 도구 진입점이며, 배포 CLI 이름은 생성 manifest에서 정한다.

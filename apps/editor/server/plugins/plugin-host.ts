@@ -229,13 +229,14 @@ export class PluginHost {
   private slowActivationMs?: number;
   private readonly log?: PluginHostLogging["log"];
   private readonly warn: NonNullable<PluginHostLogging["warn"]>;
-  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; dataDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number; productVersion?: string } = {}) {
+  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; dataDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number; productVersion?: string; defaultPluginSource?: string } = {}) {
     this.log = options.log;
     this.warn = options.warn ?? console.warn;
     this.slowActivationMs = options.slowActivationMs;
     this.github = options.github ?? new GitHubSource();
     this.copies = new InstalledArtifacts(file, this.warn);
-    this.sources = new PluginSources(file + ".sources", options.access ?? LOCAL_FILE_ACCESS, folder => this.copies.assertOutsideCanonical(folder));
+    this.sources = new PluginSources(file + ".sources", options.access ?? LOCAL_FILE_ACCESS,
+      folder => this.copies.assertOutsideCanonical(folder), options.defaultPluginSource);
     this.productVersion = options.productVersion;
     this.cli = options.cli === null ? undefined : options.cli ?? availableHostCli();
     this.assistantSkills = new PluginAssistantSkills(options.assistantDirectory ?? path.join(path.dirname(file), "assistant"), this.warn);

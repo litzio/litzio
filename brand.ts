@@ -1,4 +1,4 @@
-/** Packager-owned product identity. Internal @litzio/* packages and Host APIs never depend on it. */
+/** Packager-owned product identity and build defaults. */
 export const brand = {
   name: { en: "Litzio", ko: "Litzio" },
   icons: {
@@ -16,6 +16,7 @@ export const brand = {
   folders: { desktopData: "litzio", cli: "litzio", shared: ".litzio" },
   cliCommand: "litzio",
   storagePrefix: "litzio",
+  defaultPluginSource: undefined as string | undefined,
   updates: {
     repository: { owner: "litzio", repo: "litzio" },
     channels: { stable: "latest", beta: "beta" },

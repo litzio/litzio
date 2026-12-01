@@ -231,6 +231,14 @@ UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,descrip
 
 `plugins sources create <폴더> --name <이름>`은 지정한 빈 폴더에 명명된 목록을 만든 뒤 Host에 등록한다. 설정의 배포처 추가에서 빈 폴더를 입력하면 이름을 받고 이 작업을 실행한다.
 
+설정을 다시 열어 진행 중인 배포처로 자동 이동하면, 적용이 끝난 뒤에도 그 배포처를 선택한 상태에서 결과를 볼 수 있다.
+
+#### 빌드에 포함하는 기본 배포처
+
+패키저는 [브랜드 설정](../guides/branding.md)의 `brand.defaultPluginSource`에 절대 폴더 경로 하나를 넣을 수 있다. Host는 배포처 등록 목록을 처음 사용할 때 저장된 목록이 없으면 주소와 ID를 기존 배포처 설정에 한 번 저장한다. 앱 시작과 등록 목록 조회는 배포 폴더에 접속하지 않는다. 수동 추가는 해당 폴더와 카탈로그를 먼저 확인한다. 기본 주소의 폴더·권한·카탈로그 확인은 해당 배포처의 내용을 조회하거나 사용할 때 이루어진다. 설정에서는 조회 오류를 플러그인 배포처 탭 안에 표시하고 주소는 목록에 남겨 둔다.
+
+저장된 목록은 비어 있어도 우선한다. 목록 저장 전 첫 배포처 작업이 `plugins sources create`이면 기본 주소를 초기화한 목록에 새 배포처를 추가한다. 사용자가 기본 주소를 제거하면 Host 재시작 후에도 제거 상태가 유지된다. 빌드에서 주소를 바꾸거나 비워도 저장된 목록에는 영향이 없으며, 변경된 기본값은 배포처 목록이 아직 저장되지 않은 Host에만 적용된다. 같은 Host의 설정 탭과 `plugins sources list`에 같은 등록 목록이 표시된다.
+
 ### GitHub 출처
 
 Windows HTTP Host의 GitHub 요청, Node 처리 코드와 의존성 설치 npm은 [Host의 Windows TLS 계약](http-host-v1.md#windows-outbound-tls-trust)에 따라 Node 기본 CA와 Windows 인증서 저장소를 함께 사용한다.

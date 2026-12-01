@@ -117,6 +117,10 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const installRevision = JSON.stringify(plugins.map(plugin => [plugin.id, plugin.installationId]));
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
+    // Keep the automatically shown source available after its progress finishes.
+    if (active && !selected && sourceId && sourceId === applyingSourceId) select(sourceId);
+  }, [active, selected, sourceId, applyingSourceId]);
+  useEffect(() => {
     if (!active || !sourceId) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -151,7 +155,14 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     return () => controller.abort();
   }, [active, sourceId, revision, installRevision, manage]);
 
-  const choose = (value: string) => { if (value !== sourceId) { setCatalog({}); setSourceWriteCheck(undefined); setPublicationState(undefined); } select(value); };
+  const choose = (value: string) => {
+    if (value !== sourceId) {
+      setCatalog({});
+      setSourceWriteCheck(undefined);
+      setPublicationState(undefined);
+    }
+    select(value);
+  };
   const startAdd = () => { setAddress(""); setProblem(""); setCreating(false); setName(""); setAdding(true); };
   const apply = async (entry: Entry, installed?: Plugin) => {
     if (!sourceId || locked) return;
