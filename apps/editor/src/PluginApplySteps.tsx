@@ -4,14 +4,16 @@ import { PLUGIN_APPLY_LABELS, PLUGIN_APPLY_STAGES, type PluginApplyProgress, typ
 import { i18n } from "./i18n.ts";
 
 export function PluginApplySteps({ progress, errorText, catalog = false }: { progress: PluginApplyProgress; errorText?: ReactNode; catalog?: boolean }) {
-  const stages: readonly PluginApplyStage[] = catalog ? PLUGIN_APPLY_STAGES.filter(stage => stage !== "dependencies" && stage !== "packaging" && stage !== "publishing") : PLUGIN_APPLY_STAGES;
+  const stages: readonly PluginApplyStage[] = progress.action === "publish"
+    ? PLUGIN_APPLY_STAGES.filter(stage => stage !== "replacing" && stage !== "restarting")
+    : catalog ? PLUGIN_APPLY_STAGES.filter(stage => stage !== "dependencies" && stage !== "packaging" && stage !== "publishing") : PLUGIN_APPLY_STAGES;
   const current = progress.stages.at(-1)!;
   const elapsed = Math.max(0, Math.floor(((progress.finishedAt ?? Date.now()) - progress.stageStartedAt) / 1000));
-  const size = progress.download;
+  const size = current === "publishing" && progress.upload ? { received: progress.upload.sent, total: progress.upload.total } : progress.download;
   const bytes = (value: number) => new Intl.NumberFormat(i18n.language, {
     style: "unit", unit: value < 1_000_000 ? "kilobyte" : "megabyte", maximumFractionDigits: 1,
   }).format(value / (value < 1_000_000 ? 1_000 : 1_000_000));
-  const metric = current === "downloading" && size && size.received > 0
+  const metric = (current === "downloading" || current === "publishing") && size && size.received > 0
     ? size.total ? `${bytes(size.received)} / ${bytes(size.total)}` : bytes(size.received)
     : elapsed > 0 ? i18n.t("{{seconds}} s", { seconds: elapsed }) : undefined;
   return <div className="plugin-apply">

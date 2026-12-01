@@ -18,6 +18,8 @@ import { FieldError, Notice } from "./ui/primitives.tsx";
 
 type Source = { sourceId: string; path: string; name?: string };
 type Entry = { id: string; name: string; description?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
+type Publication = { available?: boolean; env?: string[]; sha256?: string; originChanged?: boolean };
+type PublishRow = { id: string; name: string; env: string[] };
 
 export function pluginSourceError(code?: string) {
   switch (code) {
@@ -27,6 +29,9 @@ export function pluginSourceError(code?: string) {
     case "source_timeout": return i18n.t("The source did not respond. Check the connection and refresh.");
     case "invalid_catalog": return i18n.t("The plugin list is unreadable. Ask the source owner to republish it.");
     case "catalog_missing": return i18n.t("No plugin list found. Check the folder or ask the source owner.");
+    case "source_not_empty": return i18n.t("Choose an empty folder to create a plugin source.");
+    case "publish_origin_unavailable": return i18n.t("The original plugin folder is unavailable.");
+    case "publish_env_changed": return i18n.t("The .env files changed. Refresh and confirm them again.");
     case "bundle_missing": return i18n.t("The plugin bundle is missing. Ask the source owner to republish it.");
     case "bundle_hash_mismatch": return i18n.t("The bundle differs from the list. Ask the source owner to republish it.");
     case "platform_mismatch": return i18n.t("This bundle does not run on this PC. Ask for a compatible bundle.");
@@ -46,10 +51,10 @@ const sourceError = (error: unknown) => pluginSourceError(error instanceof Plugi
 export function usePluginSources() {
   const client = useHostClient();
   const [state, setState] = useState<{ sources?: Source[]; error?: string }>({});
-  const manage = useCallback(async <T,>(action: string, source?: string, signal?: AbortSignal): Promise<T> => {
+  const manage = useCallback(async <T,>(action: string, source?: string, signal?: AbortSignal, name?: string): Promise<T> => {
     const response = await client.request("/api/plugins", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, source }), signal,
+      body: JSON.stringify({ action, source, name }), signal,
     });
     const value = await response.json();
     if (!response.ok || value.receipt?.outcome !== "success") throw new PluginSourceError(value.code, value.error);
@@ -88,20 +93,28 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const source = sources?.find(item => item.sourceId === (selected || applyingSourceId)) ?? sources?.[0];
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
+  const [writeAccess, setWriteAccess] = useState<{ id: string; writable: boolean }>();
+  const [publicationState, setPublicationState] = useState<{ id: string; rows: Record<string, Publication> }>();
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
   const [address, setAddress] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirm, setConfirm] = useState<Entry>();
+  const [publishConfirm, setPublishConfirm] = useState<PublishRow[]>();
+  const [publishing, setPublishing] = useState(false);
   const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
   const [failures, setFailures] = useState<Record<string, string>>({});
   const field = useId(), picker = useId(), filterId = useId();
   const addButton = useRef<HTMLButtonElement>(null), sourceMenu = useRef<HTMLButtonElement>(null);
   const cancelInstall = useRef<HTMLButtonElement>(null), installButton = useRef<HTMLButtonElement>(null);
+  const cancelPublish = useRef<HTMLButtonElement>(null), publishButton = useRef<HTMLButtonElement>(null);
   const filterInput = useRef<HTMLInputElement>(null);
   const sourceId = source?.sourceId;
+  const installRevision = JSON.stringify(plugins.map(plugin => [plugin.id, plugin.installationId]));
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
     if (!active || !sourceId) return;
@@ -120,9 +133,26 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     })();
     return () => controller.abort();
   }, [active, sourceId, revision, manage, rememberName]);
+  useEffect(() => {
+    if (!active || !sourceId) return;
+    setWriteAccess(undefined);
+    const controller = new AbortController();
+    void manage<{ writable: boolean }>("source-writable", sourceId, controller.signal).then(({ writable }) => {
+      if (!controller.signal.aborted) setWriteAccess({ id: sourceId, writable });
+    }).catch(() => { if (!controller.signal.aborted) setWriteAccess({ id: sourceId, writable: false }); });
+    return () => controller.abort();
+  }, [active, sourceId, manage]);
+  useEffect(() => {
+    if (!active || !sourceId) return;
+    const controller = new AbortController();
+    void manage<{ publications: Record<string, Publication> }>("source-publications", sourceId, controller.signal).then(({ publications }) => {
+      if (!controller.signal.aborted) setPublicationState({ id: sourceId, rows: publications });
+    }).catch(() => { if (!controller.signal.aborted) setPublicationState(undefined); });
+    return () => controller.abort();
+  }, [active, sourceId, revision, installRevision, manage]);
 
-  const choose = (value: string) => { setCatalog({}); select(value); };
-  const startAdd = () => { setAddress(""); setProblem(""); setAdding(true); };
+  const choose = (value: string) => { if (value !== sourceId) { setCatalog({}); setWriteAccess(undefined); setPublicationState(undefined); } select(value); };
+  const startAdd = () => { setAddress(""); setProblem(""); setCreating(false); setName(""); setAdding(true); };
   const apply = async (entry: Entry, installed?: Plugin) => {
     if (!sourceId || locked) return;
     const key = sourceId + ":" + entry.id;
@@ -140,10 +170,52 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     } finally { setAttempt(undefined); }
   };
 
+  const writable = writeAccess?.id === sourceId && writeAccess?.writable;
+  const publications = publicationState?.id === sourceId ? publicationState?.rows : undefined;
+  const rows = catalog.entries && [...new Set([...catalog.entries.map(entry => entry.id), ...plugins.map(plugin => plugin.id)])].map(id => {
+    const entry = catalog.entries!.find(item => item.id === id);
+    const installed = plugins.find(plugin => plugin.id === id);
+    const publication = publications?.[id];
+    const name = entry?.name ?? installed?.name ?? id;
+    const sameSource = installed?.source?.kind === "catalog" && installed.source.sourceId === sourceId;
+    const same = !!entry && (installed?.catalogSha256 === entry.sha256 || publication?.sha256 === entry.sha256 && !publication.originChanged);
+    const update = !!entry && sameSource && entry.compatible && !!installed.catalogSha256 && !same;
+    const canPublish = writable && publication?.available && !same;
+    return { id, entry, installed, publication, name, same, update, canPublish };
+  }).sort((a, b) => a.name.localeCompare(b.name, i18n.language));
   const query = filter.trim().toLocaleLowerCase();
-  const visible = catalog.entries?.filter(entry => [entry.name, entry.description].some(value => value?.toLocaleLowerCase().includes(query)))
-    .sort((a, b) => a.name.localeCompare(b.name, i18n.language));
-  const locked = busy || !!attempt;
+  const visible = rows?.filter(({ name, entry, installed }) => [name, entry?.description ?? installed?.description]
+    .some(value => value?.toLocaleLowerCase().includes(query)));
+  const publishable = rows?.flatMap(({ id, name, publication, canPublish }) => canPublish ? [{ id, name, env: publication?.env ?? [] }] : []) ?? [];
+  const locked = busy || !!attempt || publishing;
+  const publish = async (items: PublishRow[]) => {
+    if (!sourceId || locked) return;
+    setPublishConfirm(undefined);
+    setPublishing(true);
+    try {
+      for (const item of items) {
+        const key = sourceId + ":" + item.id;
+        const requestId = crypto.randomUUID();
+        setAttempt({ id: item.id, requestId, sourceId });
+        setFailures(previous => ({ ...previous, [key]: "" }));
+        try {
+          await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
+        } catch (error) {
+          setFailures(previous => ({ ...previous, [key]: error instanceof PluginSourceError && error.code === "source_permission"
+            ? i18n.t("Access denied. Ask the folder owner for write access.") : sourceError(error) }));
+          break;
+        } finally { reload(); }
+      }
+    } finally {
+      setAttempt(undefined);
+      setPublishing(false);
+    }
+  };
+  const startPublish = (items: PublishRow[], button: HTMLButtonElement) => {
+    publishButton.current = button;
+    if (items.some(item => item.env.length)) setPublishConfirm(items);
+    else void publish(items);
+  };
   return <div className="plugin-sources">
     {error ? <Notice tone="error">{error} <Button size="sm" variant="outline" onClick={() => void refresh()}>{i18n.t("Retry")}</Button></Notice> :
       !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
@@ -154,7 +226,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       <div className="plugin-source-toolbar">
         <div className="plugin-source-field">
           <label className="type-helper" htmlFor={picker}>{i18n.t("Source folder")}</label>
-          <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={saving}
+          <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={saving || publishing}
             onValueChange={choose} aria-description={source.path} options={sources!.map(item => ({ value: item.sourceId, label: item.name ?? item.path }))} />
         </div>
         <div className="settings-actions">
@@ -172,85 +244,104 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       </div>
       {catalog.problem ? <Notice tone="error">{catalog.problem}</Notice> : null}
       {!catalog.entries && !catalog.problem ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
-      {catalog.entries?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} /> : null}
-      {catalog.entries?.length ? <>
+      {rows?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} /> : null}
+      {rows?.length ? <>
         <div className="plugin-source-filter plugin-source-field">
           <label className="type-helper" htmlFor={filterId}>{i18n.t("Filter plugins")}</label>
           <Input ref={filterInput} id={filterId} value={filter} onChange={event => setFilter(event.target.value)} />
         </div>
         {visible?.length === 0 ? <EmptyState title={i18n.t("No plugins match the filter")} /> : null}
         <div>
-          {visible?.map(entry => {
-            const installed = plugins.find(plugin => plugin.id === entry.id);
-            const sameSource = installed?.source?.kind === "catalog" && installed.source.sourceId === sourceId;
-            const update = sameSource && entry.compatible && !!installed.catalogSha256 && installed.catalogSha256 !== entry.sha256;
-            const local = attempt?.id === entry.id && attempt.sourceId === sourceId ? attempt : undefined;
-            const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === entry.id &&
-              (item.action === "install" || item.action === "update") && (!local || item.requestId === local.requestId));
+          {visible?.map(({ id, entry, installed, publication, name, same, update, canPublish }) => {
+            const local = attempt?.id === id && attempt.sourceId === sourceId ? attempt : undefined;
+            const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === id &&
+              ["install", "update", "publish"].includes(item.action) && (!local || item.requestId === local.requestId));
             const progressVisible = progress && (progress.error || progress.finishedAt === undefined);
-            const failure = failures[sourceId + ":" + entry.id];
-            const detail = !entry.compatible ? compatibilityHint(entry) : installed && !sameSource ? i18n.t("Installed from another source.") : undefined;
-            const version = i18n.t(entry.version ? "Version {{version}}" : "No version", { version: entry.version ?? "" });
-            return <section key={entry.id} aria-label={entry.name}>
-              <Row label={entry.name} description={<>
-                <div className="plugin-source-meta">
-                  <span>{version}</span>
-                  {entry.description ? <>
-                    <span aria-hidden="true">·</span>
-                    <Tooltip><TooltipTrigger render={<span className="plugin-source-description" tabIndex={0} />}>{entry.description}</TooltipTrigger>
-                      <TooltipContent>{entry.description}</TooltipContent></Tooltip>
-                  </> : null}
-                </div>
+            const failure = failures[sourceId + ":" + id];
+            const versionValue = !update && installed ? installed.version : entry?.version;
+            const version = i18n.t(versionValue ? "Version {{version}}" : "No version", { version: versionValue ?? "" });
+            const description = entry?.description ?? installed?.description;
+            const label = update ? "Source update available" : same ? installed?.catalogSha256 ? "Installed" : "Published" : !entry ? "Not in this source"
+              : !entry.compatible ? "Unavailable on this PC"
+                : installed ? publication?.sha256 || installed.catalogSha256 ? "Differs from source" : "Unverified" : "Not installed";
+            const detail = entry && !entry.compatible ? compatibilityHint(entry) : publication?.available === false
+              ? i18n.t("The original plugin folder is unavailable.") : installed?.source?.kind === "catalog" && installed.source.sourceId !== sourceId
+                ? i18n.t("Installed from another source.") : undefined;
+            const comparisonHint = label === "Unverified" ? i18n.t("There is no publish record from this PC, so it is unclear whether the copies match. Publish to make them match.") : undefined;
+            return <section key={id} aria-label={name}>
+              <Row label={name} description={<>
+                <div>{version}</div>
                 {progressVisible
-                  ? <PluginApplySteps progress={progress} errorText={progress.error ? pluginSourceError(progress.code) : undefined} catalog />
-                  : local ? <Status variant="plain" tone="progress" label={i18n.t("Applying…")} />
-                    : failure && !progress ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
+                  ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code) : undefined} catalog />
+                  : local ? <Status variant="plain" tone="progress" label={i18n.t(publishing ? "Publishing…" : "Applying…")} />
+                    : failure ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
               </>}>
                 <span className="plugin-status">
-                  <Status variant="plain" tone={!entry.compatible || update ? "warning" : installed ? "ok" : "neutral"}
-                    label={i18n.t(!entry.compatible ? "Unavailable on this PC" : update ? "Update available" : installed ? "Installed" : "Not installed")} />
-                  {detail ? <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={detail} />}><Info /></TooltipTrigger>
-                    <TooltipContent>{detail}</TooltipContent></Tooltip> : null}
+                  <Status variant="plain" tone={update || entry && !entry.compatible ? "warning" : same ? "ok" : "neutral"}
+                    label={i18n.t(label)} />
+                  {detail || description || comparisonHint ? <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={[detail, comparisonHint, description].filter(Boolean).join(" ")} />}><Info /></TooltipTrigger>
+                    <TooltipContent>{detail ? <div>{detail}</div> : null}{comparisonHint ? <div>{comparisonHint}</div> : null}{description ? <div>{description}</div> : null}</TooltipContent></Tooltip> : null}
                 </span>
-                {entry.compatible && (update || !installed) ?
+                {entry?.compatible && (update || !installed) ?
                   <Button size="sm" variant="outline" disabled={locked}
                     aria-label={i18n.t(update ? "Update {{name}}" : "Install {{name}}", { name: entry.name })}
                     onClick={event => {
                       if (installed) void apply(entry, installed);
                       else { installButton.current = event.currentTarget; setConfirm(entry); }
                     }}>{i18n.t(update ? "Update" : "Install")}</Button> : null}
+                {canPublish ? <Button size="sm" variant="outline" disabled={locked} aria-label={i18n.t("Publish {{name}}", { name })}
+                  onClick={event => startPublish([{ id, name, env: publication?.env ?? [] }], event.currentTarget)}>{i18n.t("Publish plugin")}</Button> : null}
               </Row>
             </section>;
           })}
         </div>
+        {publishable.length ? <div className="settings-actions plugin-source-footer">
+          <Button size="sm" variant="outline" disabled={locked}
+            onClick={event => startPublish(publishable, event.currentTarget)}>{i18n.t("Publish all changes")}</Button>
+        </div> : null}
       </> : null}
     </> : null}
     <Dialog open={adding} onOpenChange={open => { if (!open && !saving) setAdding(false); }}>
       <DialogContent className="plugin-source-add-dialog" showCloseButton={false} finalFocus={addButton}>
-        <DialogHeader><DialogTitle>{i18n.t("Add plugin source")}</DialogTitle>
-          <DialogDescription>{i18n.t("Plugins from this source run on this PC with your permissions. You will confirm each plugin when you install it.")}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{i18n.t(creating ? "Create a new plugin source?" : "Add plugin source")}</DialogTitle>
+          <DialogDescription>{creating ? address : i18n.t("Plugins from this source run on this PC with your permissions. You will confirm each plugin when you install it.")}</DialogDescription></DialogHeader>
         <form className="plugin-source-form" onSubmit={async event => {
           event.preventDefault();
           setSaving(true); setProblem("");
           try {
-            const result = await manage<{ source: Source }>("source-add", address.trim());
+            const result = await manage<{ source: Source }>(creating ? "source-create" : "source-add", address.trim(), undefined, creating ? name.trim() : undefined);
             await refresh();
             choose(result.source.sourceId); reload(); setAdding(false);
-          } catch (error) { setProblem(sourceError(error)); }
+          } catch (error) {
+            if (!creating && error instanceof PluginSourceError && error.code === "empty_source") setCreating(true);
+            else setProblem(sourceError(error));
+          }
           finally { setSaving(false); }
         }}>
           <div className="plugin-source-field">
-            <label className="type-body" htmlFor={field}>{i18n.t("Folder path")}</label>
-            <Input id={field} value={address} disabled={saving} autoComplete="off" placeholder={i18n.t("Plugin source path example")}
+            <label className="type-body" htmlFor={field}>{i18n.t(creating ? "Source name" : "Folder path")}</label>
+            <Input key={String(creating)} id={field} value={creating ? name : address} disabled={saving} autoFocus={creating}
+              maxLength={creating ? 160 : undefined} autoComplete="off" placeholder={creating ? undefined : i18n.t("Plugin source path example")}
               aria-invalid={!!problem} aria-describedby={problem ? field + "-error" : undefined}
-              onChange={event => { setAddress(event.target.value); setProblem(""); }} />
+              onChange={event => { (creating ? setName : setAddress)(event.target.value); setProblem(""); }} />
             <FieldError id={field + "-error"}>{problem}</FieldError>
           </div>
           <DialogFooter>
             <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setAdding(false)}>{i18n.t("Cancel")}</Button>
-            <Button type="submit" size="sm" disabled={saving || !address.trim()}>{i18n.t(saving ? "Adding…" : "Add")}</Button>
+            <Button type="submit" size="sm" disabled={saving || !(creating ? name : address).trim()}>{i18n.t(creating ? "Create" : saving ? "Adding…" : "Add")}</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={!!publishConfirm} onOpenChange={open => { if (!open) setPublishConfirm(undefined); }}>
+      <DialogContent showCloseButton={false} initialFocus={cancelPublish} finalFocus={() => publishButton.current?.disabled ? filterInput.current ?? true : publishButton.current ?? true}>
+        <DialogHeader><DialogTitle>{i18n.t("Publish with these .env files?")}</DialogTitle>
+          <DialogDescription>{i18n.t("These files from the original folder will be included. Remove files containing secrets before publishing.")}</DialogDescription></DialogHeader>
+        <ul>{publishConfirm?.flatMap(item => item.env.map(file => <li key={item.id + ":" + file}>{item.name} · {file}</li>))}</ul>
+        <DialogFooter>
+          <Button ref={cancelPublish} size="sm" variant="outline" onClick={() => setPublishConfirm(undefined)}>{i18n.t("Cancel")}</Button>
+          <Button size="sm" disabled={locked} onClick={() => { if (publishConfirm) void publish(publishConfirm); }}>{i18n.t("Publish plugin")}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
     {removing && source ? <DangerConfirmation

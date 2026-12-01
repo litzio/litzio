@@ -71,9 +71,7 @@
 .plugin-source-field { display: grid; gap: var(--space-1); min-width: 0; }
 .plugin-source-field select { width: 100%; text-overflow: ellipsis; }
 .plugin-source-filter { justify-self: start; }
-.plugin-source-meta { display: flex; align-items: baseline; gap: var(--space-1); }
-.plugin-source-meta > span:first-child { flex-shrink: 0; }
-.plugin-source-description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-source-footer { justify-self: end; }
 .plugin-sources .plugin-apply { flex-wrap: wrap; }
 @media (max-width: 800px) {
   .plugin-apply:has(.plugin-apply-error) { flex-wrap: wrap; }
