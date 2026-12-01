@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { constants, createReadStream, createWriteStream } from "node:fs";
 import { lstat, open, readFile, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
@@ -86,6 +86,39 @@ export async function readCatalog(directory: string, allowMissing = false): Prom
   }
   try { return catalogSchema.parse(JSON.parse(raw)); }
   catch { throw new CatalogError("invalid_catalog", "plugins.json is damaged or uses an unsupported format."); }
+}
+
+export async function createEmptyCatalog(directory: string, name: string) {
+  await catalogDeadline((async () => {
+    if ((await readdir(directory)).length) {
+      throw new CatalogError("source_not_empty", "Choose an empty folder to create a plugin source.");
+    }
+    const file = path.join(directory, indexName);
+    const handle = await open(file, "wx");
+    try {
+      await handle.writeFile(JSON.stringify(catalogSchema.parse({ formatVersion: 1, name, plugins: [] }), null, 2) + "\n");
+    } catch (error) {
+      await handle.close();
+      await unlink(file);
+      throw error;
+    }
+    await handle.close();
+  })());
+}
+
+export async function catalogWritable(directory: string) {
+  const probe = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
+  try {
+    await catalogDeadline((async () => {
+      // Windows/SMB checks DELETE at open and removes the file on close.
+      const temporary = process.platform === "win32" && "UV_FS_O_TEMPORARY" in constants
+        ? Number(constants.UV_FS_O_TEMPORARY) : 0;
+      const handle = await open(probe, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | temporary);
+      try { await handle.close(); }
+      finally { if (!temporary) await unlink(probe); }
+    })());
+    return true;
+  } catch { return false; }
 }
 
 export async function bundleFile(directory: string, entry: CatalogEntry) {

@@ -6,7 +6,7 @@ import { canonicalFilePath, inside } from "../file-access.ts";
 import { artifactDigest } from "./artifact-digest.mjs";
 
 export const installationIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const includeSourceFile = (file: string) => path.basename(file).toLowerCase() !== ".git";
+export const includeSourceFile = (file: string) => path.basename(file).toLowerCase() !== ".git";
 // Dependency changes show in package.json and the lockfile; hashing node_modules would stall the Host.
 const digestSourceFile = (file: string) => includeSourceFile(file) && path.basename(file).toLowerCase() !== "node_modules";
 

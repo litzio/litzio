@@ -39,6 +39,7 @@ const installed = z.strictObject({
   sourceDirectory: directory.optional(),
   github: github.optional(),
   catalog: z.strictObject({ sourceId: digest, entry: catalogEntry }).optional(),
+  publications: z.record(digest, z.strictObject({ sha256: digest, origin: digest })).optional(),
   sourceDigest: digest,
 }).refine(record => record.catalog ? !record.sourceDirectory && !record.github : !!record.sourceDirectory || !!record.github?.commit,
   "A registration needs a local folder, an applied GitHub commit, or a catalog bundle");
