@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Check, Circle, LoaderCircle, Minus, X } from "lucide-react";
-import { PLUGIN_APPLY_LABELS, PLUGIN_APPLY_STAGES, type PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
+import { PLUGIN_APPLY_LABELS, PLUGIN_APPLY_STAGES, type PluginApplyProgress, type PluginApplyStage } from "../shared/plugin-apply-progress.ts";
 import { i18n } from "./i18n.ts";
 
-export function PluginApplySteps({ progress, errorText }: { progress: PluginApplyProgress; errorText?: ReactNode }) {
+export function PluginApplySteps({ progress, errorText, catalog = false }: { progress: PluginApplyProgress; errorText?: ReactNode; catalog?: boolean }) {
+  const stages: readonly PluginApplyStage[] = catalog ? PLUGIN_APPLY_STAGES.filter(stage => stage !== "dependencies" && stage !== "packaging" && stage !== "publishing") : PLUGIN_APPLY_STAGES;
   const current = progress.stages.at(-1)!;
   const elapsed = Math.max(0, Math.floor(((progress.finishedAt ?? Date.now()) - progress.stageStartedAt) / 1000));
   const size = progress.download;
@@ -15,9 +16,9 @@ export function PluginApplySteps({ progress, errorText }: { progress: PluginAppl
     : elapsed > 0 ? i18n.t("{{seconds}} s", { seconds: elapsed }) : undefined;
   return <div className="plugin-apply">
     <ol className="plugin-apply-stages" role="list" aria-label={i18n.t("Plugin apply progress")}>
-      {PLUGIN_APPLY_STAGES.filter(stage => progress.willRestart || stage !== "restarting").map((stage, index) => {
+      {stages.filter(stage => progress.willRestart || stage !== "restarting").map(stage => {
         const state = stage === current ? progress.error ? "failed" : "active"
-          : progress.stages.includes(stage) ? "done" : index < PLUGIN_APPLY_STAGES.indexOf(current) ? "skipped" : "waiting";
+          : progress.stages.includes(stage) ? "done" : stages.indexOf(stage) < stages.indexOf(current) ? "skipped" : "waiting";
         const Icon = { done: Check, active: LoaderCircle, failed: X, skipped: Minus, waiting: Circle }[state];
         const label = i18n.t(PLUGIN_APPLY_LABELS[stage]);
         const status = i18n.t(({ done: "Completed", active: "In progress", failed: "Failed", skipped: "Skipped", waiting: "Waiting" } as const)[state]);

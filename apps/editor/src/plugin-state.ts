@@ -55,9 +55,9 @@ export function usePlugins(active = true, observeApply = false) {
       window.removeEventListener("plugins-changed", observe);
     };
   }, [client, active, observeApply]);
-  return { plugins, error, applyProgress, async change(action: string, args: Record<string, unknown>) {
+  return { plugins, error, applyProgress, async change(action: string, args: Record<string, unknown>, observationId?: string) {
     ++latestRequest.current;
-    const response = await client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
+    const response = await client.request(observationId ? `/api/plugins?observationId=${encodeURIComponent(observationId)}` : "/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
     const value = await response.json();
     if (!response.ok) {
       if (["enable", "settings", "secret-delete", "update", "register"].includes(action)) window.dispatchEvent(new Event("plugins-changed"));
@@ -65,6 +65,12 @@ export function usePlugins(active = true, observeApply = false) {
       if (value.artifactChanged === true) throw new PluginArtifactChangedError();
       throw new Error(value.error ?? "Plugin operation failed");
     }
-    window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
+    if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
+    else window.dispatchEvent(new Event("plugins-changed"));
+    if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error);
   } };
+}
+
+export class PluginSourceError extends Error {
+  constructor(readonly code?: string, message?: string) { super(message ?? "Plugin operation failed"); }
 }
