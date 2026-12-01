@@ -259,12 +259,14 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
     await page.mouse.down();
     await page.mouse.move(x + width / 2 + dx, y + height / 2, { steps: 8 });
     if (preview) {
-      check(Math.abs((await divider.boundingBox()).x - x - dx) < 1, 'Drag preview did not follow the pointer');
+      await expect.poll(async () => Math.abs((await divider.boundingBox()).x - x - dx)).toBeLessThan(1);
       check(Math.abs((await widths())[0] - initialWidth) < 1, 'Drag resized the group before release');
     }
     await page.mouse.up();
   };
   await page.setViewportSize({width:1920,height:900});
+  await divider.dblclick();
+  await expect.poll(async () => { const [a,b] = await widths(); return Math.abs(a-b); }).toBeLessThan(1);
   const [initialWidth] = await widths();
   await drag(100, true);
   await expect.poll(async () => Math.round((await widths())[0] - initialWidth)).toBe(100);
