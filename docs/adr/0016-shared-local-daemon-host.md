@@ -36,7 +36,7 @@ Desktop 메뉴에는 **daemon 종료**를 제공한다. 명시적으로 선택�
 
 탐색 기록·health에는 띄운 주체(`desktop`, `cli-start`, `cli-run`)를 기록한다. CLI status는 표와 `--json`으로 상태·주소·주체·접근 범위(Root 목록/non-loopback)·제품/프로토콜 버전·PID/시작 시각·daemon home·실행 파일·있는 경우 로그 경로를 제공한다. Desktop은 기존 About 설정 표면에 상태·주소·주체·버전을 표시하고 나머지는 펼침으로 제공한다.
 
-명시적 start/다시 연결 때만 stale 기록을 회수한다. OS 프로세스 생성 식별값과 기록을 대조해 종료 또는 PID 재사용이 확인된 세대만 정리한다. 살아 있는데 응답이 없으면 기록을 보존하고 PID·주소와 진단 안내를 제공한다. PID만으로 프로세스를 죽이지 않는다. 이미 실행 중인 start는 PID·주소·주체를 알린다.
+명시적 start/다시 연결과 [Windows 설치·제거 준비](../design/desktop-distribution-v1.md#update-and-removal-daemon-gate-1164) 때 stale 기록을 회수한다. OS 프로세스 생성 식별값과 기록을 대조해 종료 또는 PID 재사용이 확인된 세대만 정리한다. 설치·제거 준비는 대상 설치본에서 관측한 탐색 기록의 세대만 정리한다. 살아 있는데 응답이 없으면 기록을 보존한다. start/다시 연결은 PID·주소와 진단 안내를 제공한다. PID만으로 프로세스를 죽이지 않는다. 이미 실행 중인 start는 PID·주소·주체를 알린다.
 
 ### ② OS 휴지통
 

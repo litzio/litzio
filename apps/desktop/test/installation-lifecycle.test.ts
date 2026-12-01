@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, symlinkSync, unlinkSync, rmdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, rmdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkInstallation, prepareInstallation, installationPort, type InstallationPort, type InstalledProcess } from "../src/installation-lifecycle.ts";
-import type { DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonDirectory, processStart, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 
 const record = { pid: 42, processStartedAt: "creation", launcher: "desktop", daemonHome: "isolated/beta" } as DaemonRecord;
 const daemon: InstalledProcess = { pid: 42, started: "creation", command: '"app.exe" "cli.mjs" daemon run', window: false };
@@ -14,7 +14,7 @@ function fixture(records = [record]) {
   let processes = [daemon];
   const closed: number[][] = [];
   const port: InstallationPort = { records: () => records, processes: () => processes,
-    closeWindows: owners => { closed.push(owners.map(p => p.pid)); processes = []; }, recordsRemoved: () => true };
+    closeWindows: owners => { closed.push(owners.map(p => p.pid)); processes = []; }, cleanUpRecords: () => true };
   return { port, closed, setProcesses: (value: InstalledProcess[]) => { processes = value; } };
 }
 
@@ -27,14 +27,88 @@ test("installation refuses both CLI launchers and unregistered manual daemons wi
   assert.throws(() => checkInstallation(fixture([]).port), /CLI daemon.*PID 42/);
 });
 
-test("installation closes windows and requires processes AND daemon records to be gone", async () => {
+test("installation requests close only for window owners", async () => {
   const h = fixture();
   h.setProcesses([daemon, { pid: 9, started: "desktop", window: true, command: "app.exe" }]);
   await prepareInstallation(h.port);
   assert.deepEqual(h.closed, [[9]]);
-  const stale = fixture();
-  stale.port.recordsRemoved = () => false;
-  await assert.rejects(prepareInstallation(stale.port), /discovery\/lock cleanup was not confirmed/);
+});
+
+function daemonFiles(t: TestContext) {
+  const base = mkdtempSync(path.join(os.tmpdir(), "litzio-installation-"));
+  const previous = process.env.LITZIO_DAEMON_DIR;
+  process.env.LITZIO_DAEMON_DIR = base;
+  t.after(() => {
+    if (previous === undefined) delete process.env.LITZIO_DAEMON_DIR; else process.env.LITZIO_DAEMON_DIR = previous;
+    rmSync(base, { recursive: true, force: true });
+  });
+  const port = { ...installationPort(process.execPath), processes: () => [], closeWindows: () => {} };
+  return { port, write: (channel: "stable" | "beta", changes: Partial<DaemonRecord> = {}, lockChanges: Partial<DaemonRecord> = {}) => {
+    const daemonHome = daemonDirectory(channel);
+    const discovery = path.join(daemonHome, "instance.json"), lock = path.join(daemonHome, "daemon.lock");
+    const owner: DaemonRecord = {
+      ...record, daemonHome, executable: process.execPath, pid: process.pid, processStartedAt: "previous OS creation identity",
+      startedAt: new Date().toISOString(), instanceId: channel, url: "http://127.0.0.1:32100",
+      productVersion: "0.0.4-beta.6", protocolVersion: "4", roots: [], nonLoopback: false, ...changes,
+    };
+    mkdirSync(daemonHome, { recursive: true });
+    writeFileSync(discovery, JSON.stringify(owner));
+    writeFileSync(lock, JSON.stringify({ ...owner, ...lockChanges }));
+    return [discovery, lock];
+  } };
+}
+
+test("installation reclaims the dead generation for this executable and preserves another installation", async t => {
+  const { port, write } = daemonFiles(t);
+  const stale = write("beta");
+  const other = write("stable", { executable: import.meta.filename });
+  await prepareInstallation(port);
+  assert.deepEqual(stale.map(file => existsSync(file)), [false, false]);
+  assert.deepEqual(other.map(file => existsSync(file)), [true, true]);
+});
+
+test("installation preserves live or inconsistent records and gives recovery instructions", async t => {
+  const { port, write } = daemonFiles(t);
+  const started = processStart(process.pid);
+  assert.ok(started);
+  for (const [discoveryChanges, lockChanges] of [
+    [{ processStartedAt: started }, {}],
+    [{}, { instanceId: "another owner" }],
+    [{}, { processStartedAt: "another OS creation identity" }],
+  ]) {
+    const files = write("beta", discoveryChanges, lockChanges);
+    const before = files.map(file => readFileSync(file, "utf8"));
+    await assert.rejects(prepareInstallation(port), /Open the existing app and quit it fully.*then run this installer again\./);
+    assert.deepEqual(files.map(file => readFileSync(file, "utf8")), before);
+  }
+});
+
+test("installation preserves a replacement daemon record published by another installation during close", async t => {
+  const { port, write } = daemonFiles(t);
+  const files = write("beta");
+  let replacement: string[] = [];
+  port.closeWindows = () => {
+    write("beta", { executable: import.meta.filename, instanceId: "replacement" });
+    replacement = files.map(file => readFileSync(file, "utf8"));
+  };
+  await assert.rejects(prepareInstallation(port), /discovery\/lock cleanup was not confirmed/);
+  assert.deepEqual(files.map(file => readFileSync(file, "utf8")), replacement);
+});
+
+test("installation reclaims a matching stale lock left after discovery was removed during close", async t => {
+  const { port, write } = daemonFiles(t);
+  const [discovery, lock] = write("beta");
+  port.closeWindows = () => unlinkSync(discovery);
+  await prepareInstallation(port);
+  assert.equal(existsSync(lock), false);
+});
+
+test("installation reclaims stale discovery when its lock is missing", async t => {
+  const { port, write } = daemonFiles(t);
+  const [discovery, lock] = write("beta");
+  unlinkSync(lock);
+  await prepareInstallation(port);
+  assert.deepEqual([discovery, lock].map(file => existsSync(file)), [false, false]);
 });
 
 test("a reused PID never proves Desktop ownership of a CLI process", () => {

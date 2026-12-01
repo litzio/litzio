@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { daemonDirectory, readDaemonRecord, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonDirectory, readDaemonRecord, reclaimStaleDaemon, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 
 /** Private WM_APP intent, followed by ordinary WM_CLOSE (also works with pre-tray builds). */
 export const INSTALLATION_CLOSE_MESSAGE = 0x8148;
@@ -43,7 +43,7 @@ export interface InstallationPort {
   processes(): InstalledProcess[];
   records(): DaemonRecord[];
   closeWindows(processes: InstalledProcess[]): void;
-  recordsRemoved(records: DaemonRecord[]): boolean;
+  cleanUpRecords(records: DaemonRecord[]): boolean;
 }
 
 /** Never use image-name taskkill: another channel/installation can use the same image name. */
@@ -66,15 +66,22 @@ export function installationPort(executable: string): InstallationPort {
       // A live image whose alias disappeared is uncertain, not evidence of another install.
       .filter((p: InstalledProcess) => p.pid !== process.pid && p.executable && realpathSync.native(p.executable).toLowerCase() === target),
     records: () => (["stable", "beta", "development"] as const).flatMap(channel => {
-      const record = readDaemonRecord(daemonDirectory(channel));
-      return record && samePath(record.executable) ? [record] : [];
+      const directory = daemonDirectory(channel);
+      const record = readDaemonRecord(directory);
+      return record && samePath(record.executable) ? [{ ...record, daemonHome: directory }] : [];
     }),
     closeWindows: processes => { if (processes.length) ps(
       windowApi + "$owners = ConvertFrom-Json $inputText; foreach ($owner in $owners) { " +
       "$current = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $owner.pid); " +
       "if ($current -and $current.ExecutablePath -eq $owner.executable -and [string]$current.CreationDate.ToUniversalTime().Ticks -eq $owner.started) { " +
       "foreach ($handle in [DesktopWindows]::Find($owner.pid)) { [DesktopWindows]::Close($handle) } } }", JSON.stringify(processes)); },
-    recordsRemoved: records => records.every(record => !existsSync(path.join(record.daemonHome, "instance.json")) && !existsSync(path.join(record.daemonHome, "daemon.lock"))),
+    cleanUpRecords: records => records.every(record => {
+      const directory = record.daemonHome;
+      const removed = () => !existsSync(path.join(directory, "instance.json")) && !existsSync(path.join(directory, "daemon.lock"));
+      if (removed()) return true;
+      reclaimStaleDaemon(directory, record);
+      return removed();
+    }),
   };
 }
 
@@ -99,5 +106,11 @@ export async function prepareInstallation(port: InstallationPort): Promise<void>
     if (Date.now() >= deadline) throw new Error("Installation is still in use. Close Desktop (save or discard pending work) and stop CLI daemons, then try again. No process was forcibly terminated.");
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  if (!port.recordsRemoved(records)) throw new Error("Daemon discovery/lock cleanup was not confirmed. Inspect the daemon log before trying again.");
+  const cleanupFailure = "Daemon discovery/lock cleanup was not confirmed. Open the existing app and quit it fully (from the system tray if needed), then run this installer again.";
+  try {
+    if (port.cleanUpRecords(records)) return;
+  } catch (error) {
+    throw new Error(cleanupFailure, { cause: error });
+  }
+  throw new Error(cleanupFailure);
 }
