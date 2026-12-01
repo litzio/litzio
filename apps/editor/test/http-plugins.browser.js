@@ -177,8 +177,9 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
     await captureSource("applying");
   } finally { sourceFixture.releaseActivation(); }
-  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   await expect(progress).toBeHidden();
+  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   if (screenshots) {
     await confirmInstall("Notes export");
     await expect(row("Notes export").getByText("Installed", { exact: true })).toBeVisible();
