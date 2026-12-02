@@ -742,6 +742,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   // A large Host listing stays fully searchable without mounting every match. Keep timing out
   // of regression assertions; protect bounded rows, live counts, narrowing and keyboard access.
   await page.setViewportSize({width:1280,height:720});
+  await waitForExplorerLayout(page);
   const bulk = Array.from({length:2000},(_,i) => {
     const name = `bulk-${String(i).padStart(4,'0')}.md`;
     return {name,path:file(name),kind:'document'};
