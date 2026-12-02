@@ -1,7 +1,8 @@
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,111 @@ test("assistant history lists both providers in index order and retains explicit
   assert.deepEqual(await host.invoke("assistantConversations", {}), entries);
   assert.deepEqual(await host.invoke("assistantConversations", { provider: "codex" }), entries.slice(1));
   assert.deepEqual(await host.invoke("assistantConversations", { provider: "copilot" }), entries.slice(0, 1));
+});
+
+test("unavailable conversation indexes preserve attachments and leave settings HTTP available", async t => {
+  const states = ["empty", "truncated", "invalid entry", "missing", "unreadable", "invalid attachment", "wrong owner"] as const;
+  for (const state of states) {
+    await t.test(state, async t => {
+      const root = mkdtempSync(path.join(tmpdir(), "litzio-conversation-index-"));
+      const agent = new ProviderConnections(path.join(root, "assistant"));
+      const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
+      const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
+      t.after(async () => {
+        server.closeAllConnections();
+        if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
+        try { await host.close(); } finally { removeTestDirectory(root); }
+      });
+      const directory = path.join(agent.cwd, "attachments");
+      mkdirSync(directory, { recursive: true });
+      const image = path.join(directory, "clipboard-00000000-0000-4000-8000-000000000001.png");
+      writeFileSync(image, "saved attachment");
+      const index = path.join(agent.cwd, "conversations.json");
+      const entry = { id: "saved", title: "Report", folders: [], createdAt: 1, updatedAt: 1 };
+      const record = { file: image, digest: "a".repeat(64), identity: "1:2:3", owner: entry.id };
+      const contentsByState: Partial<Record<typeof state, string>> = {
+        empty: "", truncated: "{", "invalid entry": "[null]",
+        "invalid attachment": JSON.stringify([{ ...entry, attachments: [{ ...record, file: 42 }] }]),
+        "wrong owner": JSON.stringify([{ ...entry, attachments: [{ ...record, owner: "other" }] }]),
+      };
+      const contents = contentsByState[state];
+      if (contents !== undefined) writeFileSync(index, contents);
+      if (state === "unreadable") mkdirSync(index);
+      await listenForFetch(server);
+      const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+      const settings = await fetch(`${origin}/api/assistant/settings`);
+      assert.equal(settings.status, 200, await settings.text());
+      assert.equal(readFileSync(image, "utf8"), "saved attachment");
+      const history = await fetch(`${origin}/api/assistant/conversations`);
+      assert.equal(readFileSync(image, "utf8"), "saved attachment");
+      assert.equal(history.status, 400);
+      assert.match(await history.text(), /Restore conversations\.json/);
+      if (contents !== undefined) assert.equal(readFileSync(index, "utf8"), contents);
+      if (state === "missing") assert.equal(existsSync(index), false);
+    });
+  }
+});
+
+test("conversation deletion checks ownership of only the targeted attachments before deleting", async t => {
+  const root = testDirectory(t, "litzio-delete-attachments-");
+  const agent = new ProviderConnections(path.join(root, "assistant"));
+  const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
+  const directory = path.join(agent.cwd, "attachments");
+  mkdirSync(directory, { recursive: true });
+  const imagePath = (digit: number) => path.join(directory, `clipboard-00000000-0000-4000-8000-00000000000${digit}.png`);
+  const id = "saved";
+  const writeAttachment = (digit: number, owner: string) => {
+    const file = imagePath(digit);
+    const bytes = Buffer.from(`saved image ${digit}`);
+    writeFileSync(file, bytes);
+    const stat = statSync(file, { bigint: true });
+    return { file, owner,
+      identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`, digest: createHash("sha256").update(bytes).digest("hex") };
+  };
+  const attachments = [writeAttachment(1, id), writeAttachment(2, id)];
+  const entry = { id, title: "Report", folders: [], createdAt: 1, updatedAt: 1, attachments };
+  const index = path.join(agent.cwd, "conversations.json");
+  const contents = JSON.stringify([{ ...entry, attachments: [attachments[0], { ...attachments[1], file: imagePath(3) }] }]);
+  writeFileSync(index, contents);
+  try {
+    assert.equal((await host.invoke("assistantConversations"))[0].id, id);
+    const result = await host.invoke("assistantConversation", { action: "delete", id }).catch(error => error);
+    assert.deepEqual({
+      outcome: result.outcome,
+      index: readFileSync(index, "utf8"),
+      images: [1, 2].map(digit => existsSync(imagePath(digit)) ? readFileSync(imagePath(digit), "utf8") : undefined),
+    }, { outcome: undefined, index: contents, images: ["saved image 1", "saved image 2"] });
+    assert.match(result.message, /Restore conversations\.json/);
+
+    const other = { ...entry, id: "other", attachments: [writeAttachment(4, "other")] };
+    writeFileSync(index, JSON.stringify([entry, other]));
+    rmSync(imagePath(2));
+    assert.deepEqual(await host.invoke("assistantConversation", { action: "delete", id: other.id }), { id: other.id, outcome: "deleted" });
+    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [entry]);
+    assert.equal(readFileSync(imagePath(1), "utf8"), "saved image 1");
+    assert.equal(existsSync(imagePath(4)), false);
+
+    const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
+    await host.close();
+    assert.equal(existsSync(draft.path), true, "draft cleanup also preserves files while an indexed attachment is unverified");
+    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [entry]);
+  } finally { await host.close(); }
+});
+
+test("assistant shutdown removes drafts created by this Host before its first conversation", async t => {
+  const root = testDirectory(t, "litzio-conversation-draft-");
+  const agent = new ProviderConnections(path.join(root, "assistant"));
+  const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
+  try {
+    assert.deepEqual(await host.invoke("assistantConversations"), []);
+    const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
+    assert.equal(existsSync(draft.path), true);
+    assert.equal(existsSync(path.join(agent.cwd, "conversations.json")), false);
+    await host.close();
+    assert.equal(existsSync(draft.path), false);
+  } finally { await host.close(); }
 });
 
 test("official settings HTTP and CLI share validation and the stored snapshot without registration", async t => {
@@ -334,6 +440,16 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const loaded=await fetch(`${origin}/api/assistant/conversations?id=${c.id}`).then(r=>r.json());assert.equal(loaded.id,c.id);
   const continued=await post({action:"send",id:c.id,submissionId:"continue-large-review",message:"Continue review",folders:[],model:"gpt-6.1-sol",reasoningEffort:"medium"});
   assert.equal(continued.submission.status,"accepted");assert.equal(continued.conversation.id,c.id);
+  const index = path.join(agent.cwd, "conversations.json");
+  writeFileSync(index, "{");
+  // The provider can still emit events for an admitted turn if the index later becomes unreadable.
+  await agent.client.request("fixture/async-question", { threadId: c.id, itemId: "question-after-index-damage", questions });
+  const settings = await fetch(`${origin}/api/assistant/settings`);
+  assert.equal(settings.status, 200, await settings.text());
+  const damagedHistory = await fetch(`${origin}/api/assistant/conversations?id=${c.id}`);
+  assert.equal(damagedHistory.status, 400);
+  assert.match(await damagedHistory.text(), /Restore conversations\.json/);
+  assert.equal(readFileSync(index, "utf8"), "{");
 });
 
 test("history rename, archive and unarchive keep order over HTTP and explicit-Host CLI; sending unarchives", async t => {
@@ -568,7 +684,8 @@ test("provider log lookup binds Litzio index, provider RPC ID and original metad
   const agent = new ProviderConnections(directory);
   t.after(() => agent.close());
   const host = createAssistantHost(undefined, undefined, { agent }); t.after(() => host.close());
-  writeFileSync(path.join(directory, "conversations.json"), JSON.stringify([{ id, provider: "codex" }]));
+  const entry = { id, title: "Report", folders: [], createdAt: 1, updatedAt: 1 };
+  writeFileSync(path.join(directory, "conversations.json"), JSON.stringify([{ ...entry, provider: "codex" }]));
   const providerPath = process.platform === "win32" ? "\\\\?\\" + log : log;
   const rpc = t.mock.method(agent.client, "request", async () => ({ thread: { id, path: providerPath } }));
   const lookup = (value = id, provider = "codex") => host.invoke("assistantConversation", { action: "provider-log", id: value, provider });
@@ -594,7 +711,7 @@ test("provider log lookup binds Litzio index, provider RPC ID and original metad
   assert.equal(validateProviderLog(log, "copilot", id), log);
   assert.equal(validateProviderLog(log, "ollama", id), log, "Ollama's log is the Copilot CLI's");
   // The CLI accepts ollama and reaches the same Host check, which binds the index's provider.
-  writeFileSync(path.join(directory, "conversations.json"), JSON.stringify([{ id, provider: "ollama" }]));
+  writeFileSync(path.join(directory, "conversations.json"), JSON.stringify([{ ...entry, provider: "ollama" }]));
   assert.equal((await lookup(id, "copilot")).reason, "unknown");
   const ollama = await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.resolve("tsx/cli")), fileURLToPath(new URL("../../../packages/cli/src/cli.ts", import.meta.url)), "assistant", "provider-log", id, "ollama", "--host", url], { windowsHide: true }).catch(error => error);
   assert.deepEqual(JSON.parse(ollama.stdout), { available: false, reason: "missing" }, "the Copilot CLI log location is checked for an Ollama conversation");

@@ -1,4 +1,4 @@
-import { AssistantConversationIndex, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
+import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 import { checkedReferences } from "./assistant-references.ts";
 import { CONTEXT, QUESTION_ANSWER_CONTEXT, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
 export { conversationForDisplay } from "./assistant-conversation-display.ts";
@@ -133,8 +133,8 @@ export class AssistantConversations {
   private get plugins() { return this.pluginHost?.(); }
 
   constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined) {
-    this.attachments = new AssistantAttachments(connection.cwd);
-    this.index = new AssistantConversationIndex(connection, this.attachments);
+    this.index = new AssistantConversationIndex(connection.cwd);
+    this.attachments = new AssistantAttachments(connection.cwd, this.index);
     for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
       const acp = connection.acp(provider);
       acp.on("update", (params: SessionNotification) => this.copilotUpdate(provider, params));
@@ -143,7 +143,7 @@ export class AssistantConversations {
 
           this.loaded.delete(conversation.id); this.scopes.delete(conversation.id); this.mcp.revokeConversation(conversation.id);
           for (const turn of conversation.turns) if (turn.status === "inProgress") { turn.status = "failed"; turn.error = message; this.turnEnded(conversation.id, turn.id, "failed", "stage=process error=disconnected"); }
-          if (this.expireQuestion(conversation)) this.save(conversation);
+          if (this.expireQuestion(conversation)) this.saveFromProviderEvent(conversation);
         }
       });
       acp.permission = request => this.copilotPermission(provider, request);
@@ -174,7 +174,7 @@ export class AssistantConversations {
       for (const [id, conversation] of this.conversations) if (providerEngine(conversationProvider(conversation)) === "codex") { this.loaded.delete(id); this.scopes.delete(id); }
       for (const conversation of this.conversations.values()) if (providerEngine(conversationProvider(conversation)) === "codex") {
         for (const turn of conversation.turns) if (turn.status === "inProgress") { turn.status = "failed"; turn.error = message; this.turnEnded(conversation.id, turn.id, "failed", "stage=process error=disconnected"); }
-        if (this.expireQuestion(conversation)) this.save(conversation);
+        if (this.expireQuestion(conversation)) this.saveFromProviderEvent(conversation);
       }
     });
   }
@@ -210,8 +210,18 @@ export class AssistantConversations {
 
   get tools() { return [...documentTools, ...templateTools, questionTool, ...(this.plugins ? [...pluginTools, ...pluginOperationTools] : [])]; }
   readonly mcp = new AssistantMcp(() => this.tools, params => this.executeTool(params));
-  list(): ConversationIndexEntry[] { return this.index.list(); }
-  private save(conversation: AssistantConversation) { this.index.save(conversation); }
+  list(): ConversationIndexEntry[] {
+    this.connection.environment();
+    return this.attachments.readIndex() ?? [];
+  }
+  private save(conversation: AssistantConversation) { this.index.save(conversation, this.attachments.owned(conversation.id)); }
+  private saveFromProviderEvent(conversation: AssistantConversation) {
+    try { this.save(conversation); }
+    catch (error) {
+      if (!(error instanceof ConversationIndexUnavailable)) throw error;
+      this.connection.log(`assistant conversation index unavailable ${conversationField(conversation.id)}`);
+    }
+  }
   remove(id: string) {
     if (this.conversations.get(id)?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Assistant response before deleting the conversation.");
     this.attachments.remove(id);
@@ -818,7 +828,7 @@ export class AssistantConversations {
     if (!conversation) return;
     if (method === "serverRequest/resolved") {
       for (const q of conversation.turns.flatMap(t => t.items).map(i => i.question)) if (q && q.requestId === params.requestId) this.cancellations.delete(this.answerKey(conversation.id, q.turnId, q.requestId));
-      if (this.expireQuestion(conversation, undefined, params.requestId)) this.save(conversation);
+      if (this.expireQuestion(conversation, undefined, params.requestId)) this.saveFromProviderEvent(conversation);
       return;
     }
     if (method === "thread/tokenUsage/updated") {
@@ -853,7 +863,7 @@ export class AssistantConversations {
         else { if (item.question && turn.items[index]!.question) item.question = turn.items[index]!.question; turn.items[index] = item; }
         if (turn.status !== "inProgress") this.expireQuestion(conversation, turnId);
         this.refreshQuestion(conversation);
-        if (item.question) this.save(conversation);
+        if (item.question) this.saveFromProviderEvent(conversation);
       }
     } else if (["item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/plan/delta"].includes(method)) {
       let item = turn.items.find(item => item.id === params.itemId);
@@ -867,7 +877,7 @@ export class AssistantConversations {
       const index = turn.items.findIndex(value => value.id === item.id); if (index < 0) turn.items.push(item); else turn.items[index] = item;
     } else if (method === "error" && !params.willRetry) { turn.error = permissionError(params.error.message); turn.status = "failed"; this.expireQuestion(conversation, turnId); this.turnEnded(conversation.id, turnId, "failed", `stage=response ${codexErrorFields(params.error)}`); }
 
-    if ((method === "turn/completed" || method === "error" && !params.willRetry) && conversation.turns.some(turn => turn.items.some(item => item.question))) this.save(conversation);
+    if ((method === "turn/completed" || method === "error" && !params.willRetry) && conversation.turns.some(turn => turn.items.some(item => item.question))) this.saveFromProviderEvent(conversation);
   }
 }
 function recordedAnswers(question: AssistantQuestionRecord, answers: AssistantUserInputAnswers): AssistantUserInputAnswers {

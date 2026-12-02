@@ -1894,8 +1894,9 @@ test("pasted images are Host-owned across permissions, restart, and deletion; cr
   assert.throws(() => conversations.attachments.reference(draft.path), /unavailable/);
   writeFileSync(draft.path, Buffer.from(data, "base64"));
   const { AssistantAttachments } = await import("../server/assistant-attachments.ts");
-  new AssistantAttachments(cwd); // A fresh Host drops unclaimed drafts after an unclean stop.
-  assert.equal(existsSync(draft.path), false);
+  const replacement = new AssistantAttachments(cwd);
+  replacement.discardDrafts();
+  assert.equal(existsSync(draft.path), true, "a new Host cannot identify an old unclaimed file as its draft");
   await conversations.close();
   assert.equal(existsSync(draft.path), false);
 });
