@@ -1,5 +1,5 @@
 // Two independent visible documents; moving changes navigation, never editor identity.
-async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect, screenshots = false }) => {
+async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect, screenshots = false, pluginFixture, brand }) => {
   const check = (value, message) => { if (!value) throw new Error(message); };
   const origin = page.url().split('/').slice(0,3).join('/');
   const loaded = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
@@ -202,14 +202,44 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await right.getByTestId('view-visual').click();
   await surface(aid).getByTestId('equation-cancel').click();
   // Command Center and Outline use focus, including a move from the other visible editor.
+  const panel = page.getByTestId('document-panel');
+  const expectDockedOutlineIn = async (side) => {
+    await expect(panel).toBeVisible();
+    await expect(panel).not.toHaveClass(/document-panel--overlay/);
+    const boxes = await page.evaluate(({ leftId, rightId }) => {
+      const box = selector => document.querySelector(selector)?.getBoundingClientRect();
+      const lHead = box('[data-editor-group]:first-child'), rHead = box('[data-editor-group]:last-child');
+      const lBody = box(`[data-document-tab="${leftId}"]`), rBody = box(`[data-document-tab="${rightId}"]`);
+      const p = box('[data-testid="document-panel"]');
+      const d = box('.editor-group-resize');
+      return { lHead, rHead, lBody, rBody, p, d, width: window.innerWidth };
+    }, { leftId: bid, rightId: aid });
+    check(boxes.lBody.width >= 432 && boxes.rBody.width >= 432, `Groups fell below 432px: ${JSON.stringify(boxes)}`);
+    check(Math.abs(boxes.lHead.left - boxes.lBody.left) < 1 && Math.abs(boxes.lHead.width - boxes.lBody.width) < 1 &&
+      Math.abs(boxes.rHead.left - boxes.rBody.left) < 1 && Math.abs(boxes.rHead.width - boxes.rBody.width) < 1,
+      `Headers and document viewports misaligned: ${JSON.stringify(boxes)}`);
+    const dividerLine = boxes.d.left + 3;
+    if (side === 'left') {
+      check(Math.abs(boxes.p.left - boxes.lBody.right) < 1 && Math.abs(boxes.rBody.left - boxes.p.right - 1) < 1 &&
+        boxes.p.right <= boxes.rBody.left && Math.abs(dividerLine - boxes.p.right) < 1 &&
+        Math.abs(boxes.rBody.right - boxes.width) < 1,
+        `Left-focused docked Outline must sit inside the left group beside its document: ${JSON.stringify(boxes)}`);
+    } else {
+      check(Math.abs(boxes.rBody.left - boxes.lBody.right - 1) < 1 && Math.abs(boxes.p.left - boxes.rBody.right) < 1 &&
+        Math.abs(boxes.p.right - boxes.width) < 1 && Math.abs(dividerLine - boxes.lBody.right) < 1,
+        `Right-focused docked Outline must sit inside the right group beside its document: ${JSON.stringify(boxes)}`);
+    }
+  };
   await surface(bid).locator('.document-editor').focus();
   await expect(page.getByTestId('outline').getByRole('button').first()).toContainText('Group B');
+  await expectDockedOutlineIn('left');
   await command('View: Source');
   await expect(surface(bid).getByTestId('source-view')).toBeVisible();
   check(await surface(aid).locator('.document-editor').isVisible(), 'Command Center used another group');
   await left.getByTestId('view-visual').click();
   await surface(aid).locator('.document-editor').focus();
   await expect(page.getByTestId('outline').getByRole('button').first()).toContainText('Group A');
+  await expectDockedOutlineIn('right');
   await surface(bid).evaluate(n=>n.scrollTop=180);
   await surface(aid).evaluate(n=>n.scrollTop=420);
   check(await surface(bid).evaluate(n=>n.scrollTop) === 180 && await surface(aid).evaluate(n=>n.scrollTop) === 420, 'Group scrolling was coupled');
@@ -305,6 +335,27 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await page.getByRole('button',{name:'Exit full screen',exact:true}).click();
   await expect(groups().first()).toBeVisible();
   await divider.dblclick();
+  // With the left group focused, separator drag/keyboard and Document panel width resize keep Outline in the left group.
+  await surface(bid).locator('.document-editor').focus();
+  await expectDockedOutlineIn('left');
+  const [leftStartWidth] = await widths();
+  await drag(80);
+  await expect.poll(async () => Math.round((await widths())[0] - leftStartWidth)).toBe(80);
+  await expectDockedOutlineIn('left');
+  await divider.press('ArrowRight');
+  await expect.poll(async () => Math.round((await widths())[0] - leftStartWidth)).toBe(100);
+  await expectDockedOutlineIn('left');
+  const outlineResize = page.getByRole('separator', { name: 'Document panel width', exact: true });
+  const beforeOutlineWidth = (await panel.boundingBox()).width;
+  await outlineResize.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => Math.round((await panel.boundingBox()).width - beforeOutlineWidth)).toBe(20);
+  await expectDockedOutlineIn('left');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => Math.round((await panel.boundingBox()).width - beforeOutlineWidth)).toBe(0);
+  await expectDockedOutlineIn('left');
+  await divider.dblclick();
+  await expect.poll(async () => { const [a,b] = await widths(); return Math.abs(a-b); }).toBeLessThan(1);
   await page.setViewportSize({width:1440,height:900});
   // Each group closes through the ordinary dirty confirmation; cancellation retains both.
   await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
@@ -344,6 +395,35 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await page.setViewportSize({width:1280,height:900});
   const currentId = await activeDocument(page).getAttribute('data-document-tab');
   await context(currentId, 'Open to the right');
+  // Below 1424px with split active, the overlay Outline also stays inside its focused group.
+  const expectOverlayOutlineIn = async (side) => {
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveClass(/document-panel--overlay/);
+    const boxes = await page.evaluate(() => {
+      const lBody = document.querySelector('.document-scroll[data-visible="true"][data-group-index="0"]')?.getBoundingClientRect();
+      const rBody = document.querySelector('.document-scroll[data-visible="true"][data-group-index="1"]')?.getBoundingClientRect();
+      const p = document.querySelector('[data-testid="document-panel"]')?.getBoundingClientRect();
+      const header = document.querySelector('.app-header')?.getBoundingClientRect();
+      return { lBody, rBody, p, header };
+    });
+    check(Math.abs(boxes.p.top - boxes.header.bottom) < 1, `Overlay Outline must start below header: ${JSON.stringify(boxes)}`);
+    if (side === 'left') {
+      check(boxes.p.left >= boxes.lBody.left - 1 && Math.abs(boxes.p.right - boxes.lBody.right) < 1 && boxes.p.right <= boxes.rBody.left,
+        `Left overlay Outline must stay inside the left group without covering the right group: ${JSON.stringify(boxes)}`);
+    } else {
+      check(boxes.p.left >= boxes.rBody.left - 1 && Math.abs(boxes.p.right - boxes.rBody.right) < 1 && boxes.p.left >= boxes.lBody.right,
+        `Right overlay Outline must stay inside the right group without covering the left group: ${JSON.stringify(boxes)}`);
+    }
+  };
+  await groups().first().getByRole('tab').first().click();
+  await groups().first().getByRole('button', { name: 'Outline', exact: true }).click();
+  await expectOverlayOutlineIn('left');
+  await groups().last().getByRole('tab').first().click();
+  await expectOverlayOutlineIn('right');
+  await panel.getByRole('tab', { name: 'Outline', exact: true }).focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(groups().last().getByRole('button', { name: 'Outline', exact: true })).toBeFocused();
   for (let i=4;i<=6;i++) {
     const path=file(`technical-${i}.md`);
     await openDocument(page,path);
@@ -383,5 +463,135 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expect(tab(5)).toHaveCount(1);
   await expect(tab(6)).toHaveCount(0);
   await expect(groups().first().getByRole('tab')).toHaveAttribute('id',opposite);
+  if (screenshots) {
+    const dir = 'docs/design/assets/outline-in-group-2148';
+    const headers = { Connection: 'close', Origin: origin };
+    const setUi = async (theme, width, height) => {
+      await page.evaluate(({ prefix, theme }) => {
+        localStorage.setItem(prefix + '.uiLanguage', 'ko');
+        localStorage.setItem(prefix + '.theme', theme);
+      }, { prefix: brand.storagePrefix, theme });
+      await page.setViewportSize({ width, height });
+    };
+    const snap = async (name) => {
+      await page.evaluate(() => document.fonts.ready);
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${dir}/${name}.png` });
+    };
+    try {
+      await page.evaluate(({ prefix, path }) => {
+        localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths: [path], activePath: path }));
+        localStorage.removeItem(prefix + '.splitRatio');
+        localStorage.removeItem(prefix + '.document-panelWidth');
+      }, { prefix: brand.storagePrefix, path: a });
+      // 1) Single group (unchanged) + 640px check
+      for (const [label, width, height] of [['1440', 1440, 900], ['1920', 1920, 1080]]) {
+        for (const theme of ['light', 'dark']) {
+          await setUi(theme, width, height);
+          await page.reload();
+          await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({ state: 'attached' });
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+          await expect(page.getByTestId('document-panel')).toBeVisible();
+          await snap(`single-group-${label}-${theme}`);
+        }
+      }
+      await setUi('dark', 640, 900);
+      await page.reload();
+      await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({ state: 'attached' });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await snap('single-group-640-dark');
+
+      // 2) Split: left doc + right doc (left focus and right focus)
+      await page.evaluate(({ prefix, paths }) => {
+        localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths, activePath: paths[0] }));
+      }, { prefix: brand.storagePrefix, paths: [a, b] });
+      await setUi('light', 1440, 900);
+      await page.reload();
+      await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({ state: 'attached' });
+      await page.getByRole('tab', { name: 'technical-2.md', exact: true }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '오른쪽에 열기', exact: true }).click();
+      await expect(groups()).toHaveCount(2);
+      for (const [label, width, height] of [['1440', 1440, 900], ['1920', 1920, 1080]]) {
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(({ prefix, theme }) => {
+            localStorage.setItem(prefix + '.theme', theme);
+            document.documentElement.dataset.theme = theme;
+          }, { prefix: brand.storagePrefix, theme });
+          await page.setViewportSize({ width, height });
+          await expect(groups()).toHaveCount(2);
+          await page.getByRole('tab', { name: 'technical-1.md', exact: true }).click();
+          await expect(page.getByTestId('document-panel')).toBeVisible();
+          await snap(`split-doc-doc-left-${label}-${theme}`);
+          await page.getByRole('tab', { name: 'technical-2.md', exact: true }).click();
+          await expect(page.getByTestId('document-panel')).toBeVisible();
+          await snap(`split-doc-doc-right-${label}-${theme}`);
+        }
+      }
+
+      // 3) Split: left doc (focused) + right plugin screen
+      const pluginRoute = route => route.fulfill({
+        json: {
+          screens: [{
+            plugin: 'sample.review',
+            id: 'main',
+            title: '검토 도구',
+            icon: 'file-text',
+            primary: true,
+            entry: 'screen.js',
+            codeRevision: 'v1',
+            code: `export default function (React) {
+              return function Screen({ ui }) {
+                return React.createElement(ui.ScreenLayout, {
+                  details: "technical-1.md",
+                  status: React.createElement(ui.Status, { tone: "ok", label: "준비됨" }),
+                  actions: React.createElement(ui.Button, { variant: "outline", size: "sm" }, "다시 확인"),
+                },
+                  React.createElement(ui.Section, { title: "검토 항목" },
+                    React.createElement(ui.Row, { label: "제목 구조" }, React.createElement(ui.Status, { tone: "ok", label: "확인됨", variant: "plain" })),
+                    React.createElement(ui.Row, { label: "그림 참조" }, React.createElement(ui.Status, { tone: "ok", label: "1건 연결됨", variant: "plain" })),
+                    React.createElement(ui.Row, { label: "수식 번호" }, React.createElement(ui.Status, { tone: "neutral", label: "대기", variant: "plain" })),
+                  )
+                );
+              };
+            }`,
+          }],
+        },
+      });
+      await page.route('**/api/plugin-screens', pluginRoute);
+      await page.evaluate(({ prefix, path }) => {
+        localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths: [path], activePath: path }));
+      }, { prefix: brand.storagePrefix, path: a });
+      await setUi('light', 1440, 900);
+      await page.reload();
+      await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({ state: 'attached' });
+      const pluginBtn = page.getByTestId('activity-bar').getByRole('button', { name: '검토 도구', exact: true });
+      await expect(pluginBtn).toBeVisible();
+      await pluginBtn.click();
+      await expect(page.getByTestId('view-workspace')).toBeVisible();
+      await page.getByRole('tab', { name: '검토 도구', exact: true }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '오른쪽에 열기', exact: true }).click();
+      await expect(groups()).toHaveCount(2);
+      await page.getByRole('tab', { name: 'technical-1.md', exact: true }).click();
+      await expect(page.getByTestId('document-panel')).toBeVisible();
+      for (const [label, width, height] of [['1440', 1440, 900], ['1920', 1920, 1080]]) {
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(({ prefix, theme }) => {
+            localStorage.setItem(prefix + '.theme', theme);
+            document.documentElement.dataset.theme = theme;
+          }, { prefix: brand.storagePrefix, theme });
+          await page.setViewportSize({ width, height });
+          await page.getByRole('tab', { name: 'technical-1.md', exact: true }).click();
+          await expect(page.getByTestId('document-panel')).toBeVisible();
+          await snap(`split-doc-plugin-${label}-${theme}`);
+        }
+      }
+      await page.unroute('**/api/plugin-screens', pluginRoute);
+    } finally {
+      await page.evaluate(prefix => {
+        localStorage.setItem(prefix + '.uiLanguage', 'en');
+        localStorage.setItem(prefix + '.theme', 'light');
+      }, brand.storagePrefix);
+    }
+  }
   return {geometry, toolbarGeometry, retainedEditors:true, independentSaveSourceOutline:true, narrowMerge:true};
 }

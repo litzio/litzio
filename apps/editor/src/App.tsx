@@ -242,7 +242,12 @@ function EditorApp() {
   const reopenPluginFileRef = useRef(openPluginFile);
   reopenPluginFileRef.current = openPluginFile;
 
-  const focusedGroup = navigation.groups.find(group => group.id === navigation.focused)!;
+  const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
+  const focusedGroup = navigation.groups[focusedGroupIndex]!;
+  const pointerDown = useRef(false);
+  const committedPanelGroup = useRef(focusedGroupIndex);
+  const latestFocusedGroup = useRef(focusedGroupIndex);
+  latestFocusedGroup.current = focusedGroupIndex;
   const activeId = focusedGroup.active;
   useEffect(() => {
     if (!activeId && fullscreen) setTabFullscreen(false);
@@ -438,6 +443,48 @@ function EditorApp() {
   const session = activeId ? sessions.current.get(activeId) : undefined;
   // Hiding task tabs must not change the user's document navigation preference.
   const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
+  const panelGroupIndex = showSplit && pointerDown.current ? committedPanelGroup.current : focusedGroupIndex;
+  if (!showSplit || !pointerDown.current) committedPanelGroup.current = focusedGroupIndex;
+  const splitLeftFocus = showSplit && panelGroupIndex === 0;
+  const splitLeftDockedPanel = splitLeftFocus && documentPanelOpen && !assistantOpen && !panelOverlay && !fullscreen;
+  // Keep split Outline placement steady while a pointer button is down so clicking the other group
+  // does not shift buttons or caret targets under the pointer before pointerup/click completes.
+  useEffect(() => {
+    if (!showSplit) {
+      pointerDown.current = false;
+      return;
+    }
+    let timer: number | undefined;
+    const release = () => {
+      if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
+      if (!pointerDown.current) return;
+      pointerDown.current = false;
+      if (committedPanelGroup.current !== latestFocusedGroup.current) refreshShell();
+    };
+    const onDown = () => {
+      if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
+      pointerDown.current = true;
+    };
+    const onUp = () => {
+      if (!pointerDown.current) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(release, 0);
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", release, true);
+    window.addEventListener("click", release);
+    window.addEventListener("blur", release);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      pointerDown.current = false;
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", release, true);
+      window.removeEventListener("click", release);
+      window.removeEventListener("blur", release);
+    };
+  }, [showSplit]);
   const nativeSession = session?.kind === "native" ? session : undefined;
   // A fresh editor action replaces an older shell notice such as Copy path.
   useLayoutEffect(() => { if (nativeSession?.noticeAction) setNotice(""); }, [nativeSession?.noticeAction]);
@@ -585,17 +632,22 @@ function EditorApp() {
   useLayoutEffect(() => {
     const area = main.current;
     if (!area) return;
+    const shellElement = area.closest(".app-shell");
+    const panel = shellElement?.querySelector<HTMLElement>(":scope > .document-panel");
     const measure = () => {
-      const width = area.getBoundingClientRect().width;
+      const reservedLeftPanel = shellElement?.classList.contains("app-shell--split-left-panel") && panel
+        ? panel.getBoundingClientRect().width : 0;
+      const width = Math.max(0, area.getBoundingClientRect().width - reservedLeftPanel);
       splitAvailable.current = width >= SPLIT_MIN_WIDTH;
       setMainWidth(width);
       if (!fullscreen && !splitAvailable.current) navigate({ type: "merge" });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(area);
+    if (panel) observer.observe(panel);
     measure();
     return () => observer.disconnect();
-  }, [split, fullscreen]);
+  }, [split, fullscreen, splitLeftDockedPanel]);
 
   const { acceptFile, restoreRecovery, addInitial } = createTabAdmission({
     tabs, latestTabs, nextId, startupOverrides, splitAvailable, focused: navigation.focused,
@@ -1478,7 +1530,7 @@ function EditorApp() {
 
   return (<>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
-      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}`}>
+      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
@@ -1554,11 +1606,7 @@ function EditorApp() {
             location={documentLocation(activePreviewPath ?? openedPath, (activePreviewPath && activeViewTab?.root) || folders.rootOf(openedPath))} />
         </div>
       </div>
-      <div className="app-main" ref={main} style={{
-        "--split-ratio": splitRatio,
-        "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`,
-        "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px`,
-      } as React.CSSProperties}>
+      <div className="app-main" ref={main}>
         <div className="app-header" ref={header}>
           <div className="editor-group-headers">
           {navigation.groups.map((group, index) => {
@@ -1871,6 +1919,6 @@ function EditorApp() {
     </div>
     <ShellNotificationCenter ref={notifications} fullscreen={fullscreen} onKeyDown={fullscreen ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
-      : !fullscreen && documentPanelOpen ? "var(--document-panel-effective-width)" : "0px"} />
+      : !fullscreen && documentPanelOpen && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
   </>);
 }

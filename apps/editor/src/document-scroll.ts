@@ -28,8 +28,9 @@ export function documentContentBounds(viewport: HTMLElement) {
   const rect = viewport.getBoundingClientRect(), style = getComputedStyle(viewport);
   const x = rect.left + viewport.clientLeft + parseFloat(style.paddingLeft);
   const y = rect.top + viewport.clientTop;
-  // Below the docking width Outline covers content without changing its padding.
+  const viewportRight = Math.min(rect.right, rect.left + viewport.clientLeft + viewport.clientWidth - parseFloat(style.paddingRight), window.innerWidth);
+  // Below the docking width Outline covers its group's content without changing its padding.
   const panel = viewport.closest(".app-shell")?.querySelector(".document-panel:not([hidden])")?.getBoundingClientRect();
-  const right = Math.min(rect.right, rect.left + viewport.clientLeft + viewport.clientWidth - parseFloat(style.paddingRight), panel?.width ? panel.left : window.innerWidth);
+  const right = panel && panel.width > 0 && panel.right > x && panel.left < viewportRight ? panel.left : viewportRight;
   return { x, y, width: Math.max(0, right - x), height: Math.min(rect.bottom - y, viewport.clientHeight) };
 }

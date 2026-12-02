@@ -686,13 +686,18 @@ button {
 /* Headers, document scroll frames and work tabs use the same split boundary. */
 .editor-group-headers { display: flex; min-width: 0; }
 .editor-group-headers > section { flex: 1; min-width: 0; }
-.app-shell--split .app-main {
+.app-shell--split {
   --split-width: calc(100vw - var(--shell-sidebar) - var(--shell-panel) - var(--split-divider-width));
   --split-left: clamp(var(--split-min-width), calc(var(--split-width) * var(--split-ratio)), calc(var(--split-width) - var(--split-min-width)));
-  --split-right-start: calc(var(--shell-sidebar) + var(--split-left) + var(--split-divider-width));
+  --split-left-panel: 0px;
+  --split-right-start: calc(var(--shell-sidebar) + var(--split-left) + var(--split-left-panel) + var(--split-divider-width));
+}
+.app-shell--split.app-shell--split-left-panel {
+  --split-left-panel: var(--shell-panel);
+  grid-template-columns: var(--shell-sidebar) minmax(0, 1fr) 0px;
 }
 .app-shell--split .editor-group-headers > section:first-child { flex: 0 0 var(--split-left); }
-.app-shell--split .editor-group-headers > section + section { margin-left: var(--split-divider-width); }
+.app-shell--split .editor-group-headers > section + section { margin-left: calc(var(--split-left-panel) + var(--split-divider-width)); }
 .app-shell--split :is(.document-scroll, .document-scroll-frame, .shell-tab) {
   left: var(--shell-sidebar);
   right: auto;
@@ -702,6 +707,17 @@ button {
 .app-shell--split :is(.document-scroll, .document-scroll-frame, .shell-tab)[data-group-index="1"] {
   left: var(--split-right-start);
   width: calc(var(--split-width) - var(--split-left));
+}
+.app-shell--split-left-panel > .document-panel:not(.document-panel--overlay) {
+  position: fixed;
+  top: var(--app-titlebar-height, var(--layout-header-row));
+  left: calc(var(--shell-sidebar) + var(--split-left));
+  width: var(--shell-panel);
+  z-index: 2;
+}
+.app-shell--split.app-shell--split-left-focus > .document-panel--overlay {
+  right: calc(100vw - var(--shell-sidebar) - var(--split-left));
+  width: min(var(--document-panel-effective-width), var(--split-left));
 }
 .app-shell--split .document-scroll-frame { --document-scrollbar-inset: 0px; }
 .panel-resize.editor-group-resize {

@@ -3,7 +3,8 @@ import type { ComponentPropsWithoutRef } from "react";
 
 /** The viewport remains the tab's native scroll owner for ProseMirror and shell consumers. */
 export function DocumentScroll({ children, className = "", hidden, inert, style, onFocusCapture, onPointerDownCapture, ...props }: ComponentPropsWithoutRef<"div">) {
-  return <ScrollArea.Root className="document-scroll-frame" hidden={hidden} inert={inert} style={{ ...style, position: "fixed" }}
+  const groupIndex = (props as Record<string, unknown>)["data-group-index"] as number | undefined;
+  return <ScrollArea.Root className="document-scroll-frame" data-group-index={groupIndex} hidden={hidden} inert={inert} style={{ ...style, position: "fixed" }}
     onFocusCapture={onFocusCapture} onPointerDownCapture={onPointerDownCapture}>
     <ScrollArea.Viewport {...props} hidden={hidden} inert={inert} style={style} className={`document-scroll ${className}`}>
       <ScrollArea.Content className="document-scroll-content" style={{ minWidth: 0 }}>{children}</ScrollArea.Content>
