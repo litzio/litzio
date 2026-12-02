@@ -59,7 +59,9 @@ Body text.
 
 The opening delimiter occupies the first line after any BOM. It starts at the
 first column and contains at least three consecutive dashes, optionally followed
-by spaces or tabs. Dashes inside a list item on the first line remain body content.
+by spaces or tabs. The rule only runs at the start of the first block of the
+original document. Dashes in list items and in directive bodies follow their
+ordinary Markdown rules.
 
 Frontmatter retains the final YAML line terminator before its closing delimiter.
 This matters beyond title: supported reference templates can contain block scalar

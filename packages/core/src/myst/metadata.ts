@@ -3,10 +3,6 @@ import { Document, isMap, isNode, isScalar, parseDocument, visit, type Pair, typ
 import { FRONT_MATTER_FIELD, IMPLICIT_FRONT_MATTER } from "./constants.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 
-export function frontMatterOpener(source: string): string | undefined {
-  return /^(-{3,})[\t ]*(?=[\r\n]|$)/.exec(source)?.[1];
-}
-
 /**
  * myst-parser replaces its `front_matter` token with an ordinary `yaml` fence, so the
  * tree alone cannot tell front matter from a leading ```yaml block. The source can:
