@@ -457,6 +457,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     </form>
     <FolderDialog open={choosingFile} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={folders}
       browse={browseFiles} places={fileRoots} onOpen={chooseFile} onClose={() => setChoosingFile(false)}
+      preserveOutsideFocus={() => !filePicked.current}
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />
   </aside>;
 }

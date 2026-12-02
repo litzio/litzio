@@ -140,7 +140,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
     </div>
     {folderProblem ? <Notice tone="error" className="plugin-list-error">{i18n.t("Could not open the plugin folder.")}</Notice> : null}
     <FolderDialog open={choosing} title={i18n.t("Add plugin…")} initialPath="" recent={[]}
-      browse={browse} places={places} returnFocus={addButton} pendingLabel={i18n.t("Adding…")}
+      browse={browse} places={places} returnFocus={addButton} preserveOutsideFocus pendingLabel={i18n.t("Adding…")}
       onClose={() => setChoosing(false)} onOpen={async directory => {
         try {
           await change("register", { directory });
@@ -186,7 +186,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
     })}
     <Dialog open={!!trust} onOpenChange={open => { if (!open && !busy) setTrust(undefined); }}><DialogContent className="plugin-settings-dialog"><DialogHeader><DialogTitle>{i18n.t("Trust and enable {{name}}?", { name: trust?.name ?? trust?.id ?? "" })}</DialogTitle><DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader><div className="settings-actions"><Button disabled={busy} onClick={() => { if (trust) void runRow(trust, "enable", true); }}>{i18n.t("Trust and enable")}</Button><Button disabled={busy} variant="outline" onClick={() => setTrust(undefined)}>{i18n.t("Cancel")}</Button></div></DialogContent></Dialog>
     <Dialog open={!!current} onOpenChange={open => { if (!open && (!pending || currentApply && !currentApply.finishedAt)) setSelected(undefined); }}>
-      <DialogContent className="plugin-settings-dialog" finalFocus={addButton}>
+      <DialogContent className="plugin-settings-dialog" preserveOutsideFocus finalFocus={addButton}>
         <DialogHeader>
           <DialogTitle>{current?.name ?? current?.id}</DialogTitle>
           <DialogDescription>{current?.description}</DialogDescription>
@@ -279,7 +279,7 @@ function GitHubPluginDialog({ open, returnFocus, onClose, add, active, applyProg
     } catch (error) { failed(error); } finally { setPending(false); }
   };
   return <Dialog open={open} onOpenChange={next => { if (!next && (!pending || found)) onClose(); }}>
-    <DialogContent className="plugin-settings-dialog" finalFocus={returnFocus}>
+    <DialogContent className="plugin-settings-dialog" preserveOutsideFocus finalFocus={returnFocus}>
       <DialogHeader><DialogTitle>{i18n.t("Add plugin from GitHub")}</DialogTitle><DialogDescription>{i18n.t("Public repository or plugin folder address")}</DialogDescription></DialogHeader>
       <form className="plugin-github-address" onSubmit={event => { event.preventDefault(); if (address.trim() && !pending) void find(); }}>
         <Input aria-label={i18n.t("GitHub address")} placeholder="https://github.com/owner/repo" value={address} disabled={busy} spellCheck={false} autoComplete="off"

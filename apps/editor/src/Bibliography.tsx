@@ -97,7 +97,7 @@ export const BibliographyContent = forwardRef<BibliographyHandle, {
       </ul> : null}
     </section> : null}
     <Dialog open={editable && connectOpen} onOpenChange={setConnectOpen}>
-      <DialogContent finalFocus={() => returnFocus.current ?? true} aria-busy={loading}>
+      <DialogContent preserveOutsideFocus finalFocus={returnFocus} aria-busy={loading}>
         <DialogTitle>{i18n.t("Connect bibliography…")}</DialogTitle>
         {candidates !== null ? <div className="bibliography-choices min-w-0" role="group" aria-label={i18n.t("Bibliography files in this folder")}>
           <p className="bibliography-status">{i18n.t("Bibliography files in this folder")}</p>

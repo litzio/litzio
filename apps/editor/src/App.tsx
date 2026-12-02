@@ -1810,6 +1810,7 @@ function EditorApp() {
         }}
         onCreateFolder={(parent, name) => createFolder(parent, name, screenFolderRequest.current?.client)}
         returnFocus={dialogReturnFocus}
+        preserveOutsideFocus
         finalFocus={() => folderNewReady.current || pendingFolderFocus.current || screenFolderRequest.current?.root ? false : shellReturnFocus(dialogReturnFocus.current)}
         onClose={() => { setFolderDialog(false); setNewAfterFolder(false); if (!folderNewReady.current) setNewTemplate(undefined); }}
       />
@@ -1824,6 +1825,7 @@ function EditorApp() {
         places={imagePlaces}
         onOpen={selectImage}
         returnFocus={imageReturnFocus}
+        preserveOutsideFocus
         onClose={closeImageChoice}
       /></HostClientContext.Provider>
       {saveTemplate ? <SaveTemplateDialog {...saveTemplate} onClose={() => setSaveTemplate(undefined)}

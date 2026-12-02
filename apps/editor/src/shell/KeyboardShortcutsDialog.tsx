@@ -74,7 +74,7 @@ export function KeyboardShortcutsDialog({ open, returnFocus, onClose }: {
   useTranslation();
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
-      <DialogContent className="sm:max-w-[var(--layout-folder-picker-width)]" finalFocus={() => returnFocus.current ?? true}>
+      <DialogContent className="sm:max-w-[var(--layout-folder-picker-width)]" preserveOutsideFocus finalFocus={returnFocus}>
         <DialogHeader title={i18n.t("Editing shortcuts in the Visual editor where supported.")}>
           <DialogTitle>{i18n.t("Keyboard shortcuts")}</DialogTitle>
         </DialogHeader>

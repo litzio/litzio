@@ -20,7 +20,7 @@ export function UnsavedChangesDialog({ open, pending, remaining = 0, documentNam
   useTranslation();
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !pending) onCancel(); }}>
-      <DialogContent showCloseButton={false} finalFocus={finalFocus} aria-busy={pending}>
+      <DialogContent showCloseButton={false} preserveOutsideFocus finalFocus={finalFocus} aria-busy={pending}>
         <DialogHeader>
           <DialogTitle>{i18n.t("Save changes?")}</DialogTitle>
           <DialogDescription render={<div />} className="grid gap-3 [overflow-wrap:anywhere]">

@@ -76,6 +76,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}
       onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
       <DialogContent showCloseButton={false} initialFocus={nameField}
+        preserveOutsideFocus={() => !created.current}
         finalFocus={() => created.current && createdFocusTarget ? createdFocusTarget() ?? true : finalFocus?.() ?? returnFocus?.current ?? true}>
         <form
           className="grid gap-3"

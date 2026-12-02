@@ -182,6 +182,40 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   }
   result.historyAndShortcutGuide = true;
 
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const paragraph = editor().locator('p').first();
+  const paragraphBefore = await paragraph.textContent();
+  const launcher = page.getByRole('button', {name:'Find documents and commands',exact:true});
+  await launcher.focus();
+  await launcher.click();
+  await waitForInput();
+  await input().fill('> keyboard shortcuts');
+  await page.keyboard.press('Enter');
+  const guide = page.locator('[data-slot="dialog-content"]').filter({
+    has:page.getByText('Keyboard shortcuts', {exact:true}),
+  });
+  const target = await paragraph.boundingBox();
+  check(target, 'Document paragraph was not visible behind the shortcut guide');
+  await guide.evaluate(async popup => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.allSettled(popup.getAnimations().map(animation => animation.finished));
+    document.addEventListener('pointerdown', event => {
+      window.clickedEditorDuringGuideExit = popup.isConnected &&
+        popup.hasAttribute('data-ending-style') && !!event.target.closest('.document-editor');
+    }, {capture:true,once:true});
+  });
+  await page.keyboard.press('Escape');
+  // Let a real click reach the page while the guide is still leaving.
+  await page.mouse.click(target.x + 8, target.y + target.height / 2);
+  await guide.waitFor({state:'detached'});
+  check(await page.evaluate(() => window.clickedEditorDuringGuideExit), 'Click missed the shortcut guide exit');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' exit-focus');
+  check((await paragraph.textContent()).includes(' exit-focus'), 'Shortcut guide took focus from the clicked paragraph');
+  await page.keyboard.press('Control+z');
+  check(await paragraph.textContent() === paragraphBefore, 'Exit-focus input did not undo cleanly');
+  await page.emulateMedia({reducedMotion:'reduce'});
+
   for (const shiftKey of [false, true]) {
     const allowed = await page.evaluate(shiftKey => window.dispatchEvent(new KeyboardEvent('keydown',
       {key:'p',code:'KeyP',ctrlKey:true,shiftKey,bubbles:true,cancelable:true})), shiftKey);
@@ -477,6 +511,8 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   result.shortcutAndImeOwnership = true;
 
   // Settings is a task tab; Command Center can reopen over it without duplicating it.
+  await editor().focus();
+  const folderReturnTarget = await page.evaluateHandle(() => document.activeElement);
   const settingsMatches = await run('Settings');
   check(settingsMatches.includes('Refresh folder'), 'Settings search did not exercise a matching folder path');
   await page.getByTestId('settings-dialog').waitFor();
@@ -489,7 +525,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   check(await page.getByTestId('link-form').count()===0, 'Link form opened over Settings');
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-dialog').waitFor({state:'detached'});
-  const folderReturnTarget = await page.evaluateHandle(() => document.activeElement);
+  await page.waitForFunction(target => target === document.activeElement, folderReturnTarget);
   await run('Open folder…');
   await page.getByRole('listbox').waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute('role')==='listbox', null, {timeout:5000});

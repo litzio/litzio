@@ -11,7 +11,7 @@ export function OpenRefusalDialog({ openRefusal, setOpenRefusal, openRefusalRetu
   document: unknown;
 }) {
   return (<Dialog open={openRefusal !== null} onOpenChange={(open) => { if (!open) setOpenRefusal(null); }}>
-        <DialogContent showCloseButton={false} finalFocus={openRefusalReturnFocus}>
+        <DialogContent showCloseButton={false} preserveOutsideFocus finalFocus={openRefusalReturnFocus}>
           <DialogHeader>
             <DialogTitle>{i18n.t("Cannot open document")}</DialogTitle>
             <DialogDescription render={<div />} className="grid gap-4 [overflow-wrap:anywhere]">
@@ -38,7 +38,7 @@ export function ReloadChangesDialog({ reloadDialog, switching, setReloadDialog, 
   reloadFromDisk(): unknown;
 }) {
   return (<Dialog open={reloadDialog} onOpenChange={(open) => { if (!switching) setReloadDialog(open); }}>
-        <DialogContent showCloseButton={false} finalFocus={fileActionsToggle}>
+        <DialogContent showCloseButton={false} preserveOutsideFocus finalFocus={fileActionsToggle}>
           <DialogHeader>
             <DialogTitle>{switching ? i18n.t("Reloading…") : i18n.t("Discard local changes?")}</DialogTitle>
             <DialogDescription>{i18n.t("Reload replaces your unsaved changes and unapplied drafts with the file on disk. Keep editing to preserve them. Source lets you copy applied content first.")}</DialogDescription>
