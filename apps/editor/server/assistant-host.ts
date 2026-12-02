@@ -60,7 +60,7 @@ function providerReads<T>(read: (provider: AiProvider) => Promise<T>) {
 /** Official daemon feature. Connections and turns live until daemon shutdown. */
 export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, settingsFile?: string, options?: { agent?: ProviderConnections; run?: HostRun; plugins?: PluginService; paths?: ReturnType<typeof hostPaths>; origin?(): string | undefined; log?: (message: string) => void }) {
   const paths = options?.paths ?? hostPaths(options?.run, { ...process.env });
-  const { settings, configure } = createAssistantSettings(settingsFile ?? paths.settingsFile("assistant"), paths.assistantDefaults);
+  const { settings, settingsForConfigure, configure } = createAssistantSettings(settingsFile ?? paths.settingsFile("assistant"), paths.assistantDefaults);
   const plugins = options?.plugins;
   let closed = false, closing: Promise<void> | undefined;
   let agent = options?.agent;
@@ -181,29 +181,38 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args.action === "interrupt") return history().interrupt(args.id);
       throw new Error("Unknown conversation action.");
   };
+  let configurationQueue = Promise.resolve();
+  const configureSettings = async (args: unknown) => {
+    if (closed) throw new Error("The Assistant Host is closing.");
+    const next = checkedAssistantSettings(args), current = settingsForConfigure();
+    const selected = next.provider;
+    const addressChanged = next.ollamaUrl !== current?.ollamaUrl;
+    if (!current || selected !== current.provider || next.model !== current.model || next.reasoningEffort !== current.reasoningEffort) {
+      // Recovery has no saved address to read. An Ollama change uses the address being saved.
+      const catalog = !current || (selected === "ollama" && addressChanged)
+        ? await providerConnection().models(selected, "fresh", next.ollamaUrl ?? DEFAULT_OLLAMA_URL)
+        : await assistantOperations.assistantModels({ provider: selected });
+      const model = catalog.models.find(model => model.model === next.model);
+      if (!model) throw new Error(`AI model: allowed values for ${selected}: ${catalog.models.map(model => model.model).join(", ") || "none available"}.`);
+      if (!model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === next.reasoningEffort)) {
+        if (selected === "ollama") next.reasoningEffort = model.defaultReasoningEffort;
+        else throw new Error(`AI reasoningEffort: allowed values for ${next.model}: ${model.supportedReasoningEfforts.map(effort => effort.reasoningEffort).join(", ") || "none available"}.`);
+      }
+    }
+    if (closed) throw new Error("The Assistant Host is closing.");
+    if (current && selected !== current.provider) conversations?.expireProviderQuestions(current.provider);
+    const saved = configure(next);
+    if (addressChanged) { readModels.forget("ollama"); readDiagnostics.forget("ollama"); }
+    return saved;
+  };
   const invoke = async (operation: string, args: any = {}): Promise<any> => {
     if (closed) throw new Error("The Assistant Host is closing.");
     if (operation === "settings") return settings();
     if (operation === "configure") {
-      const current = settings(), next = checkedAssistantSettings(args);
-      const selected = provider(next);
-      const addressChanged = next.ollamaUrl !== current.ollamaUrl;
-      if (selected !== current.provider || next?.model !== current.model || next?.reasoningEffort !== current.reasoningEffort) {
-        // The model is validated against the catalog of the address being saved (next), not the stored one.
-        const catalog = selected === "ollama" && addressChanged ? await providerConnection().models("ollama", "fresh", next.ollamaUrl)
-          : await assistantOperations.assistantModels({ provider: selected });
-        const model = catalog.models.find(model => model.model === next.model);
-        if (!model) throw new Error(`AI model: allowed values for ${selected}: ${catalog.models.map(model => model.model).join(", ") || "none available"}.`);
-        if (!model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === next.reasoningEffort)) {
-          if (selected === "ollama") next.reasoningEffort = model.defaultReasoningEffort;
-          else throw new Error(`AI reasoningEffort: allowed values for ${next.model}: ${model.supportedReasoningEfforts.map(effort => effort.reasoningEffort).join(", ") || "none available"}.`);
-        }
-      }
-      if (closed) throw new Error("The Assistant Host is closing.");
-      if (selected !== current.provider) conversations?.expireProviderQuestions(current.provider);
-      const saved = configure(next);
-      if (addressChanged) { readModels.forget("ollama"); readDiagnostics.forget("ollama"); }
-      return saved;
+      const result = configurationQueue.then(() => configureSettings(args));
+      // A rejected change still lets the next one read and validate against the saved snapshot.
+      configurationQueue = result.then(() => undefined, () => undefined);
+      return result;
     }
     if (!Object.hasOwn(assistantOperations, operation)) throw new Error("Unknown assistant operation.");
     let result:any = await assistantOperations[operation as keyof typeof assistantOperations](args);
