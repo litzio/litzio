@@ -13,6 +13,7 @@ type Result = { count: CharacterCount } | { error: string };
 export function DocumentCharacterCountDialog({ ref }: { ref: Ref<DocumentCharacterCountHandle> }) {
   const { t, i18n } = useTranslation();
   const [result, setResult] = useState<Result | "loading" | null>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const request = useRef(0);
   useImperativeHandle(ref, () => ({
@@ -35,7 +36,12 @@ export function DocumentCharacterCountDialog({ ref }: { ref: Ref<DocumentCharact
   return <Dialog open={result !== null} onOpenChange={open => {
     if (!open) { request.current++; setResult(null); }
   }}>
-    <DialogContent showCloseButton={false} finalFocus={() => returnFocus.current ?? true}>
+    <DialogContent ref={popup} showCloseButton={false} finalFocus={() => {
+      const active = document.activeElement;
+      // An explicit Base UI return target overrides focus acquired during the exit.
+      if (active && active !== document.body && !popup.current?.contains(active)) return false;
+      return returnFocus.current ?? true;
+    }}>
       <DialogHeader>
         <DialogTitle>{t("Character count")}</DialogTitle>
         <DialogDescription aria-live="polite" data-testid={result && result !== "loading" ? "character-count-result" : undefined}>

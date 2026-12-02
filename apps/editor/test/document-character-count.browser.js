@@ -20,12 +20,32 @@ async (page, { openPath, expect, textFixture, screenshots }) => {
     await page.keyboard.press("Escape");
     await expect(result).toHaveCount(0);
   };
+  const originRow = page.getByTestId("sidebar").getByRole("treeitem", { name: "native.md", exact: true });
+  const paragraph = page.getByRole("paragraph").filter({ hasText: "Hello world." });
+  const target = await paragraph.boundingBox();
+  if (!target) throw new Error("The document paragraph is not visible");
+  const dialog = page.locator('[data-slot="dialog-content"]').filter({ hasText: "Character count" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await originRow.focus();
   await count();
   await expect(result).toHaveText("25 with spaces · 23 without spaces");
-  await close();
-  await page.getByRole("paragraph").filter({ hasText: "Hello world." }).click();
+  await page.keyboard.press("Escape");
+  await expect(originRow).toBeFocused();
+
+  await count();
+  await expect(result).toHaveText("25 with spaces · 23 without spaces");
+  await dialog.evaluate(async popup => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.allSettled(popup.getAnimations().map(animation => animation.finished));
+  });
+  await page.keyboard.press("Escape");
+  // Send a real pointer click without waiting for the exiting popup to detach.
+  await page.mouse.click(target.x + 8, target.y + target.height / 2);
+  await dialog.waitFor({ state: "detached" });
   await page.keyboard.press("End");
   await page.keyboard.type(" OK");
+  await expect(paragraph).toHaveText("Hello world. OK");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await count();
   await expect(result).toHaveText("28 with spaces · 25 without spaces");
   await close();
