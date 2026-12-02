@@ -11,8 +11,10 @@ export type ConversationIndexEntry = AssistantConversationInfo & { attachments?:
 
 export const attachmentFileName = /^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$/;
 
-export function conversationIndexUnavailable() {
-  return new Error("Assistant conversation index is unavailable. Restore conversations.json from a backup in the Assistant working folder, keep the attachments folder, and restart the Host.");
+export class ConversationIndexUnavailable extends Error {
+  constructor() {
+    super("Assistant conversation index is unavailable. Restore conversations.json from a backup in the Assistant working folder, keep the attachments folder, and restart the Host.");
+  }
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -54,9 +56,9 @@ export class AssistantConversationIndex {
     try { entries = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(this.file))); }
     catch (error) {
       if (!this.seen && (error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-      throw conversationIndexUnavailable();
+      throw new ConversationIndexUnavailable();
     }
-    if (!validIndex(entries, path.join(this.cwd, "attachments"))) throw conversationIndexUnavailable();
+    if (!validIndex(entries, path.join(this.cwd, "attachments"))) throw new ConversationIndexUnavailable();
     this.seen = true;
     return entries;
   }

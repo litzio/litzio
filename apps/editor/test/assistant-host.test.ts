@@ -309,6 +309,16 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const loaded=await fetch(`${origin}/api/assistant/conversations?id=${c.id}`).then(r=>r.json());assert.equal(loaded.id,c.id);
   const continued=await post({action:"send",id:c.id,submissionId:"continue-large-review",message:"Continue review",folders:[],model:"gpt-6.1-sol",reasoningEffort:"medium"});
   assert.equal(continued.submission.status,"accepted");assert.equal(continued.conversation.id,c.id);
+  const index = path.join(agent.cwd, "conversations.json");
+  writeFileSync(index, "{");
+  // The provider can still emit events for an admitted turn if the index later becomes unreadable.
+  await agent.client.request("fixture/async-question", { threadId: c.id, itemId: "question-after-index-damage", questions });
+  const settings = await fetch(`${origin}/api/assistant/settings`);
+  assert.equal(settings.status, 200, await settings.text());
+  const damagedHistory = await fetch(`${origin}/api/assistant/conversations?id=${c.id}`);
+  assert.equal(damagedHistory.status, 400);
+  assert.match(await damagedHistory.text(), /Restore conversations\.json/);
+  assert.equal(readFileSync(index, "utf8"), "{");
 });
 
 test("history rename, archive and unarchive keep order over HTTP and explicit-Host CLI; sending unarchives", async t => {

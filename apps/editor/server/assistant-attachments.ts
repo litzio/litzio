@@ -5,7 +5,7 @@ import { validateImage } from "./image-validation.ts";
 import { ASSET_TYPES } from "../shared/asset-policy.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { AssistantFileReference } from "../shared/assistant.ts";
-import { AssistantConversationIndex, attachmentFileName, conversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
+import { AssistantConversationIndex, attachmentFileName, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 
 export type AttachmentRecord = { file: string; digest: string; identity: string; owner?: string };
 type Record = AttachmentRecord;
@@ -24,7 +24,7 @@ export class AssistantAttachments {
     const entries = this.index.read();
     if (entries === undefined && fs.readdirSync(this.directory).some(name =>
       attachmentFileName.test(name) && !this.records.some(record => record.file === path.join(this.directory, name)))) {
-      throw conversationIndexUnavailable();
+      throw new ConversationIndexUnavailable();
     }
     return entries;
   }
