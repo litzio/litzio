@@ -477,6 +477,19 @@ test("GitHub alerts share existing admonition meaning and keep literal quotes an
   }
 });
 
+test("native admonitions refuse unsupported options before canonical writing can drop them", () => {
+  for (const body of [
+    ":::{note}\n:class: x\n\nBody.\n:::\n",
+    ":::{note}\n:title: nested\n\nBody.\n:::\n",
+    ":::{note}\n---\ntitle: nested\n---\n\nBody.\n:::\n",
+    "```{note}\n---\nclass: x\n---\n\nBody.\n```\n",
+    "```{note}\n---\ntitle: nested\n---\n\nBody.\n```\n",
+    ":::{note}\n---\nconstructor: x\n---\n\nBody.\n:::\n",
+  ]) {
+    assert.throws(() => parse(body), { name: "NativeDocumentError", code: "native-content" }, body);
+  }
+});
+
 test("an image that a bare Markdown image cannot keep stays a Figure without dropping other conventions or the fast-save baseline", () => {
   // Korean and space paths read back percent-encoded or not as an image.
   const source = native("# T\n\nFirst ~~struck~~.\n\n:::{figure} ./그림 1.png\n:::\n\n:::{figure} ./사진.png\n:alt: 사진\n:::\n\n" +
