@@ -1,7 +1,7 @@
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, File, FileText, Folder, FolderPlus, HardDrive, House, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -36,6 +36,7 @@ type FolderDialogProps = {
   returnFocus?: RefObject<HTMLElement | null>;
   /** A chained dialog can suppress return focus while it takes ownership. */
   finalFocus?(): HTMLElement | boolean;
+  preserveOutsideFocus?: ComponentProps<typeof DialogContent>["preserveOutsideFocus"];
   onClose(): void;
   /** Runs after focus/inertness is released, so a following dialog can own focus. */
   onClosed?(): void;
@@ -55,7 +56,7 @@ const folderName = (folder: string) => splitDocumentPath(folder.replace(/(?<=.)[
  * Shared Host picker: a browsed location, single selection and optional address draft.
  * Browsing and sorting belong to this opening; only explicit confirmation leaves the dialog.
  */
-export function FolderDialog({ open, title, description, choose = "folder", extensions, selectOnly = false, initialPath, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, onCreateFolder, returnFocus, finalFocus, onClose, onClosed }: FolderDialogProps) {
+export function FolderDialog({ open, title, description, choose = "folder", extensions, selectOnly = false, initialPath, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, onCreateFolder, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed }: FolderDialogProps) {
   useTranslation();
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string>();
@@ -276,7 +277,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
       if (creating && details.reason === "escape-key") cancelCreate(); else onClose();
     }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
       <DialogContent className="folder-picker sm:max-w-[var(--layout-folder-picker-width)]" showCloseButton={!pending}
-        initialFocus={() => list.current} finalFocus={finalFocus ?? (() => returnFocus?.current ?? true)}
+        initialFocus={() => list.current} preserveOutsideFocus={preserveOutsideFocus} finalFocus={finalFocus ?? (() => returnFocus?.current ?? true)}
         onKeyDown={event => {
           if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") { event.preventDefault(); editPath(); }
           if (event.altKey && ["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) { event.preventDefault(); if (event.key === "ArrowUp") { if (parent) go(parent.path); } else travel(event.key === "ArrowLeft" ? -1 : 1); }

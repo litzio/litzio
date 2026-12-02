@@ -83,7 +83,7 @@ export function RecoveryDeleteDialog({ open, pending, path, finalFocus, onCancel
 }) {
   useTranslation();
   return <Dialog open={open} onOpenChange={next => { if (!next && !pending) onCancel(); }}>
-    <DialogContent showCloseButton={false} finalFocus={finalFocus} aria-busy={pending}>
+    <DialogContent showCloseButton={false} preserveOutsideFocus finalFocus={finalFocus} aria-busy={pending}>
       <DialogHeader>
         <DialogTitle>{path === undefined ? i18n.t("Delete all recovery records?") : i18n.t("Delete recovery record?")}</DialogTitle>
         <DialogDescription render={<div />} className="grid gap-3 [overflow-wrap:anywhere]">

@@ -21,7 +21,7 @@ function Dialog({ open, onClose, title, description, returnFocus, children, foot
   children?: ReactNode; footer?: ReactNode; testId?: string;
 }) {
   return <BaseDialog open={open} onOpenChange={value => { if (!value) onClose(); }}>
-    <DialogContent finalFocus={returnFocus} data-testid={testId}>
+    <DialogContent preserveOutsideFocus finalFocus={returnFocus} data-testid={testId}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
       {children}<DialogFooter>{footer}</DialogFooter>
     </DialogContent>

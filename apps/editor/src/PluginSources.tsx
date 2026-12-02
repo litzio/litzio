@@ -327,7 +327,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       </> : null}
     </> : null}
     <Dialog open={adding} onOpenChange={open => { if (!open && !saving) setAdding(false); }}>
-      <DialogContent className="plugin-source-add-dialog" showCloseButton={false} finalFocus={addButton}>
+      <DialogContent className="plugin-source-add-dialog" showCloseButton={false} preserveOutsideFocus finalFocus={addButton}>
         <DialogHeader><DialogTitle>{i18n.t(creating ? "Create a new plugin source?" : "Add plugin source")}</DialogTitle>
           <DialogDescription>{creating ? address : i18n.t("Plugins from this source run on this PC with your permissions. You will confirm each plugin when you install it.")}</DialogDescription></DialogHeader>
         <form className="plugin-source-form" onSubmit={async event => {
@@ -361,12 +361,14 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           </DialogFooter>
         </form>
         <FolderDialog open={choosingFolder} title={i18n.t("Choose folder")} selectOnly initialPath={/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(address.trim()) ? address.trim() : ""}
-          recent={[]} browse={browse} places={places} returnFocus={chooseFolderButton} onClose={() => setChoosingFolder(false)}
+          recent={[]} browse={browse} places={places} returnFocus={chooseFolderButton} preserveOutsideFocus onClose={() => setChoosingFolder(false)}
           onOpen={async folder => { setAddress(folder); setProblem(""); return ""; }} />
       </DialogContent>
     </Dialog>
     <Dialog open={!!publishConfirm} onOpenChange={open => { if (!open) setPublishConfirm(undefined); }}>
-      <DialogContent showCloseButton={false} initialFocus={cancelPublish} finalFocus={() => publishButton.current?.disabled ? filterInput.current ?? true : publishButton.current ?? true}>
+      <DialogContent showCloseButton={false} initialFocus={cancelPublish}
+        preserveOutsideFocus={() => !!publishButton.current && !publishButton.current.disabled}
+        finalFocus={() => publishButton.current?.disabled ? filterInput.current ?? true : publishButton.current ?? true}>
         <DialogHeader><DialogTitle>{i18n.t("Publish with these .env files?")}</DialogTitle>
           <DialogDescription>{i18n.t("These files from the original folder will be included. Remove files containing secrets before publishing.")}</DialogDescription></DialogHeader>
         <ul>{publishConfirm?.flatMap(item => item.env.map(file => <li key={item.id + ":" + file}>{item.name} · {file}</li>))}</ul>
@@ -386,7 +388,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         finally { setSaving(false); }
       }} /> : null}
     <Dialog open={!!confirm} onOpenChange={open => { if (!open) setConfirm(undefined); }}>
-      <DialogContent showCloseButton={false} initialFocus={cancelInstall} finalFocus={() => {
+      <DialogContent showCloseButton={false} initialFocus={cancelInstall}
+        preserveOutsideFocus={() => !!installButton.current?.isConnected && !installButton.current.disabled} finalFocus={() => {
         const button = installButton.current;
         return (button?.isConnected && !button.disabled ? button : filterInput.current) ?? true;
       }}>

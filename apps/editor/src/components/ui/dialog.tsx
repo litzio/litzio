@@ -42,12 +42,30 @@ function DialogOverlay({
 function DialogContent({
   className,
   children,
+  ref,
+  finalFocus,
+  preserveOutsideFocus,
   showCloseButton = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /** Guard a return target. A predicate can let an operation's focus handoff take precedence. */
+  preserveOutsideFocus?: boolean | (() => boolean)
 }) {
   useTranslation();
+  const popup = React.useRef<HTMLDivElement>(null)
+  const setPopup = React.useCallback((element: HTMLDivElement | null) => {
+    popup.current = element
+    if (typeof ref === "function") {
+      const cleanup = ref(element)
+      if (cleanup) return () => {
+        popup.current = null
+        cleanup()
+      }
+    } else if (ref) {
+      ref.current = element
+    }
+  }, [ref])
   return (
     <DialogPortal>
       {/* Nested dialogs need their own backdrop above the parent popup for outside dismissal. */}
@@ -58,6 +76,16 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] overflow-y-auto w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground border border-border shadow-[var(--shadow-overlay)] outline-none sm:max-w-sm",
           className
         )}
+        ref={preserveOutsideFocus ? setPopup : ref}
+        finalFocus={preserveOutsideFocus ? closeType => {
+          const guard = typeof preserveOutsideFocus === "function" ? preserveOutsideFocus() : preserveOutsideFocus
+          const document = popup.current?.ownerDocument ?? globalThis.document
+          const active = document.activeElement
+          // Base UI's explicit target can override focus acquired during the exit.
+          if (guard && active && active !== document.body && !popup.current?.contains(active)) return false
+          if (typeof finalFocus === "function") return finalFocus(closeType)
+          return typeof finalFocus === "object" ? finalFocus.current ?? true : finalFocus ?? true
+        } : finalFocus}
         {...props}
       >
         {children}

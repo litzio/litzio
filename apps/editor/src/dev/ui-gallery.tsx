@@ -73,7 +73,7 @@ function SurfaceExamples({ state }: { state: ExampleState }) {
     <div className="ui-gallery-row">
       <Button ref={dialogTrigger} variant="outline" disabled={disabled} onClick={() => setDialog(true)}>Open dialog</Button>
       <Dialog open={dialog} onOpenChange={setDialog}>
-        <DialogContent initialFocus={name} finalFocus={dialogTrigger}>
+        <DialogContent initialFocus={name} preserveOutsideFocus finalFocus={dialogTrigger}>
           <DialogHeader><DialogTitle>Example dialog</DialogTitle><DialogDescription>A local example; no document is changed.</DialogDescription></DialogHeader>
           <label htmlFor="gallery-dialog-name">Name</label><Input ref={name} id="gallery-dialog-name" defaultValue="Example" />
           <DialogFooter><Button variant="outline" onClick={() => setDialog(false)}>Cancel</Button><Button onClick={() => setDialog(false)}>Done</Button></DialogFooter>
