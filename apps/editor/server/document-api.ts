@@ -520,7 +520,9 @@ export async function handleDocumentRequest(
     if (url.startsWith("/api/")) {
     try {
       if (url === "/api/plugins/icon" && req.method === "GET" && services?.plugins) {
-        const icon = await services.plugins.host.icon(query.get("id") ?? "", query.get("digest") ?? "");
+        const host = services.plugins.host;
+        if (!host) throw new Error("Plugin icon unavailable");
+        const icon = await host.icon(query.get("id") ?? "", query.get("digest") ?? "");
         res.setHeader("Content-Type", icon.mime);
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Content-Disposition", "attachment");

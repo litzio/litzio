@@ -786,7 +786,7 @@ test("Codex plugin tools share Host reads, enforce turn permission and restore m
   const log = path.join(root, "provider.jsonl"), secret = "synthetic-plugin-tool-PAT-private";
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url)), log] }, undefined, { packaged: false, checkoutRoot: root });
   const host = new PluginHost(path.join(root, "plugins.json"), { secrets: { supported: true, async read() { return secret; }, async set() {}, async status() { return true; }, async delete() {} } });
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), host);
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => host);
   try {
     const settings = { provider: "codex" as const, permissionMode: "full-access" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
     const directory = lifecycleFixture(root, "fixture.lookup", `export function activate(c){return {operations:{
@@ -2070,13 +2070,15 @@ test("plugin service shutdown confirms both ready and loading children exit", { 
   let release!: () => void, entered!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const waiting = new Promise<void>(resolve => { entered = resolve; });
-  const start = service.host.start.bind(service.host);
-  t.mock.method(service.host, "start", async () => { await start(); entered(); await gate; });
-  const cleanup = t.mock.method(service.host, "close", service.host.close.bind(service.host));
+  const host = service.host;
+  assert.ok(host);
+  const start = host.start.bind(host);
+  t.mock.method(host, "start", async () => { await start(); entered(); await gate; });
+  const cleanup = t.mock.method(host, "close", host.close.bind(host));
   close = async () => { release(); await service.close(); };
   const starting = service.start();
   await waiting;
-  const pid = Number((await service.host.list()).find(plugin => plugin.id === "fixture.start")!.status!.message);
+  const pid = Number((await host.list()).find(plugin => plugin.id === "fixture.start")!.status!.message);
   assert.ok(pid > 0); assert.doesNotThrow(() => process.kill(pid, 0));
   let closed = false;
   const closing = service.close();

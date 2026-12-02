@@ -86,7 +86,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     readDiagnostics.invalidate(selected);
   };
   let conversations: AssistantConversations | undefined;
-  const history = () => conversations ??= new AssistantConversations(providerConnection(), access, plugins?.host);
+  const history = () => conversations ??= new AssistantConversations(providerConnection(), access, () => plugins?.host);
   const provider = (args?: { provider?: AiProvider }): AiProvider => {
     const value = args?.provider ?? settings().provider;
     if (!isAiProvider(value)) throw new Error("Invalid AI provider.");
@@ -104,7 +104,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       plugins?.begin();
       const catalog = await providerConnection().skills();
       return { ...catalog, skills: catalog.skills.map(skill => {
-        const displayName = plugins?.host.skillDisplayName(skill.path);
+        const displayName = plugins?.host?.skillDisplayName(skill.path);
         return displayName ? { ...skill, displayName } : skill;
       }) };
     },

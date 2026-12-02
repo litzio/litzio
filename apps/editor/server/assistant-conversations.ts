@@ -130,7 +130,9 @@ export class AssistantConversations {
   }
   /** An ACP connection's launch settings are process-wide: one send at a time per connection. Codex sends are per conversation. */
   private sendKey(provider: AiProvider, id?: string) { return providerEngine(provider) === "acp" ? provider : id ?? "new"; }
-  constructor(private connection: ProviderConnections, private access: FileAccess, private plugins?: PluginHost) {
+  private get plugins() { return this.pluginHost?.(); }
+
+  constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined) {
     this.attachments = new AssistantAttachments(connection.cwd);
     this.index = new AssistantConversationIndex(connection, this.attachments);
     for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
