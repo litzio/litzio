@@ -1,6 +1,7 @@
 import { createMystParser } from "myst-parser";
 import type { VFile } from "vfile";
 import { DocumentWriteError } from "../write-error.ts";
+import { restrictFrontMatter } from "./front-matter.ts";
 import { installedRule } from "./tokenizer-rule.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 
@@ -31,6 +32,7 @@ export function parseLinkDefinitions(text: string, file: VFile, options: Paramet
         ...(definition === undefined ? {} : { [sourceLink]: definition }) };
     } },
   } } }, tokenizer => {
+    restrictFrontMatter(tokenizer);
     tokenizer.core.ruler.before("block", "reference_source_scope", state => { rootSource ??= state.src; });
     const definitionRule = installedRule(tokenizer.block.ruler, "reference");
     tokenizer.block.ruler.at("reference", (state, start, end, silent) => {

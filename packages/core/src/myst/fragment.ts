@@ -1,9 +1,9 @@
-import { createTokenizer } from "myst-parser";
 import { getEditableDocument, type EditableBlock } from "../editable.ts";
 import { projectInlineContent, type InlineContent } from "../inline.ts";
 import type { FootnoteDefinition } from "../operations.ts";
+import { createDocumentTokenizer } from "./front-matter.ts";
 import { parseNativeDocument } from "./native.ts";
-import { OPTIONS } from "./parse.ts";
+import { DOCUMENT_OPTIONS } from "./parse.ts";
 import type { MystNode } from "./tree.ts";
 
 /** Markdown read as the whole body of a native document. */
@@ -28,7 +28,7 @@ const FENCE = /^ {0,3}(?:`{3,}|~{3,})/;
  * nodes). None of it can be kept as editable text.
  */
 const CONSUMING_NODES = new Set(["comment", "block"]);
-const tokenizer = createTokenizer(OPTIONS);
+const tokenizer = createDocumentTokenizer(DOCUMENT_OPTIONS);
 
 /**
  * Read Markdown (for example pasted text) as the whole body of a native document, through the

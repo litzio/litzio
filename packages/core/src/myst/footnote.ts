@@ -1,6 +1,6 @@
-import { createTokenizer } from "myst-parser";
 import { inlineContentToNodes, projectInlineContent, type InlineContent } from "../inline.ts";
 import { endnoteOrder, type EndnoteBlock } from "../numbering.ts";
+import { createDocumentTokenizer } from "./front-matter.ts";
 import { rememberLiteralSource } from "./literal-syntax.ts";
 import { labelIdentifier } from "./label.ts";
 import { cloneDocument, type MystDocument, type MystNode } from "./tree.ts";
@@ -26,14 +26,14 @@ const UNREFERENCED = (label: string) => `footnote [^${label}] has no reference, 
 
 type SourceDefinition = { label: string; start: number; end: number };
 
-const tokenizers = new WeakMap<object, ReturnType<typeof createTokenizer>>();
+const tokenizers = new WeakMap<object, ReturnType<typeof createDocumentTokenizer>>();
 
 /** Footnote definitions as written, in source order, with their 1-based lines. `options` are the parse's. */
 function sourceDefinitions(text: string, options: object): SourceDefinition[] {
   if (!text.includes("[^")) return [];
   // Keep definitions in place: the tail rule is what moves, drops and unpositions them.
   let tokenizer = tokenizers.get(options);
-  if (!tokenizer) tokenizers.set(options, tokenizer = createTokenizer(options));
+  if (!tokenizer) tokenizers.set(options, tokenizer = createDocumentTokenizer(options));
   // MyST's nested directive/role parsing re-enables this rule; reset it on every reuse.
   tokenizer.disable("footnote_tail");
   const lines = text.split(/\r?\n/);
