@@ -28,6 +28,7 @@ import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
+import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth, type AssistantLocalSubmission, type AssistantButtonStatus } from "./shell/AssistantPanel.tsx";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
@@ -244,10 +245,6 @@ function EditorApp() {
 
   const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
   const focusedGroup = navigation.groups[focusedGroupIndex]!;
-  const pointerDown = useRef(false);
-  const committedPanelGroup = useRef(focusedGroupIndex);
-  const latestFocusedGroup = useRef(focusedGroupIndex);
-  latestFocusedGroup.current = focusedGroupIndex;
   const activeId = focusedGroup.active;
   useEffect(() => {
     if (!activeId && fullscreen) setTabFullscreen(false);
@@ -443,48 +440,9 @@ function EditorApp() {
   const session = activeId ? sessions.current.get(activeId) : undefined;
   // Hiding task tabs must not change the user's document navigation preference.
   const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
-  const panelGroupIndex = showSplit && pointerDown.current ? committedPanelGroup.current : focusedGroupIndex;
-  if (!showSplit || !pointerDown.current) committedPanelGroup.current = focusedGroupIndex;
-  const splitLeftFocus = showSplit && panelGroupIndex === 0;
-  const splitLeftDockedPanel = splitLeftFocus && documentPanelOpen && !assistantOpen && !panelOverlay && !fullscreen;
-  // Keep split Outline placement steady while a pointer button is down so clicking the other group
-  // does not shift buttons or caret targets under the pointer before pointerup/click completes.
-  useEffect(() => {
-    if (!showSplit) {
-      pointerDown.current = false;
-      return;
-    }
-    let timer: number | undefined;
-    const release = () => {
-      if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
-      if (!pointerDown.current) return;
-      pointerDown.current = false;
-      if (committedPanelGroup.current !== latestFocusedGroup.current) refreshShell();
-    };
-    const onDown = () => {
-      if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
-      pointerDown.current = true;
-    };
-    const onUp = () => {
-      if (!pointerDown.current) return;
-      if (timer !== undefined) window.clearTimeout(timer);
-      timer = window.setTimeout(release, 0);
-    };
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("pointerup", onUp, true);
-    window.addEventListener("pointercancel", release, true);
-    window.addEventListener("click", release);
-    window.addEventListener("blur", release);
-    return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      pointerDown.current = false;
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("pointerup", onUp, true);
-      window.removeEventListener("pointercancel", release, true);
-      window.removeEventListener("click", release);
-      window.removeEventListener("blur", release);
-    };
-  }, [showSplit]);
+  const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
+    showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
+  });
   const nativeSession = session?.kind === "native" ? session : undefined;
   // A fresh editor action replaces an older shell notice such as Copy path.
   useLayoutEffect(() => { if (nativeSession?.noticeAction) setNotice(""); }, [nativeSession?.noticeAction]);

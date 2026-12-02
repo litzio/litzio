@@ -203,7 +203,7 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await surface(aid).getByTestId('equation-cancel').click();
   // Command Center and Outline use focus, including a move from the other visible editor.
   const panel = page.getByTestId('document-panel');
-  const expectDockedOutlineIn = async (side) => {
+  const expectDockedOutlineIn = async (side, rightId = aid) => {
     await expect(panel).toBeVisible();
     await expect(panel).not.toHaveClass(/document-panel--overlay/);
     const boxes = await page.evaluate(({ leftId, rightId }) => {
@@ -213,7 +213,7 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
       const p = box('[data-testid="document-panel"]');
       const d = box('.editor-group-resize');
       return { lHead, rHead, lBody, rBody, p, d, width: window.innerWidth };
-    }, { leftId: bid, rightId: aid });
+    }, { leftId: bid, rightId });
     check(boxes.lBody.width >= 432 && boxes.rBody.width >= 432, `Groups fell below 432px: ${JSON.stringify(boxes)}`);
     check(Math.abs(boxes.lHead.left - boxes.lBody.left) < 1 && Math.abs(boxes.lHead.width - boxes.lBody.width) < 1 &&
       Math.abs(boxes.rHead.left - boxes.rBody.left) < 1 && Math.abs(boxes.rHead.width - boxes.rBody.width) < 1,
@@ -240,6 +240,21 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await surface(aid).locator('.document-editor').focus();
   await expect(page.getByTestId('outline').getByRole('button').first()).toContainText('Group A');
   await expectDockedOutlineIn('right');
+  // When Outline was hidden in the previously focused group (a task tab), pressing into the left
+  // document places Outline in the left group immediately rather than flashing it on the right edge.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(panel).toBeHidden();
+  const leftEditorBox = await surface(bid).locator('.document-editor p').first().boundingBox();
+  await page.mouse.move(leftEditorBox.x + 24, leftEditorBox.y + 8);
+  await page.mouse.down();
+  try {
+    await expectDockedOutlineIn('left', 'settings');
+  } finally {
+    await page.mouse.up();
+  }
+  await page.locator('#tab-settings').focus();
+  await page.keyboard.press('Delete');
+  await expect(surface(aid)).toBeVisible();
   await surface(bid).evaluate(n=>n.scrollTop=180);
   await surface(aid).evaluate(n=>n.scrollTop=420);
   check(await surface(bid).evaluate(n=>n.scrollTop) === 180 && await surface(aid).evaluate(n=>n.scrollTop) === 420, 'Group scrolling was coupled');
@@ -501,14 +516,15 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       await snap('single-group-640-dark');
 
-      // 2) Split: left doc + right doc (left focus and right focus)
+      // 2) Split: left doc + right doc (left focus and right focus; use unedited technical-3.md)
+      const cleanRight = file('technical-3.md');
       await page.evaluate(({ prefix, paths }) => {
         localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths, activePath: paths[0] }));
-      }, { prefix: brand.storagePrefix, paths: [a, b] });
+      }, { prefix: brand.storagePrefix, paths: [a, cleanRight] });
       await setUi('light', 1440, 900);
       await page.reload();
       await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({ state: 'attached' });
-      await page.getByRole('tab', { name: 'technical-2.md', exact: true }).click({ button: 'right' });
+      await page.getByRole('tab', { name: 'technical-3.md', exact: true }).click({ button: 'right' });
       await page.getByRole('menuitem', { name: '오른쪽에 열기', exact: true }).click();
       await expect(groups()).toHaveCount(2);
       for (const [label, width, height] of [['1440', 1440, 900], ['1920', 1920, 1080]]) {
@@ -522,7 +538,7 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
           await page.getByRole('tab', { name: 'technical-1.md', exact: true }).click();
           await expect(page.getByTestId('document-panel')).toBeVisible();
           await snap(`split-doc-doc-left-${label}-${theme}`);
-          await page.getByRole('tab', { name: 'technical-2.md', exact: true }).click();
+          await page.getByRole('tab', { name: 'technical-3.md', exact: true }).click();
           await expect(page.getByTestId('document-panel')).toBeVisible();
           await snap(`split-doc-doc-right-${label}-${theme}`);
         }
