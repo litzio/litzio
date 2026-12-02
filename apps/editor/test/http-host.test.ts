@@ -275,12 +275,19 @@ test("HTTP Host isolates unreadable plugin registrations from document requests"
       client = this;
       return connect.call(this);
     });
-    const { a, send } = await fixture(t, undefined, true, "127.0.0.1", () => {});
     const settings = process.env.LITZIO_PLUGINS_SETTINGS_FILE!;
+    const copy = path.join(`${settings}.artifacts`, randomUUID(), "litzio-plugin.json");
+    const skill = path.join(assistantDirectory, ".agents", "skills", "litzio-plugin-fixture--plugin---guide", "SKILL.md");
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    fs.mkdirSync(path.dirname(skill), { recursive: true });
+    fs.writeFileSync(settings, "{}");
+    fs.writeFileSync(copy, "installed artifact");
+    fs.writeFileSync(skill, "installed skill");
+    t.after(() => fs.rmSync(settings, { force: true }));
+    const { a, host, send } = await fixture(t, undefined, true, "127.0.0.1", () => {});
     // Create history while the constructed PluginHost is still available.
     assert.equal((await send("/api/assistant/conversations")).status, 200);
     fs.writeFileSync(settings, "{");
-    t.after(() => fs.rmSync(settings, { force: true }));
     const response = await send("/api/assistant/conversations", "POST", {
       action: "send", provider: "codex", message: "Read the fixture", folders: [a],
       model: "gpt-6.1-sol", reasoningEffort: "medium",
@@ -300,7 +307,14 @@ test("HTTP Host isolates unreadable plugin registrations from document requests"
     const result = JSON.parse(cli.stdout);
     assert.match(result.error, /Restore .*plugins\.json.*restart the Host/i);
     assert.equal(result.receipt.outcome, "failure");
+    const reload = await (await send("/api/plugins", "POST", { action: "reload", id: "fixture.plugin" })).json();
+    assert.equal(reload.error, result.error);
+    assert.equal(reload.receipt.outcome, "failure");
+    assert.equal(fs.readFileSync(skill, "utf8"), "installed skill");
+    await host.close();
     assert.equal(fs.readFileSync(settings, "utf8"), "{");
+    assert.equal(fs.readFileSync(copy, "utf8"), "installed artifact");
+    assert.equal(fs.readFileSync(skill, "utf8"), "installed skill");
   });
 });
 

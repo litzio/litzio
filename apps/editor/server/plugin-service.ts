@@ -12,6 +12,9 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
   const isolateRegistrationFailure = (error: unknown) => {
     if (!(error instanceof PluginRegistrationReadError)) throw error;
     registrationError = error;
+    // Registration is read before startup acquires resources. Closing this
+    // unstarted runtime would remove skills left by the previous Host.
+    host = undefined;
     (logging?.warn ?? console.warn)(error.message);
   };
   try {
@@ -63,6 +66,6 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
     host?.stopActivations();
     return closing ??= (async () => { try { await ready; } finally { await host?.close(); } })();
   };
-  return { get host() { return registrationError ? undefined : host; }, start, begin, invoke, route, close };
+  return { get host() { return host; }, start, begin, invoke, route, close };
 }
 export type PluginService = ReturnType<typeof createPluginService>;
