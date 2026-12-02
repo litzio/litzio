@@ -52,12 +52,18 @@ export type InstalledPlugin = z.infer<typeof installed>;
 export type GitHubRegistration = z.infer<typeof github>;
 export type PluginRegistration = InstalledPlugin | z.infer<typeof legacyRegistration>;
 
+export class PluginRegistrationReadError extends Error {
+  constructor() {
+    super("Unable to read plugin registrations. Plugins are disabled. Restore a valid plugins.json in the Host data folder and restart the Host.");
+  }
+}
+
 /** A missing file provides no evidence about which copies are safe to delete. */
 export function readPluginRegistrations(file: string): Record<string, PluginRegistration> | undefined {
   try {
     return registry.parse(JSON.parse(readFileSync(file, "utf8")));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw new Error("Unable to read plugin registrations. Restore the registration file before starting the Host.");
+    throw new PluginRegistrationReadError();
   }
 }

@@ -210,6 +210,100 @@ test("HTTP Host starts with a 0.0.2 bundled plugin registration and reports how 
   } finally { await host.close(); }
 });
 
+test("HTTP Host isolates unreadable plugin registrations from document requests", async t => {
+  const previous = process.env.LITZIO_ASSISTANT_CWD;
+  const assistantDirectory = path.join(isolatedData, "registry-test-assistant");
+  process.env.LITZIO_ASSISTANT_CWD = assistantDirectory;
+  t.after(() => {
+    if (previous === undefined) delete process.env.LITZIO_ASSISTANT_CWD;
+    else process.env.LITZIO_ASSISTANT_CWD = previous;
+  });
+  for (const [label, contents] of [["empty", ""], ["truncated JSON", "{"], ["invalid schema", '{"fixture.plugin":{"enabled":"yes"}}']]) {
+    await t.test(label, async t => {
+      const settings = process.env.LITZIO_PLUGINS_SETTINGS_FILE!;
+      const copy = path.join(`${settings}.artifacts`, randomUUID(), "litzio-plugin.json");
+      const skill = path.join(assistantDirectory, ".agents", "skills", "litzio-plugin-fixture--plugin---guide", "SKILL.md");
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.mkdirSync(path.dirname(skill), { recursive: true });
+      fs.writeFileSync(settings, contents);
+      fs.writeFileSync(copy, "installed artifact");
+      fs.writeFileSync(skill, "installed skill");
+      t.after(() => {
+        fs.rmSync(settings, { force: true });
+        fs.rmSync(path.dirname(copy), { recursive: true, force: true });
+        fs.rmSync(path.dirname(skill), { recursive: true, force: true });
+      });
+
+      const { a, host, send } = await fixture(t, undefined, true, "127.0.0.1", () => {});
+      const file = path.join(a, "document.md");
+      const opened = await send(documentQuery(file));
+      assert.equal(opened.status, 200, await opened.clone().text());
+      const { revision } = await opened.json();
+      const source = nativeSource("# Title\n\nUpdated.\n");
+      const saved = await send("/api/document", "POST", { kind: "text", path: file, revision, source });
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.equal(fs.readFileSync(file, "utf8"), source);
+
+      const recovery = /Plugins are disabled.*Restore .*plugins\.json.*restart the Host/i;
+      const catalog = await send("/api/plugins");
+      assert.equal(catalog.ok, false);
+      const { error } = await catalog.json();
+      assert.match(error, recovery);
+      assert.ok(!error.includes(isolatedData));
+
+      for (const input of [{ action: "list" }, { action: "enable", id: "fixture.plugin" },
+        { action: "install", directory: a }, { action: "unregister", id: "fixture.plugin" }]) {
+        const reply = await (await send("/api/plugins", "POST", input)).json();
+        assert.match(reply.error, recovery);
+        assert.equal(reply.receipt.operation, `plugins.${input.action}`);
+        assert.equal(reply.receipt.outcome, "failure");
+      }
+      await host.close();
+      assert.equal(fs.readFileSync(settings, "utf8"), contents);
+      assert.equal(fs.readFileSync(copy, "utf8"), "installed artifact");
+      assert.equal(fs.readFileSync(skill, "utf8"), "installed skill");
+    });
+  }
+
+  await t.test("assistant send can be the first plugin startup attempt", async t => {
+    const connect = CodexAppServer.prototype.connect;
+    let client: CodexAppServer | undefined;
+    t.mock.method(CodexAppServer.prototype, "connect", function (this: CodexAppServer) {
+      const original = (this as any).options;
+      Object.assign(this, { options: { ...original, bin: process.execPath,
+        args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] } });
+      client = this;
+      return connect.call(this);
+    });
+    const { a, send } = await fixture(t, undefined, true, "127.0.0.1", () => {});
+    const settings = process.env.LITZIO_PLUGINS_SETTINGS_FILE!;
+    // Create history while the constructed PluginHost is still available.
+    assert.equal((await send("/api/assistant/conversations")).status, 200);
+    fs.writeFileSync(settings, "{");
+    t.after(() => fs.rmSync(settings, { force: true }));
+    const response = await send("/api/assistant/conversations", "POST", {
+      action: "send", provider: "codex", message: "Read the fixture", folders: [a],
+      model: "gpt-6.1-sol", reasoningEffort: "medium",
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const { id } = await response.json();
+    assert.ok(id);
+    assert.ok(client);
+    const call = (tool: string, args: unknown) => client!.request("fixture/tool", { threadId: id, tool, arguments: args });
+    assert.equal((await call("list_documents", { path: a })).result.success, true);
+    assert.equal((await call("manage_plugins", { action: "list" })).result.success, false);
+
+    const cli = await client.request("fixture/cli", {
+      command: brand.cliCommand, args: ["plugins", "list", "--json"], hostFromEnvironment: true,
+    });
+    assert.equal(cli.status, 1, cli.stderr + cli.stdout);
+    const result = JSON.parse(cli.stdout);
+    assert.match(result.error, /Restore .*plugins\.json.*restart the Host/i);
+    assert.equal(result.receipt.outcome, "failure");
+    assert.equal(fs.readFileSync(settings, "utf8"), "{");
+  });
+});
+
 test("reset inspection pins Host paths and its lifetime gate refuses offline deletion while serving", async t => {
   const { send } = await fixture(t);
   const expected = resetHostPaths(), previous = process.env.LITZIO_ASSISTANT_CWD;

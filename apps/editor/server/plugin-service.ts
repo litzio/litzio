@@ -1,22 +1,43 @@
+import { randomUUID } from "node:crypto";
+import type { OperationReceipt } from "@litzio/plugin-sdk";
 import { PluginHost, type PluginHostLogging } from "./plugins/plugin-host.ts";
+import { PluginRegistrationReadError } from "./plugins/plugin-registrations.ts";
 import { type FileAccess, LOCAL_FILE_ACCESS } from "./file-access.ts";
 import { hostPaths } from "./host-paths.ts";
 import { brand } from "../../../brand.ts";
 
 /** Host-owned plugin lifetime and management API, independent of AI providers. */
 export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, settingsFile = hostPaths().settingsFile("plugins"), assistantDirectory = hostPaths().assistant, logging?: PluginHostLogging, storageDirectory = hostPaths().pluginStorage, dataDirectory = hostPaths().pluginData, productVersion?: string) {
-  const host = new PluginHost(settingsFile, { access, assistantDirectory, storageDirectory, dataDirectory, productVersion,
-    defaultPluginSource: brand.defaultPluginSource, log: logging?.log, warn: logging?.warn });
+  let host: PluginHost | undefined, registrationError: PluginRegistrationReadError | undefined;
+  const isolateRegistrationFailure = (error: unknown) => {
+    if (!(error instanceof PluginRegistrationReadError)) throw error;
+    registrationError = error;
+    (logging?.warn ?? console.warn)(error.message);
+  };
+  try {
+    host = new PluginHost(settingsFile, { access, assistantDirectory, storageDirectory, dataDirectory, productVersion,
+      defaultPluginSource: brand.defaultPluginSource, log: logging?.log, warn: logging?.warn });
+  } catch (error) { isolateRegistrationFailure(error); }
   let ready: Promise<void> | undefined, closing: Promise<void> | undefined;
   let closed = false;
   // Catalogs and management can respond as soon as registered activations have been scheduled.
   const begin = () => {
     if (closed) throw new Error("The Plugin Host is closing.");
-    return ready ??= host.start();
+    if (registrationError || !host) return;
+    try { return ready ??= host.start(); }
+    catch (error) { isolateRegistrationFailure(error); }
   };
   const start = async () => begin();
   const invoke = async (operation: string, args: any = {}, observationId?: string): Promise<any> => {
     begin();
+    if (registrationError) {
+      if (operation !== "pluginsManage") throw registrationError;
+      const receipt: OperationReceipt = {
+        requestId: randomUUID(), operation: `plugins.${args?.action}`, version: 1, scope: "host", outcome: "failure",
+      };
+      return { error: registrationError.message, receipt };
+    }
+    if (!host) throw new Error("The Plugin Host is unavailable.");
     if (operation === "pluginSecretSet") {
       try { return await host.setSecret(args.id, args.name, args.value); }
       catch (error) {
@@ -39,9 +60,9 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
   };
   const close = () => {
     closed = true;
-    host.stopActivations();
-    return closing ??= (async () => { try { await ready; } finally { await host.close(); } })();
+    host?.stopActivations();
+    return closing ??= (async () => { try { await ready; } finally { await host?.close(); } })();
   };
-  return { host, start, begin, invoke, route, close };
+  return { get host() { return registrationError ? undefined : host; }, start, begin, invoke, route, close };
 }
 export type PluginService = ReturnType<typeof createPluginService>;
