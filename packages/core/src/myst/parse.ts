@@ -104,7 +104,11 @@ export function parse(source: string, { complexTables = false, nativeAdmission =
   retainMermaidOptions(document, file);
   for (const node of document.children) {
     if (node.type === "mystDirective" && node.children?.length === 1 && node.position) {
-      directiveRanges.set(node.children[0], node.position);
+      const child = node.children[0];
+      directiveRanges.set(child, node.position);
+      // MyST can discard unknown options when it builds the admonition.
+      // Keep the source options on the lifted node so native admission can refuse it.
+      if (child.type === "admonition" && node.options !== undefined) child.options = node.options;
     }
   }
   let lines: string[] | undefined;
