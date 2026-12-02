@@ -1,7 +1,7 @@
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, File, FileText, Folder, FolderPlus, HardDrive, House, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -77,6 +77,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   const [createError, setCreateError] = useMessageState("");
   const [createPending, setCreatePending] = useState(false);
   const busy = pending || createPending;
+  const opening = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const crumbList = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -114,6 +115,12 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   const crumbs = result?.crumbs ?? [];
   const parent = crumbs.at(-2);
   const currentPlace = [...crumbs].reverse().find(crumb => placeList.some(place => place.path === crumb.path))?.path;
+
+  // The owner can close this picker even while creation is pending.
+  useLayoutEffect(() => {
+    if (!open) setCreatePending(false);
+    return () => { opening.current += 1; };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -192,8 +199,10 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
       setCreateError({ key: "Enter a folder name without a directory path." });
       return;
     }
+    const startedIn = opening.current;
     setCreatePending(true);
     const message = await onCreateFolder(result.path, name);
+    if (startedIn !== opening.current) return;
     setCreatePending(false);
     setCreateError(message);
     if (message) return;
@@ -294,7 +303,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
             {error ? <p className="folder-picker-error type-helper" id="open-folder-error" role="alert" data-testid="open-error">{error}</p> : null}
             <div className="folder-picker-columns" role="table" aria-label={i18n.t("Sort files")}><div role="row">{([["name", i18n.t("Name")], ["modifiedAt", i18n.t("Date modified")], ["size", i18n.t("Size")]] as const).map(([key, label]) => <div key={key} role="columnheader" aria-sort={sort.key === key ? sort.descending ? "descending" : "ascending" : "none"}><Button variant="ghost" size="sm" onClick={() => setSort({ key, descending: sort.key === key && !sort.descending })}>{label}{sort.key === key ? sort.descending ? " ↓" : " ↑" : ""}</Button></div>)}</div></div>
             <div className="folder-picker-scroll">
-              {creating ? <form className="folder-picker-new" onSubmit={event => void createFolder(event)}><Folder /><Input data-testid="new-folder-name" aria-label={i18n.t("New folder name")} value={newName} onChange={event => { setNewName(event.target.value); setCreateError(""); }} autoFocus disabled={createPending} aria-invalid={!!createError} aria-describedby={createError ? "new-folder-error" : undefined} /><Button type="submit" variant="outline" size="sm" disabled={createPending || !newName.trim()}>{i18n.t("Create")}</Button><Button type="button" variant="ghost" size="sm" aria-label={i18n.t("Cancel new folder")} onClick={cancelCreate}>{i18n.t("Cancel")}</Button>{createError ? <p id="new-folder-error" role="alert" data-testid="new-error">{createError}</p> : null}</form> : null}
+              {creating ? <form className="folder-picker-new" onSubmit={event => void createFolder(event)}><Folder /><Input data-testid="new-folder-name" aria-label={i18n.t("New folder name")} value={newName} onChange={event => { setNewName(event.target.value); setCreateError(""); }} autoFocus disabled={createPending} aria-invalid={!!createError} aria-describedby={createError ? "new-folder-error" : undefined} /><Button type="submit" variant="outline" size="sm" disabled={createPending || !newName.trim()}>{i18n.t("Create")}</Button><Button type="button" variant="ghost" size="sm" aria-label={i18n.t("Cancel new folder")} disabled={createPending} onClick={cancelCreate}>{i18n.t("Cancel")}</Button>{createError ? <p id="new-folder-error" role="alert" data-testid="new-error">{createError}</p> : null}</form> : null}
               <ul ref={list} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
                 {options.map((entry, index) => <li key={entry.path} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { setSelected(entry.path); setHighlight(index); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
                   <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
@@ -308,7 +317,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
         </div>
         <div className="folder-picker-footer">
           <div className="folder-picker-target" title={targetPath}><span>{chosen?.name ?? target}</span>{image ? <span className="folder-picker-types">{fileTypes}</span> : null}</div>
-          <Button variant="outline" size="sm" disabled={pending} onClick={onClose}>{i18n.t("Cancel")}</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>{i18n.t("Cancel")}</Button>
           <Button size="sm" data-testid="folder-open" title={targetPath} disabled={!ready} onClick={() => image && chosen?.kind === "folder" ? go(chosen.path) : void submit()}><span>{pending && pendingLabel ? pendingLabel : image ? chosen?.kind === "folder" ? i18n.t("Open") : i18n.t("Select") : selectOnly ? target ? i18n.t("Select “{{name}}”", { name: target }) : i18n.t("Select") : target ? i18n.t("Open “{{name}}”", { name: target }) : i18n.t("Open")}</span></Button>
           {choose === "image" ? <p className="folder-picker-copy-note">{i18n.t("Images outside the document's folder are copied into its assets folder.")}</p> : null}
         </div>

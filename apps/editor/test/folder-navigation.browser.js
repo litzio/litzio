@@ -578,6 +578,13 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     await option('guides').click({force:true});
     await expect(option('guides')).toHaveAttribute('aria-selected', 'false');
     await expect(open).toBeDisabled();
+    const cancel = dialog.getByRole('button', {name:'Cancel', exact:true});
+    await expect(cancel).toBeDisabled();
+    await expect(dialog.getByRole('button', {name:'Cancel new folder', exact:true})).toBeDisabled();
+    await cancel.click({force:true});
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+    await expect(newFolderName).toBeDisabled();
   } finally {
     releaseCreate();
     await answered;
@@ -585,6 +592,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   }
   await expect(option('picked')).toHaveAttribute('aria-selected', 'true');
   await expect(open).toContainText('picked');
+  await expect(dialog.getByRole('button', {name:'Cancel', exact:true})).toBeEnabled();
   await expect(dialog.getByRole('listbox')).toBeFocused();
   await expect(option('guides')).toBeVisible();
   result.pickerCreatesFolder = await section.count() === 0 && await option('guides').count() === 1;
