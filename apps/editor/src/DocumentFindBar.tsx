@@ -217,10 +217,14 @@ export const DocumentFindBar = forwardRef<DocumentFindHandle, {
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(frame.viewport);
+    const movement = new MutationObserver(measure);
+    const shell = frame.viewport.closest(".app-shell");
+    if (shell) movement.observe(shell, { attributes: true, attributeFilter: ["class"] });
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
       resize.disconnect();
+      movement.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };

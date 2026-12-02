@@ -28,6 +28,7 @@ import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
+import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth, type AssistantLocalSubmission, type AssistantButtonStatus } from "./shell/AssistantPanel.tsx";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
@@ -242,7 +243,8 @@ function EditorApp() {
   const reopenPluginFileRef = useRef(openPluginFile);
   reopenPluginFileRef.current = openPluginFile;
 
-  const focusedGroup = navigation.groups.find(group => group.id === navigation.focused)!;
+  const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
+  const focusedGroup = navigation.groups[focusedGroupIndex]!;
   const activeId = focusedGroup.active;
   useEffect(() => {
     if (!activeId && fullscreen) setTabFullscreen(false);
@@ -438,6 +440,9 @@ function EditorApp() {
   const session = activeId ? sessions.current.get(activeId) : undefined;
   // Hiding task tabs must not change the user's document navigation preference.
   const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
+  const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
+    showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
+  });
   const nativeSession = session?.kind === "native" ? session : undefined;
   // A fresh editor action replaces an older shell notice such as Copy path.
   useLayoutEffect(() => { if (nativeSession?.noticeAction) setNotice(""); }, [nativeSession?.noticeAction]);
@@ -585,17 +590,22 @@ function EditorApp() {
   useLayoutEffect(() => {
     const area = main.current;
     if (!area) return;
+    const shellElement = area.closest(".app-shell");
+    const panel = shellElement?.querySelector<HTMLElement>(":scope > .document-panel");
     const measure = () => {
-      const width = area.getBoundingClientRect().width;
+      const reservedLeftPanel = shellElement?.classList.contains("app-shell--split-left-panel") && panel
+        ? panel.getBoundingClientRect().width : 0;
+      const width = Math.max(0, area.getBoundingClientRect().width - reservedLeftPanel);
       splitAvailable.current = width >= SPLIT_MIN_WIDTH;
       setMainWidth(width);
       if (!fullscreen && !splitAvailable.current) navigate({ type: "merge" });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(area);
+    if (panel) observer.observe(panel);
     measure();
     return () => observer.disconnect();
-  }, [split, fullscreen]);
+  }, [split, fullscreen, splitLeftDockedPanel]);
 
   const { acceptFile, restoreRecovery, addInitial } = createTabAdmission({
     tabs, latestTabs, nextId, startupOverrides, splitAvailable, focused: navigation.focused,
@@ -1478,7 +1488,7 @@ function EditorApp() {
 
   return (<>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
-      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}`}>
+      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
@@ -1554,11 +1564,7 @@ function EditorApp() {
             location={documentLocation(activePreviewPath ?? openedPath, (activePreviewPath && activeViewTab?.root) || folders.rootOf(openedPath))} />
         </div>
       </div>
-      <div className="app-main" ref={main} style={{
-        "--split-ratio": splitRatio,
-        "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`,
-        "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px`,
-      } as React.CSSProperties}>
+      <div className="app-main" ref={main}>
         <div className="app-header" ref={header}>
           <div className="editor-group-headers">
           {navigation.groups.map((group, index) => {
@@ -1871,6 +1877,6 @@ function EditorApp() {
     </div>
     <ShellNotificationCenter ref={notifications} fullscreen={fullscreen} onKeyDown={fullscreen ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
-      : !fullscreen && documentPanelOpen ? "var(--document-panel-effective-width)" : "0px"} />
+      : !fullscreen && documentPanelOpen && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
   </>);
 }
