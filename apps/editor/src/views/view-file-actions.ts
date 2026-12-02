@@ -1,4 +1,4 @@
-import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
+import { fileActionMatchDepth, matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ViewScreen } from "./view-api.ts";
 
 export function viewFileActions(screens: readonly ViewScreen[], path: string) {
@@ -10,6 +10,16 @@ export function viewFileActions(screens: readonly ViewScreen[], path: string) {
     const duplicate = entries.some(other => other !== entry && other.action.label === action.label);
     return { ...entry, key: `${screen.plugin}:${action.id}`, label: duplicate ? `${action.label} (${screen.title})` : action.label };
   });
+}
+
+/** Most specific default-open plugin actions for `path`; pass `minDepth = 2` to require a compound extension. */
+export function defaultViewFileActions(screens: readonly ViewScreen[], path: string, minDepth = 1) {
+  const matches = viewFileActions(screens, path)
+    .filter(({ action }) => action.openByDefault)
+    .map(entry => ({ entry, depth: fileActionMatchDepth(entry.action, path) }))
+    .filter(({ depth }) => depth >= minDepth);
+  const best = matches.reduce((max, item) => Math.max(max, item.depth), 0);
+  return matches.filter(({ depth }) => depth === best).map(({ entry }) => entry);
 }
 
 export type ViewFileAction = ReturnType<typeof viewFileActions>[number];

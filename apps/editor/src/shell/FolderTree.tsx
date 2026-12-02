@@ -10,7 +10,7 @@ import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Keyb
 import { Copy, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FileCode, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
-import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
+import { defaultViewFileActions, viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import { fileDeletion } from "../host-capabilities.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
@@ -108,7 +108,9 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
   const tabStop = [focused, documentPath].find(path => items.some(item => item.entry.path === path)) ?? items[0]?.entry.path;
 
   function defaultPluginActions(item: TreeItem) {
-    return viewFileActions(pluginScreens, item.entry.path).filter(({ action }) => action.openByDefault);
+    const { kind, path } = item.entry;
+    if (kind === "folder" || kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path)) return [];
+    return defaultViewFileActions(pluginScreens, path, kind === "image" ? 2 : 1);
   }
   function previewFile(item: TreeItem) {
     previewReturn.current = rows.current.get(item.entry.path) ?? null;
@@ -118,7 +120,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
     const { kind, path } = item.entry;
     if (kind === "folder") { onToggleFolder(path); return; }
     if (kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path)) { onOpenDocument(path); return; }
-    const candidates = kind === "file" ? defaultPluginActions(item) : [];
+    const candidates = defaultPluginActions(item);
     if (!candidates.length) { previewFile(item); return; }
     if (fileActionsDisabled || !onOpenPluginFile) return;
     if (candidates.length === 1) { onOpenPluginFile(candidates[0]!, path); return; }
@@ -187,8 +189,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           // Only known text entries are distinguished before Open.
           const pluginActions = folder ? [] : viewFileActions(pluginScreens, entry.path);
           const html = entry.kind === "file" && isHtmlPreviewFile(entry.path);
-          const usesPlugin = !html && entry.kind === "file" && !/\.pdf$/i.test(entry.path) && pluginActions.some(({ action }) => action.openByDefault);
-          const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
+          const usesPlugin = !folder && defaultPluginActions(item).length > 0;
+          const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const Icon = html ? FileCode : entry.kind === "image" ? ImageIcon : entry.kind === "file" ? File : FileText;
           const row = (
             <li
@@ -234,7 +236,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
             ...(onAddToChat ? [{ id: "add-to-chat", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
             ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
             ...pathActions(entry.path, tree.root, onCopyPath),
-            ...(usesPlugin ? [{ id: "file-info", label: i18n.t("File information"), icon: <Info aria-hidden="true" />, run: () => previewFile(item) }] : []),
+            ...(usesPlugin ? [{ id: "file-info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => previewFile(item) }] : []),
             ...pluginActions.map(pluginAction => {
               const ActionIcon = viewScreenIcon(pluginAction.action.icon);
               return { id: pluginAction.key, label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,
