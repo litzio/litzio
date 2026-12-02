@@ -59,7 +59,9 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
   const secret = 'registered-synthetic-secret';
   const service = createPluginService(undefined,path.join(root,'plugins.json'),path.join(root,'assistant'));
   // Registered secret store fixture: no user credentials and no AI provider.
-  (service.host as any).secrets = {supported:true,async read(){return secret},async status(){return true},async set(){},async delete(){}};
+  const host = service.host;
+  assert.ok(host);
+  (host as any).secrets = {supported:true,async read(){return secret},async status(){return true},async set(){},async delete(){}};
   const server = createServer((req,res)=> {
     if(req.url==='/daemon/health'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({protocolVersion:DAEMON_PROTOCOL}));return;}
     void handleDocumentRequest(req,res,()=>{res.statusCode=404;res.end();},undefined,Infinity,undefined,undefined,{plugins:service} as any);
@@ -71,16 +73,16 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
   };
   await service.start();
   const directory = path.join(root,'artifact');
-  await service.host.invoke('scaffold',{directory,id:'fixture.public-errors'});
+  await host.invoke('scaffold',{directory,id:'fixture.public-errors'});
   const manifestFile=path.join(directory,'litzio-plugin.json');
   const manifest=JSON.parse(readFileSync(manifestFile,'utf8'));
   manifest.secrets=[{id:'token',title:'Token',scope:'connection',required:true}];
   manifest.operations=[{id:'check',effect:'read',assistant:true,inputSchema:{type:'object',properties:{mode:{type:'string'}},required:['mode'],additionalProperties:false},outputSchema:{type:'string'}},{id:'write',effect:'write',inputSchema:{},outputSchema:{}}];
   writeFileSync(manifestFile,JSON.stringify(manifest));
   writeFileSync(path.join(directory,'host.mjs'),`import {PluginPublicError} from '@litzio/plugin-sdk';export function activate(c){return {operations:{check:({mode})=>{if(mode==='secret')throw new PluginPublicError('safe_code',c.secrets.token);if(mode==='public')throw new PluginPublicError('invalid_group','Use a group ID from list-groups.');if(mode==='raw')throw new Error('internal-path stack-private');if(mode==='output')return 42;return 'ok'},write:()=>{throw new PluginPublicError('invalid_group','Check group ID.')}},status:()=>({available:true,message:'Ready'}),dispose(){}}}`);
-  await service.host.invoke('register',{directory});
-  const record=(await service.host.list())[0]!;
-  await service.host.invoke('trust',{id:record.id,registrationId:record.registrationId});await service.host.invoke('enable',{id:record.id});
+  await host.invoke('register',{directory});
+  const record=(await host.list())[0]!;
+  await host.invoke('trust',{id:record.id,registrationId:record.registrationId});await host.invoke('enable',{id:record.id});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
   const origin=`http://127.0.0.1:${(server.address() as any).port}`;
   const invoke=async(input:unknown,action='invoke')=>{
@@ -93,12 +95,12 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
     const invalid=await invoke({mode:123,extra:'input-private'},action);assert.equal(invalid.errorKind,'invalid_input');assert.equal(invalid.receipt.outcome,'refused');assert.ok(invalid.inputIssues.some((i:any)=>i.path==='/mode'));assert.ok(!JSON.stringify(invalid).includes('input-private'));
   }
   const maskedSecret=await invoke({mode:'secret'});assert.equal(maskedSecret.message,'[secret]');assert.ok(!JSON.stringify(maskedSecret).includes(secret));
-  const assistant=await executePluginOperationTool(service.host,{operation:record.id+'.check',input:{mode:'public'}},{} as any);
+  const assistant=await executePluginOperationTool(host,{operation:record.id+'.check',input:{mode:'public'}},{} as any);
   assert.equal('code' in assistant && assistant.code,'invalid_group');assert.equal(assistant.activity.outcome,'failure');
   const published=assistantToolValue(assistant,{tool:'invoke_plugin_operation',arguments:{}} as any);
   assert.equal(published.code,'invalid_group');assert.equal(published.message,'Use a group ID from list-groups.');
-  const invalidAssistant=await executePluginOperationTool(service.host,{operation:record.id+'.check',input:{}},{} as any);assert.equal(invalidAssistant.errorKind,'invalid_input');
-  assert.equal((await service.host.invokeOperation(record.id+'.write',{})).receipt.outcome,'uncertain');
+  const invalidAssistant=await executePluginOperationTool(host,{operation:record.id+'.check',input:{}},{} as any);assert.equal(invalidAssistant.errorKind,'invalid_input');
+  assert.equal((await host.invokeOperation(record.id+'.write',{})).receipt.outcome,'uncertain');
   const inputFile=path.join(root,'input.json');writeFileSync(inputFile,JSON.stringify({mode:'public'}));
   for(const json of [true,false]){
     try {await promisify(execFile)(process.execPath,['--import','tsx',path.resolve('../../packages/cli/src/cli.ts'),'operation','invoke',record.id+'.check','--input',inputFile,'--host',origin,...(json?['--json']:[])],{windowsHide:true});assert.fail('CLI must fail');}
