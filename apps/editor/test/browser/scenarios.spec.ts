@@ -229,8 +229,8 @@ for (const name of scenarios) {
     const otherJobInput = path.join(REPOSITORY_ROOT, "tmp", "other-root-request.json");
     const fileActionFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "file-actions");
     const fileActionPlugins = [
-      { id: "fixture.convert", name: "Document tools", label: "Convert document", extensions: [".docx", ".eml", ".pdf", ".md"] },
-      { id: "fixture.mail", name: "Mail tools", label: "Inspect message", extensions: [".eml"] },
+      { id: "fixture.convert", name: "Document tools", label: "Convert document", extensions: [".docx", ".eml", ".pdf", ".md", ".excalidraw.svg"] },
+      { id: "fixture.mail", name: "Mail tools", label: "Inspect message", extensions: [".eml", ".svg"] },
     ].map(plugin => ({ ...plugin, directory: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", plugin.id) }));
     if (name === "plugin-file-actions") {
       for (const { id, name, label, extensions, directory } of fileActionPlugins) {

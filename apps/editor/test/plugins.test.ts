@@ -1681,7 +1681,7 @@ test("Host SDK runtime is one self-contained JavaScript module with only Node bu
     }
   }
   const runtime = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles![0]!.contents).toString("base64")}`);
-  assert.equal(runtime.SDK_VERSION, "0.31.0");
+  assert.equal(runtime.SDK_VERSION, "0.32.0");
   assert.equal(typeof runtime.insertFootnote, "function");
   assert.equal(typeof runtime.removeFootnote, "function");
   assert.equal(typeof runtime.updateDocumentStatus, "function");
@@ -3168,4 +3168,45 @@ test("folder source readers see a complete catalog while a new bundle is being p
   assert.ok(observed === first.entry.sha256 || observed === second.entry.sha256);
   assert.equal((await readCatalog(source)).plugins[0]?.sha256, second.entry.sha256);
   assert.ok(existsSync(path.join(source, first.entry.file)));
+});
+
+test("compound file actions match full dotted suffixes and prefer the most specific default candidate", async () => {
+  const { fileActionMatchDepth, matchesFileAction } = await import("../shared/plugin-file-actions.ts");
+  const { defaultViewFileActions, viewFileActions } = await import("../src/views/view-file-actions.ts");
+  const makeAction = (id: string, extensions: string[], openByDefault = true) => ({
+    id, label: id, icon: "FileText" as const, extensions, screenId: "main" as const, openByDefault,
+  });
+  const excalidraw = makeAction("draw", [".excalidraw.svg"]);
+  const svg = makeAction("svg", [".svg"]);
+  const tarGz = makeAction("targz", [".tar.gz"]);
+  const gz = makeAction("gz", [".gz"]);
+
+  assert.equal(fileActionMatchDepth(excalidraw, "C:\\docs\\Flow.EXCALIDRAW.SVG"), 2);
+  assert.equal(fileActionMatchDepth(excalidraw, "/docs/myexcalidraw.svg"), 0);
+  assert.equal(fileActionMatchDepth(excalidraw, "/docs/.excalidraw.svg"), 0);
+  assert.equal(fileActionMatchDepth(svg, "/docs/.svg"), 0);
+  assert.equal(fileActionMatchDepth(svg, "/docs/Flow.excalidraw.svg"), 1);
+  assert.equal(matchesFileAction(excalidraw, "/docs/a.b.excalidraw.svg"), true);
+  assert.equal(fileActionMatchDepth(makeAction("both", [".svg", ".excalidraw.svg"]), "/docs/Flow.excalidraw.svg"), 2);
+  assert.equal(fileActionMatchDepth(makeAction("both", [".svg", ".excalidraw.svg"]), "/docs/Plain.svg"), 1);
+
+  const screen = (plugin: string, fileActions: ReturnType<typeof makeAction>[]) => ({
+    id: "main", plugin, title: plugin, icon: "FileText", entry: "screen.jsx", primary: true, fileActions,
+  });
+  const screens = [
+    screen("alpha.draw", [excalidraw]),
+    screen("beta.svg", [svg]),
+    screen("gamma.archive", [gz, tarGz]),
+  ];
+
+  // Context menu lists all matching actions; image default open (minDepth 2) accepts only compound extensions.
+  assert.deepEqual(viewFileActions(screens, "/docs/Flow.excalidraw.svg").map(entry => entry.screen.plugin), ["alpha.draw", "beta.svg"]);
+  assert.deepEqual(defaultViewFileActions(screens, "/docs/Flow.excalidraw.svg", 2).map(entry => entry.screen.plugin), ["alpha.draw"]);
+  assert.deepEqual(defaultViewFileActions(screens, "/docs/Plain.svg", 2), []);
+  // More specific compound extension beats less specific default for regular files.
+  assert.deepEqual(defaultViewFileActions(screens, "/docs/backup.tar.gz", 1).map(entry => entry.action.id), ["targz"]);
+  assert.deepEqual(defaultViewFileActions(screens, "/docs/notes.gz", 1).map(entry => entry.action.id), ["gz"]);
+  // Tied specificity preserves all matching candidates for the plugin chooser.
+  const tied = [...screens, screen("zeta.draw", [makeAction("draw", [".excalidraw.svg"])])];
+  assert.deepEqual(defaultViewFileActions(tied, "/docs/Flow.excalidraw.svg", 2).map(entry => entry.screen.plugin), ["alpha.draw", "zeta.draw"]);
 });

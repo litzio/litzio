@@ -11,6 +11,8 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   const pdf = row("Preview.pdf");
   const proposal = row("Proposal.DOCX");
   const message = row("Message.eml");
+  const diagram = row("Diagram.excalidraw.svg");
+  const plainSvg = row("Plain.svg");
   const openTabMenu = async (name = "File actions") => {
     await fileMenu(name).click();
     await expect(action("Convert document")).toBeVisible();
@@ -82,9 +84,27 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
 
   const docx = await proposal.getAttribute("data-path");
   const pdfPath = await pdf.getAttribute("data-path");
+  const diagramPath = await diagram.getAttribute("data-path");
+  const plainSvgPath = await plainSvg.getAttribute("data-path");
   const options = cli(["plugins", "file-actions", docx]);
   expect(options.receipt).toMatchObject({ operation: "plugins.file-actions", scope: "host", version: 1, outcome: "success" });
   expect(options.fileActions).toMatchObject([{ plugin: converter.id, id: "open", screenId: "main", openByDefault: true }]);
+  expect(cli(["plugins", "file-actions", diagramPath]).fileActions.map(entry => entry.plugin)).toEqual([converter.id, mail.id]);
+  expect(cli(["plugins", "file-actions", plainSvgPath]).fileActions.map(entry => entry.plugin)).toEqual([mail.id]);
+
+  // Single-extension .svg never overrides built-in image preview, whereas compound .excalidraw.svg does.
+  await plainSvg.click();
+  await expect(chooser("Plain.svg")).toBeVisible();
+  await expect(chooser("Plain.svg").getByText("Read-only image preview", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await diagram.click();
+  await expect(output).toHaveAttribute("title", diagramPath);
+  await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
+  await diagram.click({ button: "right" });
+  await action("Read-only image preview").click();
+  await expect(chooser("Diagram.excalidraw.svg")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await closeTab(converter.name);
 
   await pdf.dblclick();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
@@ -171,6 +191,11 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await expect(fileMenu("File actions")).toHaveCount(0);
   await proposal.click();
   await expect(chooser("Proposal.DOCX")).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Without a compound-extension plugin, the single-extension .svg plugin still leaves image preview intact.
+  await diagram.click();
+  await expect(chooser("Diagram.excalidraw.svg")).toBeVisible();
+  await expect(chooser("Diagram.excalidraw.svg").getByText("Read-only image preview", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
   expect(cli(["plugins", "unregister", mail.id]).receipt.outcome).toBe("success");

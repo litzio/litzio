@@ -26,6 +26,7 @@
 | 문서 보기 내용 편집 | 0.14.0 | `ui.DocumentView`의 `editContent`·`onEditStateChange`·`onSave`와 타입 `ScreenDocumentEditState`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 플러그인 파일의 위치와 이름 | 0.30.0 | 화면 `pickPath({kind:"newFile", ...})`. [새 파일 위치와 이름](plugin-screens-v1.md#새-파일-위치와-이름-2098)을 따른다. |
 | 플러그인 데이터 폴더 | 0.31.0 | Node 처리 코드의 `PluginContext.dataDirectory: string`. [플러그인 데이터 폴더](#플러그인-데이터-폴더-2118)를 따른다. |
+| 복합 확장자 파일 동작 | 0.32.0 | `fileActions[].extensions`의 복합 확장자(예: `.excalidraw.svg`), 구체적 확장자 우선과 이미지 미리보기 대비 기본 열기. [파일 동작](#파일-동작-2018)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
@@ -64,8 +65,8 @@
 
 - `id`는 기존 ID 형식을 따르고 플러그인 안에서 유일하다. `label`은 양끝 공백을 제거한 뒤 비어 있지 않은 한 줄 문자열이다.
 - `icon`은 SDK의 `SCREEN_ICONS` 이름이며 기본값은 `FileText`다. `screenId`는 같은 신분증의 화면을 가리키며, 현재 형식의 유일한 화면이자 기본값인 `main`을 사용한다.
-- `extensions`는 점으로 시작하는 소문자 ASCII 영숫자 확장자를 하나 이상 담는다. 중복 값과 알 수 없는 필드는 검증에서 거절한다. 파일명에 붙은 마지막 확장자를 대소문자 구분 없이 비교한다.
-- `openByDefault`는 기본값이 `false`다. `true`를 지정하면 리치오의 기본 열기·이미지 미리보기가 없는 파일의 기본 열기 후보가 된다. 한 플러그인은 확장자마다 후보를 하나만 선언할 수 있다. [탐색기와 탭의 파일 동작](editor-ux-shell-v1.md#plugin-file-actions-2018)을 따른다.
+- `extensions`는 점으로 시작하는 소문자 ASCII 영숫자 구간을 하나 이상 이은 확장자(예: `.pdf`, `.excalidraw.svg`)를 하나 이상 담는다. 두 구간 이상의 복합 확장자는 SDK 0.32.0 이상을 포함한 Litzio가 필요하다. 중복 값과 알 수 없는 필드는 검증에서 거절한다. 확장자 앞에 비어 있지 않은 파일 이름이 있고 파일 끝이 일치하면 대소문자 구분 없이 일치로 본다.
+- `openByDefault`는 기본값이 `false`다. `true`를 지정하면 리치오의 기본 탭(문서·텍스트·PDF·HTML)이 없는 파일의 기본 열기 후보가 되며, 여러 후보가 일치하면 점 구간이 가장 많은 구체적 확장자 후보가 우선한다. 읽기 전용 이미지 미리보기만 있는 이미지 파일(`.svg`, `.png` 등)에서는 복합 확장자(점 구간 2개 이상) 후보만 이미지 미리보기보다 우선하고 단일 확장자 후보는 기존 이미지 미리보기를 유지한다. 한 플러그인은 확장자마다 후보를 하나만 선언할 수 있다. [탐색기와 탭의 파일 동작](editor-ux-shell-v1.md#plugin-file-actions-2018)을 따른다.
 
 `litzio plugins file-actions <path> --host <origin> --json`은 지정한 Host의 읽기 작업 `plugins.file-actions` v1을 호출한다. 결과는 `{target,fileActions,receipt}`이며 각 항목은 선언 필드에 `plugin`, `screenTitle`, 준비 중일 때의 `activation`을 더한다. 일치 항목이 없으면 빈 배열과 성공 receipt를, 유효하지 않은 입력에는 거부 receipt를 반환한다. 조회는 화면 목록의 기여와 같은 규칙을 쓰며 경로의 파일명만 검사한다. 비서는 결과의 플러그인 ID와 공개 작업 스키마로 기존 `operation invoke`를 사용한다. 화면으로 전달하는 값은 [화면 계약](plugin-screens-v1.md#파일-동작으로-열기-2018)을 따른다.
 

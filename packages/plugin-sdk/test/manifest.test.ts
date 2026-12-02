@@ -26,19 +26,24 @@ test('settings save incrementally and health checks must be host reads accepting
  assert.equal(validateManifest({...card,healthCheck:'check',operations:[{id:'check'}]}).contributes.healthCheck,'check');
 });
 test('file actions validate the screen and unambiguous default opens', () => {
- const action = { id: 'convert', label: ' Convert ', extensions: ['.pdf', '.docx'] };
+ const action = { id: 'convert', label: ' Convert ', extensions: ['.pdf', '.docx', '.excalidraw.svg'] };
  assert.deepEqual(validateManifest(card).contributes.fileActions, []);
  assert.deepEqual(validateManifest({...card, fileActions: [action]}).contributes.fileActions, [
    {...action, label: 'Convert', icon: 'FileText', screenId: 'main', openByDefault: false},
  ]);
+ assert.equal(validateManifest({...card, fileActions: [{...action, extensions: ['.a.b.c']}]}).contributes.fileActions[0]?.extensions[0], '.a.b.c');
  for (const change of [
    {extensions: []}, {extensions: ['docx']}, {extensions: ['.PDF']}, {extensions: ['.pdf', '.pdf']},
+   {extensions: ['..svg']}, {extensions: ['.svg.']}, {extensions: ['.excalidraw..svg']}, {extensions: ['.excalidraw.SVG']},
+   {extensions: ['.excalidraw-svg']}, {extensions: ['excalidraw.svg']}, {extensions: ['.excalidraw.svg', '.excalidraw.svg']},
    {screenId: 'missing'}, {label: ' '}, {icon: 'icon.svg'}, {condition: '*.pdf'},
  ]) assert.throws(() => validateManifest({...card, fileActions: [{...action, ...change}]}));
  assert.throws(() => validateManifest({...card, fileActions: [action, action]}), /Duplicate identity/);
  const primary = {...action, openByDefault: true};
  const other = {...primary, id: 'inspect', extensions: ['.pdf']};
  assert.throws(() => validateManifest({...card, fileActions: [primary, other]}), /one default file action/);
+ assert.throws(() => validateManifest({...card, fileActions: [primary, {...primary, id: 'draw', extensions: ['.excalidraw.svg']}]}), /one default file action/);
+ assert.equal(validateManifest({...card, fileActions: [primary, {...primary, id: 'svg', extensions: ['.svg']}]}).contributes.fileActions.length, 2);
  assert.equal(validateManifest({...card, fileActions: [primary, {...other, openByDefault: false}]}).contributes.fileActions.length, 2);
 });
 test('public input validation preserves schema and reports constraints without coercion',()=>{
