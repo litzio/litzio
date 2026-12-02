@@ -3,7 +3,7 @@ import type { MystNode } from "./tree.ts";
 // mdast-util-to-markdown's `unsafe` pattern shape and the parts of its state this handler uses.
 type Unsafe = { character: string; before?: string; after?: string; atBreak?: boolean;
   inConstruct?: string | string[]; notInConstruct?: string | string[] };
-type State = { unsafe: Unsafe[]; safe(value: string, config: object): string };
+export type TextWriterState = { unsafe: Unsafe[]; safe(value: string, config: object): string };
 
 /** Characters whose upstream escape this module may narrow (`$` is Core's own escape). */
 const CANDIDATE = /[_[&(#$]/;
@@ -67,7 +67,7 @@ const narrowedRules: Unsafe[] = [
 const narrowedLists = new WeakMap<Unsafe[], [Unsafe[], Unsafe[]]>();
 
 /** Text handler for myst-to-md: upstream's own `safe`, with the narrowed rules for marked nodes. */
-export function minimalEscapeText(node: MystNode, _parent: unknown, state: State, info: object): string {
+export function minimalEscapeText(node: MystNode, state: TextWriterState, info: object): string {
   const keepBrackets = marked.get(node);
   if (keepBrackets === undefined) return state.safe(String(node.value), info);
   const full = state.unsafe;
