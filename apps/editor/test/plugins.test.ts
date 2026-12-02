@@ -2420,19 +2420,23 @@ test("screen dependency bundle stays offline, resolves production CSS text and s
     name: "fixture-chart",
     type: "module",
     exports: {
-      ".": { default: "./index.js" },
+      ".": { module: "./index.js", default: "./cjs-fallback.js" },
       "./index.css": { development: "./dist/dev/index.css", production: "./dist/prod/index.css" },
     },
   }));
   writeFileSync(path.join(library, "index.js"), 'import React from "react"; export function Chart(){const [x]=React.useState(24);return React.createElement("output",null,x)}');
+  writeFileSync(path.join(library, "cjs-fallback.js"), 'module.exports = { Chart(){ return "cjs-fallback"; } };');
   writeFileSync(path.join(library, "dist", "prod", "index.css"), ".fixture-chart{color:teal}");
   writeFileSync(path.join(root,"screen.jsx"),'import {Chart} from "fixture-chart"; import styles from "fixture-chart/index.css"; export default function Screen(){return <><style>{styles}</style><Chart/></>}');
   assert.throws(()=>compileScreen(root,"screen.jsx"), /npm packages/);
+  assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
   const result = bundleScreens(root); assert.ok(result.files[0]!.bytes > 0);
+  assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
   const bundled = readFileSync(path.join(root, "screen.bundle.js"), "utf8");
   assert.doesNotMatch(bundled, /sourceMappingURL/);
   fs.renameSync(path.join(root,"node_modules"),path.join(root,"authoring-dependencies"));
   const code=compileScreen(root,"screen.jsx");
+  assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
   assert.doesNotMatch(code, /sourceMappingURL/);
   const module=await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
   assert.equal(renderToString(React.createElement(module.default(React))),"<style>.fixture-chart{color:teal}</style><output>24</output>");
@@ -2481,11 +2485,13 @@ test("large screen bundles over 16 MiB compile, validate and install minified an
     const compiled = compileScreen(dir, "screen.jsx");
     assert.ok(Buffer.byteLength(compiled) > 16 * 1024 * 1024);
     assert.doesNotMatch(compiled, /sourceMappingURL/);
+    assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
     process.env.ESBUILD_MAX_BUFFER = "64";
     assert.throws(
       () => compileScreen(dir, "screen.jsx"),
-      error => error instanceof Error && error.name === "ScreenCompileError" && /compiler buffer limit/.test(error.message) && !/ENOBUFS|esbuild\\.exe/i.test(error.message),
+      error => error instanceof Error && error.name === "ScreenCompileError" && /Compiled screen output exceeded.*compiler buffer limit/.test(error.message) && !/input |ENOBUFS|esbuild\\.exe/i.test(error.message),
     );
+    assert.equal(process.env.ESBUILD_MAX_BUFFER, "64");
   `], { encoding: "utf8", windowsHide: true, env: { ...process.env, ESBUILD_WORKER_THREADS: "0" } });
   assert.equal(syncCheck.status, 0, syncCheck.stderr || syncCheck.stdout);
 
