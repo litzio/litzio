@@ -304,7 +304,7 @@ function EditorApp() {
   async function offerRecovery(file: EditorFileResponse, client: HostClient): Promise<void> {
     const records = await refreshRecovery(client, new Set([file.path]));
     const matching = records?.find(record => record.path === file.path && !latestTabs.current.some(tab => tab.recoveryId === record.id));
-    if (matching) reviewRecovery(matching);
+    if (matching) reviewRecovery(matching, true);
   }
   async function deleteRecovery(id?: string): Promise<void> {
     try { await recoveryStorage.delete(id); await refreshRecovery(); }
