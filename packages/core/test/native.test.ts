@@ -283,6 +283,42 @@ test("metadata occupies block zero even when no frontmatter is written", () => {
   for (const saved of [firstTitle, firstStatus]) assert.equal(serialize(parse(saved)), saved);
 });
 
+test("native open and title-only save preserve the first list item's dashes", () => {
+  for (const [source, body] of [
+    ["- x--\n", "- x--\n"],
+    ["- x--\n\n[x][ref]\n\n[ref]: /target\n", "- x--\n\n[x](/target)\n"],
+  ]) {
+    const { document, canonicalMarkdown } = core.parseWithCanonicalMarkdown(source);
+    const saved = serialize(core.updateDocumentTitle(document, "x"));
+    assert.equal(saved, `---\ntitle: x\n---\n\n${body}`);
+    assert.equal(canonicalMarkdown, body);
+    const reopened = parse(saved);
+    assert.equal(getEditableDocument(reopened).title, "x");
+    assert.equal(serialize(reopened), saved);
+  }
+});
+
+test("document frontmatter does not consume dash-prefixed MyST callout text", () => {
+  const header = "---\ntitle: x\n---\n\n";
+  for (const [body, text] of [
+    ["::::{note}\n---text\n::::\n", "---text"],
+    ["::::{note}\n---text [x][ref]\n::::\n\n[ref]: /target\n", "---text x"],
+  ]) {
+    const saved = serialize(parse(header + body));
+    const reopened = parse(saved);
+    const model = getEditableDocument(reopened);
+    assert.equal(model.title, "x");
+    const [callout] = model.blocks;
+    assert.equal(callout.block, "admonition");
+    assert.equal(callout.text, text);
+    assert.equal(serialize(reopened), saved);
+  }
+  // A bare delimiter inside a callout is a divider. The divider and paragraph
+  // exceed the native callout shape and must be refused rather than swallowed.
+  assert.throws(() => parse(header + "::::{note}\n---\ntext\n::::\n"),
+    (error: unknown) => core.writeIssueOf(error).code === "native-content");
+});
+
 test("applying a body-only user template leaves no frontmatter on creation or resave", () => {
   const source = "Body.\n";
   const template = core.updateTemplateMetadata(parse(source), { name: "Body only", description: "" });

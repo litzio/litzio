@@ -1,4 +1,4 @@
-import { createTokenizer } from "myst-parser";
+import { createDocumentTokenizer } from "./front-matter.ts";
 import { installedRule } from "./tokenizer-rule.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 
@@ -35,7 +35,7 @@ export function citationShorthand(document: MystDocument) {
 export function sourceSyntaxDiagnostics(document: MystDocument): ((LiteralSyntax | CitationSyntax) & { path: number[]; line: number })[] {
   const source = sources.get(document);
   if (!source) return [];
-  const tokenizer = createTokenizer(source.options);
+  const tokenizer = createDocumentTokenizer(source.options);
   const backticks = installedRule(tokenizer.inline.ruler, "backticks");
   // MyST leaves bare URLs as text (linkify is off). Reuse markdown-it's URL
   // recognizer solely to suppress diagnostics there; do not change parsing options.
@@ -171,7 +171,7 @@ function codePointBefore(text: string, position: number): number {
   return low >= 0xDC00 && low <= 0xDFFF && position > 1 ? text.codePointAt(position - 2)! : low;
 }
 
-type Tokenizer = ReturnType<typeof createTokenizer>;
+type Tokenizer = ReturnType<typeof createDocumentTokenizer>;
 type InlineState = Parameters<Parameters<Tokenizer["inline"]["ruler"]["push"]>[1]>[0];
 type Delimiter = InlineState["delimiters"][number];
 type EmphasisRun = { start: number; length: number; open: boolean; close: boolean };
