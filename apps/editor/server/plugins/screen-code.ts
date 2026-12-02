@@ -1,21 +1,65 @@
 import "./screen-binary.ts";
 import { inside } from "../file-access.ts";
 import { buildSync } from "esbuild";
-import { realpathSync, existsSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const screenBundlePath = (entry: string) => entry.replace(/\.[^.]+$/, ".bundle.js");
+export const MAX_SCREEN_BUNDLE_BYTES = 32 * 1024 * 1024;
+// Sync esbuild IPC (ESBUILD_WORKER_THREADS=0) carries output JS plus metafile JSON and protocol framing;
+// 64 MiB leaves 32 MiB of headroom above MAX_SCREEN_BUNDLE_BYTES so valid bundles never hit ENOBUFS.
+const ESBUILD_SYNC_BUFFER_BYTES = 64 * 1024 * 1024;
 
-export function compileScreen(directory: string, entry: string, authoring = false): string {
+const formatBytes = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MiB (${bytes} bytes)`;
+const compileError = (message: string, loc?: { file: string; line: number; column: number }) =>
+  Object.assign(new Error(message), { name: "ScreenCompileError", loc });
+
+export function compileScreen(directory: string, entry: string, authoring = false, maxBytes = MAX_SCREEN_BUNDLE_BYTES): string {
   const root = realpathSync(directory);
   const bundled = path.resolve(root, screenBundlePath(entry));
   const file = realpathSync(!authoring && existsSync(bundled) ? bundled : path.resolve(root, entry));
   if (!inside(root, file)) throw new Error("Screen entry must stay inside plugin folder");
+  const target = path.relative(root, file).replaceAll("\\", "/");
   let result: ReturnType<typeof buildSync>;
-  try { result = buildSync({ entryPoints: [file], bundle: true, write: false, format: authoring ? "esm" : "cjs", external: ["react", "react/jsx-runtime", "react-dom"], platform: "browser", target: "es2022", jsx: "transform", jsxFactory: "React.createElement", jsxFragment: "React.Fragment", sourcemap: "inline", sourcesContent: false, absWorkingDir: root, logLevel: "silent", metafile: true }); } catch (error) {
-    const first = (error as { errors?: {text:string;location?:{file:string;line:number;column:number}}[] }).errors?.[0];
+  const hadBuffer = Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER");
+  const previousBuffer = process.env.ESBUILD_MAX_BUFFER;
+  const parsedBuffer = Number(previousBuffer);
+  const bufferLimit = Number.isFinite(parsedBuffer) && parsedBuffer > 0 ? parsedBuffer : ESBUILD_SYNC_BUFFER_BYTES;
+  // Scope ESBUILD_MAX_BUFFER strictly to this buildSync call so child processes never inherit it.
+  if (!Number.isFinite(parsedBuffer) || parsedBuffer <= 0) {
+    process.env.ESBUILD_MAX_BUFFER = String(ESBUILD_SYNC_BUFFER_BYTES);
+  }
+  try {
+    result = buildSync({
+      entryPoints: [file],
+      bundle: true,
+      write: false,
+      minify: true,
+      format: authoring ? "esm" : "cjs",
+      external: ["react", "react/jsx-runtime", "react-dom"],
+      conditions: ["module", "production"],
+      loader: { ".css": "text" },
+      platform: "browser",
+      target: "es2022",
+      jsx: "transform",
+      jsxFactory: "React.createElement",
+      jsxFragment: "React.Fragment",
+      absWorkingDir: root,
+      logLevel: "silent",
+      metafile: true,
+    });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    const raw = error instanceof Error ? error.message : "";
+    if (code === "ENOBUFS" || /\bENOBUFS\b/.test(raw)) {
+      throw compileError(`${target}: Compiled screen output exceeded the ${formatBytes(bufferLimit)} compiler buffer limit`);
+    }
+    const first = (error as { errors?: { text: string; location?: { file: string; line: number; column: number } }[] }).errors?.[0];
     const loc = first?.location;
-    throw Object.assign(new Error(`${loc?.file ?? entry}${loc ? `:${loc.line}:${loc.column + 1}` : ""}: ${first?.text ?? (error instanceof Error ? error.message : "Screen compilation failed")}`), { name: "ScreenCompileError", loc });
+    throw compileError(`${loc?.file ?? entry}${loc ? `:${loc.line}:${loc.column + 1}` : ""}: ${first?.text ?? (raw || "Screen compilation failed")}`, loc);
+  } finally {
+    if (hadBuffer) process.env.ESBUILD_MAX_BUFFER = previousBuffer;
+    else delete process.env.ESBUILD_MAX_BUFFER;
   }
   // No npm modules, external imports, or files outside this artifact.
   for (const name of Object.keys(result.metafile!.inputs)) {
@@ -24,8 +68,13 @@ export function compileScreen(directory: string, entry: string, authoring = fals
     if (!inside(root, input) || !authoring && relative.split(path.sep).includes("node_modules")) throw new Error("Screen imports must be local plugin files; npm packages are unsupported");
   }
   if (Object.values(result.metafile!.outputs).some(output => output.imports.some(item => !["react", "react/jsx-runtime", "react-dom"].includes(item.path)))) throw new Error("Screen external imports are unsupported");
-  if (authoring) return result.outputFiles![0]!.text;
-  return `export default function(React,ReactDOM){const require=id=>{if(id==="react")return React;if(id==="react-dom")return ReactDOM;if(id==="react/jsx-runtime")return {Fragment:React.Fragment,jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key})};throw Error("Unsupported screen import "+id);};const module={exports:{}};const exports=module.exports;\n${result.outputFiles![0]!.text}\nreturn module.exports.default;}`;
+  const output = result.outputFiles![0]!;
+  const size = output.contents.byteLength;
+  if (size > maxBytes) {
+    throw compileError(`${target}: Compiled screen bundle is ${formatBytes(size)}, exceeding the ${formatBytes(maxBytes)} limit`);
+  }
+  if (authoring) return output.text;
+  return `export default function(React,ReactDOM){const require=id=>{if(id==="react")return React;if(id==="react-dom")return ReactDOM;if(id==="react/jsx-runtime")return {Fragment:React.Fragment,jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key})};throw Error("Unsupported screen import "+id);};const module={exports:{}};const exports=module.exports;\n${output.text}\nreturn module.exports.default;}`;
 }
 
 

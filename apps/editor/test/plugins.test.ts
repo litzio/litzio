@@ -2410,21 +2410,118 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
 });
 
 
-test("screen dependency bundle stays offline and shares the app React instance", async t => {
+test("screen dependency bundle stays offline, resolves production CSS text and shares the app React instance", async t => {
   const { bundleScreens, compileScreen } = await import("../server/plugins/screen-code.ts");
   const React = await import("react"); const { renderToString } = await import("react-dom/server");
   const root = testDirectory(t, "litzio-screen-bundle-");
   writeCodePluginManifest(root,{contributes:{screens:[{entry:"screen.jsx"}]}});
-  const library = path.join(root, "node_modules", "fixture-chart"); mkdirSync(library, {recursive:true});
-  writeFileSync(path.join(library, "package.json"), JSON.stringify({name:"fixture-chart",main:"index.js",type:"module"}));
+  const library = path.join(root, "node_modules", "fixture-chart"); mkdirSync(path.join(library, "dist", "prod"), {recursive:true});
+  writeFileSync(path.join(library, "package.json"), JSON.stringify({
+    name: "fixture-chart",
+    type: "module",
+    exports: {
+      ".": { module: "./index.js", default: "./cjs-fallback.js" },
+      "./index.css": { development: "./dist/dev/index.css", production: "./dist/prod/index.css" },
+    },
+  }));
   writeFileSync(path.join(library, "index.js"), 'import React from "react"; export function Chart(){const [x]=React.useState(24);return React.createElement("output",null,x)}');
-  writeFileSync(path.join(root,"screen.jsx"),'import {Chart} from "fixture-chart"; export default function Screen(){return <Chart/>}');
+  writeFileSync(path.join(library, "cjs-fallback.js"), 'module.exports = { Chart(){ return "cjs-fallback"; } };');
+  writeFileSync(path.join(library, "dist", "prod", "index.css"), ".fixture-chart{color:teal}");
+  writeFileSync(path.join(root,"screen.jsx"),'import {Chart} from "fixture-chart"; import styles from "fixture-chart/index.css"; export default function Screen(){return <><style>{styles}</style><Chart/></>}');
   assert.throws(()=>compileScreen(root,"screen.jsx"), /npm packages/);
+  assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
   const result = bundleScreens(root); assert.ok(result.files[0]!.bytes > 0);
+  assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
+  const bundled = readFileSync(path.join(root, "screen.bundle.js"), "utf8");
+  assert.doesNotMatch(bundled, /sourceMappingURL/);
   fs.renameSync(path.join(root,"node_modules"),path.join(root,"authoring-dependencies"));
   const code=compileScreen(root,"screen.jsx");
+  assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
+  assert.doesNotMatch(code, /sourceMappingURL/);
   const module=await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-  assert.equal(renderToString(React.createElement(module.default(React))),"<output>24</output>");
+  assert.equal(renderToString(React.createElement(module.default(React))),"<style>.fixture-chart{color:teal}</style><output>24</output>");
+});
+
+test("large screen bundles over 16 MiB compile, validate and install minified and report size limits clearly", async t => {
+  const { spawnSync } = await import("node:child_process");
+  const { compileScreen } = await import("../server/plugins/screen-code.ts");
+  const root = testDirectory(t, "litzio-large-screen-");
+  const pluginDir = path.join(root, "plugin");
+  const library = path.join(pluginDir, "node_modules", "fixture-large");
+  mkdirSync(library, { recursive: true });
+  writeFileSync(path.join(pluginDir, "litzio-plugin.json"), JSON.stringify({
+    id: "fixture.large-screen",
+    name: "Large screen",
+    version: "0.1.0",
+    entry: "host.mjs",
+    screen: "screen.jsx",
+  }));
+  writeFileSync(path.join(pluginDir, "host.mjs"), 'export function activate(){return {status:()=>({available:true,message:"Ready"}),operations:{},dispose(){}}}');
+  writeFileSync(path.join(pluginDir, "package.json"), JSON.stringify({ name: "fixture-large-screen", private: true, dependencies: { "fixture-large": "1.0.0" } }));
+  writeFileSync(path.join(library, "package.json"), JSON.stringify({ name: "fixture-large", type: "module", main: "index.js" }));
+  // 17 MiB of reachable payload plus ~2 MiB of comments/whitespace so unminified output exceeds 16 MiB
+  // and even the minified bundle stays above esbuild's 16 MiB sync stdout buffer.
+  const block = "x".repeat(64 * 1024);
+  const comment = "  /* " + "c".repeat(4000) + " */\n";
+  const parts = Array.from({ length: 272 }, (_, i) => `${comment}const chunkWithVerboseIdentifier_${i} = ${JSON.stringify(block + i)};\n`);
+  const source = parts.join("") + `export const total = [${parts.map((_, i) => `chunkWithVerboseIdentifier_${i}`).join(",")}].reduce((n, s) => n + s.length, 0);\n`;
+  writeFileSync(path.join(library, "index.js"), source);
+  writeFileSync(path.join(pluginDir, "screen.jsx"), 'import {total} from "fixture-large"; export default function Screen(){return <div>{total}</div>}');
+
+  // Exercise the packaged esbuild sync path (ESBUILD_WORKER_THREADS=0) where write:false threw ENOBUFS at 16 MiB,
+  // and verify ENOBUFS is translated to a size/buffer diagnostic when the compiler buffer is exceeded.
+  const screenCodeUrl = new URL("../server/plugins/screen-code.ts", import.meta.url).href;
+  const syncCheck = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import path from "node:path";
+    const { bundleScreens, compileScreen } = await import(${JSON.stringify(screenCodeUrl)});
+    const dir = ${JSON.stringify(pluginDir)};
+    const bundled = bundleScreens(dir);
+    assert.ok(bundled.files[0].bytes > 16 * 1024 * 1024, "expected >16 MiB bundle to prove buffer bypass");
+    const text = readFileSync(path.join(dir, "screen.bundle.js"), "utf8");
+    assert.ok(Buffer.byteLength(text) < ${Buffer.byteLength(source)}, "expected minification to shrink output");
+    assert.doesNotMatch(text, /sourceMappingURL/);
+    const compiled = compileScreen(dir, "screen.jsx");
+    assert.ok(Buffer.byteLength(compiled) > 16 * 1024 * 1024);
+    assert.doesNotMatch(compiled, /sourceMappingURL/);
+    assert.equal(Object.hasOwn(process.env, "ESBUILD_MAX_BUFFER"), false);
+    process.env.ESBUILD_MAX_BUFFER = "64";
+    assert.throws(
+      () => compileScreen(dir, "screen.jsx"),
+      error => error instanceof Error && error.name === "ScreenCompileError" && /Compiled screen output exceeded.*compiler buffer limit/.test(error.message) && !/input |ENOBUFS|esbuild\\.exe/i.test(error.message),
+    );
+    assert.equal(process.env.ESBUILD_MAX_BUFFER, "64");
+  `], { encoding: "utf8", windowsHide: true, env: { ...process.env, ESBUILD_WORKER_THREADS: "0" } });
+  assert.equal(syncCheck.status, 0, syncCheck.stderr || syncCheck.stdout);
+
+  // Verify size-cap diagnostics name the compiled file, actual size, and limit.
+  assert.throws(
+    () => compileScreen(pluginDir, "screen.jsx", false, 1024 * 1024),
+    error => error instanceof Error && error.name === "ScreenCompileError" && /screen\.bundle\.js/.test(error.message) && /1\.0 MiB/.test(error.message) && !/ENOBUFS/.test(error.message),
+  );
+
+  // Verify Host validate (including pre-bundled without node_modules) and install succeed end-to-end.
+  const host = new PluginHost(path.join(root, "state.json"), {});
+  try {
+    await host.start();
+    const validated: any = await host.invoke("validate", { directory: pluginDir });
+    assert.equal(validated.valid, true, JSON.stringify(validated));
+    const installed: any = await host.invoke("install", { directory: pluginDir });
+    assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
+    assert.ok(host.viewScreens()[0]!.code!.length > 16 * 1024 * 1024);
+
+    // Pre-bundled distribution without node_modules must also validate cleanly.
+    const prebundled = path.join(root, "prebundled");
+    mkdirSync(prebundled, { recursive: true });
+    for (const name of ["litzio-plugin.json", "host.mjs", "screen.jsx", "screen.bundle.js"]) {
+      fs.copyFileSync(path.join(pluginDir, name), path.join(prebundled, name));
+    }
+    const preValidated: any = await host.invoke("validate", { directory: prebundled });
+    assert.equal(preValidated.valid, true, JSON.stringify(preValidated));
+  } finally {
+    await host.close();
+  }
 });
 
 
