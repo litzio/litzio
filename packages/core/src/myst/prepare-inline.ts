@@ -20,7 +20,7 @@ const mathRule = (() => {
 })();
 
 /** Prepare inline children on the writer clone before visiting them. */
-export function prepareInlineChildren(node: MystNode, alternate: boolean, inLink: boolean, useConvention: boolean): void {
+export function prepareInlineChildren(node: MystNode, alternate: boolean, inLink: boolean, useConvention: boolean, inCell: boolean): void {
   // Before escaping: text after an encoded boundary character starts its own context,
   // so a following `@` or `$` is judged where MyST will read it.
   if (node.children?.some(child => child.type === "strong" || child.type === "emphasis")) {
@@ -29,7 +29,12 @@ export function prepareInlineChildren(node: MystNode, alternate: boolean, inLink
   // myst-to-md does not protect literal dollars or citation-triggering @ text.
   // The writer emits these escaped `html` values verbatim.
   if (node.children?.some(child => child.type === "text" && /[$@]/.test(String(child.value)))) {
-    node.children = node.children.flatMap(child => child.type === "text" ? escapeText(child, inLink, useConvention) : [child]);
+    const children: MystNode[] = [];
+    for (const child of node.children) {
+      if (child.type === "text") escapeText(child, inLink, useConvention, inCell, children);
+      else children.push(child);
+    }
+    node.children = children;
   }
   // myst-to-md writes inline math as the `{math}` role; write MyST's usual `$...$`.
   if (node.children?.some(child => child.type === "inlineMath")) {
@@ -56,23 +61,35 @@ function isDollarMath(node: MystNode, previous: MystNode | undefined, next: Myst
 
 /** Escape a literal `@` where the citation rule would read one, and a `$` where dollar math
  * would open; without `minimal` (a block written with upstream escapes) every `$`. */
-function escapeText(text: MystNode, inLink: boolean, minimal: boolean): MystNode[] {
+function escapeText(text: MystNode, inLink: boolean, minimal: boolean, inCell: boolean, result: MystNode[]): void {
   const value = String(text.value);
   const state = new writerTokenizer.inline.State(value, writerTokenizer, {}, []);
-  const result: MystNode[] = [];
   let start = 0;
   for (let index = 0; index < value.length; index++) {
     if (value[index] !== "$" && value[index] !== "@") continue;
     state.pos = index;
     if (value[index] === "@" && (inLink || !citationRule(state, true))) continue;
     if (value[index] === "$" && minimal && !mathRule(state, true)) continue;
-    // mdast collapses a text node's trailing newline before raw inline output.
-    // Keep that newline with the escaped @ so a soft line break stays text.
-    const boundary = value[index] === "@" && index > start && value[index - 1] === "\n" ? index - 1 : index;
+    // mdast replaces the line ending before raw inline output with a space.
+    // Carry that ending in the escape itself. Cell breaks are written as <br>.
+    const softBreak = index > start && value[index - 1] === "\n";
+    const boundary = softBreak ? index - 1 : index;
+    let lineEnding = softBreak ? "\n" : "";
+    if (index === 0) {
+      const previous = result.at(-1);
+      if (previous?.type === "break" && !inCell) {
+        result.pop();
+        lineEnding = "\\\n";
+      } else if (previous?.type === "text" && String(previous.value).endsWith("\n")) {
+        const prefix = String(previous.value).slice(0, -1);
+        result.pop();
+        if (prefix) result.push({ ...previous, value: prefix });
+        lineEnding = "\n";
+      }
+    }
     if (boundary > start) result.push({ ...text, value: value.slice(start, boundary) });
-    result.push({ type: "html", value: `${value.slice(boundary, index)}\\${value[index]}` });
+    result.push({ type: "html", value: `${lineEnding}\\${value[index]}` });
     start = index + 1;
   }
   if (start < value.length) result.push({ ...text, value: value.slice(start) });
-  return result;
 }

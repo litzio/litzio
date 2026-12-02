@@ -174,6 +174,25 @@ test("literal @ text opens, edits and writes safely for both Litzio and default 
   }
 });
 
+for (const [position, separator] of [["mid-line", " "], ["soft break", "\n"], ["hard break", "\\\n"]]) {
+  for (const [literal, escaped] of [["@name", "\\@name"], ["$x$", "\\$x$"]]) {
+    test(`literal ${literal} after ${position} survives native Save and reopen`, () => {
+      const original = parse(native("Plain.\n"));
+      const content: core.InlineContent[] = position === "hard break"
+        ? [{ kind: "text", text: "A" }, { kind: "break" }, { kind: "text", text: literal }]
+        : [{ kind: "text", text: `A${separator}${literal}` }];
+      const saved = serialize(updateParagraphInlineContent(original, [1], content));
+      assert.equal(saved, native(`A${separator}${escaped}\n`));
+      const reopened = parse(saved);
+      const block = getEditableDocument(reopened).blocks[0];
+      assert(block.block === "paragraph");
+      assert.deepEqual(block.content, content);
+      assert.equal(serialize(reopened), saved);
+      assert.doesNotMatch(JSON.stringify(mystParse(saved)), /"type":"cite(?:Group)?"|"type":"inlineMath"/);
+    });
+  }
+}
+
 test("bracket citation shorthand refuses with literal guidance without changing literal @", () => {
   for (const body of ["[@key]", "[@key, p. 3]", "[@a; @b]", "[see @key, p. 3]",
     "**[@key]**", "- [@key]", "| A |\n|---|\n| [@key] |",
