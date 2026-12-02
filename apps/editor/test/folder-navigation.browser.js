@@ -538,7 +538,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await option('guides').waitFor();
   result.completesKoreanPath = true;
 
-  // New folder creates inside the listed folder and moves into it; nothing opens. Escape leaves
+  // New folder creates inside the listed folder and selects it; nothing opens. Escape leaves
   // the name row before the dialog; rejected names create nothing.
   const newFolder = dialog.getByRole('button', {name:'New folder', exact:true});
   const newFolderName = page.getByTestId('new-folder-name');
@@ -559,7 +559,30 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   assert(await dialog.isVisible() && await newFolder.evaluate(node => node === document.activeElement), 'Escape leaves only the name row');
   await newFolder.click();
   await newFolderName.fill('picked');
-  await newFolderName.press('Enter');
+  let releaseCreate;
+  const heldCreate = new Promise(resolve => { releaseCreate = resolve; });
+  const holdCreate = async route => {
+    if (route.request().method() !== 'POST' || route.request().postDataJSON()?.name !== 'picked') return route.fallback();
+    const response = await route.fetch({ headers: { ...route.request().headers(), Connection: 'close' } });
+    await heldCreate;
+    await route.fulfill({ response });
+  };
+  await page.route('**/api/folder', holdCreate);
+  let answered;
+  try {
+    const requested = page.waitForRequest(request => request.url().endsWith('/api/folder') && request.method() === 'POST');
+    await newFolderName.press('Enter');
+    await requested;
+    answered = page.waitForResponse(response => response.url().endsWith('/api/folder') && response.request().method() === 'POST');
+    await expect(newFolderName).toBeDisabled();
+    await option('guides').click({force:true});
+    await expect(option('guides')).toHaveAttribute('aria-selected', 'false');
+    await expect(open).toBeDisabled();
+  } finally {
+    releaseCreate();
+    await answered;
+    await page.unroute('**/api/folder', holdCreate);
+  }
   await expect(option('picked')).toHaveAttribute('aria-selected', 'true');
   await expect(open).toContainText('picked');
   await expect(dialog.getByRole('listbox')).toBeFocused();

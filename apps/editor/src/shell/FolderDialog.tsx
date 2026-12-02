@@ -76,6 +76,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   const [newName, setNewName] = useState("");
   const [createError, setCreateError] = useMessageState("");
   const [createPending, setCreatePending] = useState(false);
+  const busy = pending || createPending;
   const field = useRef<HTMLInputElement>(null);
   const crumbList = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -105,7 +106,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
     (named && (image ? matchesFile(named) : named.kind === "folder") ? named : undefined);
   // A draft prefix is not a target. The current directory is known only after its read completes.
   const targetPath = chosen?.path ?? (image ? "" : editing ? (!partial ? result?.path ?? "" : "") : result?.path ?? "");
-  const ready = !pending && !!result && !!targetPath;
+  const ready = !busy && !!result && !!targetPath;
   const chosenIndex = chosen ? options.indexOf(chosen) : -1;
   const activeIndex = highlight >= 0 && options[highlight] ? highlight : chosenIndex >= 0 ? chosenIndex : options.length ? 0 : -1;
   const activeImage = choose === "image" && chosen?.kind === "image" ? chosen : undefined;
@@ -159,13 +160,18 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   useEffect(() => { if (crumbList.current) crumbList.current.scrollLeft = crumbList.current.scrollWidth; }, [result?.path, editing]);
   useEffect(() => { if (editing) { field.current?.focus(); field.current?.select(); } }, [editing]);
   const go = (folder: string, remember = true) => {
-    if (pending) return;
+    if (busy) return;
     const next = inside(folder);
     if (remember && next !== location) { const steps = [...history.slice(0, historyIndex + 1), next]; setHistory(steps); setHistoryIndex(steps.length - 1); }
     setInput(next); setLocation(next); setEditing(false); setSelected(undefined); setHighlight(-1); setError("");
     list.current?.focus();
   };
-  const travel = (step: number) => { const index = historyIndex + step; if (index < 0 || index >= history.length) return; setHistoryIndex(index); go(history[index]!, false); };
+  const travel = (step: number) => { const index = historyIndex + step; if (busy || index < 0 || index >= history.length) return; setHistoryIndex(index); go(history[index]!, false); };
+  const editPath = () => {
+    if (busy) return;
+    setInput(result ? inside(result.path) : location);
+    setEditing(true);
+  };
   const enter = (entry: FolderEntry) => {
     if (entry.kind === "folder") go(entry.path);
     else if (matchesFile(entry)) void submit(entry.path);
@@ -180,7 +186,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
 
   const createFolder = async (event: FormEvent) => {
     event.preventDefault();
-    if (!result || createPending || !onCreateFolder) return;
+    if (!result || busy || !onCreateFolder) return;
     const name = newName.trim();
     if (!name || name === "." || name === ".." || /[\\/]/.test(name)) {
       setCreateError({ key: "Enter a folder name without a directory path." });
@@ -197,7 +203,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   };
 
   const submit = async (target = targetPath) => {
-    if (!target || pending) return;
+    if (!target || busy) return;
     setPending(true);
     try {
       const message = await onOpen(target);
@@ -208,7 +214,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   };
 
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (pending || event.nativeEvent.isComposing) return;
+    if (busy || event.nativeEvent.isComposing) return;
     const atEnd = event.currentTarget.selectionStart === input.length && event.currentTarget.selectionEnd === input.length;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (options.length === 0) return;
@@ -239,7 +245,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   const pathLabel = choose === "image" ? i18n.t("Image path") : image ? i18n.t("File path") : i18n.t("Folder path");
   const fileTypes = choose === "pdf" ? "PDF (*.pdf)" : document ? "Markdown (*.md)" : choose === "image" ? "PNG, JPEG, GIF, WebP, SVG" : extensions?.map(extension => `*${extension}`).join(", ") ?? i18n.t("All files");
   const listKeys = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (pending || event.nativeEvent.isComposing) return;
+    if (busy || event.nativeEvent.isComposing) return;
     let index = chosenIndex >= 0 ? activeIndex : -1;
     if (event.key === "ArrowDown") index = Math.min(index + 1, options.length - 1);
     else if (event.key === "ArrowUp") index = index < 0 ? options.length - 1 : Math.max(0, index - 1);
@@ -257,40 +263,40 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   };
   return (
     <Dialog open={open} onOpenChange={(next, details) => {
-      if (next || pending || createPending) return;
+      if (next || busy) return;
       if (creating && details.reason === "escape-key") cancelCreate(); else onClose();
     }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
       <DialogContent className="folder-picker sm:max-w-[var(--layout-folder-picker-width)]" showCloseButton={!pending}
         initialFocus={() => list.current} finalFocus={finalFocus ?? (() => returnFocus?.current ?? true)}
         onKeyDown={event => {
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") { event.preventDefault(); setInput(result ? inside(result.path) : location); setEditing(true); }
+          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") { event.preventDefault(); editPath(); }
           if (event.altKey && ["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) { event.preventDefault(); if (event.key === "ArrowUp") { if (parent) go(parent.path); } else travel(event.key === "ArrowLeft" ? -1 : 1); }
         }}>
         <DialogHeader title={description}><DialogTitle>{title ?? (image ? i18n.t("Choose image") : i18n.t("Open folder"))}</DialogTitle></DialogHeader>
         <div className="folder-picker-location">
-          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Back")} disabled={pending || historyIndex <= 0} onClick={() => travel(-1)}><ArrowLeft /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Forward")} disabled={pending || historyIndex >= history.length - 1} onClick={() => travel(1)}><ArrowRight /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Up")} disabled={!parent || pending} onClick={() => parent && go(parent.path)}><ArrowUp /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Back")} disabled={busy || historyIndex <= 0} onClick={() => travel(-1)}><ArrowLeft /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Forward")} disabled={busy || historyIndex >= history.length - 1} onClick={() => travel(1)}><ArrowRight /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Up")} disabled={!parent || busy} onClick={() => parent && go(parent.path)}><ArrowUp /></Button>
           <div className="folder-picker-field">
-            {editing ? <input ref={field} id="folder-path" data-testid="folder-path" className="folder-picker-input" role="combobox" aria-label={pathLabel} aria-describedby={error ? "open-folder-error" : undefined} aria-expanded={options.length > 0} aria-controls="folder-picker-list" aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} aria-autocomplete="list" value={input} onChange={event => { setInput(event.target.value); setSelected(undefined); setHighlight(-1); setError(""); }} onKeyDown={keyDown} spellCheck={false} autoComplete="off" disabled={pending} /> : <>
-              <nav ref={crumbList} aria-label={i18n.t("Folder location")} className="folder-picker-crumbs">{crumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 ? <ChevronRight aria-hidden="true" /> : null}<Button variant="ghost" size="sm" className="folder-picker-crumb" title={crumb.path} aria-current={index === crumbs.length - 1 ? "location" : undefined} onClick={() => go(crumb.path)}>{crumb.name}</Button></span>)}</nav>
-              <Button variant="ghost" size="sm" className="folder-picker-address" aria-label={i18n.t("Edit path")} onClick={() => { setInput(result ? inside(result.path) : location); setEditing(true); }} />
+            {editing ? <input ref={field} id="folder-path" data-testid="folder-path" className="folder-picker-input" role="combobox" aria-label={pathLabel} aria-describedby={error ? "open-folder-error" : undefined} aria-expanded={options.length > 0} aria-controls="folder-picker-list" aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} aria-autocomplete="list" value={input} onChange={event => { setInput(event.target.value); setSelected(undefined); setHighlight(-1); setError(""); }} onKeyDown={keyDown} spellCheck={false} autoComplete="off" disabled={busy} /> : <>
+              <nav ref={crumbList} aria-label={i18n.t("Folder location")} className="folder-picker-crumbs">{crumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 ? <ChevronRight aria-hidden="true" /> : null}<Button variant="ghost" size="sm" className="folder-picker-crumb" title={crumb.path} aria-current={index === crumbs.length - 1 ? "location" : undefined} disabled={busy} onClick={() => go(crumb.path)}>{crumb.name}</Button></span>)}</nav>
+              <Button variant="ghost" size="sm" className="folder-picker-address" aria-label={i18n.t("Edit path")} disabled={busy} onClick={editPath} />
             </>}
           </div>
-          {onCreateFolder ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || pending} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
+          {onCreateFolder ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || busy} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
         </div>
         <div className="folder-picker-body">
           <aside className="folder-picker-sidebar">
-            <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={pending} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section>
-            {recent.length ? <section aria-label={i18n.t("Recent folders")}><p className="folder-picker-label">{i18n.t("Recent")}</p>{recent.map(folder => <Button key={folder} variant="ghost" size="sm" className="folder-picker-place" title={folder} disabled={pending} onClick={() => go(folder)}><Folder /><span>{folderName(folder)}</span></Button>)}</section> : null}
+            <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section>
+            {recent.length ? <section aria-label={i18n.t("Recent folders")}><p className="folder-picker-label">{i18n.t("Recent")}</p>{recent.map(folder => <Button key={folder} variant="ghost" size="sm" className="folder-picker-place" title={folder} disabled={busy} onClick={() => go(folder)}><Folder /><span>{folderName(folder)}</span></Button>)}</section> : null}
           </aside>
           <div className="folder-picker-main">
             {error ? <p className="folder-picker-error type-helper" id="open-folder-error" role="alert" data-testid="open-error">{error}</p> : null}
             <div className="folder-picker-columns" role="table" aria-label={i18n.t("Sort files")}><div role="row">{([["name", i18n.t("Name")], ["modifiedAt", i18n.t("Date modified")], ["size", i18n.t("Size")]] as const).map(([key, label]) => <div key={key} role="columnheader" aria-sort={sort.key === key ? sort.descending ? "descending" : "ascending" : "none"}><Button variant="ghost" size="sm" onClick={() => setSort({ key, descending: sort.key === key && !sort.descending })}>{label}{sort.key === key ? sort.descending ? " ↓" : " ↑" : ""}</Button></div>)}</div></div>
             <div className="folder-picker-scroll">
               {creating ? <form className="folder-picker-new" onSubmit={event => void createFolder(event)}><Folder /><Input data-testid="new-folder-name" aria-label={i18n.t("New folder name")} value={newName} onChange={event => { setNewName(event.target.value); setCreateError(""); }} autoFocus disabled={createPending} aria-invalid={!!createError} aria-describedby={createError ? "new-folder-error" : undefined} /><Button type="submit" variant="outline" size="sm" disabled={createPending || !newName.trim()}>{i18n.t("Create")}</Button><Button type="button" variant="ghost" size="sm" aria-label={i18n.t("Cancel new folder")} onClick={cancelCreate}>{i18n.t("Cancel")}</Button>{createError ? <p id="new-folder-error" role="alert" data-testid="new-error">{createError}</p> : null}</form> : null}
-              <ul ref={list} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
-                {options.map((entry, index) => <li key={entry.path} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!pending) { setSelected(entry.path); setHighlight(index); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
+              <ul ref={list} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
+                {options.map((entry, index) => <li key={entry.path} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { setSelected(entry.path); setHighlight(index); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
                   <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
                   <span className="folder-picker-date">{entry.modifiedAt ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.modifiedAt)) : ""}</span><span className="folder-picker-size">{entry.size === undefined ? "" : entry.size < 1024 ? `${entry.size} B` : `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(entry.size / 1024)} KB`}</span>
                 </li>)}

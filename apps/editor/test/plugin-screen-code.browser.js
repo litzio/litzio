@@ -879,11 +879,33 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(dialog).toHaveAccessibleName('Choose file');
   await expect(dialog.getByRole('button',{name:'Up',exact:true})).toBeDisabled();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
-  await dialog.getByTestId('folder-path').fill(inRoot('fixture')+'/');
-  await expect(dialog.getByRole('option',{name:'measurements.CSV',exact:true})).toBeVisible();
+  const missingPath = inRoot('fixture','missing-picker-folder')+'/';
+  const missingListing = /\/api\/folder\?.*missing-picker-folder%2F$/;
+  let releaseMissing;
+  const heldMissing = new Promise(resolve => { releaseMissing = resolve; });
+  await page.route(missingListing, async route => {
+    await heldMissing;
+    await route.fulfill({status:400,json:{error:'Fixture missing picker folder'}});
+  }, {times:1});
+  const measurements = dialog.getByRole('option',{name:'measurements.CSV',exact:true});
+  try {
+    const requested = page.waitForRequest(missingListing);
+    await dialog.getByTestId('folder-path').fill(missingPath);
+    await requested;
+    await dialog.getByTestId('folder-path').fill(inRoot('fixture')+'/');
+    await expect(measurements).toBeVisible();
+    const answered = page.waitForResponse(missingListing);
+    releaseMissing();
+    const response = await answered;
+    expect(response.status()).toBe(400);
+    expect(await response.finished()).toBeNull();
+  } finally {
+    releaseMissing();
+  }
+  await expect(measurements).toBeVisible();
   await expect(dialog.getByRole('option',{name:'a.md',exact:true})).toBeVisible();
   await expect(dialog.getByRole('option',{name:'README',exact:true})).toBeVisible();
-  await dialog.getByRole('option',{name:'measurements.CSV',exact:true}).click();
+  await measurements.click();
   await dialog.getByTestId('folder-open').click();await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
   await workspace.getByRole('button',{name:'Pick filtered',exact:true}).click();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
@@ -896,10 +918,12 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await workspace.getByRole('button',{name:'Pick file',exact:true}).click();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
   await dialog.getByTestId('folder-path').fill(root+'/../');
-  await expect(output).toContainText('inside this screen');await expect(dialog).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toContainText('inside this screen');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
   await page.route('**/api/folder-browse?*',route=>route.fulfill({status:503,json:{error:'Fixture selection read failed'}}),{times:1});
   await workspace.getByRole('button',{name:'Pick folder',exact:true}).click();
-  await expect(output).toContainText('Error: Fixture selection read failed');await expect(dialog).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveText('Fixture selection read failed');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
   await workspace.getByRole('button',{name:'Pick pdf',exact:true}).click();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
   await dialog.getByTestId('folder-path').fill([root,'fixture'].join(root.includes('\\')?'\\':'/')+'/');
