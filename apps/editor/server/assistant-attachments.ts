@@ -88,24 +88,41 @@ export class AssistantAttachments {
   owned(owner: string) { return this.records.filter(record => record.owner === owner); }
   remove(owner: string) {
     const entries = this.readIndex();
-    if (this.prune(record => record.owner === owner)) this.persist(entries, owner);
+    if (!entries) return;
+    this.checkedIndexedAttachments(entries);
+    const entry = entries.find(entry => entry.id === owner);
+    if (!entry?.attachments?.length) return;
+    this.prune(entry.attachments);
+    delete entry.attachments;
+    this.index.write(entries);
   }
   discardDrafts() {
     if (!this.records.some(record => !record.owner)) return;
-    let entries: ConversationIndexEntry[] | undefined;
-    try { entries = this.readIndex(); } catch { return; }
-    // Only a draft tracked by this Host is eligible for automatic deletion.
-    const ownedFiles = new Set(entries?.flatMap(entry => entry.attachments?.map(record => record.file) ?? []));
-    this.prune(record => !record.owner && !ownedFiles.has(record.file));
+    let drafts: Record[];
+    try {
+      const ownedFiles = new Set(this.checkedIndexedAttachments(this.readIndex()).map(record => record.file));
+      // Only a draft tracked by this Host is eligible for automatic deletion.
+      drafts = this.records.filter(record => !record.owner && !ownedFiles.has(record.file));
+      this.checkOwnership(drafts);
+    } catch { return; }
+    this.prune(drafts);
   }
-  private prune(matches: (record: Record) => boolean) {
-    if (!this.records.some(matches)) return;
-    for (const record of this.records.filter(matches)) {
-      try { this.bytes(record); fs.unlinkSync(record.file); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  private checkedIndexedAttachments(entries: ConversationIndexEntry[] = []) {
+    const records = entries.flatMap(entry => entry.attachments ?? []);
+    this.checkOwnership(records);
+    return records;
+  }
+  private checkOwnership(records: Record[]) {
+    try {
+      for (const record of records) this.bytes(record);
+    } catch {
+      throw new ConversationIndexUnavailable();
     }
-    this.records = this.records.filter(record => !matches(record));
-    return true;
+  }
+  private prune(records: Record[]) {
+    const files = new Set(records.map(record => record.file));
+    for (const file of files) fs.unlinkSync(file);
+    this.records = this.records.filter(record => !files.has(record.file));
   }
   images(files: AssistantFileReference[]) {
     return files.filter(file => this.records.some(record => record.file === file.path)).map(file => {

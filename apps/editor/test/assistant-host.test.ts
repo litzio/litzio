@@ -1,7 +1,8 @@
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,6 +98,42 @@ test("unavailable conversation indexes preserve attachments and leave settings H
       if (state === "missing") assert.equal(existsSync(index), false);
     });
   }
+});
+
+test("conversation deletion preserves both images when the second indexed filename is wrong", async t => {
+  const root = testDirectory(t, "litzio-delete-attachments-");
+  const agent = new ProviderConnections(path.join(root, "assistant"));
+  const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
+  const directory = path.join(agent.cwd, "attachments");
+  mkdirSync(directory, { recursive: true });
+  const imagePath = (digit: number) => path.join(directory, `clipboard-00000000-0000-4000-8000-00000000000${digit}.png`);
+  const id = "saved";
+  const attachments = [1, 2].map(digit => {
+    const file = imagePath(digit);
+    const bytes = Buffer.from(`saved image ${digit}`);
+    writeFileSync(file, bytes);
+    const stat = statSync(file, { bigint: true });
+    return { file: digit === 2 ? imagePath(3) : file, owner: id,
+      identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`, digest: createHash("sha256").update(bytes).digest("hex") };
+  });
+  const index = path.join(agent.cwd, "conversations.json");
+  const contents = JSON.stringify([{ id, title: "Report", folders: [], createdAt: 1, updatedAt: 1, attachments }]);
+  writeFileSync(index, contents);
+  try {
+    assert.equal((await host.invoke("assistantConversations"))[0].id, id);
+    const result = await host.invoke("assistantConversation", { action: "delete", id }).catch(error => error);
+    assert.deepEqual({
+      outcome: result.outcome,
+      index: readFileSync(index, "utf8"),
+      images: [1, 2].map(digit => existsSync(imagePath(digit)) ? readFileSync(imagePath(digit), "utf8") : undefined),
+    }, { outcome: undefined, index: contents, images: ["saved image 1", "saved image 2"] });
+    assert.match(result.message, /Restore conversations\.json/);
+    const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
+    await host.close();
+    assert.equal(existsSync(draft.path), true, "draft cleanup also preserves files while an indexed attachment is unverified");
+    assert.equal(readFileSync(index, "utf8"), contents);
+  } finally { await host.close(); }
 });
 
 test("assistant shutdown removes drafts created by this Host before its first conversation", async t => {
