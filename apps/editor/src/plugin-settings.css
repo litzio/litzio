@@ -70,6 +70,7 @@
 .plugin-source-toolbar .plugin-source-field { flex: 1 1 var(--layout-settings-control-width); }
 .plugin-source-field { display: grid; gap: var(--space-1); min-width: 0; }
 .plugin-source-field select { width: 100%; text-overflow: ellipsis; }
+.plugin-source-path { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
 .plugin-source-filter { justify-self: start; }
 .plugin-source-footer { justify-self: end; }
 .plugin-sources .plugin-apply { flex-wrap: wrap; }

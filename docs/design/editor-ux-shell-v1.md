@@ -1817,7 +1817,7 @@ absent, the version label and value are omitted.
 [업데이트 확인]과 행의 [업데이트]는 설치 목록에서 쓸 수 있다. 배포처에서 설치한 행은
 `플러그인 배포처 · <이름 또는 주소>`를 표시한다. 이름이 있을 때도 hover로 주소를 확인할 수 있다.
 
-배포처 탭의 [배포처 추가…]에서 조직이 제공한 폴더 주소를 붙여넣는다. 주소를 저장할 때 실행 권한을 안내하고,
+배포처 탭의 [배포처 추가…]에서 조직이 제공한 폴더 주소를 붙여넣거나 입력란 옆 [선택…]으로 Host의 공용 폴더 선택 창(FolderDialog의 선택 전용)을 열어 고른다. 이 창은 Host가 볼 수 있는 폴더를 열린 폴더 범위와 무관하게 탐색하며, Desktop과 브라우저가 같은 Host 요청을 쓰므로 둘 다 제공한다. 연결된 네트워크 드라이브는 시작 위치의 드라이브로 보이고 UNC 주소는 경로 편집으로 입력한다. 고른 경로는 입력란에 채워지고 [추가]로 확인한다. 주소를 저장할 때 실행 권한을 안내하고,
 [설치]를 누르면 해당 등록에 대한 신뢰 확인을 한 번 연다. 취소하면 원래 [설치] 단추로 돌아온다.
 배포처 선택 목록과 설치 목록은 목록 파일의 이름을 사용하고, 이름이 생략된 곳에서는 주소를 표시한다.
 선택 줄의 [배포처 더 보기] 메뉴에서 목록을 새로고침하거나 배포처를 제거한다.
@@ -1825,7 +1825,8 @@ absent, the version label and value are omitted.
 
 걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
 목록은 배포처 항목과 이 PC의 설치본을 함께 보여 준다. 행에 이름·버전·상태·동작을 표시하고, 설명과 상태 이유는 ⓘ의 hover와 키보드 focus로 제공한다. 쓰기 확인을 통과한 배포처에는 [올리기]와 [바뀐 것 모두 올리기]가 표시된다. 빈 폴더를 추가하면 배포처를 만들지 묻고 이름을 받는다.
-설치·업데이트·게시 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
+다른 출처로 설치된 플러그인과 호환되는 배포처 항목의 내용이 다르거나 확인되지 않으면 [배포처 것으로 받기]를 표시한다. [올리기]가 함께 보이는 줄에서는 받는 단추를 먼저 둔다. 설치와 같은 공용 Dialog에서 새 출처를 신뢰할지 확인하고, 설정·데이터가 유지되며 이후 업데이트를 선택한 배포처에서 받는다고 안내한다. 전환이 끝난 줄은 [설치됨]을 표시하고 다음 변경부터 [업데이트]를 제공한다. 설치된 플러그인 탭의 출처도 새 배포처 이름으로 바뀐다.
+설치·전환·업데이트·게시 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
 탭을 바꾸거나 설정을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
 실패한 단계와 사용자가 할 수 있는 조치는 해당 행이나 입력 곁에 표시한다.
 화살표로 탭을 이동하고 Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
@@ -1845,6 +1846,9 @@ absent, the version label and value are omitted.
 | 게시 중 | [보기](assets/plugin-sources-2124/publishing-1920-light.png) | [보기](assets/plugin-sources-2124/publishing-1920-dark.png) | [보기](assets/plugin-sources-2124/publishing-1440-light.png) | [보기](assets/plugin-sources-2124/publishing-1440-dark.png) |
 | 일괄 게시 뒤 | [보기](assets/plugin-sources-2124/after-publish-all-1920-light.png) | [보기](assets/plugin-sources-2124/after-publish-all-1920-dark.png) | [보기](assets/plugin-sources-2124/after-publish-all-1440-light.png) | [보기](assets/plugin-sources-2124/after-publish-all-1440-dark.png) |
 | 확인 안 됨 안내 | [보기](assets/plugin-sources-2124/unverified-1920-light.png) | [보기](assets/plugin-sources-2124/unverified-1920-dark.png) | [보기](assets/plugin-sources-2124/unverified-1440-light.png) | [보기](assets/plugin-sources-2124/unverified-1440-dark.png) |
+| 두 동작이 함께 보이는 줄 | [보기](assets/plugin-sources-2124/receive-1920-light.png) | — | — | [보기](assets/plugin-sources-2124/receive-1440-dark.png) |
+| 출처 전환 확인 | [보기](assets/plugin-sources-2124/receive-confirm-1920-light.png) | — | — | [보기](assets/plugin-sources-2124/receive-confirm-1440-dark.png) |
+| 출처 전환 뒤 | — | [보기](assets/plugin-sources-2124/received-1920-dark.png) | [보기](assets/plugin-sources-2124/received-1440-light.png) | — |
 
 ## Template gallery task tab (#936)
 

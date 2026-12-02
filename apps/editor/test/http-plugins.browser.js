@@ -96,13 +96,26 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
       }, pathLabel);
     }
   };
-  const addSource = async (directory, captureExample = false) => {
+  const addSource = async (directory, captureExample = false, pick = false) => {
     await panel.getByRole("button", { name: "Add source…", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add plugin source", exact: true });
     const input = dialog.getByLabel("Folder path");
     await expect(input).toBeFocused();
     if (captureExample && screenshots) await captureSource("add");
-    await input.fill(directory);
+    if (pick) {
+      // The Host folder picker fills the address; the user still confirms with Add.
+      const choose = dialog.getByRole("button", { name: "Choose…", exact: true });
+      await choose.click();
+      const picker = page.getByRole("dialog", { name: "Choose folder", exact: true });
+      await picker.getByRole("button", { name: "Edit path", exact: true }).click();
+      await picker.getByTestId("folder-path").fill(directory);
+      await picker.getByTestId("folder-path").press("Enter");
+      await picker.getByTestId("folder-open").click();
+      await expect(picker).toBeHidden();
+      await expect(dialog).toBeVisible();
+      await expect(choose).toBeFocused();
+      await expect(input).not.toHaveValue("");
+    } else await input.fill(directory);
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
   };
@@ -247,6 +260,24 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await publishButton.click();
   await expect(row().getByText("Published", { exact: true })).toBeVisible();
   await expect(publishButton).toBeHidden();
+  // A copy installed from its local folder can switch to the source that already lists it, even where it can also publish.
+  await addSource(sourceFixture.source, false, true);
+  const receive = row().getByRole("button", { name: "Get Catalog screen fixture from this source", exact: true });
+  await expect(publishButton).toBeVisible();
+  expect(await receive.evaluate((button, other) => !!(button.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await publishButton.elementHandle())).toBe(true);
+  await captureSource("receive");
+  await receive.click();
+  const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
+  await expect(replaceDialog.getByText(/Settings and data are kept/)).toBeVisible();
+  await captureSource("receive-confirm");
+  await replaceDialog.getByRole("button", { name: "Get from this source", exact: true }).click();
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
+  await expect(publishButton).toBeHidden();
+  await captureSource("received");
+  await installedTab.click();
+  await expect(installedCatalog.getByText("Plugin sources · Team plugins", { exact: true })).toBeVisible();
+  cli("sources", "remove", sourceFixture.source);
   cli("sources", "remove", sourceFixture.newSource);
   cli("unregister", catalogId);
   cli("sources", "remove", sourceFixture.empty);

@@ -43,7 +43,7 @@ const publishInput = z.union([
   z.strictObject({ ...publishOptions, input: z.string().min(1), track: z.enum(GITHUB_TRACKS).optional() }),
   z.strictObject({ ...publishOptions, installed: pluginId, confirmEnv: z.array(z.string()).optional() }),
 ]);
-const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional() });
+const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional(), replace: z.boolean().optional() });
 const sourceLocatorInput = z.strictObject({ source: z.string().min(1) });
 const sourceCreateInput = sourceLocatorInput.extend({ name: sourceName });
 
@@ -807,15 +807,20 @@ export class PluginHost {
   }
 
   private async applyCatalog(action: "install" | "update" | "reload", id: string, locator: string,
-    progress?: PluginApplyProgress, attempt?: ManagementAttempt, pinned?: CatalogEntry, expectedSha256?: string) {
+    progress?: PluginApplyProgress, attempt?: ManagementAttempt, pinned?: CatalogEntry, expectedSha256?: string, replace = false) {
     const { sourceId, directory } = await this.sources.open(locator);
     if (progress) progress.sourceId = sourceId;
-    if (action === "install" && Object.hasOwn(this.installed, id)) {
-      const previous = this.installed[id]!;
-      const sameSource = "catalog" in previous && previous.catalog?.sourceId === sourceId;
-      throw new CatalogError("plugin_already_registered", sameSource
-        ? "This plugin is already installed from this source. Use plugins update."
-        : "This plugin ID is already registered from another source.");
+    const previous = Object.hasOwn(this.installed, id) ? this.installed[id] : undefined;
+    if (action === "install") {
+      if (previous && "catalog" in previous && previous.catalog?.sourceId === sourceId) {
+        throw new CatalogError("plugin_already_registered", "This plugin is already installed from this source. Use plugins update.");
+      }
+      if (previous && !replace) {
+        throw new CatalogError("plugin_already_registered", "This plugin ID is already registered from another source. Use plugins install <id> --source <source> --replace to switch.");
+      }
+      if (replace && !previous) {
+        throw new CatalogError("source_changed", "The plugin is no longer registered. Check the source list again.");
+      }
     }
     const entry = pinned ?? await this.sources.entry(directory, id);
     if (entry.id !== id || expectedSha256 && expectedSha256 !== entry.sha256) {
@@ -832,7 +837,7 @@ export class PluginHost {
       });
       const manifest = this.precheckSourceManifest(plugin);
       if (manifest.id !== id || (manifest.version ?? null) !== entry.version) throw new CatalogError("invalid_bundle", "The plugin ID or version differs from the source list.");
-      return await this.applySource(action, canonicalFilePath(plugin), { expectedId: id, origin: { catalog: { sourceId, entry } }, attempt, progress });
+      return await this.applySource(replace ? "replace" : action, canonicalFilePath(plugin), { expectedId: id, origin: { catalog: { sourceId, entry } }, attempt, progress });
     } finally { await rm(stage, { recursive: true, force: true }); }
   }
   /** New content means the source differs from what this registration last applied, whatever its version text says. */
@@ -934,7 +939,7 @@ export class PluginHost {
     }
   }
   /** Stage the same local snapshot for folder registration, install, reload and update. */
-  private async applySource(action: "register" | "install" | "reload" | "update", sourceDirectory: string,
+  private async applySource(action: "register" | "install" | "reload" | "update" | "replace", sourceDirectory: string,
     { expectedId, inspecting = () => {}, origin, attempt, progress }: { expectedId?: string; inspecting?: (file: string) => void; origin?: Pick<InstalledPlugin, "sourceDirectory" | "github" | "catalog">; attempt?: ManagementAttempt; progress?: PluginApplyProgress } = {}) {
     if (!origin) {
       const manifest = this.precheckSourceManifest(sourceDirectory, inspecting);
@@ -979,12 +984,14 @@ export class PluginHost {
       }
       const operationNames = manifest.contributes.operations.map(op => `${id}.${op.id}`);
       this.assertOperationNamesAvailable(id, operationNames);
-      // Update keeps the registration's trust and on/off state; install and reload enable it.
+      // A source change gets fresh trust from the explicit replacement request.
       const kept = action === "update" ? previous : undefined;
-      const active = kept ? kept.enabled && !!kept.trusted : action !== "register";
-      const record: InstalledPlugin = { registrationId: (active || kept?.trusted) && previous && "installationId" in previous ? previous.registrationId : randomUUID(),
+      const trusted = kept ? !!kept.trusted : action !== "register";
+      const active = action === "replace" ? !!previous?.enabled : kept ? kept.enabled && trusted : trusted;
+      const registrationId = action !== "replace" && trusted && previous && "installationId" in previous ? previous.registrationId : randomUUID();
+      const record: InstalledPlugin = { registrationId,
         installationId: copy.installationId, ...(origin ?? localOrigin(sourceDirectory, manifest, (action === "reload" || action === "update") && previous && "installationId" in previous ? previous : undefined, copy.sourceDigest)), sourceDigest: copy.sourceDigest,
-        digest: artifact.digest, trusted: kept ? !!kept.trusted : active, enabled: active, settings: previous?.settings ?? {}, operationNames,
+        digest: artifact.digest, trusted, enabled: active, settings: previous?.settings ?? {}, operationNames,
         ...(previous && "publications" in previous ? { publications: previous.publications } : {}) };
       const retainedDataDirectory = !previous && (action === "register" || action === "install") ? await this.removeDataDirectory(id) : undefined;
       if (active) {
@@ -1131,7 +1138,7 @@ export class PluginHost {
 
   applyProgress() { return structuredClone([...this.applyAttempts.values()].reverse()); }
 
-  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; sourceName?: string; track?: GitHubTrack; to?: string; installed?: string; confirmEnv?: string[]; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string; sha256?: string } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
+  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; sourceName?: string; track?: GitHubTrack; to?: string; installed?: string; confirmEnv?: string[]; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string; sha256?: string; replace?: boolean } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error("Plugin Host is closing"));
     if (action === "screen-invoke") return this.invokeOperation(args.operation!, args.input, undefined, args.plugin);
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
@@ -1231,8 +1238,8 @@ export class PluginHost {
         let file = "artifact directory";
         try {
           if (catalogInstall) {
-            beginProgress("install", id, true, sha256.safeParse(catalogInstall.source).data);
-            const result = await this.applyCatalog("install", id, catalogInstall.source, progress, attempt, undefined, catalogInstall.sha256);
+            beginProgress("install", id, !catalogInstall.replace || !!this.installed[id]?.enabled, sha256.safeParse(catalogInstall.source).data);
+            const result = await this.applyCatalog("install", id, catalogInstall.source, progress, attempt, undefined, catalogInstall.sha256, catalogInstall.replace);
             if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
             return { ...result, plugins: await this.list(), receipt: receipt("success") };
           }

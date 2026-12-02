@@ -3404,6 +3404,17 @@ test("plugin CLI forwards authoring and registration consent without implicit ap
   assert.equal(await runCliAsync(["plugins", "install", github, "--track", "latest", "--host", "http://127.0.0.1:5180", "--json"]), 1);
   assert.equal(bodies.length, sent + 7, "an unknown track is not dispatched");
 
+  const source = "fixture-source", sha256 = "a".repeat(64);
+  for (const options of [[], ["--replace", "--sha256", sha256]]) {
+    await runCliAsync(["plugins", "install", "local.example", "--source", source, ...options, "--host", "http://127.0.0.1:5180", "--json"]);
+  }
+  assert.deepEqual(bodies.slice(sent + 7), [
+    { action: "install", id: "local.example", source },
+    { action: "install", id: "local.example", source, replace: true, sha256 },
+  ]);
+  await runCliAsync(["plugins", "install", "local.example", "--replace", "--host", "http://127.0.0.1:5180", "--json"]);
+  assert.equal(bodies.length, sent + 9, "replacement requires a folder source");
+
 });
 
 test("plugin CLI reads only its own apply stages and keeps the JSON receipt", async t => {
