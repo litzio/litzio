@@ -143,6 +143,34 @@ test("official settings HTTP and CLI share validation and the stored snapshot wi
     const localNameOnAccount = await choose("copilot", "local-b:4b");
     assert.equal(localNameOnAccount.status, 400); assert.match(await localNameOnAccount.text(), /model.*allowed values for copilot: auto, copilot-model\./);
     assert.equal((await put(settings)).status, 200);
+    const settingsUrl = `${url}/api/assistant/settings`;
+    const conversationUrl = `${url}/api/assistant/conversations`;
+    const recoveryCases = [
+      { contents: "", replacement: { ...settings, permissionMode: "read-only" } },
+      { contents: "{", replacement: { ...settings, permissionMode: "read-only" } },
+      { contents: JSON.stringify({ ...settings, permissionMode: "invalid" }), replacement: { ...adjusted, permissionMode: "read-only" } },
+    ];
+    for (const { contents, replacement } of recoveryCases) {
+      writeFileSync(file, contents);
+      const read = await fetch(settingsUrl);
+      assert.equal(read.status, 400);
+      const readError = (await read.json()).error;
+      const send = await fetch(conversationUrl, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "send", message: "Draft", folders: [] }),
+      });
+      assert.equal(send.status, 400);
+      assert.equal((await send.json()).error, readError, "sending reports the settings error instead of starting with default permissions");
+      const invalid = await put({ ...replacement, model: "missing-model" });
+      assert.equal(invalid.status, 400);
+      assert.equal(readFileSync(file, "utf8"), contents);
+      const repaired = await put(replacement);
+      assert.equal(repaired.status, 200, await repaired.clone().text());
+      assert.deepEqual(await repaired.json(), replacement);
+      assert.match(await invalid.text(), /model.*allowed values/);
+      assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), replacement);
+      assert.deepEqual(await (await fetch(settingsUrl)).json(), replacement);
+    }
     assert.equal((await fetch(`${url}/api/worker-plugins`)).status, 404);
     assert.equal((await fetch(`${url}/api/ai-tasks`)).status, 404);
     const { ASSISTANT_TRANSPORT_LIMITS } = await import("../shared/assistant-limits.ts");
@@ -161,6 +189,61 @@ test("official settings HTTP and CLI share validation and the stored snapshot wi
     stdout.mock.restore(); stderr.mock.restore();
     if (previous === undefined) delete process.env.LITZIO_ASSISTANT_SETTINGS_FILE; else process.env.LITZIO_ASSISTANT_SETTINGS_FILE = previous;
   }
+});
+
+test("two HTTP settings clients save in the order the Host accepts their changes", { timeout: 10_000 }, async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "litzio-assistant-settings-order-"));
+  const file = path.join(root, "assistant.json");
+  const agent = new ProviderConnections(path.join(root, "assistant"));
+  const host = createAssistantHost(null, file, { agent });
+  const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
+  const modelCheckStarted = Promise.withResolvers<void>();
+  const finishModelCheck = Promise.withResolvers<void>();
+  t.after(async () => {
+    finishModelCheck.resolve();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await host.close();
+    removeTestDirectory(root);
+  });
+  await listenForFetch(server);
+  const url = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/api/assistant/settings`;
+  const original = { ...await host.invoke("settings"), responseLanguage: "ko" };
+  writeFileSync(file, JSON.stringify(original));
+  t.mock.method(agent, "models", async () => {
+    modelCheckStarted.resolve();
+    await finishModelCheck.promise;
+    return {
+      provider: "codex" as const, updatedAt: Date.now(),
+      models: [original.model, "chosen-model"].map(model => ({
+        id: model, model, displayName: model, description: "",
+        defaultReasoningEffort: original.reasoningEffort, supportedReasoningEfforts: [{ reasoningEffort: original.reasoningEffort, description: "" }],
+      })),
+    };
+  });
+  const laterChange = { ...original, responseLanguage: "ja" };
+  const laterAccepted = Promise.withResolvers<void>();
+  const invoke = host.invoke;
+  t.mock.method(host, "invoke", (operation: string, args: unknown) => {
+    const pending = invoke(operation, args);
+    if (operation === "configure" && (args as { responseLanguage: string }).responseLanguage === laterChange.responseLanguage) laterAccepted.resolve();
+    return pending;
+  });
+  const put = (value: unknown) => fetch(url, {
+    method: "PUT", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify(value),
+  });
+  const earlierChange = { ...original, model: "chosen-model", responseLanguage: "en" };
+  const earlierResponse = put(earlierChange);
+  await modelCheckStarted.promise;
+  const laterResponse = put(laterChange);
+  await laterAccepted.promise;
+  finishModelCheck.resolve();
+
+  for (const [response, expected] of [[await earlierResponse, earlierChange], [await laterResponse, laterChange]] as const) {
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.deepEqual(await response.json(), expected);
+  }
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), laterChange);
 });
 
 test("provider CLI update is one Host run shared by HTTP and the explicit-Host CLI and keeps a running turn", async t => {

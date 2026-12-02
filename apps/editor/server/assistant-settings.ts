@@ -5,11 +5,22 @@ import path from "node:path";
 
 export function createAssistantSettings(settingsFile: string, assistantDefaults = DEFAULT_ASSISTANT_SETTINGS) {
   const defaults = (): AssistantSettings => ({ ...(assistantDefaults), provider: "codex", permissionMode: "full-access", ollamaUrl: DEFAULT_OLLAMA_URL, responseLanguage: defaultLanguage() });
-  const settings = (): AssistantSettings => {
-    if (!existsSync(settingsFile)) return defaults();
-    const value = JSON.parse(readFileSync(settingsFile, "utf8"));
-    return checkedAssistantSettings(value, true);
+  const read = () => {
+    let contents: string;
+    try { contents = readFileSync(settingsFile, "utf8"); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { value: defaults() };
+      throw error;
+    }
+    try { return { value: checkedAssistantSettings(JSON.parse(contents), true) }; }
+    catch (error) { return { error }; }
   };
+  const settings = (): AssistantSettings => {
+    const result = read();
+    if (!result.value) throw result.error;
+    return result.value;
+  };
+  const settingsForConfigure = () => read().value;
   const configure = (value: unknown) => {
     const next = checkedAssistantSettings(value);
     mkdirSync(path.dirname(settingsFile), { recursive: true });
@@ -18,7 +29,7 @@ export function createAssistantSettings(settingsFile: string, assistantDefaults 
     finally { if (existsSync(temporary)) unlinkSync(temporary); }
     return next;
   };
-  return { settings, configure };
+  return { settings, settingsForConfigure, configure };
 }
 
 const FIELDS = ["provider", "model", "reasoningEffort", "permissionMode", "responseLanguage", "ollamaUrl"];
