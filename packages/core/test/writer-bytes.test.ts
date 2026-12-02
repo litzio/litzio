@@ -6,7 +6,10 @@ import { semanticDifference, semanticFingerprint } from "../src/myst/fingerprint
 import { EXPECTED_URL, attempt, generatedCases, type Expected } from "./writer-bytes-cases.ts";
 import { localWriteCorpus } from "./local-write-corpus.ts";
 import { mystParse } from "myst-parser";
-import { parse as parseNative, serialize as serializeNative } from "@litzio/core";
+import {
+  getEditableDocument, insertAdmonition, parse as parseNative, serialize as serializeNative,
+  updateFootnoteDefinition, updateParagraphInlineContent, updateTableNote,
+} from "@litzio/core";
 
 test("local canonical Save agrees with full write, reread and repeat on seeded edits", () => {
   const corpus = localWriteCorpus(false);
@@ -75,6 +78,63 @@ test("paragraph text that starts a line with MyST block syntax saves and reloads
     const document = parse(source);
     assert.equal(serialize(document), source);
   }
+});
+
+function checkNativeWrite(document: ReturnType<typeof parseNative>, expectedSource: string): void {
+  const source = serializeNative(document);
+  assert.equal(source, expectedSource);
+  const reopened = parseNative(source);
+  assert.deepEqual(getEditableDocument(reopened).blocks, getEditableDocument(document).blocks);
+  assert.equal(serializeNative(reopened), source);
+}
+
+test("literal definition markers survive after a paragraph", () => {
+  const original = parseNative("Term\n\nExample\n");
+  checkNativeWrite(updateParagraphInlineContent(original, [2], [{ kind: "text", text: ": x" }]), "Term\n\n\\: x\n");
+});
+
+test("literal definition markers survive soft and hard line breaks", () => {
+  const original = parseNative("Term\n\nExample\n");
+  checkNativeWrite(updateParagraphInlineContent(original, [1], [{ kind: "text", text: "Term\n: x" }]), "Term\n\\: x\n\nExample\n");
+  checkNativeWrite(updateParagraphInlineContent(original, [1], [
+    { kind: "text", text: "Term" }, { kind: "break" }, { kind: "text", text: ": " },
+    { kind: "strong", children: [{ kind: "text", text: "x" }] },
+  ]), "Term\\\n\\: **x**\n\nExample\n");
+});
+
+test("literal definition markers survive in table notes", () => {
+  const table = ":::{table}\n\n| A |\n| - |\n| x |\n\nFirst note\n\nSecond note\n:::\n";
+  checkNativeWrite(updateTableNote(parseNative(table), [1], 1, ": x"), table.replace("Second note", "\\: x"));
+});
+
+test("literal definition markers survive in endnotes", () => {
+  const endnote = "Body[^a]\n\n[^a]: Note\n";
+  checkNativeWrite(updateFootnoteDefinition(parseNative(endnote), [2], [{ kind: "text", text: "Note\n: x" }]),
+    "Body[^a]\n\n[^a]: Note\n    \\: x\n");
+});
+
+test("literal list-style text survives before an ordered list", () => {
+  const original = parseNative("Ordinary paragraph\n\n1. item\n");
+  checkNativeWrite(updateParagraphInlineContent(original, [1], [{ kind: "text", text: "{style=decimal}" }]),
+    "\\{style=decimal}\n\n1. item\n");
+});
+
+test("literal directive-option text survives as the first line of a Hint", () => {
+  checkNativeWrite(insertAdmonition(parseNative(""), 1, "hint", [{ kind: "text", text: ":name: a" }]),
+    ":::{hint}\n\\:name: a\n:::\n");
+});
+
+test("author-written definitions, list styles and directive options still parse as syntax", () => {
+  assert.equal(parse("Term\n\n: x\n").children[0].type, "definitionList");
+  assert.equal(parse("{style=upper-roman}\n\n1. item\n").children[0].style, "upper-roman");
+  assert.equal(parse(":::{hint}\n:name: a\n\nBody\n:::\n").children[0].identifier, "a");
+});
+
+test("a line-start retry keeps literal text where the surrounding blocks give it no syntax", () => {
+  const source = ": x\n\n{style=decimal}\n\n- item\n\n> [!NOTE]\n> :name: a\n\n\\+++\n";
+  checkNativeWrite(parseNative(source), source);
+  const afterMultilineParagraph = "aa\nbb\n\n: x\n\n\\+++\n";
+  checkNativeWrite(parseNative(afterMultilineParagraph), afterMultilineParagraph);
 });
 
 test("text keeps only the escapes that its meaning or other MyST readers need (#2058)", () => {

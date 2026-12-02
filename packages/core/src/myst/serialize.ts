@@ -11,7 +11,7 @@ import { supportedCodeBlock, writeCodeFence } from "./code.ts";
 import { isFigure, figureContentKind } from "./figure.ts";
 import { FRONT_MATTER_FIELD, IMPLICIT_FRONT_MATTER } from "./constants.ts";
 import { hasAlternateBoundaries } from "./emphasis-boundary.ts";
-import { encodeLineStarts, hasLineStartSyntax } from "./line-start.ts";
+import { contextualParagraphStart, encodeLineStarts, hasLineStartSyntax } from "./line-start.ts";
 import { sourceSyntaxDiagnostics } from "./literal-syntax.ts";
 import { holdsAt, markMinimalEscape, minimalEscapeText } from "./minimal-escape.ts";
 import { parse, standaloneImage } from "./parse.ts";
@@ -427,7 +427,9 @@ function prepareWriter(tree: MystDocument, blockPaths: number[][], { alternate, 
     }
     // After the inline content is prepared, so its remaining text is final.
     if (lineStarts && node.type === "paragraph" && !captions.has(node) && node.children) {
-      node.children = encodeLineStarts(node.children, true);
+      const usesDirective = !(path.length === 2 && useConvention && parent?.type === "admonition" &&
+        parent.children?.length === 1 && githubAlertTag(parent.kind));
+      node.children = encodeLineStarts(node.children, true, parent && contextualParagraphStart(parent, index, usesDirective));
     }
     if (useConvention && node.type === "delete") {
       node.type = "gfmDelete";

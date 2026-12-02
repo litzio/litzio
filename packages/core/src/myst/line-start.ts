@@ -5,10 +5,8 @@ import type { MystNode } from "./tree.ts";
 /**
  * MyST block syntax that paragraph text can start a physical line with, and that the pinned
  * writer does not protect: a block break (`+++`), a comment (`%`), a colon fence (`:::`) and a
- * line that is a whole target (`(label)=`). Read there, the text becomes a block or ends the
- * paragraph, and the canonical write is refused. The pinned parser decides whether a line
- * starting with one of these characters is such syntax (`(측정)=` is not a target), so this
- * module does not restate MyST's grammar.
+ * line that is a whole target (`(label)=`). Some lines need neighbouring blocks or a
+ * directive fence to acquire meaning. Probe the pinned rules with that context.
  *
  * The writer's second attempt writes the first character of such a line with a backslash
  * escape (`\+++`, `\%`, `\:::`, `\(label)=`). Every one is ASCII punctuation, which CommonMark
@@ -20,10 +18,39 @@ import type { MystNode } from "./tree.ts";
 const reader = createTokenizer(OPTIONS);
 
 /** Whether the physical line starting at `position` reads as a block rather than paragraph text. */
-function blockSyntax(value: string, position: number): boolean {
+function blockSyntax(value: string, position: number, afterProse: boolean, next?: MystNode): boolean {
   if (!"+%:(".includes(value[position] ?? "\n")) return false;
   const end = value.indexOf("\n", position);
-  return reader.parse(value.slice(position, end < 0 ? undefined : end), {})[0]?.type !== "paragraph_open";
+  const line = value.slice(position, end < 0 ? undefined : end);
+  if (afterProse && /^:[\t ]/.test(line)) {
+    // The definition can start with a formatted inline after the marker's text node.
+    const continues = end < 0 && next && next.type !== "break" && !String(next.value ?? "").startsWith("\n");
+    return reader.parse(`Term\n${line}${continues ? "x" : ""}`, {})[0]?.type === "dl_open";
+  }
+  return reader.parse(line, {})[0]?.type !== "paragraph_open";
+}
+
+/** Whether a paragraph's opening text needs its first character escaped in this container. */
+export function contextualParagraphStart(parent: MystNode, index: number, usesDirective = true): boolean {
+  const paragraph = parent.children?.[index];
+  const first = paragraph?.children?.[0];
+  if (paragraph?.type !== "paragraph" || first?.type !== "text") return false;
+  const value = String(first.value);
+  const line = value.split("\n", 1)[0];
+  if (line.startsWith(":")) {
+    const previous = parent.children?.[index - 1];
+    // The definition-list rule reads only one physical line as the term.
+    if (previous?.type === "paragraph" && !hasPhysicalBreak(previous) &&
+        blockSyntax(value, 0, true, paragraph.children?.[1])) return true;
+    if (usesDirective && parent.type === "admonition" && index === 0) {
+      const token = reader.parse(`:::{hint}\n${line}\n:::`, {})[0];
+      return token?.type === "parsed_directive_open" && token.meta?.options !== undefined;
+    }
+  }
+  const next = parent.children?.[index + 1];
+  return value.startsWith("{style=") && value === line && paragraph.children?.length === 1 &&
+    next?.type === "list" && next.ordered === true && (next.style ?? "decimal") === "decimal" &&
+    reader.parse(`${value}\n\n1. item`, {})[0]?.type === "ordered_list_open";
 }
 
 /** Whether any paragraph text starts a line with that syntax, so a second attempt can help. */
@@ -31,10 +58,11 @@ export function hasLineStartSyntax(node: MystNode): boolean {
   const visit = (parent: MystNode, start: boolean): boolean => (parent.children ?? []).some((child, index, siblings) => {
     if (child.type === "text") {
       const value = String(child.value ?? "");
-      return lineStarts(value, start && index === 0 || siblings[index - 1]?.type === "break" || endsLine(siblings[index - 1]))
-        .some(position => blockSyntax(value, position));
+      const afterBreak = siblings[index - 1]?.type === "break" || endsLine(siblings[index - 1]);
+      return lineStarts(value, start && index === 0 || afterBreak)
+        .some(position => blockSyntax(value, position, afterBreak || position > 0, siblings[index + 1]));
     }
-    return visit(child, child.type === "paragraph");
+    return contextualParagraphStart(parent, index) || visit(child, child.type === "paragraph");
   });
   return visit(node, false);
 }
@@ -48,7 +76,7 @@ export function hasLineStartSyntax(node: MystNode): boolean {
  * line ending: a soft break moves into it, and a hard break before it is written raw as `\`
  * and a line ending.
  */
-export function encodeLineStarts(children: MystNode[], startsLine: boolean): MystNode[] {
+export function encodeLineStarts(children: MystNode[], startsLine: boolean, escapeFirst = false): MystNode[] {
   const result: MystNode[] = [];
   children.forEach((child, index) => {
     if (child.type !== "text") {
@@ -58,10 +86,12 @@ export function encodeLineStarts(children: MystNode[], startsLine: boolean): Mys
     }
     const value = String(child.value ?? "");
     const previous = result.at(-1);
-    const start = startsLine && index === 0 || previous?.type === "break" || endsLine(previous);
+    const afterBreak = previous?.type === "break" || endsLine(previous);
+    const start = startsLine && index === 0 || afterBreak;
     let from = 0;
     for (const position of lineStarts(value, start)) {
-      if (!blockSyntax(value, position)) continue;
+      if (!(escapeFirst && index === 0 && position === 0) &&
+          !blockSyntax(value, position, afterBreak || position > 0, children[index + 1])) continue;
       let lineEnding = "";
       if (position > 0) {
         // The soft break inside this text.
@@ -86,6 +116,12 @@ export function encodeLineStarts(children: MystNode[], startsLine: boolean): Mys
 }
 
 const INLINE_CONTAINERS = new Set(["strong", "emphasis", "delete", "link"]);
+
+function hasPhysicalBreak(node: MystNode): boolean {
+  return node.type === "break" ||
+    ((node.type === "text" || node.type === "html") && String(node.value).includes("\n")) ||
+    (node.children ?? []).some(hasPhysicalBreak);
+}
 
 function endsLine(node: MystNode | undefined): boolean {
   return node?.type === "text" && String(node.value ?? "").endsWith("\n");
