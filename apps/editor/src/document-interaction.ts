@@ -147,14 +147,28 @@ function portable(node: PMNode): boolean {
     node.content.content.every(portable);
 }
 
-/** Session locators never travel with clipboard content. Engine Slice openness is retained. */
 function explicitLabel(node: PMNode): boolean {
   return EXPLICIT_LABELS.has(node.type.name) && typeof node.attrs.label === "string" && !!node.attrs.label;
 }
 
 /** Explicit labels pasted or copy-dropped must not repeat another explicit label (Core).
  * Implicit heading IDs are left to Save; duplicates already in the document do not block. */
-function labelConflict(added: string[], others: string[]): UiMessage | undefined {
+function labelConflict(doc: PMNode, input: { pastedDoc: PMNode } | { droppedSlice: Slice }): UiMessage | undefined {
+  const added: string[] = [];
+  const others: string[] = [];
+  if ("pastedDoc" in input) {
+    // Only count labels introduced by the replacement, after the selection has been replaced.
+    const existing = new Set<unknown>();
+    doc.forEach(node => existing.add(node.attrs.sourcePath));
+    input.pastedDoc.forEach(node => {
+      if (!explicitLabel(node)) return;
+      if (existing.has(node.attrs.sourcePath) || node.type.name === "labelTarget") others.push(node.attrs.label);
+      else added.push(node.attrs.label);
+    });
+  } else {
+    doc.forEach(node => { if (explicitLabel(node)) others.push(node.attrs.label); });
+    input.droppedSlice.content.descendants(node => { if (explicitLabel(node)) added.push(node.attrs.label); });
+  }
   if (!added.length) return undefined;
   try { assertPastedLabelsAvailable(added, others); return undefined; }
   catch (cause) {
@@ -163,6 +177,7 @@ function labelConflict(added: string[], others: string[]): UiMessage | undefined
   }
 }
 
+/** Session locators never travel with clipboard content. Engine Slice openness is retained. */
 function freshSlice(slice: Slice): Slice {
   const copy = (node: PMNode): PMNode => {
     if (node.isText) return node;
@@ -801,11 +816,7 @@ export function documentInteraction(reject: (reason?: UiMessage) => void): Exten
           if (error) return fail(error);
           // A copy drop adds its blocks' labels as a paste does; a move keeps them.
           if (!moved) {
-            const otherLabels: string[] = [];
-            view.state.doc.forEach(node => { if (explicitLabel(node)) otherLabels.push(node.attrs.label); });
-            const droppedLabels: string[] = [];
-            slice.content.descendants(node => { if (explicitLabel(node)) droppedLabels.push(node.attrs.label); });
-            const conflict = labelConflict(droppedLabels, otherLabels);
+            const conflict = labelConflict(view.state.doc, { droppedSlice: slice });
             if (conflict) return fail(conflict);
           }
           pastedNotice = notice;
@@ -854,18 +865,7 @@ export function documentInteraction(reject: (reason?: UiMessage) => void): Exten
           try {
             tr = pasteFootnotes(view.state, slice, notes, besideEquation ? paragraphBeside(view.state, true) : closeHistory(view.state.tr));
           } catch { return fail({ key: "This clipboard content cannot be preserved. Nothing was pasted; your clipboard and selection are kept." }); }
-          // Explicit labels the paste adds must not repeat another explicit label (Core). Implicit
-          // heading IDs are left to Save; duplicates already in the document do not block the paste.
-          const existing = new Set<unknown>();
-          view.state.doc.forEach(node => existing.add(node.attrs.sourcePath));
-          const pastedLabels: string[] = [];
-          const otherLabels: string[] = [];
-          tr.doc.forEach(node => {
-            if (!explicitLabel(node)) return;
-            if (existing.has(node.attrs.sourcePath) || node.type.name === "labelTarget") otherLabels.push(node.attrs.label);
-            else pastedLabels.push(node.attrs.label);
-          });
-          const conflict = labelConflict(pastedLabels, otherLabels);
+          const conflict = labelConflict(view.state.doc, { pastedDoc: tr.doc });
           if (conflict) return fail(conflict);
           if (besideEquation || notes.length || referenceLabels(slice.content).length) {
             pastedNotice = notice;
