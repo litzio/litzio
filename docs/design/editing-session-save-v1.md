@@ -448,7 +448,9 @@ Editor-local interactions, with no Core semantic operation or CLI parity require
 Historical deletion captures and nested-dialog evidence: [Recovery deletion evidence](../reviews/editing-session-save-history-2026-11.md#recovery-deletion-evidence-382).
 
 The start screen lists records newest first, with document name/path/time and **Review recovery**.
-Opening a matching document proposes the latest record. **Not now** keeps it. **Restore work**
+Opening a matching document proposes the latest record. If a recovery review is already open when
+an automatic offer arrives, it keeps its current target. The other record remains available on the
+start screen. **Not now** keeps the record. **Restore work**
 preflights the existing PR1 schema initializer, then moves the selected record transactionally to a
 new session identifier before mounting it as unsaved work. A changed/deleted record must be reviewed again;
 a dirty or busy open tab cannot be silently replaced. Another live window retains its own session
