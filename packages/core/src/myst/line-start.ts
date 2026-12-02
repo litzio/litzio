@@ -38,7 +38,10 @@ export function contextualParagraphStart(parent: MystNode, index: number, usesDi
   const value = String(first.value);
   const line = value.split("\n", 1)[0];
   if (line.startsWith(":")) {
-    if (parent.children?.[index - 1]?.type === "paragraph" && blockSyntax(value, 0, true, paragraph.children?.[1])) return true;
+    const previous = parent.children?.[index - 1];
+    // The definition-list rule reads only one physical line as the term.
+    if (previous?.type === "paragraph" && !hasPhysicalBreak(previous) &&
+        blockSyntax(value, 0, true, paragraph.children?.[1])) return true;
     if (usesDirective && parent.type === "admonition" && index === 0) {
       const token = reader.parse(`:::{hint}\n${line}\n:::`, {})[0];
       return token?.type === "parsed_directive_open" && token.meta?.options !== undefined;
@@ -113,6 +116,12 @@ export function encodeLineStarts(children: MystNode[], startsLine: boolean, esca
 }
 
 const INLINE_CONTAINERS = new Set(["strong", "emphasis", "delete", "link"]);
+
+function hasPhysicalBreak(node: MystNode): boolean {
+  return node.type === "break" ||
+    ((node.type === "text" || node.type === "html") && String(node.value).includes("\n")) ||
+    (node.children ?? []).some(hasPhysicalBreak);
+}
 
 function endsLine(node: MystNode | undefined): boolean {
   return node?.type === "text" && String(node.value ?? "").endsWith("\n");

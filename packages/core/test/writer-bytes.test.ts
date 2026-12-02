@@ -133,6 +133,8 @@ test("author-written definitions, list styles and directive options still parse 
 test("a line-start retry keeps literal text where the surrounding blocks give it no syntax", () => {
   const source = ": x\n\n{style=decimal}\n\n- item\n\n> [!NOTE]\n> :name: a\n\n\\+++\n";
   checkNativeWrite(parseNative(source), source);
+  const afterMultilineParagraph = "aa\nbb\n\n: x\n\n\\+++\n";
+  checkNativeWrite(parseNative(afterMultilineParagraph), afterMultilineParagraph);
 });
 
 test("text keeps only the escapes that its meaning or other MyST readers need (#2058)", () => {
