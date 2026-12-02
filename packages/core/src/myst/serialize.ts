@@ -13,9 +13,9 @@ import { FRONT_MATTER_FIELD, IMPLICIT_FRONT_MATTER } from "./constants.ts";
 import { hasAlternateBoundaries } from "./emphasis-boundary.ts";
 import { contextualParagraphStart, encodeLineStarts, hasLineStartSyntax } from "./line-start.ts";
 import { sourceSyntaxDiagnostics } from "./literal-syntax.ts";
-import { holdsAt, markMinimalEscape, minimalEscapeText } from "./minimal-escape.ts";
+import { holdsAt, markMinimalEscape } from "./minimal-escape.ts";
 import { parse, standaloneImage } from "./parse.ts";
-import { prepareInlineChildren, writerTokenizer } from "./prepare-inline.ts";
+import { prepareInlineChildren, writeInlineText, writerTokenizer } from "./prepare-inline.ts";
 import { prepareReferences } from "./reference.ts";
 import { assertComplexTableDirective, isTableDirective, tableOf, tableCaptionParagraph, tableBlockNode, tableNoteParagraphs } from "./table.ts";
 import { locateTableCells, needsComplexGrid, usePipeGrid } from "./table-grid.ts";
@@ -24,7 +24,7 @@ import { htmlCommentSource } from "./html-comment.ts";
 import { cloneDocument, type MystDocument, type MystNode } from "./tree.ts";
 
 const LOSS = "Document contains semantic content that cannot be preserved in canonical Markdown";
-const handlers = { text: minimalEscapeText };
+const handlers = { text: writeInlineText };
 
 /** Canonical serialization would lose semantics; `detail` names the node and reason. */
 export class SemanticLossError extends DocumentWriteError {

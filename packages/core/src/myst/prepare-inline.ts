@@ -1,5 +1,6 @@
 import { createTokenizer } from "myst-parser";
 import { encodeEmphasisBoundaries } from "./emphasis-boundary.ts";
+import { minimalEscapeText, type TextWriterState } from "./minimal-escape.ts";
 import { MATH_EXTENSIONS } from "./parse.ts";
 import type { MystNode } from "./tree.ts";
 
@@ -18,6 +19,51 @@ const mathRule = (() => {
   writerTokenizer.inline.ruler.enable("math_inline");
   return rules.find(rule => !others.has(rule))!;
 })();
+const roleRule = (() => {
+  const rules = writerTokenizer.inline.ruler.getRules("");
+  writerTokenizer.inline.ruler.disable("parse_roles");
+  const others = new Set(writerTokenizer.inline.ruler.getRules(""));
+  writerTokenizer.inline.ruler.enable("parse_roles");
+  return rules.find(rule => !others.has(rule))!;
+})();
+
+/** Whether a trailing brace header would consume the opening fence of the next code span. */
+function opensRoleBeforeCode(text: string): boolean {
+  if (!text.endsWith("}")) return false;
+  const start = text.lastIndexOf("}", text.length - 2) + 1;
+  const tail = text.slice(start);
+  const state = new writerTokenizer.inline.State(tail + "`x`", writerTokenizer, {}, []);
+  for (let index = tail.indexOf("{"); index !== -1; index = tail.indexOf("{", index + 1)) {
+    state.pos = index;
+    if (roleRule(state, true)) return true;
+  }
+  return false;
+}
+
+type InlineTextWriterState = TextWriterState & {
+  nestedLevels?: { role: number };
+  nestedMaxLevels?: { role: number };
+};
+
+export function writeInlineText(node: MystNode, parent: MystNode | undefined, state: InlineTextWriterState, info: object): string {
+  const text = minimalEscapeText(node, state, info);
+  if (text.includes("\\`") && state.nestedLevels?.role && state.nestedMaxLevels) {
+    // MyST scans a role's raw body for its closing fence before parsing escapes.
+    // Count an escaped backtick like a one-tick code fence in the upstream role writer.
+    state.nestedMaxLevels.role = Math.max(state.nestedMaxLevels.role, state.nestedLevels.role + 1);
+  }
+  if (text.endsWith("}") || text.endsWith("\\\\")) {
+    const siblings = parent?.children;
+    const next = siblings?.[siblings.indexOf(node) + 1];
+    // Encode the one closing brace even if several opening braces could start a header.
+    if (next?.type === "inlineCode" && opensRoleBeforeCode(text)) return text.slice(0, -1) + "&#125;";
+    // The role rule rejects even an escaped backslash immediately before the header.
+    if ((next?.type === "subscript" || next?.type === "superscript") && text.endsWith("\\\\")) {
+      return text.slice(0, -2) + "&#92;";
+    }
+  }
+  return text;
+}
 
 /** Prepare inline children on the writer clone before visiting them. */
 export function prepareInlineChildren(node: MystNode, alternate: boolean, inLink: boolean, useConvention: boolean, inCell: boolean): void {

@@ -8,7 +8,7 @@ import { localWriteCorpus } from "./local-write-corpus.ts";
 import { mystParse } from "myst-parser";
 import {
   getEditableDocument, insertAdmonition, parse as parseNative, serialize as serializeNative,
-  updateFootnoteDefinition, updateParagraphInlineContent, updateTableNote,
+  updateFootnoteDefinition, updateParagraphInlineContent, updateTableCell, updateTableNote, type InlineContent,
 } from "@litzio/core";
 
 test("local canonical Save agrees with full write, reread and repeat on seeded edits", () => {
@@ -87,6 +87,37 @@ function checkNativeWrite(document: ReturnType<typeof parseNative>, expectedSour
   assert.deepEqual(getEditableDocument(reopened).blocks, getEditableDocument(document).blocks);
   assert.equal(serializeNative(reopened), source);
 }
+
+const inlineDelimiterCases: [string, InlineContent[], string][] = [
+  ["code after literal role-shaped text", [{ kind: "text", text: "{x}" }, { kind: "code", value: "a" }], "{x&#125;`a`\n"],
+  ["superscript after a backslash", [{ kind: "text", text: "\\" },
+    { kind: "superscript", children: [{ kind: "text", text: "2" }] }], "&#92;{sup}`2`\n"],
+  ["a superscript backtick", [{ kind: "superscript", children: [{ kind: "text", text: "`" }] }], "{sup}``\\` ``\n"],
+];
+
+for (const [name, content, source] of inlineDelimiterCases) {
+  test(`canonical write preserves ${name}`, () => {
+    checkNativeWrite(updateParagraphInlineContent(parseNative("Example\n"), [1], content), source);
+  });
+}
+
+test("canonical write preserves a subscript backtick in a pipe-table cell", () => {
+  const table = "| h |\n| --- |\n| x |\n";
+  const content: InlineContent[] = [{ kind: "subscript", children: [{ kind: "text", text: "`" }] }];
+  checkNativeWrite(updateTableCell(parseNative(table), [1, 1, 0], content), table.replace("| x |", "| {sub}``\\` `` |"));
+});
+
+test("canonical write refuses code directly after a script when MyST joins their backticks", () => {
+  const content: InlineContent[] = [
+    { kind: "superscript", children: [{ kind: "text", text: "2" }] }, { kind: "code", value: "x" },
+  ];
+  assert.throws(() => updateParagraphInlineContent(parseNative("Example\n"), [1], content), /cannot round-trip losslessly/);
+});
+
+test("separated code and scripts keep their canonical bytes", () => {
+  const source = "{x} `a`, \\ {sup}`2` `x`, and `{y}`{sub}`3`.\n";
+  checkNativeWrite(parseNative(source), source);
+});
 
 test("literal definition markers survive after a paragraph", () => {
   const original = parseNative("Term\n\nExample\n");
