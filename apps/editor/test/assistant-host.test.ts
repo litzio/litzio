@@ -100,7 +100,7 @@ test("unavailable conversation indexes preserve attachments and leave settings H
   }
 });
 
-test("conversation deletion preserves both images when the second indexed filename is wrong", async t => {
+test("conversation deletion checks ownership of only the targeted attachments before deleting", async t => {
   const root = testDirectory(t, "litzio-delete-attachments-");
   const agent = new ProviderConnections(path.join(root, "assistant"));
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
@@ -108,16 +108,18 @@ test("conversation deletion preserves both images when the second indexed filena
   mkdirSync(directory, { recursive: true });
   const imagePath = (digit: number) => path.join(directory, `clipboard-00000000-0000-4000-8000-00000000000${digit}.png`);
   const id = "saved";
-  const attachments = [1, 2].map(digit => {
+  const writeAttachment = (digit: number, owner: string) => {
     const file = imagePath(digit);
     const bytes = Buffer.from(`saved image ${digit}`);
     writeFileSync(file, bytes);
     const stat = statSync(file, { bigint: true });
-    return { file: digit === 2 ? imagePath(3) : file, owner: id,
+    return { file, owner,
       identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`, digest: createHash("sha256").update(bytes).digest("hex") };
-  });
+  };
+  const attachments = [writeAttachment(1, id), writeAttachment(2, id)];
+  const entry = { id, title: "Report", folders: [], createdAt: 1, updatedAt: 1, attachments };
   const index = path.join(agent.cwd, "conversations.json");
-  const contents = JSON.stringify([{ id, title: "Report", folders: [], createdAt: 1, updatedAt: 1, attachments }]);
+  const contents = JSON.stringify([{ ...entry, attachments: [attachments[0], { ...attachments[1], file: imagePath(3) }] }]);
   writeFileSync(index, contents);
   try {
     assert.equal((await host.invoke("assistantConversations"))[0].id, id);
@@ -128,11 +130,20 @@ test("conversation deletion preserves both images when the second indexed filena
       images: [1, 2].map(digit => existsSync(imagePath(digit)) ? readFileSync(imagePath(digit), "utf8") : undefined),
     }, { outcome: undefined, index: contents, images: ["saved image 1", "saved image 2"] });
     assert.match(result.message, /Restore conversations\.json/);
+
+    const other = { ...entry, id: "other", attachments: [writeAttachment(4, "other")] };
+    writeFileSync(index, JSON.stringify([entry, other]));
+    rmSync(imagePath(2));
+    assert.deepEqual(await host.invoke("assistantConversation", { action: "delete", id: other.id }), { id: other.id, outcome: "deleted" });
+    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [entry]);
+    assert.equal(readFileSync(imagePath(1), "utf8"), "saved image 1");
+    assert.equal(existsSync(imagePath(4)), false);
+
     const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
       data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
     await host.close();
     assert.equal(existsSync(draft.path), true, "draft cleanup also preserves files while an indexed attachment is unverified");
-    assert.equal(readFileSync(index, "utf8"), contents);
+    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [entry]);
   } finally { await host.close(); }
 });
 

@@ -89,9 +89,9 @@ export class AssistantAttachments {
   remove(owner: string) {
     const entries = this.readIndex();
     if (!entries) return;
-    this.checkedIndexedAttachments(entries);
     const entry = entries.find(entry => entry.id === owner);
     if (!entry?.attachments?.length) return;
+    this.checkOwnership(entry.attachments);
     this.prune(entry.attachments);
     delete entry.attachments;
     this.index.write(entries);
