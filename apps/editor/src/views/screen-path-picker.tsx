@@ -127,31 +127,27 @@ function ScreenPathDialog({ choice, input, client }: { choice: Choice; input: Ex
     if (!isScreenPath(path, roots, true)) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
   };
   const browse = useMemo(() => async (path: string): Promise<FolderBrowseResponse> => {
-    try {
-      assertPath(path);
-      if (input.kind === "file") {
-        const reply = await browseInsideRoots(roots, path, client, controller.signal);
-        assertPath(reply.path);
-        return { ...reply, entries: reply.entries.filter(entry => entry.kind === "folder" || !input.extensions || input.extensions.some(extension => entry.name.toLowerCase().endsWith(extension.toLowerCase()))) };
-      }
-      const response = await client.request(`/api/folder-browse?${new URLSearchParams({ path, ...(input.kind === "pdf" ? { files: "pdf" } : {}) })}`, { signal: controller.signal });
-      const reply = await response.json();
-      if (!response.ok || !Array.isArray(reply.entries) || !Array.isArray(reply.crumbs)) throw new Error(reply.error ?? `HTTP ${response.status}`);
+    assertPath(path);
+    if (input.kind === "file") {
+      const reply = await browseInsideRoots(roots, path, client, controller.signal);
       assertPath(reply.path);
-      return { ...reply, crumbs: reply.crumbs.filter((crumb: { path: string }) => isScreenPath(crumb.path, roots, true)),
-        entries: reply.entries.filter((entry: { path: string }) => isScreenPath(entry.path, roots)) };
-    } catch (error) { choice.finish(null, error); throw error; }
+      return { ...reply, entries: reply.entries.filter(entry => entry.kind === "folder" || !input.extensions || input.extensions.some(extension => entry.name.toLowerCase().endsWith(extension.toLowerCase()))) };
+    }
+    const response = await client.request(`/api/folder-browse?${new URLSearchParams({ path, ...(input.kind === "pdf" ? { files: "pdf" } : {}) })}`, { signal: controller.signal });
+    const reply = await response.json();
+    if (!response.ok || !Array.isArray(reply.entries) || !Array.isArray(reply.crumbs)) throw new Error(reply.error ?? `HTTP ${response.status}`);
+    assertPath(reply.path);
+    return { ...reply, crumbs: reply.crumbs.filter((crumb: { path: string }) => isScreenPath(crumb.path, roots, true)),
+      entries: reply.entries.filter((entry: { path: string }) => isScreenPath(entry.path, roots)) };
   }, [choice, client]);
   const places = useCallback(async (): Promise<FolderPlace[]> => roots.map(path => ({ kind: "root", name: splitDocumentPath(path).name || path, path })), [choice]);
   const select = async (path: string) => {
-    try {
-      assertPath(path);
-      const listing = await browse(input.kind === "folder" ? path : splitDocumentPath(path).directory);
-      assertPath(path);
-      const entry = listing.entries.find(entry => entry.path === path);
-      if (input.kind !== "folder" && (!entry || entry.kind === "folder" || (input.kind !== "file" && !(input.kind === "pdf" ? /\.pdf$/i : /\.md$/i).test(path)))) throw new Error(i18n.t("Unavailable"));
-      choice.finish(input.kind === "folder" ? listing.path : entry!.path);
-    } catch (error) { choice.finish(null, error); }
+    assertPath(path);
+    const listing = await browse(input.kind === "folder" ? path : splitDocumentPath(path).directory);
+    assertPath(path);
+    const entry = listing.entries.find(entry => entry.path === path);
+    if (input.kind !== "folder" && (!entry || entry.kind === "folder" || (input.kind !== "file" && !(input.kind === "pdf" ? /\.pdf$/i : /\.md$/i).test(path)))) throw new Error(i18n.t("Unavailable"));
+    choice.finish(input.kind === "folder" ? listing.path : entry!.path);
     return "";
   };
   return <HostClientContext.Provider value={client}><FolderDialog open selectOnly choose={input.kind} extensions={input.kind === "file" ? input.extensions : undefined} initialPath={input.initialPath!}
