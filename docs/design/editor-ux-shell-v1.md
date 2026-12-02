@@ -215,6 +215,8 @@ Settings retains its existing Escape close behavior, including selecting the ori
 
 네이티브 문서를 열고 명령 센터에서 **글자 수**를 실행하면 공용 대화상자가 열린다. 기존 읽기 전용 Source 미리보기로 현재 적용된 본문 스냅샷을 받아 [Core 집계](document-support-v1.md#문서-글자-수-2041)를 수행한다. 대화상자에 공백 포함·제외 값 또는 미리보기를 만들 수 없는 이유를 표시하고, 닫으면 결과를 버린다. 전체화면에서도 명령 센터로 실행할 수 있다.
 
+대화상자가 닫히는 동안 바깥을 클릭해 포커스를 옮기면 다음 키 입력은 새 위치에 들어간다. 포커스를 옮기지 않고 닫으면 명령 센터를 열기 전 위치로 돌아간다.
+
 결과 대화상자 기준 화면(1920px) [라이트](assets/character-count-2041/dialog-1920-light.png) · [다크](assets/character-count-2041/dialog-1920-dark.png).
 
 ## Title strip and tab-row actions (#695)
