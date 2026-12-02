@@ -264,6 +264,21 @@ test("metadata occupies block zero even when no frontmatter is written", () => {
   for (const saved of [firstTitle, firstStatus]) assert.equal(serialize(parse(saved)), saved);
 });
 
+test("native open and title-only save preserve the first list item's dashes", () => {
+  for (const [source, body] of [
+    ["- x--\n", "- x--\n"],
+    ["- x--\n\n[x][ref]\n\n[ref]: /target\n", "- x--\n\n[x](/target)\n"],
+  ]) {
+    const { document, canonicalMarkdown } = core.parseWithCanonicalMarkdown(source);
+    const saved = serialize(core.updateDocumentTitle(document, "x"));
+    assert.equal(saved, `---\ntitle: x\n---\n\n${body}`);
+    assert.equal(canonicalMarkdown, body);
+    const reopened = parse(saved);
+    assert.equal(getEditableDocument(reopened).title, "x");
+    assert.equal(serialize(reopened), saved);
+  }
+});
+
 test("applying a body-only user template leaves no frontmatter on creation or resave", () => {
   const source = "Body.\n";
   const template = core.updateTemplateMetadata(parse(source), { name: "Body only", description: "" });

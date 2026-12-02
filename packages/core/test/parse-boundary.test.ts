@@ -181,7 +181,22 @@ test("front matter retains its final line terminator for YAML block scalar seman
   }
 });
 
-test("front matter detection follows the parser, not a leading-dash heuristic", () => {
+test("dashes in a list item survive canonical writes regardless of the preceding block", () => {
+  for (const source of [
+    "- x--\n",
+    "- x--y\n",
+    "Before.\n\n- x--\n",
+    "---\ntitle: x\n---\n\n- x--\n",
+  ]) {
+    assert.equal(serialize(parse(source)), source, source);
+  }
+  const { reparsed } = persisted(parse("- --x\n"));
+  const [list] = getEditableDocument(reparsed).blocks;
+  assert.equal(list.block, "list");
+  assert.deepEqual(list.items[0].content, [{ kind: "text", text: "--x" }]);
+});
+
+test("front matter detection requires a delimiter at the start of the document", () => {
   // Not front matter: each canonical write succeeds and reloads unchanged.
   for (const source of [
     "Title\n---\n\nBody.\n",
@@ -189,6 +204,7 @@ test("front matter detection follows the parser, not a leading-dash heuristic", 
     "Before.\n\n---\n\nAfter.\n",
     "* item\n",
     "-- a note\n",
+    "---text\n",
   ]) {
     const document = parse(source);
     const { reparsed } = persisted(document);

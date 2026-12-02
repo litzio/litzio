@@ -6,7 +6,7 @@ import {
 import { VFile } from "vfile";
 import { DocumentWriteError } from "../write-error.ts";
 import { recognizeGitHubAlert } from "./admonition.ts";
-import { ensureFrontMatter, markFrontMatter } from "./metadata.ts";
+import { ensureFrontMatter, frontMatterOpener, markFrontMatter } from "./metadata.ts";
 import { locateFootnotes } from "./footnote.ts";
 import { adoptRecoveredLinkDefinitions, parseLinkDefinitions } from "./link-definitions.ts";
 import { retainMermaidOptions } from "./figure.ts";
@@ -34,9 +34,11 @@ import { retainHtmlCommentBlocks } from "./html-comment.ts";
 // Prices stay literal when a digit sits outside the dollar delimiters.
 export const MATH_EXTENSIONS = { amsmath: true, dollarmath: { allow_digits: false } };
 export const OPTIONS = {
-  extensions: { smartquotes: false, citations: false, attrs_block: true, strikethrough: true, math: MATH_EXTENSIONS },
+  extensions: { frontmatter: false, smartquotes: false, citations: false, attrs_block: true, strikethrough: true, math: MATH_EXTENSIONS },
 };
+const FRONT_MATTER_OPTIONS = { ...OPTIONS, extensions: { ...OPTIONS.extensions, frontmatter: true } };
 const parseMyst = createMystParser(OPTIONS);
+const parseMystWithFrontMatter = createMystParser(FRONT_MATTER_OPTIONS);
 const imageTokenizer = createTokenizer(OPTIONS);
 
 const parserLossReasons = {
@@ -86,15 +88,19 @@ export function parse(source: string, { complexTables = false, nativeAdmission =
   const nul = source.indexOf("\0");
   if (nul !== -1) throw parserLoss("A NUL character would be replaced by the Markdown parser.", source.slice(0, nul).split(/\r\n?|\n/).length);
   const text = source.startsWith("\uFEFF") ? source.slice(1) : source;
+  // markdown-it-front-matter can mistake the contents of a first-line list item for an opener.
+  // Enable it only if the document itself starts with an opening delimiter.
+  const opener = frontMatterOpener(text);
+  const options = opener ? FRONT_MATTER_OPTIONS : OPTIONS;
   const file = new VFile();
   let hasParserLoss = false;
   file.data.litzioParserLoss = () => { hasParserLoss = true; };
   const document = documentMetadata && text.includes("]:")
-    ? parseLinkDefinitions(text, file, OPTIONS)
-    : parseMyst(text, file);
+    ? parseLinkDefinitions(text, file, options)
+    : (opener ? parseMystWithFrontMatter : parseMyst)(text, file);
   if (hasParserLoss) assertNoParserLoss(document);
   retainHtmlCommentBlocks(document, text);
-  markFrontMatter(document, text);
+  if (opener) markFrontMatter(document, text, opener);
   if (documentMetadata) ensureFrontMatter(document);
   const convertedTables = complexTables ? new Set<MystNode>() : undefined;
   retainTableSource(document, file, convertedTables);
@@ -131,7 +137,7 @@ export function parse(source: string, { complexTables = false, nativeAdmission =
     containerChildrenTransform({ ...document, children }, new VFile());
   } else containerChildrenTransform(document, new VFile());
   readTableBreaks(document);
-  const probe = locateFootnotes(document, text, OPTIONS, convertedTables?.size
+  const probe = locateFootnotes(document, text, options, convertedTables?.size
     ? source => parse(source, { documentMetadata })
     : undefined);
   if (probe) adoptRecoveredLinkDefinitions(document, probe);

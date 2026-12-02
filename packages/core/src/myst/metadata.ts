@@ -3,22 +3,25 @@ import { Document, isMap, isNode, isScalar, parseDocument, visit, type Pair, typ
 import { FRONT_MATTER_FIELD, IMPLICIT_FRONT_MATTER } from "./constants.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 
+export function frontMatterOpener(source: string): string | undefined {
+  return /^(-{3,})[\t ]*(?=[\r\n]|$)/.exec(source)?.[1];
+}
+
 /**
  * myst-parser replaces its `front_matter` token with an ordinary `yaml` fence, so the
  * tree alone cannot tell front matter from a leading ```yaml block. The source can:
  * of the block rules, only front matter opens a code block with `-` (fences open with
  * ``` or ~~~, indented code with spaces), and it only starts at the first line.
  */
-export function markFrontMatter(document: MystDocument, source: string): void {
+export function markFrontMatter(document: MystDocument, source: string, opener: string): void {
   const first = document.children[0];
-  if (first?.type === "code" && first.position?.start.line === 1 && source.startsWith("-")) {
+  if (first?.type === "code" && first.position?.start.line === 1) {
     const lines = source.split(/\r?\n/);
-    const opener = /^(-{3,})[\t ]*$/.exec(lines[0]);
     // An indented marker can belong to a YAML block scalar. The upstream rule
     // also accepts it as a closer; do not reinterpret that ambiguous input.
     const closer = /^(-{3,})[\t ]*$/.exec(lines[(first.position.end.line ?? 1) - 1]);
-    first[FRONT_MATTER_FIELD] = opener && closer && first.position.end.line > 1 &&
-      closer[1].length >= opener[1].length ? true : "unclosed or unsupported delimiter";
+    first[FRONT_MATTER_FIELD] = closer && first.position.end.line > 1 &&
+      closer[1].length >= opener.length ? true : "unclosed or unsupported delimiter";
     if (first[FRONT_MATTER_FIELD] === true) {
       // MyST's code conversion trims a trailing blank line. In YAML a block scalar
       // (notably |+) can give that newline meaning. Keep the complete metadata value;
