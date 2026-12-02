@@ -131,8 +131,8 @@ export class AssistantConversations {
   /** An ACP connection's launch settings are process-wide: one send at a time per connection. Codex sends are per conversation. */
   private sendKey(provider: AiProvider, id?: string) { return providerEngine(provider) === "acp" ? provider : id ?? "new"; }
   constructor(private connection: ProviderConnections, private access: FileAccess, private plugins?: PluginHost) {
-    this.attachments = new AssistantAttachments(connection.cwd);
-    this.index = new AssistantConversationIndex(connection, this.attachments);
+    this.index = new AssistantConversationIndex(connection.cwd);
+    this.attachments = new AssistantAttachments(connection.cwd, this.index);
     for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
       const acp = connection.acp(provider);
       acp.on("update", (params: SessionNotification) => this.copilotUpdate(provider, params));
@@ -208,8 +208,11 @@ export class AssistantConversations {
 
   get tools() { return [...documentTools, ...templateTools, questionTool, ...(this.plugins ? [...pluginTools, ...pluginOperationTools] : [])]; }
   readonly mcp = new AssistantMcp(() => this.tools, params => this.executeTool(params));
-  list(): ConversationIndexEntry[] { return this.index.list(); }
-  private save(conversation: AssistantConversation) { this.index.save(conversation); }
+  list(): ConversationIndexEntry[] {
+    this.connection.environment();
+    return this.attachments.readIndex() ?? [];
+  }
+  private save(conversation: AssistantConversation) { this.index.save(conversation, this.attachments.owned(conversation.id)); }
   remove(id: string) {
     if (this.conversations.get(id)?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Assistant response before deleting the conversation.");
     this.attachments.remove(id);

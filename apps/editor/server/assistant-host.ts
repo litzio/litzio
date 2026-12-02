@@ -86,7 +86,18 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     readDiagnostics.invalidate(selected);
   };
   let conversations: AssistantConversations | undefined;
-  const history = () => conversations ??= new AssistantConversations(providerConnection(), access, plugins?.host);
+  let mcpBase: string | undefined;
+  const history = () => {
+    if (!conversations) {
+      conversations = new AssistantConversations(providerConnection(), access, plugins?.host);
+      conversations.mcp.base = mcpBase;
+    }
+    return conversations;
+  };
+  const checkHistory = () => {
+    if (conversations) conversations.attachments.readIndex();
+    return history();
+  };
   const provider = (args?: { provider?: AiProvider }): AiProvider => {
     const value = args?.provider ?? settings().provider;
     if (!isAiProvider(value)) throw new Error("Invalid AI provider.");
@@ -206,6 +217,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       return saved;
     }
     if (!Object.hasOwn(assistantOperations, operation)) throw new Error("Unknown assistant operation.");
+    if (operation === "assistantConversations" || operation === "assistantConversation") checkHistory();
     let result:any = await assistantOperations[operation as keyof typeof assistantOperations](args);
     if(result?.turns)result=conversationForDisplay(result);
     else if(result?.conversation)result={...result,conversation:conversationForDisplay(result.conversation)};
@@ -232,9 +244,12 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (!url.pathname.startsWith("/api/assistant/")) return false;
     if (closed) throw new Error("The Assistant Host is closing.");
     const address = req.socket.localAddress;
-    if (req.socket.localPort) history().mcp.base = `http://${address?.includes(":") ? `[${address}]` : address}:${req.socket.localPort}`;
+    if (req.socket.localPort) {
+      mcpBase = `http://${address?.includes(":") ? `[${address}]` : address}:${req.socket.localPort}`;
+      if (conversations) conversations.mcp.base = mcpBase;
+    }
     if (!url.pathname.startsWith("/api/assistant/mcp/")) return false;
-    await history().mcp.handle(req, res); return true;
+    await checkHistory().mcp.handle(req, res); return true;
   };
   return { invoke, route, close, http };
 }

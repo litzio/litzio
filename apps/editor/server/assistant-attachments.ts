@@ -5,29 +5,28 @@ import { validateImage } from "./image-validation.ts";
 import { ASSET_TYPES } from "../shared/asset-policy.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { AssistantFileReference } from "../shared/assistant.ts";
+import { AssistantConversationIndex, attachmentFileName, conversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 
 export type AttachmentRecord = { file: string; digest: string; identity: string; owner?: string };
 type Record = AttachmentRecord;
 const identity = (stat: fs.BigIntStats) => `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
 /** Only exact, Host-issued files receive the opened-folder exception. */
 export class AssistantAttachments {
-  private records: Record[];
+  private records: Record[] = [];
   private readonly directory: string;
-  private readonly index: string;
-  constructor(cwd: string) {
+  constructor(cwd: string, private readonly index = new AssistantConversationIndex(cwd)) {
     this.directory = path.join(cwd, "attachments");
-    this.index = path.join(cwd, "conversations.json");
     fs.mkdirSync(this.directory, { recursive: true });
-    this.records = fs.existsSync(this.index) ? JSON.parse(fs.readFileSync(this.index, "utf8")).flatMap((entry: any) => entry.attachments ?? []) : [];
     this.assertDirectory();
-    // Unsent drafts have no index entry. Remove only our generated image files.
-    for (const name of fs.readdirSync(this.directory)) {
-      const file = path.join(this.directory, name);
-      if (/^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$/.test(name) && !this.records.some(record => record.file === file)) {
-        if (fs.lstatSync(file).isSymbolicLink()) throw new Error("Attachment is unavailable.");
-        fs.unlinkSync(file);
-      }
+    this.records = this.readIndex()?.flatMap(entry => entry.attachments ?? []) ?? [];
+  }
+  readIndex() {
+    const entries = this.index.read();
+    if (entries === undefined && fs.readdirSync(this.directory).some(name =>
+      attachmentFileName.test(name) && !this.records.some(record => record.file === path.join(this.directory, name)))) {
+      throw conversationIndexUnavailable();
     }
+    return entries;
   }
   private assertDirectory() {
     for (let current = this.directory; ; current = path.dirname(current)) {
@@ -35,16 +34,13 @@ export class AssistantAttachments {
       if (path.dirname(current) === current) break;
     }
   }
-  private persist() {
-    if (!fs.existsSync(this.index)) return;
-    const entries = JSON.parse(fs.readFileSync(this.index, "utf8")).map((entry: any) => {
-      const { attachments: _previous, ...info } = entry;
-      const attachments = this.records.filter(record => record.owner === entry.id);
-      return { ...info, ...(attachments.length ? { attachments } : {}) };
-    });
-    const temporary = `${this.index}.${randomUUID()}.tmp`;
-    try { fs.writeFileSync(temporary, JSON.stringify(entries), { flag: "wx" }); fs.renameSync(temporary, this.index); }
-    finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
+  private persist(entries: ConversationIndexEntry[] | undefined, owner: string) {
+    if (!entries) return;
+    const entry = entries.find(entry => entry.id === owner);
+    if (!entry) return;
+    const attachments = this.owned(owner);
+    if (attachments.length) entry.attachments = attachments; else delete entry.attachments;
+    this.index.write(entries);
   }
   private bytes(record: Record) {
     if (path.dirname(record.file) !== this.directory) throw new Error("Attachment is unavailable.");
@@ -63,12 +59,13 @@ export class AssistantAttachments {
     const bytes = Buffer.from(args.data, "base64");
     if (bytes.toString("base64") !== args.data) throw new Error("Invalid image upload.");
     validateImage(args.mime, bytes, ASSISTANT_TRANSPORT_LIMITS.requestBytes);
+    const entries = this.readIndex();
     // No caller-controlled file name or directory is used.
     const file = path.join(this.directory, `clipboard-${randomUUID()}.${ASSET_TYPES[args.mime]}`);
     this.assertDirectory();
     fs.writeFileSync(file, bytes, { flag: "wx" });
     this.records.push({ file, identity: identity(fs.statSync(file, { bigint: true })), digest: createHash("sha256").update(bytes).digest("hex"), ...(args.id ? { owner: args.id } : {}) });
-    try { this.persist(); }
+    try { if (args.id) this.persist(entries, args.id); }
     catch (error) { this.records.pop(); fs.unlinkSync(file); throw error; }
     return { path: file, name: path.basename(file), kind: "image", pastedImage: true } as AssistantFileReference;
   }
@@ -81,15 +78,26 @@ export class AssistantAttachments {
   }
   claim(files: string[], owner: string) {
     if (!files.some(file => this.records.some(record => record.file === file))) return;
+    const entries = this.readIndex();
     for (const file of files) {
       const record = this.records.find(record => record.file === file);
       if (record) { this.reference(file, owner); record.owner = owner; }
     }
-    this.persist();
+    this.persist(entries, owner);
   }
   owned(owner: string) { return this.records.filter(record => record.owner === owner); }
-  remove(owner: string) { this.prune(record => record.owner === owner); }
-  discardDrafts() { this.prune(record => !record.owner); }
+  remove(owner: string) {
+    const entries = this.readIndex();
+    if (this.prune(record => record.owner === owner)) this.persist(entries, owner);
+  }
+  discardDrafts() {
+    if (!this.records.some(record => !record.owner)) return;
+    let entries: ConversationIndexEntry[] | undefined;
+    try { entries = this.readIndex(); } catch { return; }
+    // Only a draft tracked by this Host is eligible for automatic deletion.
+    const ownedFiles = new Set(entries?.flatMap(entry => entry.attachments?.map(record => record.file) ?? []));
+    this.prune(record => !record.owner && !ownedFiles.has(record.file));
+  }
   private prune(matches: (record: Record) => boolean) {
     if (!this.records.some(matches)) return;
     for (const record of this.records.filter(matches)) {
@@ -97,7 +105,7 @@ export class AssistantAttachments {
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     }
     this.records = this.records.filter(record => !matches(record));
-    this.persist();
+    return true;
   }
   images(files: AssistantFileReference[]) {
     return files.filter(file => this.records.some(record => record.file === file.path)).map(file => {
