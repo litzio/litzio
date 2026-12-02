@@ -1,4 +1,4 @@
-async (page, { openPath, reloadDocument, activeDocument, screenshots = false, expect }) => {
+async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, screenshots = false, expect }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, why) => { if (!ok) throw new Error(why); };
   const origin = page.url().split('/').slice(0,3).join('/');
@@ -93,6 +93,90 @@ async (page, { openPath, reloadDocument, activeDocument, screenshots = false, ex
   await page.reload(); await ready(page);
   await page.getByText('No local recovery records.',{exact:true}).waitFor();
   await capture('empty');
+
+  const cleanFile = [root, 'tmp', 'document-tabs', 'technical-2.md'].join(sep);
+  const prompt = page.getByTestId('recovery-prompt');
+  page.on('dialog', dialog => dialog.accept());
+  // A pending receipt lookup outlives the tab that started it. Review B from
+  // the start screen while A's second receipt response is still held.
+  const openFromTree = async path => {
+    await page.getByTestId('sidebar').locator(`[role="treeitem"][data-path=${JSON.stringify(path)}]`).click();
+    await waitForActivePath(page,path);
+    await ready(page);
+  };
+  await openPath(page,file);
+  await edit(page,'Recoverable A. ');
+  await openFromTree(cleanFile);
+  await edit(page,'Recoverable B. ');
+  await count(2);
+  const pendingRevision = 'a'.repeat(64);
+  const verifiedRevision = 'b'.repeat(64);
+  await page.evaluate(async ({file,pendingRevision,verifiedRevision}) => {
+    const {recoveryStorage: store} = await import('/src/recovery-storage.ts');
+    const record = (await store.list()).find(record => record.path === file);
+    const write = async (id, candidateRevision, recordedAt) => {
+      const ticket = await store.ticket(id,file);
+      await store.write(id,ticket,() => ({
+        ...record,id,recordedAt,snapshot:{...record.snapshot,candidateRevision},
+      }));
+    };
+    await write(record.id,pendingRevision,record.recordedAt);
+    await write('verified-a',verifiedRevision,record.recordedAt - 1);
+    localStorage.removeItem('litzio.openTabs.v2');
+  },{file,pendingRevision,verifiedRevision});
+  await page.reload(); await ready(page);
+  const recoveryList = page.getByTestId('recovery-list');
+  const rows = recoveryList.getByRole('listitem',{includeHidden:true});
+  await expect(rows).toHaveCount(3);
+
+  let releaseReceipt, markRequery;
+  const receiptGate = new Promise(resolve => { releaseReceipt = resolve; });
+  const requery = new Promise(resolve => { markRequery = resolve; });
+  const receiptURL = revision => url => url.pathname === '/api/local-write-status' &&
+    url.searchParams.get('path') === file && url.searchParams.get('revision') === revision;
+  const pendingReceiptURL = receiptURL(pendingRevision);
+  const verifiedReceiptURL = receiptURL(verifiedRevision);
+  let queried = false;
+  const delayedReceipt = async route => {
+    if (!queried) {
+      queried = true;
+      return route.fulfill({json:{state:'pending'}});
+    }
+    markRequery();
+    await receiptGate;
+    await route.fulfill({json:{state:'uncorrected'}});
+  };
+  await page.route(pendingReceiptURL,delayedReceipt);
+  await page.route(verifiedReceiptURL,async route => {
+    await receiptGate;
+    await route.fulfill({json:{state:'done',verified:true}});
+  });
+  const target = path => prompt.getByText(path,{exact:true});
+  const review = path => rows.filter({has:page.getByText(path,{exact:true})}).getByRole('button',{name:'Review recovery'});
+  try {
+    await openFromTree(file);
+    await requery;
+    await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
+    await review(cleanFile).click();
+    await expect(target(cleanFile)).toBeVisible();
+    await expect(rows).toHaveCount(3);
+
+    releaseReceipt();
+    // The verified record is filtered out when the requery finishes and the
+    // shell publishes the refreshed list. Check the prompt after that commit.
+    await expect(rows).toHaveCount(2);
+    await expect(target(cleanFile),'Late receipt must preserve the open review for B').toBeVisible();
+    await prompt.getByRole('button',{name:'Not now',exact:true}).click();
+    await review(file).click();
+    await expect(target(file)).toBeVisible();
+    await prompt.getByRole('button',{name:'Not now',exact:true}).click();
+  } finally {
+    releaseReceipt();
+    await page.unroute(pendingReceiptURL);
+    await page.unroute(verifiedReceiptURL);
+  }
+  await page.evaluate(async () => (await import('/src/recovery-storage.ts')).recoveryStorage.delete());
+
   for (let i = 0; i < 8; i++) {
     await openPath(page,file);
     await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
@@ -121,11 +205,9 @@ async (page, { openPath, reloadDocument, activeDocument, screenshots = false, ex
   check(first.snapshot.editor.savedDocument && first.snapshot.file.source && first.snapshot.file.revision, 'Opening/checkpoint absent');
 
   // Tab memory restores clean documents, but leaves unsaved work to the existing review.
-  const cleanFile = [root, 'tmp', 'document-tabs', 'technical-2.md'].join(sep);
   await openPath(page,cleanFile);
   await page.getByRole('tab',{name:'technical-1.md, Unsaved changes',exact:true}).click();
   const navigation = await page.evaluate(() => localStorage.getItem("litzio.openTabs.v2"));
-  page.on('dialog', dialog => dialog.accept());
   await page.reload(); await ready(page);
   await page.getByTestId('recovery-prompt').waitFor();
   check(await page.getByRole('tablist',{name:'Documents',exact:true,includeHidden:true}).getByRole('tab',{includeHidden:true}).count() === 1 && await page.getByRole('tab',{name:'technical-2.md',exact:true,includeHidden:true}).count() === 1, 'Tab memory bypassed recovery or failed to restore the clean tab');
@@ -172,7 +254,6 @@ async (page, { openPath, reloadDocument, activeDocument, screenshots = false, ex
   const previewResponse = page.waitForResponse(response => response.url().includes('/api/document-source?recovery=1'));
   await compareButton.click();
   previewMarkdown = (await (await previewResponse).json()).markdown;
-  const prompt = page.getByTestId('recovery-prompt');
   const visual = prompt.getByTestId('visual-comparison');
   await visual.locator('.document-editor').nth(1).waitFor({ state: 'attached' });
   check(await visual.getByRole('region', { name: 'Recovery preview', exact: true }).count() === 1, 'Recovery must identify the recovered dry-run side');
