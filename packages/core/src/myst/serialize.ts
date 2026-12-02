@@ -394,7 +394,7 @@ function prepareWriter(tree: MystDocument, blockPaths: number[][], { alternate, 
     }
     // Do this before inline math becomes raw dollar output, and only on the write clone.
     if (node.type === "tableCell") escapeTableCodeAndMath(node);
-    prepareInlineChildren(node, alternate, inLink, useConvention);
+    prepareInlineChildren(node, alternate, inLink, useConvention, inCell);
     node.children?.forEach((child, childIndex) => {
       if (child.type !== "table" || child.headerRows === undefined) {
         visit(child, childIndex, node, node === tree ? blockPaths[childIndex] : [...path, childIndex], inLink, inCell);

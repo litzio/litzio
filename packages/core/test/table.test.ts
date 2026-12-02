@@ -526,14 +526,14 @@ const nativeTable = "---\nlitzio: 1\n---\n\n:::{table}\n\n| Name |\n| ---- |\n| 
 
 test("table cell breaks round-trip at the edges, consecutively and within marks", () => {
   const doc = core.parse(nativeTable + ":::\n");
-  const changed = core.updateTableCell(doc, [1, 1, 0], "\r\nA\n\nB\r");
+  const changed = core.updateTableCell(doc, [1, 1, 0], "\r\nA\n\n$x$\r");
   const markdown = core.serialize(changed);
-  assert.match(markdown, /\| <br>A<br><br>B<br> \|/);
+  assert.match(markdown, /\| <br>A<br><br>\\\$x\$<br> \|/);
   const reopened = core.parse(markdown);
   const block = core.getEditableDocument(reopened).blocks[0];
   assert.ok(block.block === "table");
   assert.deepEqual(block.rows[1].cells[0].content, [
-    { kind: "break" }, text("A"), { kind: "break" }, { kind: "break" }, text("B"), { kind: "break" },
+    { kind: "break" }, text("A"), { kind: "break" }, { kind: "break" }, text("$x$"), { kind: "break" },
   ]);
   assert.equal(core.serialize(reopened), markdown);
   const rich = core.parse(nativeTable.replace("| A |", "| **a<br>b** <br> c |") + ":::\n");
