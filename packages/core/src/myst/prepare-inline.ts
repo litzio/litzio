@@ -1,0 +1,78 @@
+import { createTokenizer } from "myst-parser";
+import { encodeEmphasisBoundaries } from "./emphasis-boundary.ts";
+import { MATH_EXTENSIONS } from "./parse.ts";
+import type { MystNode } from "./tree.ts";
+
+// Ask the pinned upstream citation rule which literal @ positions need protection.
+// Do not duplicate its key grammar, preceding-character or URL-context rules.
+export const writerTokenizer = createTokenizer({ extensions: { smartquotes: false, math: MATH_EXTENSIONS } });
+const citationRules = writerTokenizer.inline.ruler.getRules("");
+writerTokenizer.inline.ruler.disable("citation");
+const nonCitationRules = new Set(writerTokenizer.inline.ruler.getRules(""));
+const citationRule = citationRules.find(rule => !nonCitationRules.has(rule))!;
+// Likewise ask the pinned dollar-math rule which literal $ positions would open math.
+const mathRule = (() => {
+  const rules = writerTokenizer.inline.ruler.getRules("");
+  writerTokenizer.inline.ruler.disable("math_inline");
+  const others = new Set(writerTokenizer.inline.ruler.getRules(""));
+  writerTokenizer.inline.ruler.enable("math_inline");
+  return rules.find(rule => !others.has(rule))!;
+})();
+
+/** Prepare inline children on the writer clone before visiting them. */
+export function prepareInlineChildren(node: MystNode, alternate: boolean, inLink: boolean, useConvention: boolean): void {
+  // Before escaping: text after an encoded boundary character starts its own context,
+  // so a following `@` or `$` is judged where MyST will read it.
+  if (node.children?.some(child => child.type === "strong" || child.type === "emphasis")) {
+    node.children = encodeEmphasisBoundaries(node.children, alternate);
+  }
+  // myst-to-md does not protect literal dollars or citation-triggering @ text.
+  // The writer emits these escaped `html` values verbatim.
+  if (node.children?.some(child => child.type === "text" && /[$@]/.test(String(child.value)))) {
+    node.children = node.children.flatMap(child => child.type === "text" ? escapeText(child, inLink, useConvention) : [child]);
+  }
+  // myst-to-md writes inline math as the `{math}` role; write MyST's usual `$...$`.
+  if (node.children?.some(child => child.type === "inlineMath")) {
+    node.children = node.children.map((child, index, siblings) => isDollarMath(child, siblings[index - 1], siblings[index + 1])
+      ? { type: "html", value: `$${child.value}$` } : child);
+  }
+}
+
+/** Whether inline math can be written as `$...$`. The value must not hold `$` or end in a
+ * backslash that would escape the closing `$`. The writer turns a line ending before an `html`
+ * node into a space, so math right after a line break keeps the role. */
+function isDollarMath(node: MystNode, previous: MystNode | undefined, next: MystNode | undefined): boolean {
+  if (node.type !== "inlineMath" || typeof node.value !== "string" || !/^[^$\r\n]*[^$\r\n\\]$/.test(node.value) ||
+      !Object.keys(node).every(key => key === "type" || key === "value" || key === "position") ||
+      previous?.type === "break" || (previous?.type === "text" && /[\r\n]$/.test(String(previous.value)))) return false;
+  const before = previous?.type === "text" ? String(previous.value).slice(-1) : "";
+  const after = next?.type === "text" ? String(next.value).slice(0, 1) : "";
+  // A preceding text backslash is escaped by the Markdown writer.
+  const source = `${before === "\\" ? " " : before}$${node.value}$${after}`;
+  const state = new writerTokenizer.inline.State(source, writerTokenizer, {}, []);
+  state.pos = before.length;
+  return mathRule(state, true);
+}
+
+/** Escape a literal `@` where the citation rule would read one, and a `$` where dollar math
+ * would open; without `minimal` (a block written with upstream escapes) every `$`. */
+function escapeText(text: MystNode, inLink: boolean, minimal: boolean): MystNode[] {
+  const value = String(text.value);
+  const state = new writerTokenizer.inline.State(value, writerTokenizer, {}, []);
+  const result: MystNode[] = [];
+  let start = 0;
+  for (let index = 0; index < value.length; index++) {
+    if (value[index] !== "$" && value[index] !== "@") continue;
+    state.pos = index;
+    if (value[index] === "@" && (inLink || !citationRule(state, true))) continue;
+    if (value[index] === "$" && minimal && !mathRule(state, true)) continue;
+    // mdast collapses a text node's trailing newline before raw inline output.
+    // Keep that newline with the escaped @ so a soft line break stays text.
+    const boundary = value[index] === "@" && index > start && value[index - 1] === "\n" ? index - 1 : index;
+    if (boundary > start) result.push({ ...text, value: value.slice(start, boundary) });
+    result.push({ type: "html", value: `${value.slice(boundary, index)}\\${value[index]}` });
+    start = index + 1;
+  }
+  if (start < value.length) result.push({ ...text, value: value.slice(start) });
+  return result;
+}
