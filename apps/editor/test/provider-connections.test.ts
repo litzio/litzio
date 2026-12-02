@@ -107,7 +107,7 @@ test("Ollama lists its own models, launches its process with the chosen model an
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log], env: parent });
   let address = ollama.url;
   connection.ollamaUrl = () => address;
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({} as any));
   const lines = daemonLines(connection);
   t.after(async () => { await connection.close(); await ollama.stop(); removeTestDirectory(root); });
   // Auto is GitHub's account routing and is not an Ollama model.
@@ -208,7 +208,7 @@ test("Copilot account and Ollama run as separate processes that never take over 
   const host = () => {
     const connection = new ProviderConnections(cwd, undefined, options);
     connection.ollamaUrl = () => ollama.url;
-    return { connection, conversations: new AssistantConversations(connection, new RootAccess([root]), {} as any) };
+    return { connection, conversations: new AssistantConversations(connection, new RootAccess([root]), () => ({} as any)) };
   };
   let { connection, conversations } = host();
   const server = createServer((req, res) => { void conversations.mcp.handle(req, res); });
@@ -279,7 +279,7 @@ test("a Copilot CLI update runs once and each connection that uses it relaunches
   const cli = fakeProviderCli(root, { version: "1.0.114", update: "ok", next: "1.0.115" });
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
   connection.ollamaUrl = () => ollama.url;
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({} as any));
   t.after(async () => { await conversations.close(); await connection.close(); await ollama.stop(); removeTestDirectory(root); });
   useReleaseSource(connection, { latest: async () => "1.0.115" });
   const accountSettings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "medium" };
@@ -320,7 +320,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   syncBuiltinESMExports();
   t.after(() => { spawned.mock.restore(); syncBuiltinESMExports(); });
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({} as any));
   const lines = daemonLines(connection);
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const catalog = await connection.models("copilot");
@@ -548,7 +548,7 @@ test("conversation streams summaries, steers and interrupts one Codex thread; on
   const connection = new ProviderConnections(cwd, { bin: process.execPath, args: [fakeServer, log] });
   const plugins = new PluginHost(path.join(root, "plugins.json"), { authoringDirectory: path.join(root, "data", "plugins") });
   t.after(() => plugins.close());
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), plugins);
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => plugins);
   const lines = daemonLines(connection);
   const settings = { provider: "codex" as const, permissionMode: "opened-folders" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const input = { message: "What changed?", folders: [root], model: settings.model, reasoningEffort: "medium", references: [path.join(root, "notes.md"), path.join(root, "image.png"), path.join(root, "report.pdf"), path.join(root, "notes.md")],
@@ -1426,10 +1426,10 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   const root = mkdtempSync(path.join(tmpdir(), "copilot-mcp-"));
   const log = path.join(root, "acp.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), {
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({
     viewOperationOwner: () => "fixture",
     invokeAssistantOperation: async () => ({ receipt: { outcome: "success" }, rows: [{ title: "Host read" }] }),
-  } as any);
+  } as any));
   const server = createServer((req, res) => { void conversations.mcp.handle(req, res); });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   conversations.mcp.base = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
@@ -1834,7 +1834,7 @@ test("Copilot ACP usage stays on its conversation and survives in-memory resume 
   t.after(() => close?.());
   const root = testDirectory(t, "litzio-1581-");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url))] });
-  const conversations = new AssistantConversations(connection, new RootAccess([root]), {} as any);
+  const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({} as any));
   close = async () => { await conversations.close(); await connection.close(); };
   const settings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "high" };
   const input = { message: "USAGE FIXTURE", folders: [root], model: "auto", reasoningEffort: "high" };
