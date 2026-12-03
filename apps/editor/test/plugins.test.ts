@@ -912,8 +912,18 @@ function lifecycleFixture(root: string, id: string, code = "export function acti
 test("Node notifications retain their cause and follow the committed plugin activation", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-notifications-"));
   const id = "fixture.notifications", peer = "fixture.peer-notifications";
+  const secretWriteStarted = Promise.withResolvers<void>();
+  const secretWrite = Promise.withResolvers<void>();
   const host = new PluginHost(path.join(root, "state.json"), {
     dataDirectory: path.join(root, "data"), assistantDirectory: path.join(root, "assistant"),
+    secrets: {
+      supported: true, async read() { return undefined; }, async status() { return false; }, async delete() {},
+      async set() {
+        secretWriteStarted.resolve();
+        await secretWrite.promise;
+        throw new Error("Fixture secret write failed");
+      },
+    },
   });
   const source = (ready: boolean) => `import { PluginPublicError } from "@litzio/plugin-sdk";
     export async function activate({notify, clearNotification}) {
@@ -936,6 +946,9 @@ test("Node notifications retain their cause and follow the committed plugin acti
     host.invokeOperation(id + ".publish", { id: notificationId, message, severity }, undefined, id);
   try {
     const directory = lifecycleFixture(root, id, source(true));
+    writeCodePluginManifest(directory, { id, name: id, entry: "host.js", screen: "screen.jsx",
+      secrets: [{ id: "token", title: "Fixture token", scope: "connection", required: false }],
+    });
     await host.invoke("install", { directory });
     await host.invoke("install", { directory: lifecycleFixture(root, peer, source(true)) });
     const initial = (await read()).find(item => item.plugin === id)!;
@@ -958,6 +971,12 @@ test("Node notifications retain their cause and follow the committed plugin acti
     assert.deepEqual(full.filter(item => item.plugin === id).map(item => item.id),
       Array.from({ length: 20 }, (_, i) => "item-" + i));
     assert.equal(full.find(item => item.plugin === peer)?.id, "boot");
+
+    const rejectedWrite = assert.rejects(host.setSecret(id, "token", "fixture-token"), /Fixture secret write failed/);
+    await Promise.race([secretWriteStarted.promise, rejectedWrite]);
+    try { assert.deepEqual(await read(), full); }
+    finally { secretWrite.resolve(); await rejectedWrite; }
+    assert.deepEqual(await read(), full);
 
     writeFileSync(path.join(directory, "host.js"), source(false));
     await assert.rejects(host.invoke("reload", { id }));

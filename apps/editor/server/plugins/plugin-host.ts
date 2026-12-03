@@ -1043,8 +1043,9 @@ export class PluginHost {
   }
   viewNotifications() {
     if (this.closed) return [];
+    // A pending configuration write can fail without ending the active instance.
     return [...this.loaded.values()].flatMap(({ manifest, notifications }) =>
-      this.disabling.has(manifest.id) ? [] : [...notifications.values()].map(notification => ({
+      [...notifications.values()].map(notification => ({
         ...notification, plugin: manifest.id, name: manifest.name,
       })));
   }
