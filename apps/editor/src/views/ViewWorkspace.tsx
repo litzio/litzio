@@ -1,19 +1,20 @@
 import { ScreenFrame } from "../components/ui/task-header.tsx";
-import { NotificationScope } from "../components/ui/notification-center.tsx";
+import { NotificationScope, useNotifications } from "../components/ui/notification-center.tsx";
 import { PluginScreenCode, ScreenBoundary } from "./PluginScreenCode.tsx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { desktopConnection } from "../desktop-connection.ts";
 import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
-import { Notice } from "./screen-notice.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
+import { ScreenVisibility } from "./screen-ui.ts";
 import { i18n } from "../i18n.ts";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, client, newFileLocation }: {
-  roots?: string[]; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
+export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, client, newFileLocation, visible }: {
+  roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   fileOpen?: ScreenFileOpen;
   notificationOpen?: ScreenNotificationOpen;
   newFileLocation?: ScreenNewFileLocation;
@@ -61,16 +62,24 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
   const contribution = catalogClient === client ? catalog?.screens?.find(s => s.plugin === owner && s.id === screen.id) : undefined;
   const keepOnProbeFailure = desktopConnection.get().version?.screenInstanceGuard === true;
   const active = current && !!contribution && (canReadCatalog || keepOnProbeFailure);
-  const loading = current && canReadCatalog && Boolean(contribution?.activation ?? (!catalogClient && !problem && screen.activation));
+  const loading = canReadCatalog && !problem && (catalogClient !== client || !!contribution?.activation);
+  const code = active ? contribution?.code : undefined;
+  useNotifications(code && problem ? [{
+    id: `plugin-screen-refresh:${id}`, context: screen.title, message: problem, severity: "error",
+  }] : []);
   const selection = fileOpen && contribution?.fileActions?.some(action =>
     action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path)) ? fileOpen : undefined;
   return <div className="view-workspace task-surface" data-testid="view-workspace">
     <ScreenFrame title={screen.title}>
-    {loading ? <Notice role="status">{i18n.t("Loading")}</Notice> : !active ? <Notice>{i18n.t("Unavailable")}</Notice> : null}
-    {problem ? <Notice tone="error">{problem}</Notice> : null}
-    <ScreenBoundary resetKey={contribution?.codeRevision}>{active && contribution?.code ?
-      <NotificationScope value={{ name: screen.title, reveal: action => action() }}>
-        <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution.codeRevision}`} code={contribution.code} owner={owner} client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument} onOpenScreen={onOpenScreen} newFileLocation={newFileLocation} />
-      </NotificationScope> : null}</ScreenBoundary>
-  </ScreenFrame></div>;
+      <ScreenBoundary resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
+        {code ? <ScreenVisibility.Provider value={visible}>
+          <NotificationScope value={{ name: screen.title, reveal: action => action() }}>
+            <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} owner={owner}
+              client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument}
+              onOpenScreen={onOpenScreen} newFileLocation={newFileLocation} />
+          </NotificationScope>
+        </ScreenVisibility.Provider> :
+          <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t(loading ? "Loading" : "Unavailable")}</InPlaceStatus>}
+      </ScreenBoundary>
+    </ScreenFrame></div>;
 }

@@ -34,7 +34,7 @@
   color: var(--id-color-text-muted);
   border-bottom: var(--border-width) solid var(--id-color-border-subtle);
 }
-.task-surface .screen-layout :where(h3, h4):not(:where(.screen-document-view *)), .type-item-name, .template-card-name, .document-start-product, .form-field > span, .overlay-title, .screen-toolbar > label, .ui-notice strong, .ui-notice :is(h1,h2,h3,h4), .form-label, .settings-heading {
+.task-surface .screen-layout :where(h3, h4):not(:where(.screen-document-view *)), .type-item-name, .template-card-name, .document-start-product, .form-field > span, .overlay-title, .screen-toolbar > label, .form-label, .settings-heading {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text);
@@ -44,7 +44,7 @@
   font-weight: var(--font-weight-normal);
   color: var(--id-color-text-muted);
 }
-.type-body, .data-table td, .screen-toolbar :is(input, select), .ui-notice, .notification-content, .screen-chart .recharts-tooltip-wrapper, .screen-chart .recharts-label-list, .folder-picker-target > span:first-child {
+.type-body, .data-table td, .screen-toolbar :is(input, select), .notification-content, .screen-chart .recharts-tooltip-wrapper, .screen-chart .recharts-label-list, .folder-picker-target > span:first-child {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-normal);
   color: var(--id-color-text);

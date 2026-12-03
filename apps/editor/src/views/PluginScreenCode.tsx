@@ -1,7 +1,8 @@
 import * as ReactDOM from "react-dom";
 import * as React from "react";
 import { screenUI as ui } from "./screen-ui.ts";
-import { Notice } from "./screen-notice.tsx";
+import { i18n } from "../i18n.ts";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import type { HostClient } from "../host-client.ts";
 import { saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
 import { DocumentViewScope } from "./screen-document-view.tsx";
@@ -38,7 +39,7 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   componentDidUpdate(previous: Readonly<{ resetKey?: string }>, previousState: Readonly<{ error?: Error }>) {
     if (previousState.error && this.state.error && this.props.resetKey && previous.resetKey !== this.props.resetKey) this.setState({ error: undefined });
   }
-  render() { return this.state.error && this.props.closing ? null : this.state.error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></Notice> : this.props.children; }
+  render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
 export function PluginScreenCode({ code, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, newFileLocation }: {
   code: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
@@ -106,9 +107,9 @@ export function PluginScreenCode({ code, owner, client, roots, fileOpen, notific
     catch (cause) { opening = {status:"refused",path:receipt.path,message:String((cause as Error).message ?? cause)}; }
     return {...receipt, opening};
   }, [client, openDocument]);
-  return error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></Notice> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}>
+  return error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></InPlaceStatus> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}>
     <loaded.Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
       openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} openScreen={loaded.openScreen} />
     {dialog}{confirmation}
-  </DocumentViewScope.Provider> : null;
+  </DocumentViewScope.Provider> : <InPlaceStatus>{i18n.t("Loading")}</InPlaceStatus>;
 }

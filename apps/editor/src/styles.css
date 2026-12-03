@@ -32,7 +32,7 @@ button {
 /* UI prose shares Korean eojeol wrapping across the shell, portals and embedded forms.
  * Draft status is a sibling of those forms inside the editor, so owns a prose boundary too.
  * Low specificity leaves each surface's existing nowrap/ellipsis and overflow rules in charge. */
-:where(.app-shell, .ui-portal, .block-properties-form, .ui-notice, .in-place-status, .form-hint) {
+:where(.app-shell, .ui-portal, .block-properties-form, .in-place-status, .form-hint) {
   word-break: var(--word-break-document);
   overflow-wrap: anywhere;
 }
@@ -1203,26 +1203,6 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .editable:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-
-.ui-notice {
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--id-color-border);
-  border-radius: var(--id-radius-md);
-  background: var(--id-color-surface-info);
-}
-
-.ui-notice--warning {
-  border-color: var(--id-color-warning);
-  background: var(--id-color-surface-warning);
-  color: var(--id-color-warning);
-}
-
-.ui-notice--error {
-  border-color: var(--id-color-danger);
-  background: var(--id-color-surface-danger);
-  color: var(--id-color-danger);
 }
 
 .document {

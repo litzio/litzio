@@ -17,7 +17,30 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   let frameMode = false;
   const frameCode = () => `export default function(React){return function Screen({ui}) {const [step,setStep]=React.useState(0);return React.createElement(ui.ScreenLayout,{width:'narrow',description:'Convert source PDFs into readable results.',status:React.createElement(ui.Status,{tone:step===1?'progress':'ok',label:step===1?'Converting':'Service connected'}),actions:step>0&&React.createElement(ui.Button,{variant:step===2?'default':'outline',onClick:()=>setStep(step===1?2:0)},step===1?'Finish conversion':'Convert another PDF')},React.createElement(ui.Steps,{steps:['Choose files','Convert','Result'],current:step}),step===0?React.createElement(ui.EmptyState,{title:'Choose PDFs to convert',description:'Choose a source inside the opened folder.',action:React.createElement(ui.Button,{variant:'default',onClick:()=>setStep(1)},'Choose PDF')}):step===1?React.createElement(ui.Progress,{value:0.65,label:'Converting source.pdf — 27 of 42 pages'}):React.createElement(ui.SummaryCard,{label:'Converted documents',value:2,description:'Results are ready to inspect.'}),React.createElement('details',null,React.createElement('summary',null,'Source details'),...Array.from({length:60},(_,i)=>React.createElement('p',{key:i},'Source details '+(i+1)))));}}`;
   let probeMode = true;
-  const probeCode = () => `export default function(React){return function Screen({ui}) {const [value,setValue]=React.useState('Ready');return React.createElement(ui.ScreenLayout,null,React.createElement(ui.ContextMenu,{trigger:React.createElement(ui.Button,null,'Menu target'),actions:[{id:'blocked',label:'Unavailable action',icon:null,disabled:true,disabledReason:'Not available yet',run:()=>setValue('Unexpected')},{id:'run',label:'Run action',icon:null,run:()=>setValue('Done')}] }),React.createElement('output',null,value));}}`;
+  const probeCode = () => `export default function(React){return function Screen({ui}) {
+    const h = React.createElement;
+    const [value,setValue] = React.useState('Ready');
+    const [query,setQuery] = React.useState('측정 그룹');
+    const [error,setError] = React.useState('');
+    const errorId = React.useId();
+    return h(ui.ScreenLayout, {width:'narrow'},
+      h(ui.ContextMenu,{trigger:h(ui.Button,null,'Menu target'),actions:[
+        {id:'blocked',label:'Unavailable action',icon:null,disabled:true,disabledReason:'Not available yet',run:()=>setValue('Unexpected')},
+        {id:'run',label:'Run action',icon:null,run:()=>setValue('Done')},
+      ]}),
+      h('output',null,value),
+      h('form',{onSubmit:event=>{event.preventDefault();if (!query.trim()) setError('측정 그룹 이름을 입력한 뒤 다시 확인하세요.');}},
+        h(ui.Toolbar,null,
+          h('label',null,'측정 그룹 이름',h(ui.Input,{value:query,
+            onChange:event=>{setQuery(event.target.value);setError('');},
+            'aria-invalid':error ? true : undefined, 'aria-describedby':error ? errorId : undefined})),
+          h(ui.Button,{type:'submit'},'확인')),
+        h(ui.FieldError,{id:errorId},error)),
+      h('section',{'aria-label':'측정 미리보기',style:{height:160,paddingBlockStart:32}},
+        error ? h(ui.InPlaceStatus,{tone:'error'},'측정 그룹의 미리보기를 열 수 없습니다.')
+          : h(ui.SummaryCard,{label:'측정 건수',value:3})),
+      h('p',null,'측정값은 그룹별로 표시됩니다.'));
+  }}`;
   const code = () => probeMode ? probeCode() : sharedMode ? sharedCode() : frameMode ? frameCode() : emptyMode ? `export default function(React){return function Screen({ui}){return React.createElement(ui.ScreenLayout,null,React.createElement('section',null,React.createElement('h3',null,'Selected measurement'),React.createElement('p',null,'Details of the selected measurement.')),React.createElement(ui.DataTable,{title:'Empty measurements',columns:['Value'],rows:[]}));}}` : documentMode ? `export default function(React){return function Screen({ui}) { const [fillHeight,setFillHeight]=React.useState(false); const [scale,setScale]=React.useState(1),[key,setKey]=React.useState(0),[target,setTarget]=React.useState({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(complexPath)}}),[state,setState]=React.useState(),[shown,setShown]=React.useState(true),[narrow,setNarrow]=React.useState(false),[,setSeen]=React.useState(),[requestedPath,setPath]=React.useState(${JSON.stringify(documentPath)});return React.createElement(ui.ScreenLayout,{description:"Synthetic document comparison",fillHeight,actions:React.createElement(ui.Button,{onClick:()=>setFillHeight(value=>!value)},"Toggle fill height")},React.createElement(ui.Toolbar,null,React.createElement(ui.Button,{onClick:()=>setScale(value=>value===1?0.5:1)},"Toggle preview scale"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(tableCell)}})},"Go to table cell"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(lastPath)}})},"Go to last block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)}})},"Go to complex equation"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:120})},"Place complex equation at 120"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:240})},"Place complex equation at 240"),React.createElement(ui.Button,{onClick:()=>setTarget(value=>({...value,highlight:false}))},"Hide target highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(definitionPath)}})},"Go to endnote definition"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)}})},"Go to endnote call"),React.createElement(ui.Button,{onClick:()=>setNarrow(value=>!value)},"Toggle narrow preview"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)},highlight:false})},"Follow call without highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:[9999]})},"Unknown target"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:"old",path:${JSON.stringify(tableCell)}})},"Use stale target"),React.createElement(ui.Button,{onClick:()=>setKey(k=>k+1)},"Read again"),React.createElement(ui.Button,{onClick:()=>setShown(s=>!s)},"Toggle preview"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)}+".missing.md")},"Missing document"),React.createElement(ui.Button,{onClick:()=>setPath("/outside/not-open.md")},"Outside folder"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)})},"Original document"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstPath)}})},"Go to first block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstCell)}})},"Go to first cell"),React.createElement("output",null,({loading:"Loading",ready:"Ready",error:"Failed","stale-target":"Saved document changed","target-not-found":"Target not found"})[state?.state]??"Ready")),React.createElement("div",{style:{display:"flex",flexWrap:fillHeight?"nowrap":"wrap",flex:fillHeight?1:undefined,minHeight:0,gap:"var(--space-4)"}},React.createElement("section",{style:{flex:"1 1 320px",minWidth:0,overflow:"auto"}},React.createElement("h2",null,"Source material"),React.createElement("p",null,"Synthetic source for comparison. Source display is owned by the plugin.")),shown&&React.createElement("div",{style:{flex:narrow?"0 1 260px":"1 1 320px",minWidth:0}},React.createElement(ui.DocumentView,{path:requestedPath,scale,reloadKey:key,target:target&&{...target},onStateChange:setState,height:fillHeight?"fill":480,onVisibleBlockLayoutChange:value=>(globalThis.__viewLayouts??=[]).push(value),onVisibleBlockChange:value=>{setSeen(value.path);(globalThis.__viewScroll??=[]).push({...value,time:performance.now()});},onBlockClick:value=>(globalThis.__viewClicks??=[]).push(value)}))));}}` : !interactions ? baselineCode() : `export default function(React){return function Screen({ui,pickPath,openDocument,saveDocument}) {
     const [path,setPath]=React.useState(${JSON.stringify(actionPath)}),[result,setResult]=React.useState('Ready');
     const firstSave=React.useRef(saveDocument);const run=promise=>promise.then(value=>setResult(JSON.stringify(value))).catch(error=>setResult(error.name+': '+error.message));
@@ -78,6 +101,54 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await page.getByRole('menuitem',{name:'Run action'}).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(target).toBeFocused();
+  const groupName = workspace.getByRole('textbox',{name:'측정 그룹 이름'});
+  const previewSlot = workspace.getByRole('region',{name:'측정 미리보기'});
+  const groupError = page.getByRole('alert').filter({hasText:'측정 그룹 이름을 입력한 뒤 다시 확인하세요.'});
+  await expect(previewSlot.getByText('측정 건수')).toBeVisible();
+  await groupName.fill('');
+  const below = workspace.getByText('측정값은 그룹별로 표시됩니다.');
+  const before = screenshots ? await below.boundingBox() : null;
+  let feedbackGeometry;
+  await groupName.press('Enter');
+  await expect(groupName).toHaveAttribute('aria-invalid','true');
+  await expect(groupName).toHaveAccessibleDescription('측정 그룹 이름을 입력한 뒤 다시 확인하세요.');
+  await expect(groupError).toBeVisible();
+  await expect(groupName).toBeFocused();
+  await expect(previewSlot.getByRole('alert')).toHaveText('측정 그룹의 미리보기를 열 수 없습니다.');
+  await expect(previewSlot.getByText('측정 건수')).toHaveCount(0);
+  if (screenshots) {
+    feedbackGeometry = {
+      belowBefore: before,
+      belowAfter: await below.boundingBox(),
+      popup: await groupError.boundingBox(),
+      input: await groupName.boundingBox(),
+    };
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByTestId('ui-language').selectOption('ko');
+    await page.keyboard.press('Escape');
+    await groupName.click();
+    const sidebar = page.locator('.sidebar');
+    for (const [width,theme] of [[1440,'light'],[1440,'dark'],[640,'dark']]) {
+      await page.setViewportSize({width,height:1000});
+      await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);
+      await page.screenshot({path:`tmp/sdk-feedback-${width}-${theme}.png`,
+        mask:[sidebar],maskColor:await sidebar.evaluate(node=>getComputedStyle(node).backgroundColor)});
+    }
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(()=>{document.documentElement.dataset.theme='light';});
+    await page.getByRole('button',{name:'설정',exact:true}).click();
+    await page.getByTestId('ui-language').selectOption('en');
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('tab',{name:/a\.md/}).click();
+  await expect(groupError).toHaveCount(0);
+  await barEntry.click();
+  await expect(groupName).toHaveAccessibleDescription('측정 그룹 이름을 입력한 뒤 다시 확인하세요.');
+  await groupName.fill('새 그룹');
+  await expect(groupError).toHaveCount(0);
+  await expect(groupName).not.toHaveAttribute('aria-invalid','true');
+  await expect(groupName).toHaveAccessibleDescription('');
+  await expect(previewSlot.getByText('측정 건수')).toBeVisible();
   probeMode = false; revision++;
   // Exercise new parts through actual plugin screen module loading and binding.
   sharedMode=true; revision++;
@@ -999,5 +1070,5 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
 
   await page.getByRole('tab',{name:'a.md, Unsaved changes',exact:true}).click();await expect(page.locator('.tiptap:visible')).toContainText('unsaved-screen-fixture');await page.locator('.tiptap:visible').click();await page.keyboard.insertText(' still editable');await expect(page.locator('.tiptap:visible')).toContainText('still editable');
-  return {sampleBlocks:saved.document.blocks.length,viewLoadMs,initialHighlightMs,afterImageMs,normalNavigationMs,includesRevisionPolling:true};
+  return {sampleBlocks:saved.document.blocks.length,viewLoadMs,initialHighlightMs,afterImageMs,normalNavigationMs,includesRevisionPolling:true,feedbackGeometry};
 }
