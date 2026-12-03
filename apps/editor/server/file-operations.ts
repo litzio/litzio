@@ -280,6 +280,7 @@ export function renameFile(request: FileRelocationRequest, access: FileAccess = 
   const { root, file, owner } = scope(request, access);
   if (figureDocument && !inside(root, figureDocument.path)) throw new FileAccessError();
   const extension = path.extname(file);
+  const kind = extension.toLowerCase();
   let destination: string;
   if (moving) {
     if (typeof folder !== "string" || !folder.trim()) throw new Error("Choose a destination folder.");
@@ -299,15 +300,18 @@ export function renameFile(request: FileRelocationRequest, access: FileAccess = 
     if (path.extname(leaf) !== extension || leaf.startsWith(".")) throw new Error("The file extension must stay unchanged.");
   }
   if (request.openDocuments !== undefined && !Array.isArray(request.openDocuments)) throw new Error("Invalid open document snapshots.");
-  if (current && !MEDIA_TYPES[extension.toLowerCase()]) throw new Error("Choose a local image file.");
+  if (current && !MEDIA_TYPES[kind]) throw new Error("Choose a local image file.");
   for (const opened of request.openDocuments ?? []) {
     if (!opened || typeof opened.path !== "string" || (opened.source !== undefined && typeof opened.source !== "string")) throw new Error("Invalid open document snapshot.");
   }
+  if (moving && (kind === ".md" || kind === ".txt") &&
+      request.openDocuments?.some(opened => actualFolderMembership(root, opened.path, access) === "inside" && sameDocument(file, opened.path))) {
+    throw new Error("Save the document before moving it.");
+  }
   const expectedRevision = moving ? request.expectedRevision : undefined;
   if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(expectedRevision))) throw new Error("Invalid expected revision.");
-  const plan = MEDIA_TYPES[extension.toLowerCase()] ? imageReferences(root, file, destination, request.openDocuments, access, figureDocument, moving) : { changes: [], skipped: [], replacements: [] };
-  const doc = moving && extension.toLowerCase() === ".md" && ((request.openDocuments ?? []).some(opened => actualFolderMembership(root, opened.path, access) === "inside" && sameDocument(file, opened.path))
-    ? { skipped: true, change: undefined } : documentRelocation(root, file, destination, access));
+  const plan = MEDIA_TYPES[kind] ? imageReferences(root, file, destination, request.openDocuments, access, figureDocument, moving) : { changes: [], skipped: [], replacements: [] };
+  const doc = moving && kind === ".md" ? documentRelocation(root, file, destination, access) : undefined;
   if (doc && doc.skipped) plan.skipped.push(path.relative(root, destination));
   const rewrittenRevision = doc ? doc.change?.revision : undefined;
   const assertSource = () => {

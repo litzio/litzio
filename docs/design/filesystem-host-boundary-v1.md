@@ -600,11 +600,14 @@ needs rewriting is published exclusively with the source bytes first. The Host r
 destination via `commitFile` and removes the source only after both paths pass ownership checks.
 If destination ownership or rollback is uncertain, the Host reports both paths for inspection.
 
+The Host refuses to move a native or text document named in `openDocuments` as dirty and
+asks the editor to save first. The editor sends the source tab's last acknowledged revision.
+Moving an image still skips dirty referring documents.
+
 The move response is `{path, updatedDocuments, skippedDocuments}`. Updated paths are absolute.
-Skipped paths are relative to the opened root and include unapplied or applied local edits,
-unreadable/non-native documents and invalid relative Figure sources. A moved dirty document
-keeps its on-disk bytes. Skipped references may require edits after the move. External changes
-are protected by revision checks on writes.
+Skipped paths are relative to the opened root and include dirty documents referring to a moved
+image, unreadable/non-native documents and invalid relative Figure sources. Skipped references
+may require edits after the move. External changes are protected by revision checks on writes.
 
 `litzio move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`
 invokes the same operation. Without `--host`, the CLI uses the local filesystem. Editor drafts

@@ -679,7 +679,10 @@ function EditorApp() {
           entry.kind === "folder")) cancelOpen(group);
     }
     operationRef.current = true; setFileOperationPending(true);
-    if (destinationFolder) setFileMovePending(true);
+    if (destinationFolder) {
+      setError("");
+      setFileMovePending(true);
+    }
     if (figure) setFigureRenamePending(true);
     const openSessions = () => tabs.flatMap(tab => { const session = sessions.current.get(tab.id); return session ? [session] : []; });
     let affected = tabs.filter(tab => isFolder || tab.path === entry.path);
@@ -755,7 +758,7 @@ function EditorApp() {
       const reply = await requestFileAction(client, { action, root, path: entry.path,
         ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
         ...(expectedRevision !== undefined ? { created: { revision: expectedRevision, identity: creation!.identity } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder } } : {}),
+        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
         ...(figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
           historicalSources: formSession.imageRenameSources(),
           revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {}) });
@@ -789,7 +792,11 @@ function EditorApp() {
         relocateTableWrap(entry.path, path);
         refreshHighlightSets();
         if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
-        owner?.relocate(path);
+        if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
+          const message = await owner.load(path);
+          if (message !== "") owner.relocate(path);
+          if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
+        } else owner?.relocate(path);
         setTabs(previous => previous.map(tab => {
           if (tab.path !== entry.path) return tab;
           const restored = tab.restored && structuredClone(tab.restored);
@@ -804,17 +811,15 @@ function EditorApp() {
             if (tab.fileOpen?.path === entry.path) return { ...tab, fileOpen: { ...tab.fileOpen, path } };
             return tab;
           }));
-          if (owner && result.updatedDocuments?.includes(path)) {
-            const message = await owner.load(path);
-            if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
-          }
           folders.refreshParents(path);
           folders.reveal(path);
-          const skipped = result.skippedDocuments ?? [];
-          const values = { name: entry.name, updated: result.updatedDocuments?.length ?? 0 };
-          setNotice(skipped.length
-            ? { key: "Moved {{name}}. Updated {{updated}} documents. Skipped reference updates in {{skipped}}.", values: { ...values, skipped: skipped.join(", ") } }
-            : { key: "Moved {{name}}. Updated {{updated}} documents.", values });
+          const moved = i18n.t("Moved {{name}}.", { name: entry.name });
+          const updated = result.updatedDocuments?.length ?? 0;
+          const skipped = result.skippedDocuments?.map(path => path.replaceAll("\\", "/")).join(", ");
+          setNotice([moved,
+            updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
+            skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
+          ].filter(Boolean).join(" "));
         }
       } else {
         for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }

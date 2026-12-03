@@ -142,7 +142,8 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   "inline-document-settings": { files: [{ name: "short.md", create: () => nativeSource(
     "# Short settings\n\n## Section\n\nFirst paragraph.\n\n| Name | Value |\n| --- | --- |\n| A | 1 |\n") }], scenarios: ["inline-document-settings"] },
   "file-actions": { files: [
-    { name: "이동 시험/원본/안내.md", create: () => nativeSource("# 이동 안내\n\n검증 문서입니다.\n") },
+    { name: "이동 시험/원본/안내.md", create: () => nativeSource("# 이동 안내\n\n검증 문서입니다.\n\n:::{figure} ./그림.svg\n:alt: 예시 회로\n\n참조 확인용 그림\n:::\n") },
+    { name: "이동 시험/원본/그림.svg", create: () => document("diagram.svg").create() },
     { name: "이동 시험/대상/참고.txt", create: () => "Synthetic reference." },
     { name: "pending-rename.md", create: () => nativeSource("# Pending rename\n\nKeep the other tab.\n") },
     { name: "pending-delete.md", create: () => nativeSource("# Pending delete\n\nKeep the other tab.\n") },

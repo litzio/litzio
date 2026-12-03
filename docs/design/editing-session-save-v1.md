@@ -117,13 +117,14 @@ leave an old-path record. There is no data loss; the extra record can be discard
 ### Explorer file move (#2201)
 
 The Explorer and CLI use the [shared move operation](filesystem-host-boundary-v1.md#file-move-2201).
-The initiating window protects its editors from input while the operation is pending. The
-moved file's open tab and local recovery move to the destination path as for Rename. A moved tab
-whose saved bytes were rewritten loads the destination as a new saved checkpoint. A moved tab
-with unsaved edits or property drafts keeps its editor, history and work at the new locator.
-Other clean tabs whose saved references change reload through the normal load path. Dirty
-documents are recorded as skipped in the move receipt. The notification center shows the
-updated count and skipped paths.
+The initiating window protects its editors from input while the operation is pending. A native
+or text tab with unsaved edits or property drafts stays at its original locator with its local
+work. The Host refuses the move before publication and the notification center asks the user to
+save before moving. A moved file's open tab and local recovery follow the destination path as
+for Rename. When the Host rewrites its saved bytes, the tab loads the destination as a new saved
+checkpoint. Other clean tabs whose references to a moved image change reload through the normal
+load path. Dirty referring documents appear as skipped in the move receipt. The notification
+center shows updated and skipped documents when present.
 
 ### Referenced image rename (#504)
 

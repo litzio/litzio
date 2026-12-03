@@ -1,6 +1,6 @@
 import type { HostClient } from "../host-client.ts";
 import type { FileAction } from "./FileActionDialog.tsx";
-import type { FileIdentity, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, RenameFileRequest } from "../../shared/file-operations.ts";
+import type { FileIdentity, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
 import { i18n, type MessageKey } from "../i18n.ts";
 import { splitDocumentPath } from "./document-path.ts";
 
@@ -25,8 +25,8 @@ export type FileActionRequest = {
   folder?: { confirmation?: FolderTrashConfirmation; openDocuments: string[]; cleanupPaths: string[] };
   /** Creation Undo: the revision just checked and the receipt's identity. */
   created?: { revision: string; identity?: FileIdentity };
-  /** Rename: the new stem and this window's dirty documents. */
-  rename?: { name?: string; destinationFolder?: string; openDocuments: NonNullable<RenameFileRequest["openDocuments"]> };
+  /** Rename or move: the new location and this window's dirty documents. */
+  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision"> & { name?: string; destinationFolder?: string };
   /** Image rename from a Figure form: that form's own document. */
   figureDocument?: NonNullable<RenameFileRequest["figureDocument"]>;
 };

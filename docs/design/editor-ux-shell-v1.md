@@ -453,7 +453,8 @@ heading or the Explorer's empty area to move it to its own opened root. A valid 
 uses the same interaction-color highlight as the document drop area. The shared native
 drag session still opens eligible files when dropped in the document area. The move
 refreshes both parents and reveals the destination in the Explorer. The notification
-center reports the result with any skipped documents. [Host operation](filesystem-host-boundary-v1.md#file-move-2201) ·
+center asks the user to save a dirty document before moving it and reports successful
+moves with any updated or skipped documents. [Host operation](filesystem-host-boundary-v1.md#file-move-2201) ·
 [tab and recovery behavior](editing-session-save-v1.md#explorer-file-move-2201).
 
 1440px 한국어 화면에서 [끌기 밝음](assets/file-move-2201/drag-1440-ko-light.png) ·
