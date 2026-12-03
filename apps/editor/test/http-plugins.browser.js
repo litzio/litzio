@@ -412,8 +412,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.reload(); await openSettings();
     await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
     await expectSecretState("Unavailable or damaged");
-    await page.locator(".plugin-secret-form").filter({ has: secretInput }).getByRole("button", { name: "Plugin status details" }).focus();
-    await expect(page.getByText("Unable to read this secret. Delete or replace it.", { exact: true })).toBeVisible();
+    const secretDetails = page.locator(".plugin-secret-form").filter({ has: secretInput }).getByRole("button", { name: "Plugin status details" });
+    const damagedSecret = "Unable to read this secret. Delete or replace it.";
+    await expect(secretDetails).toHaveAccessibleDescription(damagedSecret);
+    await secretInput.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(secretDetails).toBeFocused();
+    await expect(page.locator('[data-slot=tooltip-content][data-open]').filter({ hasText: damagedSecret })).toBeVisible();
     await expect(page.getByRole("button", { name: "Delete secret", exact: true })).toBeEnabled();
     await deleteSecret();
     await expectSecretState("Not configured");
