@@ -16,6 +16,10 @@ export async function executeViewOperation(input:unknown,scope:{access:FileAcces
      })));
    return { fileActions, receipt: { requestId: randomUUID(), operation: "plugins.file-actions", version: 1, scope: "host", outcome: "success" } };
  }
+ if (value?.action === "notifications" && Object.keys(value).length === 1) {
+   return { notifications: scope.plugins?.viewNotifications() ?? [],
+     receipt: { requestId: randomUUID(), operation: "plugins.notifications", version: 1, scope: "host", outcome: "success" } };
+ }
  if(value?.action!=="screens" || Object.keys(value).some(key=>!["action","screenCode"].includes(key)))throw new Error("Invalid screen request");
- return {screens:scope.plugins?.viewScreens(value.screenCode!==false)??[],receipt:{requestId:randomUUID(),operation:"plugins.screens",version:1,scope:"host",outcome:"success"}};
+ return {screens:scope.plugins?.viewScreens(value.screenCode!==false)??[],...(value.screenCode === false ? {notifications: scope.plugins?.viewNotifications() ?? []} : {}),receipt:{requestId:randomUUID(),operation:"plugins.screens",version:1,scope:"host",outcome:"success"}};
 }
