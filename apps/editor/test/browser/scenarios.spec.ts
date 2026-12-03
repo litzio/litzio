@@ -7,9 +7,10 @@ import {writeCodePluginManifest} from "../../../../test/helpers/code-plugin.ts";
 import { executeFolderTrash } from "../../server/file-operations.ts";
 
 
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import { promisify } from "node:util";
 import { brand } from "../../../../brand.ts";
 
 import { citationReport, parse } from "@litzio/core";
@@ -40,6 +41,7 @@ if (!url) throw new Error("Run scenarios through pnpm browser:test to start an o
 const runDirectory = process.env.LITZIO_BROWSER_RUN_DIR;
 if (!runDirectory) throw new Error("Run scenarios through pnpm browser:test to allocate the file actions fixture.");
 const fileActionsRoot = path.join(runDirectory, "file-actions");
+const execFileAsync = promisify(execFile);
 const scenarios: string[] = process.env.LITZIO_BROWSER_SCENARIOS ? JSON.parse(process.env.LITZIO_BROWSER_SCENARIOS) : [...STABLE_SCENARIOS];
 const screenshots = process.env.LITZIO_BROWSER_SCREENSHOTS === "true";
 const channel = process.env.LITZIO_BROWSER_CHANNEL ?? (process.platform === "win32" ? "chrome" : undefined);
@@ -356,6 +358,8 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
         LOCAL_FILE_ACCESS, () => {}, defaultCatalog);
       await sources.list();
     }
+    const cliArgs = (args: string[]) => [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args,
+      ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])];
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       catalog: {
         directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"), newSource: path.join(catalogAccess, "new"),
@@ -382,8 +386,15 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
           await once(server, "listening");
           const address = server.address();
           if (!address || typeof address === "string") throw new Error("Expected a loopback web source port");
+          const origin = "http://127.0.0.1:" + address.port;
           return {
-            address: "http://127.0.0.1:" + address.port,
+            address: origin,
+            async addThroughCli() {
+              // The request must leave the worker free to serve the catalog.
+              const { stdout } = await execFileAsync(process.execPath, cliArgs(["plugins", "sources", "add", origin + "/"]),
+                { encoding: "utf8", windowsHide: true });
+              return JSON.parse(stdout);
+            },
             finishDownload() { finishDownload?.(); },
             async close() {
               const closed = once(server, "close");
@@ -421,7 +432,7 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       if (!owned) throw new Error("Secret corruption requires a runner-owned isolated Host");
       const hash = (value: string) => createHash("sha256").update(value).digest("hex");
       writeFileSync(path.join(process.env.LITZIO_PLUGINS_SETTINGS_FILE! + ".secrets", hash("fixture.drive"), hash("pat")), "invalid DPAPI ciphertext");
-    }, cli: (args: string[]) => JSON.parse(execFileSync(process.execPath, [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args, ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])], { encoding: "utf8", windowsHide: true })) };
+    }, cli: (args: string[]) => JSON.parse(execFileSync(process.execPath, cliArgs(args), { encoding: "utf8", windowsHide: true })) };
     let result;
     const folderAliasRoot = path.join(fileActionsRoot, "trash-alias");
     const enableFolderTrash = async () => {
