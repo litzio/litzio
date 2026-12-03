@@ -49,7 +49,8 @@ import { DocumentTab, type EditorSession } from "./DocumentTab.tsx";
 import { scrollDocumentFromShell } from "./document-scroll.ts";
 import { DocumentScroll } from "./DocumentScroll.tsx";
 import { DocumentTabs } from "./shell/DocumentTabs.tsx";
-import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames } from "./document-tabs.ts";
+import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
+import { useEditorTabDrag } from "./shell/useEditorTabDrag.ts";
 import { messageOf, NativeOpenError, createDocumentRequests } from "./document-session.ts";
 import { THEME_LABELS, THEMES, writeTheme, type ThemePreference, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
 import { applyTheme, currentTheme } from "./theme.ts";
@@ -214,7 +215,9 @@ function EditorApp() {
     const open = (event: Event) => { const screen = (event as CustomEvent<ViewScreen>).detail; openScreen(screen); };
     window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
   });
-  function openScreen(screen: ViewScreen, { fileOpen, notificationOpen }: { fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen } = {}) {
+  function openScreen(screen: ViewScreen, { fileOpen, notificationOpen, placement }: {
+    fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement;
+  } = {}) {
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
     if (!client) return false;
@@ -229,17 +232,21 @@ function EditorApp() {
       return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen } : next) : tab);
     });
     if (sidebarOverlay) closeSidebar();
-    if (group) activateTab(id);
+    if (placement) placeTab(id, placement.group, placement);
+    else if (group) activateTab(id);
     else placeTab(id);
     if (targeted) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     return true;
   }
 
-  const openPluginFile: OpenPluginFile = (entry, path) => {
+  const openPluginFile: OpenPluginFile = (entry, path, placement) => {
     if (busy || operationRef.current || continuation || !screenCatalog ||
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
-    return current ? openScreen(current.screen, { fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path } }) : false;
+    if (!current || (placement && !acceptsTabDrop(placement))) return false;
+    return openScreen(current.screen, {
+      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement,
+    });
   };
 
   const reopenPluginFileRef = useRef(openPluginFile);
@@ -574,20 +581,35 @@ function EditorApp() {
     return () => cancelAnimationFrame(frame);
   }, [fullscreen, activeId]);
 
-  function placeTab(id: string, group = navigation.focused): void {
+  function placeTab(id: string, group = navigation.focused, position?: TabPosition): void {
     cancelOpen(group);
-    navigate({ type: "open", id, group });
+    navigate({ type: "open", id, group, before: position?.before, leading: position?.leading });
     rememberTabs();
   }
   const rightGroup = navigation.groups[1]?.id ?? 1 - navigation.groups[0]!.id;
-  function moveTab(id: string, right = false): void {
-    if (operationRef.current || continuation || !canSplit || sessions.current.get(id)?.busyRef.current) return;
+  function moveTab(id: string, right = false, placement?: TabPlacement): void {
+    if (operationRef.current || continuation || (!placement && !canSplit) || sessions.current.get(id)?.busyRef.current) return;
     const owner = navigation.groups.find(group => group.tabs.includes(id));
-    const target = right ? rightGroup : navigation.groups.find(group => group !== owner)?.id;
+    const target = placement?.group ?? (right ? rightGroup : navigation.groups.find(group => group !== owner)?.id);
     if (target === undefined) return;
+    if (placement && owner?.id === target && owner.active === id && navigation.focused === target &&
+        (placement.before === undefined || placement.before === id)) return;
     focusAfterClose.current = true;
-    placeTab(id, target);
+    placeTab(id, target, placement);
   }
+
+  function acceptsTabDrop(placement: TabPlacement, id?: string): boolean {
+    if (fullscreen || operationRef.current || fileOperationPending || continuation) return false;
+    const target = navigation.groups.find(group => group.id === placement.group);
+    if (!target && (!canSplit || split)) return false;
+    if (target?.active && sessions.current.get(target.active)?.busyRef.current) return false;
+    return id === undefined || (navigation.groups.some(group => group.tabs.includes(id)) && !sessions.current.get(id)?.busyRef.current);
+  }
+  const tabDrag = useEditorTabDrag({
+    enabled: !fullscreen && !operation && !fileOperationPending && !continuation,
+    canSplit, accepts: acceptsTabDrop,
+    move: (id, placement) => moveTab(id, false, placement),
+  });
 
   useLayoutEffect(() => {
     const area = main.current;
@@ -858,7 +880,7 @@ function EditorApp() {
     return () => window.removeEventListener("keydown", scrollDocumentFromShell);
   }, []);
 
-  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false): Promise<string | null> {
+  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false, position?: TabPosition): Promise<string | null> {
     guard?.check();
     client.assertCurrent();
     const requestedPath = unquotePath(path);
@@ -870,7 +892,7 @@ function EditorApp() {
       const id = viewTabs.find(tab => tab.html === requestedPath)?.id ?? `html-${++nextId.current}`;
       setViewTabs(previous => previous.some(tab => tab.id === id) ? previous
         : [...previous, { id, client, root, html: requestedPath, label: splitDocumentPath(requestedPath).name }]);
-      placeTab(id, group);
+      placeTab(id, group, position);
       if (reopening) focusAfterClose.current = true;
       return "";
     }
@@ -879,7 +901,7 @@ function EditorApp() {
     const openPdf = (root: string) => {
       const id = viewTabs.find(tab => tab.pdf === requestedPath)?.id ?? `pdf-${++nextId.current}`;
       setViewTabs(previous => previous.some(tab => tab.id === id) ? previous : [...previous, { id, client, root, pdf: requestedPath, label: splitDocumentPath(requestedPath).name }]);
-      placeTab(id, group);
+      placeTab(id, group, position);
     };
     if (pdf) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
@@ -891,7 +913,7 @@ function EditorApp() {
     const existing = openedTab(tabs, requestedPath);
     if (existing) {
       if (reopening) focusAfterClose.current = true;
-      placeTab(existing.id, group);
+      placeTab(existing.id, group, position);
       setError("");
       setNotice(openedNotice);
       return "";
@@ -920,7 +942,7 @@ function EditorApp() {
       guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
       if (reopening) focusAfterClose.current = true;
-      acceptFile(next, client, group);
+      acceptFile(next, client, group, position);
       void offerRecovery(next, client);
       setNotice(openedNotice);
       return "";
@@ -1119,8 +1141,8 @@ function EditorApp() {
     }
   }
 
-  async function openFolderDocument(path: string, group = navigation.focused): Promise<boolean> {
-    const message = await openFile(path, "", group);
+  async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition): Promise<boolean> {
+    const message = await openFile(path, "", group, undefined, undefined, false, position);
     if (message) setError(message);
     return message === "";
   }
@@ -1490,7 +1512,9 @@ function EditorApp() {
 
   return (<>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
-      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus} style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
+      aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
+      {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
+      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
@@ -1535,9 +1559,10 @@ function EditorApp() {
         onFolderFocused={() => setFolderFocus(null)}
         onToggleFolder={folders.toggle}
         onToggleSection={folders.toggleSection}
-        onOpenDocument={(path) => {
+        onDragFile={tabDrag.startFile}
+        onOpenDocument={(path, placement) => {
           if (sidebarOverlay) closeSidebar();
-          void openFolderDocument(path);
+          void openFolderDocument(path, placement?.group, placement);
         }}
         onOpenRight={path => { if (canSplit) { if (sidebarOverlay) closeSidebar(); void openFolderDocument(path, rightGroup).then(opened => { if (opened) setCommandFileFocus(path); }); } }}
         openRightDisabled={!canSplit || busy || Boolean(continuation)}
@@ -1584,6 +1609,7 @@ function EditorApp() {
           <DocumentTabs allTabs={allTabs} tabs={group.tabs.flatMap(id => allTabs.filter(tab => tab.id === id)).map(tab => ({ ...tab,
             dirty: Boolean(sessions.current.get(tab.id)?.documentDirty || sessions.current.get(tab.id)?.draftActive),
           }))} active={group.active} disabled={groupBusy || Boolean(continuation)} onActivate={activateTab} onClose={closeTab} onCloseMany={closeTabs}
+            onDragTab={tabDrag.startTab}
             onOpenRight={id => moveTab(id, true)} onMove={id => moveTab(id)} openRightDisabled={!canSplit || groupBusy} moveDisabled={!split || groupBusy} actions={fileTab ?
             <DocumentActions
               documentPath={owner?.openedPath ?? ""}
@@ -1644,6 +1670,8 @@ function EditorApp() {
             onNoticeExpired={() => setNotice("")}
           />
         </div>
+        {tabDrag.preview ? <div aria-hidden="true" className="editor-tab-drop-indicator" data-drop-kind={tabDrag.preview.kind}
+          style={{ left: tabDrag.preview.left, top: tabDrag.preview.top, width: tabDrag.preview.width, height: tabDrag.preview.height }} /> : null}
         <main className="document-stage" onMouseDown={(event) => {
           // The empty area below the document places the caret at its end.
           const id = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-document-tab]")?.dataset.documentTab : undefined;

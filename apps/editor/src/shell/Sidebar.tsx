@@ -14,6 +14,8 @@ import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import type { FolderTreeState } from "./folder-tree.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import type { OpenPluginFile } from "../views/view-file-actions.ts";
+import type { TabPlacement } from "../document-tabs.ts";
+import type { StartFileDrag } from "./useEditorTabDrag.ts";
 
 type SidebarProps = {
   onCopyPath?(path: string): void;
@@ -44,7 +46,8 @@ type SidebarProps = {
   onFolderFocused?(): void;
   onToggleFolder?(root: string, path: string): void;
   onToggleSection?(root: string): void;
-  onOpenDocument?(path: string): void;
+  onOpenDocument?(path: string, placement?: TabPlacement): void;
+  onDragFile?: StartFileDrag;
   onOpenRight?(path: string): void;
   openRightDisabled?: boolean;
   onCloseFolder?(root: string): void;
@@ -56,7 +59,7 @@ type SidebarProps = {
  * stays mounted when collapsed. Outline remains independent on the right. */
 export function Sidebar({
   onCopyPath, onFileAction, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
-  folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenDocument, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
+  folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenDocument, onDragFile, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
   const bounds = usePanelWidthBounds("sidebar");
@@ -101,7 +104,8 @@ export function Sidebar({
             documentPath={documentPath}
             onToggleFolder={path => onToggleFolder?.(tree.root, path)}
             onToggleSection={() => onToggleSection?.(tree.root)}
-            onOpenDocument={path => onOpenDocument?.(path)}
+            onOpenDocument={(path, placement) => onOpenDocument?.(path, placement)}
+            onDragFile={onDragFile}
             onOpenRight={onOpenRight} openRightDisabled={openRightDisabled}
             onNew={(button, path) => onNew?.(path ?? tree.root, button, !!path)}
             onNewFolder={(button, path) => onNewFolder?.(path ?? tree.root, button, !!path)}
