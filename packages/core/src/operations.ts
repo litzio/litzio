@@ -1285,6 +1285,17 @@ export function updateMediaReferences(document: MystDocument, replacements: { fr
   return next;
 }
 
+/** Apply the caller's URL mapping to ordinary inline links, preserving their content and title. */
+export function rewriteDocumentLinks(document: MystDocument, rewrite: (url: string) => string): MystDocument {
+  const next = cloneDocument(document);
+  const visit = (node: MystNode) => {
+    if (node.type === "link" && typeof node.url === "string") node.url = rewrite(node.url);
+    node.children?.forEach(visit);
+  };
+  next.children.forEach(visit);
+  return next;
+}
+
 export function updateFigure(document: MystDocument, path: NodePath, changes: Partial<FigureContent>): MystDocument {
   const current = getNode(document, path);
   if (!isFigure(current)) {

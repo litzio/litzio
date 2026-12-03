@@ -26,6 +26,11 @@ export type RenameFileRequest = FileOperationRequest & {
   /** Figure form's own session: only its paths change; unsaved properties stay local. */
   figureDocument?: { path: string; revision: string; source: string; imageUrl: string; historicalSources?: string[] };
 };
+export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expectedRevision"> & {
+  destinationFolder: string;
+  openDocuments?: RenameFileRequest["openDocuments"];
+};
+export type FileRelocationRequest = RenameFileRequest | MoveFileRequest;
 export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
   highlightChoiceWarning?: true;

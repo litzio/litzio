@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertUnicode } from "@litzio/file-commit";
-import { accessPath, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 
 const editorRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -24,29 +24,56 @@ export function resolveEditorPath(requestedPath?: string, access: FileAccess = L
   return resolved;
 }
 
-export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS): string {
+/** Resolve even a not-yet-created media path without probing file type or readability. */
+function realMediaLocation(locator: string, allowMissing: boolean): string {
+  for (let current = locator; ; current = path.dirname(current)) {
+    try { return canonicalFilePath(current); }
+    catch (error) {
+      if (!allowMissing || (error as NodeJS.ErrnoException).code !== "ENOENT" ||
+          fs.lstatSync(current, { throwIfNoEntry: false }) || path.dirname(current) === current) throw error;
+    }
+  }
+}
+
+/** Compare canonical spellings without JavaScript's Windows Unicode case folding. */
+function includesRealPath(root: string, target: string): boolean {
+  return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+}
+
+/** The client supplies its current folder per request, as for folder listing. */
+export function mediaBoundary(document: string, access: FileAccess, openedFolder?: string, creating = false) {
+  const folder = path.resolve(accessPath(openedFolder ?? path.dirname(document), access));
+  const real = canonicalFilePath(folder);
+  if (!fs.lstatSync(real).isDirectory() || !inside(folder, document) ||
+      !includesRealPath(real, realMediaLocation(document, creating))) throw new FileAccessError();
+  return {
+    folder,
+    containsReal(target: string, allowMissing = false) {
+      return includesRealPath(real, realMediaLocation(target, allowMissing));
+    },
+  };
+}
+
+export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, openedFolder?: string): string {
   const decodedPath = decodeURIComponent(assetPath);
   assertUnicode(decodedPath);
   const documentFile = resolveDocumentPath(documentPath, access);
   const documentDirectory = path.dirname(documentFile);
+  const boundaryName = openedFolder === undefined ? "document directory" : "opened folder";
   if (!decodedPath || decodedPath.includes("\0") || path.isAbsolute(decodedPath) || path.win32.isAbsolute(decodedPath) || /^[A-Za-z]:/.test(decodedPath)) {
     throw new Error("media path must be relative to the document");
   }
   if (/%(?:2e|2f|5c|00)/i.test(decodedPath)) {
-    throw new Error("media path escapes the document directory");
+    throw new Error(`media path escapes the ${boundaryName}`);
   }
   const resolved = path.resolve(documentDirectory, decodedPath);
-  const relative = path.relative(documentDirectory, resolved);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error("media path escapes the document directory");
+  const boundary = mediaBoundary(documentFile, access, openedFolder, true);
+  if (!inside(boundary.folder, resolved)) {
+    throw new Error(`media path escapes the ${boundaryName}`);
   }
-  // Existing media (and the nearest existing parent) must also stay inside the real boundary.
-  const root = fs.realpathSync(documentDirectory);
-  let existing = resolved;
-  while (!fs.existsSync(existing) && existing !== documentDirectory) existing = path.dirname(existing);
-  const actual = path.relative(root, fs.realpathSync(existing));
-  if (actual === ".." || actual.startsWith(`..${path.sep}`) || path.isAbsolute(actual)) {
-    throw new Error("media symlink escapes the document directory");
+  if (!boundary.containsReal(resolved, true)) {
+    if (openedFolder === undefined) throw new Error("media symlink escapes the document directory");
+    throw new FileAccessError("media path escapes the opened folder");
   }
   return accessPath(resolved, access, true);
 }

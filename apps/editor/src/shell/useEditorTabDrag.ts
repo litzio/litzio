@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { TabPlacement } from "../document-tabs.ts";
+import type { FolderEntry } from "../../shared/document-protocol.ts";
+import { splitDocumentPath } from "./document-path.ts";
 
 const TAB_TYPE = "application/x-litzio-editor-tab";
 // The value is the Host path, shared by Explorer drop targets.
 const FILE_TYPE = "application/x-litzio-explorer-file";
 
-export type StartFileDrag = (event: DragEvent, path: string, open: (placement: TabPlacement) => void) => void;
-type Source = { id: string } | { path: string; open: (placement: TabPlacement) => void };
+export type StartFileDrag = (event: DragEvent, entry: FolderEntry, root: string, open?: (placement: TabPlacement) => void) => void;
+type FileSource = { entry: FolderEntry; root: string; open?: (placement: TabPlacement) => void };
+type Source = { id: string } | FileSource;
 type Preview = { kind: "tab" | "area"; left: number; top: number; width: number; height: number };
+type ExplorerTarget = { folder: string; blank: boolean };
+
+function explorerTarget(event: DragEvent, item: FileSource): ExplorerTarget | undefined {
+  if (!(event.target instanceof Element) || !event.target.closest("#sidebar-files")) return;
+  const row = event.target.closest<HTMLElement>(".sidebar-tree-item, .sidebar-folder-header");
+  const folder = row ? row.dataset.destinationFolder : item.root;
+  if (!folder || (row && row.closest<HTMLElement>(".sidebar-folder")?.dataset.root !== item.root)) return;
+  const parent = splitDocumentPath(item.entry.path).directory;
+  if (folder.replace(/[\\/]+$/, "") === parent.replace(/[\\/]+$/, "")) return;
+  return { folder, blank: !row };
+}
 
 function dropTarget(event: DragEvent, canSplit: boolean): { placement: TabPlacement; preview: Preview } | undefined {
   if (!(event.target instanceof Element)) return;
@@ -48,24 +62,27 @@ function dropTarget(event: DragEvent, canSplit: boolean): { placement: TabPlacem
   }
 }
 
-export function useEditorTabDrag({ enabled, canSplit, accepts, move }: {
+export function useEditorTabDrag({ enabled, canSplit, accepts, move, canMoveFile, moveFile }: {
   enabled: boolean;
   canSplit: boolean;
   accepts: (placement: TabPlacement, id?: string) => boolean;
   move: (id: string, placement: TabPlacement) => void;
+  canMoveFile: (item: FolderEntry, root: string, folder: string) => "allowed" | "collision" | undefined;
+  moveFile: (item: FolderEntry, root: string, folder: string) => void;
 }) {
   const source = useRef<Source | null>(null);
   const sourceObserver = useRef<MutationObserver | null>(null);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<Preview>();
+  const [explorerPreview, setExplorerPreview] = useState<ExplorerTarget>();
 
   useEffect(() => () => sourceObserver.current?.disconnect(), []);
 
   function start(event: DragEvent, item: Source) {
     if (!enabled) { event.preventDefault(); return; }
-    const file = "path" in item;
-    event.dataTransfer.setData(file ? FILE_TYPE : TAB_TYPE, file ? item.path : item.id);
-    event.dataTransfer.effectAllowed = file ? "copyMove" : "move";
+    const file = "entry" in item;
+    event.dataTransfer.setData(file ? FILE_TYPE : TAB_TYPE, file ? item.entry.path : item.id);
+    event.dataTransfer.effectAllowed = file && item.open ? "copyMove" : "move";
     source.current = item;
     setDragging(true);
     // Native dragend may never reach the shell after a refresh removes the source row.
@@ -83,46 +100,66 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move }: {
     source.current = null;
     setDragging(false);
     setPreview(undefined);
+    setExplorerPreview(undefined);
   }
   function target(event: DragEvent) {
     const item = source.current;
-    if (!item || !event.dataTransfer.types.includes("path" in item ? FILE_TYPE : TAB_TYPE)) return;
+    if (!enabled || !item || !event.dataTransfer.types.includes("entry" in item ? FILE_TYPE : TAB_TYPE)) return;
+    if ("entry" in item && !item.open) return;
     const next = enabled ? dropTarget(event, canSplit) : undefined;
     if (next && accepts(next.placement, "id" in item ? item.id : undefined)) return { item, ...next };
   }
-  const startFile: StartFileDrag = (event, path, open) => start(event, { path, open });
+  function explorer(event: DragEvent) {
+    const item = source.current;
+    if (!enabled || !item || !("entry" in item) || !event.dataTransfer.types.includes(FILE_TYPE)) return;
+    const destination = explorerTarget(event, item);
+    const status = destination && canMoveFile(item.entry, item.root, destination.folder);
+    if (destination && status) return { item, destination, status };
+  }
+  const startFile: StartFileDrag = (event, entry, root, open) => start(event, { entry, root, open });
   return {
-    dragging, preview, startFile,
+    dragging, preview, explorerPreview, startFile,
     startTab: (event: DragEvent, id: string) => start(event, { id }),
     handlers: {
       onDragOverCapture(event: DragEvent) {
         if (!source.current) return;
         // Keep the internal gesture out of document editors and file inputs.
         event.stopPropagation();
+        const drop = explorer(event);
         const next = target(event);
-        if (next) {
+        if (next || drop) {
           event.preventDefault();
-          event.dataTransfer.dropEffect = "path" in next.item ? "copy" : "move";
+          event.dataTransfer.dropEffect = next && "entry" in next.item ? "copy" : "move";
         }
+        const explorerPreview = drop?.status === "allowed" ? drop.destination : undefined;
+        setExplorerPreview(previous => previous?.folder === explorerPreview?.folder && previous?.blank === explorerPreview?.blank ? previous : explorerPreview);
         const updated = next?.preview;
         setPreview(previous => previous?.kind === updated?.kind && previous?.left === updated?.left &&
           previous?.top === updated?.top && previous?.width === updated?.width && previous?.height === updated?.height ? previous : updated);
       },
       onDragLeaveCapture(event: DragEvent) {
         const next = event.relatedTarget;
-        if (source.current && !(next instanceof Node && event.currentTarget.contains(next))) setPreview(undefined);
+        if (source.current && !(next instanceof Node && event.currentTarget.contains(next))) {
+          setPreview(undefined);
+          setExplorerPreview(undefined);
+        }
       },
       onDragEndCapture: end,
       onDropCapture(event: DragEvent) {
         if (!source.current) return;
         event.preventDefault();
         event.stopPropagation();
+        const drop = explorer(event);
         const next = target(event);
         end();
+        if (drop) {
+          if (event.dataTransfer.getData(FILE_TYPE) === drop.item.entry.path) moveFile(drop.item.entry, drop.item.root, drop.destination.folder);
+          return;
+        }
         if (!next) return;
         const { item, placement } = next;
-        if ("path" in item) {
-          if (event.dataTransfer.getData(FILE_TYPE) === item.path) item.open(placement);
+        if ("entry" in item) {
+          if (event.dataTransfer.getData(FILE_TYPE) === item.entry.path) item.open?.(placement);
         } else if (event.dataTransfer.getData(TAB_TYPE) === item.id) move(item.id, placement);
       },
     },

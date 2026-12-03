@@ -446,6 +446,22 @@ Recovery storage failure after a completed disk operation is reported explicitly
 
 The rename dialog names unsaved referring tabs and asks the user to save them. [Referenced image rename](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b) owns preflight and rollback.
 
+### Explorer file move (#2201)
+
+Drag a file onto a folder row within its opened folder tree, or onto an opened folder
+heading or the Explorer's empty area to move it to its own opened root. A valid target
+uses the same interaction-color highlight as the document drop area. The shared native
+drag session still opens eligible files when dropped in the document area. The move
+refreshes both parents and reveals the destination in the Explorer. The notification
+center asks the user to save a dirty document before moving it and reports successful
+moves with any updated or skipped documents. [Host operation](filesystem-host-boundary-v1.md#file-move-2201) ·
+[tab and recovery behavior](editing-session-save-v1.md#explorer-file-move-2201).
+
+1440px 한국어 화면에서 [끌기 밝음](assets/file-move-2201/drag-1440-ko-light.png) ·
+[끌기 어두움](assets/file-move-2201/drag-1440-ko-dark.png) ·
+[결과 밝음](assets/file-move-2201/result-1440-ko-light.png) ·
+[결과 어두움](assets/file-move-2201/result-1440-ko-dark.png)을 확인한다.
+
 ## Document settings placement (#554)
 
 The Sidebar browses opened folders and documents. Under #580's owner decision, the

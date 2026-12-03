@@ -1,13 +1,13 @@
 import { flushSync } from "react-dom";
 import type { HostClient } from "./host-client.ts";
-import { useHostClient } from "./host-context.tsx";
+import { MediaRootContext, useHostClient } from "./host-context.tsx";
 import type { UiMessage } from "./ui-message.ts";
 import { useMessageState } from "./ui-message.ts";
 import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
 import { createRecoveryRecorder } from "./recovery-storage.ts";
 import type { EditorSnapshot } from "./editor-snapshot.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { EditableDocument } from "@litzio/core";
 import type { DocumentFileResponse, EditorFileResponse, SaveRequest, SupportedEdits } from "../shared/document-protocol.ts";
 import type { DocumentEditorHandle } from "./DocumentEditor.tsx";
@@ -40,6 +40,7 @@ export type DocumentSessionSnapshot = {
 /** One document's state and operations. The shell owns the shared work-loss confirmation. */
 export function useDocumentSession(initial: DocumentFileResponse, restored?: Pick<DocumentSessionSnapshot, "editor" | "savedEdits">, recoveryId?: string, onAssetChange?: (documentPath: string, assetPath: string) => void, renameImage?: ImageRenamer, replaceFile?: (file: EditorFileResponse) => void) {
   const client = useHostClient();
+  const mediaRoot = useContext(MediaRootContext);
 
   const { requestBibliography, requestDocument, requestSave, requestSource, validateFigure, cancelReads } = useMemo(() => createDocumentRequests(client), [client]);
   const renameRef = useRef(renameImage);
@@ -372,10 +373,10 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
     if (!imageChoice || !isCurrent()) return "";
     const { documentPath, resolve } = imageChoice;
     try {
-      const { path, rollbackToken } = await chooseHostImage(documentPath, source, client);
+      const { path, rollbackToken } = await chooseHostImage(documentPath, source, client, mediaRoot);
       if (rollbackToken) assetChangeRef.current?.(documentPath, path);
       // A copy no Figure ends up using is removed; a linked image is never touched.
-      const discard = rollbackToken === undefined ? undefined : () => void rollbackAsset({ path, rollbackToken }, documentPath, client).finally(() => assetChangeRef.current?.(documentPath, path)).catch((cause: unknown) => {
+      const discard = rollbackToken === undefined ? undefined : () => void rollbackAsset({ path, rollbackToken, root: mediaRoot }, documentPath, client).finally(() => assetChangeRef.current?.(documentPath, path)).catch((cause: unknown) => {
         if (isCurrent()) setError({ key: "The unused copied image remains at {{path}}: {{reason}}", values: { path: path, reason: messageOf(cause) } });
       });
       if (!isCurrent() || imageChoiceRef.current !== imageChoice) {

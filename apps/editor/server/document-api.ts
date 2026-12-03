@@ -33,7 +33,7 @@ import { readRequestBody, RequestBodyError } from "./request-body.ts";
 import { requestQuery } from "./request-query.ts";
 import { executeFolderTrash, deleteFile, renameFile, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
-import type { FileOperationRequest, RenameFileRequest } from "../shared/file-operations.ts";
+import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
 import { resolveDocumentPath, resolveEditorPath, resolveMediaPath } from "./document-path.ts";
 export { resolveDocumentPath, resolveMediaPath } from "./document-path.ts";
 import {
@@ -356,7 +356,7 @@ export async function handleDocumentRequest(
           try { previous = canonicalFilePath(accessPath(request.path, access)); }
           catch { /* The file operation reports invalid rename targets. */ }
         }
-        const result = renameFile(request as RenameFileRequest, access);
+        const result = renameFile(request as FileRelocationRequest, access);
         if (previous && services?.highlights) {
           try { await services.highlights.relocate(previous, canonicalFilePath(result.path)); }
           catch { result.highlightChoiceWarning = true; }
@@ -393,7 +393,7 @@ export async function handleDocumentRequest(
   }
   if (url.startsWith("/document/")) {
     if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
-    serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD");
+    serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD", query.get("root") ?? undefined);
     return;
   }
   if (url === "/api/bibliography") {
@@ -702,10 +702,10 @@ function isDirectory(candidate: string): boolean {
   }
 }
 
-function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false): void {
+function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false, root?: string): void {
   let file: string;
   try {
-    file = resolveMediaPath(assetPath, documentPath, access);
+    file = resolveMediaPath(assetPath, documentPath, access, root);
   } catch (error) {
     res.statusCode = fileErrorStatus(error);
     res.end();

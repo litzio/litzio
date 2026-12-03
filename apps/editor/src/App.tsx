@@ -128,6 +128,7 @@ function EditorApp() {
   useEffect(observeHighlightSets, []);
   useTranslation();
   const [fileOperationPending, setFileOperationPending] = useState(false);
+  const [fileMovePending, setFileMovePending] = useState(false);
   const [error, setError, errorCause] = useMessageState("");
   const [fullscreen, setTabFullscreen] = useState(false);
   const {
@@ -609,6 +610,15 @@ function EditorApp() {
     enabled: !fullscreen && !operation && !fileOperationPending && !continuation,
     canSplit, accepts: acceptsTabDrop,
     move: (id, placement) => moveTab(id, false, placement),
+    canMoveFile: (entry, root, folder) => {
+      if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) return;
+      const tree = folders.trees.find(tree => tree.root === root);
+      if (tree) return tree.nodes.get(folder)?.entries.some(item => item.name === entry.name) ? "collision" : "allowed";
+    },
+    moveFile: (entry, root, folder) => {
+      void fileAction("rename", root, entry, undefined, undefined, undefined, getHostClient(), undefined, folder)
+        .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
+    },
   });
 
   useLayoutEffect(() => {
@@ -658,17 +668,21 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
-  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, creation?: { revision: string; identity?: FileIdentity }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation) => {
+  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, creation?: { revision: string; identity?: FileIdentity }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
     if (isFolder && (action !== "delete" || hostConnection.get().capabilities?.fileDeletion !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
     // Invalidate before any await: the read may already contain the pre-mutation file.
     // Folder membership needs Host filesystem identity, so cancel all this Host's pending reads.
     for (const [group, pending] of pendingOpens.current) {
-      if ((pending.path === entry.path ||
+      if ((pending.path === entry.path || destinationFolder && pending.path === childPath(destinationFolder, entry.name) ||
           entry.kind === "folder")) cancelOpen(group);
     }
     operationRef.current = true; setFileOperationPending(true);
+    if (destinationFolder) {
+      setError("");
+      setFileMovePending(true);
+    }
     if (figure) setFigureRenamePending(true);
     const openSessions = () => tabs.flatMap(tab => { const session = sessions.current.get(tab.id); return session ? [session] : []; });
     let affected = tabs.filter(tab => isFolder || tab.path === entry.path);
@@ -687,7 +701,7 @@ function EditorApp() {
       client.assertCurrent();
       affectedSessions.forEach(session => session.client.assertCurrent());
       if (figure && !formSession) throw new Error("Editor is not ready");
-      const root = figure ? chosenRoot : folders.trees.map(tree => tree.root).filter(root => folderChain(root, entry.path).length > 0).sort((a, b) => a.length - b.length)[0] ?? chosenRoot;
+      const root = figure || destinationFolder ? chosenRoot : folders.rootOf(entry.path) ?? chosenRoot;
       let expectedRevision: string | undefined;
       let checkedRecovery: RecoveryRecord[] | undefined;
       if (creation !== undefined) {
@@ -729,15 +743,22 @@ function EditorApp() {
               openDocuments.push({ path: current.openedPath,
                 ...(current.editorRef.current.hasDocumentChanges() ? { source: await current.appliedSource() } : {}) });
             } catch (cause) {
+              if (destinationFolder) {
+                openDocuments.push({ path: current.openedPath });
+                continue;
+              }
               throw new Error(`${i18n.t("Save these documents before renaming the image: {{documents}}", { documents: splitDocumentPath(current.openedPath).name })}\n${messageOf(cause)}`);
             }
           }
         }
       }
+      if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
+        openDocuments.push({ path: entry.path });
+      }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
         ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
         ...(expectedRevision !== undefined ? { created: { revision: expectedRevision, identity: creation!.identity } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments } } : {}),
+        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
         ...(figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
           historicalSources: formSession.imageRenameSources(),
           revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {}) });
@@ -755,7 +776,7 @@ function EditorApp() {
         if (message) reloadErrors.push(`${splitDocumentPath(current.openedPath).name}: ${message}`);
       }
       if (reloadErrors.length) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: reloadErrors.join(", ") } });
-      if (result.skippedDocuments?.length) setNotice({ key: "Skipped unreadable or non-{{product}} documents: {{documents}}", values: { documents: result.skippedDocuments.join(", ") } });
+      if (!destinationFolder && result.skippedDocuments?.length) setNotice({ key: "Skipped unreadable or non-{{product}} documents: {{documents}}", values: { documents: result.skippedDocuments.join(", ") } });
       const failure = fileActionFailure(reply);
       if (failure) { folders.refreshParents(entry.path); throw failure; }
       const path = result.path as string;
@@ -771,20 +792,43 @@ function EditorApp() {
         relocateTableWrap(entry.path, path);
         refreshHighlightSets();
         if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
-        owner?.relocate(path);
+        if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
+          const message = await owner.load(path);
+          if (message !== "") owner.relocate(path);
+          if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
+        } else owner?.relocate(path);
         setTabs(previous => previous.map(tab => {
           if (tab.path !== entry.path) return tab;
           const restored = tab.restored && structuredClone(tab.restored);
           if (restored) restored.file.path = path;
           return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
         }));
+        if (destinationFolder) {
+          setViewTabs(previous => previous.map(tab => {
+            if (tab.client !== client) return tab;
+            if (tab.pdf === entry.path) return { ...tab, pdf: path };
+            if (tab.html === entry.path) return { ...tab, html: path };
+            if (tab.fileOpen?.path === entry.path) return { ...tab, fileOpen: { ...tab.fileOpen, path } };
+            return tab;
+          }));
+          folders.refreshParents(path);
+          folders.reveal(path);
+          const moved = i18n.t("Moved {{name}}.", { name: entry.name });
+          const updated = result.updatedDocuments?.length ?? 0;
+          const skipped = result.skippedDocuments?.map(path => path.replaceAll("\\", "/")).join(", ");
+          setNotice([moved,
+            updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
+            skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
+          ].filter(Boolean).join(" "));
+        }
       } else {
         for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
         setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
       }
       rememberTabs();
-      folders.refreshParents(entry.path);
+      folders.refreshParents(figure ? path : entry.path);
       await refreshRecovery();
+      if (figure) return result.figureDocument?.replacements.find(item => item.from === figure.imageUrl)?.to ?? figure.imageUrl;
       return path;
     } finally {
       if (!completed) owner?.resumeRecovery();
@@ -792,7 +836,7 @@ function EditorApp() {
         const live = new Set(sessions.current.values());
         affectedSessions.forEach(session => { if (live.has(session)) session.resumeRecovery(); });
       }
-      operationRef.current = false; setFileOperationPending(false); setFigureRenamePending(false);
+      operationRef.current = false; setFileOperationPending(false); setFigureRenamePending(false); setFileMovePending(false);
     }
   };
   renameImageRef.current = async (documentPath, imageUrl, name) => {
@@ -800,8 +844,7 @@ function EditorApp() {
     const separator = documentPath.includes("\\") ? "\\" : "/";
     const path = directory + imageUrl.replace(/^\.\//, "").replaceAll("/", separator);
     const root = folders.rootOf(documentPath) ?? directory.replace(/[\\/]$/, "");
-    const renamed = await fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
-    return `./${renamed.slice(directory.length).replaceAll("\\", "/")}`;
+    return fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
   };
   function closeTab(id: string, protectedTabs?: { id: string; session: EditorSession }[]): boolean {
     if (!navigation.groups.some(group => group.tabs.includes(id))) return false;
@@ -1560,6 +1603,7 @@ function EditorApp() {
         onToggleFolder={folders.toggle}
         onToggleSection={folders.toggleSection}
         onDragFile={tabDrag.startFile}
+        fileDrop={tabDrag.explorerPreview}
         onOpenDocument={(path, placement) => {
           if (sidebarOverlay) closeSidebar();
           void openFolderDocument(path, placement?.group, placement);
@@ -1672,7 +1716,7 @@ function EditorApp() {
         </div>
         {tabDrag.preview ? <div aria-hidden="true" className="editor-tab-drop-indicator" data-drop-kind={tabDrag.preview.kind}
           style={{ left: tabDrag.preview.left, top: tabDrag.preview.top, width: tabDrag.preview.width, height: tabDrag.preview.height }} /> : null}
-        <main className="document-stage" onMouseDown={(event) => {
+        <main className="document-stage" inert={fileMovePending} onMouseDown={(event) => {
           // The empty area below the document places the caret at its end.
           const id = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-document-tab]")?.dataset.documentTab : undefined;
           const owner = id ? sessions.current.get(id) : undefined;
@@ -1702,7 +1746,7 @@ function EditorApp() {
           {tabs.map(tab => {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
-            return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
+            return <DocumentTab client={tab.client} mediaRoot={folders.rootOf(tab.path)} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onCompare={compareExternal} />;
