@@ -1,0 +1,65 @@
+import type { FolderEntry } from "../../shared/document-protocol.ts";
+import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import type { TabPlacement } from "../document-tabs.ts";
+import { i18n } from "../i18n.ts";
+import type { ViewScreen } from "../views/view-api.ts";
+import { defaultViewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
+import { viewScreenIcon } from "../views/view-screen-icon.ts";
+import { useRef } from "react";
+import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
+
+export function opensFileTab({ kind, path }: FolderEntry): boolean {
+  return kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path);
+}
+
+export function defaultFilePluginActions(screens: readonly ViewScreen[], entry: FolderEntry) {
+  if (entry.kind === "folder" || opensFileTab(entry)) return [];
+  return defaultViewFileActions(screens, entry.path, entry.kind === "image" ? 2 : 1);
+}
+
+export type OpenExplorerFile = (entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement) => void;
+export type FileOpenDialog = {
+  entry: FolderEntry;
+  root: string;
+  returnFocus: HTMLElement | null;
+} & ({ kind: "preview" } | { kind: "plugin"; placement?: TabPlacement });
+
+export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, onClose }: {
+  dialog: FileOpenDialog;
+  screens: readonly ViewScreen[];
+  disabled: boolean;
+  onOpenPluginFile: OpenPluginFile;
+  onClose(): void;
+}) {
+  const { entry, root, returnFocus } = dialog;
+  const focus = useRef(returnFocus);
+  if (dialog.kind === "preview") return <FilePreviewDialog key={entry.path} entry={entry} root={root}
+    returnFocus={focus} onClose={onClose} />;
+
+  const choices = defaultFilePluginActions(screens, entry);
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent finalFocus={() => focus.current ?? false}>
+      <DialogHeader>
+        <DialogTitle>{i18n.t("Choose a plugin to open this file")}</DialogTitle>
+        <DialogDescription className="break-all">{entry.name}</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-2">
+        {choices.map(choice => {
+          const Icon = viewScreenIcon(choice.action.icon);
+          return <Button key={choice.key} variant="outline" className="h-auto min-h-[var(--size-control)] justify-start whitespace-normal text-left" disabled={disabled}
+            onClick={() => {
+              if (!onOpenPluginFile(choice, entry.path, dialog.placement)) return;
+              focus.current = null;
+              onClose();
+            }}>
+            <Icon aria-hidden="true" />{`${choice.screen.title} · ${choice.action.label}`}
+          </Button>;
+        })}
+        {!choices.length ? <p role="status">{i18n.t("Unavailable")}</p> : null}
+      </div>
+      <Button variant="ghost" className="justify-self-end" onClick={onClose}>{i18n.t("Cancel")}</Button>
+    </DialogContent>
+  </Dialog>;
+}

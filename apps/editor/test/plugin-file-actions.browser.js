@@ -135,6 +135,11 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await openTabMenu();
   await action("Convert document").click();
   await expect(output).toHaveText("Outline.md");
+  await tab("Outline.md").click();
+  await page.getByTestId("view-read").click();
+  await page.getByRole("link", { name: "linked proposal", exact: true }).click();
+  await expect(output).toHaveAttribute("title", docx);
+  await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
 
   await message.press("Enter");
   const choices = chooser("Choose a plugin to open this file");

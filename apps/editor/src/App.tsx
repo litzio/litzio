@@ -69,6 +69,8 @@ import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
+import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
+import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
 import { DocumentActions, TabFileMenu } from "./shell/DocumentActions.tsx";
 import { TopBar } from "./shell/TopBar.tsx";
 import appIcon from "@brand-icon";
@@ -270,6 +272,7 @@ function EditorApp() {
 
   const reopenPluginFileRef = useRef(openPluginFile);
   reopenPluginFileRef.current = openPluginFile;
+  const [fileOpenDialog, setFileOpenDialog] = useState<FileOpenDialog>();
 
   const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
   const focusedGroup = navigation.groups[focusedGroupIndex]!;
@@ -941,7 +944,7 @@ function EditorApp() {
     return () => window.removeEventListener("keydown", scrollDocumentFromShell);
   }, []);
 
-  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false, position?: TabPosition): Promise<string | null> {
+  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
     guard?.check();
     client.assertCurrent();
     const requestedPath = unquotePath(path);
@@ -1009,7 +1012,7 @@ function EditorApp() {
       return "";
     } catch (cause) {
       if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
-      if (cause instanceof NativeOpenError) {
+      if (cause instanceof NativeOpenError && !reportRefusal) {
         openRefusalReturnFocus.current = returnFocus;
         setOpenRefusal({ path: requestedPath, reason: cause.reason, action: cause.action, code: cause.code });
         return null;
@@ -1202,10 +1205,55 @@ function EditorApp() {
     }
   }
 
-  async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition): Promise<boolean> {
-    const message = await openFile(path, "", group, undefined, undefined, false, position);
+  async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition, linkClient?: HostClient): Promise<boolean> {
+    const message = await openFile(path, "", group, linkClient, undefined, false, position, !!linkClient);
     if (message) setError(message);
     return message === "";
+  }
+
+  function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient) {
+    if (opensFileTab(entry)) {
+      if (sidebarOverlay) closeSidebar();
+      void openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
+      return;
+    }
+    const candidates = defaultFilePluginActions(screens, entry);
+    if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
+    else if (busy || continuation || candidates.length === 1 && !openPluginFile(candidates[0]!, entry.path, placement)) {
+      if (linkClient) setError({ key: "The linked file could not be opened: {{path}}", values: { path: entry.name } });
+    } else if (candidates.length > 1) setFileOpenDialog({ kind: "plugin", entry, root, returnFocus, placement });
+  }
+
+  const openDefaultFileRef = useRef(openDefaultFile);
+  openDefaultFileRef.current = openDefaultFile;
+  const openRelativeFileLinkRef = useRef(openRelativeFileLink);
+  openRelativeFileLinkRef.current = openRelativeFileLink;
+  const followFileLink = useCallback((href: string, documentPath: string, client: HostClient) => {
+    void openRelativeFileLinkRef.current(href, documentPath, client);
+  }, []);
+  async function openRelativeFileLink(href: string, documentPath: string, client: HostClient) {
+    const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
+    const target = relativeFileLink(href) ?? href;
+    if (!documentPath) return setError({ key: "Save this document before opening a relative file link." });
+    const path = resolveRelativeFileLink(href, documentPath);
+    if (!path) return setError({ key: "The linked file could not be opened: {{path}}", values: { path: target } });
+    const root = folders.rootOf(path);
+    const openedRoot = openedRoots.find(item => item.path === root);
+    if (!openedRoot) return setError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
+    const parent = folderChain(openedRoot.path, path).at(-1);
+    try {
+      const listing = await requestFolder(openedRoot.path, parent, false, client);
+      client.assertCurrent();
+      if (listing.rootId !== openedRoot.id || !foldersRef.current.trees.some(tree =>
+        tree.root === openedRoot.path && tree.nodes.get(tree.root)?.rootId === openedRoot.id)) {
+        throw new UiError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
+      }
+      const entry = listing.entries.find(entry => entry.path === path && entry.kind !== "folder");
+      if (!entry) throw new UiError({ key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
+      openDefaultFileRef.current(entry, openedRoot.path, returnFocus, undefined, client);
+    } catch (cause) {
+      setError(cause instanceof UiError ? cause.detail : { key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
+    }
   }
 
   // Startup tab restoration lists/reveals child folders but respects remembered section collapse.
@@ -1622,10 +1670,8 @@ function EditorApp() {
         onToggleSection={folders.toggleSection}
         onDragFile={tabDrag.startFile}
         fileDrop={tabDrag.explorerPreview}
-        onOpenDocument={(path, placement) => {
-          if (sidebarOverlay) closeSidebar();
-          void openFolderDocument(path, placement?.group, placement);
-        }}
+        onOpenFile={openDefaultFile}
+        onPreviewFile={(entry, root, returnFocus) => setFileOpenDialog({ kind: "preview", entry, root, returnFocus })}
         onOpenRight={path => { if (canSplit) { if (sidebarOverlay) closeSidebar(); void openFolderDocument(path, rightGroup).then(opened => { if (opened) setCommandFileFocus(path); }); } }}
         openRightDisabled={!canSplit || busy || Boolean(continuation)}
         onRevealFolder={desktop?.openFolderInExplorer ? path => {
@@ -1637,7 +1683,7 @@ function EditorApp() {
           })();
         } : undefined}
         onRefreshFolder={folders.refreshRoot}
-        onCloseFolder={folders.close}
+        onCloseFolder={root => { if (fileOpenDialog?.root === root) setFileOpenDialog(undefined); folders.close(root); }}
       />
       <div className="app-titlebar" ref={titlebar}>
         <div className="app-brand">
@@ -1767,7 +1813,7 @@ function EditorApp() {
             return <DocumentTab client={tab.client} mediaRoot={folders.rootOf(tab.path)} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
-              onCompare={compareExternal} />;
+              onOpenFileLink={followFileLink} onCompare={compareExternal} />;
           })}
           {/* Keep a boundary outside removable work tabs; document sessions remain siblings. */}
           <ScreenBoundary closing={!viewTabs.some(tab => tab.id === activeId)} resetKey={activeId ?? undefined}>{viewTabs.map(tab => {
@@ -1832,6 +1878,8 @@ function EditorApp() {
             outlineToggle.current?.focus();
           }}
         />
+      {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
+        onOpenPluginFile={openPluginFile} onClose={() => setFileOpenDialog(undefined)} /> : null}
       {undoConfirmation ? <DangerConfirmation title={i18n.t(undoConfirmation.edit ? "Undo change?" : "Undo document creation?")} description={i18n.t(undoConfirmation.edit ? "Restore “{{name}}” and discard unsaved changes and recovery records?" : "“{{name}}” has changed since creation. Delete it and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t(undoConfirmation.edit ? "Restore and discard changes" : "Delete and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
