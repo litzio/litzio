@@ -46,7 +46,12 @@ export function mediaBoundary(document: string, access: FileAccess, openedFolder
   const real = canonicalFilePath(folder);
   if (!fs.lstatSync(real).isDirectory() || !inside(folder, document) ||
       !includesRealPath(real, realMediaLocation(document, creating))) throw new FileAccessError();
-  return { folder, real };
+  return {
+    folder,
+    containsReal(target: string, allowMissing = false) {
+      return includesRealPath(real, realMediaLocation(target, allowMissing));
+    },
+  };
 }
 
 export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, openedFolder?: string): string {
@@ -66,7 +71,7 @@ export function resolveMediaPath(assetPath: string, documentPath?: string, acces
   if (!inside(boundary.folder, resolved)) {
     throw new Error(`media path escapes the ${boundaryName}`);
   }
-  if (!includesRealPath(boundary.real, realMediaLocation(resolved, true))) {
+  if (!boundary.containsReal(resolved, true)) {
     if (openedFolder === undefined) throw new Error("media symlink escapes the document directory");
     throw new FileAccessError("media path escapes the opened folder");
   }

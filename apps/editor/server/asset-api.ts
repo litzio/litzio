@@ -257,7 +257,7 @@ export function chooseImageAsset(request: ImageChoiceRequest, key: Buffer, acces
   const scope = documentScope(request.documentPath, false, access, false, request.root);
   const directory = path.dirname(scope.document);
   const boundary = mediaBoundary(scope.document, access, request.root);
-  if (inside(boundary.folder, file) && inside(boundary.real, fs.realpathSync(file))) {
+  if (inside(boundary.folder, file) && boundary.containsReal(file)) {
     const relative = `./${path.relative(directory, file).split(path.sep).join("/")}`;
     if (servable(relative, scope.document, access, request.root)) return { path: relative };
   }
