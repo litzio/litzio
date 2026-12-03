@@ -23,7 +23,7 @@
 | `folders.shared` | `.litzio`; 공식 AI 설정과 templates의 공용 상위 폴더 |
 | `cliCommand` | `litzio`; 생성 npm manifest의 bin, Desktop shim·충돌 탐지·도움말·버전 출력 |
 | `storagePrefix` | `litzio`; localStorage 키와 `litzio-recovery-v3` IndexedDB |
-| `defaultPluginSource` | `undefined`; Host에 배포처 등록 목록이 없을 때 한 번 저장할 절대 폴더 경로 |
+| `defaultPluginSource` | `https://github.com/litzio/plugins/releases/latest/download/`; Host가 한 번 적용할 절대 폴더 경로 또는 HTTP(S) 폴더 주소 |
 | `updates.repository` | 현재 `litzio/litzio`; 배포와 업데이트를 받는 GitHub 저장소 |
 | `updates.channels.stable`, `.beta` | `latest`, `beta`; 업데이트 메타데이터 파일명. Stable/Beta의 semver 선택·다운그레이드 거부 정책은 고정 |
 
@@ -37,13 +37,13 @@ pnpm --filter @litzio/desktop package
 
 ### 기본 플러그인 배포처
 
-공유 폴더를 미리 등록하려면 `brand.ts`의 `defaultPluginSource` 한 줄을 아래처럼 바꾸고 위의 Desktop 패키징 명령을 실행한다. UNC 예시의 역슬래시는 TypeScript 문자열에서 이스케이프한다.
+공식 빌드는 공개 GitHub Release 첨부 파일을 웹 배포처에서 읽는다. 자체 웹 배포처를 지정하려면 `plugins.json`과 꾸러미를 같은 HTTP(S) 폴더 주소에 두고 그 주소를 지정한다. 공유 폴더를 미리 등록하려면 `brand.ts`의 `defaultPluginSource` 한 줄을 아래처럼 바꾸고 위의 Desktop 패키징 명령을 실행한다. UNC 예시의 역슬래시는 TypeScript 문자열에서 이스케이프한다.
 
 ```ts
   defaultPluginSource: "\\\\server\\share\\plugins",
 ```
 
-로컬 폴더는 예를 들어 `"C:\\Plugins"`로 지정한다. Host가 링크를 거치지 않고 접근할 수 있는 실제 폴더 주소를 사용한다. 값은 빌드에 포함되며 별도 환경 변수는 없다. 기본 주소의 제거와 빌드 교체 시 동작은 [배포처 계약](../design/plugin-stage1-v1.md#빌드에-포함하는-기본-배포처)을 따른다.
+로컬 폴더는 예를 들어 `"C:\\Plugins"`로 지정한다. Host가 링크를 거치지 않고 접근할 수 있는 실제 폴더 주소를 사용한다. 값은 빌드에 포함되며 별도 환경 변수는 없다. 기존 배포처 목록에도 빌드의 기본 주소가 한 번 추가되며, 사용자가 제거한 주소는 자동으로 돌아오지 않는다. 빌드 교체 시 상세 동작은 [배포처 계약](../design/plugin-stage1-v1.md#빌드에-포함하는-기본-배포처)을 따른다.
 
 ### 이미지와 개발 도구
 

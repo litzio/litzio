@@ -1,15 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { type FileAccess } from "../file-access.ts";
-import { CatalogError, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, normalizeSourcePath, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, isWebSource, normalizeSourceAddress, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
 
-const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")), name: sourceName.optional() });
+const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => {
+  if (!isWebSource(value)) return path.isAbsolute(value) && !value.includes("\0");
+  try { return normalizeSourceAddress(value) === value; } catch { return false; }
+}), name: sourceName.optional() });
 const sourcesSchema = z.array(sourceSchema);
+const settingsSchema = z.strictObject({ sources: sourcesSchema, seededDefaults: z.array(sha256) });
 type Source = z.infer<typeof sourceSchema>;
-const idForPath = (directory: string) => createHash("sha256").update(directory).digest("hex");
+type Settings = z.infer<typeof settingsSchema>;
+const idForAddress = (address: string) => createHash("sha256").update(address).digest("hex");
 
 const hostPlatform = process.platform + "-" + process.arch;
 function belowMinimum(current: string | undefined, minimum: string) {
@@ -36,70 +41,88 @@ export function compatibility(entry: CatalogEntry, productVersion?: string): Cat
 }
 
 export class PluginSources {
-  constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void,
-    private defaultFolder?: string) {}
+  private writes = Promise.resolve();
 
-  private async read(): Promise<Source[] | undefined> {
-    try { return sourcesSchema.parse(JSON.parse(await readFile(this.file, "utf8"))); }
+  constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void,
+    private defaultSource?: string) {}
+
+  private async read(): Promise<Settings> {
+    try {
+      const saved: unknown = JSON.parse(await readFile(this.file, "utf8"));
+      return Array.isArray(saved) ? { sources: sourcesSchema.parse(saved), seededDefaults: [] } : settingsSchema.parse(saved);
+    }
     catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return undefined;
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { sources: [], seededDefaults: [] };
       throw new CatalogError("invalid_sources", "Unable to read the Host's saved plugin sources.");
     }
   }
 
-  async list(): Promise<Source[]> {
-    // A saved empty list also takes precedence over a packager's default.
-    const saved = await this.read();
-    if (saved || this.defaultFolder === undefined) return saved ?? [];
-    const directory = normalizeSourcePath(this.defaultFolder);
-    const initial = [{ path: directory, sourceId: idForPath(directory) }];
-    try { await this.save(initial, true); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
-        const existing = await this.read();
-        if (existing) return existing;
-      }
-      throw new CatalogError("invalid_sources", "Unable to initialize the Host's saved plugin sources.");
-    }
-    return initial;
+  private write<T>(change: () => Promise<T>): Promise<T> {
+    const result = this.writes.then(change);
+    this.writes = result.then(() => {}, () => {});
+    return result;
   }
 
-  private async save(sources: Source[], initialize = false) {
+  private async withDefault(settings: Settings): Promise<Settings> {
+    if (this.defaultSource === undefined) return settings;
+    const address = normalizeSourceAddress(this.defaultSource);
+    const sourceId = idForAddress(address);
+    if (settings.seededDefaults.includes(sourceId)) return settings;
+    const next = {
+      sources: settings.sources.some(item => item.sourceId === sourceId) ? settings.sources :
+        [...settings.sources, { path: address, sourceId }],
+      seededDefaults: [...settings.seededDefaults, sourceId],
+    };
+    await this.save(next);
+    return next;
+  }
+
+  async list(): Promise<Source[]> {
+    const saved = await this.read();
+    if (this.defaultSource === undefined || saved.seededDefaults.includes(idForAddress(normalizeSourceAddress(this.defaultSource)))) return saved.sources;
+    return this.write(async () => (await this.withDefault(await this.read())).sources);
+  }
+
+  private async save(settings: Settings) {
     const temporary = this.file + "." + randomUUID() + ".tmp";
     await mkdir(path.dirname(this.file), { recursive: true });
     try {
-      await writeFile(temporary, JSON.stringify(sources, null, 2) + "\n", { flag: "wx" });
-      // Initialize atomically without replacing a list written by another request.
-      if (initialize) await link(temporary, this.file);
-      else await rename(temporary, this.file);
+      await writeFile(temporary, JSON.stringify(settings, null, 2) + "\n", { flag: "wx" });
+      await rename(temporary, this.file);
     } finally { await unlink(temporary).catch(() => {}); }
   }
 
   async add(locator: string, createName?: string, scope?: FileAccess) {
-    const directory = await catalogDirectory(locator, this.access);
-    this.assertOutside(directory);
+    if (createName !== undefined) assertWritableSource(locator);
+    const web = isWebSource(locator);
+    const directory = web ? normalizeSourceAddress(locator) : await catalogDirectory(locator, this.access);
+    if (!web) this.assertOutside(directory);
     if (createName !== undefined) {
       if (scope) await catalogDirectory(directory, scope);
       await createEmptyCatalog(directory, createName);
     }
     const { name } = await readCatalog(directory).catch(async error => {
-      if (error instanceof CatalogError && error.code === "catalog_missing" &&
+      if (!web && error instanceof CatalogError && error.code === "catalog_missing" &&
           !(await catalogDeadline(readdir(directory))).length) {
         throw new CatalogError("empty_source", "This folder is empty. Create a plugin source first.");
       }
       throw error;
     });
-    const sourceId = idForPath(directory);
-    const sources = await this.list();
-    const existing = sources.find(source => source.sourceId === sourceId);
-    if (existing?.name === name && existing) return existing;
-    const source = { path: directory, sourceId, name };
-    await this.save(existing ? sources.map(item => item === existing ? source : item) : [...sources, source]);
-    return source;
+    const sourceId = idForAddress(directory);
+    return this.write(async () => {
+      const settings = await this.withDefault(await this.read());
+      const existing = settings.sources.find(source => source.sourceId === sourceId);
+      if (existing && existing.name === name) return existing;
+      const source = { path: directory, sourceId, name };
+      settings.sources = existing ? settings.sources.map(item => item === existing ? source : item) : [...settings.sources, source];
+      await this.save(settings);
+      return source;
+    });
   }
 
   private async lookup(locator: string, sources: Source[]) {
-    const known = sources.find(source => source.sourceId === locator || source.path === locator ||
+    const address = isWebSource(locator) ? normalizeSourceAddress(locator) : locator;
+    const known = sources.find(source => source.sourceId === locator || source.path === address ||
       (path.isAbsolute(locator) && source.path === path.resolve(locator)));
     if (known) return known;
     if (path.isAbsolute(locator)) {
@@ -111,14 +134,18 @@ export class PluginSources {
   }
 
   async remove(locator: string) {
-    const sources = await this.list();
-    const source = await this.lookup(locator, sources);
-    await this.save(sources.filter(item => item.sourceId !== source.sourceId));
-    return source;
+    return this.write(async () => {
+      const settings = await this.withDefault(await this.read());
+      const source = await this.lookup(locator, settings.sources);
+      settings.sources = settings.sources.filter(item => item.sourceId !== source.sourceId);
+      await this.save(settings);
+      return source;
+    });
   }
 
   async open(locator: string) {
     const source = await this.lookup(locator, await this.list());
+    if (isWebSource(source.path)) return { ...source, directory: source.path };
     const directory = await catalogDirectory(source.path, this.access);
     if (directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
     this.assertOutside(directory);
@@ -128,7 +155,7 @@ export class PluginSources {
   async entry(directory: string, id: string) {
     const entry = (await readCatalog(directory)).plugins.find(item => item.id === id);
     if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by this source.");
-    await bundleFile(directory, entry);
+    if (!isWebSource(directory)) await bundleFile(directory, entry);
     return entry;
   }
 }

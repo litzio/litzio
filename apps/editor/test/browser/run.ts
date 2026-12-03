@@ -5,6 +5,9 @@ import { pathToFileURL } from "node:url";
 import { prepareBrowserFixtures, REPOSITORY_ROOT } from "./fixtures.ts";
 import { HTTP_SCENARIOS, selectBrowserScenarios, STABLE_SCENARIOS } from "./scenarios.ts";
 import { browserHostEnvironment, ownedBrowserDirectory } from "./host-environment.ts";
+import { brand } from "../../../../brand.ts";
+import { LOCAL_FILE_ACCESS } from "../../server/file-access.ts";
+import { PluginSources } from "../../server/plugins/plugin-sources.ts";
 
 function cleanupOnExit(cleanup: () => void) {
   process.once("exit", () => {
@@ -28,6 +31,12 @@ try {
     process.env.LITZIO_BROWSER_HOST = "http";
     prepareBrowserFixtures();
     if (scenarios.includes("http-plugins")) {
+      if (!process.env.LITZIO_BROWSER_URL && brand.defaultPluginSource) {
+        // Keep the folder and web scenarios offline except for their own local fixtures.
+        const registry = new PluginSources(host.env.LITZIO_PLUGINS_SETTINGS_FILE + ".sources",
+          LOCAL_FILE_ACCESS, () => {}, brand.defaultPluginSource);
+        await registry.remove(brand.defaultPluginSource);
+      }
       if (process.env.LITZIO_BROWSER_CATALOG_UNC === "1") {
         const catalog = path.join(scratch.directory, "plugin-catalog");
         mkdirSync(catalog);

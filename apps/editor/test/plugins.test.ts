@@ -3,6 +3,8 @@ import { PLUGIN_CLI_SOURCE, PLUGIN_CLI_OPERATION, verifyPluginCli } from "../../
 import { availableHostCli, hostCli } from "../server/host-cli.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
 import fs from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { createHash, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { canonicalFilePath } from "../server/file-access.ts";
@@ -2747,13 +2749,16 @@ test("screen compilation refuses the Node document SDK entry", async () => {
   } finally { rmSync(root, {recursive:true,force:true}); }
 });
 
-test("a build default seeds the Host's folder sources once without accessing the folder", async t => {
+test("each build default seeds the Host's saved sources once without accessing the source", async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-default-catalog-"));
   const settings = path.join(root, "plugins.json");
   const folder = process.platform === "win32" ? String.raw`\\server\share\plugins` : path.join(root, "offline");
   const access = new RootAccess([root]);
   const resolve = t.mock.method(access, "resolveDirectory", async () => {
     throw Object.assign(new Error("Fixture folder is inaccessible"), { code: "EACCES" });
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Fixture web source is inaccessible");
   });
   const hosts: PluginHost[] = [];
   t.after(async () => {
@@ -2777,11 +2782,15 @@ test("a build default seeds the Host's folder sources once without accessing the
   assert.equal(existsSync(settings + ".sources"), false);
   await unconfigured.close();
 
+  const savedFolder = path.join(root, "saved-source");
+  const saved = { path: savedFolder, sourceId: createHash("sha256").update(savedFolder).digest("hex"), name: "Saved source" };
+  writeFileSync(settings + ".sources", JSON.stringify([saved]));
   const first = await start(folder);
   const [sources, concurrent] = await Promise.all([list(first), list(first)]);
   assert.deepEqual(concurrent, sources);
-  assert.equal(sources.length, 1);
-  const [source] = sources;
+  assert.equal(sources.length, 2);
+  assert.deepEqual(sources[0], saved);
+  const source = sources[1];
   assert.equal(source.path, folder);
   assert.equal(resolve.mock.callCount(), 0, "startup and the source list use only local settings");
   const show = await first.invoke("source-show", { source: source.sourceId }) as any;
@@ -2789,14 +2798,19 @@ test("a build default seeds the Host's folder sources once without accessing the
   assert.equal(resolve.mock.callCount(), 1);
   await first.close();
 
-  const changedFolder = path.join(root, "new-default");
-  const upgraded = await start(changedFolder);
-  assert.deepEqual(await list(upgraded), sources);
-  const removed = await upgraded.invoke("source-remove", { source: source.sourceId }) as any;
+  const web = "https://example.invalid/plugins";
+  const upgraded = await start(web);
+  const upgradedList = await list(upgraded);
+  assert.deepEqual(upgradedList.slice(0, 2), sources);
+  assert.equal(upgradedList[2].path, web + "/");
+  assert.equal(fetch.mock.callCount(), 0, "startup and the source list do not contact the web source");
+  const removed = await upgraded.invoke("source-remove", { source: web }) as any;
   assert.equal(removed.receipt.outcome, "success");
-  assert.deepEqual(await list(upgraded), []);
+  assert.deepEqual(await list(upgraded), sources);
   await upgraded.close();
-  assert.deepEqual(await list(await start(folder)), []);
+  assert.deepEqual(await list(await start(web + "/")), sources);
+  const changed = await start(web + "/another/");
+  assert.deepEqual((await list(changed)).map((entry: { path: string }) => entry.path), [savedFolder, folder, web + "/another/"]);
 });
 
 test("creating a folder source as the first request keeps the configured default", async t => {
@@ -2816,6 +2830,97 @@ test("creating a folder source as the first request keeps the configured default
     assert.equal(catalog.name, "Team source");
     assert.deepEqual(catalog.plugins, []);
   } finally { await host.close(); }
+});
+
+test("web sources follow file redirects and apply verified bundles through the Host", async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-web-catalog-"));
+  const directory = path.join(root, "plugin");
+  const source = path.join(root, "source");
+  mkdirSync(directory);
+  mkdirSync(source);
+  const id = "fixture.web-catalog";
+  const routes: string[] = [];
+  const server = createServer((request, response) => {
+    const route = request.url ?? "";
+    routes.push(route);
+    const file = route.split("/").at(-1)!;
+    if (route.startsWith("/latest/download/")) {
+      response.writeHead(302, { Location: "/tag/download/" + file }).end();
+    } else if (route.startsWith("/tag/download/")) {
+      response.writeHead(302, { Location: "/assets/" + file }).end();
+    } else if (route.startsWith("/assets/") && existsSync(path.join(source, file))) {
+      const contents = readFileSync(path.join(source, file));
+      response.writeHead(200, { "Content-Length": contents.byteLength }).end(contents);
+    } else response.writeHead(404).end();
+  });
+  const host = new PluginHost(path.join(root, "settings.json"), { productVersion: "1.0.0",
+    authoringDirectory: path.join(root, "authoring"), storageDirectory: path.join(root, "storage"), dataDirectory: path.join(root, "data") });
+  t.after(async () => {
+    await host.close();
+    if (server.listening) {
+      const closed = once(server, "close");
+      server.close();
+      await closed;
+    }
+    removeTestDirectory(root);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const origin = "http://127.0.0.1:" + address.port;
+  const url = origin + "/latest/download";
+  const invoke = async (action: string, args?: Parameters<PluginHost["invoke"]>[1]) => await host.invoke(action, args) as any;
+  const publish = async (version: string, minHostVersion?: string) => {
+    writeCodePluginManifest(directory, { id, name: "Web fixture", version, entry: "host.mjs", screen: "screen.jsx" });
+    writeFileSync(path.join(directory, "host.mjs"), "export function activate() { return {operations:{},status:()=>({available:true,message:'Web fixture ready'}),dispose(){}}; }");
+    const result = await invoke("publish", { input: directory, to: source, sourceName: "Web source", minHostVersion });
+    assert.equal(result.receipt.outcome, "success", JSON.stringify(result));
+    return result.entry;
+  };
+
+  const first = await publish("1.0.0");
+  const { source: added } = await invoke("source-add", { source: url });
+  assert.deepEqual(routes, ["/latest/download/plugins.json", "/tag/download/plugins.json", "/assets/plugins.json"]);
+  assert.equal(added.path, url + "/");
+  assert.equal(added.name, "Web source");
+  assert.equal((await invoke("source-add", { source: url + "/" })).source.sourceId, added.sourceId);
+  assert.deepEqual((await invoke("source-list")).sources, [added]);
+  assert.equal((await invoke("source-show", { source: url })).plugins[0].sha256, first.sha256);
+  assert.equal((await invoke("source-add", { source: origin + "/missing" })).code, "catalog_missing");
+  const requests = routes.length;
+  assert.equal((await invoke("source-writable", { source: added.sourceId })).writable, false);
+  assert.equal((await invoke("source-create", { source: url, name: "New source" })).code, "source_read_only");
+  assert.equal((await invoke("publish", { input: directory, to: url })).code, "source_read_only");
+  assert.equal(routes.length, requests);
+
+  const bundle = path.join(source, first.file);
+  const bytes = readFileSync(bundle);
+  fs.unlinkSync(bundle);
+  assert.equal((await invoke("install", { id, source: url })).code, "bundle_missing");
+  writeFileSync(bundle, Buffer.concat([bytes, Buffer.from("damaged")]));
+  assert.equal((await invoke("install", { id, source: url })).code, "bundle_hash_mismatch");
+  writeFileSync(bundle, bytes);
+  const installed = await invoke("install", { id, source: url });
+  assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
+  assert.deepEqual(routes.slice(-3), ["/latest/download/" + first.file, "/tag/download/" + first.file, "/assets/" + first.file]);
+  assert.deepEqual(host.applyProgress()[0]!.download, { received: bytes.length, total: bytes.length });
+  assert.equal((await invoke("publish", { installed: id, to: added.sourceId })).code, "source_read_only");
+
+  const second = await publish("2.0.0");
+  const check = (await invoke("check-updates", { id })).updates[0];
+  assert.equal(check.available, true);
+  assert.equal(check.sourceSha256, second.sha256);
+  assert.equal((await invoke("reload", { id })).receipt.outcome, "success");
+  assert.equal((await host.list())[0]!.version, "1.0.0");
+  assert.equal((await invoke("update", { id })).receipt.outcome, "success");
+  assert.equal((await host.list())[0]!.version, "2.0.0");
+  await publish("3.0.0", "9.0.0");
+  assert.equal((await invoke("update", { id })).code, "host_version_required");
+  const closed = once(server, "close");
+  server.close();
+  await closed;
+  assert.equal((await invoke("source-show", { source: url })).code, "source_unavailable");
 });
 
 test("folder sources publish and apply immutable bundles while retaining the running registration on failure", async t => {

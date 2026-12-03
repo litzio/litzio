@@ -8,6 +8,8 @@ import { executeFolderTrash } from "../../server/file-operations.ts";
 
 
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer, type ServerResponse } from "node:http";
 import { brand } from "../../../../brand.ts";
 
 import { citationReport, parse } from "@litzio/core";
@@ -358,6 +360,39 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       catalog: {
         directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"), newSource: path.join(catalogAccess, "new"),
         defaultCatalog,
+        async web() {
+          const catalog = JSON.parse(readFileSync(path.join(catalogSource, "plugins.json"), "utf8"));
+          const bundles = new Map<string, Buffer>(catalog.plugins.map(({ file }: { file: string }) =>
+            ["/" + file, readFileSync(path.join(catalogSource, file))]));
+          let finishDownload: (() => void) | undefined;
+          const server = createServer((request, response: ServerResponse) => {
+            if (request.url === "/plugins.json") {
+              response.end(JSON.stringify({ ...catalog, name: "Team web source" }));
+              return;
+            }
+            const bytes = bundles.get(request.url ?? "");
+            if (!bytes) { response.writeHead(404).end(); return; }
+            response.writeHead(200, { "Content-Length": bytes.length });
+            if (!screenshots) { response.end(bytes); return; }
+            const middle = Math.floor(bytes.length / 2);
+            response.write(bytes.subarray(0, middle));
+            finishDownload = () => { response.end(bytes.subarray(middle)); };
+          });
+          server.listen(0, "127.0.0.1");
+          await once(server, "listening");
+          const address = server.address();
+          if (!address || typeof address === "string") throw new Error("Expected a loopback web source port");
+          return {
+            address: "http://127.0.0.1:" + address.port,
+            finishDownload() { finishDownload?.(); },
+            async close() {
+              const closed = once(server, "close");
+              server.close();
+              server.closeAllConnections();
+              await closed;
+            },
+          };
+        },
         editScreen: () => writeCatalogScreen("Catalog screen second"),
         releaseActivation: () => writeFileSync(activationGate, ""),
         moveBundle(file: string, away: boolean) {
