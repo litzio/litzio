@@ -86,7 +86,8 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       const writableScratch = (file: string) => scratchRoots.some(root => withinScratch(file, root));
       await context.route(/\/api\/(?:file|folder-trash)$/, route => {
         const body = route.request().postDataJSON();
-        const paths = [body?.root, body?.path, ...(body?.figureDocument ? [body.figureDocument.path] : [])].map(value => String(value ?? "").replaceAll("\\", "/"));
+        const paths = [body?.root, body?.path, ...(body?.figureDocument ? [body.figureDocument.path] : []),
+          ...(body?.destinationFolder !== undefined ? [body.destinationFolder] : [])].map(value => String(value ?? "").replaceAll("\\", "/"));
         const fileRoots = [scratchRoots[1]!, ...["image-assets/fresh", "http-host-a/fixture", "http-host-b/fixture"].map(folder => path.join(REPOSITORY_ROOT, "tmp", folder).replaceAll("\\", "/"))];
         if (!fileRoots.some(root => paths.every(file => withinScratch(file, root)))) {
           return route.fulfill({ status: 403, json: { error: "Browser tests may mutate scratch files only." } });

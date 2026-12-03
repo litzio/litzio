@@ -3,14 +3,15 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { assertUnicode, commitFile, FileChangedError, preflightFileCommit, textRevision } from "@litzio/file-commit";
 import { parse, serialize, updateMediaReferences } from "@litzio/core";
-import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileOperationResponse } from "../shared/file-operations.ts";
-import { accessPath, actualFolderMembership, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
+import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse } from "../shared/file-operations.ts";
+import { accessPath, actualFolderMembership, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
 import { resolveMediaPath } from "./document-path.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
 import type { FolderTrashRequest, FolderTrashResult } from "../shared/file-operations.ts";
 import { TrashPreservedError } from "./os-trash.ts";
+import { documentRelocation, relativeReference } from "./document-relocation.ts";
 
 export class ReferencedImageError extends Error {
   constructor(readonly references: string[]) { super(`Save these documents before renaming the image: ${references.join(", ")}`); }
@@ -66,7 +67,7 @@ function scope(request: FileOperationRequest, access: FileAccess, directory = fa
   }
   if (!inside(fs.realpathSync(root), fs.realpathSync(file))) throw new FileAccessError();
   const owner = fs.lstatSync(file, { bigint: true });
-  if (directory ? !owner.isDirectory() : !owner.isFile()) throw new FileAccessError(directory ? "Only directories can be moved to Trash." : "Only regular files can be changed.");
+  if (directory ? !owner.isDirectory() : !owner.isFile()) throw new FileAccessError(directory ? "Only directories can be changed." : "Only regular files can be changed.");
   return { root, file, owner };
 }
 
@@ -174,7 +175,7 @@ export async function deleteFile(request: FileOperationRequest, access: FileAcce
   return { path: file };
 }
 
-function imageReferences(root: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"]) {
+function imageReferences(root: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {
   const documents: { loaded: ReturnType<typeof loadDocumentFile>; sources: Set<string> }[] = [];
   const references = new Set<string>(), skipped: string[] = [];
   const image = fs.statSync(file, { bigint: true });
@@ -215,18 +216,22 @@ function imageReferences(root: string, file: string, destination: string, openDo
   scan(root);
   const dirty = new Set<string>();
   for (const opened of openDocuments ?? []) {
-    if (!opened || typeof opened.path !== "string" || (opened.source !== undefined && typeof opened.source !== "string")) throw new Error("Invalid open document snapshot.");
     const documentPath = path.resolve(accessPath(opened.path, access));
     if (!inside(root, documentPath)) continue;
-    if (references.has(documentPath) || (opened.source !== undefined && inspect(documentPath, readModel(opened.source).document).size)) dirty.add(path.relative(root, documentPath));
+    const saved = references.has(documentPath) ? documentPath : moving ? [...references].find(target => sameDocument(target, documentPath)) : undefined;
+    if (saved || (opened.source !== undefined && inspect(documentPath, readModel(opened.source).document).size)) dirty.add(path.relative(root, saved ?? documentPath));
   }
-  if (dirty.size) throw new ReferencedImageError([...dirty]);
-  const changes = documents.map(({ loaded, sources }) => {
+  if (dirty.size && !moving) throw new ReferencedImageError([...dirty]);
+  skipped.push(...dirty);
+  const changes = documents.filter(({ loaded }) => !dirty.has(path.relative(root, loaded.path))).map(({ loaded, sources }) => {
     // A hard-link alias may be reachable where the newly named image is not. Preserve
     // the existing media boundary: refuse the whole plan rather than write a broken URL.
-    const to = `./${path.relative(path.dirname(loaded.path), destination).split(path.sep).join("/")}`;
-    resolveMediaPath(figureMediaPath(to)!, loaded.path, access, root);
-    const markdown = serialize(updateMediaReferences(parse(loaded.source), [...sources].map(from => ({ from, to }))));
+    const replacements = [...sources].map(from => {
+      const to = relativeReference(moving ? from : "./", loaded.path, destination);
+      resolveMediaPath(figureMediaPath(to)!, loaded.path, access, root);
+      return { from, to };
+    });
+    const markdown = serialize(updateMediaReferences(parse(loaded.source), replacements));
     preflightFileCommit(loaded.path, markdown, loaded.revision);
     return { path: loaded.path, source: loaded.source, revision: loaded.revision, markdown };
   });
@@ -237,8 +242,25 @@ function imageReferences(root: string, file: string, destination: string, openDo
   return { changes, skipped, replacements };
 }
 
-export function renameFile(request: RenameFileRequest, access: FileAccess = LOCAL_FILE_ACCESS): FileOperationResponse {
-  const current = request.figureDocument;
+function sameDocument(first: string, second: string): boolean {
+  try { return canonicalFilePath(first) === canonicalFilePath(second); }
+  catch { return false; }
+}
+
+function moveFolder(root: string, folder: string, access: FileAccess): string {
+  const directory = path.resolve(accessPath(folder, access));
+  new RootAccess([root]).resolve(directory);
+  if (path.relative(root, directory) === "") return root;
+  return scope({ root, path: directory }, access, true).file;
+}
+
+export function renameFile(request: FileRelocationRequest, access: FileAccess = LOCAL_FILE_ACCESS): FileOperationResponse {
+  if (!request || typeof request !== "object") throw new Error("Folder and file paths are required.");
+  const folder = "destinationFolder" in request ? request.destinationFolder : undefined;
+  const moving = "destinationFolder" in request;
+  if (moving && ("name" in request || "figureDocument" in request)) throw new Error("Choose either a new name or a destination folder.");
+  const current = "figureDocument" in request ? request.figureDocument as RenameFileRequest["figureDocument"] : undefined;
+  let figureDocument = current;
   if (current) {
     if (typeof current.path !== "string" || typeof current.revision !== "string" || typeof current.source !== "string" || typeof current.imageUrl !== "string") throw new Error("Invalid Figure document snapshot.");
     assertUnicode(current.path); assertUnicode(current.imageUrl);
@@ -252,29 +274,58 @@ export function renameFile(request: RenameFileRequest, access: FileAccess = LOCA
     const relative = figureMediaPath(current.imageUrl);
     if (!relative) throw new Error("Choose a document-relative image file.");
     const file = resolveMediaPath(relative, loaded.path, access, request.root);
-    request = { ...request, path: file, figureDocument: { ...current, path: loaded.path } };
+    request = { ...request, path: file };
+    figureDocument = { ...current, path: loaded.path };
   }
   const { root, file, owner } = scope(request, access);
-  if (current && !inside(root, request.figureDocument!.path)) throw new FileAccessError();
-  if (typeof request.name !== "string" || !validFileStem(request.name)) throw new Error("Enter a valid file name without an extension or directory path.");
+  if (figureDocument && !inside(root, figureDocument.path)) throw new FileAccessError();
   const extension = path.extname(file);
-  const leaf = request.name + extension;
-  if (Buffer.byteLength(leaf, "utf8") > 255) throw new Error("The file name is too long.");
-  const destination = path.join(path.dirname(file), leaf);
-  if (current) resolveMediaPath(figureMediaPath(`./${path.relative(path.dirname(request.figureDocument!.path), destination).split(path.sep).join("/")}`)!, request.figureDocument!.path, access, root);
-  if (destination === file) return { path: file };
-  // Do not turn a no-extension or hidden entry into a different kind of tree item.
-  if (path.extname(leaf) !== extension || leaf.startsWith(".")) throw new Error("The file extension must stay unchanged.");
+  let destination: string;
+  if (moving) {
+    if (typeof folder !== "string" || !folder.trim()) throw new Error("Choose a destination folder.");
+    const directory = moveFolder(root, folder, access);
+    destination = path.join(directory, path.basename(file));
+    if (path.relative(file, destination) === "") throw new Error("The file is already in this folder.");
+    if (fs.lstatSync(destination, { throwIfNoEntry: false })) throw new Error("A file with this name already exists.");
+  } else {
+    const name = "name" in request ? request.name : undefined;
+    if (typeof name !== "string" || !validFileStem(name)) throw new Error("Enter a valid file name without an extension or directory path.");
+    const leaf = name + extension;
+    if (Buffer.byteLength(leaf, "utf8") > 255) throw new Error("The file name is too long.");
+    destination = path.join(path.dirname(file), leaf);
+    if (figureDocument) resolveMediaPath(figureMediaPath(relativeReference("./", figureDocument.path, destination))!, figureDocument.path, access, root);
+    if (destination === file) return { path: file };
+    // Do not turn a no-extension or hidden entry into a different kind of tree item.
+    if (path.extname(leaf) !== extension || leaf.startsWith(".")) throw new Error("The file extension must stay unchanged.");
+  }
   if (request.openDocuments !== undefined && !Array.isArray(request.openDocuments)) throw new Error("Invalid open document snapshots.");
   if (current && !MEDIA_TYPES[extension.toLowerCase()]) throw new Error("Choose a local image file.");
-  const plan = MEDIA_TYPES[extension.toLowerCase()] ? imageReferences(root, file, destination, request.openDocuments, access, request.figureDocument) : { changes: [], skipped: [], replacements: [] };
+  for (const opened of request.openDocuments ?? []) {
+    if (!opened || typeof opened.path !== "string" || (opened.source !== undefined && typeof opened.source !== "string")) throw new Error("Invalid open document snapshot.");
+  }
+  const expectedRevision = moving ? request.expectedRevision : undefined;
+  if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(expectedRevision))) throw new Error("Invalid expected revision.");
+  const plan = MEDIA_TYPES[extension.toLowerCase()] ? imageReferences(root, file, destination, request.openDocuments, access, figureDocument, moving) : { changes: [], skipped: [], replacements: [] };
+  const doc = moving && extension.toLowerCase() === ".md" && ((request.openDocuments ?? []).some(opened => actualFolderMembership(root, opened.path, access) === "inside" && sameDocument(file, opened.path))
+    ? { skipped: true, change: undefined } : documentRelocation(root, file, destination, access));
+  if (doc && doc.skipped) plan.skipped.push(path.relative(root, destination));
+  const rewrittenRevision = doc ? doc.change?.revision : undefined;
+  const assertSource = () => {
+    const target = assertOwner(request, owner, access);
+    if (expectedRevision !== undefined || rewrittenRevision !== undefined) {
+      const actual = createHash("sha256").update(fs.readFileSync(target)).digest("hex");
+      if (expectedRevision !== undefined && actual !== expectedRevision || rewrittenRevision !== undefined && actual !== rewrittenRevision) throw new FileChangedError(target);
+    }
+    return target;
+  };
   // Hard-link publication is exclusive on Windows and POSIX, unlike rename which can overwrite.
   // A failed publication leaves the original intact. Unsupported filesystems report the error.
-  assertOwner(request, owner, access);
+  if (typeof folder === "string") moveFolder(root, folder, access);
+  assertSource();
   // A case-only spelling resolves to this inode without being a distinct directory entry.
   // Enumerate exact spellings: Windows realpath preserves the caller's case. Existing hard
   // links have their own entry and still conflict, even when their inode is the same.
-  const caseOnly = fs.existsSync(destination) && !fs.readdirSync(path.dirname(file)).includes(path.basename(destination));
+  const caseOnly = !moving && fs.existsSync(destination) && !fs.readdirSync(path.dirname(file)).includes(path.basename(destination));
   if (caseOnly) {
     assertOwner({ root, path: destination }, owner, access);
     fs.renameSync(assertOwner(request, owner, access), destination);
@@ -285,6 +336,7 @@ export function renameFile(request: RenameFileRequest, access: FileAccess = LOCA
   }
   const rollbackCandidates: typeof plan.changes = [];
   let pending: (typeof plan.changes)[number] | undefined;
+  let updatedDestinationOwner: fs.BigIntStats | undefined;
   const hasOriginalContent = (change: (typeof plan.changes)[number]): boolean => {
     try {
       const target = scope({ root, path: change.path }, access).file;
@@ -301,7 +353,12 @@ export function renameFile(request: RenameFileRequest, access: FileAccess = LOCA
       pending = undefined;
     }
     assertOwner({ root, path: destination }, owner, access);
-    if (!caseOnly) fs.unlinkSync(assertOwner(request, owner, access));
+    if (doc && doc.change) {
+      commitFile(destination, doc.change.markdown, doc.change.revision);
+      updatedDestinationOwner = scope({ root, path: destination }, access).owner;
+      if (textRevision(fs.readFileSync(destination, "utf8")) !== textRevision(doc.change.markdown)) throw new FileChangedError(destination);
+    }
+    if (!caseOnly) fs.unlinkSync(assertSource());
   } catch (error) {
     // commitFile may throw from temporary cleanup AFTER replacing the document. Only
     // its explicit revision conflict proves refusal before replacement. Keep every
@@ -321,15 +378,20 @@ export function renameFile(request: RenameFileRequest, access: FileAccess = LOCA
     if (!remaining.length) {
       try {
         if (caseOnly) fs.renameSync(assertOwner({ root, path: destination }, owner, access), file);
-        else fs.unlinkSync(assertOwner({ root, path: destination }, owner, access));
+        else {
+          const target = assertOwner({ root, path: destination }, updatedDestinationOwner ?? owner, access);
+          if (updatedDestinationOwner && doc && doc.change && textRevision(fs.readFileSync(target, "utf8")) !== textRevision(doc.change.markdown)) throw new FileChangedError(target);
+          fs.unlinkSync(target);
+        }
       } catch (cause) { failures.push(`${destination}: ${String(cause)}`); }
     }
-    throw new ImageRenameError(`File rename failed: ${String(error)}. ${failures.length
-      ? `Rollback incomplete. Image paths: ${file} (${fs.existsSync(file) ? "present" : "absent"}), ${destination} (${fs.existsSync(destination) ? "present" : "absent"}). Documents requiring review: ${remaining.join(", ") || "none"}. ${failures.join("; ")}`
-      : "Image publication and committed document changes rolled back; external changes preserved."}${cleanupFailures.length
+    const item = moving ? "File" : "Image";
+    throw new ImageRenameError(`File ${moving ? "move" : "rename"} failed: ${String(error)}. ${failures.length
+      ? `Rollback incomplete. ${item} paths: ${file} (${fs.existsSync(file) ? "present" : "absent"}), ${destination} (${fs.existsSync(destination) ? "present" : "absent"}). Documents requiring review: ${remaining.join(", ") || "none"}. ${failures.join("; ")}`
+      : `${item} publication and committed document changes rolled back; external changes preserved.`}${cleanupFailures.length
       ? ` Cleanup errors after verified content restoration: ${cleanupFailures.join("; ")}` : ""}`, remaining, plan.skipped);
   }
-  const currentChange = current && plan.changes.find(change => change.path === request.figureDocument!.path);
-  return { path: destination, updatedDocuments: plan.changes.map(change => change.path), skippedDocuments: plan.skipped,
+  const currentChange = figureDocument && plan.changes.find(change => change.path === figureDocument.path);
+  return { path: destination, updatedDocuments: doc && doc.change ? [destination] : plan.changes.map(change => change.path), skippedDocuments: [...new Set(plan.skipped)],
     ...(current ? { figureDocument: { revision: currentChange ? textRevision(currentChange.markdown) : current.revision, replacements: plan.replacements } } : {}) };
 }

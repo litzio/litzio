@@ -142,6 +142,8 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   "inline-document-settings": { files: [{ name: "short.md", create: () => nativeSource(
     "# Short settings\n\n## Section\n\nFirst paragraph.\n\n| Name | Value |\n| --- | --- |\n| A | 1 |\n") }], scenarios: ["inline-document-settings"] },
   "file-actions": { files: [
+    { name: "이동 시험/원본/안내.md", create: () => nativeSource("# 이동 안내\n\n검증 문서입니다.\n") },
+    { name: "이동 시험/대상/참고.txt", create: () => "Synthetic reference." },
     { name: "pending-rename.md", create: () => nativeSource("# Pending rename\n\nKeep the other tab.\n") },
     { name: "pending-delete.md", create: () => nativeSource("# Pending delete\n\nKeep the other tab.\n") },
     { name: "trash-target/inside.md", create: () => nativeSource("# Inside folder\n\nKeep my work.\n") },
@@ -159,7 +161,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "ref.md", create: () => nativeSource("# Reference\n\n:::{figure} ./diagram.svg\n:alt: Figure\n\nCaption.\n:::\n") },
     { name: "second-ref.md", create: () => nativeSource("# Another reference\n\n:::{figure} diagram.svg\n:name: second\n:alt: Figure\n\nSecond caption.\n:::\n") },
     { name: "foreign.md", create: () => "# Ordinary Markdown\n\nInline ![Unmanaged](diagram.svg) image.\n" },
-  ], scenarios: ["file-actions", "assistant-result"] },
+  ], scenarios: ["file-actions", "assistant-result", "file-move"] },
   "table-caption": { files: [{ name: "caption.md", create: () => nativeSource(
     "# Table captions\n\nBefore.\n\n:::{figure}\n:name: fig-a\n:::\n\n" +
     ":::{table} **Results** with {numref}`fig-a`, {cite:p}`alpha` and $x^2$\n:name: tbl-a\n\n| Header |\n| --- |\n| Cell |\n:::\n\nAfter.\n") }], scenarios: ["table-caption"] },

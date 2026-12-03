@@ -123,6 +123,34 @@ test("read-only CLI commands run without a reset lease while writers still refus
   assert.equal(readFileSync(document, "utf8"), nativeSource("Keep this document."));
 });
 
+test("move CLI prints the Host response and refuses a conflicting destination", async t => {
+  const root = path.join(fixtures, "move-cli"), destinationFolder = path.join(root, "destination");
+  mkdirSync(destinationFolder, { recursive: true });
+  const source = path.join(root, "example.txt"), destination = path.join(destinationFolder, "example.txt");
+  writeFileSync(source, "original");
+  const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), null));
+  await listenForFetch(server);
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const address = server.address() as { port: number };
+  const args = ["move", source, "--root", root, "--to", destinationFolder, "--host", `http://127.0.0.1:${address.port}`, "--json"];
+  let stdout = "";
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return originalWrite(text);
+    stdout += text; return true;
+  });
+  assert.equal(await runCliAsync(args), 0);
+  assert.deepEqual(JSON.parse(stdout), { path: destination, updatedDocuments: [], skippedDocuments: [] });
+  assert.equal(readFileSync(destination, "utf8"), "original");
+  assert.equal(fs.existsSync(source), false);
+  writeFileSync(source, "new");
+  stdout = "";
+  assert.equal(await runCliAsync(args), 1);
+  assert.match(JSON.parse(stdout).error, /already exists/);
+  assert.equal(readFileSync(destination, "utf8"), "original");
+  assert.equal(readFileSync(source, "utf8"), "new");
+});
+
 test("folder-trash CLI shares Host receipts, inspection and unavailable-trash refusal", async t => {
   const root = path.join(fixtures, "folder-cli"); mkdirSync(root);
   const child = path.join(root, "child"); mkdirSync(child);
@@ -768,7 +796,7 @@ test("litzio help exits successfully", () => {
     }
     const help = args.length === 0 ? result.stderr : result.stdout;
     const expectedGroups: Record<string, string[]> = {
-      "Create and inspect": ["compare", "create", "folder-trash", "inspect", "templates"],
+      "Create and inspect": ["compare", "create", "folder-trash", "inspect", "move", "templates"],
       "Check": ["check"],
       "Edit — batch": ["apply-batch"],
       "Edit — insert blocks": ["insert-block", "insert-heading", "insert-admonition", "insert-quote", "insert-divider", "insert-equation", "insert-figure", "insert-list", "insert-code-block"],

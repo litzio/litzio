@@ -1,6 +1,7 @@
 import { snapshotSection, changeFor, serializeChange, parseCommandArgs, isEditCommand, flag, optionalFlag, machineNodes, applyDocumentBatch, replaceAllTextFor } from "../../../apps/editor/server/document-edit-commands.ts";
 import { executeCompareOperation } from "../../../apps/editor/server/document-compare.ts";
-import { executeFolderTrash } from "../../../apps/editor/server/file-operations.ts";
+import { executeFolderTrash, ImageRenameError, renameFile } from "../../../apps/editor/server/file-operations.ts";
+import type { MoveFileRequest } from "../../../apps/editor/shared/file-operations.ts";
 import { osTrashAvailable, trashFile } from "../../../apps/editor/server/os-trash.ts";
 import { createDocumentSourceFile } from "../../../apps/editor/server/document-create.ts";
 import { executeTemplateOperation, templateLanguage } from "../../../apps/editor/server/document-templates.ts";
@@ -128,6 +129,7 @@ const COMMANDS: CommandSpec[] = [
     usage: `${brand.cliCommand} app-reset inspect|apply [--profile <directory>] [--updater-cache <directory>] [--remove-folders] [--confirm --revision <plan-sha>]`,
     details: ["inspect lists deleted and retained data. apply requires the reviewed revision and confirmation; live Desktop/Host/CLI writers refuse reset. External browser profiles and provider accounts remain untouched."] },
   { name: "folder-trash", group: "Create and inspect", summary: "Move a child folder to OS Trash", usage: `${brand.cliCommand} folder-trash <path> --root <folder> [--host <origin>] [--check | --revision <sha256>] --json`, details: ["Only descendants of root are eligible. No permanent deletion. --check inspects file count and external image references without moving. Receipts distinguish refusal before mutation from uncertain OS results. Window drafts are not visible to CLI."] },
+  { name: "move", group: "Create and inspect", summary: "Move a file within a folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`, details: ["Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
   { name: "templates", group: "Create and inspect", summary: "List, read or save document templates",
     usage: `${brand.cliCommand} templates list [--json] [--language <ko|en>]`,
@@ -1414,6 +1416,44 @@ export async function runCliAsync(args: string[]): Promise<number> {
       process.stdout.write(JSON.stringify(await response.json()) + "\n");
       return 0;
     } catch (error) { return reportError(args, error); }
+  }
+  if (args[0] === "move" && !isCommandHelpRequest(args.slice(1))) {
+    try {
+      const [, target, ...tokens] = args;
+      const options = new Map<string, string | undefined>();
+      for (let index = 0; index < tokens.length; index++) {
+        const option = tokens[index];
+        if (!["--to", "--root", "--host", "--if-revision", "--json"].includes(option) || options.has(option)) throw new Error(commandHelp("move"));
+        const value = option === "--json" ? undefined : tokens[++index];
+        if (option !== "--json" && (!value || value.startsWith("--"))) throw new Error(commandHelp("move"));
+        options.set(option, value);
+      }
+      const root = options.get("--root"), destinationFolder = options.get("--to");
+      if (!target || target.startsWith("--") || !root || !destinationFolder || !options.has("--json")) throw new Error(commandHelp("move"));
+      const input: MoveFileRequest = { root, path: target, destinationFolder, expectedRevision: options.get("--if-revision") };
+      const host = options.get("--host");
+      if (!host) {
+        process.stdout.write(JSON.stringify(renameFile(input)) + "\n");
+        return 0;
+      }
+      const origin = new URL(host);
+      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      try {
+        const response = await fetch(new URL("/api/file", origin), { method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input), redirect: "error", signal: AbortSignal.timeout(30_000) });
+        const result = await response.json();
+        process.stdout.write(JSON.stringify(result) + "\n");
+        return response.ok && typeof result?.path === "string" ? 0 : 1;
+      } catch {
+        throw new Error("The move response was interrupted. Check both folders before trying again.");
+      }
+    } catch (error) {
+      if (error instanceof ImageRenameError) {
+        process.stdout.write(JSON.stringify({ error: error.message, updatedDocuments: error.updatedDocuments, skippedDocuments: error.skippedDocuments }) + "\n");
+        return 1;
+      }
+      return reportError(args, error);
+    }
   }
   if (args[0] === "folder-trash" && !isCommandHelpRequest(args.slice(1))) {
     try {

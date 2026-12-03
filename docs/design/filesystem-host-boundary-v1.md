@@ -583,6 +583,33 @@ disk check. A dirty tab matching either the disk references or its applied snaps
 whole rename with document names and save-first guidance. A draft alone also counts as dirty.
 Recursive scan is limited to this requested operation, not a persistent index or watcher.
 
+### File move (#2201)
+
+`PATCH /api/file` accepts `{root, path, destinationFolder, expectedRevision?, openDocuments?}`
+for a move. The Host uses the same file identity, scope, exclusive publication and rollback
+as rename. The filename stays the same. The destination must be the opened root itself or
+a real directory below it. A move to the current parent, a folder as source, linked directories
+and existing destination entries are refused. An optional SHA-256 revision is compared against
+source bytes before publication and removal.
+
+Moved images update matching native Figure references under the opened root. A moved native
+document rebases its relative Figure sources and ordinary relative Markdown links against the
+new directory. Link titles, fragments and queries are preserved. The Host resolves paths and
+Core preserves the document semantics through canonical serialization. A moved document that
+needs rewriting is published exclusively with the source bytes first. The Host rewrites the
+destination via `commitFile` and removes the source only after both paths pass ownership checks.
+If destination ownership or rollback is uncertain, the Host reports both paths for inspection.
+
+The move response is `{path, updatedDocuments, skippedDocuments}`. Updated paths are absolute.
+Skipped paths are relative to the opened root and include unapplied or applied local edits,
+unreadable/non-native documents and invalid relative Figure sources. A moved dirty document
+keeps its on-disk bytes. Skipped references may require edits after the move. External changes
+are protected by revision checks on writes.
+
+`litzio move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`
+invokes the same operation. Without `--host`, the CLI uses the local filesystem. Editor drafts
+are available only to the requesting window.
+
 ### Referenced image rename (#504 PR B)
 
 The Host passes the matched Figure source strings to Core's `updateMediaReferences` operation.

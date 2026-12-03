@@ -26,7 +26,7 @@ export type FileActionRequest = {
   /** Creation Undo: the revision just checked and the receipt's identity. */
   created?: { revision: string; identity?: FileIdentity };
   /** Rename: the new stem and this window's dirty documents. */
-  rename?: { name?: string; openDocuments: NonNullable<RenameFileRequest["openDocuments"]> };
+  rename?: { name?: string; destinationFolder?: string; openDocuments: NonNullable<RenameFileRequest["openDocuments"]> };
   /** Image rename from a Figure form: that form's own document. */
   figureDocument?: NonNullable<RenameFileRequest["figureDocument"]>;
 };
@@ -41,6 +41,7 @@ export async function requestFileAction(client: HostClient, request: FileActionR
   const { action, root, path, folder, created, rename, figureDocument } = request;
   const interrupted = (cause: unknown): never => {
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
+    if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
     if (figureDocument) throw new Error(i18n.t("The image rename response was interrupted. Files may have changed. Keep your edits and check the files before Reloading."));
     throw cause;
   };
@@ -49,7 +50,7 @@ export async function requestFileAction(client: HostClient, request: FileActionR
     body: JSON.stringify({ root, path,
       ...(folder ? { expectedIdentity: folder.confirmation?.identity, expectedRevision: folder.confirmation?.revision, openDocuments: folder.openDocuments, cleanupPaths: folder.cleanupPaths } : {}),
       ...(created ? { expectedRevision: created.revision, expectedIdentity: created.identity } : {}),
-      ...(action === "rename" && rename ? { name: rename.name, openDocuments: rename.openDocuments } : {}),
+      ...(action === "rename" && rename ? rename : {}),
       ...(figureDocument ? { figureDocument } : {}) }),
   }).catch(interrupted);
   const result: FileActionResult = await response.json().catch(interrupted);

@@ -33,7 +33,7 @@ import { readRequestBody, RequestBodyError } from "./request-body.ts";
 import { requestQuery } from "./request-query.ts";
 import { executeFolderTrash, deleteFile, renameFile, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
-import type { FileOperationRequest, RenameFileRequest } from "../shared/file-operations.ts";
+import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
 import { resolveDocumentPath, resolveEditorPath, resolveMediaPath } from "./document-path.ts";
 export { resolveDocumentPath, resolveMediaPath } from "./document-path.ts";
 import {
@@ -356,7 +356,7 @@ export async function handleDocumentRequest(
           try { previous = canonicalFilePath(accessPath(request.path, access)); }
           catch { /* The file operation reports invalid rename targets. */ }
         }
-        const result = renameFile(request as RenameFileRequest, access);
+        const result = renameFile(request as FileRelocationRequest, access);
         if (previous && services?.highlights) {
           try { await services.highlights.relocate(previous, canonicalFilePath(result.path)); }
           catch { result.highlightChoiceWarning = true; }

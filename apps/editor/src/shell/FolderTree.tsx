@@ -37,6 +37,7 @@ type FolderTreeProps = {
   onToggleSection(): void;
   onOpenDocument(path: string, placement?: TabPlacement): void;
   onDragFile?: StartFileDrag;
+  dropFolder?: string;
   onOpenRight?(path: string): void;
   openRightDisabled?: boolean;
   onNew?(button: HTMLElement, path?: string): void;
@@ -72,7 +73,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenDocument, onDragFile, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenDocument, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -146,7 +147,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
 
   return (
     <section ref={section} className="sidebar-folder" aria-label={folderName} data-testid="folder" data-root={tree.root}>
-      <ContextMenu actions={actions} trigger={<div className="sidebar-folder-header">
+      <ContextMenu actions={actions} trigger={<div className="sidebar-folder-header" data-destination-folder={tree.root} data-file-drop={dropFolder === tree.root || undefined}>
         <p className="sidebar-folder-name" title={tree.root}>
           <span className="sidebar-tree-chevron">
             <Button type="button" variant="ghost" size="icon-xs" className="sidebar-folder-toggle"
@@ -196,8 +197,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           const pluginActions = folder ? [] : viewFileActions(pluginScreens, entry.path);
           const html = entry.kind === "file" && isHtmlPreviewFile(entry.path);
           const usesPlugin = !folder && defaultPluginActions(item).length > 0;
-          const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder &&
-            (entry.kind === "document" || /\.pdf$/i.test(entry.path) || html || usesPlugin && onOpenPluginFile));
+          const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder);
+          const opensInDocument = entry.kind === "document" || /\.pdf$/i.test(entry.path) || html || usesPlugin && onOpenPluginFile;
           const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const Icon = html ? FileCode : entry.kind === "image" ? ImageIcon : entry.kind === "file" ? File : FileText;
           const row = (
@@ -207,6 +208,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
               role="treeitem"
               className={`sidebar-tree-item${folder ? " sidebar-tree-item--actions" : ""}`}
               data-path={entry.path}
+              data-destination-folder={folder ? entry.path : undefined}
+              data-file-drop={folder && dropFolder === entry.path || undefined}
               style={{ "--tree-depth": item.depth + 1 } as CSSProperties}
               tabIndex={entry.path === tabStop ? 0 : -1}
               title={description ? `${entry.path}\n${description}` : entry.path}
@@ -219,7 +222,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
               aria-selected={folder ? entry.path === focused : undefined}
               aria-current={!folder && entry.path === documentPath ? "page" : undefined}
               draggable={draggable}
-              onDragStart={draggable ? event => onDragFile?.(event, entry.path, placement => activateRef.current(item, placement)) : undefined}
+              onDragStart={draggable ? event => onDragFile?.(event, entry, tree.root, opensInDocument ? placement => activateRef.current(item, placement) : undefined) : undefined}
               onFocus={() => setFocused(entry.path)}
               onClick={event => { if (folder || event.detail <= 1) activate(item); }}
             >
