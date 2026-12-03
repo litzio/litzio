@@ -4,12 +4,15 @@ import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { type FileAccess } from "../file-access.ts";
-import { CatalogError, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, normalizeSourcePath, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, isWebSource, normalizeSourceAddress, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
 
-const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => path.isAbsolute(value) && !value.includes("\0")), name: sourceName.optional() });
+const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => {
+  if (!isWebSource(value)) return path.isAbsolute(value) && !value.includes("\0");
+  try { return normalizeSourceAddress(value) === value; } catch { return false; }
+}), name: sourceName.optional() });
 const sourcesSchema = z.array(sourceSchema);
 type Source = z.infer<typeof sourceSchema>;
-const idForPath = (directory: string) => createHash("sha256").update(directory).digest("hex");
+const idForAddress = (address: string) => createHash("sha256").update(address).digest("hex");
 
 const hostPlatform = process.platform + "-" + process.arch;
 function belowMinimum(current: string | undefined, minimum: string) {
@@ -37,7 +40,7 @@ export function compatibility(entry: CatalogEntry, productVersion?: string): Cat
 
 export class PluginSources {
   constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void,
-    private defaultFolder?: string) {}
+    private defaultSource?: string) {}
 
   private async read(): Promise<Source[] | undefined> {
     try { return sourcesSchema.parse(JSON.parse(await readFile(this.file, "utf8"))); }
@@ -50,9 +53,9 @@ export class PluginSources {
   async list(): Promise<Source[]> {
     // A saved empty list also takes precedence over a packager's default.
     const saved = await this.read();
-    if (saved || this.defaultFolder === undefined) return saved ?? [];
-    const directory = normalizeSourcePath(this.defaultFolder);
-    const initial = [{ path: directory, sourceId: idForPath(directory) }];
+    if (saved || this.defaultSource === undefined) return saved ?? [];
+    const address = normalizeSourceAddress(this.defaultSource);
+    const initial = [{ path: address, sourceId: idForAddress(address) }];
     try { await this.save(initial, true); }
     catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
@@ -76,20 +79,22 @@ export class PluginSources {
   }
 
   async add(locator: string, createName?: string, scope?: FileAccess) {
-    const directory = await catalogDirectory(locator, this.access);
-    this.assertOutside(directory);
+    if (createName !== undefined) assertWritableSource(locator);
+    const web = isWebSource(locator);
+    const directory = web ? normalizeSourceAddress(locator) : await catalogDirectory(locator, this.access);
+    if (!web) this.assertOutside(directory);
     if (createName !== undefined) {
       if (scope) await catalogDirectory(directory, scope);
       await createEmptyCatalog(directory, createName);
     }
     const { name } = await readCatalog(directory).catch(async error => {
-      if (error instanceof CatalogError && error.code === "catalog_missing" &&
+      if (!web && error instanceof CatalogError && error.code === "catalog_missing" &&
           !(await catalogDeadline(readdir(directory))).length) {
         throw new CatalogError("empty_source", "This folder is empty. Create a plugin source first.");
       }
       throw error;
     });
-    const sourceId = idForPath(directory);
+    const sourceId = idForAddress(directory);
     const sources = await this.list();
     const existing = sources.find(source => source.sourceId === sourceId);
     if (existing?.name === name && existing) return existing;
@@ -99,7 +104,8 @@ export class PluginSources {
   }
 
   private async lookup(locator: string, sources: Source[]) {
-    const known = sources.find(source => source.sourceId === locator || source.path === locator ||
+    const address = isWebSource(locator) ? normalizeSourceAddress(locator) : locator;
+    const known = sources.find(source => source.sourceId === locator || source.path === address ||
       (path.isAbsolute(locator) && source.path === path.resolve(locator)));
     if (known) return known;
     if (path.isAbsolute(locator)) {
@@ -119,6 +125,7 @@ export class PluginSources {
 
   async open(locator: string) {
     const source = await this.lookup(locator, await this.list());
+    if (isWebSource(source.path)) return { ...source, directory: source.path };
     const directory = await catalogDirectory(source.path, this.access);
     if (directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
     this.assertOutside(directory);
@@ -128,7 +135,7 @@ export class PluginSources {
   async entry(directory: string, id: string) {
     const entry = (await readCatalog(directory)).plugins.find(item => item.id === id);
     if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by this source.");
-    await bundleFile(directory, entry);
+    if (!isWebSource(directory)) await bundleFile(directory, entry);
     return entry;
   }
 }

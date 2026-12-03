@@ -23,7 +23,7 @@
 | `folders.shared` | `.litzio`; 공식 AI 설정과 templates의 공용 상위 폴더 |
 | `cliCommand` | `litzio`; 생성 npm manifest의 bin, Desktop shim·충돌 탐지·도움말·버전 출력 |
 | `storagePrefix` | `litzio`; localStorage 키와 `litzio-recovery-v3` IndexedDB |
-| `defaultPluginSource` | `undefined`; Host에 배포처 등록 목록이 없을 때 한 번 저장할 절대 폴더 경로 |
+| `defaultPluginSource` | `undefined`; Host에 배포처 등록 목록이 없을 때 한 번 저장할 절대 폴더 경로 또는 HTTP(S) 폴더 주소 |
 | `updates.repository` | 현재 `litzio/litzio`; 배포와 업데이트를 받는 GitHub 저장소 |
 | `updates.channels.stable`, `.beta` | `latest`, `beta`; 업데이트 메타데이터 파일명. Stable/Beta의 semver 선택·다운그레이드 거부 정책은 고정 |
 
@@ -37,7 +37,7 @@ pnpm --filter @litzio/desktop package
 
 ### 기본 플러그인 배포처
 
-공유 폴더를 미리 등록하려면 `brand.ts`의 `defaultPluginSource` 한 줄을 아래처럼 바꾸고 위의 Desktop 패키징 명령을 실행한다. UNC 예시의 역슬래시는 TypeScript 문자열에서 이스케이프한다.
+웹 배포처를 미리 등록하려면 `plugins.json`과 꾸러미를 같은 HTTP(S) 폴더에 두고 해당 폴더 주소를 지정한다. 공유 폴더를 미리 등록하려면 `brand.ts`의 `defaultPluginSource` 한 줄을 아래처럼 바꾸고 위의 Desktop 패키징 명령을 실행한다. UNC 예시의 역슬래시는 TypeScript 문자열에서 이스케이프한다.
 
 ```ts
   defaultPluginSource: "\\\\server\\share\\plugins",

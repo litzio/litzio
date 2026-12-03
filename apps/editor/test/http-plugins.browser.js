@@ -72,7 +72,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.mouse.move(0, 0);
     const viewport = page.viewportSize();
     const original = await page.evaluate(() => document.documentElement.dataset.theme);
-    const pathLabel = state === "empty-catalog" ? await panel.getByLabel("Source folder").evaluate(select => {
+    const pathLabel = state === "empty-catalog" ? await panel.getByLabel("Source address").evaluate(select => {
       const option = select.selectedOptions[0];
       const label = option.text;
       option.text = "\\\\server\\share\\plugins";
@@ -91,7 +91,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     } finally {
       await page.setViewportSize(viewport);
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, original);
-      if (pathLabel) await panel.getByLabel("Source folder").evaluate((select, label) => {
+      if (pathLabel) await panel.getByLabel("Source address").evaluate((select, label) => {
         select.selectedOptions[0].text = label;
       }, pathLabel);
     }
@@ -99,7 +99,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const addSource = async (directory, captureExample = false, pick = false) => {
     await panel.getByRole("button", { name: "Add source…", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add plugin source", exact: true });
-    const input = dialog.getByLabel("Folder path");
+    const input = dialog.getByLabel("Folder path or web address");
     await expect(input).toBeFocused();
     if (captureExample && screenshots) await captureSource("add");
     if (pick) {
@@ -148,7 +148,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   if (sourceFixture.defaultCatalog) {
     const { sources } = cli("sources", "list");
     expect(sources.map(source => source.path)).toEqual([sourceFixture.defaultCatalog]);
-    await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", sourceFixture.defaultCatalog);
+    await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", sourceFixture.defaultCatalog);
   } else {
     await expect(panel.getByText("No plugin sources yet")).toBeVisible();
     await captureSource("empty");
@@ -158,7 +158,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await captureSource("empty-catalog");
   await addSource(sourceFixture.source);
   const teamSourcePath = cli("sources", "list").sources.find(source => source.name === "Team plugins").path;
-  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
+  await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", teamSourcePath);
   const filter = panel.getByLabel("Filter plugins");
   await filter.fill("No matching fixture");
   await expect(panel.getByText("No plugins match the filter")).toBeVisible();
@@ -185,13 +185,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.getByRole("button", { name: "Close Settings", exact: true }).click();
     await openSettings();
     await sourceTab.click();
-    await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
+    await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", teamSourcePath);
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
     await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
     await captureSource("applying");
   } finally { sourceFixture.releaseActivation(); }
   await expect(progress).toBeHidden();
-  await expect(panel.getByLabel("Source folder")).toHaveJSProperty("title", teamSourcePath);
+  await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", teamSourcePath);
   await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   if (screenshots) {
     await confirmInstall("Notes export");
@@ -208,7 +208,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
 
   await openSettings();
   await sourceTab.click();
-  await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+  await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
   await sourceAction("Refresh");
   const update = row().getByRole("button", { name: "Update Catalog screen fixture", exact: true });
   await expect(update).toBeVisible();
@@ -232,7 +232,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.getByRole("button", { name: "Close Catalog screen fixture", exact: true }).click();
   await openSettings();
   await sourceTab.click();
-  await panel.getByLabel("Source folder").selectOption({ label: "Team plugins" });
+  await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
   await sourceAction("Remove source…");
   const removeSource = page.getByRole("dialog", { name: "Remove plugin source?", exact: true });
   await expect(removeSource.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
@@ -247,12 +247,12 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   cli("install", sourceFixture.directory);
   await sourceTab.click();
   await panel.getByRole("button", { name: "Add source…", exact: true }).click();
-  await page.getByLabel("Folder path").fill(sourceFixture.newSource);
+  await page.getByLabel("Folder path or web address").fill(sourceFixture.newSource);
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   const createSource = page.getByRole("dialog", { name: "Create a new plugin source?" });
   await createSource.getByLabel("Source name").fill("New team source");
   await createSource.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(panel.getByLabel("Source folder").locator("option:checked")).toHaveText("New team source");
+  await expect(panel.getByLabel("Source address").locator("option:checked")).toHaveText("New team source");
   if (sourceFixture.defaultCatalog) {
     expect(cli("sources", "list").sources.map(source => source.path)).toEqual([sourceFixture.defaultCatalog, sourceFixture.newSource]);
   }
@@ -283,6 +283,68 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   cli("sources", "remove", sourceFixture.empty);
   await installedTab.click();
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+
+  const web = await sourceFixture.web();
+  const setCaptureLanguage = async language => {
+    await page.evaluate(language => {
+      localStorage.setItem("litzio.uiLanguage", language);
+      localStorage.setItem("litzio.theme", "light");
+    }, language);
+    await page.reload();
+    await page.getByRole("button", { name: /^(Settings|설정)$/ }).click();
+    await page.getByRole("button", { name: /^(Plugins|플러그인)$/ }).click();
+  };
+  const webPanel = page.getByRole("tabpanel", { name: /^(Plugin sources|플러그인 배포처)$/ });
+  const webRow = webPanel.getByRole("region", { name: "Catalog screen fixture", exact: true });
+  const captureWeb = async (name, theme) => {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: `tmp/plugin-sources-2124/web-${name}-1440-${theme}-ko.png`,
+      mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")] });
+  };
+  const sourceChecks = [];
+  const recordSourceCheck = request => {
+    if (request.method() !== "POST" || !request.url().endsWith("/api/plugins")) return;
+    const { action } = request.postDataJSON();
+    if (["source-writable", "source-publications"].includes(action)) sourceChecks.push(action);
+  };
+  try {
+    await setCaptureLanguage(screenshots ? "ko" : "en");
+    const viewport = page.viewportSize();
+    if (screenshots) await page.setViewportSize({ width: 1440, height: 900 });
+    page.on("request", recordSourceCheck);
+    await page.getByRole("tab", { name: /^(Plugin sources|플러그인 배포처)$/ }).click();
+    await webPanel.getByRole("button", { name: /^(Add source…|배포처 추가…)$/ }).click();
+    const webDialog = page.getByRole("dialog", { name: /^(Add plugin source|플러그인 배포처 추가)$/ });
+    await webDialog.getByRole("textbox", { name: /^(Folder path or web address|폴더 경로 또는 웹 주소)$/ }).fill(web.address);
+    await webDialog.getByRole("button", { name: /^(Add|추가)$/ }).click();
+    await expect(webPanel.getByRole("combobox", { name: /^(Source address|배포처 주소)$/ }).locator("option:checked")).toHaveText("Team web source");
+    await expect(webRow.getByRole("button", { name: /^(Install Catalog screen fixture|Catalog screen fixture 설치)$/ })).toBeVisible();
+    await expect(webPanel.getByRole("button", { name: /Publish|올리기/ })).toHaveCount(0);
+    if (screenshots) {
+      await captureWeb("list", "dark");
+      await captureWeb("list", "light");
+    }
+    await webRow.getByRole("button", { name: /^(Install Catalog screen fixture|Catalog screen fixture 설치)$/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^(Trust and install|신뢰하고 설치)$/ }).click();
+    if (screenshots) {
+      await expect(webRow.locator(".plugin-apply-metric")).toHaveText(/\d.*\/.*\d/);
+      await captureWeb("installing", "light");
+      web.finishDownload();
+    }
+    await expect(webRow.getByText(/^(Installed|설치됨)$/)).toBeVisible();
+    expect(sourceChecks).toEqual([]);
+    const initial = cli("sources", "list").sources;
+    expect((await web.addThroughCli()).source).toEqual(initial[0]);
+    expect(cli("sources", "list").sources).toEqual(initial);
+    await page.setViewportSize(viewport);
+  } finally {
+    page.off("request", recordSourceCheck);
+    await web.close();
+  }
+  cli("sources", "remove", web.address);
+  cli("unregister", catalogId);
+  await setCaptureLanguage("en");
 
   pluginFixture.cli(["plugins", "register", pluginFixture.directory]);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));

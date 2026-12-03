@@ -25,12 +25,14 @@ type PublishRow = { id: string; name: string; env: string[] };
 
 export function pluginSourceError(code?: string) {
   switch (code) {
-    case "invalid_source_path": return i18n.t("Enter an absolute folder path.");
+    case "invalid_source_path":
+    case "invalid_source_url": return i18n.t("Enter an absolute folder path or an HTTP(S) folder URL.");
+    case "source_read_only": return i18n.t("Web plugin sources are read-only.");
     case "source_permission": return i18n.t("Access denied. Ask the folder owner for read access.");
     case "source_missing": return i18n.t("Folder not found. Check the path and try again.");
     case "source_timeout": return i18n.t("The source did not respond. Check the connection and refresh.");
     case "invalid_catalog": return i18n.t("The plugin list is unreadable. Ask the source owner to republish it.");
-    case "catalog_missing": return i18n.t("No plugin list found. Check the folder or ask the source owner.");
+    case "catalog_missing": return i18n.t("No plugin list found. Check the address or ask the source owner.");
     case "source_not_empty": return i18n.t("Choose an empty folder to create a plugin source.");
     case "publish_origin_unavailable": return i18n.t("The original plugin folder is unavailable.");
     case "publish_env_changed": return i18n.t("The .env files changed. Refresh and confirm them again.");
@@ -44,7 +46,7 @@ export function pluginSourceError(code?: string) {
     case "plugin_already_registered": return i18n.t("This plugin is already installed.");
     case "source_not_added": return i18n.t("Add this source again to get updates.");
     case "source_moved":
-    case "source_unavailable": return i18n.t("Could not reach the source. Check the folder path and connection.");
+    case "source_unavailable": return i18n.t("Could not reach the source. Check the address and connection.");
     default: return i18n.t("The plugin operation failed. Try again.");
   }
 }
@@ -122,6 +124,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const cancelPublish = useRef<HTMLButtonElement>(null), publishButton = useRef<HTMLButtonElement>(null);
   const filterInput = useRef<HTMLInputElement>(null);
   const sourceId = source?.sourceId;
+  const webSource = /^https?:\/\//i.test(source?.path ?? "");
   const installRevision = JSON.stringify(plugins.map(plugin => [plugin.id, plugin.installationId]));
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
@@ -146,22 +149,22 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     return () => controller.abort();
   }, [active, sourceId, revision, manage, rememberName]);
   useEffect(() => {
-    if (!active || !sourceId) return;
+    if (!active || !sourceId || webSource) return;
     setSourceWriteCheck(undefined);
     const controller = new AbortController();
     void manage<{ writable: boolean }>("source-writable", sourceId, controller.signal).then(({ writable }) => {
       if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable });
     }).catch(() => { if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable: false }); });
     return () => controller.abort();
-  }, [active, sourceId, manage]);
+  }, [active, sourceId, webSource, manage]);
   useEffect(() => {
-    if (!active || !sourceId) return;
+    if (!active || !sourceId || webSource) return;
     const controller = new AbortController();
     void manage<{ publications: Record<string, Publication> }>("source-publications", sourceId, controller.signal).then(({ publications }) => {
       if (!controller.signal.aborted) setPublicationState({ id: sourceId, rows: publications });
     }).catch(() => { if (!controller.signal.aborted) setPublicationState(undefined); });
     return () => controller.abort();
-  }, [active, sourceId, revision, installRevision, manage]);
+  }, [active, sourceId, webSource, revision, installRevision, manage]);
 
   const choose = (value: string) => {
     if (value !== sourceId) {
@@ -189,7 +192,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     } finally { setAttempt(undefined); }
   };
 
-  const writable = sourceWriteCheck?.id === sourceId && sourceWriteCheck?.writable;
+  const writable = !webSource && sourceWriteCheck?.id === sourceId && sourceWriteCheck?.writable;
   const publications = publicationState?.id === sourceId ? publicationState?.rows : undefined;
   const rows = catalog.entries && [...new Set([...catalog.entries.map(entry => entry.id), ...plugins.map(plugin => plugin.id)])].map(id => {
     const entry = catalog.entries!.find(item => item.id === id);
@@ -242,12 +245,12 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     {error ? <Notice tone="error">{error} <Button size="sm" variant="outline" onClick={() => void refresh()}>{i18n.t("Retry")}</Button></Notice> :
       !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
     {sources?.length === 0 ? <EmptyState title={i18n.t("No plugin sources yet")}
-      description={i18n.t("Paste the folder path provided by your organization.")}
+      description={i18n.t("Paste the folder path or web address provided by your organization.")}
       action={<Button ref={addButton} size="sm" onClick={startAdd}><Plus />{i18n.t("Add source…")}</Button>} /> : null}
     {source ? <>
       <div className="plugin-source-toolbar">
         <div className="plugin-source-field">
-          <label className="type-helper" htmlFor={picker}>{i18n.t("Source folder")}</label>
+          <label className="type-helper" htmlFor={picker}>{i18n.t("Source address")}</label>
           <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={saving || publishing}
             onValueChange={choose} aria-description={source.path} options={sources!.map(item => ({ value: item.sourceId, label: item.name ?? item.path }))} />
         </div>
@@ -289,7 +292,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             const detail = entry && !entry.compatible ? compatibilityHint(entry) : publication?.available === false
               ? i18n.t("The original plugin folder is unavailable.") : installed?.source?.kind === "catalog" && installed.source.sourceId !== sourceId
                 ? i18n.t("Installed from another source.") : undefined;
-            const comparisonHint = label === "Unverified" ? i18n.t("There is no publish record from this PC, so it is unclear whether the copies match. Publish to make them match.") : undefined;
+            const comparisonHint = !webSource && label === "Unverified" ? i18n.t("There is no publish record from this PC, so it is unclear whether the copies match. Publish to make them match.") : undefined;
             return <section key={id} aria-label={name}>
               <Row label={name} description={<>
                 <div>{version}</div>
@@ -344,7 +347,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           finally { setSaving(false); }
         }}>
           <div className="plugin-source-field">
-            <label className="type-body" htmlFor={field}>{i18n.t(creating ? "Source name" : "Folder path")}</label>
+            <label className="type-body" htmlFor={field}>{i18n.t(creating ? "Source name" : "Folder path or web address")}</label>
             <div className={creating ? undefined : "plugin-source-path"}>
               <Input key={String(creating)} id={field} value={creating ? name : address} disabled={saving} autoFocus={creating}
                 maxLength={creating ? 160 : undefined} autoComplete="off" placeholder={creating ? undefined : i18n.t("Plugin source path example")}
