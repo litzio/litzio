@@ -148,7 +148,7 @@ wrap or scroll within the group. It observes that viewport as well as the overla
 window resize, group resize/movement and document scrolling refit the same controls.
 Single-group mode retains the previous window/header bounds and CSS size limits.
 
-The tab context menu offers Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser. See the [light menu](assets/tab-close-1940/after-light.png), [dark menu](assets/tab-close-1940/after-dark.png) and [leftmost tab](assets/tab-close-1940/after-disabled.png).
+The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
 ### Reopen closed tab (#2040)
 
@@ -334,6 +334,8 @@ Open in File Explorer (when supported), Refresh and Close folder through the sha
 ContextMenu. Its action definitions are shared with the existing header + and More
 menu; the + remains the New document shortcut. Existing More-button keyboard access
 and shared ContextMenu Shift+F10/Menu-key handling remain available.
+Folder context menus separate creation, opening, path copying, refresh and closing or deletion
+where those actions are available.
 
 Right-clicking Explorer blank space uses that root's actions when exactly one root
 is open. With zero or multiple roots it offers only Open folder, avoiding an ambiguous
@@ -394,7 +396,9 @@ the document body follows the [block context-menu boundary](#body-block-context-
 while Outline retains native behavior; child-folder rows, opened root headers and
 Explorer blank space follow the folder context-menu contract above. There are no new ellipsis,
 toolbar, F2 or Delete entries. Target-local data supplies IDs, labels, icons, visibility and execution;
-there is no global registry. Keyboard menu navigation is independent of tree arrows; Escape
+there is no global registry. Separators distinguish opening, chat and information, plugin
+actions, path copying, and rename/delete. The shared ContextMenu inserts a separator only
+between adjacent visible action groups. Keyboard menu navigation is independent of tree arrows; Escape
 restores the target row. Choosing an action hands focus to its shared dialog.
 
 Rename uses a small dialog with the selected stem and a separate immutable extension, matching
@@ -895,7 +899,12 @@ requiring an editor caret. Selection stages the existing bibliography declaratio
 applies it. See [bibliography connections](citations-v1.md#connect-and-disconnect-bibliography-files-438).
 
 Base UI Combobox owns keyboard/pointer highlighting, selection and IME handling inside the shared
-Dialog. Filtering highlights the first match; the first Down moves to the next available result.
+Dialog. The first 50 ranked matches are displayed under named groups in this order: open tabs,
+unopened Markdown documents, other searchable files (text and HTML), and commands. Within each
+group, the search rank is preserved. Only groups with matches are shown, with a divider between
+groups. Command-only search has a single Commands group when it has matches. The status counts all
+matches, including any beyond the display limit. Filtering highlights the first displayed match;
+the first Down moves to the next available result, across group boundaries.
 Hover moves the same active highlight, using selected surface/text without a marker and the shared control radius (#515); arrows continue from
 that item. Enter runs the chosen item. The search input autofocuses on mount so typing immediately
 after the opening shortcut goes to search, including before the Dialog's deferred initial focus.
@@ -909,6 +918,12 @@ Outline and sidebar commands hand focus to their surviving toggle, including whe
 control was inside the panel being hidden. The Activity bar Explorer item stays visible for focus return.
 Other dialogs retain their shortcuts, and Ctrl/Cmd+S cannot save behind the center.
 No-match feedback and controls are translated with the existing UI language.
+
+Korean 1440px captures: [file menu](assets/menu-groups-2199/file-menu-1440-ko-light.png),
+[tab menu](assets/menu-groups-2199/tab-menu-1440-ko-light.png),
+[blank search](assets/menu-groups-2199/center-1440-ko-light.png),
+[filtered search](assets/menu-groups-2199/search-1440-ko-light.png), and
+[dark theme](assets/menu-groups-2199/center-1440-ko-dark.png).
 
 This is Editor shell navigation and existing-history dispatch. It adds no semantic operation or CLI command;
 Core and the existing file/session handlers remain authoritative. There is no command plugin system,

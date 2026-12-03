@@ -945,6 +945,14 @@ button {
   scroll-padding-block: var(--space-1);
 }
 .command-center-results:empty { padding: 0; }
+.command-center-group-label {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+}
+.command-center-group-separator {
+  margin-block: var(--space-1);
+  border-top: var(--border-width) solid var(--id-color-border-subtle);
+}
 .command-center-result {
   display: flex;
   align-items: center;

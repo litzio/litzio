@@ -1357,7 +1357,7 @@ function EditorApp() {
     ...(samplePath ? [{ id: "open-sample", kind: "command" as const, label: i18n.t("Open sample document"), icon: FileText, takesFocus: true, disabled: busy || Boolean(continuation),
       keywords: ["sample", "샘플"], run: openSample }] : []),
     ...tabs.map((tab, index) => ({
-      id: `tab:${tab.id}`, kind: "document" as const, label: commandDocumentNames[index]!,
+      id: `tab:${tab.id}`, kind: "tab" as const, label: commandDocumentNames[index]!,
       detail: `${i18n.t("Opened tab")} · ${tab.path}`, icon: FileText, disabled: busy || Boolean(continuation),
       run: () => {
         activateTab(tab.id);
@@ -1368,14 +1368,14 @@ function EditorApp() {
       },
     })),
     ...taskTabs.filter(tab => fullscreen || viewTabs.some(view => view.id === tab.id && view.html)).map(tab => ({
-      id: `tab:${tab.id}`, kind: "document" as const, label: tab.title, detail: i18n.t("Opened tab"), icon: FileText,
+      id: `tab:${tab.id}`, kind: "tab" as const, label: tab.title, detail: i18n.t("Opened tab"), icon: FileText,
       disabled: busy || Boolean(continuation), run: () => {
         activateTab(tab.id);
         commandReturnFocus.current = globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
       },
     })),
     ...listedDocuments.filter(entry => !openedPaths.has(entry.path)).map(entry => ({
-      id: `file:${entry.path}`, kind: "file" as const, label: entry.name,
+      id: `file:${entry.path}`, kind: /\.md$/i.test(entry.name) ? "document" as const : "file" as const, label: entry.name,
       detail: `${i18n.t("Explorer")} · ${entry.path}`,
       icon: FileText,
       disabled: busy || Boolean(continuation), takesFocus: true,

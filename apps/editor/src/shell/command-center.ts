@@ -4,14 +4,13 @@ import { hangulJamo, searchJamo } from "../qwerty-hangul.ts";
 /** A view of existing shell actions, rebuilt from the current tab and operation state. */
 export type CommandCenterItem = {
   id: string;
-  kind: "document" | "file" | "command";
+  kind: "tab" | "document" | "file" | "command";
   label: string;
   keywords?: string[];
   detail?: string;
   shortcut?: string;
   icon: LucideIcon;
   disabled?: boolean;
-  /** A listed text file, as in the sidebar. */
   /** A command opening another surface owns its focus after the center has closed. */
   takesFocus?: boolean;
   run(): void;
