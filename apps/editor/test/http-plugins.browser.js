@@ -327,7 +327,9 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await expect(webRow.getByText(/^(Installed|설치됨)$/)).toBeVisible();
     expect(sourceChecks).toEqual([]);
     const initial = cli("sources", "list").sources;
-    expect((await web.addThroughCli()).source).toEqual(initial[0]);
+    const teamWeb = initial.find(source => source.path === web.address + "/");
+    expect(teamWeb).toBeDefined();
+    expect((await web.addThroughCli()).source).toEqual(teamWeb);
     expect(cli("sources", "list").sources).toEqual(initial);
     await page.setViewportSize(viewport);
   } finally {
