@@ -8,7 +8,7 @@ import { Popover, PopoverContent } from "./ui/popover.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Input } from "./ui/input.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import { i18n } from "../i18n.ts";
 import type { TableRow } from "./data-table-model.ts";
 import {
@@ -182,7 +182,7 @@ export function DataTable({
               ))}
             </tbody>
           </table>
-          {!shown.length ? <Notice>{i18n.t("No matching rows.")}</Notice> : null}
+          {!shown.length ? <InPlaceStatus>{i18n.t("No matching rows.")}</InPlaceStatus> : null}
         </div>
       </div>
       {pages > 1 ? (

@@ -132,7 +132,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
     await recoveryStorage.write(record.id, ticket, () => ({ ...record, recoveryText: record.recoveryText + ' newer work', recordedAt: Date.now() }));
   }, paths[1]);
   await confirm.getByRole('button', { name: 'Delete and discard changes' }).click();
-  await expect(panel.getByRole('alert')).toContainText('changed during the operation');
+  await expect(page.locator('#notification-list').getByRole('alert').filter({ hasText: 'changed during the operation' })).toBeVisible();
   expect((await page.request.get(origin + '/api/document?path=' + encodeURIComponent(paths[1]), { headers: { Connection: "close" } })).ok()).toBe(true);
   expect((await recoveryRecords(page)).find(record => record.path === paths[1]).recoveryText).toContain('newer work');
   await card('b.md').getByRole('button', { name: 'Undo creation' }).click(); await expect(confirm).toBeVisible();

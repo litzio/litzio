@@ -14,9 +14,9 @@
 | 플러그인 하나의 업데이트를 확인·적용한다 (#1750) | 행 ⚙ 설정 Dialog의 동작 줄([제거] 왼쪽) | outline sm Button(업데이트 확인·업데이트)·Status plain·Info Tooltip | 그 등록만 확인, 결과(최신·새 버전/새 내용·확인 오류)를 같은 줄에 보이고 새 내용이면 [업데이트] | [플러그인 설정 패턴](ui-patterns-v1.md#플러그인-설정) | 새 부품·토큰 없음. 목록 머리의 전체 확인과 행의 [업데이트]는 그대로 |
 | 플러그인의 출처 업데이트를 확인·적용한다 (#1750) | Plugins 목록 머리와 기존 행 | outline sm Button(업데이트 확인·업데이트)·Status plain·Info Tooltip | 머리에서 전체 확인, 새 내용이 있는 행만 버전 아래 경고 상태와 오른쪽 [업데이트], 설치·원본 버전과 실패 사유는 Tooltip, 모두 최신이면 버튼 옆 정상 상태 | [플러그인 설정 패턴](ui-patterns-v1.md#플러그인-설정) | 새 부품·토큰 없음. 앱 업데이트의 Status·버튼 관례를 따르며 행마다 있을 수 있어 채운 버튼 대신 테두리 |
 | GitHub 플러그인 적용 단계를 본다 (#2099) | 기존 Plugins 행의 업데이트 상태와 추가·설정 대화 상자의 동작 줄 | Row·기존 자세히 보기 Tooltip·Lucide 상태 아이콘 | 현재 단계 이름과 받은 용량 또는 경과 시간, 실패 단계와 사유 | [플러그인 설정 패턴](ui-patterns-v1.md#플러그인-설정) | 단계의 순서를 표현하는 한 줄만 플러그인 화면에서 정의하고 기존 토큰을 사용한다. |
-| 설치본이 바뀐 플러그인을 복구한다 (#1909) | 기존 플러그인 목록 행 | Row·outline sm Button·Status plain·Info Tooltip | 출처와 오류 상태를 표시하고 [다시 설치]로 해당 등록의 reload를 요청. 스위치·행 동작의 실패는 같은 행에 표시. 목록 전체의 오류는 단추 줄과 간격을 둔 Notice | [플러그인 설정 패턴](ui-patterns-v1.md#플러그인-설정) | 기존 부품과 간격 토큰 사용 |
-| Ollama를 셋째 AI 공급자로 고르고 진단한다 (#1917) | 비서 설정의 AI 공급자 줄과 공급자 진단, 입력창의 공급자 선택 | 기존 공급자 줄(Row·ghost Button·Status plain·Tooltip), 진단의 Row(fact)·Input·FieldError·Notice·기존 CLI 줄 부품 | 공급자 줄 셋, 사용 불가 이유는 상태의 hover·keyboard focus 안내, 진단에 주소·연결과 모델 수·실행 방식·Copilot CLI | [Ollama](main-agent-v1.md#ollama) | 새 부품·토큰 없음. 주소 칸은 그 공급자의 설정이라 공급자 줄 가까이의 Ollama 진단에 둔다 |
-| 비서 공급자 CLI의 새 버전을 확인하고 업데이트한다 (#1904) | 비서 설정의 공급자 진단, 기존 CLI 줄과 그 아래 | Status plain·outline sm Button(업데이트)·Tooltip·Notice·native details/pre | 설치 버전 옆에 최신·업데이트 있음·확인하지 못함, 진행 중 ‘업데이트 중…’과 출력, 결과 Notice와 접힌 출력, 업데이트할 수 없거나 이미 최신이면 비활성+이유 Tooltip | [비서 CLI 업데이트](main-agent-v1.md#cli-새-버전과-업데이트) | 새 부품 없음. 출력 높이 토큰 하나 추가. 플러그인 업데이트 줄의 Status·버튼 관례, 확인하지 못함은 중립 |
+| 설치본이 바뀐 플러그인을 복구한다 (#1909) | 기존 플러그인 목록 행 | Row·outline sm Button·Status plain·Info Tooltip | 출처와 오류 상태를 표시하고 [다시 설치]로 해당 등록의 reload를 요청. 스위치·행 동작의 실패는 같은 행에 표시. 목록 전체의 오류는 알림 센터 | [플러그인 설정 패턴](ui-patterns-v1.md#플러그인-설정) | 기존 부품과 간격 토큰 사용 |
+| Ollama를 셋째 AI 공급자로 고르고 진단한다 (#1917) | 비서 설정의 AI 공급자 줄과 공급자 진단, 입력창의 공급자 선택 | 기존 공급자 줄(Row·ghost Button·Status plain·Tooltip), 진단의 Row(fact)·Input·FieldError·Status·기존 CLI 줄 부품 | 공급자 줄 셋, 사용 불가 이유는 상태의 hover·keyboard focus 안내, 진단에 주소·연결과 모델 수·실행 방식·Copilot CLI | [Ollama](main-agent-v1.md#ollama) | 새 부품·토큰 없음. 주소 칸은 그 공급자의 설정이라 공급자 줄 가까이의 Ollama 진단에 둔다 |
+| 비서 공급자 CLI의 새 버전을 확인하고 업데이트한다 (#1904) | 비서 설정의 공급자 진단, 기존 CLI 줄과 그 아래 | Status plain·outline sm Button(업데이트)·Tooltip·알림 센터·native details/pre | 설치 버전 옆에 최신·업데이트 있음·확인하지 못함, 진행 중 ‘업데이트 중…’과 출력, 알림 센터의 결과와 접힌 출력, 업데이트할 수 없거나 이미 최신이면 비활성+이유 Tooltip | [비서 CLI 업데이트](main-agent-v1.md#cli-새-버전과-업데이트) | 새 부품 없음. 출력 높이 토큰 하나 추가. 플러그인 업데이트 줄의 Status·버튼 관례, 확인하지 못함은 중립 |
 | 문서 설정 (#1721) | 문서 위의 기존 접힘 구역 | SettingsRow·SettingsSelect·SettingsSwitch·Status·Button | 상태 표시·변경, 같은 높이의 두 열 속성 표, 선택지 안 참조 미리보기 | [문서 설정](editor-ux-shell-v1.md#document-settings-placement-554) | 기존 토큰으로 문서 전용 왼쪽 조작 축을 맞춤; 새 공통 부품·토큰 없음 |
 | Host 폴더·파일·이미지 선택 (#1676) | 공통 모달 | FolderDialog·Dialog·Button·Input·Lucide·기존 토큰 | 한 번 클릭 선택, 두 번 클릭 이동/확정, 위치 기록·정렬·목록 키보드·선택 footer | [선택 창 계약](folder-picker-v1.md) | 단일 선택 listbox 유지. 이미지 미리보기는 오른쪽, 새 이름은 목록 안의 행 |
 | 플러그인 새 파일 위치·이름 (#2098) | 새 문서와 같은 모달 | NewDialog·Dialog·Input·기존 위치 select·Button | 기본 위치와 파일 이름 표시, 고정 확장자 안내, 이름 충돌은 양식 안에 표시 | [새 파일 위치와 이름](plugin-screens-v1.md#새-파일-위치와-이름-2098) | 열린 폴더가 없으면 FolderDialog로 먼저 연다. 제목은 플러그인이 지정할 수 있다. |
@@ -69,7 +69,9 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 [shadcn 공식 스킬](https://github.com/shadcn-ui/ui/blob/main/skills/shadcn/SKILL.md)에서 현재 Base UI·제품 토큰 구성과 맞는 항목만 채택한다. 스킬은 설치하지 않으며 레지스트리 기본 외형을 가져오지 않는다. Litzio의 기존 권한 문서가 우선한다.
 
 - Dialog에 `DialogTitle`을 둔다. 시각적으로 숨길 때는 `sr-only`를 사용한다([현재 Dialog 구성](../../apps/editor/src/components/ui/dialog.tsx), [단축키 제목](../../apps/editor/src/shell/KeyboardShortcutsDialog.tsx)).
-- 입력 오류는 컨트롤의 `aria-invalid`와 연결된 오류문으로 표현한다([NewDialog](../../apps/editor/src/shell/NewDialog.tsx), [FieldError](../../apps/editor/src/ui/primitives.tsx)). 현재 공통 Field wrapper가 없으므로 `data-invalid`를 필수로 요구하지 않는다. 기존 불일치는 [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)의 범위를 따른다.
+- 작업 결과와 백그라운드 소식은 창의 알림 센터를 사용한다. 심각도 아이콘과 접근성 이름이 종류를 표시하며, 이동 동작은 테두리 버튼이다.
+- 입력 오류와 대화상자 실패는 [FieldError](../../apps/editor/src/ui/primitives.tsx) 말풍선을 컨트롤에 붙인다. 입력은 `aria-invalid`와 `aria-describedby`를 사용한다.
+- 불러오는 중·렌더 실패·연결 불가처럼 대상의 상태를 표시할 때는 기존 슬롯에 `InPlaceStatus` 또는 `Status`를 사용한다. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다.
 - 새 flex/grid 형제 배치는 `space-x/y-*` 대신 토큰에 맞는 `gap-*`를 쓴다([DialogHeader/Footer](../../apps/editor/src/components/ui/dialog.tsx)).
 - Tailwind로 같은 폭·높이를 지정할 때 `size-*`를 사용한다. 컨트롤 크기는 새 수치 대신 기존 size variant·토큰을 고른다([Button](../../apps/editor/src/components/ui/button.tsx)).
 
@@ -133,8 +135,8 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 | 저장 표기 안내 | 탭 줄의 ghost icon-sm Button·Lucide FileDiff·공용 Tooltip, 저장 후 기존 상태 Tooltip | [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터) |
 | 저장·복구 비교 | VisualCompare·DocumentEditor Read NodeView·ChoiceGroup·Button·Tooltip; unchanged-run disclosure만 ProseMirror decoration 소유 native button 예외. editor 위치 mapping 안에 유지 | [저장 비교](editing-session-save-v1.md#pre-save-visual-comparison-1201), [복구 비교](editing-session-save-v1.md#recovery-visual-comparison-1201) |
 | 탭 전체화면 | 제목 줄의 공용 compact ghost icon Button·Lucide Maximize/Minimize·Tooltip. 전체화면과 비서 버튼은 두 모드에서 같은 위치 | [Editor UX Shell](editor-ux-shell-v1.md#tab-full-screen-2037) |
-| PDF 읽기 | task tab·DocumentTabs·Button·Tooltip·Input·Notice. 원본 종이는 테마와 무관하게 흰색 PDF paper 역할 | [Shell PDF](editor-ux-shell-v1.md#read-only-pdf-tabs-1337), [Host](filesystem-host-boundary-v1.md#pdf-byte-preview-1337) |
-| HTML 읽기 | 작업 탭·DocumentTabs·TabFileMenu·Notice. 본문은 원본 HTML 프레임을 사용하고 새 도구 줄을 추가하지 않는다. | [HTML 탭](editor-ux-shell-v1.md#read-only-html-tabs-2115) |
+| PDF 읽기 | task tab·DocumentTabs·Button·Tooltip·Input·InPlaceStatus. 원본 종이는 테마와 무관하게 흰색 PDF paper 역할 | [Shell PDF](editor-ux-shell-v1.md#read-only-pdf-tabs-1337), [Host](filesystem-host-boundary-v1.md#pdf-byte-preview-1337) |
+| HTML 읽기 | 작업 탭·DocumentTabs·TabFileMenu·InPlaceStatus. 본문은 원본 HTML 프레임을 사용하고 새 도구 줄을 추가하지 않는다. | [HTML 탭](editor-ux-shell-v1.md#read-only-html-tabs-2115) |
 | 자료와 문서 블록 대조 | 플러그인 `ui.LinkedDocumentView`와 기존 DocumentView·Button·블록 윤곽. 자료 내용과 분류 표시는 화면 코드가 제공 | [연결 띠 계약](plugin-screens-v1.md#자료와-문서-블록의-연결-띠) |
 | 템플릿 목록·미리보기 | task tab·카드·읽기 Popover·이름 Dialog, metadata 편집 폼과 구별 | [템플릿 갤러리](document-templates-v1.md#editor-gallery-phase-2) |
 

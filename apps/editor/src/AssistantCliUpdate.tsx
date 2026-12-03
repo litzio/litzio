@@ -1,8 +1,8 @@
+import { useNotifications } from "./components/ui/notification-center.tsx";
 import { useEffect, useRef, useState } from "react";
 import { Status } from "./components/ui/status.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
-import { Notice } from "./ui/primitives.tsx";
 import { i18n } from "./i18n.ts";
 import { ASSISTANT, type ProviderCli, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
@@ -63,14 +63,15 @@ export function CliUpdateButton({ provider, diagnostics, running, start }: { pro
 
 /** Result and output of the last run in this daemon session. */
 export function CliUpdateResult({ update, problem }: { update?: ProviderUpdate; problem: string }) {
-  if (problem) return <Notice tone="error">{problem}</Notice>;
-  if (!update || update.status === "idle") return null;
-  const output = update.output ? <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre> : null;
-  if (update.status === "running") return output;
-  const failure = update.timedOut ? i18n.t("The update did not finish within the time limit.") : update.error ? i18n.t(update.error as never) : "";
-  return <div className="agent-cli-update-result" data-testid="assistant-cli-update-result">
-    {update.status === "succeeded" ? <Notice tone="info">{i18n.t("Updated. If a response is running, the new version is used after it finishes.")}</Notice>
-      : <Notice tone="error">{update.exitCode === undefined || update.exitCode === null ? i18n.t("Could not update.") : i18n.t("Could not update (exit code {{code}}).", { code: update.exitCode })}{failure ? ` ${failure}` : ""}</Notice>}
-    {output ? <details><summary>{i18n.t("Output")}</summary>{output}</details> : null}
-  </div>;
+  const finished = update?.status === "succeeded" || update?.status === "failed";
+  const failure = update?.timedOut ? i18n.t("The update did not finish within the time limit.") : update?.error ? i18n.t(update.error as never) : "";
+  const result = !finished ? "" : update.status === "succeeded"
+    ? i18n.t("Updated. If a response is running, the new version is used after it finishes.")
+    : (update.exitCode == null ? i18n.t("Could not update.") : i18n.t("Could not update (exit code {{code}}).", { code: update.exitCode })) + (failure ? ` ${failure}` : "");
+  const message = problem || result;
+  useNotifications(message ? [{ id: `assistant-cli-update:${message}`, testId: "assistant-cli-update-result", message,
+    severity: !problem && update?.status === "succeeded" ? "info" : "error" }] : []);
+  if (problem || !update?.output || update.status === "idle") return null;
+  const output = <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre>;
+  return finished ? <details className="agent-cli-update-result"><summary>{i18n.t("Output")}</summary>{output}</details> : output;
 }

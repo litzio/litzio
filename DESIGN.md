@@ -193,8 +193,11 @@ ChoiceGroup을 문서 탭이나 서식 토글로 쓰지 않는다. 선택 값과
 설명은 [Tooltip](apps/editor/src/components/ui/tooltip.tsx)으로 hover·keyboard focus에서 제공한다.
 Tooltip이 입력 이름표나 필수 오류 안내를 대신하지 않는다.
 
-창 단위 문제·작업 알림은 [useNotifications](apps/editor/src/components/ui/notification-center.tsx)로 등록한다.
-입력 오류는 해당 필드 곁에 둔다. 작업 전체 문제와 입력을 고칠 위치가 다르기 때문이다.
+오류·결과·상태는 기존 내용 사이에 끼워 넣지 않는다. [P07](docs/design/ui-patterns-v1.md#p07-입력-오류와-알림-센터)의 세 자리를 사용한다.
+
+- 작업 결과와 백그라운드 소식은 창의 [알림 센터](apps/editor/src/components/ui/notification-center.tsx)에 등록한다. 오류는 자동으로 펼치고 ✕로 닫는다.
+- 입력 오류와 대화상자 안의 실패는 [FieldError](apps/editor/src/ui/primitives.tsx) 말풍선을 해당 입력이나 버튼에 붙인다. 입력은 `aria-invalid`와 `aria-describedby`로 오류를 알린다.
+- 그림·수식·뷰어·연결의 상태는 대상이 쓰던 자리에서 표시한다. 대상의 기존 구역 안에서 상태와 내용을 교체한다.
 
 데이터 표는 [DataTable](apps/editor/src/components/DataTable.tsx)의 기본 밀도를 쓰고, 폭은 내용에 맞추되 화면 폭을 넘지 않는다.
 화면마다 글씨·행 간격을 줄이지 않는다. 숫자 열은 오른쪽 정렬이다. 같은 자리의 수치를 비교하기 위해서다.

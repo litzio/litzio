@@ -27,7 +27,7 @@ import { captionPrefixText, useCaptionNumberText } from "../cross-reference.tsx"
 import { MermaidPreview } from "../mermaid-preview.tsx";
 import { normalizeMermaidSource } from "../mermaid-source.ts";
 import { figureContent, isNewBlockPath, type TiptapJSON } from "../tiptap-document.ts";
-import { FieldError, Notice } from "../ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { blockCommandAppearance } from "../command-icons.ts";
 import { ObjectTool } from "./object-tool.tsx";
 import { focusBlock, handleTextblockMouseDown, isolateInputDrag, useCaptionPlaceholder, useObjectActions, usePropertyEntry, useSourceInputFocus, type DraftListener } from "./shared.ts";
@@ -338,7 +338,7 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
       {src ? <img crossOrigin={src.startsWith(client.url("/document/")) ? client.crossOrigin : undefined} key={src} src={src} alt={applied.imageAlt} hidden={imageFailed} data-testid="figure-image" contentEditable={false} onMouseDown={selectFigure} onDoubleClick={beginEdit}
         onError={() => setFailedSource(src)} onLoad={() => setFailedSource(undefined)} /> : null}
       {imageFailed ? (
-        <Notice tone="error" className="figure-image-error" data-testid="figure-image-error" contentEditable={false} onMouseDown={selectFigure} onDoubleClick={beginEdit}>{i18n.t("Image could not be loaded. Check the image path or URL.")}</Notice>
+        <InPlaceStatus tone="error" className="figure-image-error" data-testid="figure-image-error" contentEditable={false} onMouseDown={selectFigure} onDoubleClick={beginEdit}>{i18n.t("Image could not be loaded. Check the image path or URL.")}</InPlaceStatus>
       ) : null}
       {editableFigure && !src ? (
         <div className="figure-no-content" data-testid="figure-no-content" contentEditable={false}

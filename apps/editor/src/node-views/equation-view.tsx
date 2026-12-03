@@ -13,7 +13,7 @@ import { useEditorAuthoring, useEditorContentOnly } from "../editor-visibility.t
 import { useBlockNumber, useCaptionNumberText } from "../cross-reference.tsx";
 import { renderEquation } from "../equation-render.ts";
 import { isNewBlockPath } from "../tiptap-document.ts";
-import { FieldError, Notice } from "../ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { blockCommandAppearance } from "../command-icons.ts";
 import { ObjectTool } from "./object-tool.tsx";
 import { focusBlock, isolateInputDrag, useObjectActions, usePropertyEntry, useSourceInputFocus, type DraftListener } from "./shared.ts";
@@ -220,8 +220,8 @@ export function EquationFormula({ className, latex, testId, inline = false, onDo
   const result = renderEquation(latex, !inline);
   if (result.error) {
     return (
-      <Notice className={`${className} equation-preview-error`} tone="error" data-testid={`${testId}-error`} onDoubleClick={onDoubleClick}>{i18n.t("Equation preview unavailable:")}{" "}{result.error}
-      </Notice>
+      <InPlaceStatus className={`${className} equation-preview-error`} tone="error" data-testid={`${testId}-error`} onDoubleClick={onDoubleClick}>{i18n.t("Equation preview unavailable:")}{" "}{result.error}
+      </InPlaceStatus>
     );
   }
   return (

@@ -680,7 +680,7 @@ so no semantic operation, Core read-model extension or CLI command is added.
 
 ## Boundaries
 
-No workspace, recursive filesystem scan, folder watch, filesystem-wide or multi-document content search, accounts, autosave, new block semantics, overlay framework or persistence architecture is introduced. The right-side Document panel hosts Outline, Tables and Figures navigation: no properties inspector, AI panel, References panel or generic panel/extension framework is introduced. Buttons enter through the Base UI `components/ui/button`; Notice remains a separate presentation primitive.
+No workspace, recursive filesystem scan, folder watch, filesystem-wide or multi-document content search, accounts, autosave, new block semantics, overlay framework or persistence architecture is introduced. The right-side Document panel hosts Outline, Tables and Figures navigation: no properties inspector, AI panel, References panel or generic panel/extension framework is introduced. Buttons enter through the Base UI `components/ui/button`. Feedback surfaces follow [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터).
 
 Browser procedures and repeatable scratch preparation: [TEST_GUIDE](../test/TEST_GUIDE.md). Actual shell evidence: [#176 review](../reviews/editor-shell-176-2026-10-13.md); earlier visual evidence: [review record](editor-visual-refinement-v1-review.md).
 
@@ -1660,7 +1660,7 @@ descriptive file names. No CLI surface is added because no new semantic operatio
 
 Desktop Settings → About & updates also offers **Open log folder** / **로그 폴더 열기**
 (#712), using the existing small outline button. It disables during the request and
-shows a localized failure notice on error. This control is absent from HTTP Host and
+reports a localized failure in the window notification center. This control is absent from HTTP Host and
 Vite; the [Desktop diagnostic contract](desktop-distribution-v1.md#log-folder-and-process-diagnostics-712)
 owns its fixed path, IPC and logging behavior.
 

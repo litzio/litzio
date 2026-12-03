@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import type { CliIntegrationState, DesktopBridge, DesktopInfo, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { useNotifications } from "../components/ui/notification-center.tsx";
 import { PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
 import { hostConnection } from "../host-client.ts";
 import { applyPageBackground } from "../theme.ts";
@@ -106,6 +106,12 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
       try { setState(await desktop.cliIntegration()); } catch { /* Keep the first actionable error. */ }
     } finally { setBusy(false); }
   };
+  useNotifications([
+    ...(state?.conflict ? [{ id: `cli-conflict:${state.conflict}`, severity: "error" as const,
+      message: `${i18n.t("Another command or file conflicts with {{product}} CLI. Nothing was overwritten.")} ${state.conflict}` }] : []),
+    ...(problem ? [{ id: `cli-operation:${problem}`, severity: "error" as const, message: problem, testId: "cli-problem" }] : []),
+    ...(changed ? [{ id: "cli-path-changed", severity: "info" as const, message: i18n.t("PATH changes apply to new terminals.") }] : []),
+  ]);
   return <div data-testid="cli-integration" aria-busy={busy}>
     <Row label={i18n.t("Command-line tools (CLI)")} description={<>{i18n.t("Run {{command}} commands without installing Node.js.", { command: brand.cliCommand })}{state?.unsupported ? <p>{i18n.t("Available in the installed Windows app.")}</p> : null}</>}>
       <span role="status" data-testid="cli-status"><Status variant="plain" tone={!state ? "progress" : state.status === "installed" ? "ok" : state.status === "broken" ? "error" : "neutral"} label={!state ? i18n.t("Loading…") : state.status === "installed" ? i18n.t("On") : state.status === "broken" ? i18n.t("CLI path is broken") : i18n.t("CLI off")} /></span>
@@ -119,9 +125,6 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
       {problem || state?.conflict ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => void change()}>{i18n.t("Refresh CLI status")}</Button> : null}
       </div>
     </Row>
-    {changed ? <p className="type-helper" role="status">{i18n.t("PATH changes apply to new terminals.")}</p> : null}
-    {state?.conflict ? <Notice tone="error">{i18n.t("Another command or file conflicts with {{product}} CLI. Nothing was overwritten.")} {state.conflict}</Notice> : null}
-    {problem ? <Notice tone="error" data-testid="cli-problem">{problem}</Notice> : null}
   </div>;
 }
 
@@ -165,6 +168,10 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
   const [tableWrapProblem, setTableWrapProblem] = useState(false);
   const [logBusy, setLogBusy] = useState(false);
   const [logProblem, setLogProblem] = useState(false);
+  useNotifications(category === "about" ? [
+    ...(logProblem ? [{ id: "open-log-folder", severity: "error" as const, message: i18n.t("Could not open the log folder.") }] : []),
+    ...(problem ? [{ id: `desktop-update:${problem}`, severity: "error" as const, message: problem, testId: "update-problem" }] : []),
+  ] : []);
   const state = info?.update;
   const offered = state && "version" in state ? state : state?.phase === "error" ? state.update : undefined;
   const busy = state?.phase === "downloading" || state?.phase === "installing";
@@ -289,7 +296,6 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                       catch { setLogProblem(true); }
                       finally { setLogBusy(false); }
                     }}>{i18n.t("Open log folder")}</Button>
-                    {logProblem ? <Notice tone="error">{i18n.t("Could not open the log folder.")}</Notice> : null}
 
                     </Row>
                     </DaemonStatus>
@@ -315,7 +321,6 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                     {state?.phase === "downloading" ? (
                       <SettingsProgress max={100} value={state.percent} aria-label={i18n.t("Update download")} />
                     ) : null}
-                    {problem ? <Notice tone="error" data-testid="update-problem">{problem}</Notice> : null}
                   </div>
                   {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
                   <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}

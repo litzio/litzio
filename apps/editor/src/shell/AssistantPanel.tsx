@@ -1,3 +1,4 @@
+import { useNotifications } from "../components/ui/notification-center.tsx";
 import type { HostClient } from "../host-client.ts";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
 import { Status } from "@/components/ui/status.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { i18n, type MessageKey } from "../i18n.ts";
@@ -226,12 +227,12 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     return candidate;
   };
   // A provider failure reaches both the diagnostic and the model list; report that reason once.
-  const providerNotice = setup || (resumeProblem?.providerUnavailable ? resumeProblem.message : providerProblem);
-  const errorNotice = resumeProblem && !resumeProblem.providerUnavailable ? resumeProblem.message : problem;
-  const notices = <>
-    {providerNotice ? <Notice tone="error" className="assistant-notice"><p>{i18n.t(providerNotice, { defaultValue: providerNotice })}</p><Button variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button></Notice> : null}
-    {errorNotice && errorNotice !== providerNotice ? <Notice tone="error" className="assistant-notice">{errorNotice}</Notice> : null}
-  </>;
+  const providerNotice = setup || providerProblem;
+  const errorNotice = resumeProblem?.message || problem;
+  useNotifications(open && errorNotice && errorNotice !== providerNotice
+    ? [{ id: `assistant:${errorNotice}`, message: errorNotice, severity: "error",
+      ...(resumeProblem?.providerUnavailable && !settingsDisabled ? { actionLabel: i18n.t("Open Assistant settings"), reveal: onSettings } : {}),
+    }] : []);
   /** Leaves the shown conversation for a new empty one; the draft and its attachments stay. */
   const startConversation = async (isCurrent: () => boolean) => {
     let catalog = models;
@@ -342,7 +343,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
-      {history ? <AssistantHistory entries={history} pending={pending} notices={notices} onResume={entry => void resumeHistory(entry)}
+      {history ? <AssistantHistory entries={history} pending={pending} onResume={entry => void resumeHistory(entry)}
         archiveUnavailable={entry => entry.id === conversation?.id && active ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined}
         onRename={renameHistory} onArchive={archiveHistory} />
         : conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
@@ -400,7 +401,6 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
           {submissionActions(value)}
         </div>)}
       {!history && !conversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("Ask about your document")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
-      {!history && notices}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>
@@ -409,8 +409,11 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {percent !== null && percent >= 80 ? <p className="assistant-warning type-helper">{i18n.t("Context is nearly full. Start a new conversation soon.")}</p> : null}
       {models && !catalogModel ? <p role="status">{i18n.t("Choose a model and reasoning effort from the available list.")}</p> : null}
-      <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup}
-        placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} />
+      {providerNotice ? <InPlaceStatus tone="error" className="assistant-provider-status">
+        <p>{i18n.t(providerNotice, { defaultValue: providerNotice })}</p>
+        <Button type="button" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button>
+      </InPlaceStatus> : <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup}
+        placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} />}
       <div className="assistant-controls">
         <AssistantChoice label={i18n.t("Provider")} value={providerLabel(provider)}
           help={i18n.t(conversation ? "Provider is fixed after a conversation starts. Start a new conversation to change it." : "These choices apply only to this conversation. Defaults are in Assistant settings.")}

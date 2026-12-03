@@ -7,7 +7,7 @@ import { createDocumentRequests } from "../document-session.ts";
 import { DocumentEditor, type DocumentEditorHandle } from "../DocumentEditor.tsx";
 import { Button } from "../components/ui/button.tsx";
 import type { ReadingPosition } from "../document-reading.ts";
-import { Notice } from "../ui/primitives.tsx";
+import { Notice } from "./screen-notice.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
 import { useNotifications } from "../components/ui/notification-center.tsx";
 import { useLocalWriteVerification } from "../useLocalWriteVerification.ts";

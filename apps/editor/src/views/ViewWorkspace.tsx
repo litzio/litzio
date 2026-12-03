@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { desktopConnection } from "../desktop-connection.ts";
 import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
-import { Notice } from "../ui/primitives.tsx";
+import { Notice } from "./screen-notice.tsx";
 import { i18n } from "../i18n.ts";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenDocumentResult } from "@litzio/plugin-sdk";
 import { matchesFileAction } from "../../shared/plugin-file-actions.ts";

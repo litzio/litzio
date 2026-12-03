@@ -258,12 +258,12 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   }
   await github.getByRole("textbox", { name: "GitHub address", exact: true }).fill("https://github.com/litzio-fixtures/rate-limited");
   await github.getByRole("button", { name: "Find", exact: true }).click();
-  const rateError = github.getByRole("alert");
+  const rateError = page.getByRole("alert").filter({ hasText: "GitHub rate limit reached." });
   const loginHint = "Sign in with GitHub CLI or set GH_TOKEN to raise the limit.";
   await expect(rateError).toContainText("GitHub rate limit reached. Try again after");
   await expect(github.getByText(loginHint, { exact: true })).toHaveCount(0);
   await page.keyboard.press("Tab");
-  const rateDetails = github.getByRole("button", { name: "Plugin status details" });
+  const rateDetails = rateError.getByRole("button", { name: "Plugin status details" });
   await expect(rateDetails).toBeFocused();
   await expect(rateDetails).toHaveAccessibleDescription(loginHint);
   await expect(page.getByText(loginHint, { exact: true })).toBeVisible();
@@ -272,7 +272,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await page.setViewportSize({ width: 1440, height: 1100 });
     for (const theme of ["light", "dark"]) {
       await page.evaluate(async theme => { const { applyTheme } = await import("/src/theme.ts"); await applyTheme(theme, false); }, theme);
-      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("GitHub 요청 한도에 도달했습니다.");
+      await expect(page.getByRole("alert").filter({ hasText: "GitHub 요청 한도에 도달했습니다." })).toBeVisible();
       await captureRateLimit(`after-${theme}`);
     }
     await page.evaluate(async () => {
@@ -516,7 +516,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await serviceUrl.focus();
   await serviceUrl.press("Tab");
   await expect(dialog.getByRole("switch", { name: "Simulate failure", exact: true })).toHaveAttribute("aria-invalid", "true");
-  await expect(dialog.locator(".settings-row").filter({ has: page.getByRole("switch", { name: "Simulate failure", exact: true }) }).getByRole("alert")).toHaveText("Save failed: Enter a value of the expected type.");
+  await expect(dialog.getByRole("switch", { name: "Simulate failure", exact: true })).toHaveAccessibleDescription("Save failed: Enter a value of the expected type.");
   await page.unroute("**/api/plugins");
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -537,8 +537,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(serviceUrl).toHaveAttribute("aria-invalid", "true");
   await expect(serviceUrl).toHaveValue("");
   await expect(dialog.locator('[id="' + await serviceUrl.getAttribute("aria-describedby") + '"]')).toContainText("This value is too short. Enter a longer value.");
-  // The error belongs to the Service URL Row, not to the row below it.
-  await expect(dialog.locator(".settings-row").filter({ has: page.getByRole("textbox", { name: "Service URL", exact: true }) }).getByRole("alert")).toHaveText("Save failed: This value is too short. Enter a longer value.");
+  // The Service URL input describes the attached error.
+  await expect(dialog.getByRole("textbox", { name: "Service URL", exact: true })).toHaveAccessibleDescription("Save failed: This value is too short. Enter a longer value.");
   if (screenshots) await page.screenshot({ path: "tmp/plugin-settings-1407/error-1440.png", mask: [page.locator(".activity-bar-status")] });
   await serviceUrl.fill("https://fixture.example.test/service");
   await serviceUrl.press("Tab");

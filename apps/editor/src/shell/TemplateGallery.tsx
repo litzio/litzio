@@ -1,3 +1,4 @@
+import { useNotifications } from "../components/ui/notification-center.tsx";
 import { TaskHeader } from "../components/ui/task-header.tsx";
 import type { HostClient } from "../host-client.ts";
 import { useHostClient } from "../host-context.tsx";
@@ -13,7 +14,7 @@ import { messageOf } from "../document-session.ts";
 import { templateLanguage, createTemplateRequest } from "../template-api.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import "./template-gallery.css";
 
 const triggerFor = (item: TemplateSummary) => `template-${encodeURIComponent(item.id)}`;
@@ -75,6 +76,16 @@ export function TemplateGallery({ active, revision, disabled, onCreate, onOpenFo
     return () => abort.abort();
   }, [selected, language, open, catalog]);
   const choose = (item: TemplateSummary, id: string) => { setSelected(item); setTriggerId(id); setOpen(true); };
+  useNotifications(active ? [
+    ...(problem ? [{ id: `template-gallery:${problem}`, message: problem, severity: "error" as const }] : []),
+    ...(catalog?.problems.length ? [{
+      id: "template-catalog", message: templateText("Some user templates could not be loaded."), severity: "warning" as const,
+      revision: JSON.stringify(catalog.problems),
+      render: () => <><p>{templateText("Some user templates could not be loaded.")}</p>
+        <div>{catalog.problems.map(item => <p key={item.file} tabIndex={0} title={item.error} aria-label={`${item.file}: ${item.error}`}>{item.file}</p>)}</div>
+      </>,
+    }] : []),
+  ] : []);
   const sections = [{ kind: "builtin", label: templateText("Built-in templates") }, { kind: "user", label: templateText("User templates") }];
   return <section className="template-gallery task-surface" aria-label={i18n.t("Template gallery")}>
     <TaskHeader title={i18n.t("Template gallery")} actions={
@@ -84,10 +95,7 @@ export function TemplateGallery({ active, revision, disabled, onCreate, onOpenFo
           <FolderOpen aria-hidden="true" />{templateText("Open template folder")}</Button>
         <Button size="icon-sm" variant="ghost" aria-label={i18n.t("Refresh")} disabled={loading} onClick={() => { setOpen(false); setRefresh(value => value + 1); }}><RotateCcw aria-hidden="true" /></Button>
       </div>} />
-    {problem ? <Notice tone="error">{problem}</Notice> : null}
-    {loading ? <p role="status">{i18n.t("Loading…")}</p> : null}
-    {catalog?.problems.length ? <Notice tone="warning"><strong>{templateText("Some user templates could not be loaded.")}</strong>
-      <ul>{catalog.problems.map(item => <li key={item.file} tabIndex={0} title={item.error} aria-label={`${item.file}: ${item.error}`}>{item.file}</li>)}</ul></Notice> : null}
+    {loading && !catalog ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}
     <Popover open={active && open} triggerId={triggerId} onOpenChange={(next, details) => {
       if (!next) { setOpen(false); return; }
       const id = details.trigger?.id;
@@ -120,8 +128,8 @@ export function TemplateGallery({ active, revision, disabled, onCreate, onOpenFo
         <div className="template-preview-header"><strong>{selected?.name}</strong><span>{i18n.t("Read-only")}</span></div>
         {selected?.description ? <p className="template-preview-description">{selected.description}</p> : null}
         <div ref={scroll} className="template-preview-scroll" role="region" tabIndex={0} aria-label={templateText("Preview content")}>
-          {previewProblem ? <Notice tone="error">{previewProblem}</Notice> : null}
-          {!preview || preview.id !== selected?.id ? <p role="status">{i18n.t("Loading…")}</p> : null}
+          {previewProblem ? <InPlaceStatus tone="error">{previewProblem}</InPlaceStatus>
+            : !preview || preview.id !== selected?.id ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}
           {preview ? <div hidden={!!previewProblem || preview.id !== selected?.id}><DocumentEditor preview readOnly highlights={false} document={preview.document} documentPath={preview.path}
             onStructuralReject={() => setPreviewProblem(templateText("Could not display this template."))} /></div> : null}
         </div>

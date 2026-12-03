@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Ellipsis, Pencil } from "lucide-react";
 import { ASSISTANT, type AiProvider, type AssistantConversationInfo } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
@@ -14,8 +14,8 @@ export const pathName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\
 export const providerLabel = (provider: AiProvider | undefined) => provider === "copilot" ? "GitHub Copilot" : provider === "ollama" ? "Ollama" : "Codex";
 
 /** The history list the Assistant panel shows instead of the transcript; the panel owns the Host requests. */
-export function AssistantHistory({ entries, pending, notices, archiveUnavailable, onResume, onRename, onArchive }: {
-  entries: AssistantConversationInfo[]; pending: boolean; notices: ReactNode;
+export function AssistantHistory({ entries, pending, archiveUnavailable, onResume, onRename, onArchive }: {
+  entries: AssistantConversationInfo[]; pending: boolean;
   /** Why the row cannot be archived now; the Host makes the same check. */
   archiveUnavailable(entry: AssistantConversationInfo): string | undefined;
   onResume(entry: AssistantConversationInfo): void;
@@ -51,7 +51,6 @@ export function AssistantHistory({ entries, pending, notices, archiveUnavailable
         <Archive aria-hidden="true" />{i18n.t("Archived")}</Button>
     </div>
     <Input ref={searchInput} aria-label={i18n.t("Search conversation history")} className="assistant-history-search" placeholder={i18n.t("Title or folder name")} value={search} disabled={pending} onChange={event => setSearch(event.target.value)} />
-    {notices}
     {!matches.length ? <p>{i18n.t(empty)}</p> : matches.map((entry, index) => {
       const unavailable = archiveUnavailable(entry);
       const move = () => {

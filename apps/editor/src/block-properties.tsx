@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useEditorAuthoring } from "./editor-visibility.ts";
 import { useDocumentBounds } from "./ui/use-document-bounds.ts";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { PROPERTY_APPLY_SHORTCUT } from "./shortcuts.ts";
-import { Notice } from "./ui/primitives.tsx";
+import { FieldError } from "./ui/primitives.tsx";
 
 /** Explicit block editing. Selection and outside interaction never apply or discard input. */
 export function BlockProperties({
@@ -69,6 +69,7 @@ export function PropertyForm({ kind, testId, error, busy, onApply, onCancel, chi
   onApply(): void; onCancel(): void; children: ReactNode;
 }) {
   useTranslation();
+  const errorId = useId();
   return (
     <form
       aria-label={i18n.t("{{kind}} properties", { kind })}
@@ -85,10 +86,9 @@ export function PropertyForm({ kind, testId, error, busy, onApply, onCancel, chi
       }}
     >
       {children}
-      {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="form-actions">
         <Button type="button" size="sm" variant="outline" onClick={onCancel} data-testid={`${testId}-cancel`}>{i18n.t("Cancel")}</Button>
-        <Button type="submit" size="sm" disabled={busy} data-testid={`${testId}-apply`}>{i18n.t("Apply")}</Button>
+        <FieldError id={errorId} side="top">{error}</FieldError><Button type="submit" size="sm" disabled={busy} aria-describedby={error ? errorId : undefined} data-testid={`${testId}-apply`}>{i18n.t("Apply")}</Button>
       </div>
     </form>
   );

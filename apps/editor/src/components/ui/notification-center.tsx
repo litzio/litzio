@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties, type KeyboardEventHandler, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, ChevronDown, ChevronRight, X } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, CircleAlert, Info, TriangleAlert, X } from "lucide-react";
 import { Button } from "./button.tsx";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "./popover.tsx";
@@ -69,6 +69,8 @@ export function useNotifications(items: Notification[]) {
 }
 
 export function NotificationSource({ items }: { items: Notification[] }) { useNotifications(items); return null; }
+
+const severityIcons = { info: Info, warning: TriangleAlert, error: CircleAlert };
 
 function expandsAutomatically(item: Notification) {
   return item.autoExpand ?? (item.severity !== "info" || !!item.actionLabel);
@@ -155,11 +157,12 @@ export function NotificationCenter({ items }: { items: RegisteredNotification[] 
   const contents = (
     <ul ref={list} hidden={!expanded && !manualMounted} id="notification-list" aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
       const rows = entries.map(item => <li key={item.id} data-severity={item.severity} data-ending-style={!visible.some(next => next.id === item.id) ? "" : undefined} inert={!visible.some(next => next.id === item.id)} aria-hidden={!visible.some(next => next.id === item.id) || undefined}>
+      <NotificationSeverity severity={item.severity} />
       <div className="notification-content">
         {entries.length === 1 && item.context ? <p className="notification-context">{item.context}</p> : null}
         <div data-testid={visible.some(next => next.id === item.id) ? item.testId : undefined} role={!visible.some(next => next.id === item.id) ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
         {item.render ? item.render() : <p>{item.message}</p>}
-        {item.reveal ? <Button className="notification-reveal" size="sm" variant="ghost" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
+        {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
         </div>
       </div>
       <Button size="icon-sm" variant="ghost" aria-label={item.dismissLabel ?? i18n.t("Dismiss notification")}
@@ -218,6 +221,7 @@ function NotificationGroup({ summary, context, severity, expanded, onToggle, onD
   return <li className="notification-group" data-severity={severity}>
     <div>
       <div className="notification-group-heading">
+        <NotificationSeverity severity={severity} />
         <div className="notification-content">
           {context ? <p className="notification-context">{context}</p> : null}
           <Button size="sm" variant="ghost" aria-expanded={expanded} aria-controls={id} onClick={onToggle}>
@@ -229,6 +233,12 @@ function NotificationGroup({ summary, context, severity, expanded, onToggle, onD
       <ul id={id} hidden={!expanded} aria-label={summary}>{children}</ul>
     </div>
   </li>;
+}
+
+function NotificationSeverity({ severity }: { severity: Notification["severity"] }) {
+  const Icon = severityIcons[severity];
+  const label = i18n.t(severity === "error" ? "Error" : severity === "warning" ? "Warning" : "Information");
+  return <span className="notification-severity" data-severity={severity}><Icon aria-hidden="true" /><span className="sr-only">{label}</span></span>;
 }
 
 function visibleIdsForMotion(items: Notification[]) { return JSON.stringify(items.map(item => item.id)); }

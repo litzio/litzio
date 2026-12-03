@@ -1,3 +1,4 @@
+import { useNotifications } from "./components/ui/notification-center.tsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Info, Plus } from "lucide-react";
 import { Button } from "./components/ui/button.tsx";
@@ -15,7 +16,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
-import { FieldError, Notice } from "./ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
 
 type Source = { sourceId: string; path: string; name?: string; official?: true };
 type Entry = { id: string; name: string; description?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
@@ -251,9 +252,10 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     if (items.some(item => item.env.length)) setPublishConfirm(items);
     else void publish(items);
   };
+  useNotifications(active && error ? [{ id: `plugin-sources:${error}`, severity: "error", message: error,
+    actionLabel: i18n.t("Retry"), reveal: () => void refresh() }] : []);
   return <div className="plugin-sources">
-    {error ? <Notice tone="error">{error} <Button size="sm" variant="outline" onClick={() => void refresh()}>{i18n.t("Retry")}</Button></Notice> :
-      !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
+    {!error && !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
     {sources?.length === 0 ? <EmptyState title={i18n.t("No plugin sources yet")}
       description={i18n.t("Paste the folder path or web address provided by your organization.")}
       action={<Button ref={addButton} size="sm" onClick={startAdd}><Plus />{i18n.t("Add source…")}</Button>} /> : null}
@@ -279,7 +281,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           }}>{i18n.t("Remove…")}</Button>
         </div>
       </div>}
-      {catalog.problem ? <Notice tone="error">{catalog.problem}</Notice> : null}
+      {catalog.problem ? <InPlaceStatus tone="error">{catalog.problem}</InPlaceStatus> : null}
       {!catalog.entries && !catalog.problem ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
       {rows?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} /> : null}
       {rows?.length ? <>
