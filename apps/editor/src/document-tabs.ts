@@ -15,11 +15,18 @@ export function activeAfterClose<T extends { id: string }>(tabs: readonly T[], a
 /** Navigation only. Sessions remain keyed by document id under one stable React parent. */
 type EditorGroup = { id: number; tabs: string[]; active: string | null };
 export type EditorGroups = { groups: EditorGroup[]; focused: number };
+export type TabPosition = {
+  /** The next tab at the insertion point. Null inserts at the end. */
+  before?: string | null;
+  /** A new group created at the left edge goes before the remaining group. */
+  leading?: boolean;
+};
+export type TabPlacement = TabPosition & { group: number };
 export const initialEditorGroups: EditorGroups = { groups: [{ id: 0, tabs: [], active: null }], focused: 0 };
 export type GroupAction =
   | { type: "reset"; tabs: string[]; active: string | null }
   | { type: "select"; id: string }
-  | { type: "open"; id: string; group?: number; background?: boolean }
+  | ({ type: "open"; id: string; group?: number; background?: boolean } & TabPosition)
   | { type: "close"; id: string }
   | { type: "merge" };
 
@@ -36,7 +43,9 @@ export function editorGroups(state: EditorGroups, action: GroupAction): EditorGr
     return { groups: state.groups.map(group => group === owner ? { ...group, active: action.id } : group), focused: owner.id };
   }
   const target = action.type === "open" ? action.group ?? state.focused : undefined;
-  if (action.type === "open" && owner?.id === target) return action.background ? state : editorGroups(state, { type: "select", id: action.id });
+  if (action.type === "open" && owner?.id === target && (action.before === undefined || action.before === action.id)) {
+    return action.background ? state : editorGroups(state, { type: "select", id: action.id });
+  }
   let groups = state.groups.map(group => {
     if (group === owner) {
       const active = activeAfterClose(group.tabs.map(id => ({ id })), group.active, action.id);
@@ -48,9 +57,16 @@ export function editorGroups(state: EditorGroups, action: GroupAction): EditorGr
     if (!groups.some(group => group.id === target)) {
       // Only the two stable group ids are allowed. A caller cannot create a third column.
       if (groups.length >= 2 || target !== 0 && target !== 1) return state;
-      groups = [...groups, { id: target, tabs: [], active: null }];
+      const group = { id: target, tabs: [], active: null };
+      groups = action.leading ? [group, ...groups] : [...groups, group];
     }
-    groups = groups.map(group => group.id === target ? { ...group, tabs: [...group.tabs, action.id], active: action.background ? group.active ?? action.id : action.id } : group);
+    groups = groups.map(group => {
+      if (group.id !== target) return group;
+      const tabs = [...group.tabs];
+      const next = action.before == null ? -1 : tabs.indexOf(action.before);
+      tabs.splice(next < 0 ? tabs.length : next, 0, action.id);
+      return { ...group, tabs, active: action.background ? group.active ?? action.id : action.id };
+    });
   }
   groups = groups.filter(group => group.tabs.length);
   if (!groups.length) return initialEditorGroups;

@@ -123,7 +123,7 @@ the text editor and never provides a raw native-document replacement path.
 
 ## Two editor groups (#488)
 
-There are at most two editor groups, in fixed equal columns separated by a 1px
+There are at most two editor groups, in resizable columns separated by a 1px
 structural boundary. Each has its own scrolling tablist and active-document
 Read/Edit/Source, Save/status and File actions at the right. The title strip is shared.
 Pointer or keyboard focus in a group's tabs, actions or document makes that group
@@ -139,6 +139,22 @@ Both documents remain
 independently scrollable and editable. The focused group's tab row uses the existing
 selected-surface color as a cue; individual tab selection keeps its accent marker.
 Equal filenames keep their distinguishing parent-folder labels across both groups.
+
+With a desktop pointer, drag an openable Explorer file or an open tab into an
+editor group. The tab row shows an insertion line and uses the indicated tab
+order, including when reordering within a group. Dropping on the document area
+targets the group under the pointer. In a single group with room to split,
+the outer left and right strips indicate a new group on that side.
+Escape, release outside the targets, or removal of the dragged item cancels the drag.
+Files follow their normal Open or default plugin file action, including the
+chooser when multiple default actions match. Opening a document already in a tab
+reuses that tab. Moving an open tab, including a plugin screen or file-action
+tab, keeps its existing session and scroll position. The moved tab receives
+focus, and the existing context-menu and keyboard paths remain available.
+See the [edge target](assets/drag-tabs-2200/1440-edge-light.png),
+[insertion line](assets/drag-tabs-2200/1440-tab-light.png),
+[dark theme](assets/drag-tabs-2200/1440-tab-dark.png), and
+[1920px group layout](assets/drag-tabs-2200/1920-groups-light.png).
 
 Floating editor controls stay inside their owning group's native document viewport,
 excluding its scrollbar: text formatting, slash/insert/block menus and inline link,

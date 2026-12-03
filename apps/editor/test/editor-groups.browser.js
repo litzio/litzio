@@ -1,5 +1,5 @@
 // Two independent visible documents; moving changes navigation, never editor identity.
-async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect, screenshots = false, pluginFixture, brand }) => {
+async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect, screenshots = false, pluginFixture, brand, removeTabFixture }) => {
   const check = (value, message) => { if (!value) throw new Error(message); };
   const origin = page.url().split('/').slice(0,3).join('/');
   const loaded = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
@@ -10,6 +10,31 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   const read = async path => (await page.request.get(`${origin}/api/document?path=${encodeURIComponent(path)}`, { headers: { Connection: "close" } })).json();
   const groups = () => page.locator('[data-editor-group]');
   const surface = id => page.locator(`[data-document-tab="${id}"]`);
+  const explorerFile = path => page.getByTestId('sidebar').locator(`[role="treeitem"][data-path=${JSON.stringify(path)}]`);
+  const dropIndicator = page.locator('.editor-tab-drop-indicator');
+  const tabDrop = async (source, target, { edge, cancel, capture, whileDragging } = {}) => {
+    await source.scrollIntoViewIfNeeded();
+    const start = await source.boundingBox();
+    const x = start.x + start.width / 2, y = start.y + start.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(x, y + 12, { steps: 4 });
+      const end = await target.boundingBox();
+      const dropX = edge === 'right' ? end.x + end.width - 12 : edge === 'left' ? end.x + 12 : end.x + end.width / 4;
+      const dropY = end.y + (edge ? 90 : end.height / 2);
+      await page.mouse.move(dropX, dropY, { steps: 10 });
+      // Chromium needs another move over the destination to deliver dragover reliably.
+      await page.mouse.move(dropX + 1, dropY);
+      await expect(dropIndicator).toHaveAttribute('data-drop-kind', edge ? 'area' : 'tab');
+      if (capture) await page.screenshot({ path: `tmp/drag-tabs-2200-${capture}.png` });
+      await whileDragging?.();
+      if (cancel) await page.keyboard.press('Escape');
+    } finally {
+      await page.mouse.up();
+    }
+    await expect(dropIndicator).toBeHidden();
+  };
   const rowOf = async id => page.locator('[data-editor-group]').filter({ has: page.locator(`#tab-${id}`) });
   const context = async (id, label) => {
     await page.locator(`#tab-${id}`).click({button:'right'});
@@ -284,6 +309,31 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   if (screenshots) await page.screenshot({path:'tmp/visual-refinement/groups-640.png'});
   await page.setViewportSize({width:1440,height:900});
   await expect(groups()).toHaveCount(1);
+  const tabA = page.locator(`#tab-${aid}`);
+  const tabC = page.getByRole('tab', { name: 'technical-3.md', exact: true });
+  await tabDrop(explorerFile(waitingPath), groups().first(), { edge: 'right' });
+  await expect(groups()).toHaveCount(2);
+  await expect(groups().last().getByRole('tab', { name: 'technical-3.md', exact: true })).toBeVisible();
+  const beforeDragA = await state(aid, 'groupEditorA');
+  await tabDrop(tabA, tabC);
+  await expect(groups().last().getByRole('tab')).toHaveText(['technical-1.md•', 'technical-3.md']);
+  await expect(tabA).toBeFocused();
+  check(JSON.stringify(await state(aid, 'groupEditorA')) === JSON.stringify(beforeDragA) &&
+    (await surface(aid).locator('.document-editor').innerText()).includes('Group A '), 'Dragging discarded the original editor or its unsaved state');
+  // The compact tablist can hide inactive tabs with Explorer and Outline docked.
+  await page.setViewportSize({width:1920,height:900});
+  await tabDrop(tabC, tabA);
+  await expect(groups().last().getByRole('tab')).toHaveText(['technical-3.md', 'technical-1.md•']);
+  await tabDrop(tabA, tabC, { cancel: true });
+  await expect(groups().last().getByRole('tab')).toHaveText(['technical-3.md', 'technical-1.md•']);
+  await context(aid, 'Move to other group');
+  await page.getByRole('button', { name: 'Close technical-3.md', exact: true }).click();
+  await tabDrop(explorerFile(waitingPath), groups().first(), { edge: 'left' });
+  await expect(groups()).toHaveCount(2);
+  await expect(groups().first().getByRole('tab', { name: 'technical-3.md', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close technical-3.md', exact: true }).click();
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator(`#tab-${aid}`).click();
   await command('Open to the right');
   await expect(groups()).toHaveCount(2);
   await command('Undo');
@@ -478,6 +528,23 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expect(tab(5)).toHaveCount(1);
   await expect(tab(6)).toHaveCount(0);
   await expect(groups().first().getByRole('tab')).toHaveAttribute('id',opposite);
+  // The Explorer watcher can remove the source before the browser delivers dragend.
+  const originalA = (await read(a)).source;
+  try {
+    await tabDrop(explorerFile(a), groups().first().getByRole('tab'), {
+      cancel: true,
+      async whileDragging() {
+        removeTabFixture();
+        await expect(explorerFile(a)).toHaveCount(0);
+        await expect(dropIndicator).toBeHidden();
+        // Leaving this flag enabled also disables pointer input in document preview frames.
+        await expect(page.locator('.app-shell')).not.toHaveAttribute('data-tab-dragging');
+      },
+    });
+  } finally {
+    removeTabFixture(originalA);
+  }
+  await expect(explorerFile(a)).toBeVisible();
   if (screenshots) {
     const dir = 'docs/design/assets/outline-in-group-2148';
     const headers = { Connection: 'close', Origin: origin };
@@ -494,10 +561,33 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
       await page.screenshot({ path: `${dir}/${name}.png` });
     };
     try {
+      // Capture the drag affordances before the existing multi-viewport Outline sweep.
+      const cleanRight = file('technical-3.md');
       await page.evaluate(({ prefix, path }) => {
         localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths: [path], activePath: path }));
         localStorage.removeItem(prefix + '.splitRatio');
         localStorage.removeItem(prefix + '.document-panelWidth');
+      }, { prefix: brand.storagePrefix, path: a });
+      await setUi('light', 1440, 900);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
+      await expect(explorerFile(cleanRight)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await tabDrop(explorerFile(cleanRight), groups().first(), { edge: 'right', capture: '1440-edge-light' });
+      await expect(groups()).toHaveCount(2);
+      const leftCaptureTab = page.getByRole('tab', { name: 'technical-1.md', exact: true });
+      const rightCaptureTab = page.getByRole('tab', { name: 'technical-3.md', exact: true });
+      await tabDrop(rightCaptureTab, leftCaptureTab, { cancel: true, capture: '1440-tab-light' });
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.screenshot({ path: 'tmp/drag-tabs-2200-1920-groups-light.png' });
+      await page.evaluate(prefix => {
+        localStorage.setItem(prefix + '.theme', 'dark');
+        document.documentElement.dataset.theme = 'dark';
+      }, brand.storagePrefix);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await tabDrop(rightCaptureTab, leftCaptureTab, { cancel: true, capture: '1440-tab-dark' });
+      await page.evaluate(({ prefix, path }) => {
+        localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths: [path], activePath: path }));
       }, { prefix: brand.storagePrefix, path: a });
       // 1) Single group (unchanged) + 640px check
       for (const [label, width, height] of [['1440', 1440, 900], ['1920', 1920, 1080]]) {
@@ -517,7 +607,6 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
       await snap('single-group-640-dark');
 
       // 2) Split: left doc + right doc (left focus and right focus; use unedited technical-3.md)
-      const cleanRight = file('technical-3.md');
       await page.evaluate(({ prefix, paths }) => {
         localStorage.setItem(prefix + '.openTabs.v2', JSON.stringify({ paths, activePath: paths[0] }));
       }, { prefix: brand.storagePrefix, paths: [a, cleanRight] });

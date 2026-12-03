@@ -1,5 +1,6 @@
 import { fileActionMatchDepth, matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ViewScreen } from "./view-api.ts";
+import type { TabPlacement } from "../document-tabs.ts";
 
 export function viewFileActions(screens: readonly ViewScreen[], path: string) {
   const entries = screens.flatMap(screen =>
@@ -23,4 +24,4 @@ export function defaultViewFileActions(screens: readonly ViewScreen[], path: str
 }
 
 export type ViewFileAction = ReturnType<typeof viewFileActions>[number];
-export type OpenPluginFile = (entry: ViewFileAction, path: string) => boolean;
+export type OpenPluginFile = (entry: ViewFileAction, path: string, placement?: TabPlacement) => boolean;

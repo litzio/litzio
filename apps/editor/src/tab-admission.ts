@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { EditorFileResponse } from "../shared/document-protocol.ts";
 import type { EditorSession, SessionSnapshot } from "./DocumentTab.tsx";
 import { type HostClient, getHostClient } from "./host-client.ts";
-import { openedTab, type GroupAction } from "./document-tabs.ts";
+import { openedTab, type GroupAction, type TabPosition } from "./document-tabs.ts";
 import { newRecoveryId, recoveryStorage, type RecoveryRecord } from "./recovery-storage.ts";
 import { prepareRecovery } from "./recovery-restore.ts";
 import { UiError } from "./ui-message.ts";
@@ -21,22 +21,22 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
   sessions: MutableRefObject<Map<string, EditorSession>>;
   setTabs: Dispatch<SetStateAction<Tab[]>>;
   navigate: Dispatch<GroupAction>;
-  placeTab: (id: string, group?: number) => void;
+  placeTab: (id: string, group?: number, position?: TabPosition) => void;
   rememberTabs: () => void;
   setRecoveryReview: (value: null) => void;
   refreshRecovery: () => Promise<RecoveryRecord[] | null>;
 }) {
-  function acceptFile(file: EditorFileResponse, client: HostClient, group = focused): void {
+  function acceptFile(file: EditorFileResponse, client: HostClient, group = focused, position?: TabPosition): void {
     client.assertCurrent();
     startupOverrides.current.add(file.path);
     const existing = openedTab(latestTabs.current, file.path);
     const target = splitAvailable.current ? group : focused;
-    if (existing) placeTab(existing.id, target);
+    if (existing) placeTab(existing.id, target, position);
     else {
       const id = `document-${++nextId.current}`;
       const recoveryId = newRecoveryId();
       setTabs(previous => [...previous, { client, id, path: file.path, file, recoveryId }]);
-      placeTab(id, target);
+      placeTab(id, target, position);
     }
   }
   async function restoreRecovery(record: RecoveryRecord): Promise<void> {
