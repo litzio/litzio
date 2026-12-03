@@ -101,15 +101,15 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
               disabled={disabled} onClick={() => onClose(tab.id)}><X aria-hidden="true" /></button>
           </div>;
           return onOpenRight && onMove ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
-            { id: "open-right", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(tab.id) },
-            { id: "move-group", label: i18n.t("Move to other group"), icon: <ArrowLeftRight aria-hidden="true" />, disabled: moveDisabled, run: () => onMove(tab.id) },
-            { id: "close", label: i18n.t("Close"), icon: <X />, run: () => onClose(tab.id) },
+            { id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(tab.id) },
+            { id: "move-group", group: "open", label: i18n.t("Move to other group"), icon: <ArrowLeftRight aria-hidden="true" />, disabled: moveDisabled, run: () => onMove(tab.id) },
+            { id: "close", group: "close", label: i18n.t("Close"), icon: <X />, run: () => onClose(tab.id) },
             ...([
               ["Close Others", tabs.filter(other => other.id !== tab.id)],
               ["Close to the Left", tabs.slice(0, index)],
               ["Close to the Right", tabs.slice(index + 1)],
             ] as const).map(([label, targets]) => ({
-              id: label, label: i18n.t(label), icon: <X />, disabled: !targets.length || !onCloseMany,
+              id: label, group: "close", label: i18n.t(label), icon: <X />, disabled: !targets.length || !onCloseMany,
               run: () => onCloseMany?.(targets.map(target => target.id)),
             })),
           ]} /> : tabRow;

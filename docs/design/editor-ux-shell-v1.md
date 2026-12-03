@@ -164,7 +164,7 @@ wrap or scroll within the group. It observes that viewport as well as the overla
 window resize, group resize/movement and document scrolling refit the same controls.
 Single-group mode retains the previous window/header bounds and CSS size limits.
 
-The tab context menu offers Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser. See the [light menu](assets/tab-close-1940/after-light.png), [dark menu](assets/tab-close-1940/after-dark.png) and [leftmost tab](assets/tab-close-1940/after-disabled.png).
+The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
 ### Reopen closed tab (#2040)
 
@@ -350,6 +350,8 @@ Open in File Explorer (when supported), Refresh and Close folder through the sha
 ContextMenu. Its action definitions are shared with the existing header + and More
 menu; the + remains the New document shortcut. Existing More-button keyboard access
 and shared ContextMenu Shift+F10/Menu-key handling remain available.
+Folder context menus separate creation, opening, path copying, refresh and closing or deletion
+where those actions are available.
 
 Right-clicking Explorer blank space uses that root's actions when exactly one root
 is open. With zero or multiple roots it offers only Open folder, avoiding an ambiguous
@@ -410,7 +412,9 @@ the document body follows the [block context-menu boundary](#body-block-context-
 while Outline retains native behavior; child-folder rows, opened root headers and
 Explorer blank space follow the folder context-menu contract above. There are no new ellipsis,
 toolbar, F2 or Delete entries. Target-local data supplies IDs, labels, icons, visibility and execution;
-there is no global registry. Keyboard menu navigation is independent of tree arrows; Escape
+there is no global registry. Separators distinguish opening, chat and information, plugin
+actions, path copying, and rename/delete. The shared ContextMenu inserts a separator only
+between adjacent visible action groups. Keyboard menu navigation is independent of tree arrows; Escape
 restores the target row. Choosing an action hands focus to its shared dialog.
 
 Rename uses a small dialog with the selected stem and a separate immutable extension, matching
@@ -911,7 +915,12 @@ requiring an editor caret. Selection stages the existing bibliography declaratio
 applies it. See [bibliography connections](citations-v1.md#connect-and-disconnect-bibliography-files-438).
 
 Base UI Combobox owns keyboard/pointer highlighting, selection and IME handling inside the shared
-Dialog. Filtering highlights the first match; the first Down moves to the next available result.
+Dialog. The first 50 ranked matches are displayed under named groups in this order: open tabs,
+unopened Markdown documents, other searchable files (text and HTML), and commands. Within each
+group, the search rank is preserved. Only groups with matches are shown, with a divider between
+groups. Command-only search has a single Commands group when it has matches. The status counts all
+matches, including any beyond the display limit. Filtering highlights the first displayed match;
+the first Down moves to the next available result, across group boundaries.
 Hover moves the same active highlight, using selected surface/text without a marker and the shared control radius (#515); arrows continue from
 that item. Enter runs the chosen item. The search input autofocuses on mount so typing immediately
 after the opening shortcut goes to search, including before the Dialog's deferred initial focus.
@@ -925,6 +934,12 @@ Outline and sidebar commands hand focus to their surviving toggle, including whe
 control was inside the panel being hidden. The Activity bar Explorer item stays visible for focus return.
 Other dialogs retain their shortcuts, and Ctrl/Cmd+S cannot save behind the center.
 No-match feedback and controls are translated with the existing UI language.
+
+Korean 1440px captures: [file menu](assets/menu-groups-2199/file-menu-1440-ko-light.png),
+[tab menu](assets/menu-groups-2199/tab-menu-1440-ko-light.png),
+[blank search](assets/menu-groups-2199/center-1440-ko-light.png),
+[filtered search](assets/menu-groups-2199/search-1440-ko-light.png), and
+[dark theme](assets/menu-groups-2199/center-1440-ko-dark.png).
 
 This is Editor shell navigation and existing-history dispatch. It adds no semantic operation or CLI command;
 Core and the existing file/session handlers remain authoritative. There is no command plugin system,
@@ -1862,8 +1877,8 @@ absent, the version label and value are omitted.
 기타 배포처 탭의 [배포처 추가…]에서 조직이 제공한 웹 주소 또는 폴더 경로를 붙여넣거나 입력란 옆 [선택…]으로 Host의 공용 폴더 선택 창(FolderDialog의 선택 전용)을 열어 고른다. 이 창은 Host가 볼 수 있는 폴더를 열린 폴더 범위와 무관하게 탐색하며, Desktop과 브라우저가 같은 Host 요청을 쓰므로 둘 다 제공한다. 연결된 네트워크 드라이브는 시작 위치의 드라이브로 보이고 UNC 주소는 경로 편집으로 입력한다. 고른 경로는 입력란에 채워지고 [추가]로 확인한다. 주소를 저장할 때 실행 권한을 안내하고,
 [설치]를 누르면 해당 등록에 대한 신뢰 확인을 한 번 연다. 취소하면 원래 [설치] 단추로 돌아온다.
 배포처 선택 목록과 설치 목록은 목록 파일의 이름을 사용하고, 이름이 생략된 곳에서는 주소를 표시한다.
-선택 줄의 [배포처 더 보기] 메뉴에서 목록을 새로고침하거나 배포처를 제거한다.
-제거하기 전 설치본은 계속 작동하고 업데이트가 중단된다고 알린다. 제거 뒤 설치 목록에는 배포처 제거됨을 표시한다.
+기타 배포처의 주소 선택 상자 오른쪽에는 [배포처 추가…], [새로고침], [제거…]를 둔다. 폭이 부족하면 버튼 묶음은 선택 상자 아래로 내려간다.
+[제거…]는 설치본이 계속 작동하고 배포처를 다시 추가하면 업데이트를 받을 수 있음을 알리는 확인창을 연다. 취소하면 [제거…]로, 제거하면 남은 배포처의 선택 상자로 돌아간다. 마지막 배포처를 제거하면 빈 상태의 [배포처 추가…]로 돌아간다. 제거 뒤 설치 목록에는 배포처 제거됨을 표시한다.
 
 기타 배포처에서 걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
 기타 배포처 목록은 배포처 항목과 이 PC의 설치본을 함께 보여 준다. 행에 이름·버전·상태·동작을 표시하고, 설명과 상태 이유는 ⓘ의 hover와 키보드 focus로 제공한다. 쓰기 확인을 통과한 폴더 배포처에는 [올리기]와 [바뀐 것 모두 올리기]가 표시된다. 빈 폴더를 추가하면 배포처를 만들지 묻고 이름을 받는다.
@@ -1877,7 +1892,9 @@ absent, the version label and value are omitted.
 | --- | --- | --- |
 | 설치된 플러그인 | [보기](assets/plugin-settings-2194/after-installed-1440-light.png) | — |
 | 공식 배포처 | [보기](assets/plugin-settings-2194/after-official-1440-light.png) | [보기](assets/plugin-settings-2194/after-official-1440-dark.png) |
-| 기타 배포처 | [보기](assets/plugin-settings-2194/after-other-1440-light.png) | — |
+| 기타 배포처 | [보기](assets/plugin-sources-2198/after-1440-light.png) | [보기](assets/plugin-sources-2198/after-1440-dark.png) |
+
+[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
 
 ## Template gallery task tab (#936)
 

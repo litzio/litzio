@@ -318,6 +318,14 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   check((await center().getByRole('option',{name:'technical-8.md',exact:true}).innerText()).includes('Explorer'), 'Unopened file not distinguished');
   check(JSON.stringify(await center().getByRole('option').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')))) ===
     JSON.stringify(Array.from({length:8}, (_,i) => `technical-${i+1}.md`)), 'Results did not keep tabs first and unopened files in path order');
+  const tabResult = center().getByRole('group', {name:'Open tabs',exact:true}).getByRole('option', {name:'technical-1.md',exact:true});
+  const documentResult = center().getByRole('group', {name:'Documents',exact:true}).getByRole('option', {name:'technical-2.md',exact:true});
+  const activeResult = () => input().getAttribute('aria-activedescendant');
+  check(await activeResult() === await tabResult.getAttribute('id'), 'Search did not highlight the open tab');
+  await page.keyboard.press('ArrowDown');
+  check(await activeResult() === await documentResult.getAttribute('id'), 'ArrowDown did not reach the next group');
+  await page.keyboard.press('ArrowUp');
+  check(await activeResult() === await tabResult.getAttribute('id'), 'ArrowUp did not return to the previous group');
   await input().fill('guide.md');
   check(await center().getByRole('option').count() === 0, 'Unlisted subfolder document appeared in search');
   check(await center().locator('.command-center-empty').isVisible(), 'Unlisted subfolder has no scope guidance');
@@ -326,7 +334,8 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     check(await center().getByRole('option').count() === 0, `Non-document ${excluded} appeared in document search`);
   }
   await input().fill('notes.txt');
-  check(await center().getByRole('option',{name:'notes.txt',exact:true}).count() === 1, 'Listed text file is missing from document search');
+  check(await center().getByRole('group',{name:'File',exact:true}).getByRole('option',{name:'notes.txt',exact:true}).count() === 1,
+    'Listed text file is missing from the file group');
   check(searchRequests === 0, 'Searching made a Host listing or document request');
   check(await sectionToggle.getAttribute('aria-expanded') === 'false', 'Search expanded a collapsed section');
   page.off('request', countSearchRequests);
@@ -374,6 +383,75 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
 
   // Ensure settings search matches a Refresh folder path on every checkout and OS.
   await openFolder([root, 'tmp', 'command-center-settings'].join(sep));
+
+  if (screenshots) {
+    await run('Settings');
+    await page.getByRole('button',{name:'Appearance & language',exact:true}).click();
+    await page.getByTestId('ui-language').selectOption('ko');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('settings-dialog').waitFor({state:'detached'});
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(() => document.fonts.ready);
+    const capture = async name => {
+      // Substitute synthetic display paths for the capture without masking outside the scrolling list.
+      const details = page.locator('.command-center-result-detail');
+      const original = await details.evaluateAll(nodes => nodes.map(node => {
+        const text = node.textContent;
+        const parts = text.split(/[\\/]/);
+        if (parts.length > 1) {
+          const source = text.includes(' · ') ? text.slice(0, text.indexOf(' · ') + 3) : '';
+          node.firstChild.nodeValue = source + '예제/' + parts.at(-1);
+        }
+        return text;
+      }));
+      try {
+        await page.screenshot({
+          path:`tmp/menu-groups-2199/${name}.png`,
+          mask: [page.locator('.activity-bar-status')],
+        });
+      } finally {
+        await details.evaluateAll((nodes, original) => nodes.forEach((node, index) => {
+          if (node.firstChild && original[index] !== undefined) node.firstChild.nodeValue = original[index];
+        }), original);
+      }
+    };
+    const menu = page.getByRole('menu');
+    await folder.getByRole('treeitem',{name:'technical-1.md',exact:true}).click({button:'right'});
+    await menu.waitFor();
+    await capture('file-menu-1440-ko-light');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'detached'});
+    await page.getByRole('tab',{name:'technical-1.md',exact:true}).click({button:'right'});
+    await menu.waitFor();
+    await capture('tab-menu-1440-ko-light');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'detached'});
+
+    const korean = page.getByRole('dialog',{name:'커맨드 센터',exact:true});
+    const trigger = page.getByRole('button',{name:'문서·명령 찾기',exact:true});
+    await trigger.click();
+    await waitForInput();
+    await capture('center-1440-ko-light');
+    await korean.getByRole('combobox').fill('technical');
+    await capture('search-1440-ko-light');
+    await page.keyboard.press('Escape');
+    await korean.waitFor({state:'detached'});
+    const theme = page.getByRole('button',{name:/^색상 모드:/});
+    await theme.click();
+    await page.locator('html[data-theme="dark"]').waitFor();
+    await trigger.click();
+    await waitForInput();
+    await korean.getByText('명령',{exact:true}).scrollIntoViewIfNeeded();
+    await capture('center-1440-ko-dark');
+    await korean.getByRole('combobox').fill('> settings');
+    await korean.getByRole('option',{name:'설정',exact:true}).click();
+    await page.getByTestId('ui-language').selectOption('en');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('settings-dialog').waitFor({state:'detached'});
+    await page.getByRole('button',{name:'Color mode: Dark',exact:true}).click();
+    await page.setViewportSize({width:1280,height:720});
+    await page.getByRole('tab',{name:'technical-1.md',exact:true}).click();
+  }
 
   // Existing dirty content is retained; opening a file must hand focus to its mounted editor.
   await editor().evaluate(n => { n.editor.commands.setTextSelection(2); n.editor.view.focus(); });

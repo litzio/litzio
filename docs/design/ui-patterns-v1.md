@@ -162,6 +162,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 - **현재 기준:** [CommandMenu](../../apps/editor/src/CommandMenu.tsx)와 [공용 메뉴 행](editor-ux-shell-v1.md#unified-action-menus-516)을 유지한다. 같은 action의 icon·문구·disabled 이유를 맞춘다. 값 선택에는 current check, 서식에는 pressed, 실행에는 동사를 쓴다. 검색 active와 선택된 값은 구별한다.
 
 - **목적·사용/비사용:** 동작·값 선택·검색을 구별한다. combobox·tree·toolbar를 모양 때문에 하나의 menu로 합치지 않는다.
+- **동작과 검색 묶음:** 탐색기·탭의 ContextMenu는 보이는 동작 묶음 사이에 DropdownMenu와 같은 스타일의 구분선을 쓴다. [커맨드센터](editor-ux-shell-v1.md#command-center-363)는 이름 있는 Combobox 그룹과 공용 `type-group-title`을 쓰며, 방향키는 그룹 경계를 건너 다음 결과로 이동한다.
 - **선택지 묶음 (#1034):** 문서 보기·번호 방식·갤러리는 기존 Button 세그먼트를 일반화한 내부 ChoiceGroup을 사용한다. 필수 단일 선택과 Tab/Enter/Space 계약·토큰을 보존한다. U17 독립 서식, U18 표 selection/메뉴, U21 탭 키보드 소유권은 그대로 유지한다([선택지 분류](ui-decision-table-v1.md#선택지-분류)).
 - **작업 막대 (#1817):** [작업 막대](editor-ux-shell-v1.md#activity-bar-671--1817)는 세로 toolbar 하나(Tab 정지점 하나, 위·아래·Home·End 이동)이며 메뉴로 합치지 않는다. 아래 묶음의 알림 버튼은 history 경계 밖에 있어 위·아래 이동에는 포함되지만 자기 Tab 정지점을 따로 가진다. 색 모드는 막대 아래 묶음의 아이콘 토글로 현재 값을 아이콘·접근성 이름·Tooltip에 보이고 Settings·명령 센터와 같은 저장·적용 경로를 쓴다([계약·검증](editor-ux-shell-v1.md#color-mode-entry-798)). '더 보기'는 검색 Input과 아이콘·이름 행의 Popover, Desktop 메뉴만 DropdownMenu다.
 - **메뉴 쌓임 (#223):** 공용 CommandMenu는 고정 문서 viewport의 stacking context 밖 Portal에서 파일·탭 메뉴와 같은 층을 쓰므로 알림 버튼이 행을 가리지 않는다. 원래 문서의 위치·스크롤·그룹 경계와 미주 소유권을 유지하며, 표는 기존 Popover Portal을 유지한다. 알림 버튼의 위치·동작은 바꾸지 않는다.

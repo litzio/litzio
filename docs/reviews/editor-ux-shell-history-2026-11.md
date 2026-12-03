@@ -1011,5 +1011,7 @@ list and document geometry remain in place. Generated traces/logs stay in `tmp/o
 
 ## Additional previous verification metadata
 
+- Tab close actions (#1940): [light menu](../design/assets/tab-close-1940/after-light.png), [dark menu](../design/assets/tab-close-1940/after-dark.png), [leftmost tab](../design/assets/tab-close-1940/after-disabled.png).
+
 - File operations verification: 2026-10-27 (#505 / #504 PR A: Editor/Host/Desktop unit tests, workspace typecheck, production Editor build and targeted persistent-Chrome browser checks; packaged Desktop is CI-only).
 - List-format verification: 2026-10-29 (#734: explicit handle target, all ten choices/current check, single Undo, typed clipboard and Host Save→Reload; English/Korean 1440px and 640px manual captures).

@@ -51,13 +51,13 @@ type FolderTreeProps = {
 export function folderActions(props: Pick<FolderTreeProps, "onCopyPath" | "onNew" | "onNewFolder" | "onOpenFolder" | "onRevealFolder" | "onRefresh" | "onClose">,
   root: string, button: () => HTMLElement | null): ContextMenuAction[] {
   return [
-    { id: "new", visible: !!props.onNew, label: i18n.t("New document…"), icon: <Plus aria-hidden="true" />, run: () => { const target = button(); if (target) props.onNew?.(target); } },
-    { id: "new-folder", visible: !!props.onNewFolder, label: i18n.t("New folder…"), icon: <FolderPlus aria-hidden="true" />, run: () => { const target = button(); if (target) props.onNewFolder?.(target); } },
-    { id: "open", label: i18n.t("Open folder…"), icon: <FolderOpen aria-hidden="true" />, run: () => props.onOpenFolder(button()) },
-    { id: "reveal", label: i18n.t("Open in File Explorer"), icon: <FolderOpen aria-hidden="true" />, visible: !!props.onRevealFolder, run: () => props.onRevealFolder?.(root) },
+    { id: "new", group: "create", visible: !!props.onNew, label: i18n.t("New document…"), icon: <Plus aria-hidden="true" />, run: () => { const target = button(); if (target) props.onNew?.(target); } },
+    { id: "new-folder", group: "create", visible: !!props.onNewFolder, label: i18n.t("New folder…"), icon: <FolderPlus aria-hidden="true" />, run: () => { const target = button(); if (target) props.onNewFolder?.(target); } },
+    { id: "open", group: "open", label: i18n.t("Open folder…"), icon: <FolderOpen aria-hidden="true" />, run: () => props.onOpenFolder(button()) },
+    { id: "reveal", group: "open", label: i18n.t("Open in File Explorer"), icon: <FolderOpen aria-hidden="true" />, visible: !!props.onRevealFolder, run: () => props.onRevealFolder?.(root) },
     ...pathActions(root, root, props.onCopyPath),
-    { id: "refresh", label: i18n.t("Refresh"), icon: <RotateCw aria-hidden="true" />, run: props.onRefresh },
-    { id: "close", label: i18n.t("Close folder"), icon: <X aria-hidden="true" />, run: props.onClose },
+    { id: "refresh", group: "refresh", label: i18n.t("Refresh"), icon: <RotateCw aria-hidden="true" />, run: props.onRefresh },
+    { id: "close", group: "remove", label: i18n.t("Close folder"), icon: <X aria-hidden="true" />, run: props.onClose },
   ];
 }
 
@@ -66,8 +66,8 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
   if (!copy) return [];
   const relative = path.slice(root.replace(/[\\/]+$/, "").length).replace(/^[\\/]+/, "").replaceAll("\\", "/") || ".";
   return [
-    { id: "copy-path", label: i18n.t("Copy path"), icon: <Copy aria-hidden="true" />, run: () => copy(path) },
-    { id: "copy-relative-path", label: i18n.t("Copy relative path"), icon: <Link aria-hidden="true" />, run: () => copy(relative) },
+    { id: "copy-path", group: "path", label: i18n.t("Copy path"), icon: <Copy aria-hidden="true" />, run: () => copy(path) },
+    { id: "copy-relative-path", group: "path", label: i18n.t("Copy relative path"), icon: <Link aria-hidden="true" />, run: () => copy(relative) },
   ];
 }
 
@@ -182,7 +182,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
             setFileAction({ action, item, client: getHostClient() });
           };
           const trashUnavailable = fileDeletion() !== "trash";
-          const deleteFolder: ContextMenuAction = { id: "delete-folder", label: i18n.t("Delete folder…"), icon: <Trash2 aria-hidden="true" />, danger: true,
+          const deleteFolder: ContextMenuAction = { id: "delete-folder", group: "remove", label: i18n.t("Delete folder…"), icon: <Trash2 aria-hidden="true" />, danger: true,
             disabled: fileActionsDisabled || trashUnavailable, disabledReason: trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.") : undefined, run: () => choose("delete") };
           const folderMenu = folderActions({
             onNew: onNew ? target => onNew(target, entry.path) : undefined,
@@ -243,17 +243,17 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           );
           if (folder) return <ContextMenu key={entry.path} trigger={row} actions={folderMenu} disabled={fileActionsDisabled} />;
           const actions: ContextMenuAction[] = [
-            ...(onAddToChat ? [{ id: "add-to-chat", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
-            ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
-            ...pathActions(entry.path, tree.root, onCopyPath),
-            ...(usesPlugin ? [{ id: "file-info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => previewFile(item) }] : []),
+            ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
+            ...(onAddToChat ? [{ id: "add-to-chat", group: "info", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
+            ...(usesPlugin ? [{ id: "file-info", group: "info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => previewFile(item) }] : []),
             ...pluginActions.map(pluginAction => {
               const ActionIcon = viewScreenIcon(pluginAction.action.icon);
-              return { id: pluginAction.key, label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,
+              return { id: pluginAction.key, group: "plugin", label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,
                 run: () => { onOpenPluginFile?.(pluginAction, entry.path); } };
             }),
-            { id: "rename", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => choose("rename") },
-            { id: "delete", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: () => choose("delete") },
+            ...pathActions(entry.path, tree.root, onCopyPath),
+            { id: "rename", group: "edit", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => choose("rename") },
+            { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: () => choose("delete") },
           ];
           return <ContextMenu key={entry.path} trigger={row} actions={actions} disabled={fileActionsDisabled} />;
         })}
