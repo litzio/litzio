@@ -18,8 +18,8 @@ export const screenUI = { ContextMenu, Row, Section, Button: ScreenButton, Input
 // plain-text items are registered; anything else is dropped rather than risking the window.
 function ScreenNotifications({ items }: { items: readonly ScreenNotification[] }) {
   const notifications = items
-    .filter(item => typeof item?.id === "string" && item.id !== "" && typeof item.message === "string" && item.message !== ""
-      && (item.severity === "warning" || item.severity === "error"))
+    .filter(item => typeof item?.id === "string" && !!item.id.trim() && typeof item.message === "string" && !!item.message.trim()
+      && (item.severity === "info" || item.severity === "warning" || item.severity === "error"))
     .map(({ id, message, severity }) => ({ id, message, severity }));
   return createElement(NotificationSource, { items: notifications });
 }

@@ -909,6 +909,93 @@ function lifecycleFixture(root: string, id: string, code = "export function acti
   return directory;
 }
 
+test("Node notifications retain their cause and follow the committed plugin activation", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-notifications-"));
+  const id = "fixture.notifications", peer = "fixture.peer-notifications";
+  const secretWriteStarted = Promise.withResolvers<void>();
+  const secretWrite = Promise.withResolvers<void>();
+  const host = new PluginHost(path.join(root, "state.json"), {
+    dataDirectory: path.join(root, "data"), assistantDirectory: path.join(root, "assistant"),
+    secrets: {
+      supported: true, async read() { return undefined; }, async status() { return false; }, async delete() {},
+      async set() {
+        secretWriteStarted.resolve();
+        await secretWrite.promise;
+        throw new Error("Fixture secret write failed");
+      },
+    },
+  });
+  const source = (ready: boolean) => `import { PluginPublicError } from "@litzio/plugin-sdk";
+    export async function activate({notify, clearNotification}) {
+      await notify({id:"boot",message:"Plugin started",severity:"info"});
+      return {operations:{
+        publish: async ({id, message, severity}) => {
+          try { await notify({id,message,severity}); return "ok"; }
+          catch (error) { if (error instanceof PluginPublicError) return error.code; throw error; }
+        },
+        clear: async ({id}) => { await clearNotification(id); return "ok"; },
+        fill: async () => {
+          for (let i = 0; i < 20; i++) await notify({id:"item-" + i,message:"In queue",severity:"warning"});
+          return "ok";
+        },
+      }, status: () => ({available:${ready ? 'true' : '"invalid"'}, message:"Ready"}), dispose() {}};
+    }`;
+  const scope = { access: LOCAL_FILE_ACCESS, plugins: host };
+  const read = async () => (await executeViewOperation({ action: "notifications" }, scope)).notifications!;
+  const publish = (notificationId: string, message: string, severity = "info") =>
+    host.invokeOperation(id + ".publish", { id: notificationId, message, severity }, undefined, id);
+  try {
+    const directory = lifecycleFixture(root, id, source(true));
+    writeCodePluginManifest(directory, { id, name: id, entry: "host.js", screen: "screen.jsx",
+      secrets: [{ id: "token", title: "Fixture token", scope: "connection", required: false }],
+    });
+    await host.invoke("install", { directory });
+    await host.invoke("install", { directory: lifecycleFixture(root, peer, source(true)) });
+    const initial = (await read()).find(item => item.plugin === id)!;
+    assert.equal(initial.name, id);
+    const observed = await executeViewOperation({ action: "screens", screenCode: false }, scope);
+    assert.deepEqual(observed.notifications, await read());
+    assert.equal((await publish("boot", "Updated message", "error")).result, "ok");
+    assert.deepEqual((await read()).find(item => item.plugin === id), {
+      ...initial, message: "Updated message", severity: "error",
+    });
+    assert.equal((await publish(" ", "Message")).result, "notification_invalid_id");
+    assert.equal((await publish("invalid", "  ")).result, "notification_invalid_input");
+    assert.equal((await publish("invalid", "Message", "success")).result, "notification_invalid_input");
+    assert.equal((await host.invokeOperation(id + ".clear", { id: "boot" }, undefined, id)).result, "ok");
+    assert.equal((await read()).some(item => item.plugin === id), false);
+    assert.equal((await publish("boot", "New cause")).result, "ok");
+    assert.notEqual((await read()).find(item => item.plugin === id)?.occurrence, initial.occurrence);
+    assert.equal((await host.invokeOperation(id + ".fill", {}, undefined, id)).result, "ok");
+    const full = await read();
+    assert.deepEqual(full.filter(item => item.plugin === id).map(item => item.id),
+      Array.from({ length: 20 }, (_, i) => "item-" + i));
+    assert.equal(full.find(item => item.plugin === peer)?.id, "boot");
+
+    const rejectedWrite = assert.rejects(host.setSecret(id, "token", "fixture-token"), /Fixture secret write failed/);
+    await Promise.race([secretWriteStarted.promise, rejectedWrite]);
+    try { assert.deepEqual(await read(), full); }
+    finally { secretWrite.resolve(); await rejectedWrite; }
+    assert.deepEqual(await read(), full);
+
+    writeFileSync(path.join(directory, "host.js"), source(false));
+    await assert.rejects(host.invoke("reload", { id }));
+    assert.deepEqual(await read(), full);
+    writeFileSync(path.join(directory, "host.js"), source(true));
+    await host.invoke("reload", { id });
+    assert.deepEqual((await read()).filter(item => item.plugin === id).map(item => item.id), ["boot"]);
+    await host.invoke("disable", { id });
+    assert.deepEqual((await read()).map(item => item.plugin), [peer]);
+    await host.invoke("unregister", { id: peer });
+    assert.deepEqual(await read(), []);
+    await host.invoke("enable", { id });
+    assert.deepEqual((await read()).map(item => item.plugin), [id]);
+  } finally {
+    try { await host.close(); } finally { removeTestDirectory(root); }
+  }
+  assert.deepEqual(await read(), []);
+});
+
 test("plugin data survives updates and Host restart, and unregister deletes only its folder", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-storage-"));
   const storageDirectory = path.join(root, "plugin-storage"), state = path.join(root, "state.json");
@@ -1303,7 +1390,7 @@ test("Host streams stay intact while synchronous and asynchronous plugin output 
     const directory = lifecycleFixture(root, "fixture.logs", `export async function activate(){console.log('private-log');process.stderr.write('private-log');await new Promise(r=>setTimeout(r,1));console.log('private-log');return {operations:{},status:()=>({}),dispose(){console.log('private-log')}}}`);
     const redaction = new URL("../server/plugins/secret-redaction.ts", import.meta.url).href;
     const transport = new URL("../server/plugins/plugin-process.ts", import.meta.url).href;
-    const script = `import assert from 'node:assert/strict'; const out=process.stdout.write, err=process.stderr.write; await import(${JSON.stringify(redaction)}); assert.equal(process.stdout.write,out); assert.equal(process.stderr.write,err); const {startPluginProcess}=await import(${JSON.stringify(transport)}); const plugin=await startPluginProcess(${JSON.stringify(path.join(directory, "host.js"))},{contributes:{operations:[]}}, ${JSON.stringify(root)}, {}, {}, async ()=>{}, ()=>{}); await plugin.dispose(); console.log('host-visible');`;
+    const script = `import assert from 'node:assert/strict'; const out=process.stdout.write, err=process.stderr.write; await import(${JSON.stringify(redaction)}); assert.equal(process.stdout.write,out); assert.equal(process.stderr.write,err); const {startPluginProcess}=await import(${JSON.stringify(transport)}); const plugin=await startPluginProcess(${JSON.stringify(path.join(directory, "host.js"))},{contributes:{operations:[]}}, ${JSON.stringify(root)}, {}, {}, {storage:async ()=>{}, notification:()=>{}}, ()=>{}); await plugin.dispose(); console.log('host-visible');`;
     const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8", windowsHide: true });
     assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout.trim(), "host-visible"); assert.equal(result.stderr, "");
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -1683,7 +1770,7 @@ test("Host SDK runtime is one self-contained JavaScript module with only Node bu
     }
   }
   const runtime = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles![0]!.contents).toString("base64")}`);
-  assert.equal(runtime.SDK_VERSION, "0.32.0");
+  assert.equal(runtime.SDK_VERSION, "0.33.0");
   assert.equal(typeof runtime.insertFootnote, "function");
   assert.equal(typeof runtime.removeFootnote, "function");
   assert.equal(typeof runtime.updateDocumentStatus, "function");

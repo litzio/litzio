@@ -31,6 +31,7 @@ import { hostPaths } from "../host-paths.ts";
 import { describeError } from "../daemon-log.ts";
 
 import { WindowsPluginSecretStore, type PluginSecretStore } from "./secret-store.ts";
+import { setPluginNotification, type ActiveNotification } from "./plugin-notifications.ts";
 import { PluginStorageStore } from "./plugin-storage.ts";
 
 type StorageInput = { id?: string; plugin?: string; method?: unknown; key?: unknown; value?: unknown };
@@ -137,7 +138,7 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
   return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
-type Loaded = { manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string> };
+type Loaded = { manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
 
 type ManagementAttempt = {
@@ -533,12 +534,24 @@ export class PluginHost {
     if (attempt) attempt.stage = "secrets";
     const secrets = await this.runtimeSecrets(id, manifest);
     let candidate: PluginInstance | undefined;
-    let storageWritable = false;
+    let committed = false;
+    // Candidate notifications become visible only when this activation is committed.
+    const notifications = new Map<string, ActiveNotification>();
+    const secretValues = Object.values(secrets);
     try {
       if (attempt) attempt.stage = "process";
-      candidate = await startPluginProcess(artifact.entry, manifest, this.prepareDataDirectory(id), structuredClone(record.settings), secrets, (method, key, value) => {
-        if (method !== "get" && !storageWritable) throw new PluginPublicError("storage_unavailable", "Storage writes require an active plugin.");
-        return this.storageEntry(id, method, key, value);
+      candidate = await startPluginProcess(artifact.entry, manifest, this.prepareDataDirectory(id), structuredClone(record.settings), secrets, {
+        storage: (method, key, value) => {
+          if (method !== "get" && !committed) throw new PluginPublicError("storage_unavailable", "Storage writes require an active plugin.");
+          return this.storageEntry(id, method, key, value);
+        },
+        notification: (method, key, value) => {
+          if (this.closed || signal.aborted || (committed &&
+              (this.disabling.has(id) || this.loaded.get(id)?.instance !== candidate))) {
+            throw new PluginPublicError("notification_unavailable", "Plugin notifications require a running activation.");
+          }
+          setPluginNotification(notifications, method, key, value, secretValues);
+        },
       }, exited => {
         if (!candidate || this.processes.get(id) !== candidate) return;
         this.loaded.delete(id); this.errors.set(id, { error: "Plugin process failed; reload to recover" });
@@ -559,8 +572,8 @@ export class PluginHost {
       });
       this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
       this.processes.set(id, candidate);
-      this.loaded.set(id, { manifest, instance: candidate, pending: new Set(), screens });
-      storageWritable = true;
+      this.loaded.set(id, { manifest, instance: candidate, pending: new Set(), screens, notifications });
+      committed = true;
       this.disabling.delete(id);
       this.errors.delete(id);
       // Remaining calls belong to the previous process even after routing switches.
@@ -1027,6 +1040,14 @@ export class PluginHost {
     try { await activation.done; }
     catch { throw new Error(PLUGIN_OPERATION_UNAVAILABLE); }
     if (this.closed || this.disabling.has(id) || activation.controller.signal.aborted) throw new Error(PLUGIN_OPERATION_UNAVAILABLE);
+  }
+  viewNotifications() {
+    if (this.closed) return [];
+    // A pending configuration write can fail without ending the active instance.
+    return [...this.loaded.values()].flatMap(({ manifest, notifications }) =>
+      [...notifications.values()].map(notification => ({
+        ...notification, plugin: manifest.id, name: manifest.name,
+      })));
   }
   viewScreens(includeCode = true) {
     const ready = [...this.loaded.values()].flatMap(live => live.manifest.contributes.screens.map(screen => ({

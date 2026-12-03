@@ -18,7 +18,7 @@
 
 ## 화면 실행
 
-플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 screen은 artifact 내부 진입 파일이고 default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
+플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 screen은 artifact 내부 진입 파일이고 default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
@@ -34,13 +34,21 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 ### 화면 알림 (#2056)
 
-`<ui.Notifications items={items} />`는 본문에 자리를 차지하지 않고 창의 공용 알림 센터에 등록한다. 각 항목은 `{id: string, message: string, severity: "warning" | "error"}`다. 메시지는 문자열만 일반 텍스트로 표시하며, `id`·`message`가 비어 있지 않은 문자열이 아니거나 `severity`가 두 값이 아닌 항목은 등록하지 않고 버린다. 카드 문맥에는 탭과 같은 화면 제목을 표시한다. 새 경고·오류의 자동 표시, 초점, 종 단추와 닫기는 [공용 알림 규칙](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다. 입력에 연결된 피드백은 화면의 Notice 등 기존 부품으로 표시한다.
+`<ui.Notifications items={items} />`는 본문에 자리를 차지하지 않고 창의 공용 알림 센터에 등록한다. 각 항목은 `{id: string, message: string, severity: "info" | "warning" | "error"}`다. 메시지는 문자열만 일반 텍스트로 표시하며, `id`·`message`가 비었거나 공백뿐이거나 문자열이 아니거나 `severity`가 세 값 중 하나가 아닌 항목은 등록하지 않고 버린다. 카드 문맥에는 탭과 같은 화면 제목을 표시한다. 새 경고·오류의 자동 표시, 초점, 종 단추와 닫기는 [공용 알림 규칙](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다. 입력에 연결된 피드백은 화면의 Notice 등 기존 부품으로 표시한다.
 
 한 소스 안에서 ID는 고유하다. 같은 ID는 같은 원인의 갱신이다. 문구가 바뀌어도 사용자가 닫은 ID는 목록에서 빠질 때까지 숨긴다. 알림을 지우려면 항목을 목록에서 뺀다. 같은 종류의 새 거절을 표시하려면 이전 항목을 빼고 새 ID(예를 들어 `reject:${kind}:${seq}`)를 등록한다. 실행 시작 경고와 실패 오류는 실행 ID별로 등록한다. 경고는 실행을 막지 않는다.
 
 알림은 창 메모리에 있으며 소스 unmount 시 제거된다. 탭을 닫거나 코드가 바뀐 reload로 화면을 다시 마운트하면 정리된다. 화면이 유지되는 reload, 탭 전환과 전체화면 진입·해제에서는 화면 상태와 함께 유지된다.
 
-`ui.Notifications`와 타입 `ScreenNotification`을 쓰려면 SDK 0.23.0 이상을 포함한 Litzio가 필요하다. 플러그인 신분증의 `description`과 배포 안내에 이 요구 사항을 표기한다.
+`ui.Notifications`와 타입 `ScreenNotification`을 쓰려면 SDK 0.23.0 이상을 포함한 Litzio가 필요하다. `info`에는 SDK 0.33.0 이상이 필요하며 알림 센터를 자동으로 펼치지 않는다. 플러그인 신분증의 `description`과 배포 안내에 이 요구 사항을 표기한다.
+
+### 처리 코드 알림으로 열기 (#2205)
+
+[처리 코드 알림](plugin-stage1-v1.md#처리-코드-알림-2205)은 화면을 열기 전에도 공용 알림 센터에 있고 카드에 플러그인 이름을 표시한다. 항목을 닫으면 같은 창에서 현재 알림이 지워질 때까지 숨긴다. 같은 ID를 갱신해도 숨김을 유지하고, 지웠다가 다시 등록하면 새 알림으로 표시한다.
+
+카드의 [플러그인 화면 열기]를 선택하면 해당 플러그인의 화면 탭을 열거나 활성화한다. 화면은 `notificationOpen?: {id: string, request: number}`를 받는다. `id`는 처리 코드의 알림 ID이고 `request`는 같은 알림을 다시 선택한 경우도 구분한다. 화면 선택에는 `notificationOpen?.request` 변경을 사용한다. 열 수 있는 화면이 없는 알림에는 열기 동작이 없다. 이 열기 인자는 재시작용 탭 기록에 쓰지 않는다.
+
+처리 코드에서 보낸 정보·경고가 표시된 창의 한국어 1440px 기준 화면은 [밝음](assets/plugin-node-notifications-2205/1440-light.png)과 [어두움](assets/plugin-node-notifications-2205/1440-dark.png)이다.
 
 합성 플러그인의 카드에 화면 제목이 표시된 예는 [1440px 밝은 테마 캡처](assets/screen-notifications-2056/1440-light.png)에서 확인할 수 있다.
 

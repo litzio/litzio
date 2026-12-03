@@ -37,6 +37,31 @@ export function openExternalLink(href: string): void {
   if (url) window.open(url, "_blank", "noopener");
 }
 
+/** Assistant file links address a tab. Line and column suffixes are display references only. */
+export function assistantFileLinkPath(href: string): string | undefined {
+  let path = href.trim();
+  let host = "";
+  try {
+    if (/^file:\/\//i.test(path)) {
+      const url = new URL(path);
+      if (url.pathname === "/") return undefined;
+      path = url.pathname;
+      host = url.hostname;
+    }
+    path = decodeURIComponent(path.replace(/#L\d+(?:-L\d+)?$/i, "").replace(/:\d+(?::\d+)?$/, ""));
+  } catch {
+    return undefined;
+  }
+  if (path.includes("\0")) return undefined;
+  if (host) return "\\\\" + host + path.replaceAll("/", "\\");
+  if (/^\/?[a-z]:[\\/]/i.test(path)) {
+    const windowsPath = path.replace(/^\//, "").replaceAll("/", "\\");
+    return windowsPath.charAt(0).toUpperCase() + windowsPath.slice(1);
+  }
+  if (/^\/(?!\/)/.test(path)) return path;
+  return undefined;
+}
+
 /** ProseMirror normally finishes composition on mousedown, before handleClick runs. */
 export function handleLinkMouseDown(view: EditorView, event: MouseEvent): boolean {
   if (!view.composing || !(event.ctrlKey || event.metaKey) ||

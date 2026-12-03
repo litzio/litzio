@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { hostConnection, type HostClient } from "../host-client.ts";
-import { viewRequest, type ViewScreen } from "./view-api.ts";
+import { viewRequest, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
 export function useViewScreens() {
   const [catalog, setCatalog] = useState<{ client: HostClient; screens: ViewScreen[] }>();
+  const [notifications, setNotifications] = useState<{ client: HostClient; items: HostPluginNotification[] }>();
   useEffect(() => {
     let controller: AbortController;
     let refreshing = false;
@@ -14,7 +15,9 @@ export function useViewScreens() {
       if (!client) { refreshing = false; setCatalog(undefined); return; }
       refreshing = true;
       void viewRequest(client, { action: "screens", screenCode: false }, signal).then(value => {
-        if (!signal.aborted) setCatalog({ client, screens: value.screens ?? [] });
+        if (signal.aborted) return;
+        setCatalog({ client, screens: value.screens ?? [] });
+        setNotifications({ client, items: value.notifications ?? [] });
       }).catch(() => { if (!signal.aborted) setCatalog(undefined); }).finally(() => { if (!signal.aborted) refreshing = false; });
     };
     let previous = availableClient();
@@ -33,5 +36,10 @@ export function useViewScreens() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
-  return hostConnection.get().state === "connected" && catalog?.client === hostConnection.getScreenClient() ? catalog : undefined;
+  const client = hostConnection.getScreenClient();
+  return {
+    screenCatalog: hostConnection.get().state === "connected" && catalog?.client === client ? catalog : undefined,
+    // Preserve the last observation through transient loss so dismissed causes stay hidden.
+    pluginNotifications: !client || notifications?.client === client ? notifications?.items ?? [] : [],
+  };
 }

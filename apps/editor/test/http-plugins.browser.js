@@ -460,12 +460,48 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   expect(installed.version).toBe("1.2.3");
   await returnToObserver();
   await expect(observer.getByTestId('activity-bar').getByRole('button', { name: 'Drive fixture', exact: true })).toBeVisible();
-  await observer.getByTestId('activity-bar').getByRole('button', { name: 'Drive fixture', exact: true }).click();
-  await expect(observer.getByText('Runtime fixture', { exact: true })).toBeVisible();
   const storageScreen = observer.getByTestId("view-workspace").filter({ visible: true });
   const bell = observer.getByRole("button", { name: "Notifications", exact: true });
   const list = observer.locator("#notification-list");
   const cardText = message => list.getByText(message, { exact: true });
+  const reportReady = "새 보고서가 준비되었습니다.";
+  const expectStandingInfo = async () => {
+    await expect(storageScreen).toHaveCount(0);
+    await expect(bell).toHaveAccessibleDescription("Notifications: Information, 1");
+    await expect(bell).toHaveAttribute("aria-expanded", "false");
+  };
+  await expectStandingInfo();
+  const notificationList = cli("notifications");
+  expect(notificationList.receipt.operation).toBe("plugins.notifications");
+  expect(notificationList.notifications.map(({ id }) => id)).toEqual(["report-ready"]);
+  await observer.reload();
+  await expectStandingInfo();
+  await bell.click();
+  const readyCard = list.getByRole("listitem").filter({ hasText: reportReady });
+  await expect(readyCard.getByText("Drive fixture", { exact: true })).toBeVisible();
+  await readyCard.getByRole("button", { name: "Open plugin screen", exact: true }).click();
+  await expect(storageScreen.getByText("Notification: report-ready", { exact: true })).toBeVisible();
+  await expect(storageScreen.getByText("Runtime fixture", { exact: true })).toBeVisible();
+
+  if (screenshots) {
+    await storageScreen.getByRole("button", { name: "Send fixture warning", exact: true }).click();
+    await expect(cardText("보고서의 검토 항목을 확인하세요.")).toBeVisible();
+    await observer.getByRole("button", { name: "Close Drive fixture", exact: true }).click();
+    await observer.setViewportSize({ width: 1440, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await observer.evaluate(theme => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", theme); }, theme);
+      await observer.reload();
+      await expect(cardText(reportReady)).toBeVisible();
+      await expect(cardText("보고서의 검토 항목을 확인하세요.")).toBeVisible();
+      await observer.screenshot({ path: `tmp/plugin-node-notifications-2205/1440-${theme}.png`, animations: "disabled",
+        mask: [observer.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path, .document-tab-name")] });
+    }
+    await observer.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
+    await observer.reload();
+    await readyCard.getByRole("button", { name: "Open plugin screen", exact: true }).click();
+  }
+  await storageScreen.getByRole("button", { name: "Clear fixture notifications", exact: true }).click();
+  await expect(bell).toHaveAccessibleDescription("Notifications: none");
   const rejectEdit = storageScreen.getByRole("button", { name: "Reject edit", exact: true });
   await rejectEdit.click();
   await expect(cardText("Wire edit rejected (1)")).toBeVisible();
@@ -506,6 +542,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   // Malformed items from plugin code are dropped instead of crashing the window-level center.
   await storageScreen.getByRole("button", { name: "Send malformed", exact: true }).click();
   await expect(cardText("Valid among malformed")).toBeVisible();
+  await expect(cardText("Screen information")).toBeVisible();
   await expect(cardText("Run 2 failed")).toBeVisible();
   await expect(cardText("Empty id")).toHaveCount(0);
   await expect(cardText("Unknown severity")).toHaveCount(0);

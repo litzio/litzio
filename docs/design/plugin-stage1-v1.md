@@ -26,6 +26,7 @@
 | 문서 보기 내용 편집 | 0.14.0 | `ui.DocumentView`의 `editContent`·`onEditStateChange`·`onSave`와 타입 `ScreenDocumentEditState`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 플러그인 파일의 위치와 이름 | 0.30.0 | 화면 `pickPath({kind:"newFile", ...})`. [새 파일 위치와 이름](plugin-screens-v1.md#새-파일-위치와-이름-2098)을 따른다. |
 | 플러그인 데이터 폴더 | 0.31.0 | Node 처리 코드의 `PluginContext.dataDirectory: string`. [플러그인 데이터 폴더](#플러그인-데이터-폴더-2118)를 따른다. |
+| 처리 코드 알림 | 0.33.0 | `PluginContext.notify`·`clearNotification`, 화면의 `notificationOpen`, `ui.Notifications`의 `info`. [처리 코드 알림](#처리-코드-알림-2205)을 따른다. |
 | 복합 확장자 파일 동작 | 0.32.0 | `fileActions[].extensions`의 복합 확장자(예: `.excalidraw.svg`), 구체적 확장자 우선과 이미지 미리보기 대비 기본 열기. [파일 동작](#파일-동작-2018)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
@@ -185,6 +186,16 @@ Host는 시작 시 데이터 폴더의 실제 위치를 확인한다. 경로 일
 Host는 폴더의 생성과 제거를 맡는다. 사용 중 파일 형식·크기·정리는 플러그인이 맡으며, 다시 내려받거나 만들 수 있는 파일만 둔다. 복구할 수 없는 사용자 자료는 여기에 두지 않는다. 이 필드를 사용하는 플러그인은 신분증의 `description`과 배포 안내에 SDK 0.31.0 이상을 포함한 Litzio가 필요하다고 표기한다.
 
 업데이트 후보와 실행 중인 이전 판은 같은 경로를 받는다. 두 판의 동시 접근과 실패한 후보가 쓴 파일의 처리는 플러그인이 맡는다.
+
+## 처리 코드 알림 (#2205)
+
+`await context.notify({id, message, severity})`와 `await context.clearNotification(id)`는 현재 Node 인스턴스의 알림을 등록·갱신하거나 지운다. `id`와 `message`는 공백만으로 이루어지지 않은 문자열이며 `severity`는 `info`, `warning`, `error` 중 하나다. 문구는 일반 텍스트로 표시한다. 잘못된 ID는 `PluginPublicError("notification_invalid_id", …)`, 문구나 심각도 오류는 `notification_invalid_input`, 종료 중인 인스턴스의 요청은 `notification_unavailable`로 거절한다. 없는 ID를 지워도 성공한다. 메시지에 포함된 플러그인 비밀값은 가리고 비밀값을 포함한 ID는 거절한다.
+
+Host는 실행 인스턴스마다 메모리에 최대 20개를 둔다. 같은 ID는 등록 순서와 알림의 동일성을 유지하며, 한도를 넘기면 가장 먼저 등록된 항목을 지운다. 후보의 알림은 활성화가 성공한 뒤 창에 전달한다. 실행 중 죽거나 비활성화·제거·교체되거나 Host가 종료되면 해당 인스턴스의 알림을 정리한다. reload 후보가 실패하면 실행 중이던 인스턴스의 알림을 유지한다. 타이머를 쓰는 플러그인은 `dispose`에서 정리한다.
+
+창은 기존 코드 없는 화면 목록 관찰에서 알림을 함께 읽으므로 탭이 없어도 받고, 새 창을 열거나 같은 Host에 다시 연결하면 남은 알림을 읽는다. `plugins notifications --host <origin> --json`은 같은 Host의 현재 알림을 읽기 전용으로 조회한다. 결과는 `notifications: [{plugin,name,id,message,severity,occurrence}]`와 `plugins.notifications`의 Host 범위 receipt다. `occurrence`는 동일 ID의 갱신과 삭제 후 재등록을 구분하는 값이다. 창별 닫기와 화면 열기는 [화면 알림 계약](plugin-screens-v1.md#처리-코드-알림으로-열기-2205)을 따른다.
+
+이 API를 사용하면 플러그인 신분증의 `description`과 배포 안내에 SDK 0.33.0 이상을 포함한 Litzio가 필요하다고 명시한다. 배포처 꾸러미를 게시할 때는 `--min-sdk 0.33.0` 또는 플러그인이 요구하는 더 높은 SDK 버전을 사용한다.
 
 ## 수명과 공용 작업
 

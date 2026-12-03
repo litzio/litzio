@@ -5,13 +5,14 @@ import { Notice } from "../ui/primitives.tsx";
 import type { HostClient } from "../host-client.ts";
 import { saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
 import { DocumentViewScope } from "./screen-document-view.tsx";
-import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
+import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
 import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
 import { isScreenPath } from "./screen-path.ts";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
   storage: PluginStorage;
   fileOpen?: ScreenFileOpen;
+  notificationOpen?: ScreenNotificationOpen;
   confirm(input: ScreenConfirmInput): Promise<boolean>;
   pickPath<Kind extends ScreenPickPathInput["kind"]>(input: ScreenPickPathInput & { kind: Kind }): Promise<ScreenPickedPath<Kind> | null>;
   openDocument(input: {path: string}): Promise<ScreenOpenDocumentResult>;
@@ -35,7 +36,7 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></Notice> : this.props.children; }
 }
-export function PluginScreenCode({ code, owner, client, roots, fileOpen, onOpen, newFileLocation }: { code: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; newFileLocation?: ScreenNewFileLocation }) {
+export function PluginScreenCode({ code, owner, client, roots, fileOpen, notificationOpen, onOpen, newFileLocation }: { code: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; newFileLocation?: ScreenNewFileLocation }) {
   const lifetime = React.useRef<AbortController | null>(null);
   const latestRoots = React.useRef(roots); latestRoots.current = roots;
   const { confirm, dialog: confirmation } = useScreenConfirmation(client, lifetime);
@@ -93,5 +94,5 @@ export function PluginScreenCode({ code, owner, client, roots, fileOpen, onOpen,
     catch (cause) { opening = {status:"refused",path:receipt.path,message:String((cause as Error).message ?? cause)}; }
     return {...receipt, opening};
   }, [client, openDocument]);
-  return error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></Notice> : Screen ? <DocumentViewScope.Provider value={{ client, roots }}><Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath} openDocument={openDocument} fileOpen={fileOpen} />{dialog}{confirmation}</DocumentViewScope.Provider> : null;
+  return error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></Notice> : Screen ? <DocumentViewScope.Provider value={{ client, roots }}><Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath} openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} />{dialog}{confirmation}</DocumentViewScope.Provider> : null;
 }

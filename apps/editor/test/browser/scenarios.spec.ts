@@ -297,15 +297,28 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       writeCatalogScreen("Catalog screen first");
       writeFileSync(otherJobInput, JSON.stringify({ label: "CLI connection" }));
       writeCodePluginManifest(pluginDirectory,{id: "fixture.drive",name: "Drive fixture",version: "1.2.3",entry: "host.mjs",description: "Isolated folder fixture",operations: [{ id: "snapshot", outputSchema: { type: "string" } }],settingsSchema: { type: "object", properties: { label: { type: "string", title: "Connection label" } }, additionalProperties: false },secrets: [{ id: "pat", title: "Access token", scope: "connection", required: false }],screen:"screen.jsx"});
-      writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate(c){return {operations:{
+      writeFileSync(path.join(pluginDirectory, "host.mjs"), `import { existsSync, writeFileSync } from 'node:fs';
+      import { join } from 'node:path';
+      export function activate(c){
+        const marker = join(c.dataDirectory, "notice-sent");
+        const timer = existsSync(marker) ? undefined : setTimeout(async () => {
+          try {
+            await c.notify({id:"report-ready",message:"새 보고서가 준비되었습니다.",severity:"info"});
+            writeFileSync(marker, "");
+          } catch {}
+        }, 100);
+        return {operations:{
         snapshot:()=>"Original value",
+        warnFixture:async()=>{await c.notify({id:"check-report",message:"보고서의 검토 항목을 확인하세요.",severity:"warning"});return null;},
+        clearFixtureNotices:async()=>{await c.clearNotification("report-ready");await c.clearNotification("check-report");return null;},
         prepareStorage:async()=>{await c.storage.set("draft","Handler draft");return null;},
         readStorage:async()=>(await c.storage.get("view")) ?? null,
-      },dispose(){},status:()=>({available:true,message:c.secrets.pat ? "Secret applied" : c.settings.label ?? "Fixture ready"})}}`);
+      },dispose(){clearTimeout(timer);},status:()=>({available:true,message:c.secrets.pat ? "Secret applied" : c.settings.label ?? "Fixture ready"})}}`);
     }
-    const writeDriveScreen = (label: string) => writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({React,ui,invoke,storage}) {
+    const writeDriveScreen = (label: string) => writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({React,ui,invoke,storage,notificationOpen}) {
       const [result,setResult] = React.useState("Ready");
       const [notifications,setNotifications] = React.useState([]);
+      const [cleared,setCleared] = React.useState(false);
       const refusal = React.useRef(0), run = React.useRef(0);
       const rejectEdit = () => {
         const sequence = ++refusal.current;
@@ -324,7 +337,8 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       };
       const sendMalformed = () => setNotifications(items => [...items,
         {id:"bad:object", message:{text:"Object message"}, severity:"error"}, {id:"", message:"Empty id", severity:"error"},
-        {id:"bad:severity", message:"Unknown severity", severity:"info"}, {id:"ok:mixed", message:"Valid among malformed", severity:"warning"}]);
+        {id:"bad:severity", message:"Unknown severity", severity:"success"}, {id:"ok:mixed", message:"Valid among malformed", severity:"warning"},
+        {id:"ok:info", message:"Screen information", severity:"info"}]);
       const saveOnClose = React.useRef(false);
       React.useEffect(() => () => {
         if (saveOnClose.current) {
@@ -339,6 +353,11 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       };
       return <><p>{${JSON.stringify(label)}}</p>
         <ui.Notifications items={notifications} />
+        {notificationOpen && !cleared && <div>
+          <p>Notification: {notificationOpen.id}</p>
+          <ui.Button onClick={()=>invoke("warnFixture").catch(error=>setResult(error.message))}>Send fixture warning</ui.Button>
+          <ui.Button onClick={()=>invoke("clearFixtureNotices").then(()=>setCleared(true)).catch(error=>setResult(error.message))}>Clear fixture notifications</ui.Button>
+        </div>}
         <ui.Button onClick={rejectEdit}>Reject edit</ui.Button>
         <ui.Button onClick={startRun}>Start run</ui.Button>
         <ui.Button onClick={failRun}>Fail run</ui.Button>

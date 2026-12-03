@@ -6,6 +6,7 @@ import texmath from "markdown-it-texmath";
 import dollarmath from "markdown-it-dollarmath";
 import katex from "katex";
 import { figureMediaPath, mediaRequestPath } from "../shared/figure-media-path.ts";
+import { assistantFileLinkPath } from "./link-opening.ts";
 
 /** Display only. No Core admission, rewriting or serialization. Raw HTML stays text. */
 export function renderPlainMarkdown(source: string, path: string, client = getHostClient(), root?: string): string {
@@ -50,6 +51,8 @@ export function renderAssistantMarkdown(source: string, scope: string): string {
 function markdownRenderer(assistant = false) {
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
   if (assistant) {
+    const validateLink = md.validateLink;
+    md.validateLink = href => validateLink(href) || /^file:\/\//i.test(href) && assistantFileLinkPath(href) !== undefined;
     md.use(texmath, { delimiters: "brackets", engine: katex });
     // Equation labels are outside assistant display; retain the dollar renderer below.
     md.block.ruler.disable("math_block_eqno");
@@ -72,7 +75,14 @@ function markdownRenderer(assistant = false) {
   const link = md.renderer.rules.link_open ?? ((tokens, index, options, _env, renderer) => renderer.renderToken(tokens, index, options));
   md.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const token = tokens[index], href = token.attrGet("href") ?? "";
-    if (!/^https?:\/\//i.test(href) && !/^#fn(?:ref)?\d+$/.test(href)) token.attrs = token.attrs?.filter(([name]) => name !== "href") ?? null;
+    const path = assistant ? assistantFileLinkPath(href) : undefined;
+    if (path !== undefined) {
+      // Keep native link focus and Enter without exposing a browser file or server-relative URL.
+      token.attrSet("href", "#");
+      token.attrSet("data-assistant-file-path", path);
+    } else if (!/^https?:\/\//i.test(href) && !/^#fn(?:ref)?\d+$/.test(href)) {
+      token.attrs = token.attrs?.filter(([name]) => name !== "href") ?? null;
+    }
     return link(tokens, index, options, env, renderer);
   };
   for (const [type, className] of Object.entries({ paragraph_open: "paragraph", heading_open: "heading", table_open: "table", bullet_list_open: "list", ordered_list_open: "list" })) {
