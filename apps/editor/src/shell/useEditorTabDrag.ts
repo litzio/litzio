@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { TabPlacement } from "../document-tabs.ts";
 
 const TAB_TYPE = "application/x-litzio-editor-tab";
@@ -55,8 +55,11 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move }: {
   move: (id: string, placement: TabPlacement) => void;
 }) {
   const source = useRef<Source | null>(null);
+  const sourceObserver = useRef<MutationObserver | null>(null);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<Preview>();
+
+  useEffect(() => () => sourceObserver.current?.disconnect(), []);
 
   function start(event: DragEvent, item: Source) {
     if (!enabled) { event.preventDefault(); return; }
@@ -65,8 +68,18 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move }: {
     event.dataTransfer.effectAllowed = file ? "copyMove" : "move";
     source.current = item;
     setDragging(true);
+    // Native dragend may never reach the shell after a refresh removes the source row.
+    const element = event.currentTarget;
+    const shell = element.closest(".app-shell");
+    if (shell) {
+      sourceObserver.current?.disconnect();
+      sourceObserver.current = new MutationObserver(() => { if (!shell.contains(element)) end(); });
+      sourceObserver.current.observe(shell, { childList: true, subtree: true });
+    }
   }
   function end() {
+    sourceObserver.current?.disconnect();
+    sourceObserver.current = null;
     source.current = null;
     setDragging(false);
     setPreview(undefined);
