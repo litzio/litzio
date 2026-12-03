@@ -242,7 +242,7 @@ UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,descrip
 
 패키저는 [브랜드 설정](../guides/branding.md)의 `brand.defaultPluginSource`에 절대 폴더 경로 또는 HTTP(S) 폴더 주소 하나를 넣을 수 있다. Litzio 기본값은 `https://github.com/litzio/plugins/releases/latest/download/`다. Host는 빌드에 포함된 주소를 정규화해 ID를 정하고, `plugins sources list`와 `show`의 공식 배포처 결과에 `official: true`를 담는다. 시작과 등록 목록 조회에서는 배포처에 접속하지 않는다. 카탈로그 조회와 적용은 선택한 주소를 사용한다.
 
-공식 배포처는 빌드에서 결정하고 Host의 저장된 배포처 목록과 별도로 제공한다. 저장 목록에 정규화한 주소가 같은 항목이 있으면 공식 항목 하나만 표시하고 저장 파일은 그대로 둔다. `plugins sources remove`로 공식 ID나 주소를 지정하면 `source_official`로 실패한다. 같은 주소를 기타 배포처로 추가할 때도 같은 코드가 돌아온다. `plugins install <플러그인 ID> --source <공식 ID>`는 기존 배포처 설치 작업을 사용한다.
+공식 배포처는 빌드에서 결정하고 Host의 저장된 배포처 목록과 별도로 제공한다. 저장 목록에 정규화한 주소가 같은 항목이 있으면 조회할 때 공식 항목 하나만 표시하고 파일은 그대로 둔다. 사용자 작업으로 저장 파일을 다시 쓸 때 해당 항목을 제외한다. 공식 폴더를 열거나 같은 폴더를 추가하는지 확인할 때는 Host가 해석한 실제 경로를 사용한다. `plugins sources remove`로 공식 ID나 주소를 지정하면 `source_official`로 실패한다. 같은 주소를 기타 배포처로 추가할 때도 같은 코드가 돌아온다. `plugins install <플러그인 ID> --source <공식 ID>`는 기존 배포처 설치 작업을 사용한다.
 
 설정의 공식 배포처 탭은 공식 카탈로그 항목을 표시하고 [설치], [업데이트], 설치본이 바뀐 경우 [다시 설치], 다른 출처에서 받은 플러그인의 [배포처 것으로 받기]를 제공한다. 주소와 목록 조회 오류는 탭 안에 표시한다. 공식 배포처 관리와 게시 동작은 제공하지 않는다. 빌드 값이 없으면 공식 탭을 숨긴다. 기타 배포처는 사용자가 관리하는 폴더와 웹 주소, GitHub와 로컬 폴더 직접 추가를 제공한다.
 

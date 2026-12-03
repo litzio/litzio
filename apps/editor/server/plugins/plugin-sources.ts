@@ -67,10 +67,12 @@ export class PluginSources {
   }
 
   private async save(sources: Source[]) {
+    const officialPath = this.officialSource()?.path;
+    const userSources = sources.filter(source => source.path !== officialPath);
     const temporary = this.file + "." + randomUUID() + ".tmp";
     await mkdir(path.dirname(this.file), { recursive: true });
     try {
-      await writeFile(temporary, JSON.stringify(sources, null, 2) + "\n", { flag: "wx" });
+      await writeFile(temporary, JSON.stringify(userSources, null, 2) + "\n", { flag: "wx" });
       await rename(temporary, this.file);
     } finally { await unlink(temporary).catch(() => {}); }
   }
@@ -81,7 +83,12 @@ export class PluginSources {
     const address = normalizeSourceAddress(locator);
     const official = this.officialSource();
     const directory = web || address === official?.path ? address : await catalogDirectory(address, this.access);
-    if (directory === official?.path) {
+    // Resolve the configured spelling on add. An unavailable official folder
+    // must not prevent registering another source.
+    const officialDirectory = !web && official && !isWebSource(official.path) && directory !== official.path
+      ? await catalogDirectory(official.path, this.access).catch(() => undefined)
+      : undefined;
+    if (directory === official?.path || directory === officialDirectory) {
       throw new CatalogError("source_official", "This address is the official plugin source.");
     }
     if (!web) this.assertOutside(directory);
@@ -130,7 +137,7 @@ export class PluginSources {
     const source = await this.lookup(locator, await this.list());
     if (isWebSource(source.path)) return { ...source, directory: source.path };
     const directory = await catalogDirectory(source.path, this.access);
-    if (directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
+    if (!source.official && directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
     this.assertOutside(directory);
     return { ...source, directory };
   }

@@ -2804,6 +2804,27 @@ test("a build default is listed as official without saving or accessing the fold
   assert.equal(readFileSync(settings + ".sources", "utf8"), "[]\n");
   await upgraded.close();
   assert.deepEqual(await list(await start()), []);
+
+  if (process.platform === "win32") {
+    resolve.mock.restore();
+    const actualFolder = path.join(root, "TeamPlugins");
+    mkdirSync(actualFolder);
+    writeFileSync(path.join(actualFolder, "plugins.json"), '{"formatVersion":1,"name":"Team plugins","plugins":[]}');
+    const spelledDifferently = await start(path.join(root, "teamplugins"));
+    const [official] = await list(spelledDifferently);
+    await t.test("opens by official ID using the filesystem spelling", async () => {
+      const shown = await spelledDifferently.invoke("source-show", { source: official.sourceId }) as any;
+      assert.equal(shown.receipt.outcome, "success", JSON.stringify(shown));
+      assert.equal(shown.name, "Team plugins");
+      assert.equal(shown.sourceId, official.sourceId);
+    });
+    await t.test("rejects adding the same folder under its actual spelling", async () => {
+      const added = await spelledDifferently.invoke("source-add", { source: actualFolder }) as any;
+      assert.equal(added.code, "source_official");
+      assert.deepEqual(await list(spelledDifferently), [official]);
+      assert.equal(readFileSync(settings + ".sources", "utf8"), "[]\n");
+    });
+  }
 });
 
 test("an official web source hides a saved copy of its normalized address without changing the file", async t => {
@@ -2833,6 +2854,22 @@ test("an official web source hides a saved copy of its normalized address withou
   assert.equal((await host.invoke("source-remove", { source: url }) as any).code, "source_official");
   assert.equal(readFileSync(settings + ".sources", "utf8"), contents);
   assert.equal(fetch.mock.callCount(), 0);
+
+  const teamFolder = path.join(root, "team");
+  mkdirSync(teamFolder);
+  writeFileSync(path.join(teamFolder, "plugins.json"), '{"formatVersion":1,"name":"Team source","plugins":[]}');
+  const added = await host.invoke("source-add", { source: teamFolder }) as any;
+  assert.equal(added.receipt.outcome, "success", JSON.stringify(added));
+  await t.test("add writes only the user-managed source", () => {
+    assert.deepEqual(JSON.parse(readFileSync(settings + ".sources", "utf8")), [added.source]);
+  });
+  await t.test("remove also omits a saved copy of the official address", async () => {
+    writeFileSync(settings + ".sources", JSON.stringify([saved, added.source]));
+    const removed = await host.invoke("source-remove", { source: added.source.sourceId }) as any;
+    assert.equal(removed.receipt.outcome, "success", JSON.stringify(removed));
+    assert.deepEqual(JSON.parse(readFileSync(settings + ".sources", "utf8")), []);
+    assert.deepEqual((await host.invoke("source-list") as any).sources, [official]);
+  });
 });
 
 test("creating a folder source as the first request keeps the configured default", async t => {
