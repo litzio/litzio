@@ -91,8 +91,8 @@ async (page, { expect, screenshots, brand }) => {
   const checkReason = async (row, reason) => {
     const status = row.locator('[tabindex="0"][aria-description]');
     await expect(status).toHaveAccessibleDescription(reason);
-    await status.focus();
-    await expect(page.getByRole('tooltip').filter({ hasText: reason })).toBeVisible();
+    await status.hover();
+    await expect(page.locator('[data-slot=tooltip-content][data-open]').filter({ hasText: reason })).toBeVisible();
   };
   const rerun = () => dialog.getByRole('button', { name: '다시 진단', exact: true }).click();
   const unreachableReason = 'Ollama에 연결할 수 없습니다. 주소와 Ollama 실행 여부를 확인하세요.';
