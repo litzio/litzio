@@ -2517,6 +2517,25 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
 });
 
 
+test("bundling refuses a screen output that would overwrite the Host entry before writing any files", async t => {
+  const directory = testDirectory(t, "litzio-bundle-collision-");
+  const host = new PluginHost(path.join(directory, "state.json"), {});
+  const hostEntry = path.join(directory, "index.bundle.js");
+  const source = Buffer.from('export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
+  writeFileSync(hostEntry, source);
+  writeFileSync(path.join(directory, "index.jsx"), 'export default function Wave(){return "wave"}');
+  writeCodePluginManifest(directory, { id: "fixture.collision", name: "Collision", entry: "index.bundle.js", screen: "screen.jsx",
+    screens: [{ id: "wave", title: "Wave", entry: "index.jsx" }] });
+  try {
+    const result = await host.invoke("bundle", { directory }) as { receipt: { outcome: string }; code: string; message: string };
+    assert.deepEqual(readFileSync(hostEntry), source);
+    assert.equal(existsSync(path.join(directory, "screen.bundle.js")), false);
+    assert.equal(result.receipt.outcome, "failure");
+    assert.equal(result.code, "screen_bundle_collision");
+    assert.match(result.message, /Host entry/);
+  } finally { await host.close(); }
+});
+
 test("screen dependency bundle stays offline, resolves production CSS text and shares the app React instance", async t => {
   const { bundleScreens, compileScreen } = await import("../server/plugins/screen-code.ts");
   const React = await import("react"); const { renderToString } = await import("react-dom/server");

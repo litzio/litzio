@@ -3,6 +3,7 @@ import { compileSchema } from "./schema.ts";
 import { compileOperationInputSchema } from "@litzio/core/operation-input";
 import { documentAuthoringSchema } from "@litzio/core";
 import type { PluginStorage } from "./plugin-storage.ts";
+import { PluginPublicError } from "./public-error.ts";
 export { PLUGIN_STORAGE_LIMITS, preparePluginStorageValue, validatePluginStorageKey, type PluginStorage, type JsonValue } from "./plugin-storage.ts";
 export { PluginPublicError } from "./public-error.ts";
 export { compileSchema } from "./schema.ts";
@@ -70,6 +71,30 @@ const additionalScreen = z.strictObject({
   entry: z.string().min(1),
 });
 const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),fileActions:z.array(fileAction).default([])});
+
+/** @internal Shared with the Host bundler so validation uses the same output names. */
+export const screenBundlePath = (entry: string) => entry.replace(/\.[^.]+$/, ".bundle.js");
+
+/** @internal Resolve package-relative aliases and use Windows case-insensitive comparisons on every Host. */
+export function screenEntries(screens: readonly { entry: string }[], hostEntry?: string): string[] {
+  const normalize = (file: string) => {
+    const segments: string[] = [];
+    for (const part of file.split(/[/\\]+/)) {
+      if (part === "..") segments.pop();
+      else if (part && part !== ".") segments.push(part.replace(/[. ]+$/, "").toLowerCase());
+    }
+    return segments.join("/");
+  };
+  const entries = [...new Set(screens.map(screen => screen.entry))];
+  const inputs = new Set(entries.map(normalize));
+  if (hostEntry) inputs.add(normalize(hostEntry));
+  const outputs = entries.map(entry => normalize(screenBundlePath(entry)));
+  if (new Set(outputs).size !== entries.length || outputs.some(file => inputs.has(file))) {
+    throw new PluginPublicError("screen_bundle_collision", "Use distinct bundle paths that do not overlap the Host entry or any screen source.");
+  }
+  return entries;
+}
+
 export function validateManifest(input:unknown) {
  const card=cardSchema.parse(input);
  for(const file of [card.entry,card.screen,...card.screens.map(screen=>screen.entry)]) if(/^(?:[a-z]+:|[/\\])/i.test(file)||file.split(/[/\\]/).includes(".."))throw new Error("Entry must stay inside package");
@@ -79,6 +104,7 @@ export function validateManifest(input:unknown) {
   ...card.screens.map(screen => ({...screen, primary:false})),
  ];
  for(const values of [card.operations,card.secrets,card.skills,card.fileActions,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
+ screenEntries(screens, card.entry);
  const defaultExtensions = card.fileActions.filter(action => action.openByDefault).flatMap(action => action.extensions);
  if (new Set(defaultExtensions).size !== defaultExtensions.length) throw new Error("Only one default file action per extension is allowed in a plugin");
  if(Array.isArray(card.settingsSchema.required)&&card.settingsSchema.required.length)throw new Error("settingsSchema.required must be empty");

@@ -45,6 +45,13 @@ async (page, { expect, pluginFixture, screenshots }) => {
   await expect(tab("파형")).toHaveAttribute("aria-selected", "true");
   expect(await box(tab("파형"))).toBeGreaterThan(await box(tab("회로")));
 
+  await tab("회로").click();
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox").fill(">fixture.circuit");
+  await page.getByRole("option", { name: /fixture\.circuit: 파형/ }).click();
+  await expect(page.getByRole("tabpanel", { name: "파형" })).toHaveAttribute("data-active", "true");
+  await expect(run).toBeVisible();
+
   if (screenshots) {
     await page.mouse.move(0, 0);
     for (const [width, height, theme] of [[1440, 900, "light"], [1440, 900, "dark"], [1920, 1080, "light"]]) {

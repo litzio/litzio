@@ -222,7 +222,7 @@ function EditorApp() {
     const client = hostConnection.getScreenClient();
     if (!client) return false;
     const id = screenTabId(screen);
-    const group = targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
+    const group = !placement || targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
     if (group?.active && group.active !== id && sessions.current.get(group.active)?.busyRef.current) return false;
     const next: ViewTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
     setViewTabs(previous => {
@@ -235,7 +235,7 @@ function EditorApp() {
     if (placement) placeTab(id, placement.group, placement);
     else if (group) activateTab(id);
     else placeTab(id);
-    if (targeted) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+    if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     return true;
   }
 

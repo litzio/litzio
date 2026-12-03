@@ -37,6 +37,12 @@ test('additional screens preserve the main screen and require distinct IDs and p
   assert.throws(() => validateManifest({...card,screens}), /Duplicate identity/);
  for (const entry of ['../detail.jsx','..\\detail.jsx','/detail.jsx','C:detail.jsx'])
   assert.throws(() => validateManifest({...card,screens:[{...detail,entry}]}), /Entry must stay inside package/);
+ for (const collision of [
+   {...card,entry:'./DETAIL.BUNDLE.JS',screens:[detail]},
+   {...card,screen:'SCREEN.jsx',screens:[{...detail,entry:'screen.js'}]},
+   {...card,screens:[detail,{...detail,id:'other',entry:'./DETAIL.js'}]},
+   {...card,screens:[detail,{...detail,id:'other',entry:'detail.bundle.js'}]},
+ ]) assert.throws(() => validateManifest(collision), {code:'screen_bundle_collision'});
 });
 test('file actions validate the screen and unambiguous default opens', () => {
  const action = { id: 'convert', label: ' Convert ', extensions: ['.pdf', '.docx', '.excalidraw.svg'] };
