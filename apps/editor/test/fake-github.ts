@@ -83,8 +83,8 @@ export class FakeGitHub {
         return;
       }
       this.authorization.push(request.headers.authorization);
+      const gate = this.archiveGate;
       void this.handle(url).then(async result => {
-        const gate = this.archiveGate;
         if (gate && url.endsWith(`/tarball/${gate.commit}`) && Buffer.isBuffer(result.body)) {
           response.writeHead(result.status, { "Content-Type": "application/gzip", "Content-Length": result.body.length });
           const middle = Math.floor(result.body.length / 2);
@@ -157,26 +157,37 @@ export class FakeGitHub {
   }
 }
 
-/** Browser fixture: two plugin folders, with only Alpha in the latest formal release. */
+/** Browser fixture with Beta available only from the branch. */
 export async function browserGitHub(progressFixture: boolean, tempRoot: string) {
   const github = new FakeGitHub(tempRoot), repo = github.repository("litzio-fixtures", "plugins");
   github.failures.set(/^\/repos\/litzio-fixtures\/rate-limited$/, {
     status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" },
   });
-  const plugin = (folder: string, name: string, version: string) => ({
-    [`plugins/${folder}/litzio-plugin.json`]: JSON.stringify({ id: `fixture.${folder}`, name, version, entry: "host.mjs", screen: "screen.jsx" }),
+  const plugin = (folder: string, name: string, version: string, id = `fixture.${folder}`) => ({
+    [`plugins/${folder}/litzio-plugin.json`]: JSON.stringify({ id, name, version, entry: "host.mjs", screen: "screen.jsx" }),
     [`plugins/${folder}/screen.jsx`]: "export default function Screen(){return null}",
     [`plugins/${folder}/host.mjs`]: "export function activate(){return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}}",
   });
-  const released = repo.push("main", plugin("alpha", "Alpha fixture", "1.0.0"));
+  const broken: GitFiles = progressFixture ? {
+    ...plugin("broken", "Broken fixture", "0.1.0"),
+    "plugins/broken/package.json": JSON.stringify({ dependencies: { "fixture-dependency": "1.0.0" } }),
+  } : {};
+  const release = { ...plugin("alpha", "Alpha fixture", "1.0.0"), ...broken };
+  const branch = { ...release, ...(progressFixture ? plugin("installed", "Already installed fixture", "0.1.0", "fixture.vite") : {}) };
+  const released = repo.push("main", release);
   repo.tag("v1.0.0", released); repo.release("v1.0.0");
   // Each scenario starts by searching the repository address, which restores Beta 0.2.0. The copy
   // installed from it is then immediately behind the branch, so a check finds a new version.
   const start = () => {
-    repo.push("main", { ...plugin("alpha", "Alpha fixture", "1.0.0"), ...plugin("beta", "Beta fixture", "0.2.0") });
+    const initial = repo.push("main", { ...branch, ...plugin("beta", "Beta fixture", "0.2.0") });
+    const registering = Promise.withResolvers<void>();
+    if (progressFixture) {
+      github.archiveGate = { commit: initial, resume: registering.promise };
+      github.releaseGate = () => registering.resolve();
+    }
     github.onTarball = () => {
       github.onTarball = undefined;
-      const updated = { ...plugin("alpha", "Alpha fixture", "1.0.0"), ...plugin("beta", "Beta fixture", "0.3.0") };
+      const updated = { ...branch, ...plugin("beta", "Beta fixture", "0.3.0") };
       if (!progressFixture) { repo.push("main", updated); return; }
       const archive = Promise.withResolvers<void>(), npm = Promise.withResolvers<void>();
       const dependencies = { "fixture-dependency": "1.0.0" };
@@ -189,7 +200,11 @@ export async function browserGitHub(progressFixture: boolean, tempRoot: string) 
       });
       github.archiveGate = { commit, resume: archive.promise };
       github.dependencyRequest = async () => { await npm.promise; repo.push("main", updated); };
-      github.releaseGate = stage => { if (stage === "download") archive.resolve(); if (stage === "dependencies") npm.resolve(); };
+      github.releaseGate = stage => {
+        if (stage === "register" || stage === "download") registering.resolve();
+        if (stage === "download") archive.resolve();
+        if (stage === "dependencies") npm.resolve();
+      };
     };
   };
   start();

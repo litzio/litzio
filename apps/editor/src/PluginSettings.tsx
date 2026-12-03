@@ -37,6 +37,7 @@ type RowAction = "enable" | "disable" | "reload" | "update" | "restart";
 export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const { plugins, error, change, applyProgress } = usePlugins(true, true), [choosing, setChoosing] = useState(false), [problem, setProblem] = useState(""), [pending, setBusy] = useState(false), [selected, setSelected] = useState<string>(), [trust, setTrust] = useState<Plugin>();
   const [removing, setRemoving] = useState(false), [checking, setChecking] = useState<string | true>(), [fromGitHub, setFromGitHub] = useState(false);
+  const [addingFromGitHub, setAddingFromGitHub] = useState(false);
   const [listProblem, setListProblem] = useState("");
   const [openingFolder, setOpeningFolder] = useState(false);
   const [folderProblem, setFolderProblem] = useState(false);
@@ -57,7 +58,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   };
   const wasSourceRemoved = (plugin: Plugin) => plugin.source?.kind === "catalog" && !!registry.sources && !sourceFor(plugin);
   const activeApply = applyProgress.find(progress => progress.finishedAt === undefined);
-  const busy = pending || !!activeApply;
+  const busy = pending || addingFromGitHub || !!activeApply;
   const registerApply = applyProgress.find(progress => progress.action === "register");
   const updateApply = (id: string) => {
     const progress = applyProgress.find(item => item.action === "update" && item.target === id);
@@ -114,7 +115,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const installed = <section className="settings-group" aria-label={i18n.t("Plugins")}>
     <div className="settings-actions plugin-actions">
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button ref={addButton} size="sm" variant="outline" disabled={busy && activeApply?.action !== "register"} />}>
+        <DropdownMenuTrigger render={<Button ref={addButton} size="sm" variant="outline" disabled={busy && !addingFromGitHub && activeApply?.action !== "register"} />}>
           {i18n.t("More ways to add")}<ChevronDown />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
@@ -151,8 +152,9 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
         }
       }} />
     <GitHubPluginDialog open={fromGitHub} returnFocus={addButton} onClose={() => setFromGitHub(false)}
+      installed={plugins} adding={addingFromGitHub} setAdding={setAddingFromGitHub} locked={busy}
       applyProgress={applyProgress} active={activeApply?.action === "register" ? activeApply : undefined}
-      add={(source, track) => change("register", { source, track })} />
+      add={(source, track, requestId) => change("register", { source, track }, requestId)} />
     {error || listProblem ? <Notice tone="error" className="plugin-list-error"><GitHubError message={error || listProblem} /></Notice> : null}
     {!plugins.length && !error ? <p className="plugin-list-error type-helper">{i18n.t("No plugins installed")}</p> : null}
     {plugins.map(plugin => {
@@ -255,55 +257,158 @@ function PluginApplySteps({ progress }: { progress: PluginApplyProgress }) {
     : undefined} />;
 }
 type GitHubPlugin = { path: string; source: string; id?: string; name?: string; version?: string | null; release: boolean; branch: boolean };
-/** Find plugin folders at a public GitHub address, choose one and its track, then register it like a local folder. */
-function GitHubPluginDialog({ open, returnFocus, onClose, add, active, applyProgress }: { open: boolean; returnFocus: RefObject<HTMLButtonElement | null>; onClose(): void; add(source: string, track: GitHubTrack): Promise<void>; active?: PluginApplyProgress; applyProgress: PluginApplyProgress[] }) {
+type GitHubAttempt = {
+  plugin: GitHubPlugin;
+  requestId: string;
+  track: GitHubTrack;
+  status: "waiting" | "adding" | "installed" | "failed";
+  error?: string;
+};
+const trackLabel = { release: "Release", branch: "Branch" } as const;
+
+function GitHubPluginDialog({
+  open, returnFocus, onClose, installed, adding, setAdding, locked, add, active, applyProgress,
+}: {
+  open: boolean;
+  returnFocus: RefObject<HTMLButtonElement | null>;
+  onClose(): void;
+  installed: Plugin[];
+  adding: boolean;
+  setAdding(adding: boolean): void;
+  locked: boolean;
+  add(source: string, track: GitHubTrack, requestId: string): Promise<void>;
+  active?: PluginApplyProgress;
+  applyProgress: PluginApplyProgress[];
+}) {
   const client = useHostClient(), id = useId();
-  const [address, setAddress] = useState(""), [found, setFound] = useState<GitHubPlugin[]>(), [chosen, setChosen] = useState<GitHubPlugin>(), [track, setTrack] = useState<GitHubTrack>("branch");
-  const [pending, setPending] = useState(false), [problem, setProblem] = useState("");
-  const latest = chosen && applyProgress.find(item => item.action === "register" && item.target === chosen.source);
-  const progress = active ?? (latest?.error ? latest : undefined);
-  const busy = pending || !!active;
-  useEffect(() => { if (open) { setAddress(""); setFound(undefined); setChosen(undefined); setProblem(""); } }, [open]);
-  const choose = (plugin: GitHubPlugin) => { setChosen(plugin); setTrack(plugin.release ? "release" : "branch"); };
-  const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error));
+  const [address, setAddress] = useState("");
+  const [found, setFound] = useState<GitHubPlugin[]>();
+  const [checked, setChecked] = useState<GitHubPlugin[]>([]);
+  const [track, setTrack] = useState<GitHubTrack>("branch");
+  const [finding, setFinding] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [attempts, setAttempts] = useState<GitHubAttempt[]>();
+  const installedIds = new Set(installed.map(plugin => plugin.id));
+  const isInstalled = (plugin: GitHubPlugin) => !!plugin.id && installedIds.has(plugin.id);
+  const chosen = checked.filter(plugin => !isInstalled(plugin));
+  const follows = chosen.some(plugin => plugin[track]) ? track : track === "release" ? "branch" : "release";
+  const trackFor = (plugin: GitHubPlugin): GitHubTrack => plugin[follows] ? follows : follows === "release" ? "branch" : "release";
+  const busy = finding || locked;
+  const resetSearch = () => { setProblem(""); setFound(undefined); setChecked([]); };
+  const close = () => {
+    if (!adding) {
+      setAddress("");
+      resetSearch();
+      setAttempts(undefined);
+    }
+    onClose();
+  };
+  const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error)) || "Plugin operation failed";
+  const choose = (plugin: GitHubPlugin, selected: boolean) => {
+    if (selected && !chosen.length) setTrack(plugin.release ? "release" : "branch");
+    setChecked(selected ? [...chosen, plugin] : chosen.filter(item => item.source !== plugin.source));
+  };
   const find = async () => {
-    setPending(true); setProblem(""); setFound(undefined); setChosen(undefined);
+    setFinding(true);
+    resetSearch();
     try {
       const response = await client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "source-plugins", source: address.trim() }) });
       const value = await response.json();
       if (!response.ok) throw new Error(value.error ?? "Plugin operation failed");
       const plugins = (value.plugins as (GitHubPlugin & { error?: string })[]).filter(plugin => !plugin.error);
       if (!plugins.length) throw new Error("No plugins found at this address.");
-      const folder = parseGitHubSource(address.trim())?.tree.slice(1).join("/") ?? "";
-      setFound(plugins); choose(plugins.find(plugin => plugin.path === folder) ?? plugins[0]!);
-    } catch (error) { failed(error); } finally { setPending(false); }
+      setFound(plugins);
+      if (plugins.length === 1 && !isInstalled(plugins[0]!)) choose(plugins[0]!, true);
+    } catch (error) { setProblem(errorMessage(error)); }
+    finally { setFinding(false); }
   };
-  return <Dialog open={open} onOpenChange={next => { if (!next && (!pending || found)) onClose(); }}>
+  const register = async () => {
+    const queue = chosen.map((plugin): GitHubAttempt => ({
+      plugin, requestId: crypto.randomUUID(), track: trackFor(plugin), status: "waiting",
+    }));
+    const update = (attempt: GitHubAttempt) =>
+      setAttempts(previous => previous?.map(item => item.requestId === attempt.requestId ? attempt : item));
+    setAdding(true);
+    setAttempts(queue);
+    const failures: GitHubAttempt[] = [];
+    for (const attempt of queue) {
+      update({ ...attempt, status: "adding" });
+      try {
+        await add(attempt.plugin.source, attempt.track, attempt.requestId);
+        update({ ...attempt, status: "installed" });
+      } catch (error) {
+        const failure = { ...attempt, status: "failed", error: errorMessage(error) } as const;
+        failures.push(failure);
+        update(failure);
+      }
+    }
+    setAdding(false);
+    setAttempts(failures.length ? failures : undefined);
+    if (!failures.length) {
+      setAddress("");
+      resetSearch();
+      onClose();
+    }
+  };
+  return <Dialog open={open} onOpenChange={next => { if (!next && !finding) close(); }}>
     <DialogContent className="plugin-settings-dialog" preserveOutsideFocus finalFocus={returnFocus}>
-      <DialogHeader><DialogTitle>{i18n.t("Add plugin from GitHub")}</DialogTitle><DialogDescription>{i18n.t("Public repository or plugin folder address")}</DialogDescription></DialogHeader>
-      <form className="plugin-github-address" onSubmit={event => { event.preventDefault(); if (address.trim() && !pending) void find(); }}>
-        <Input aria-label={i18n.t("GitHub address")} placeholder="https://github.com/owner/repo" value={address} disabled={busy} spellCheck={false} autoComplete="off"
-          aria-invalid={!!problem && !progress?.error} aria-describedby={problem && !progress?.error ? `${id}-problem` : undefined} onChange={event => { setAddress(event.target.value); setProblem(""); setFound(undefined); setChosen(undefined); }} />
-        <Button type="submit" size="sm" variant="outline" disabled={busy || !address.trim()}>{i18n.t(pending && !found ? "Finding…" : "Find")}</Button>
-      </form>
-      {problem && !progress?.error ? <FieldError id={`${id}-problem`}><GitHubError message={problem} /></FieldError> : null}
-      {found ? <fieldset className="plugin-github-choices" disabled={busy}>
-        <legend className="sr-only">{i18n.t("Choose a plugin")}</legend>
-        {found.map(plugin => <label key={plugin.source} className="plugin-github-choice" title={plugin.source}>
-          <input type="radio" name={`${id}-plugin`} checked={chosen?.source === plugin.source} onChange={() => choose(plugin)} />
-          <span>{plugin.name ?? plugin.id}</span><span className="settings-description">{[plugin.version ? i18n.t("Version {{version}}", { version: plugin.version }) : undefined, plugin.path || undefined].filter(Boolean).join(" · ")}</span>
-        </label>)}
-      </fieldset> : null}
-      {chosen ? <div className="plugin-github-track">
-        <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{i18n.t("Follow")}</TooltipTrigger><TooltipContent>{i18n.t("Release follows the latest formal GitHub release. Branch follows the newest commit, for testing.")}</TooltipContent></Tooltip>
-        <ChoiceGroup<GitHubTrack> aria-label={i18n.t("Follow")} value={track} onValueChange={setTrack} disabled={busy}
-          options={[{ value: "release", label: i18n.t("Release"), disabled: !chosen.release }, { value: "branch", label: i18n.t("Branch"), disabled: !chosen.branch }]} />
-      </div> : null}
+      <DialogHeader>
+        <DialogTitle>{i18n.t("Add plugin from GitHub")}</DialogTitle>
+        {!attempts ? <DialogDescription>{i18n.t("Public repository or plugin folder address")}</DialogDescription> : null}
+      </DialogHeader>
+      {attempts ? <div className="plugin-github-results">
+        {attempts.map(attempt => {
+          const { plugin, status } = attempt;
+          const name = plugin.name ?? plugin.id ?? plugin.source;
+          const progress = applyProgress.find(item => item.requestId === attempt.requestId);
+          const showSteps = status === "adding" && progress?.finishedAt === undefined || status === "failed" && progress?.error;
+          return <section key={attempt.requestId} aria-label={name}>
+            <div className="plugin-github-result-heading">
+              <span className="type-item-name">{name}</span>
+              <PluginState tone={({ waiting: "neutral", adding: "progress", installed: "ok", failed: "error" } as const)[status]}
+                label={i18n.t(({ waiting: "Waiting", adding: "Adding…", installed: "Installed", failed: "Failed" } as const)[status])} />
+            </div>
+            {progress && showSteps ? <PluginApplySteps progress={progress} /> :
+              attempt.error ? <FieldError id={`${id}-${attempt.requestId}`}><GitHubError message={attempt.error} /></FieldError> : null}
+          </section>;
+        })}
+      </div> : <>
+        <form className="plugin-github-address" onSubmit={event => { event.preventDefault(); if (address.trim() && !busy) void find(); }}>
+          <Input aria-label={i18n.t("GitHub address")} placeholder="https://github.com/owner/repo" value={address} disabled={busy} spellCheck={false} autoComplete="off"
+            aria-invalid={!!problem} aria-describedby={problem ? `${id}-problem` : undefined} onChange={event => { setAddress(event.target.value); resetSearch(); }} />
+          <Button type="submit" size="sm" variant="outline" disabled={busy || !address.trim()}>{i18n.t(finding ? "Finding…" : "Find")}</Button>
+        </form>
+        {problem ? <FieldError id={`${id}-problem`}><GitHubError message={problem} /></FieldError> : null}
+        {found ? <fieldset className="plugin-github-choices" disabled={busy}>
+          <legend className="sr-only">{i18n.t("Choose plugins")}</legend>
+          {found.map(plugin => {
+            const selected = chosen.includes(plugin);
+            const registered = isInstalled(plugin);
+            const sameIdSelected = !selected && !!plugin.id && chosen.some(item => item.id === plugin.id);
+            return <label key={plugin.source} className="plugin-github-choice" title={plugin.source}>
+              <input type="checkbox" checked={selected} disabled={registered || sameIdSelected} onChange={event => choose(plugin, event.target.checked)} />
+              <span className="plugin-github-name">{plugin.name ?? plugin.id ?? plugin.source}</span>
+              <span className="settings-description">{[plugin.version ? i18n.t("Version {{version}}", { version: plugin.version }) : undefined, plugin.path || undefined].filter(Boolean).join(" · ")}</span>
+              {registered ? <Status variant="plain" tone="neutral" label={i18n.t("Installed")} /> :
+                selected && !plugin[follows] ? <span className="type-helper plugin-github-track-override">{i18n.t(trackLabel[trackFor(plugin)])}</span> : null}
+            </label>;
+          })}
+        </fieldset> : null}
+        {chosen.length ? <div className="plugin-github-track">
+          <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{i18n.t("Follow")}</TooltipTrigger><TooltipContent>{i18n.t("Release follows the latest formal GitHub release. Branch follows the newest commit, for testing.")}</TooltipContent></Tooltip>
+          <ChoiceGroup<GitHubTrack> aria-label={i18n.t("Follow")} value={follows} onValueChange={setTrack} disabled={busy}
+            options={(["release", "branch"] as const).map(value => ({
+              value, label: i18n.t(trackLabel[value]), disabled: !chosen.some(plugin => plugin[value]),
+            }))} />
+        </div> : null}
+      </>}
       <div className="settings-actions">
-        {active && !chosen ? <span className="type-helper">{active.target.replace(/^https:\/\/github\.com\//i, "")}</span> : null}
-        {progress ? <PluginApplySteps progress={progress} /> : null}
-        <Button disabled={busy || !chosen} onClick={async () => { if (!chosen) return; setPending(true); setProblem(""); try { await add(chosen.source, track); onClose(); } catch (error) { failed(error); } finally { setPending(false); } }}>{i18n.t(busy && found ? "Adding…" : "Add")}</Button>
-        <Button variant="outline" disabled={busy} onClick={onClose}>{i18n.t("Cancel")}</Button>
+        {!attempts && active ? <div className="plugin-register-progress">
+          <span className="type-helper">{active.target.replace(/^https:\/\/github\.com\//i, "")}</span>
+          <PluginApplySteps progress={active} />
+        </div> : null}
+        {!attempts ? <Button disabled={busy || !chosen.length} onClick={() => void register()}>{i18n.t("Add")}</Button> : null}
+        <Button variant="outline" disabled={finding} onClick={close}>{i18n.t(attempts || active ? "Close" : "Cancel")}</Button>
       </div>
     </DialogContent>
   </Dialog>;
