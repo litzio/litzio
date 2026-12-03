@@ -48,6 +48,7 @@ type SidebarProps = {
   onToggleSection?(root: string): void;
   onOpenDocument?(path: string, placement?: TabPlacement): void;
   onDragFile?: StartFileDrag;
+  fileDrop?: { folder: string; blank: boolean };
   onOpenRight?(path: string): void;
   openRightDisabled?: boolean;
   onCloseFolder?(root: string): void;
@@ -59,7 +60,7 @@ type SidebarProps = {
  * stays mounted when collapsed. Outline remains independent on the right. */
 export function Sidebar({
   onCopyPath, onFileAction, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
-  folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenDocument, onDragFile, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
+  folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenDocument, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
   const bounds = usePanelWidthBounds("sidebar");
@@ -84,7 +85,7 @@ export function Sidebar({
       {open && bounds ? <PanelResize label={i18n.t("Explorer width")} side="left" {...bounds} onWidth={onWidth} /> : null}
       <PanelHeader title={i18n.t("Explorer")} />
       {/* Keep the tree mounted: collapse retains scroll and keyboard position. */}
-      <div ref={content} id="sidebar-files" className="sidebar-content" hidden={!open}
+      <div ref={content} id="sidebar-files" className="sidebar-content" hidden={!open} data-file-drop={fileDrop?.blank || undefined}
         onContextMenu={event => {
           if (!event.currentTarget.contains(event.target as Node) || (event.target as Element).closest(".sidebar-folder-header, .sidebar-tree-item")) return;
           event.preventDefault(); event.stopPropagation();
@@ -106,6 +107,7 @@ export function Sidebar({
             onToggleSection={() => onToggleSection?.(tree.root)}
             onOpenDocument={(path, placement) => onOpenDocument?.(path, placement)}
             onDragFile={onDragFile}
+            dropFolder={fileDrop?.blank ? undefined : fileDrop?.folder}
             onOpenRight={onOpenRight} openRightDisabled={openRightDisabled}
             onNew={(button, path) => onNew?.(path ?? tree.root, button, !!path)}
             onNewFolder={(button, path) => onNewFolder?.(path ?? tree.root, button, !!path)}

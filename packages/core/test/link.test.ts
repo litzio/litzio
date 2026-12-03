@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { parse as parseDocument, rewriteDocumentLinks, serialize as serializeDocument } from "../src/index.ts";
 import {
   getEditableDocument,
   getNode,
@@ -62,6 +63,14 @@ test("links can be added, retargeted, retitled, relabeled and removed", () => {
   assert.equal(write(linked, [text("See "), link("https://openai.com", [text("the OpenAI site")]), text(" for details.")]),
     "See [the OpenAI site](https://openai.com) for details.\n");
   assert.equal(write(linked, [text("See OpenAI for details.")]), "See OpenAI for details.\n");
+});
+
+test("rewriting link URLs preserves titles, nested emphasis, and literal text", () => {
+  const source = '**[link](details.md "Title")** details.md and [here](#heading).\n';
+  const original = parseDocument(source);
+  const rewritten = serializeDocument(rewriteDocumentLinks(original, url => url === "details.md" ? "../details.md" : url));
+  assert.equal(rewritten, source.replace("(details.md", "(../details.md"));
+  assert.equal(serializeDocument(original), source);
 });
 
 test("bold, italic, breaks and adjacent links keep their meaning", () => {

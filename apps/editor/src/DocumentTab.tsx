@@ -1,6 +1,6 @@
 import type { HostClient } from "./host-client.ts";
 
-import { HostClientContext } from "./host-context.tsx";
+import { HostClientContext, MediaRootContext } from "./host-context.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { Fragment, memo, useLayoutEffect, useState } from "react";
@@ -20,6 +20,7 @@ export type EditorSession = DocumentSession | TextSession;
 export type SessionSnapshot = DocumentSessionSnapshot | TextSessionSnapshot;
 type TabProps = {
   client: HostClient;
+  mediaRoot?: string;
   settingsDisabled: boolean;
   id: string;
   file: EditorFileResponse;
@@ -43,9 +44,11 @@ export const DocumentTab = memo(function DocumentTab(props: TabProps) {
   const replaceFile = (file: EditorFileResponse) => setReplacement(previous => ({ file, generation: (previous?.generation ?? 0) + 1 }));
   const file = replacement?.file ?? props.file;
   const restored = replacement ? undefined : props.restored;
-  if (file.kind === "text") return <HostClientContext.Provider value={client}><TextDocumentTab {...props} key={`text-${replacement?.generation ?? 0}`} file={file}
-    restored={restored?.kind === "text" ? restored : undefined} replaceFile={replaceFile} /></HostClientContext.Provider>;
-  return <HostClientContext.Provider value={client}><NativeDocumentTab {...props} onAssetChange={props.onAssetChange} key={`native-${replacement?.generation ?? 0}`} file={file} restored={restored?.kind !== "text" ? restored : undefined} replaceFile={replaceFile} /></HostClientContext.Provider>;
+  return <HostClientContext.Provider value={client}><MediaRootContext.Provider value={props.mediaRoot}>
+    {file.kind === "text" ? <TextDocumentTab {...props} key={`text-${replacement?.generation ?? 0}`} file={file}
+      restored={restored?.kind === "text" ? restored : undefined} replaceFile={replaceFile} />
+      : <NativeDocumentTab {...props} key={`native-${replacement?.generation ?? 0}`} file={file} restored={restored?.kind !== "text" ? restored : undefined} replaceFile={replaceFile} />}
+  </MediaRootContext.Provider></HostClientContext.Provider>;
 });
 
 const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, onFocus, report, onAssetChange, renameImage, onReveal, replaceFile, onCompare }:

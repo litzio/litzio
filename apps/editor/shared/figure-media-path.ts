@@ -11,3 +11,7 @@ export function figureMediaPath(imageUrl: string): string | undefined {
     ? encodeURIComponent(segments.length === 1 ? `${relativePath}/` : relativePath)
     : segments.map(encodeURIComponent).join("/");
 }
+
+export function mediaRequestPath(encoded: string, document?: string, root?: string): string {
+  return `/document/${encoded}${document ? `?path=${encodeURIComponent(document)}${root ? `&root=${encodeURIComponent(root)}` : ""}` : ""}`;
+}

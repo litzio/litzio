@@ -1,5 +1,5 @@
-import { useHostClient } from "./host-context.tsx";
-import { memo, useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
+import { MediaRootContext, useHostClient } from "./host-context.tsx";
+import { memo, useContext, useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EditorFileResponse, TextFileResponse } from "../shared/document-protocol.ts";
 import { createDocumentSessionLifetime, messageOf, createDocumentRequests, SaveConflictError } from "./document-session.ts";
@@ -138,7 +138,8 @@ export const TextDocumentTab = memo(function TextDocumentTab({ id, file, restore
   useTranslation();
   const client = useHostClient();
   const session = useTextSession(file, restored, recoveryId, replaceFile);
-  const html = useMemo(() => session.markdown && session.view === "read" ? renderPlainMarkdown(session.currentText, session.openedPath, client) : "", [session.currentText, session.openedPath, session.markdown, session.view]);
+  const root = useContext(MediaRootContext);
+  const html = useMemo(() => session.markdown && session.view === "read" ? renderPlainMarkdown(session.currentText, session.openedPath, client, root) : "", [session.currentText, session.openedPath, session.markdown, session.view, client, root]);
   const reading = useRef<HTMLDivElement>(null);
   const [blocks, setBlocks] = useState<HTMLElement[]>([]);
   useLayoutEffect(() => { setBlocks(Array.from(reading.current?.querySelectorAll<HTMLElement>(".code-block") ?? [])); }, [html]);

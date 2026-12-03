@@ -1,7 +1,7 @@
 import { comparisonLayout, comparisonLayoutKey, type ComparisonLayout } from "./comparison-layout.ts";
 import { holdInput, isInputHeld, ReadOnlyBoundary } from "./read-only-boundary.ts";
 import { rebaseTopLevel, replaceTopLevel, type DocumentViewAttrs } from "./document-view-change.ts";
-import { useHostClient } from "./host-context.tsx";
+import { MediaRootContext, useHostClient } from "./host-context.tsx";
 import { useTableWrap, setTableWrap } from "./table-wrap.ts";
 import { DocumentSettings, type DocumentSettingsHandle } from "./shell/DocumentSettings.tsx";
 import { useDocumentReading, type ReadingCallbacks } from "./document-reading.ts";
@@ -26,7 +26,7 @@ import type { UiMessage } from "./ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { prepareEditorSnapshot, type EditorSnapshot } from "./editor-snapshot.ts";
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useImperativeHandle, useReducer, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useLayoutEffect, useImperativeHandle, useReducer, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { EditorAuthoring, EditorContentOnly, useEditorVisible } from "./editor-visibility.ts";
 import { normalizeSaveTails } from "./save-normalization.ts";
 import { closeHistory } from "@tiptap/pm/history";
@@ -283,12 +283,15 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   // This component remounts for a new document. Keep extension and view option identities
   // stable during React updates so setOptions cannot rebuild NodeViews holding drafts.
   const assetClient = useHostClient();
+  const mediaRoot = useContext(MediaRootContext);
+  const mediaRootRef = useRef(mediaRoot);
+  mediaRootRef.current = mediaRoot;
   const [editorOptions] = useState<UseEditorOptions>(() => {
     const initialDeletedPaths: string[] = [];
     const extensions = createEditorExtensions(projection, onStructuralReject, reportDraft, () => documentPathRef.current ?? "", validateFigure, onAssetPendingChange, onAssetError,
       sourcePath => sourcePath === undefined ? activeDrafts.current.size > 0
         : [...activeDrafts.current.values()].some(draft => draft.path === sourcePath), chooseImage, initialDeletedPaths, onAssetChange, assetClient,
-      editor => inlineMathKey.current(editor), contentOnly);
+      editor => inlineMathKey.current(editor), contentOnly, () => mediaRootRef.current);
     const restored = initialSnapshot && prepareEditorSnapshot(getSchema(extensions), projection, initialSnapshot);
     if (restored) {
       saved.current = restored.savedDocument;

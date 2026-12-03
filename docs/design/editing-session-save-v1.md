@@ -114,6 +114,18 @@ leave an old-path record. There is no data loss; the extra record can be discard
 [Shell](editor-ux-shell-v1.md#file-context-menu-505--504-pr-a) and
 [Host](filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a) specify entry/validation.
 
+### Explorer file move (#2201)
+
+The Explorer and CLI use the [shared move operation](filesystem-host-boundary-v1.md#file-move-2201).
+The initiating window protects its editors from input while the operation is pending. A native
+or text tab with unsaved edits or property drafts stays at its original locator with its local
+work. The Host refuses the move before publication and the notification center asks the user to
+save before moving. A moved file's open tab and local recovery follow the destination path as
+for Rename. When the Host rewrites its saved bytes, the tab loads the destination as a new saved
+checkpoint. Other clean tabs whose references to a moved image change reload through the normal
+load path. Dirty referring documents appear as skipped in the move receipt. The notification
+center shows updated and skipped documents when present.
+
 ### Referenced image rename (#504)
 
 Renaming an image updates its references in saved native documents under the selected opened

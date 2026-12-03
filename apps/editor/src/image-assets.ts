@@ -9,17 +9,19 @@ import type { AssetResponse, ImageChoiceRequest, ImageChoiceResponse } from "../
 import { insertFigureAfter, updateFigure } from "./block-commands.ts";
 import { isInternalClipboard } from "./document-interaction.ts";
 
+type UploadedAsset = AssetResponse & { root?: string };
 type AssetHost = {
-  create(file: File, documentPath: string, source: "paste" | "drop"): Promise<AssetResponse>;
-  rollback(created: AssetResponse, documentPath: string): Promise<void>;
+  create(file: File, documentPath: string, source: "paste" | "drop"): Promise<UploadedAsset>;
+  rollback(created: UploadedAsset, documentPath: string): Promise<void>;
 };
 type Options = { documentPath: string | (() => string); reject(reason: string): void; pending?(active: boolean): void; changed?(path: string): void; host?: AssetHost; hasActiveDraft?(sourcePath: string): boolean };
 
-export function createAssetHost(client: HostClient): AssetHost { return {
+export function createAssetHost(client: HostClient, mediaRoot?: () => string | undefined): AssetHost { return {
   async create(file, documentPath, source) {
     let response: Response, body: AssetResponse & { error?: string };
+    const root = mediaRoot?.();
     try {
-      response = await client.request(`/api/asset?path=${encodeURIComponent(documentPath)}&name=${encodeURIComponent(file.name)}&source=${source}`, {
+      response = await client.request(`/api/asset?path=${encodeURIComponent(documentPath)}&name=${encodeURIComponent(file.name)}&source=${source}${root ? `&root=${encodeURIComponent(root)}` : ""}`, {
         method: "POST", headers: { "Content-Type": file.type }, body: file,
       });
       body = await response.json() as AssetResponse & { error?: string };
@@ -28,7 +30,7 @@ export function createAssetHost(client: HostClient): AssetHost { return {
     }
     if (!response.ok) throw new Error(body.error ?? "Image could not be saved.");
     if (typeof body.path !== "string" || typeof body.rollbackToken !== "string") throw new Error("Host returned an invalid asset response. The image may remain on disk; no Figure was inserted.");
-    return body;
+    return { ...body, root };
   },
   async rollback(created, documentPath) {
     const response = await client.request(`/api/asset`, {
@@ -42,16 +44,16 @@ export function createAssetHost(client: HostClient): AssetHost { return {
 }; }
 
 /** Links an image chosen on the Host, or copies it into assets/ with a rollback receipt. */
-export async function chooseHostImage(documentPath: string, source: string, client = getHostClient()): Promise<ImageChoiceResponse> {
+export async function chooseHostImage(documentPath: string, source: string, client = getHostClient(), root?: string): Promise<ImageChoiceResponse> {
   const response = await client.request(`/api/asset`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ documentPath, source } satisfies ImageChoiceRequest),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ documentPath, source, root } satisfies ImageChoiceRequest),
   });
   const body = await response.json() as Partial<ImageChoiceResponse> & { error?: string };
   if (!response.ok || typeof body.path !== "string") throw new Error(body.error ?? `request failed (${response.status})`);
   return { path: body.path, ...(typeof body.rollbackToken === "string" ? { rollbackToken: body.rollbackToken } : {}) };
 }
 
-export const rollbackAsset = (created: AssetResponse, documentPath: string, client = getHostClient()) => createAssetHost(client).rollback(created, documentPath);
+export const rollbackAsset = (created: UploadedAsset, documentPath: string, client = getHostClient()) => createAssetHost(client).rollback(created, documentPath);
 
 /** Upload state lives only in the engine plugin; mapped positions are never persistent IDs. */
 export function imageAssetsPlugin(options: Options): Plugin {

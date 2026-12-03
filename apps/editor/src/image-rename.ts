@@ -71,7 +71,7 @@ export function renameSnapshot(snapshot: TiptapJSON, replacements: MediaReplacem
 
 /** Presentation hint only; the Host validates real paths and regular images. */
 export function imageFileStem(url: string): string | undefined {
-  if (!url || URL.canParse(url) || /^[\\/]/.test(url) || url.includes("\\") || url.split("/").includes("..")) return;
+  if (!url || URL.canParse(url) || /^[\\/]/.test(url) || url.includes("\\")) return;
   const leaf = url.split("/").pop()!;
   return /\.(?:png|jpe?g|gif|webp|svg)$/i.test(leaf) ? leaf.replace(/\.[^.]+$/, "") : undefined;
 }

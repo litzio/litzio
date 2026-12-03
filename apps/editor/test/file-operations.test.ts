@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { executeFolderTrash, deleteFile, renameFile, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { nativeSource } from "./helpers/document.ts";
-import { getEditableDocument, parse } from "@litzio/core";
+import { getEditableDocument, parse, serialize } from "@litzio/core";
 import { loadDocumentFile } from "../server/document-api.ts";
 
 test("folder trash protects unsaved documents opened through a directory junction alias", async t => {
@@ -177,6 +177,74 @@ test("image rename detects references through differently cased file aliases by 
     renameFile({ root, path: image, name: "renamed" });
     assert.match(fs.readFileSync(path.join(root, "ref.md"), "utf8"), /\.\/renamed.svg/);
   }
+});
+
+test("moving a native document rebases its stored relative paths and supports the reverse move", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-move-"));
+  t.after(() => removeTestDirectory(root));
+  const dst = path.join(root, "docs");
+  fs.mkdirSync(dst);
+  const file = path.join(root, "guide.md");
+  const source = serialize(parse(nativeSource("# Guide\n\n[Details](./details.md#section)\n\n:::{figure} ./diagram.svg\n\nCaption.\n:::\n")));
+  fs.writeFileSync(file, source);
+  fs.writeFileSync(path.join(root, "diagram.svg"), "<svg/>");
+  const text = path.join(root, "notes.txt");
+  fs.writeFileSync(text, "Saved notes");
+  for (const [from, saved] of [[file, source], [text, "Saved notes"]]) {
+    assert.throws(() => renameFile({ root, path: from, destinationFolder: dst,
+      expectedRevision: textRevision(saved), openDocuments: [{ path: from }] }), /Save the document before moving it/);
+    assert.equal(fs.readFileSync(from, "utf8"), saved);
+    assert.equal(fs.existsSync(path.join(dst, path.basename(from))), false);
+  }
+  const moved = renameFile({ root, path: file, destinationFolder: dst, expectedRevision: textRevision(source) });
+  assert.deepEqual(moved.updatedDocuments, [moved.path]);
+  assert.equal(fs.existsSync(file), false);
+  assert.match(fs.readFileSync(moved.path, "utf8"), /\.\/\.\.\/details\.md#section/);
+  assert.match(fs.readFileSync(moved.path, "utf8"), /\.\/\.\.\/diagram\.svg/);
+  assert.equal(renameFile({ root, path: moved.path, destinationFolder: root }).path, file);
+  assert.equal(fs.readFileSync(file, "utf8"), source);
+  const unlink = fs.unlinkSync;
+  const mocked = t.mock.method(fs, "unlinkSync", (target: fs.PathLike) => {
+    if (target === file) throw new Error("Source removal refused");
+    unlink(target);
+  });
+  assert.throws(() => renameFile({ root, path: file, destinationFolder: dst }), /rolled back/);
+  mocked.mock.restore();
+  assert.equal(fs.readFileSync(file, "utf8"), source);
+  assert.equal(fs.existsSync(moved.path), false);
+});
+
+test("image move updates clean references, reports dirty ones, and refuses invalid targets", t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-move-image-"));
+  t.after(() => removeTestDirectory(base));
+  const root = path.join(base, "open"), docs = path.join(root, "docs"), assets = path.join(root, "assets");
+  fs.mkdirSync(docs, { recursive: true });
+  const child = path.join(docs, "child");
+  fs.mkdirSync(child);
+  fs.mkdirSync(assets);
+  const image = path.join(docs, "diagram.svg"), destination = path.join(assets, "diagram.svg");
+  const clean = path.join(docs, "clean.md"), dirty = path.join(docs, "dirty.md");
+  const source = serialize(parse(nativeSource(":::{figure} diagram.svg\n\nCaption.\n:::\n")));
+  fs.writeFileSync(clean, source);
+  fs.writeFileSync(dirty, source);
+  fs.writeFileSync(image, "<svg/>");
+  const move = { root, path: image, destinationFolder: assets };
+  assert.throws(() => renameFile({ ...move, destinationFolder: base }), /outside the allowed folders/);
+  assert.throws(() => renameFile({ ...move, destinationFolder: image }), /directories/);
+  assert.throws(() => renameFile({ ...move, path: root, destinationFolder: docs }), /outside the allowed folders/);
+  assert.throws(() => renameFile({ ...move, path: docs, destinationFolder: child }), /regular files/);
+  assert.throws(() => renameFile({ ...move, expectedRevision: textRevision("old") }), /changed/);
+  fs.writeFileSync(destination, "existing");
+  assert.throws(() => renameFile(move), /already exists/);
+  assert.equal(fs.readFileSync(destination, "utf8"), "existing");
+  assert.equal(fs.readFileSync(clean, "utf8"), source);
+  fs.unlinkSync(destination);
+  const result = renameFile({ ...move, openDocuments: [{ path: dirty }] });
+  assert.deepEqual(result, { path: destination, updatedDocuments: [clean], skippedDocuments: [path.relative(root, dirty)] });
+  assert.match(fs.readFileSync(clean, "utf8"), /\.\.\/assets\/diagram\.svg/);
+  assert.equal(fs.readFileSync(dirty, "utf8"), source);
+  assert.equal(renameFile({ ...move, path: destination, destinationFolder: docs }).path, image);
+  assert.equal(fs.readFileSync(clean, "utf8"), source);
 });
 
 test("file operations constrain roots, symlinks, regular files, names and extension; publish without overwrite", async t => {
