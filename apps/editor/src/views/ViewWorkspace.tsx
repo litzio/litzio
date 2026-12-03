@@ -62,7 +62,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
   const contribution = catalogClient === client ? catalog?.screens?.find(s => s.plugin === owner && s.id === screen.id) : undefined;
   const keepOnProbeFailure = desktopConnection.get().version?.screenInstanceGuard === true;
   const active = current && !!contribution && (canReadCatalog || keepOnProbeFailure);
-  const loading = canReadCatalog && catalogClient !== client && !problem;
+  const loading = canReadCatalog && !problem && (catalogClient !== client || !!contribution?.activation);
   const code = active ? contribution?.code : undefined;
   useNotifications(code && problem ? [{
     id: `plugin-screen-refresh:${id}`, context: screen.title, message: problem, severity: "error",
