@@ -91,7 +91,12 @@ export function TemplateGallery({ active, revision, disabled, onCreate, onOpenFo
     <TaskHeader title={i18n.t("Template gallery")} actions={
       <div className="template-gallery-actions">
         <Button size="sm" variant="ghost" disabled={disabled || !catalog} title={catalog?.directory}
-          onClick={async () => { if (catalog) { const error = await onOpenFolder(catalog.directory); if (error) setProblem(error); } }}>
+          onClick={async () => {
+            if (!catalog) return;
+            setProblem("");
+            const error = await onOpenFolder(catalog.directory);
+            if (error) setProblem(error);
+          }}>
           <FolderOpen aria-hidden="true" />{templateText("Open template folder")}</Button>
         <Button size="icon-sm" variant="ghost" aria-label={i18n.t("Refresh")} disabled={loading} onClick={() => { setOpen(false); setRefresh(value => value + 1); }}><RotateCcw aria-hidden="true" /></Button>
       </div>} />

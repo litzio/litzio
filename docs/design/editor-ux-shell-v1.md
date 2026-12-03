@@ -1433,6 +1433,8 @@ read-only set for English standards. It covers obligations and prohibitions (red
 ` (2)`, ` (3)` and so on when a name is already used. The exchange format is
 `{name, words: [{text, color}]}`. It contains only the name and words with palette colors.
 The same Host validation as set creation applies to every imported word before the copy is saved.
+Each rejected file selection gives its reason in the window notification center, including when
+the user dismisses the first failure and selects the same oversized file again.
 
 The common Host work runs through `/api/highlight-sets`. Browser refreshes use `GET` for the current
 Host snapshot and can pass open document paths to resolve path aliases. Both read and write snapshots

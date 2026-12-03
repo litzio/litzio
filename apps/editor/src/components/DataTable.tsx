@@ -173,7 +173,7 @@ export function DataTable({
             </thead>
             <tbody>
               {invalidRange ? <tr><td colSpan={columns.length}>
-                <InPlaceStatus id={rangeErrorId} tone="error">{i18n.t("Check the range.")}</InPlaceStatus>
+                <InPlaceStatus id={rangeErrorId} className="data-table-range-error" tone="error">{i18n.t("Check the range.")}</InPlaceStatus>
               </td></tr> : shown.slice(current * 50, current * 50 + 50).map((r, n) => (
                 <tr key={rowKey && (typeof r[rowKey] === "string" || typeof r[rowKey] === "number") ? String(r[rowKey]) : n}
                   tabIndex={onSelectRow ? 0 : undefined} aria-selected={onSelectRow ? !!rowKey && selectedKey !== undefined && r[rowKey] === selectedKey : undefined}

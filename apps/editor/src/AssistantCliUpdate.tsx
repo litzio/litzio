@@ -69,7 +69,8 @@ export function CliUpdateResult({ update, problem }: { update?: ProviderUpdate; 
     ? i18n.t("Updated. If a response is running, the new version is used after it finishes.")
     : (update.exitCode == null ? i18n.t("Could not update.") : i18n.t("Could not update (exit code {{code}}).", { code: update.exitCode })) + (failure ? ` ${failure}` : "");
   const message = problem || result;
-  useNotifications(message ? [{ id: `assistant-cli-update:${message}`, testId: "assistant-cli-update-result", message,
+  const occurrence = problem ? "request" : update?.startedAt ?? update?.finishedAt ?? "result";
+  useNotifications(message ? [{ id: `assistant-cli-update:${occurrence}:${message}`, testId: "assistant-cli-update-result", message,
     severity: !problem && update?.status === "succeeded" ? "info" : "error" }] : []);
   if (problem || !update?.output || update.status === "idle") return null;
   const output = <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre>;

@@ -101,14 +101,21 @@ async (page, { openPath, expect, screenshots }) => {
   const exported = page.waitForEvent('download');
   await standard.getByRole('button', {name:'Export set'}).click();
   const download = await exported;
-  await settings.locator('input[type=file]').evaluate(input => {
+  const chooseLargeFile = () => settings.locator('input[type=file]').evaluate(input => {
     const files = new DataTransfer();
     files.items.add(new File([new Uint8Array(1024 * 1024 + 1)], 'oversize.json', {type:'application/json'}));
     input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles:true}));
   });
-  const fileError = page.locator('#notification-list').getByRole('alert').filter({hasText:'Could not read the highlight set file.'});
-  await expect(fileError).toContainText('Choose a UTF-8 JSON file under 1 MB.');
+  const fileErrorCard = page.locator('#notification-list').getByRole('listitem').filter({hasText:'Could not read the highlight set file.'});
+  const fileError = fileErrorCard.getByRole('alert');
+  const sizeError = 'Choose a UTF-8 JSON file under 1 MB.';
+  await chooseLargeFile();
+  await expect(fileError).toContainText(sizeError);
+  await fileErrorCard.getByRole('button', {name:'Dismiss notification'}).click();
+  await expect(fileError).toHaveCount(0);
+  await chooseLargeFile();
+  await expect(fileError).toContainText(sizeError);
   await expect(standard).toBeVisible();
   const fileChooser = page.waitForEvent('filechooser');
   await settings.getByRole('button', {name:'Import set from file'}).click();

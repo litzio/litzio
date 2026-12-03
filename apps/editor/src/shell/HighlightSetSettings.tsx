@@ -112,7 +112,8 @@ export function HighlightSetSettings() {
   const saveProblem = useHighlightSaveProblem();
   const [name, setName] = useState("");
   const [importing, setImporting] = useState(false);
-  const [fileError, setFileError] = useState(false);
+  const [fileError, setFileError] = useState<number>();
+  const fileErrorSequence = useRef(0);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<{ id: string; revision: string; returnFocus: RefObject<HTMLButtonElement | null> }>();
   const [deleteError, setDeleteError] = useState(false);
@@ -124,16 +125,17 @@ export function HighlightSetSettings() {
     : saveProblem === "rejected" ? "The Host rejected the highlight change. Refresh the settings and try again."
     : "The highlight change could not be confirmed. Check the settings before trying again.");
   useNotifications([
-    ...(fileError ? [{ id: "highlight-file", severity: "error" as const,
+    ...(fileError ? [{ id: `highlight-file:${fileError}`, severity: "error" as const,
       message: i18n.t("Could not read the highlight set file. Choose a UTF-8 JSON file under 1 MB.") }] : []),
     ...(saveError && !deletingSet ? [{ id: `highlight-settings:${saveProblem}`, severity: "error" as const, message: saveError }] : []),
   ]);
   const hasDeviceSets = deviceHighlightSets().length > 0;
+  const reportFileError = () => setFileError(++fileErrorSequence.current);
   const importSet = async (run: () => Promise<boolean>) => {
-    setFileError(false);
+    setFileError(undefined);
     setImporting(true);
     try { await run(); }
-    catch { setFileError(true); }
+    catch { reportFileError(); }
     finally { setImporting(false); }
   };
   const importDisabled = importing || !state.revision;
@@ -144,7 +146,7 @@ export function HighlightSetSettings() {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (!file || importDisabled) return;
-        if (file.size > HIGHLIGHT_REQUEST_BYTES) { setFileError(true); return; }
+        if (file.size > HIGHLIGHT_REQUEST_BYTES) { reportFileError(); return; }
         void importSet(() => importHighlightFile(file, state.revision));
       }} />
       <Button type="button" variant="outline" size="sm" disabled={importDisabled} onClick={() => fileInput.current?.click()}>

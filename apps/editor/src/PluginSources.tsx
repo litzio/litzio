@@ -66,6 +66,7 @@ export function usePluginSources() {
     return value;
   }, [client]);
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    setState(previous => previous.error ? { sources: previous.sources } : previous);
     try {
       const result = await manage<{ sources: Source[] }>("source-list", undefined, signal);
       if (!signal?.aborted) setState(result);
