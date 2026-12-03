@@ -25,6 +25,10 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   // Folder deletion has no permanent fallback on a Vite Host.
   await row('trash-target').click({button:'right'});
   const folderDelete = page.getByRole('menuitem', {name:'Delete folder…',exact:true});
+  // Vite has no OS reveal action, so the optional opening group is empty.
+  const folderMenuRows = await menu.locator('[role="menuitem"], [role="separator"]').evaluateAll(rows =>
+    rows.map(row => row.getAttribute('role') === 'separator' ? '|' : row.textContent.trim()));
+  expect(folderMenuRows).toEqual(['New document…', 'New folder…', '|', 'Copy path', 'Copy relative path', '|', 'Delete folder…']);
   await expect(folderDelete).toHaveAttribute('aria-disabled','true');
   await folderDelete.hover();
   await expect(page.getByText('Folder deletion requires OS Trash. This Host does not provide it.',{exact:true})).toContainText('requires OS Trash');

@@ -2,6 +2,7 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "@/lib/utils"
 
 export const MENU_POPUP_CLASS = "z-50 max-h-(--available-height) min-w-40 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-overlay)] outline-none";
+export const MENU_SEPARATOR_CLASS = "-mx-1 my-1 h-px bg-border";
 
 export const MENU_ITEM_CLASS = "type-control flex min-h-[var(--size-control-compact)] cursor-default items-center gap-[var(--space-2)] rounded-md px-[var(--space-3)] py-[var(--space-1)] leading-[var(--line-height-label)] outline-none select-none data-highlighted:bg-accent data-highlighted:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[var(--size-icon-slot)]";
 
@@ -64,7 +65,7 @@ function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.
   return (
     <MenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      className={cn(MENU_SEPARATOR_CLASS, className)}
       {...props}
     />
   )

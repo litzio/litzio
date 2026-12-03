@@ -1,6 +1,6 @@
-import { useRef, type ReactElement, type ReactNode } from "react";
+import { Fragment, useRef, type ReactElement, type ReactNode } from "react";
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
-import { MENU_ITEM_CLASS, MENU_POPUP_CLASS } from "./dropdown-menu.tsx";
+import { MENU_ITEM_CLASS, MENU_POPUP_CLASS, MENU_SEPARATOR_CLASS } from "./dropdown-menu.tsx";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./tooltip.tsx";
 
@@ -8,6 +8,7 @@ export type ContextMenuAction = {
   id: string;
   label: string;
   icon: ReactNode;
+  group?: string;
   visible?: boolean;
   disabled?: boolean;
   disabledReason?: string;
@@ -38,15 +39,18 @@ export function ContextMenu({ trigger, actions, disabled = false }: {
             const focused = document.activeElement;
             return !focused || focused === document.body || focused.closest('[data-slot="context-menu-content"]') !== null;
           }}>
-          {actions.filter(action => action.visible !== false).map(action => {
-            const item = <Primitive.Item key={action.id}
+          {actions.filter(action => action.visible !== false).map((action, index, visible) => {
+            const item = <Primitive.Item
               className={cn(MENU_ITEM_CLASS, action.disabledReason && "opacity-50", action.danger && "text-destructive data-highlighted:text-destructive data-highlighted:bg-[var(--id-color-surface-danger)]")}
               data-danger={action.danger || undefined} disabled={action.disabled && !action.disabledReason}
               aria-disabled={action.disabled || undefined} closeOnClick={!action.disabled}
               onClick={() => { if (action.disabled) return; handingOff.current = true; action.run(); }}>
               {action.icon}{action.label}
             </Primitive.Item>;
-            return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item;
+            return <Fragment key={action.id}>
+              {index > 0 && action.group !== visible[index - 1]?.group && <Primitive.Separator className={MENU_SEPARATOR_CLASS} />}
+              {action.disabledReason ? <Tooltip><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item}
+            </Fragment>;
           })}
         </Primitive.Popup>
       </Primitive.Positioner>
