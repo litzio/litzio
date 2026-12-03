@@ -223,9 +223,11 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(toggle).toBeEnabled();
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
-  // A public GitHub repository: find its plugin folders, choose one and its track, then add it like a folder.
-  await page.getByRole("button", { name: "More ways to add", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add from GitHub…", exact: true }).click();
+  const openGitHub = async () => {
+    await page.getByRole("button", { name: "More ways to add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Add from GitHub…", exact: true }).click();
+  };
+  await openGitHub();
   const github = page.getByRole("dialog", { name: "Add plugin from GitHub", exact: true });
   const captureRateLimit = async label => {
     await page.screenshot({
@@ -271,23 +273,91 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
       await i18n.changeLanguage("en");
     });
   }
-  await github.getByRole("textbox", { name: "GitHub address", exact: true }).fill("https://github.com/litzio-fixtures/plugins");
-  await github.getByRole("button", { name: "Find", exact: true }).click();
-  await expect(github.getByRole("radio")).toHaveCount(2);
-  // Editing the address discards the previous result, so Add cannot register another address's folder.
   const address = github.getByRole("textbox", { name: "GitHub address", exact: true });
-  await address.fill("https://github.com/litzio-fixtures/other");
-  await expect(github.getByRole("radio")).toHaveCount(0);
-  await expect(github.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
-  await address.fill("https://github.com/litzio-fixtures/plugins");
+  const repository = "https://github.com/litzio-fixtures/plugins";
+  await address.fill(repository + "/tree/main/plugins/beta");
   await github.getByRole("button", { name: "Find", exact: true }).click();
-  await expect(github.getByRole("radio")).toHaveCount(2);
-  await expect(github.getByRole("button", { name: "Release", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await github.getByRole("radio", { name: /^Beta fixture/ }).check();
+  await expect(github.getByRole("checkbox", { name: /^Beta fixture/ })).toBeChecked();
   await expect(github.getByRole("button", { name: "Release", exact: true })).toBeDisabled();
+  // Editing the address discards the previous result, so Add cannot register another address's folder.
+  await address.fill(repository);
+  await expect(github.getByRole("checkbox")).toHaveCount(0);
+  const add = github.getByRole("button", { name: "Add", exact: true });
+  await expect(add).toBeDisabled();
+  await github.getByRole("button", { name: "Find", exact: true }).click();
+  const installedChoice = github.getByRole("checkbox", { name: /^Already installed fixture/ });
+  await expect(installedChoice).toBeDisabled();
+  await expect(installedChoice).toHaveAccessibleName(/Installed$/);
+  await expect(add).toBeDisabled();
+  await github.getByRole("checkbox", { name: /^Beta fixture/ }).check();
   await expect(github.getByRole("button", { name: "Branch", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await github.getByRole("button", { name: "Add", exact: true }).click();
+  await github.getByRole("checkbox", { name: /^Broken fixture/ }).check();
+  await github.getByRole("checkbox", { name: /^Alpha fixture/ }).check();
+  await github.getByRole("button", { name: "Release", exact: true }).click();
+  const switchTheme = async (language, theme) => page.evaluate(async ({language, theme}) => {
+    const { i18n } = await import("/src/i18n.ts");
+    const { applyTheme } = await import("/src/theme.ts");
+    await i18n.changeLanguage(language);
+    await applyTheme(theme, false);
+  }, {language, theme});
+  const captureGitHub = async (label, width = 1440, height = 900, theme = "light") => {
+    if (!screenshots) return;
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width, height });
+    await switchTheme("ko", theme);
+    await page.mouse.move(0, 0);
+    await page.getByRole("dialog", { name: "GitHub에서 플러그인 추가", exact: true }).screenshot({
+      path: `tmp/plugin-github-multi-2190/${label}-${width}-${theme}.png`,
+    });
+    await page.setViewportSize(viewport);
+    await switchTheme("en", "light");
+  };
+  await captureGitHub("selected");
+  await captureGitHub("selected", 1440, 900, "dark");
+  await captureGitHub("selected", 640, 900, "dark");
+  await captureGitHub("selected", 1920, 1080);
+  const releaseApplyStage = async stage => {
+    const response = await page.request.post(pluginFixture.githubOrigin + "/fixture-release/" + stage, { headers: { Connection: "close" } });
+    expect(response.status()).toBe(204);
+  };
+  const registrations = [];
+  const recordRegistration = request => {
+    if (!request.url().startsWith(origin + "/api/plugins") || request.method() !== "POST") return;
+    const { action, source, track } = request.postDataJSON();
+    if (action === "register") registrations.push([source, track]);
+  };
+  page.on("request", recordRegistration);
+  await add.click();
+  try {
+    const beta = github.getByRole("region", { name: "Beta fixture", exact: true });
+    const download = beta.locator('[aria-current="step"]');
+    await expect(download).toContainText("Download");
+    expect(registrations).toEqual([[repository + "/tree/main/plugins/beta", "branch"]]);
+    await page.keyboard.press("Escape");
+    await expect(github).toHaveCount(0);
+    await openGitHub();
+    await expect(download).toContainText("Download");
+    await captureGitHub("progress");
+  } finally {
+    await releaseApplyStage("register");
+  }
+  const broken = github.getByRole("region", { name: "Broken fixture", exact: true });
+  await expect(broken.getByRole("status").filter({ hasText: /^Failed$/ })).toBeVisible();
+  await expect(broken).toContainText("This plugin declares dependencies without package-lock.json.");
+  await expect(github.getByRole("region", { name: "Beta fixture" })).toHaveCount(0);
+  await expect(github.getByRole("region", { name: "Alpha fixture" })).toHaveCount(0);
+  expect(registrations).toEqual([
+    [repository + "/tree/main/plugins/beta", "branch"],
+    [repository + "/tree/main/plugins/broken", "release"],
+    [repository + "/tree/main/plugins/alpha", "release"],
+  ]);
+  page.off("request", recordRegistration);
+  await captureGitHub("failed");
+  await github.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(github).toHaveCount(0);
+  const alpha = page.getByRole("region", { name: "Alpha fixture", exact: true });
+  await expect(alpha.getByText("Version 1.0.0 · GitHub litzio-fixtures/plugins/plugins/alpha · Release", { exact: true })).toBeVisible();
+  await expect(alpha.getByRole("switch")).not.toBeChecked();
   const remote = page.getByRole("region", { name: "Beta fixture", exact: true });
   await expect(remote.getByText("Version 0.2.0 · GitHub litzio-fixtures/plugins/plugins/beta · Branch", { exact: true })).toBeVisible();
   await expect(remote.getByRole("switch", { name: "Enable Beta fixture", exact: true })).not.toBeChecked();
@@ -308,12 +378,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await betaSettings.screenshot({path:'docs/design/assets/plugin-github-install-1750/plugin-check-1440-light.png'});
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('en');});
   }
-  const switchTheme = async (language, theme) => page.evaluate(async ({language, theme}) => {
-    const { i18n } = await import("/src/i18n.ts");
-    const { applyTheme } = await import("/src/theme.ts");
-    await i18n.changeLanguage(language);
-    await applyTheme(theme, false);
-  }, {language, theme});
   const captureApply = async (stage, translated) => {
     if (!screenshots) return;
     const viewport = page.viewportSize();
@@ -334,10 +398,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await switchTheme("en", "light");
   };
   const stageIn = target => target.locator('[aria-current="step"]');
-  const releaseApplyStage = async stage => {
-    const response = await page.request.post(pluginFixture.githubOrigin + "/fixture-release/" + stage, { headers: { Connection: "close" } });
-    expect(response.status()).toBe(204);
-  };
   if (pluginFixture.githubOrigin) {
     await page.keyboard.press("Escape");
     const normalHeight = (await remote.boundingBox()).height;
