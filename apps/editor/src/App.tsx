@@ -1774,7 +1774,12 @@ function EditorApp() {
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
       {assistantAvailable ? <AssistantPanel key="local" onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
-        onOpen={async (path, client) => { const message = await openFile(path, "", navigation.focused, client); if (message) throw new Error(message); }}
+        onOpen={async (path, client) => {
+          try {
+            const message = await openFile(path, "", navigation.focused, client);
+            if (message) setError(message);
+          } catch (cause) { setError(messageOf(cause)); }
+        }}
         onUndoChange={async (path, undo) => {
           if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
           const affected = tabs.filter(tab => tab.path === path);

@@ -120,7 +120,6 @@ export const STABLE_SCENARIOS = [
  */
 export const NOTIFICATION_SCENARIOS = [
   "assistant-cli-update",
-  "assistant-result",
   "http-plugins",
   "template-gallery",
   "ui-gallery",
@@ -132,6 +131,7 @@ export const NOTIFICATION_SCENARIOS = [
   "writeability-preflight",
   "notification-center",
   "assistant",
+  "assistant-result",
   "numbering-mode",
   "continuous-editing",
   "cross-reference",

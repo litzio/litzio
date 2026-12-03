@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-11-24 — 지시문·맥락·스킬 전달(#1926): 요청 본문을 기록하는 가짜 Ollama로 실제 Copilot CLI(Agent·Plan·Host 재시작 뒤 재개)와 가짜 app-server로 Codex 입력을 재고, 단위 검사와 실제 Host의 Ollama·Codex 제작 시험으로 확인했다. Ollama 공급자(#1917): 연결·설정·대화·CLI 업데이트는 단위 검사, 설정·진단·입력창은 브라우저 검사, 실제 Host에서 Ollama·Codex 한 턴씩과 Copilot 계정 진단을 확인했다. 그 밖의 절은 2026-11-16 정적 대조 그대로다.
+- Last verified: 2026-12-03 — 답변 파일 링크(#2209)는 경로 변환·렌더링 단위 검사와 합성 대화에서의 열기·Host 거절 알림 브라우저 검사로 확인했다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -230,6 +230,7 @@ ACP 연결(GitHub Copilot·Ollama)에서 기록을 다시 열면 사용자 텍�
 닫힌 비서 버튼은 작업 중·읽지 않은 완료·답변 필요를 구분한다. 열린 동안 상태 표시는 숨긴다.
 전송 직후 메시지를 표시하고 공급자 관측과 접수 상태를 별도로 추적한다.
 활성 답변만 화면 출력을 완만하게 표시하며 완료·중단·실패 때는 수신한 원문 전체를 즉시 표시한다.
+답변의 Windows·POSIX 절대 경로와 `file://` 링크는 클릭하거나 Enter를 누르면 결과 카드의 [열기]와 같은 경로로 파일 탭을 연다. 퍼센트 인코딩은 해제하고 줄·열 표시는 무시한다. 이미 열린 문서는 작업 내용을 보존한 채 그 탭을 선택한다. 파일 접근은 결과 카드와 동일한 Host roots 경계를 따르며, 지원 형식과 미리보기 동작도 같다. 열기 요청이 실패하면 [공용 알림 센터](ui-patterns-v1.md#p07-입력-오류와-알림-센터)에 이유를 표시한다. 상대 경로는 기준이 되는 폴더가 없어 무시한다.
 
 ### 질문과 사용량
 
