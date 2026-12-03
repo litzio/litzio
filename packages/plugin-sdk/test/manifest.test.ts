@@ -167,3 +167,15 @@ test('documentViewChange gives the changed blocks with the changed document read
   assert.equal(sdk.documentViewChange(numbered, before).document.endnoteNumbering, null);
   assert.deepEqual(sdk.documentViewChange(before, before).blocks, []);
 });
+
+test('SDK advertises the feedback parts and uses public error messages in screen guidance', () => {
+  assert.ok('FieldError' in sdk.SCREEN_UI);
+  assert.ok('InPlaceStatus' in sdk.SCREEN_UI);
+  assert.ok('Notifications' in sdk.SCREEN_UI);
+  assert.equal('Notice' in sdk.SCREEN_UI, false);
+  assert.match(sdk.SCREEN_UI_GUIDANCE, /aria-describedby/);
+  assert.match(sdk.SCREEN_UI_GUIDANCE, /message:error\.message/);
+  const error = new sdk.PluginPublicError('invalid_group', 'Choose a measurement group.');
+  assert.equal(error.code, 'invalid_group');
+  assert.equal(error.message, 'Choose a measurement group.');
+});

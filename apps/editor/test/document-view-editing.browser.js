@@ -234,12 +234,15 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   await paragraph('The first paragraph').click();
   await expect.poll(lastEdit).toMatchObject({state: 'conflict'});
   const conflict = workspace.getByTestId('document-view-conflict');
-  await expect(conflict).toContainText('changed outside this view');
+  const discard = conflict.getByRole('button', {name: 'Read again (discard edits)', exact: true});
+  await discard.hover();
+  await expect(page.getByRole('tooltip')).toContainText('changed outside this view');
+  await expect(conflict.getByRole('status')).toHaveText('Save conflict');
   await expect(workspace.locator('.task-header')).toContainText('Changed elsewhere');
   await expect(paragraph('Conflicting edit.')).toBeVisible();
   expect(await disk()).toBe(outside);
   if (screenshots) await captureSizes('conflict');
-  await conflict.getByRole('button', {name: 'Read again (discard edits)', exact: true}).click();
+  await discard.click();
   await expect(paragraph('Changed by another program.')).toBeVisible();
   await expect(paragraph('Conflicting edit.')).toHaveCount(0);
   await expect(conflict).toHaveCount(0);
@@ -381,7 +384,7 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
     expect((await read(rejectedPath)).source).toBe(beforeReject.source);
     await expect(paragraph('Second paragraph.')).toHaveText('Second paragraph. Rejected edit.');
     await expect(workspace.locator('.task-header')).toContainText('Not saved');
-    const error = workspace.getByTestId('document-view-save-error');
+    const error = page.getByTestId('document-view-save-error');
     await expect(error).toContainText('Block 2 (paragraph)');
     await expect(error).toContainText('empty paragraph cannot be saved');
     await page.keyboard.type(' Newer text.');
@@ -472,7 +475,7 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   await page.evaluate(([revision, change]) => globalThis.__viewApply({request: 2, revision, change}), [convert.revision, convert.change]);
   await expect(content.locator('h3').filter({hasText: 'Edited after.'})).toBeVisible();
   await page.evaluate(([revision, change]) => globalThis.__viewApply({request: 2, revision, change, failed: 'The file changed before the correction was written.'}), [convert.revision, convert.change]);
-  await expect(workspace.getByTestId('document-view-apply-error')).toContainText('The file changed before the correction was written.');
+  await expect(page.getByTestId('document-view-apply-error')).toContainText('The file changed before the correction was written.');
   if (screenshots) await captureSizes('apply-failed');
   await expect(content.locator('h3')).toHaveCount(0);
   await expect(third()).toHaveText('Third paragraph stays. Edited after.');

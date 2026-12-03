@@ -141,13 +141,13 @@ description. Reserved/duplicate/invalid names show localized field feedback and
 retain the form. Success refreshes the gallery on its next visit. User originals
 and built-in resources are not overwritten.
 
-Catalog loading errors use Notice with Refresh; each broken user file is reported
+Catalog loading errors use the notification center with Refresh; each broken user file is reported
 while valid cards remain usable. Empty groups have an explicit empty state.
 **Open template folder** uses the existing in-app folder-opening path (including
 Host Root checks and missing-directory errors), with the full path on hover.
 It does not extend the Desktop OS-folder capability or create a directory on read.
 
-Shared implementation: Button outline/ghost, Input, Dialog/FieldError, Notice,
+Shared implementation: Button outline/ghost, Input, Dialog/FieldError, notification center,
 common Popover, Lucide FileText/FolderOpen/RotateCcw and existing role tokens.
 The approved gallery preview is the sole surface exception: a larger reading
 popover rather than a metadata editing form. Core, Host API and Plugin API are

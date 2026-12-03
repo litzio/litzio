@@ -7,9 +7,10 @@ import { createDocumentRequests } from "../document-session.ts";
 import { DocumentEditor, type DocumentEditorHandle } from "../DocumentEditor.tsx";
 import { Button } from "../components/ui/button.tsx";
 import type { ReadingPosition } from "../document-reading.ts";
-import { Notice } from "./screen-notice.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
-import { useNotifications } from "../components/ui/notification-center.tsx";
+import { useNotifications, type Notification } from "../components/ui/notification-center.tsx";
 import { useLocalWriteVerification } from "../useLocalWriteVerification.ts";
 import { flushSync } from "react-dom";
 import { messageText, type UiMessage } from "../ui-message.ts";
@@ -230,21 +231,31 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
     return () => clearTimeout(timer);
   }, [refusal]);
   const refusalText = refusal ? messageText(refusal) : "";
-  useNotifications(refusalText ? [{ id: `document-view-refused:${refusalText}`, message: refusalText, severity: "warning", testId: "document-view-refused" }] : []);
+  const notifications: Notification[] = [];
+  if (refusalText) notifications.push({
+    id: `document-view-refused:${refusalText}`, message: refusalText, severity: "warning", testId: "document-view-refused",
+  });
+  if (file && !problem && message) notifications.push({
+    id: `document-view-target:${targetKey}:${target?.revision}`, message, severity: "warning",
+  });
+  if (editState === "failed" && editError) notifications.push({
+    id: `document-view-save:${editError.message}`, message: editError.message, severity: "error", testId: "document-view-save-error",
+  });
+  if (applyFailure) notifications.push({
+    id: `document-view-apply:${view.apply?.request}`, message: applyFailure, severity: "error", testId: "document-view-apply-error",
+  });
+  useNotifications(notifications);
+  const conflict = editState === "conflict";
+  const editStatus = {
+    clean: "Saved",
+    unsaved: "Unsaved changes",
+    saving: "Saving…",
+    failed: "Save failed",
+    conflict: "Save conflict",
+  } as const;
   return <section className="screen-document-view" aria-label={label} data-state={state} data-edit-state={session?.state} data-applying={applying || undefined} data-fill-height={fillHeight || undefined}
     onBlur={event => { if (session && !event.currentTarget.contains(event.relatedTarget as Node | null)) void session.flush(); }}>
     <MessageArea error="" notice={messageText(notice)} noticeCause={notice} onNoticeExpired={() => setNotice("")} />
-    {message ? <Notice tone={problem ? "error" : "warning"}>{message}</Notice> : null}
-    {session?.state === "conflict" ? <Notice tone="warning" className="screen-document-view-notice" data-testid="document-view-conflict">
-      <p>{i18n.t("This document changed outside this view. Your edits are kept here but cannot be saved.")}</p>
-      <Button variant="outline" size="sm" onClick={discardEdits}>{i18n.t("Read again (discard edits)")}</Button>
-    </Notice> : session?.state === "failed" && session.error ? <Notice tone="error" className="screen-document-view-notice" data-testid="document-view-save-error">
-      <p>{session.error.message}</p>
-    </Notice> : null}
-    {applyFailure ? <Notice tone="error" className="screen-document-view-notice" data-testid="document-view-apply-error">
-      <p>{applyFailure}</p>
-    </Notice> : null}
-    {!file && !problem ? <p role="status">{i18n.t("Loading document…")}</p> : null}
     {file && scope && !problem ? <HostClientContext.Provider value={scope.client}>
       <div className="screen-document-view-scroll" ref={viewport} role="region" aria-label={label + " content"} tabIndex={0} style={fillHeight ? undefined : { height }} {...navigation} onKeyDownCapture={event => {
         navigation.onKeyDownCapture(event);
@@ -269,6 +280,18 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
           {clip ? <div className="screen-document-view-highlight-clip" style={{top:clip.top,left:clip.left,width:clip.width,height:clip.height}}>{highlight}</div> : highlight}
         </div>
       </div>
-    </HostClientContext.Provider> : null}
+    </HostClientContext.Provider> :
+      <div className="screen-document-view-scroll" style={fillHeight ? undefined : { height }}>
+        <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t("Loading document…")}</InPlaceStatus>
+      </div>}
+    {editState && <div className="screen-document-view-edit-status" data-testid={conflict ? "document-view-conflict" : undefined}>
+      <InPlaceStatus role="status">{i18n.t(editStatus[editState])}</InPlaceStatus>
+      {conflict ? <Tooltip>
+        <TooltipTrigger render={<Button variant="outline" size="sm" onClick={discardEdits} />}>
+          {i18n.t("Read again (discard edits)")}
+        </TooltipTrigger>
+        <TooltipContent>{i18n.t("This document changed outside this view. Your edits are kept here but cannot be saved.")}</TooltipContent>
+      </Tooltip> : null}
+    </div>}
   </section>;
 }

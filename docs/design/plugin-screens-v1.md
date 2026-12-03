@@ -22,7 +22,7 @@
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
-`invoke(localOperationId,input)`는 자기 plugin과 해당 화면의 HostClient에 고정한다. 공개 작업은 schema·effect·receipt를 공유하고 화면 전용 handler는 JSON을 전달한다. Core 문서 의미나 공식 저장을 화면에서 우회하지 않는다. disable·reload 및 위 연결 수명 조건에 따라 이전 화면을 내린다. 열린 화면은 연결 확인이 정상일 때 2초마다 코드 없이 revision을 확인하며 변경 시 새 코드를 받는다. 파일 감시·자동 reload는 아니다. import/render/cleanup 오류는 해당 화면에서 격리한다. async/event 오류는 작성자가 catch한다. 창 단위 경고·오류는 알림 센터에 올리고, 입력이나 화면 내용에 연결된 피드백은 Notice로 표시한다.
+`invoke(localOperationId,input)`는 자기 plugin과 해당 화면의 HostClient에 고정한다. 공개 작업은 schema·effect·receipt를 공유하고 화면 전용 handler는 JSON을 전달한다. Core 문서 의미나 공식 저장을 화면에서 우회하지 않는다. disable·reload 및 위 연결 수명 조건에 따라 이전 화면을 내린다. 열린 화면은 연결 확인이 정상일 때 2초마다 코드 없이 revision을 확인하며 변경 시 새 코드를 받는다. 파일 감시·자동 reload는 아니다. import/render/cleanup 오류는 해당 화면에서 격리한다. async/event 오류는 작성자가 catch한다. 불러오는 중이거나 화면 코드를 실행할 수 없으면 화면 본문 자리를 상태로 바꾼다. 이미 열린 화면의 카탈로그 갱신 실패는 알림 센터에 표시한다. 화면 제작자는 [피드백의 세 자리](#피드백의-세-자리-2206)를 사용한다.
 
 invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명시적 PluginPublicError일 때), errorKind, inputIssues, receipt를 덧붙인다. 예: `invoke("lookup", input).catch(e => setError(e.code ? e.code + ": " + e.message : e.message))`. 일반 텍스트로 표시하고 innerHTML로 삽입하지 않는다. 입력 진단의 필드 경로·이유와 공개 오류의 code/message 제한은 [실행 계약](plugin-stage1-v1.md#호출자에게-전달하는-실패-1634)을 따른다. 성공 반환값은 계속 result이며 receipt를 씌우지 않는다. 실패 receipt가 uncertain이면 대상을 확인한 뒤 재시도 여부를 결정한다.
 
@@ -48,9 +48,19 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 `get`은 탭 수명에 따라 취소될 수 있고, `set`·`delete`는 탭을 닫을 때 보낸 요청도 이어서 처리할 수 있도록 탭 수명 signal을 사용하지 않는다. 세 메서드 모두 고정 연결을 확인한다.
 
+### 피드백의 세 자리 (#2206)
+
+1. 작업 결과와 백그라운드 소식은 [ui.Notifications](#화면-알림-2056)로 보낸다. 작업 시작 시 그 작업의 이전 오류를 해제하고, 새 실패는 새 ID를 사용한다.
+2. 입력 오류와 대화상자 안 실패는 본체의 `ui.FieldError`를 관련 입력이나 버튼에 붙인다. `React.useId()`로 얻은 `id`와 오류 문자열을 넘기고, 오류가 있는 동안 해당 컨트롤의 `aria-describedby`에 ID를 더한다. 잘못된 입력에는 `aria-invalid`도 설정한다. 선택 `side`는 `"bottom"`(기본) 또는 `"top"`이다. 자체 모달이 포털이나 네이티브 dialog를 사용하면 해당 컨테이너를 `portalContainer`로 넘긴다. 본체 Popover가 배치와 충돌 보정을 맡으며 탭을 숨기면 말풍선도 숨긴다.
+3. 읽기 실패·로딩·빈 결과·연결 끊김은 기존 영역의 내용 대신 `ui.InPlaceStatus`를 그린다. 해당 영역의 높이와 폭은 화면이 유지한다. `tone`은 `"info"`(기본) 또는 `"error"`이며 메시지와 필요한 재시도 동작을 자식으로 둘 수 있다.
+
+`ui.FieldError`와 `ui.InPlaceStatus`에는 SDK 0.35.0 이상을 포함한 Litzio가 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 `--min-sdk 0.35.0` 또는 더 높은 요구 버전을 표시한다.
+
+합성 플러그인 화면의 입력 오류와 미리보기 자리 교체를 확인할 수 있다. [한국어 라이트 1440px](assets/sdk-feedback-2206/1440-light-ko.png) · [한국어 다크 1440px](assets/sdk-feedback-2206/1440-dark-ko.png)
+
 ### 화면 알림 (#2056)
 
-`<ui.Notifications items={items} />`는 본문에 자리를 차지하지 않고 창의 공용 알림 센터에 등록한다. 각 항목은 `{id: string, message: string, severity: "info" | "warning" | "error"}`다. 메시지는 문자열만 일반 텍스트로 표시하며, `id`·`message`가 비었거나 공백뿐이거나 문자열이 아니거나 `severity`가 세 값 중 하나가 아닌 항목은 등록하지 않고 버린다. 카드 문맥에는 탭과 같은 화면 제목을 표시한다. 새 경고·오류의 자동 표시, 초점, 종 단추와 닫기는 [공용 알림 규칙](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다. 입력에 연결된 피드백은 화면의 Notice 등 기존 부품으로 표시한다.
+`<ui.Notifications items={items} />`는 본문에 자리를 차지하지 않고 창의 공용 알림 센터에 등록한다. 각 항목은 `{id: string, message: string, severity: "info" | "warning" | "error"}`다. 메시지는 문자열만 일반 텍스트로 표시하며, `id`·`message`가 비었거나 공백뿐이거나 문자열이 아니거나 `severity`가 세 값 중 하나가 아닌 항목은 등록하지 않고 버린다. 카드 문맥에는 탭과 같은 화면 제목을 표시한다. 새 경고·오류의 자동 표시, 초점, 종 단추와 닫기는 [공용 알림 규칙](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다.
 
 한 소스 안에서 ID는 고유하다. 같은 ID는 같은 원인의 갱신이다. 문구가 바뀌어도 사용자가 닫은 ID는 목록에서 빠질 때까지 숨긴다. 알림을 지우려면 항목을 목록에서 뺀다. 같은 종류의 새 거절을 표시하려면 이전 항목을 빼고 새 ID(예를 들어 `reject:${kind}:${seq}`)를 등록한다. 실행 시작 경고와 실패 오류는 실행 ID별로 등록한다. 경고는 실행을 막지 않는다.
 
@@ -80,7 +90,7 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 비서 제작의 조건 협의와 계획 문서는 [비서 계약](main-agent-v1.md#플러그인)을 따른다. 질문 카드나 계획을 위한 새 화면 기능은 추가하지 않는다.
 
-기존 Button/Input/Select/DataTable/Notice/Chart/Slider/Toolbar/SummaryCard/ScreenLayout과 앱의 토큰을 재사용한다. 열어 보는 항목의 줄 목록은 [ui.ItemList](#공용-정보-부품)다. DataTable 행 타입은 DataTable 모듈이 소유하며 선언형 query 타입에 의존하지 않는다. 작업 탭의 틀은 템플릿 갤러리와 같은 surface·바깥 여백(`--space-6`)·[머리](#머리-구역과-작업-흐름)를 공유하며 전체 폭과 스크롤을 소유한다. 화면 제목은 manifest에서 한 번만 그리고 ScreenLayout의 title은 표시하지 않는다. ScreenLayout은 대상 정보·설명·상태·동작을 머리에, 내용을 본문에 그린다. 본문은 기본 전체 폭이며 narrow를 선택하면 기존 읽기 폭으로 가운데 정렬한다.
+기존 Button/Input/Select/DataTable/Chart/Slider/Toolbar/SummaryCard/ScreenLayout과 앱의 토큰을 재사용한다. 열어 보는 항목의 줄 목록은 [ui.ItemList](#공용-정보-부품)다. DataTable 행 타입은 DataTable 모듈이 소유하며 선언형 query 타입에 의존하지 않는다. 작업 탭의 틀은 템플릿 갤러리와 같은 surface·바깥 여백(`--space-6`)·[머리](#머리-구역과-작업-흐름)를 공유하며 전체 폭과 스크롤을 소유한다. 화면 제목은 manifest에서 한 번만 그리고 ScreenLayout의 title은 표시하지 않는다. ScreenLayout은 대상 정보·설명·상태·동작을 머리에, 내용을 본문에 그린다. 본문은 기본 전체 폭이며 narrow를 선택하면 기존 읽기 폭으로 가운데 정렬한다.
 
 ui.ContextMenu는 기존 공통 ContextMenu를 사용한다. trigger는 focus 가능한 ReactElement, actions는 `{id,label,icon,visible?,disabled?,disabledReason?,danger?,run}` 배열이며 전체 메뉴의 disabled도 받는다. icon은 ReactNode이고 글자만 쓰면 null로 둔다. 비활성 이유는 기존 hover·keyboard focus tooltip을 쓴다. 구분선·하위 메뉴는 지원하지 않는다. 우클릭·Shift+F10·메뉴 키로 열고 Esc·바깥 클릭으로 닫는다. 항목 실행 후 명시적으로 다른 곳으로 focus를 옮기지 않았으면 trigger로 복귀한다. 메뉴는 주 동작의 유일한 진입점이 아니며 같은 동작을 화면 버튼에도 둔다.
 
@@ -164,7 +174,7 @@ ui.Chart의 가로축 이름은 한 줄로 표시하며 긴 이름은 말줄임�
 
 대상 이동은 처음 측정한 좌표에 고정하지 않는다. 렌더러가 수식·그림·글꼴·셀 배치 및 폭 변화를 관측해 좌표를 다시 보고하면, 대상이 내부 뷰포트에서 벗어났을 때 다시 보이게 한다. 넓은 표의 셀은 기존 표 자체의 가로 스크롤 상자 안에서 이동하고 강조도 그 상자에 맞춰 잘린다. 문서 보기나 플러그인 화면 전체를 가로로 이동시키지 않는다. 대상을 새로 지정하거나 저장본을 읽은 직후에도 강조할 대상이 이미 보이면 현재 스크롤 위치에서 강조만 한다. 사용자가 보기 또는 표 안에서 wheel·가로/세로 스크롤 키·스크롤바로 직접 스크롤하면 같은 대상에 대한 자동 위치 맞춤은 중단하고 강조 좌표만 갱신한다. 경로·revision·reloadKey가 바뀌거나 대상을 해제한 뒤 다시 지정하면 자동 위치 맞춤을 재개한다. 뷰포트보다 큰 대상은 시작 부분을 보여 준다. 임의의 시간 대기나 문서 의미 변경은 없다.
 
-SDK props에는 엔진·DOM 타입이 없다. 구조 편집·복구 기록·문서 탭의 편집 세션·검수 상태·대응 저장소·화면 전체 좌표·가로 좌표·셀/중첩 블록 좌표·연결선·PDF·탭 조작은 넣지 않는다. 화면 상호작용이므로 별도 CLI 명령은 만들지 않으며 읽기는 기존 inspect를 사용한다. 내용 편집의 저장은 기존 Core 연산과 공식 저장 경로이므로 CLI의 기존 문서 명령이 같은 의미를 갖는다. UI gallery의 Document view는 합성 snapshot을 사용하는 같은 부품의 예제다. 새 색/대화/일반 상호작용 없이 기존 paper·간격·accent·warning Notice를 사용한다.
+SDK props에는 엔진·DOM 타입이 없다. 구조 편집·복구 기록·문서 탭의 편집 세션·검수 상태·대응 저장소·화면 전체 좌표·가로 좌표·셀/중첩 블록 좌표·연결선·PDF·탭 조작은 넣지 않는다. 화면 상호작용이므로 별도 CLI 명령은 만들지 않으며 읽기는 기존 inspect를 사용한다. 내용 편집의 저장은 기존 Core 연산과 공식 저장 경로이므로 CLI의 기존 문서 명령이 같은 의미를 갖는다. UI gallery의 Document view는 합성 snapshot을 사용하는 같은 부품의 예제다. 새 색/대화/일반 상호작용 없이 기존 paper·간격·accent와 공용 상태 표시를 사용한다. 로딩·읽기 실패는 스크롤 영역 자리를 사용하고 대상 이동 실패는 알림 센터에 표시한다.
 
 넓은 그림·표 축소(합성 자료·1440px 밝음): [1 전](assets/document-view-scale-1728/before-1.png) · [1 후](assets/document-view-scale-1728/after-1.png) · [0.5 전](assets/document-view-scale-1728/before-0.5.png) · [0.5 후](assets/document-view-scale-1728/after-0.5.png).
 
@@ -196,12 +206,11 @@ SDK props에는 엔진·DOM 타입이 없다. 구조 편집·복구 기록·문�
 - `onSave?({previousRevision,revision,blocks?})`: 이 보기의 저장을 Host가 받아들일 때마다 알린다. `blocks`는 그 저장이 바꾼 최상위 블록을 문서 순서로 담은 `{path,nodes}[]`이며, `nodes`는 Host가 받아들인 문서에서 만든 CLI `inspect --format json`과 같은 노드다. 대응을 가진 화면 코드는 저장본을 다시 읽지 않고 이것으로 대응을 옮길 수 있다. Host가 저장을 설명하지 못하면(이 기능 이전의 Host 등) 생략되며, 그때는 저장본을 읽는다.
 - revision: 구조가 잠겨 있으므로 저장 뒤에도 NodePath가 같다. 저장할 때 편집기를 다시 만들지 않고 받아들여진 revision만 바꾼다. 이 보기가 읽은 revision과 이 보기의 저장으로 이어진 revision은 모두 `target.revision`과 LinkedDocumentView의 `revision`으로 유효하다. 다시 읽은 파일이 이 보기가 저장한 revision 그대로이면 `editContent`를 끈 읽기 전용 보기에서도 이어진 revision들을 계속 받아들이고, 다른 프로그램이 바꾼 revision을 읽으면 그 revision부터 다시 시작한다. 저장 순간에도 강조·연결 띠·보던 자리·클릭 알림이 끊기지 않는다. 알림(`onStateChange`, `onVisibleBlockChange`, `onBlockClick`, `onVisibleBlockLayoutChange`)은 최신 revision을 싣는다.
 - 보장: 내용 편집 저장은 최상위 구조를 바꾸지 않는다. 대응을 가진 화면 코드는 이를 믿지 말고 `blocks`의 노드나 저장본으로 블록 종류를 확인한다.
-- 충돌: 밖에서 파일이 바뀌어 Host가 저장을 거절(409)하면 고친 내용을 보기에 남긴 채 `conflict`로 바꾸고, 보기 안 경고 Notice에 상태와 [다시 읽기(고친 내용 버림)]를 보인다. 덮어쓰지 않으며 그 뒤의 저장도 보내지 않는다. 다시 읽기를 누르면 고친 내용을 버리고 저장본을 다시 읽는다. 다른 실패는 보기 안 오류 Notice에 이유를 보인다.
-- [빠른 저장](editing-session-save-v1.md#빠른-저장-1983) 뒤 전체 쓰기가 거부하면, 후보 revision의 수용을 취소하고 직전 revision에서 `failed`로 돌아간다. 거부된 편집과 후속 입력은 열린 보기에 남고, 기존 오류 Notice는 블록 위치와 이유를 표시한다. 전체 쓰기가 승인한 바이트로 교정하면 깨끗한 보기는 다시 읽고 이후 입력이 있으면 기존 충돌 처리를 따른다. 이 두 경우 앞서 `onSave`로 넘긴 `blocks`는 디스크와 다를 수 있다. 화면 코드는 새 알림 없이 기존 경로로 알게 된다: 교정은 다시 읽은 새 revision, 거부는 직전 revision을 `onStateChange`가 알리므로, 대응의 revision과 다르면 기존처럼 저장본을 읽어 따라간다. 교정 확인 전에 입력이 있어 보기가 `conflict`로 바뀌면, 그 전에 `onSave`로 받은 `blocks`를 대응에 쓰지 말고 다시 읽기 뒤 `onStateChange`가 알리는 revision부터 다시 맞춘다.
+- 충돌: 밖에서 파일이 바뀌어 Host가 저장을 거절(409)하면 고친 내용을 보기에 남긴 채 `conflict`로 바꾸고, 보기 아래의 고정된 편집 상태 자리에 충돌과 [다시 읽기(고친 내용 버림)]를 보인다. 자세한 사유는 버튼에 마우스를 올리거나 키보드로 초점을 두면 보인다. 덮어쓰지 않으며 그 뒤의 저장도 보내지 않는다. 다시 읽기를 누르면 고친 내용을 버리고 저장본을 다시 읽는다. 다른 저장 실패는 알림 센터에 이유를 보인다.
+- [빠른 저장](editing-session-save-v1.md#빠른-저장-1983) 뒤 전체 쓰기가 거부하면, 후보 revision의 수용을 취소하고 직전 revision에서 `failed`로 돌아간다. 거부된 편집과 후속 입력은 열린 보기에 남고, 알림 센터는 블록 위치와 이유를 표시한다. 전체 쓰기가 승인한 바이트로 교정하면 깨끗한 보기는 다시 읽고 이후 입력이 있으면 기존 충돌 처리를 따른다. 이 두 경우 앞서 `onSave`로 넘긴 `blocks`는 디스크와 다를 수 있다. 화면 코드는 새 알림 없이 기존 경로로 알게 된다: 교정은 다시 읽은 새 revision, 거부는 직전 revision을 `onStateChange`가 알리므로, 대응의 revision과 다르면 기존처럼 저장본을 읽어 따라간다. 교정 확인 전에 입력이 있어 보기가 `conflict`로 바뀌면, 그 전에 `onSave`로 받은 `blocks`를 대응에 쓰지 말고 다시 읽기 뒤 `onStateChange`가 알리는 revision부터 다시 맞춘다.
 - 다시 읽기: 미저장 상태(저장 중 포함)에서 `reloadKey`·`path`·`editContent`가 바뀌면 먼저 저장한 뒤 다시 읽는다. 저장이 실패하면 다시 읽지 않고 실패 상태를 유지한다. 저장할 것이 없으면 바로 다시 읽는다.
 - 소유: 편집 중 상태의 소유자는 그 문서 보기 하나이며 수명은 마운트(한 번의 읽기)와 같다. 앱의 탭 목록·Host·플러그인에 새 상태를 두지 않는다. 미저장 보기를 닫을 때의 확인과 복구 기록은 없다. 같은 문서가 문서 탭에도 열려 있으면 탭의 기존 외부 변경 감지를 따른다. 문서 탭이나 비서가 같은 문서를 고친 뒤 대응을 이어 붙이는 일은 화면 코드의 몫이다.
 
-내용 편집 표본(합성 자료, production HTTP Host, persistent Chrome): [저장 중 · 1440 밝음](assets/document-view-editing-1976/saving-1440-light.png) · [저장 중 · 1920×1080 밝음](assets/document-view-editing-1976/saving-1920-light.png) · [저장 중 · 1440 어두움](assets/document-view-editing-1976/saving-1440-dark.png), [막힌 동작의 알림과 저장 뒤의 연결 띠 · 1440 밝음](assets/document-view-editing-1976/refused-1440-light.png), [충돌 · 1440 밝음](assets/document-view-editing-1976/conflict-1440-light.png) · [충돌 · 1920×1080 밝음](assets/document-view-editing-1976/conflict-1920-light.png) · [충돌 · 1440 어두움](assets/document-view-editing-1976/conflict-1440-dark.png). 공통 DocumentView·LinkedDocumentView·Notice·sm Button·Status와 공용 알림 센터를 쓰며 새 토큰·부품은 없다.
 
 약 2,000블록 합성 문서(문단과 20블록마다 작은 표)를 같은 PC에서 두 번 실행해 잰 값이다(`pnpm browser:test document-view-editing --screenshots`의 수동 측정, CI 판정 없음). 보장이 아니다.
 
@@ -222,11 +231,10 @@ SDK props에는 엔진·DOM 타입이 없다. 구조 편집·복구 기록·문�
 - 보이기: 바뀐 블록만 편집기에 갈아 끼우며 편집기와 나머지 블록은 그대로다. 되돌리기 기록에 넣지 않는다. 내용 편집의 구조 잠금과 읽기 전용 보기의 입력 경계는 이 고치기만 통과시키며, 그 표식은 보기가 만든 트랜잭션 객체 자체여서 입력·붙여 넣기·비서 편집이 흉내 낼 수 없다.
 - 기다리는 동안: 입력을 막되 편집 가능 상태는 바꾸지 않는다(바꾸면 모든 블록을 다시 그린다). `onEditStateChange`는 `saving`이다. 경로가 아직 저장본과 맞지 않으므로 target 이동·강조·클릭과 스크롤 알림을 멈추고, `onVisibleBlockLayoutChange`는 빈 blocks를 알리며 LinkedDocumentView의 연결 띠는 보이지 않는다. 쓰기가 끝나 화면 코드가 새 revision의 대응을 넘길 때까지(큰 PDF에서 약 1~3초) 띠가 멈추는 것을 감수한다. 쓰기 전에 대응의 revision을 미리 계산하면 피할 수 있지만 그만큼 직렬화 비용이 앞으로 오므로 제공하지 않는다.
 - `saved`: 보기는 그 파일을 뒤에서 읽어(기존 document GET) 편집기를 다시 만들지 않고 이어받는다. 이미 같은 내용을 보이는 블록은 경로만 새 저장본의 것으로 바꾸고, 다른 블록이 있으면 그 블록만 읽은 내용으로 바꾼다. 그 뒤 받아들이는 revision은 그 저장본부터 다시 시작하고(`onStateChange`가 그 revision을 알린다) 내용 편집 저장은 그 파일을 기준으로 한다. 읽지 못하면 오류 상태가 된다.
-- `failed`: 보기는 바꿨던 블록을 직전 저장본의 것으로 되돌리고 보기 안 오류 Notice에 이유를 보인다. 파일이 밖에서 바뀌어 쓰기가 충돌한 경우도 이유와 함께 이렇게 알리고, 화면 코드는 필요하면 `reloadKey`로 다시 읽는다. 결과를 알리기 전에 `apply`를 지우면 같은 방식으로 되돌린다. 다른 `request`로 바꾸면 그 고치기는 `refused`이고, 보이던 고치기는 그대로 자기 `request`의 결과를 기다린다. 마지막 블록까지 빼는 고치기는 형식이 요구하는 빈 문단 하나를 보이며, 되돌리면 그 빈 문단도 없어져 직전 모습과 같아진다.
+- `failed`: 보기는 바꿨던 블록을 직전 저장본의 것으로 되돌리고 알림 센터에 이유를 보인다. 파일이 밖에서 바뀌어 쓰기가 충돌한 경우도 이유와 함께 이렇게 알리고, 화면 코드는 필요하면 `reloadKey`로 다시 읽는다. 결과를 알리기 전에 `apply`를 지우면 같은 방식으로 되돌린다. 다른 `request`로 바꾸면 그 고치기는 `refused`이고, 보이던 고치기는 그대로 자기 `request`의 결과를 기다린다. 마지막 블록까지 빼는 고치기는 형식이 요구하는 빈 문단 하나를 보이며, 되돌리면 그 빈 문단도 없어져 직전 모습과 같아진다.
 - `refused`: 아직 읽는 중이거나 블록이 없을 때, `revision`이 보기의 최신과 다를 때, 미저장·저장 중인 내용 편집이 있을 때, 앞 고치기를 기다리는 중일 때다. 화면 코드는 쓰기를 마친 뒤 기존처럼 `reloadKey`로 다시 읽는다. 입력기 조합 중에 온 고치기는 조합을 깨지 않도록 조합이 끝난 뒤에 판단한다(조합한 글자는 미저장이므로 보통 `refused`가 된다).
 - 소유: 기다리는 고치기와 되돌릴 블록은 그 문서 보기 하나가 한 번의 읽기 동안 가진다. 다시 읽기·경로 변경·언마운트는 기다리던 고치기를 버린다. 쓰기는 화면 코드의 Node 처리 코드가 하므로 CLI의 기존 문서 명령이 같은 의미를 가진다.
 
-표본(합성 자료, production HTTP Host, persistent Chrome): [쓰기를 기다림 · 1440 밝음](assets/document-view-apply-1995/pending-1440-light.png) · [1440 어두움](assets/document-view-apply-1995/pending-1440-dark.png) · [1920×1080 밝음](assets/document-view-apply-1995/pending-1920-light.png), [쓴 파일을 이어받음 · 1440 밝음](assets/document-view-apply-1995/saved-1440-light.png), [쓰기 실패로 되돌림 · 1440 밝음](assets/document-view-apply-1995/failed-1440-light.png) · [1440 어두움](assets/document-view-apply-1995/failed-1440-dark.png). 기존 오류 Notice와 상태 표시만 쓰며 새 토큰·부품은 없다. 표본의 연결 띠는 시험 화면 코드가 열 때의 대응 목록을 그대로 쓴 것이다.
 
 약 2,000블록 합성 문서(위 표와 같은 파일)에서 앞쪽 두 문단을 합쳐 뒤의 모든 블록 경로가 바뀌는 고치기를 같은 PC에서 두 번 실행해(실행마다 두 번) 잰 값이다(`pnpm browser:test document-view-editing --screenshots`의 수동 측정, CI 판정 없음). 둘째 실행은 PC가 바빠 같은 문서의 열기도 2배 남짓 느렸다. 보장이 아니며 실제 PDF 표본은 플러그인 적용 뒤에 잰다.
 

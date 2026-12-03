@@ -23,7 +23,10 @@
   max-width: calc(100% * var(--document-view-scale, 1) - 2 * var(--space-5) * (1 - var(--document-view-scale, 1)));
 }
 
-/* Content editing: a lasting Save problem names its state and the one action available. */
-.screen-document-view-notice { margin: 0; overflow-wrap: anywhere; }
-.screen-document-view-notice > p { margin: 0; }
-.screen-document-view-notice > p + button { margin-top: var(--space-2); color: var(--id-color-text); }
+.screen-document-view-edit-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--size-control);
+}
+.screen-document-view-edit-status > .in-place-status { padding-block: 0; }
