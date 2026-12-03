@@ -10,6 +10,7 @@ import { i18n } from "../../i18n.ts";
 export type Notification = {
   id: string; message: string; severity: "info" | "warning" | "error";
   actionLabel?: string;
+  autoExpand?: boolean;
   reveal?(): void;
   render?(): ReactNode;
   /** Changes to details/navigation, without treating them as a new cause. */
@@ -51,11 +52,11 @@ export function useNotifications(items: Notification[]) {
   const source = useId();
   const latest = useRef({ items, scope });
   latest.current = { items, scope };
-  const signature = JSON.stringify([scope?.name, items.map(({ id, message, severity, revision, testId, dismissLabel, actionLabel, reveal }) =>
-    [id, message, severity, revision, testId, dismissLabel, actionLabel, !!reveal])]);
+  const signature = JSON.stringify([scope?.name, items.map(({ id, message, severity, revision, testId, dismissLabel, actionLabel, reveal, context, autoExpand }) =>
+    [id, message, severity, revision, testId, dismissLabel, actionLabel, !!reveal, context, autoExpand])]);
   useLayoutEffect(() => {
     register(source, items.map((item, index) => ({ ...item, id: `${source}:${item.id}`,
-      context: scope?.name,
+      context: scope?.name ?? item.context,
       render: item.render ? () => latest.current.items[index]?.render?.() : undefined,
       reveal: item.reveal ? () => {
         const current = latest.current;
@@ -69,6 +70,10 @@ export function useNotifications(items: Notification[]) {
 
 export function NotificationSource({ items }: { items: Notification[] }) { useNotifications(items); return null; }
 
+function expandsAutomatically(item: Notification) {
+  return item.autoExpand ?? (item.severity !== "info" || !!item.actionLabel);
+}
+
 /** Warnings/errors and explicitly named actions expand once without moving focus. */
 export function NotificationCenter({ items }: { items: RegisteredNotification[] }) {
   useTranslation();
@@ -81,7 +86,7 @@ export function NotificationCenter({ items }: { items: RegisteredNotification[] 
   const [openGroups, setOpenGroups] = useState<string[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [presentation, setPresentation] = useState<"closed" | "automatic" | "manual">(() =>
-    items.some(item => item.severity !== "info" || !!item.actionLabel) ? "automatic" : "closed");
+    items.some(expandsAutomatically) ? "automatic" : "closed");
   const expanded = presentation !== "closed";
   const [manualMounted, setManualMounted] = useState(false);
   const [announcement, setAnnouncement] = useState<{ sequence: number; text: string }>();
@@ -139,9 +144,9 @@ export function NotificationCenter({ items }: { items: RegisteredNotification[] 
     if (!items.length) setAnnouncement(undefined);
     const ids = items.map(item => item.id);
     setHidden(value => value.filter(id => ids.includes(id)));
-    if (items.some(item => (item.severity !== "info" || !!item.actionLabel) && !previous.current.includes(item.id))) setPresentation(value => value === "manual" ? value : "automatic");
+    if (items.some(item => expandsAutomatically(item) && !previous.current.includes(item.id))) setPresentation(value => value === "manual" ? value : "automatic");
     if (visible.some(item => !previous.current.includes(item.id))) {
-      const text = items.filter(item => item.actionLabel && !previous.current.includes(item.id))
+      const text = items.filter(item => item.actionLabel && expandsAutomatically(item) && !previous.current.includes(item.id))
         .map(item => `${item.message} · ${item.actionLabel}`).join(". ") || accessibleLabel;
       setAnnouncement(value => ({ sequence: (value?.sequence ?? 0) + 1, text }));
     }

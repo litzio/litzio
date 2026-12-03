@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -89,6 +89,7 @@ const consentRequest: ActionParser = tokens => {
 
 const pluginActions: Record<string, ActionParser> = {
   list: tokens => tokens.length === 2 ? { action: "list" } : undefined,
+  notifications: tokens => tokens.length === 2 ? { action: "notifications" } : undefined,
   "file-actions": ([, action, path, ...rest]) => path !== undefined && !rest.length ? { action, path } : undefined,
   install: tokens => githubRequest(tokens) ?? installRequest(tokens),
   register: tokens => githubRequest(tokens) ?? directoryRequest(tokens),
@@ -174,7 +175,7 @@ export async function pluginCli(args: string[]): Promise<number> {
     const action = String(body.action);
     const timeout = ["update", "reload", "publish", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
       ? 600_000 : action.startsWith("source-") ? 60_000 : 30_000;
-    const endpoint = new URL(body.action === "file-actions" ? "/api/plugin-screens" : "/api/plugins", origin);
+    const endpoint = new URL(["file-actions", "notifications"].includes(action) ? "/api/plugin-screens" : "/api/plugins", origin);
     const observationId = !args.includes("--json") && (["publish", "update", "reload"].includes(String(body.action)) || body.action === "install" && body.source) ? randomUUID() : undefined;
     if (observationId) endpoint.searchParams.set("observationId", observationId);
     const printed = new Set<PluginApplyStage>();
