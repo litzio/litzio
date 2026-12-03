@@ -1,7 +1,8 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertUnicode } from "@litzio/file-commit";
-import { accessPath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 
 const editorRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -23,12 +24,29 @@ export function resolveEditorPath(requestedPath?: string, access: FileAccess = L
   return resolved;
 }
 
+/** Resolve even a not-yet-created media path without probing file type or readability. */
+function realMediaLocation(locator: string, allowMissing: boolean): string {
+  for (let current = locator; ; current = path.dirname(current)) {
+    try { return canonicalFilePath(current); }
+    catch (error) {
+      if (!allowMissing || (error as NodeJS.ErrnoException).code !== "ENOENT" ||
+          fs.lstatSync(current, { throwIfNoEntry: false }) || path.dirname(current) === current) throw error;
+    }
+  }
+}
+
+/** Compare canonical spellings without JavaScript's Windows Unicode case folding. */
+function includesRealPath(root: string, target: string): boolean {
+  return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+}
+
 /** The client supplies its current folder per request, as for folder listing. */
-export function mediaBoundary(document: string, access: FileAccess, openedFolder?: string, creating = false): RootAccess {
-  const root = path.resolve(accessPath(openedFolder ?? path.dirname(document), access));
-  const boundary = new RootAccess([root]);
-  boundary.resolve(document, creating);
-  return boundary;
+export function mediaBoundary(document: string, access: FileAccess, openedFolder?: string, creating = false) {
+  const folder = path.resolve(accessPath(openedFolder ?? path.dirname(document), access));
+  const real = canonicalFilePath(folder);
+  if (!fs.lstatSync(real).isDirectory() || !inside(folder, document) ||
+      !includesRealPath(real, realMediaLocation(document, creating))) throw new FileAccessError();
+  return { folder, real };
 }
 
 export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, openedFolder?: string): string {
@@ -36,24 +54,21 @@ export function resolveMediaPath(assetPath: string, documentPath?: string, acces
   assertUnicode(decodedPath);
   const documentFile = resolveDocumentPath(documentPath, access);
   const documentDirectory = path.dirname(documentFile);
+  const boundaryName = openedFolder === undefined ? "document directory" : "opened folder";
   if (!decodedPath || decodedPath.includes("\0") || path.isAbsolute(decodedPath) || path.win32.isAbsolute(decodedPath) || /^[A-Za-z]:/.test(decodedPath)) {
     throw new Error("media path must be relative to the document");
   }
   if (/%(?:2e|2f|5c|00)/i.test(decodedPath)) {
-    throw new Error("media path escapes the document directory");
+    throw new Error(`media path escapes the ${boundaryName}`);
   }
   const resolved = path.resolve(documentDirectory, decodedPath);
   const boundary = mediaBoundary(documentFile, access, openedFolder, true);
-  if (!inside(boundary.roots[0], resolved)) {
-    throw new Error("media path escapes the media folder");
+  if (!inside(boundary.folder, resolved)) {
+    throw new Error(`media path escapes the ${boundaryName}`);
   }
-  try { boundary.resolve(resolved, true, true); }
-  catch (error) {
-    if (error instanceof FileAccessError) {
-      if (openedFolder === undefined) throw new Error("media symlink escapes the document directory");
-      throw new FileAccessError("media path escapes the media folder");
-    }
-    throw error;
+  if (!includesRealPath(boundary.real, realMediaLocation(resolved, true))) {
+    if (openedFolder === undefined) throw new Error("media symlink escapes the document directory");
+    throw new FileAccessError("media path escapes the opened folder");
   }
   return accessPath(resolved, access, true);
 }
