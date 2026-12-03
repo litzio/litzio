@@ -3450,6 +3450,36 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
   assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
 });
 
+test("plugin CLI exposes official source results and the removal failure receipt", async t => {
+  const origin = "http://127.0.0.1:5180";
+  const source = { sourceId: "a".repeat(64), path: "https://example.invalid/official/", official: true };
+  const cases = [
+    { args: ["sources", "list"], body: { action: "source-list" }, result: { sources: [source] }, exit: 0 },
+    { args: ["sources", "show", source.sourceId], body: { action: "source-show", source: source.sourceId },
+      result: { sourceId: source.sourceId, official: true, plugins: [] }, exit: 0 },
+    { args: ["sources", "remove", source.sourceId], body: { action: "source-remove", source: source.sourceId },
+      result: { code: "source_official", error: "The official plugin source cannot be removed." }, exit: 1 },
+    { args: ["install", "local.example", "--source", source.sourceId],
+      body: { action: "install", id: "local.example", source: source.sourceId }, result: { id: "local.example" }, exit: 0 },
+  ];
+  let output = "";
+  t.mock.method(process.stdout, "write", (chunk: string) => { output += chunk; return true; });
+  for (const { args, body, result, exit } of cases) {
+    const reply = { ...result, receipt: { outcome: exit ? "failure" : "success" } };
+    const fetch = t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
+      if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL });
+      assert.equal(url.pathname, "/api/plugins");
+      assert.deepEqual(JSON.parse(init!.body as string), body);
+      return Response.json(reply);
+    });
+    try {
+      output = "";
+      assert.equal(await runCliAsync(["plugins", ...args, "--host", origin, "--json"]), exit);
+      assert.deepEqual(JSON.parse(output), { target: origin, ...reply });
+    } finally { fetch.mock.restore(); }
+  }
+});
+
 test("plugin CLI forwards management requests and refuses malformed arguments before the Host", async t => {
   const settings = path.join(fixtures, "plugin-settings.json"); writeFileSync(settings, JSON.stringify({ folder: "notes" }));
   const host = ["--host", "http://127.0.0.1:5180", "--json"], bodies: unknown[] = [];

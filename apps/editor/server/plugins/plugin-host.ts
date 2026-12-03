@@ -1216,7 +1216,7 @@ export class PluginHost {
           if (action === "source-add") return { source: await this.sources.add(sourceLocator!), receipt: receipt("success") };
           if (creatingSource) return { source: await this.sources.add(creatingSource.source, creatingSource.name, creationScope), receipt: receipt("success") };
           if (action === "source-remove") return { source: await this.sources.remove(sourceLocator!), receipt: receipt("success") };
-          const { directory, sourceId } = await this.sources.open(sourceLocator!);
+          const { directory, sourceId, official } = await this.sources.open(sourceLocator!);
           if (action === "source-writable") {
             if (isWebSource(directory)) return { writable: false, receipt: receipt("success") };
             if (creationScope) await catalogDirectory(directory, creationScope);
@@ -1229,7 +1229,7 @@ export class PluginHost {
             const issue = compatibility(entry, this.productVersion);
             return { ...entry, compatible: !issue, ...(issue ? { code: issue.code, error: issue.message } : {}) };
           });
-          return { sourceId, name: catalog.name, formatVersion: catalog.formatVersion, plugins, receipt: receipt("success") };
+          return { sourceId, name: catalog.name, ...(official ? { official } : {}), formatVersion: catalog.formatVersion, plugins, receipt: receipt("success") };
         } catch (error) { return catalogFailure(error); }
       }
       if (publishing) {

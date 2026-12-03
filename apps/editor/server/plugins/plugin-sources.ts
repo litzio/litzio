@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
@@ -12,6 +12,7 @@ const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(
 }), name: sourceName.optional() });
 const sourcesSchema = z.array(sourceSchema);
 type Source = z.infer<typeof sourceSchema>;
+type ListedSource = Source & { official?: true };
 const idForAddress = (address: string) => createHash("sha256").update(address).digest("hex");
 
 const hostPlatform = process.platform + "-" + process.arch;
@@ -42,46 +43,54 @@ export class PluginSources {
   constructor(private file: string, private access: FileAccess, private assertOutside: (folder: string) => void,
     private defaultSource?: string) {}
 
-  private async read(): Promise<Source[] | undefined> {
+  private async read(): Promise<Source[]> {
     try { return sourcesSchema.parse(JSON.parse(await readFile(this.file, "utf8"))); }
     catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return undefined;
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return [];
       throw new CatalogError("invalid_sources", "Unable to read the Host's saved plugin sources.");
     }
   }
 
-  async list(): Promise<Source[]> {
-    // A saved empty list also takes precedence over a packager's default.
-    const saved = await this.read();
-    if (saved || this.defaultSource === undefined) return saved ?? [];
+  private officialSource(): ListedSource | undefined {
+    if (this.defaultSource === undefined) return;
     const address = normalizeSourceAddress(this.defaultSource);
-    const initial = [{ path: address, sourceId: idForAddress(address) }];
-    try { await this.save(initial, true); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
-        const existing = await this.read();
-        if (existing) return existing;
-      }
-      throw new CatalogError("invalid_sources", "Unable to initialize the Host's saved plugin sources.");
-    }
-    return initial;
+    return { path: address, sourceId: idForAddress(address), official: true };
   }
 
-  private async save(sources: Source[], initialize = false) {
+  private withOfficial(saved: Source[]): ListedSource[] {
+    const official = this.officialSource();
+    return official ? [official, ...saved.filter(source => source.path !== official.path)] : saved;
+  }
+
+  async list(): Promise<ListedSource[]> {
+    return this.withOfficial(await this.read());
+  }
+
+  private async save(sources: Source[]) {
+    const officialPath = this.officialSource()?.path;
+    const userSources = sources.filter(source => source.path !== officialPath);
     const temporary = this.file + "." + randomUUID() + ".tmp";
     await mkdir(path.dirname(this.file), { recursive: true });
     try {
-      await writeFile(temporary, JSON.stringify(sources, null, 2) + "\n", { flag: "wx" });
-      // Initialize atomically without replacing a list written by another request.
-      if (initialize) await link(temporary, this.file);
-      else await rename(temporary, this.file);
+      await writeFile(temporary, JSON.stringify(userSources, null, 2) + "\n", { flag: "wx" });
+      await rename(temporary, this.file);
     } finally { await unlink(temporary).catch(() => {}); }
   }
 
   async add(locator: string, createName?: string, scope?: FileAccess) {
     if (createName !== undefined) assertWritableSource(locator);
     const web = isWebSource(locator);
-    const directory = web ? normalizeSourceAddress(locator) : await catalogDirectory(locator, this.access);
+    const address = normalizeSourceAddress(locator);
+    const official = this.officialSource();
+    const directory = web || address === official?.path ? address : await catalogDirectory(address, this.access);
+    // Resolve the configured spelling on add. An unavailable official folder
+    // must not prevent registering another source.
+    const officialDirectory = !web && official && !isWebSource(official.path) && directory !== official.path
+      ? await catalogDirectory(official.path, this.access).catch(() => undefined)
+      : undefined;
+    if (directory === official?.path || directory === officialDirectory) {
+      throw new CatalogError("source_official", "This address is the official plugin source.");
+    }
     if (!web) this.assertOutside(directory);
     if (createName !== undefined) {
       if (scope) await catalogDirectory(directory, scope);
@@ -95,7 +104,7 @@ export class PluginSources {
       throw error;
     });
     const sourceId = idForAddress(directory);
-    const sources = await this.list();
+    const sources = await this.read();
     const existing = sources.find(source => source.sourceId === sourceId);
     if (existing?.name === name && existing) return existing;
     const source = { path: directory, sourceId, name };
@@ -103,7 +112,7 @@ export class PluginSources {
     return source;
   }
 
-  private async lookup(locator: string, sources: Source[]) {
+  private async lookup(locator: string, sources: ListedSource[]) {
     const address = isWebSource(locator) ? normalizeSourceAddress(locator) : locator;
     const known = sources.find(source => source.sourceId === locator || source.path === address ||
       (path.isAbsolute(locator) && source.path === path.resolve(locator)));
@@ -117,9 +126,10 @@ export class PluginSources {
   }
 
   async remove(locator: string) {
-    const sources = await this.list();
-    const source = await this.lookup(locator, sources);
-    await this.save(sources.filter(item => item.sourceId !== source.sourceId));
+    const saved = await this.read();
+    const source = await this.lookup(locator, this.withOfficial(saved));
+    if (source.official) throw new CatalogError("source_official", "The official plugin source cannot be removed.");
+    await this.save(saved.filter(item => item.sourceId !== source.sourceId));
     return source;
   }
 
@@ -127,7 +137,7 @@ export class PluginSources {
     const source = await this.lookup(locator, await this.list());
     if (isWebSource(source.path)) return { ...source, directory: source.path };
     const directory = await catalogDirectory(source.path, this.access);
-    if (directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
+    if (!source.official && directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");
     this.assertOutside(directory);
     return { ...source, directory };
   }

@@ -2749,7 +2749,7 @@ test("screen compilation refuses the Node document SDK entry", async () => {
   } finally { rmSync(root, {recursive:true,force:true}); }
 });
 
-test("a build default seeds the Host's folder sources once without accessing the folder", async t => {
+test("a build default is listed as official without saving or accessing the folder", async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-default-catalog-"));
   const settings = path.join(root, "plugins.json");
   const folder = process.platform === "win32" ? String.raw`\\server\share\plugins` : path.join(root, "offline");
@@ -2785,6 +2785,8 @@ test("a build default seeds the Host's folder sources once without accessing the
   assert.equal(sources.length, 1);
   const [source] = sources;
   assert.equal(source.path, folder);
+  assert.equal(source.official, true);
+  assert.equal(existsSync(settings + ".sources"), false);
   assert.equal(resolve.mock.callCount(), 0, "startup and the source list use only local settings");
   const show = await first.invoke("source-show", { source: source.sourceId }) as any;
   assert.equal(show.code, "source_permission");
@@ -2792,16 +2794,40 @@ test("a build default seeds the Host's folder sources once without accessing the
   await first.close();
 
   const changedFolder = path.join(root, "new-default");
+  writeFileSync(settings + ".sources", "[]\n");
   const upgraded = await start(changedFolder);
-  assert.deepEqual(await list(upgraded), sources);
-  const removed = await upgraded.invoke("source-remove", { source: source.sourceId }) as any;
-  assert.equal(removed.receipt.outcome, "success");
-  assert.deepEqual(await list(upgraded), []);
+  const [changed] = await list(upgraded);
+  assert.equal(changed.path, changedFolder);
+  const removed = await upgraded.invoke("source-remove", { source: changed.sourceId }) as any;
+  assert.equal(removed.receipt.outcome, "failure");
+  assert.equal(removed.code, "source_official");
+  assert.equal(readFileSync(settings + ".sources", "utf8"), "[]\n");
   await upgraded.close();
-  assert.deepEqual(await list(await start(folder)), []);
+  assert.deepEqual(await list(await start()), []);
+
+  if (process.platform === "win32") {
+    resolve.mock.restore();
+    const actualFolder = path.join(root, "TeamPlugins");
+    mkdirSync(actualFolder);
+    writeFileSync(path.join(actualFolder, "plugins.json"), '{"formatVersion":1,"name":"Team plugins","plugins":[]}');
+    const spelledDifferently = await start(path.join(root, "teamplugins"));
+    const [official] = await list(spelledDifferently);
+    await t.test("opens by official ID using the filesystem spelling", async () => {
+      const shown = await spelledDifferently.invoke("source-show", { source: official.sourceId }) as any;
+      assert.equal(shown.receipt.outcome, "success", JSON.stringify(shown));
+      assert.equal(shown.name, "Team plugins");
+      assert.equal(shown.sourceId, official.sourceId);
+    });
+    await t.test("rejects adding the same folder under its actual spelling", async () => {
+      const added = await spelledDifferently.invoke("source-add", { source: actualFolder }) as any;
+      assert.equal(added.code, "source_official");
+      assert.deepEqual(await list(spelledDifferently), [official]);
+      assert.equal(readFileSync(settings + ".sources", "utf8"), "[]\n");
+    });
+  }
 });
 
-test("a configured web default seeds a Host with no saved list without contacting the source", async t => {
+test("an official web source hides a saved copy of its normalized address without changing the file", async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-web-default-"));
   const settings = path.join(root, "plugins.json");
   const url = "https://example.invalid/plugins";
@@ -2816,8 +2842,34 @@ test("a configured web default seeds a Host with no saved list without contactin
   await host.start();
   const result = await host.invoke("source-list") as any;
   assert.equal(result.receipt.outcome, "success");
-  assert.deepEqual(result.sources.map((source: { path: string }) => source.path), [url + "/"]);
+  const [official] = result.sources;
+  assert.equal(official.path, url + "/");
+  assert.equal(official.official, true);
+  assert.equal(existsSync(settings + ".sources"), false);
+  const { official: _, ...saved } = official;
+  const contents = JSON.stringify([{ ...saved, name: "Saved name" }]);
+  writeFileSync(settings + ".sources", contents);
+  assert.deepEqual((await host.invoke("source-list") as any).sources, [official]);
+  assert.equal((await host.invoke("source-add", { source: url }) as any).code, "source_official");
+  assert.equal((await host.invoke("source-remove", { source: url }) as any).code, "source_official");
+  assert.equal(readFileSync(settings + ".sources", "utf8"), contents);
   assert.equal(fetch.mock.callCount(), 0);
+
+  const teamFolder = path.join(root, "team");
+  mkdirSync(teamFolder);
+  writeFileSync(path.join(teamFolder, "plugins.json"), '{"formatVersion":1,"name":"Team source","plugins":[]}');
+  const added = await host.invoke("source-add", { source: teamFolder }) as any;
+  assert.equal(added.receipt.outcome, "success", JSON.stringify(added));
+  await t.test("add writes only the user-managed source", () => {
+    assert.deepEqual(JSON.parse(readFileSync(settings + ".sources", "utf8")), [added.source]);
+  });
+  await t.test("remove also omits a saved copy of the official address", async () => {
+    writeFileSync(settings + ".sources", JSON.stringify([saved, added.source]));
+    const removed = await host.invoke("source-remove", { source: added.source.sourceId }) as any;
+    assert.equal(removed.receipt.outcome, "success", JSON.stringify(removed));
+    assert.deepEqual(JSON.parse(readFileSync(settings + ".sources", "utf8")), []);
+    assert.deepEqual((await host.invoke("source-list") as any).sources, [official]);
+  });
 });
 
 test("creating a folder source as the first request keeps the configured default", async t => {
@@ -2833,6 +2885,7 @@ test("creating a folder source as the first request keeps the configured default
     assert.equal(created.receipt.outcome, "success", JSON.stringify(created));
     const listed = await host.invoke("source-list") as any;
     assert.deepEqual(listed.sources.map((entry: { path: string }) => entry.path), [defaultPluginSource, canonicalFilePath(source)]);
+    assert.deepEqual(JSON.parse(readFileSync(settings + ".sources", "utf8")), [created.source]);
     const catalog = await host.invoke("source-show", { source: created.source.sourceId }) as any;
     assert.equal(catalog.name, "Team source");
     assert.deepEqual(catalog.plugins, []);
@@ -2862,8 +2915,9 @@ test("web sources follow file redirects and apply verified bundles through the H
   });
   const host = new PluginHost(path.join(root, "settings.json"), { productVersion: "1.0.0",
     authoringDirectory: path.join(root, "authoring"), storageDirectory: path.join(root, "storage"), dataDirectory: path.join(root, "data") });
+  let officialHost: PluginHost | undefined;
   t.after(async () => {
-    await host.close();
+    await Promise.all([host.close(), officialHost?.close()]);
     if (server.listening) {
       const closed = once(server, "close");
       server.close();
@@ -2914,6 +2968,16 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.deepEqual(host.applyProgress()[0]!.download, { received: bytes.length, total: bytes.length });
   assert.equal((await invoke("publish", { installed: id, to: added.sourceId })).code, "source_read_only");
 
+  const officialSettings = path.join(root, "official", "settings.json");
+  officialHost = new PluginHost(officialSettings, { defaultPluginSource: url, productVersion: "1.0.0",
+    authoringDirectory: path.join(root, "official", "authoring"),
+    storageDirectory: path.join(root, "official", "storage"), dataDirectory: path.join(root, "official", "data") });
+  const officialShow = await officialHost.invoke("source-show", { source: added.sourceId }) as any;
+  assert.equal(officialShow.official, true);
+  assert.equal(officialShow.plugins[0].sha256, first.sha256);
+  const officialInstall = await officialHost.invoke("install", { id, source: officialShow.sourceId }) as any;
+  assert.equal(officialInstall.receipt.outcome, "success", JSON.stringify(officialInstall));
+
   const second = await publish("2.0.0");
   const check = (await invoke("check-updates", { id })).updates[0];
   assert.equal(check.available, true);
@@ -2922,6 +2986,10 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal((await host.list())[0]!.version, "1.0.0");
   assert.equal((await invoke("update", { id })).receipt.outcome, "success");
   assert.equal((await host.list())[0]!.version, "2.0.0");
+  const officialUpdate = await officialHost.invoke("update", { id }) as any;
+  assert.equal(officialUpdate.receipt.outcome, "success", JSON.stringify(officialUpdate));
+  assert.equal((await officialHost.list())[0]!.version, "2.0.0");
+  assert.equal(existsSync(officialSettings + ".sources"), false);
   await publish("3.0.0", "9.0.0");
   assert.equal((await invoke("update", { id })).code, "host_version_required");
   const closed = once(server, "close");
