@@ -16,7 +16,7 @@ export const brand = {
   folders: { desktopData: "litzio", cli: "litzio", shared: ".litzio" },
   cliCommand: "litzio",
   storagePrefix: "litzio",
-  defaultPluginSource: undefined as string | undefined,
+  defaultPluginSource: "https://github.com/litzio/plugins/releases/latest/download/" as string | undefined,
   updates: {
     repository: { owner: "litzio", repo: "litzio" },
     channels: { stable: "latest", beta: "beta" },

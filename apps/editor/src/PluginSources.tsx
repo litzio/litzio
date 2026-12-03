@@ -18,7 +18,7 @@ import { PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, Notice } from "./ui/primitives.tsx";
 
-type Source = { sourceId: string; path: string; name?: string };
+type Source = { sourceId: string; path: string; name?: string; official?: true };
 type Entry = { id: string; name: string; description?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
 type Publication = { available?: boolean; env?: string[]; sha256?: string; originChanged?: boolean };
 type PublishRow = { id: string; name: string; env: string[] };
@@ -28,6 +28,7 @@ export function pluginSourceError(code?: string) {
     case "invalid_source_path":
     case "invalid_source_url": return i18n.t("Enter an absolute folder path or an HTTP(S) folder URL.");
     case "source_read_only": return i18n.t("Web plugin sources are read-only.");
+    case "source_official": return i18n.t("This address is the official plugin source.");
     case "source_permission": return i18n.t("Access denied. Ask the folder owner for read access.");
     case "source_missing": return i18n.t("Folder not found. Check the path and try again.");
     case "source_timeout": return i18n.t("The source did not respond. Check the connection and refresh.");
@@ -86,12 +87,14 @@ export function usePluginSources() {
   return { ...state, refresh, manage, rememberName };
 }
 
-export function PluginSources({ registry, plugins, applyProgress, change, busy, active }: {
+export function PluginSources({ registry, plugins, applyProgress, change, busy, active, official = false }: {
   registry: ReturnType<typeof usePluginSources>;
   busy: boolean;
   active: boolean;
+  official?: boolean;
 } & Pick<ReturnType<typeof usePlugins>, "plugins" | "applyProgress" | "change">) {
-  const { sources, error, manage, refresh, rememberName } = registry;
+  const { error, manage, refresh, rememberName } = registry;
+  const sources = registry.sources?.filter(source => Boolean(source.official) === official);
   const client = useHostClient();
   // The Host's own folder picker lists any folder the Host can reach, including mapped drives and typed UNC paths.
   const browse = useCallback((folder: string) => browseHostFolder(folder, undefined, client), [client]);
@@ -123,8 +126,9 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const cancelInstall = useRef<HTMLButtonElement>(null), installButton = useRef<HTMLButtonElement>(null);
   const cancelPublish = useRef<HTMLButtonElement>(null), publishButton = useRef<HTMLButtonElement>(null);
   const filterInput = useRef<HTMLInputElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const sourceId = source?.sourceId;
-  const webSource = /^https?:\/\//i.test(source?.path ?? "");
+  const canCheckWrite = !official && !/^https?:\/\//i.test(source?.path ?? "");
   const installRevision = JSON.stringify(plugins.map(plugin => [plugin.id, plugin.installationId]));
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
@@ -149,22 +153,22 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     return () => controller.abort();
   }, [active, sourceId, revision, manage, rememberName]);
   useEffect(() => {
-    if (!active || !sourceId || webSource) return;
+    if (!active || !sourceId || !canCheckWrite) return;
     setSourceWriteCheck(undefined);
     const controller = new AbortController();
     void manage<{ writable: boolean }>("source-writable", sourceId, controller.signal).then(({ writable }) => {
       if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable });
     }).catch(() => { if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable: false }); });
     return () => controller.abort();
-  }, [active, sourceId, webSource, manage]);
+  }, [active, sourceId, canCheckWrite, manage]);
   useEffect(() => {
-    if (!active || !sourceId || webSource) return;
+    if (!active || !sourceId || !canCheckWrite) return;
     const controller = new AbortController();
     void manage<{ publications: Record<string, Publication> }>("source-publications", sourceId, controller.signal).then(({ publications }) => {
       if (!controller.signal.aborted) setPublicationState({ id: sourceId, rows: publications });
     }).catch(() => { if (!controller.signal.aborted) setPublicationState(undefined); });
     return () => controller.abort();
-  }, [active, sourceId, webSource, revision, installRevision, manage]);
+  }, [active, sourceId, canCheckWrite, revision, installRevision, manage]);
 
   const choose = (value: string) => {
     if (value !== sourceId) {
@@ -175,7 +179,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     select(value);
   };
   const startAdd = () => { setAddress(""); setProblem(""); setCreating(false); setName(""); setAdding(true); };
-  const apply = async (entry: Entry, action: "install" | "update" | "replace") => {
+  const apply = async (entry: Entry, action: "install" | "update" | "replace" | "reload") => {
     if (!sourceId || locked) return;
     const key = sourceId + ":" + entry.id;
     const requestId = crypto.randomUUID();
@@ -183,18 +187,18 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     setAttempt({ id: entry.id, requestId, sourceId });
     setFailures(previous => ({ ...previous, [key]: "" }));
     try {
-      await change(action === "update" ? "update" : "install", action === "update"
-        ? { id: entry.id }
-        : { id: entry.id, source: sourceId, sha256: entry.sha256, ...(action === "replace" ? { replace: true } : {}) }, requestId);
-
+      if (action === "update" || action === "reload") await change(action, { id: entry.id }, requestId);
+      else await change("install", { id: entry.id, source: sourceId, sha256: entry.sha256, ...(action === "replace" ? { replace: true } : {}) }, requestId);
     } catch (error) {
       setFailures(previous => ({ ...previous, [key]: sourceError(error) }));
     } finally { setAttempt(undefined); }
   };
 
-  const writable = !webSource && sourceWriteCheck?.id === sourceId && sourceWriteCheck?.writable;
+  const writable = canCheckWrite && sourceWriteCheck?.id === sourceId && sourceWriteCheck?.writable;
   const publications = publicationState?.id === sourceId ? publicationState?.rows : undefined;
-  const rows = catalog.entries && [...new Set([...catalog.entries.map(entry => entry.id), ...plugins.map(plugin => plugin.id)])].map(id => {
+  const rows = catalog.entries && [...new Set([
+    ...catalog.entries.map(entry => entry.id), ...(official ? [] : plugins.map(plugin => plugin.id)),
+  ])].map(id => {
     const entry = catalog.entries!.find(item => item.id === id);
     const installed = plugins.find(plugin => plugin.id === id);
     const publication = publications?.[id];
@@ -206,7 +210,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     const update = !!entry && sameSource && entry.compatible && !same;
     const replace = !!entry && entry.compatible && !!installed && !sameSource && !same;
     const canPublish = writable && publication?.available && !same;
-    return { id, entry, installed, publication, name, same, update, replace, canPublish };
+    const reinstall = official && sameSource && installed?.artifactChanged;
+    return { id, entry, installed, publication, name, same, update, replace, canPublish, reinstall };
   }).sort((a, b) => a.name.localeCompare(b.name, i18n.language));
   const query = filter.trim().toLocaleLowerCase();
   const visible = rows?.filter(({ name, entry, installed }) => [name, entry?.description ?? installed?.description]
@@ -248,7 +253,11 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       description={i18n.t("Paste the folder path or web address provided by your organization.")}
       action={<Button ref={addButton} size="sm" onClick={startAdd}><Plus />{i18n.t("Add source…")}</Button>} /> : null}
     {source ? <>
-      <div className="plugin-source-toolbar">
+      {official ? <div className="plugin-source-toolbar plugin-source-official">
+        <span className="type-helper" title={source.path}>{source.name ?? source.path}</span>
+        <Button ref={refreshButton} size="sm" variant="outline" disabled={locked}
+          onClick={() => { setCatalog({}); reload(); }}>{i18n.t("Refresh")}</Button>
+      </div> : <div className="plugin-source-toolbar">
         <div className="plugin-source-field">
           <label className="type-helper" htmlFor={picker}>{i18n.t("Source address")}</label>
           <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={saving || publishing}
@@ -266,33 +275,34 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </div>
+      </div>}
       {catalog.problem ? <Notice tone="error">{catalog.problem}</Notice> : null}
       {!catalog.entries && !catalog.problem ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
       {rows?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} /> : null}
       {rows?.length ? <>
-        <div className="plugin-source-filter plugin-source-field">
+        {!official ? <div className="plugin-source-filter plugin-source-field">
           <label className="type-helper" htmlFor={filterId}>{i18n.t("Filter plugins")}</label>
           <Input ref={filterInput} id={filterId} value={filter} onChange={event => setFilter(event.target.value)} />
-        </div>
+        </div> : null}
         {visible?.length === 0 ? <EmptyState title={i18n.t("No plugins match the filter")} /> : null}
         <div>
-          {visible?.map(({ id, entry, installed, publication, name, same, update, replace, canPublish }) => {
+          {visible?.map(({ id, entry, installed, publication, name, same, update, replace, canPublish, reinstall }) => {
             const local = attempt?.id === id && attempt.sourceId === sourceId ? attempt : undefined;
             const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === id &&
-              ["install", "update", "publish"].includes(item.action) && (!local || item.requestId === local.requestId));
+              ["install", "update", "publish", "reload"].includes(item.action) && (!local || item.requestId === local.requestId));
             const progressVisible = progress && (progress.error || progress.finishedAt === undefined);
             const failure = failures[sourceId + ":" + id];
             const versionValue = !update && installed ? installed.version : entry?.version;
             const version = i18n.t(versionValue ? "Version {{version}}" : "No version", { version: versionValue ?? "" });
             const description = entry?.description ?? installed?.description;
-            const label = update ? "Source update available" : same ? installed?.catalogSha256 ? "Installed" : "Published" : !entry ? "Not in this source"
+            const label = reinstall ? "Plugin error" : update ? "Source update available" : same ? installed?.catalogSha256 ? "Installed" : "Published" : !entry ? "Not in this source"
               : !entry.compatible ? "Unavailable on this PC"
                 : installed ? publication?.sha256 || installed.catalogSha256 ? "Differs from source" : "Unverified" : "Not installed";
-            const detail = entry && !entry.compatible ? compatibilityHint(entry) : publication?.available === false
+            const detail = reinstall ? i18n.t("The installed files differ from when the plugin was installed. Reinstall to restore it from its source.")
+              : entry && !entry.compatible ? compatibilityHint(entry) : publication?.available === false
               ? i18n.t("The original plugin folder is unavailable.") : installed?.source?.kind === "catalog" && installed.source.sourceId !== sourceId
                 ? i18n.t("Installed from another source.") : undefined;
-            const comparisonHint = !webSource && label === "Unverified" ? i18n.t("There is no publish record from this PC, so it is unclear whether the copies match. Publish to make them match.") : undefined;
+            const comparisonHint = canCheckWrite && label === "Unverified" ? i18n.t("There is no publish record from this PC, so it is unclear whether the copies match. Publish to make them match.") : undefined;
             return <section key={id} aria-label={name}>
               <Row label={name} description={<>
                 <div>{version}</div>
@@ -302,11 +312,13 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
                     : failure ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
               </>}>
                 <span className="plugin-status">
-                  <Status variant="plain" tone={update || entry && !entry.compatible ? "warning" : same ? "ok" : "neutral"}
+                  <Status variant="plain" tone={reinstall ? "error" : update || entry && !entry.compatible ? "warning" : same ? "ok" : "neutral"}
                     label={i18n.t(label)} />
                   {detail || description || comparisonHint ? <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={[detail, comparisonHint, description].filter(Boolean).join(" ")} />}><Info /></TooltipTrigger>
                     <TooltipContent>{detail ? <div>{detail}</div> : null}{comparisonHint ? <div>{comparisonHint}</div> : null}{description ? <div>{description}</div> : null}</TooltipContent></Tooltip> : null}
                 </span>
+                {entry && reinstall && !update ? <Button size="sm" variant="outline" disabled={locked}
+                  onClick={() => void apply(entry, "reload")}>{i18n.t("Reinstall")}</Button> : null}
                 {entry?.compatible && (update || replace || !installed) ?
                   <Button size="sm" variant="outline" disabled={locked}
                     aria-label={i18n.t(update ? "Update {{name}}" : replace ? "Get {{name}} from this source" : "Install {{name}}", { name: entry.name })}
@@ -394,7 +406,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       <DialogContent showCloseButton={false} initialFocus={cancelInstall}
         preserveOutsideFocus={() => !!installButton.current?.isConnected && !installButton.current.disabled} finalFocus={() => {
         const button = installButton.current;
-        return (button?.isConnected && !button.disabled ? button : filterInput.current) ?? true;
+        return (button?.isConnected && !button.disabled ? button : filterInput.current ?? refreshButton.current) ?? true;
       }}>
         <DialogHeader>
           <DialogTitle>{i18n.t(confirm?.replaceName ? "Trust and get from this source?" : "Trust and install {{name}}?", { name: confirm?.entry.name ?? "" })}</DialogTitle>

@@ -167,6 +167,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await page.reload();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
+  await page.getByRole("tab", { name: "Other sources", exact: true }).click();
   await page.getByRole("button", { name: "More ways to add", exact: true }).click();
   await page.getByRole("menuitem", { name: "Add from local folder…", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Edit path", exact: true }).click();
@@ -214,6 +215,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await register.click();
   await expect(input).not.toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  const installed = page.getByRole("tab", { name: "Installed plugins", exact: true });
+  await installed.click();
   const external = page.getByRole("region", { name: "Vite fixture", exact: true });
   await expect(external.getByText(/^Version 0\.1\.0/)).toBeVisible();
   const toggle = external.getByRole("switch", { name: "Enable Vite fixture", exact: true });
@@ -224,6 +227,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
   const openGitHub = async () => {
+    await page.getByRole("tab", { name: "Other sources", exact: true }).click();
     await page.getByRole("button", { name: "More ways to add", exact: true }).click();
     await page.getByRole("menuitem", { name: "Add from GitHub…", exact: true }).click();
   };
@@ -355,6 +359,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await captureGitHub("failed");
   await github.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(github).toHaveCount(0);
+  await installed.click();
   const alpha = page.getByRole("region", { name: "Alpha fixture", exact: true });
   await expect(alpha.getByText("Version 1.0.0 · GitHub litzio-fixtures/plugins/plugins/alpha · Release", { exact: true })).toBeVisible();
   await expect(alpha.getByRole("switch")).not.toBeChecked();
@@ -617,5 +622,5 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await confirmation.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(external).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More ways to add", exact: true })).toBeFocused();
+  await expect(installed).toBeFocused();
 }

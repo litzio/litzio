@@ -33,8 +33,6 @@ import { recoveryRecords } from "./recovery-records.ts";
 import { inputEventScript } from "./input-event-script.ts";
 import { catalogAccessPath } from "./host-environment.ts";
 import { verifyBuiltAppearance } from "./desktop-appearance.ts";
-import { LOCAL_FILE_ACCESS } from "../../server/file-access.ts";
-import { PluginSources } from "../../server/plugins/plugin-sources.ts";
 
 const url = process.env.LITZIO_BROWSER_URL ?? process.env.LITZIO_BROWSER_SERVER_URL;
 if (!url) throw new Error("Run scenarios through pnpm browser:test to start an owned server.");
@@ -350,20 +348,19 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
         <output>{result}</output></>;
     }`);
     if (name === "http-plugins") writeDriveScreen("Runtime fixture");
-    const defaultCatalog = name === "http-plugins" && !screenshots && !process.env.LITZIO_BROWSER_URL
-      ? path.join(catalogAccess, "empty") : undefined;
-    if (defaultCatalog) {
-      // Seed the runner-owned settings with the initializer used by a configured build.
-      const sources = new PluginSources(process.env.LITZIO_PLUGINS_SETTINGS_FILE! + ".sources",
-        LOCAL_FILE_ACCESS, () => {}, defaultCatalog);
-      await sources.list();
+    if (name === "plugin-settings-tabs" && !screenshots) {
+      mkdirSync(catalogPlugin, { recursive: true });
+      mkdirSync(catalogSource, { recursive: true });
+      writeCodePluginManifest(catalogPlugin, {
+        id: "fixture.official", name: "Official fixture", version: "1.0.0", entry: "host.mjs", screen: "screen.jsx",
+      });
+      writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate() { return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}; }");
     }
     const cliArgs = (args: string[]) => [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args,
       ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])];
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       catalog: {
         directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"), newSource: path.join(catalogAccess, "new"),
-        defaultCatalog,
         async web() {
           const catalog = JSON.parse(readFileSync(path.join(catalogSource, "plugins.json"), "utf8"));
           const bundles = new Map<string, Buffer>(catalog.plugins.map(({ file }: { file: string }) =>

@@ -74,6 +74,27 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
     writeFileSync(path.join(process.env.LITZIO_BROWSER_DAEMON_DIR!, "fixture-github-origin"), github.url);
   }
   process.env.LITZIO_GITHUB_API_URL = github.url;
+  if (scenarios.includes("plugin-settings-tabs") && process.env.LITZIO_BROWSER_SCREENSHOTS !== "true") {
+    const { brand } = await import("../../../../brand.ts");
+    const { readFile } = await import("node:fs/promises");
+    const fetch = globalThis.fetch;
+    const base = brand.defaultPluginSource;
+    const directory = path.join(process.env.LITZIO_BROWSER_RUN_DIR!, "plugin-catalog", "source");
+    // Serve fixture catalog bytes at the build's address inside the Vite Host.
+    globalThis.fetch = async (input, options) => {
+      const url = String(input);
+      if (!base || !url.startsWith(base)) return fetch(input, options);
+      const file = url.slice(base.length);
+      if (!/^(?:plugins\.json|[a-z0-9.-]+\.litzio-plugin\.tgz)$/.test(file)) return new Response(null, { status: 404 });
+      try {
+        const bytes = await readFile(path.join(directory, file), { signal: options?.signal ?? undefined });
+        return new Response(new Uint8Array(bytes), { headers: { "Content-Length": String(bytes.length) } });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Response(null, { status: 404 });
+        throw error;
+      }
+    };
+  }
   const { createServer } = await import("vite");
   const server = await createServer({ root: path.join(REPOSITORY_ROOT, "apps/editor"), server: { host: "127.0.0.1", port: 0, strictPort: true } });
   const stop = () => {
