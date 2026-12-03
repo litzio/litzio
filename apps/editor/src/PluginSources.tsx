@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Ellipsis, Info, Plus } from "lucide-react";
+import { Info, Plus } from "lucide-react";
 import { Button } from "./components/ui/button.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { EmptyState } from "./components/ui/screen-parts.tsx";
@@ -115,14 +114,16 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState<Source>();
+  const removedSource = useRef(false);
   const [confirm, setConfirm] = useState<{ entry: Entry; replaceName?: string }>();
   const [publishConfirm, setPublishConfirm] = useState<PublishRow[]>();
   const [publishing, setPublishing] = useState(false);
   const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
   const [failures, setFailures] = useState<Record<string, string>>({});
   const field = useId(), picker = useId(), filterId = useId();
-  const addButton = useRef<HTMLButtonElement>(null), sourceMenu = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null), removeButton = useRef<HTMLButtonElement>(null);
+  const sourceSelect = useRef<HTMLSelectElement>(null);
   const cancelInstall = useRef<HTMLButtonElement>(null), installButton = useRef<HTMLButtonElement>(null);
   const cancelPublish = useRef<HTMLButtonElement>(null), publishButton = useRef<HTMLButtonElement>(null);
   const filterInput = useRef<HTMLInputElement>(null);
@@ -135,6 +136,10 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     // Keep the automatically shown source available after its progress finishes.
     if (active && !selected && sourceId && sourceId === applyingSourceId) select(sourceId);
   }, [active, selected, sourceId, applyingSourceId]);
+  useEffect(() => {
+    // Let the refreshed toolbar or empty state mount before the dialog resolves final focus.
+    if (removing && !saving && removedSource.current) setRemoving(undefined);
+  }, [removing, saving]);
   useEffect(() => {
     if (!active || !sourceId) return;
     const controller = new AbortController();
@@ -260,20 +265,18 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       </div> : <div className="plugin-source-toolbar">
         <div className="plugin-source-field">
           <label className="type-helper" htmlFor={picker}>{i18n.t("Source address")}</label>
-          <SelectControl id={picker} value={source.sourceId} title={source.path} disabled={saving || publishing}
+          <SelectControl ref={sourceSelect} id={picker} value={source.sourceId} title={source.path} disabled={saving || publishing}
             onValueChange={choose} aria-description={source.path} options={sources!.map(item => ({ value: item.sourceId, label: item.name ?? item.path }))} />
         </div>
         <div className="settings-actions">
           <Button ref={addButton} size="sm" variant="outline" disabled={locked} onClick={startAdd}>{i18n.t("Add source…")}</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button ref={sourceMenu} size="icon-sm" variant="ghost" disabled={locked}
-              aria-label={i18n.t("Plugin source actions")} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem onClick={() => { setCatalog({}); reload(); }}>{i18n.t("Refresh")}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => { setProblem(""); setRemoving(true); }}>{i18n.t("Remove source…")}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button size="sm" variant="outline" disabled={locked}
+            onClick={() => { setCatalog({}); reload(); }}>{i18n.t("Refresh")}</Button>
+          <Button ref={removeButton} size="sm" variant="destructive" disabled={locked} onClick={() => {
+            removedSource.current = false;
+            setProblem("");
+            setRemoving(source);
+          }}>{i18n.t("Remove…")}</Button>
         </div>
       </div>}
       {catalog.problem ? <Notice tone="error">{catalog.problem}</Notice> : null}
@@ -393,12 +396,18 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    {removing && source ? <DangerConfirmation
-      title={i18n.t("Remove plugin source?")} description={<><span title={source.path}>{source.name ?? source.path}</span><br />{i18n.t("Installed plugins keep working. Add this source again to get updates.")}</>}
-      action={i18n.t("Remove")} pending={saving} error={problem} returnFocus={sourceMenu}
-      onClose={() => setRemoving(false)} onConfirm={async () => {
+    {removing ? <DangerConfirmation
+      title={i18n.t("Remove plugin source?")} description={<><span title={removing.path}>{removing.name ?? removing.path}</span><br />{i18n.t("Installed plugins keep working. Add this source again to get updates.")}</>}
+      action={i18n.t("Remove")} pending={saving} error={problem}
+      returnFocus={() => removedSource.current ? sourceSelect.current ?? addButton.current : removeButton.current}
+      onClose={() => setRemoving(undefined)} onConfirm={async () => {
         setSaving(true); setProblem("");
-        try { await manage("source-remove", source.sourceId); setCatalog({}); await refresh(); setRemoving(false); }
+        try {
+          await manage("source-remove", removing.sourceId);
+          setCatalog({});
+          await refresh();
+          removedSource.current = true;
+        }
         catch (error) { setProblem(sourceError(error)); }
         finally { setSaving(false); }
       }} /> : null}

@@ -120,10 +120,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await expect(dialog).toBeHidden();
   };
   const menu = name => page.getByRole("menuitem", { name, exact: true });
-  const sourceAction = async name => {
-    await panel.getByRole("button", { name: "Plugin source actions", exact: true }).click();
-    await menu(name).click();
-  };
   const confirmInstall = async (name = "Catalog screen fixture", checkFocus = false) => {
     const trigger = row(name).getByRole("button", { name: "Install " + name, exact: true });
     await trigger.click();
@@ -204,7 +200,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await openSettings();
   await sourceTab.click();
   await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
-  await sourceAction("Refresh");
+  await panel.getByRole("button", { name: "Refresh", exact: true }).click();
   const update = row().getByRole("button", { name: "Update Catalog screen fixture", exact: true });
   await expect(update).toBeVisible();
   await captureSource("list");
@@ -227,12 +223,26 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.getByRole("button", { name: "Close Catalog screen fixture", exact: true }).click();
   await openSettings();
   await sourceTab.click();
-  await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
-  await sourceAction("Remove source…");
+  const sourceSelect = panel.getByLabel("Source address");
+  await sourceSelect.selectOption({ label: "Team plugins" });
+  const removeButton = panel.getByRole("button", { name: "Remove…", exact: true });
+  await removeButton.click();
   const removeSource = page.getByRole("dialog", { name: "Remove plugin source?", exact: true });
-  await expect(removeSource.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  const cancelRemoval = removeSource.getByRole("button", { name: "Cancel", exact: true });
+  await expect(cancelRemoval).toBeFocused();
+  await cancelRemoval.click();
+  await expect(removeSource).toBeHidden();
+  await expect(removeButton).toBeFocused();
+  await expect(sourceSelect.locator("option:checked")).toHaveText("Team plugins");
+  await removeButton.press("Enter");
   await removeSource.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(removeSource).toBeHidden();
+  await expect(sourceSelect).toBeFocused();
   await expect(row().getByText("Not in this source")).toBeVisible();
+  await removeButton.click();
+  await removeSource.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(panel.getByText("No plugin sources yet")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Add source…", exact: true })).toBeFocused();
   await installedTab.click();
   await expect(installedCatalog.getByText("Source removed", { exact: true })).toBeVisible();
   await expect(installedCatalog.getByText("Running", { exact: true })).toBeVisible();
@@ -272,7 +282,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   cli("sources", "remove", sourceFixture.source);
   cli("sources", "remove", sourceFixture.newSource);
   cli("unregister", catalogId);
-  cli("sources", "remove", sourceFixture.empty);
   await installedTab.click();
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
 
