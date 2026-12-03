@@ -5,7 +5,7 @@ import { Notice } from "../ui/primitives.tsx";
 import type { HostClient } from "../host-client.ts";
 import { saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
 import { DocumentViewScope } from "./screen-document-view.tsx";
-import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
+import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
 import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
 import { isScreenPath } from "./screen-path.ts";
@@ -16,6 +16,7 @@ type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: strin
   channel: ScreenChannel;
   openScreen: ScreenOpenScreen;
   fileOpen?: ScreenFileOpen;
+  notificationOpen?: ScreenNotificationOpen;
   confirm(input: ScreenConfirmInput): Promise<boolean>;
   pickPath<Kind extends ScreenPickPathInput["kind"]>(input: ScreenPickPathInput & { kind: Kind }): Promise<ScreenPickedPath<Kind> | null>;
   openDocument(input: {path: string}): Promise<ScreenOpenDocumentResult>;
@@ -39,7 +40,10 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></Notice> : this.props.children; }
 }
-export function PluginScreenCode({ code, owner, client, roots, fileOpen, onOpen, onOpenScreen, newFileLocation }: { code: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; newFileLocation?: ScreenNewFileLocation }) {
+export function PluginScreenCode({ code, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, newFileLocation }: {
+  code: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
+  onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; newFileLocation?: ScreenNewFileLocation;
+}) {
   const lifetime = React.useRef<AbortController | null>(null);
   const latestOpenScreen = React.useRef(onOpenScreen); latestOpenScreen.current = onOpenScreen;
   const latestRoots = React.useRef(roots); latestRoots.current = roots;
@@ -102,5 +106,9 @@ export function PluginScreenCode({ code, owner, client, roots, fileOpen, onOpen,
     catch (cause) { opening = {status:"refused",path:receipt.path,message:String((cause as Error).message ?? cause)}; }
     return {...receipt, opening};
   }, [client, openDocument]);
-  return error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></Notice> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}><loaded.Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath} openDocument={openDocument} fileOpen={fileOpen} channel={loaded.channel} openScreen={loaded.openScreen} />{dialog}{confirmation}</DocumentViewScope.Provider> : null;
+  return error ? <Notice tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></Notice> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}>
+    <loaded.Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
+      openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} openScreen={loaded.openScreen} />
+    {dialog}{confirmation}
+  </DocumentViewScope.Provider> : null;
 }

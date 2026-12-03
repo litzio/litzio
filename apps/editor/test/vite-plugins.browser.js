@@ -20,13 +20,18 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     window.addEventListener("focus", event => window.__pluginRefreshFocusEvents.push(event.type));
     document.addEventListener("visibilitychange", event => window.__pluginRefreshFocusEvents.push(event.type));
   });
-  // An external HTTP client has no same-window activity to trigger a refresh.
+  // Both lists observe Host changes from an external HTTP client without window activity.
   await managePlugin({ action: "install", directory: pluginFixture.directory });
-  expect((await (await page.request.post(origin + "/api/plugin-screens", { headers, data: { action: "screens", screenCode: false } })).json()).screens)
-    .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Vite fixture" })]));
+  try {
+    expect((await (await page.request.post(origin + "/api/plugin-screens", { headers, data: { action: "screens", screenCode: false } })).json()).screens)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Vite fixture" })]));
+    await expect(installedScreen).toBeVisible();
+    await expect(installedPlugin).toBeVisible();
+  } finally {
+    await managePlugin({ action: "unregister", id: "fixture.vite" });
+  }
   await expect(installedScreen).toHaveCount(0);
   await expect(installedPlugin).toHaveCount(0);
-  await managePlugin({ action: "unregister", id: "fixture.vite" });
 
   // This scenario uses a real Host; preceding scenarios can remember mocked threads.
   const forgetConversation = () => page.evaluate(key => localStorage.removeItem(key), brand.storagePrefix + ".assistantConversation.v2");

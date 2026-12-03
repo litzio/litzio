@@ -3,6 +3,7 @@ import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } fr
 import { checkCreatedFile, fileActionFailure, requestFileAction, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
+import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "./views/view-file-actions.ts";
@@ -13,7 +14,7 @@ import { matchesFileAction } from "../shared/plugin-file-actions.ts";
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
 import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
-import type { ScreenFileOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
+import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import type { ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
@@ -193,10 +194,10 @@ function EditorApp() {
   const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
-  const screenCatalog = useViewScreens();
+  const { screenCatalog, pluginNotifications } = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
-  const nextFileOpen = useRef(0);
+  const nextScreenOpen = useRef(0);
   useEffect(() => {
     setViewTabs(previous => {
       const next = previous.map(tab => {
@@ -214,24 +215,27 @@ function EditorApp() {
     const open = (event: Event) => { const screen = (event as CustomEvent<ViewScreen>).detail; openScreen(screen); };
     window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
   });
-  function openScreen(screen: ViewScreen, fileOpen?: ScreenFileOpen, placement?: TabPlacement) {
+  function openScreen(screen: ViewScreen, { fileOpen, notificationOpen, placement }: {
+    fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement;
+  } = {}) {
+    const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
     if (!client) return false;
     const id = screenTabId(screen);
-    const group = fileOpen ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
+    const group = targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
     if (group?.active && group.active !== id && sessions.current.get(group.active)?.busyRef.current) return false;
-    const next: ViewTab = { id, client, screen, fileOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
+    const next: ViewTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
     setViewTabs(previous => {
       const existing = previous.find(tab => tab.id === id);
       if (!existing) return [...previous, next];
-      if (existing.client === client && !fileOpen) return previous;
-      return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen } : next) : tab);
+      if (existing.client === client && !targeted) return previous;
+      return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen } : next) : tab);
     });
     if (sidebarOverlay) closeSidebar();
     if (placement) placeTab(id, placement.group, placement);
     else if (group) activateTab(id);
     else placeTab(id);
-    if (fileOpen) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+    if (targeted) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     return true;
   }
 
@@ -248,7 +252,7 @@ function EditorApp() {
       : source.id);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
     if (active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
-    if (!openScreen(screen, undefined, { group })) return false;
+    if (!openScreen(screen, { placement: { group } })) return false;
     if (targetId !== activeId) focusAfterClose.current = true;
     return true;
   }
@@ -257,8 +261,10 @@ function EditorApp() {
     if (busy || operationRef.current || continuation || !screenCatalog ||
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
-    if (placement && !acceptsTabDrop(placement)) return false;
-    return current ? openScreen(current.screen, { request: ++nextFileOpen.current, actionId: current.action.id, path }, placement) : false;
+    if (!current || (placement && !acceptsTabDrop(placement))) return false;
+    return openScreen(current.screen, {
+      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement,
+    });
   };
 
   const reopenPluginFileRef = useRef(openPluginFile);
@@ -1730,7 +1736,7 @@ function EditorApp() {
               onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
-                <ViewWorkspace client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen}
+                <ViewWorkspace client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   newFileLocation={{
                     destinations: newLocations,
                     directory: screenNewDirectory,
@@ -1821,6 +1827,12 @@ function EditorApp() {
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
+      <PluginNotificationSource items={pluginNotifications} screens={screens} onOpen={(screen, id) => {
+        if (screenCatalog?.client && hostConnection.getScreenClient() === screenCatalog.client &&
+            hostConnection.get().state === "connected") {
+          openScreen(screen, { notificationOpen: { request: ++nextScreenOpen.current, id } });
+        }
+      }} />
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter open={commandQuery !== null} initialQuery={commandQuery ?? ""} items={commandItems}

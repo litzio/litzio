@@ -92,6 +92,8 @@ export type PluginManifest=ReturnType<typeof validateManifest>;
 export type OperationDefinition=z.infer<typeof operation>;
 export type ScreenContribution=PluginManifest["contributes"]["screens"][number];
 export type FileActionContribution = z.infer<typeof fileAction>;
+export type PluginNotification = { id: string; message: string; severity: "info" | "warning" | "error" };
+export type ScreenNotificationOpen = Readonly<{ request: number; id: string }>;
 export type ScreenFileOpen = Readonly<{ request: number; actionId: string; path: string }>;
 export const healthCheckResultSchema=z.strictObject({ok:z.boolean(),message:z.string().min(1).max(300)});
 export type HealthCheckResult=z.infer<typeof healthCheckResultSchema>;
@@ -101,6 +103,9 @@ export const statusSchema=z.strictObject({available:z.boolean(),message:z.string
 /** Shell-free launch descriptor for this Host's official CLI. Append command arguments. */
 export type PluginCli = Readonly<{ bin: string; args: readonly string[] }>;
 export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
+ /** Window notifications owned by this Host activation. Requires Host SDK 0.33.0+. */
+ notify(notification: PluginNotification): Promise<void>;
+ clearNotification(id: string): Promise<void>;
  /** Absolute path for replaceable plugin files. The Host deletes it on removal. Requires Host SDK 0.31.0+. */
  dataDirectory:string;
  platform:string;env:Readonly<Record<string,string|undefined>>;isDirectory(path:string):boolean};

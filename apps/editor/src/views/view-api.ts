@@ -1,8 +1,9 @@
 import type { HostClient } from "../host-client.ts";
 import type { PluginActivation } from "../../shared/plugin-activation.ts";
-import type { FileActionContribution } from "@litzio/plugin-sdk";
+import type { FileActionContribution, PluginNotification } from "@litzio/plugin-sdk";
 export type ViewScreen={activation?:PluginActivation;entry:string;code?:string;codeRevision?:string;iconDigest?:string;plugin:string;id:string;title:string;icon:string;primary:boolean;fileActions?:FileActionContribution[]};
-export type ViewResult={screens?:ViewScreen[]};
+export type HostPluginNotification = PluginNotification & { occurrence: string; plugin: string; name: string };
+export type ViewResult={screens?:ViewScreen[]; notifications?:HostPluginNotification[]};
 // A single hyphen inside a manifest ID must not alias a plugin/screen pair.
 export const screenTabId = ({ plugin, id }: Pick<ViewScreen, "plugin" | "id">) => `screen-${plugin}${id === "main" ? "-" : "--"}${id}`;
 export async function viewRequest(client:HostClient,input:unknown,signal?:AbortSignal):Promise<ViewResult>{
