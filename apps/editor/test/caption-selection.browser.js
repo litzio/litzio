@@ -13,6 +13,8 @@ async (page, { openPath, expect, reloadDocument }) => {
     await reloadDocument(page);
     const discard = page.getByRole('button', {name:'Discard and reload', exact:true});
     if (await discard.count()) { await discard.click(); await page.getByRole('dialog').waitFor({state:'detached'}); }
+    // The applied diagram can shift captions and endnotes below it after reload.
+    await expect(editor.getByTestId('mermaid-preview')).toHaveAttribute('aria-busy', 'false');
   };
   const captionFor = label => label === 'code' ? editor.locator('.code-block pre') : label === 'tbl-a' ? editor.getByTestId('table-caption') :
     editor.locator('[data-block="figure"]').nth(cases.filter(value => value !== 'tbl-a').indexOf(label)).locator('figcaption');
@@ -162,7 +164,6 @@ async (page, { openPath, expect, reloadDocument }) => {
   const compose = async (label, mode) => {
     await restore();
     const caption = captionFor(label);
-    if (label === 'fig-mermaid') await expect(caption.locator('..').getByTestId('mermaid-preview')).toHaveAttribute('aria-busy', 'false');
     await caption.scrollIntoViewIfNeeded();
     const points = await caption.evaluate(el => {
       const range = document.createRange(); range.selectNodeContents(el.querySelector('[data-node-view-content-react]'));
