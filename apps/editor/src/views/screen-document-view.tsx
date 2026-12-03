@@ -247,13 +247,6 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
   useNotifications(notifications);
   const conflict = editState === "conflict";
   const conflictDetail = conflict ? i18n.t("This document changed outside this view. Your edits are kept here but cannot be saved.") : undefined;
-  const editStatus = {
-    clean: "Saved",
-    unsaved: "Unsaved changes",
-    saving: "Saving…",
-    failed: "Save failed",
-    conflict: "Save conflict",
-  } as const;
   return <section className="screen-document-view" aria-label={label} data-state={state} data-edit-state={session?.state} data-applying={applying || undefined} data-fill-height={fillHeight || undefined}
     onBlur={event => { if (session && !event.currentTarget.contains(event.relatedTarget as Node | null)) void session.flush(); }}>
     <MessageArea error="" notice={messageText(notice)} noticeCause={notice} onNoticeExpired={() => setNotice("")} />
@@ -286,13 +279,15 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
         <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t("Loading document…")}</InPlaceStatus>
       </div>}
     {editState && <div className="screen-document-view-edit-status" data-testid={conflict ? "document-view-conflict" : undefined}>
-      <InPlaceStatus role="status">{i18n.t(editStatus[editState])}</InPlaceStatus>
-      {conflict ? <Tooltip>
-        <TooltipTrigger render={<Button variant="outline" size="sm" onClick={discardEdits} aria-description={conflictDetail} />}>
-          {i18n.t("Read again (discard edits)")}
-        </TooltipTrigger>
-        <TooltipContent>{conflictDetail}</TooltipContent>
-      </Tooltip> : null}
+      {conflict ? <>
+        <InPlaceStatus>{i18n.t("Save conflict")}</InPlaceStatus>
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="outline" size="sm" onClick={discardEdits} aria-description={conflictDetail} />}>
+            {i18n.t("Read again (discard edits)")}
+          </TooltipTrigger>
+          <TooltipContent>{conflictDetail}</TooltipContent>
+        </Tooltip>
+      </> : null}
     </div>}
   </section>;
 }
