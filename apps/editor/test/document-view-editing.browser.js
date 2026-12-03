@@ -235,8 +235,10 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   await expect.poll(lastEdit).toMatchObject({state: 'conflict'});
   const conflict = workspace.getByTestId('document-view-conflict');
   const discard = conflict.getByRole('button', {name: 'Read again (discard edits)', exact: true});
+  const conflictDetail = 'This document changed outside this view. Your edits are kept here but cannot be saved.';
+  await expect(discard).toHaveAccessibleDescription(conflictDetail);
   await discard.hover();
-  await expect(page.getByRole('tooltip')).toContainText('changed outside this view');
+  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText(conflictDetail);
   await expect(conflict.getByRole('status')).toHaveText('Save conflict');
   await expect(workspace.locator('.task-header')).toContainText('Changed elsewhere');
   await expect(paragraph('Conflicting edit.')).toBeVisible();
