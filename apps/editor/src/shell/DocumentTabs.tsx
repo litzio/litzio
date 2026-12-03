@@ -1,13 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, PanelRightOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { tabLabels } from "../document-tabs.ts";
 import { ContextMenu } from "@/components/ui/context-menu.tsx";
 
-export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled }: {
+export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab }: {
   actions?: ReactNode;
   tabs: { id: string; path: string; dirty: boolean; icon?: ReactNode; title?: string }[];
   allTabs?: { id: string; path: string; title?: string }[];
@@ -18,6 +18,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
   onClose(id: string): void;
   onOpenRight?(id: string): void;
   onMove?(id: string): void;
+  onDragTab?(event: DragEvent, id: string): void;
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
 }) {
@@ -70,6 +71,8 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
               title={tab.title}
               aria-selected={tab.id === active} aria-disabled={disabled} tabIndex={tab.id === active ? 0 : -1}
               aria-label={`${names[labelIndex]}${tab.dirty ? `, ${i18n.t("Unsaved changes")}` : ""}`}
+              draggable={!disabled && Boolean(onDragTab)}
+              onDragStart={event => onDragTab?.(event, tab.id)}
               onClick={() => { if (!disabled) onActivate(tab.id); }}
               onKeyDown={event => {
                 if (disabled) return;
