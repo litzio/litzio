@@ -1,5 +1,5 @@
 import { nativeSource } from "./helpers/document.ts";
-import { externalLinkUrl, fragmentTarget } from "../src/link-opening.ts";
+import { assistantFileLinkPath, externalLinkUrl, fragmentTarget } from "../src/link-opening.ts";
 import { isRelativeImageLink } from "../src/image-link.ts";
 import { MEDIA_TYPES } from "../server/document-api.ts";
 import assert from "node:assert/strict";
@@ -43,6 +43,21 @@ test("opening links accepts only complete absolute http(s) URLs, independently o
   }
   assert.equal(externalLinkUrl(" https://example.com/path?q=1#part "), "https://example.com/path?q=1#part");
   assert.equal(externalLinkUrl("HTTP://example.com"), "http://example.com/");
+});
+
+test("assistant file links decode absolute paths and drop source locations", () => {
+  for (const [href, path] of [
+    [String.raw`C:\reports\a.md:12:3`, "C:\\reports\\a.md"],
+    ["C:/reports/a.md:12", "C:\\reports\\a.md"],
+    ["/c:/reports/a.md#L12-L20", "C:\\reports\\a.md"],
+    ["/reports/검사%20결과.md#L12", "/reports/검사 결과.md"],
+    ["file:///C:/reports/a.md:12:3#L12", "C:\\reports\\a.md"],
+    ["file:///reports/a%23L12.md", "/reports/a#L12.md"],
+    ["file://server/share/a.md#L12", "\\\\server\\share\\a.md"],
+  ] as const) assert.equal(assistantFileLinkPath(href), path, href);
+  for (const href of ["./a.md", "#L12", "C:a.md", "//example.com/a.md", "file://", "/a%ZZ.md", "/a%00.md", "javascript:alert(1)", "https://example.com/a.md#L12"]) {
+    assert.equal(assistantFileLinkPath(href), undefined, href);
+  }
 });
 
 function editorDoc(markdown: string): { baseline: TiptapJSON; doc: ProseMirrorNode; schema: ReturnType<typeof getSchema> } {
