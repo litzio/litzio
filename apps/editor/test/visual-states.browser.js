@@ -280,7 +280,7 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
     'Native and Base UI secondary controls disagree');
   await page.getByTestId('figure-alt').press('Escape');
 
-  // Preview layout must not override the Notice's error role.
+  // The in-place preview retains the error palette.
   await page.locator('[data-document-tab][data-active=true] .equation').hover();
   await page.locator('[data-document-tab][data-active=true] .equation').getByRole('button', {name:'Equation properties', exact:true}).click();
   await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();

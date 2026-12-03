@@ -109,6 +109,7 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 - **저장 교정:** 문서 탭과 문서 보기는 빠른 저장 후 교정 결과를 창의 동일한 알림 센터에서 5초 경고로 표시한다. [빠른 저장](editing-session-save-v1.md#빠른-저장-1983)에서 revision 반영과 입력 보존을 정한다.
 - **붙는 말풍선:** `FieldError`는 공용 Popover의 portal과 위치 조절을 사용한다. 해당 입력 또는 실패한 동작에 붙고, 포커스나 폼의 배치를 바꾸지 않는다. 입력값을 거절하면 값을 보존하고 `aria-invalid`와 고유한 `aria-describedby`로 설명을 연결한다. 폼 전체 실패는 실행 버튼에 연결한다. 번호 제출 규칙은 #776을 따른다.
 - **제자리 상태:** 렌더 실패·로딩·연결 불가 시 기존 미리보기·뷰어·상태 칸에서 `InPlaceStatus` 또는 `Status`를 사용한다. 짧은 상태와 현재 할 수 있는 행동을 표시하며, 기술적 상세가 별도로 필요하면 hover와 keyboard focus에서 읽을 수 있게 한다.
+- **비서 패널:** 도킹과 오버레이 모두 패널 안 조작의 실패는 컨트롤에 붙는 말풍선, 응답 실패·중단은 해당 턴의 상태, 문서 열기처럼 패널 밖 작업의 실패는 창 알림 센터에 표시한다. 좁은 창에서는 오버레이를 닫으면 창 알림을 볼 수 있다.
 - **알림 행:** 정보·경고·오류를 각각 아이콘과 접근성 이름으로 구별한다. 위치로 이동하거나 화면을 여는 동작은 테두리 버튼으로 표시한다.
 - **사용처:** U01–U16 문서 폼·번호·메시지·렌더 실패, U22–U25 설정·파일·복구·참고문헌 알림.
 
@@ -241,7 +242,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 좁은 창 비서의 Tab·Escape·이전 편집 focus 복귀와 넓은 창 비모달 패널은 [비서 계약](main-agent-v1.md#대화와-표시)을 따른다. 답을 기다리는 질문은 턴 하단의 기존 AssistantQuestion fieldset/radio·Input/Button을 사용한다. 답이 전달됐거나 더 이상 답할 수 없으면 기존 카드의 간결한 읽기 전용 기록을 물은 위치에 표시한다. 질문 앞뒤의 작업 단계는 각각 접을 수 있다. 사라지는 양식에 포커스가 있으면 입력창으로 옮긴다. 끝난 차단 RPC는 입력을 닫고 콜백을 복원하지 않는다. 렌더 확인은 카드가 mount된 창에서만 보내고 숨김 패널·기록 목록에서는 보내지 않는다([질문 계약](main-agent-v1.md#질문과-사용량)).
 
-비서 기록은 PanelHeader의 기존 기록 버튼으로 열며 ‘대화 기록’ 제목 아래에 접근성 이름 ‘대화 기록 검색’을 가진 Input을 둔다. 제목 줄 오른쪽의 ‘보관됨’은 top-bar-toggle과 같은 pressed 면을 쓰는 독립 토글이다. 기존 ghost Button 행의 제목과 보조 정보 역할을 사용하고, 행 오른쪽 위의 ⋯ DropdownMenu와 행의 ContextMenu는 탐색기 폴더 행처럼 같은 action 목록(이름 변경·보관/되살리기, 비활성 이유는 Tooltip)을 쓴다. 이름 변경은 탐색기 파일 이름 변경의 Dialog·Input·취소/이름 변경 버튼 구성을 따른다. 보관·되살리기로 행이 목록에서 빠지면 focus는 다음 행, 없으면 이전 행, 그것도 없으면 검색 Input으로 옮긴다. 재개 실패는 알림 센터에 표시한다. [비서 기록과 복원 계약](main-agent-v1.md#대화와-표시), [한국어 1440px 밝음](assets/assistant-history-1810/list-1440-light.png), [어두움](assets/assistant-history-1810/list-1440-dark.png), [검색 결과](assets/assistant-history-1810/search-1440-light.png), [행 메뉴](assets/assistant-history-1810/row-menu-1440-light.png), [이름 변경](assets/assistant-history-1810/renaming-1440-light.png), [보관 목록 밝음](assets/assistant-history-1810/archived-1440-light.png) / [어두움](assets/assistant-history-1810/archived-1440-dark.png).
+비서 기록은 PanelHeader의 기존 기록 버튼으로 열며 ‘대화 기록’ 제목 아래에 접근성 이름 ‘대화 기록 검색’을 가진 Input을 둔다. 제목 줄 오른쪽의 ‘보관됨’은 top-bar-toggle과 같은 pressed 면을 쓰는 독립 토글이다. 기존 ghost Button 행의 제목과 보조 정보 역할을 사용하고, 행 오른쪽 위의 ⋯ DropdownMenu와 행의 ContextMenu는 탐색기 폴더 행처럼 같은 action 목록(이름 변경·보관/되살리기, 비활성 이유는 Tooltip)을 쓴다. 이름 변경은 탐색기 파일 이름 변경의 Dialog·Input·취소/이름 변경 버튼 구성을 따른다. 보관·되살리기로 행이 목록에서 빠지면 focus는 다음 행, 없으면 이전 행, 그것도 없으면 검색 Input으로 옮긴다. 재개 실패는 해당 대화 조작에 붙는 말풍선으로 표시한다. [비서 기록과 복원 계약](main-agent-v1.md#대화와-표시), [한국어 1440px 밝음](assets/assistant-history-1810/list-1440-light.png), [어두움](assets/assistant-history-1810/list-1440-dark.png), [검색 결과](assets/assistant-history-1810/search-1440-light.png), [행 메뉴](assets/assistant-history-1810/row-menu-1440-light.png), [이름 변경](assets/assistant-history-1810/renaming-1440-light.png), [보관 목록 밝음](assets/assistant-history-1810/archived-1440-light.png) / [어두움](assets/assistant-history-1810/archived-1440-dark.png).
 
 질문 기록 다음에 작업이 이어지는 1440px 기준 화면은 [밝음](assets/answered-question-2121/after-continued-1440-light.png)과 [어두움](assets/answered-question-2121/after-continued-1440-dark.png)에서 확인할 수 있다.
 

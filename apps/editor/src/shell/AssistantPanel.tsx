@@ -1,4 +1,3 @@
-import { useNotifications } from "../components/ui/notification-center.tsx";
 import type { HostClient } from "../host-client.ts";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -8,7 +7,7 @@ import { PanelResize } from "./PanelResize.tsx";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
 import type { FileIdentity } from "../../shared/file-operations.ts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, Paperclip, TextCursorInput, X, ArrowUp, ArrowDown, Square, Check, Brain, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
 import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantSettings, type AssistantConversation, type AssistantConversationInfo, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
@@ -16,7 +15,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
 import { Status } from "@/components/ui/status.tsx";
-import { InPlaceStatus } from "../ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { i18n, type MessageKey } from "../i18n.ts";
@@ -61,6 +60,13 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const [history, setHistory] = useState<AssistantConversationInfo[] | null>(null);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
+  const [problemControl, setProblemControl] = useState<HTMLElement | null>(null);
+  const [historyAction, setHistoryAction] = useState(false);
+  const problemId = useId();
+  const sendControl = useRef<HTMLButtonElement>(null);
+  const historyControl = useRef<HTMLButtonElement>(null);
+  const logControl = useRef<HTMLButtonElement>(null);
+  const providerControl = useRef<HTMLButtonElement>(null);
   const [actionPending, setPending] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const pending = actionPending || uploadingImages;
@@ -72,7 +78,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume } = useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, setProblem,
     folders, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
-  const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem, onModels: catalogArrived });
+  const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
   const historyOpen = history !== null;
@@ -105,7 +111,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     // A later focus move belongs to the user or another UI, even if setup is slow.
     const cancelInitialFocus = () => { initialFocus.current = false; };
     document.addEventListener("focusin", cancelInitialFocus);
-    setProblem(""); setHistory(null);
+    setProblem(""); setProblemControl(null); setHistoryAction(false); setHistory(null);
     return () => {
       initialFocus.current = false;
       document.removeEventListener("focusin", cancelInitialFocus);
@@ -139,7 +145,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
         }
       }
     }).catch(error => {
-      if (isCurrent()) setProblem(i18n.t(error.message, { defaultValue: error.message }));
+      if (isCurrent()) { setProblemControl(input.current); setHistoryAction(false); setProblem(i18n.t(error.message, { defaultValue: error.message })); }
     }).finally(() => {
       if (isCurrent() && --pendingImageUploads.current === 0) setUploadingImages(false);
     });
@@ -157,12 +163,21 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       if (target.isConnected && open) target.focus();
     }
   }, [pending, open]);
-  const run = async (action: (isCurrent: () => boolean) => Promise<void>) => {
+  const run = async (action: (isCurrent: () => boolean) => Promise<void>, control: HTMLElement | null = sendControl.current, fromHistory = false) => {
     if (busy.current) return;
     busy.current = true;
     const version = providerVersion.current, isCurrent = () => version === providerVersion.current;
-    setPending(true); setProblem(""); clearResumeProblem();
-    try { await action(isCurrent); } catch (error) { if (isCurrent()) setProblem(errorText(error)); } finally { if (isCurrent()) { busy.current = false; setPending(false); } }
+    setPending(true); setProblem(""); setProblemControl(control); setHistoryAction(fromHistory); clearResumeProblem();
+    try { await action(isCurrent); }
+    catch (error) {
+      if (isCurrent()) {
+        setProblemControl(control);
+        setHistoryAction(fromHistory);
+        setProblem(errorText(error));
+      }
+    } finally {
+      if (isCurrent()) { busy.current = false; setPending(false); }
+    }
   };
   const send = () => run(async isCurrent => {
     if (pendingImageUploads.current || !ready || !catalogModel || active && acp) return;
@@ -229,10 +244,8 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   // A provider failure reaches both the diagnostic and the model list; report that reason once.
   const providerNotice = setup || providerProblem;
   const errorNotice = resumeProblem?.message || problem;
-  useNotifications(open && errorNotice && errorNotice !== providerNotice
-    ? [{ id: `assistant:${errorNotice}`, message: errorNotice, severity: "error",
-      ...(resumeProblem?.providerUnavailable && !settingsDisabled ? { actionLabel: i18n.t("Open Assistant settings"), reveal: onSettings } : {}),
-    }] : []);
+  const errorAnchor = problemControl?.isConnected ? problemControl
+    : resumeProblem || historyAction ? historyControl.current : sendControl.current;
   /** Leaves the shown conversation for a new empty one; the draft and its attachments stay. */
   const startConversation = async (isCurrent: () => boolean) => {
     let catalog = models;
@@ -248,7 +261,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     historyEntry(info);
     setConversation(previous => previous?.id === info.id ? { ...previous, title: info.title } : previous);
   };
-  const archiveHistory = (entry: AssistantConversationInfo, archived: boolean) => run(async isCurrent => {
+  const archiveHistory = (entry: AssistantConversationInfo, archived: boolean, control: HTMLElement | null) => run(async isCurrent => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: archived ? "archive" : "unarchive", id: entry.id });
     if (!isCurrent()) return;
     historyEntry(info);
@@ -256,28 +269,31 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     // Leave the archived conversation before reading the default catalog, which may fail.
     leaveConversation();
     await startConversation(isCurrent);
-  });
-  const resumeHistory = (entry: AssistantConversationInfo) => run(async isCurrent => {
+  }, control ?? historyControl.current, true);
+  const resumeHistory = (entry: AssistantConversationInfo, control: HTMLButtonElement) => run(async isCurrent => {
     const result = await resume(entry, isCurrent);
     if (result === "failed") transcript.current?.scrollTo(0, 0);
     if (result !== "resumed") return;
     setHistory(null); input.current?.focus();
-  });
+  }, control, true);
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
-  const submitAnswer = (question: AssistantUserInput, answers: import("../../shared/assistant.ts").AssistantUserInputAnswers) => run(async isCurrent => {
+  const submitAnswer = (question: AssistantUserInput, answers: import("../../shared/assistant.ts").AssistantUserInputAnswers, control: HTMLElement | null) => run(async isCurrent => {
     const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "answer", id: conversation!.id, turnId: question.turnId, requestId: question.requestId, answers });
     if (isCurrent()) setConversation(next);
-  });
-  const retrySubmission = (value: AssistantLocalSubmission, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent));
+  }, control);
+  const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
   const submissionActions = (value: AssistantLocalSubmission) => {
     const status = value.receipt.status;
     if (status === "accepted") return null;
     return <div className="assistant-submission-status type-helper">
-      <span role={status === "rejected" ? "alert" : "status"}><Status variant="plain" tone={status === "pending" ? "progress" : status === "rejected" ? "error" : "warning"} label={i18n.t(status === "pending" ? "Sending…" : status === "rejected" ? "Failed" : "Needs confirmation")} /></span>
-      {value.receipt.error ? <span>{i18n.t(value.receipt.error, { defaultValue: value.receipt.error })}</span> : null}
-      {status !== "pending" ? <Button variant="outline" size="sm" disabled={pending} onClick={() => void retrySubmission(value)}>{i18n.t("Retry")}</Button> : null}
+      <span role="status"><Status variant="plain" tone={status === "pending" ? "progress" : status === "rejected" ? "error" : "warning"} label={i18n.t(status === "pending" ? "Sending…" : status === "rejected" ? "Failed" : "Needs confirmation")} /></span>
+      {value.receipt.error && status !== "rejected" ? <span>{i18n.t(value.receipt.error, { defaultValue: value.receipt.error })}</span> : null}
+      {status !== "pending" ? <Button variant="outline" size="sm" disabled={pending}
+        aria-description={status === "rejected" && value.receipt.error ? i18n.t(value.receipt.error, { defaultValue: value.receipt.error }) : undefined}
+        title={status === "rejected" && value.receipt.error ? i18n.t(value.receipt.error, { defaultValue: value.receipt.error }) : undefined}
+        onClick={event => void retrySubmission(value, event.currentTarget)}>{i18n.t("Retry")}</Button> : null}
       {status === "unknown" && value.receipt.error === "Unable to confirm acceptance" ? <Tooltip><TooltipTrigger
-        render={<Button variant="outline" size="sm" disabled={pending} />} onClick={() => void retrySubmission(value, true)}>{i18n.t("Send as new")}</TooltipTrigger>
+        render={<Button variant="outline" size="sm" disabled={pending} />} onClick={event => void retrySubmission(value, event.currentTarget, true)}>{i18n.t("Send as new")}</TooltipTrigger>
         <TooltipContent>{i18n.t("Send the original message as a new request. The previous request may already have run.")}</TooltipContent>
       </Tooltip> : null}
       {status !== "pending" ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => discard(value)}>{i18n.t("Discard message")}</Button> : null}
@@ -298,14 +314,14 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     }}>
     {!overlay ? <PanelResize label={i18n.t("Assistant width")} onWidth={onWidth} /> : null}
     <PanelHeader title={i18n.t("Assistant")} actions={<>
-      <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={() => { void run(async isCurrent => {
+      <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={event => { void run(async isCurrent => {
         if (!await startConversation(isCurrent)) return;
         setHistory(null); input.current?.focus();
-      }); }}><Plus /></Button>
-      <Button variant="ghost" size="icon-sm" title={i18n.t("Conversation history")} aria-label={i18n.t("Conversation history")} disabled={!ready || pending} onClick={() => void run(async isCurrent => {
+      }, event.currentTarget); }}><Plus /></Button>
+      <Button ref={historyControl} variant="ghost" size="icon-sm" title={i18n.t("Conversation history")} aria-label={i18n.t("Conversation history")} disabled={!ready || pending} onClick={() => void run(async isCurrent => {
         const next = history ? null : await request<AssistantConversationInfo[]>(ASSISTANT.conversationsRoute);
         if (isCurrent()) setHistory(next);
-      })}><History /></Button>
+      }, historyControl.current)}><History /></Button>
       {(() => {
         const label = i18n.t("Provider log"), unavailable = !conversation || pending || !window.litzioDesktop?.providerSessionLog;
         const openLog = (action: "open" | "reveal") => void run(async () => {
@@ -314,10 +330,10 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
             if (result) setProblem(i18n.t(result.reason === "missing" ? "Provider log is absent or has been removed." : result.reason === "denied" ? "Provider log access was denied." : result.reason === "launch" ? "Could not open provider log. Try showing its location." : "Provider log is absent, inaccessible or could not be verified."));
           }
           catch { setProblem(i18n.t(action === "open" ? "Could not open provider log. Try showing its location." : "Provider log is absent, inaccessible or could not be verified.")); }
-        });
+        }, logControl.current);
         // Only a disabled trigger needs its wrapper as the named keyboard stop for the reason.
         return <DropdownMenu><Tooltip><TooltipTrigger render={unavailable ? <span tabIndex={0} aria-label={label} /> : <span />}>
-          <DropdownMenuTrigger disabled={unavailable} render={<Button variant="ghost" size="icon-sm" aria-label={label} />}><Ellipsis /></DropdownMenuTrigger>
+          <DropdownMenuTrigger disabled={unavailable} render={<Button ref={logControl} variant="ghost" size="icon-sm" aria-label={label} />}><Ellipsis /></DropdownMenuTrigger>
         </TooltipTrigger><TooltipContent>{i18n.t(!window.litzioDesktop?.providerSessionLog ? "Provider log opening requires Windows Desktop." : !conversation ? "Send a message to create a provider session first." : "Provider log")}</TooltipContent></Tooltip>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => openLog("open")}><ExternalLink aria-hidden="true" />{i18n.t("Open provider log in Notepad")}</DropdownMenuItem>
@@ -343,7 +359,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
-      {history ? <AssistantHistory entries={history} pending={pending} onResume={entry => void resumeHistory(entry)}
+      {history ? <AssistantHistory entries={history} pending={pending} onResume={(entry, control) => void resumeHistory(entry, control)}
         archiveUnavailable={entry => entry.id === conversation?.id && active ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined}
         onRename={renameHistory} onArchive={archiveHistory} />
         : conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
@@ -359,12 +375,12 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
                 const body = { action: "file-change-compare", id: conversation.id, turnId: turn.id, path, folders };
                 setChangeComparison({ path, load: signal => request<Comparison>(ASSISTANT.conversationsRoute, body, signal) });
               }}>{i18n.t("View changes")}</TooltipTrigger><TooltipContent>{i18n.t("Compare the content before this turn with the current disk file.")}</TooltipContent></Tooltip>
-              <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" disabled={pending || turn.status === "inProgress"} />} onClick={() => void run(async () => {
+              <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" disabled={pending || turn.status === "inProgress"} />} onClick={event => void run(async () => {
                 await onUndoChange(path, () => request(ASSISTANT.conversationsRoute, { action: "file-change-undo", id: conversation.id, turnId: turn.id, path, folders }));
-              })}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
+              }, event.currentTarget)}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
             </div>)} /> : null)}
           </div>
-          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} composer={input} submit={answers => submitAnswer(question, answers)} /> : null)}
+          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {turn.items.map(item => {
             const result = createdDocument(item);
             if (!result) return null;
@@ -374,20 +390,20 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
               <Tooltip><TooltipTrigger render={<span className="type-body" tabIndex={0} aria-label={result.path} />}>
                 {resultLabel(result.path)}
               </TooltipTrigger><TooltipContent className="break-all">{result.path}</TooltipContent></Tooltip>
-              <div><Button size="sm" variant="outline" disabled={pending || deleted} onClick={() => void run(() => onOpen(result.path, client))}>{i18n.t("Open")}</Button>
+              <div><Button size="sm" variant="outline" disabled={pending || deleted} onClick={event => void run(() => onOpen(result.path, client), event.currentTarget)}>{i18n.t("Open")}</Button>
               <Button size="sm" variant="destructive" disabled={pending || deleted} onClick={event => {
                 const trigger = event.currentTarget;
                 const card = trigger.closest<HTMLElement>(".assistant-result");
                 resultFocus.current = trigger;
                 void run(async isCurrent => {
                   if (await onUndo(result, client) && isCurrent()) { setRemoved(previous => [...previous, item.id]); resultFocus.current = card; }
-                });
+                }, trigger);
               }}>{i18n.t("Undo creation")}</Button></div>
               {!deleted ? <small className="type-helper">{i18n.t("Undo deletes the created file.")}</small> : null}
             </div>;
           })}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
-            composer={input} submit={answers => submitAnswer(conversation.userInput!, answers)} /> : null}
+            composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
           {turn.status === "inProgress" ? <p className="assistant-progress type-helper" role="status">{i18n.t(conversation.userInput?.turnId === turn.id ? "Needs your attention" : turn.items.at(-1)?.kind === "assistant" ? "Writing answer…" : "Thinking…")}</p> : null}
           {turn.status === "interrupted" ? <p>{i18n.t("Stopped")}</p> : null}
           {turn.error ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
@@ -412,7 +428,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup}
         placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} />
       <div className="assistant-controls">
-        <AssistantChoice label={i18n.t("Provider")} value={providerLabel(provider)}
+        <AssistantChoice triggerRef={providerControl} label={i18n.t("Provider")} value={providerLabel(provider)}
           help={i18n.t(conversation ? "Provider is fixed after a conversation starts. Start a new conversation to change it." : "These choices apply only to this conversation. Defaults are in Assistant settings.")}
           disabled={!!conversation || active || pending || !ready} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={provider}
           options={AI_PROVIDERS.map(value => ({ value, label: providerLabel(value) }))}
@@ -423,7 +439,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
               if (!isCurrent()) return;
               leaveSubmissionScope(); switchProvider(selected, catalog); setModels(catalog);
               draft.closeMention(); setHistory(null);
-            });
+            }, providerControl.current);
           }} />
 
         {providerNotice ? <InPlaceStatus tone="error" className="assistant-provider-status">
@@ -451,13 +467,19 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
         <AssistantUsageTooltip copilotUsage={conversation?.copilotUsage} provider={provider} active={open} context={usage ? `${usage.used.toLocaleString()} / ${usage.limit?.toLocaleString() ?? "?"} ${i18n.t("tokens")}${percent !== null ? ` · ${percent}%` : ""}` : i18n.t("Context usage is not available yet.")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${percent ?? 0} 100`} /></svg>
         </AssistantUsageTooltip>
-        <Tooltip><TooltipTrigger render={<Button type={showStop ? "button" : "submit"} variant={showStop ? "outline" : "default"} size="icon-sm" aria-label={composerAction}
+        <Tooltip><TooltipTrigger render={<Button ref={sendControl} type={showStop ? "button" : "submit"} variant={showStop ? "outline" : "default"} size="icon-sm" aria-label={composerAction}
           disabled={pending || !showStop && (!ready || (!message.trim() && !references.length) || !catalogModel || !enabled || !!setup)} />}
-          onClick={showStop ? () => void run(async isCurrent => { const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "interrupt", id: conversation!.id }); if (isCurrent()) setConversation(next); }) : undefined}>
+          onClick={showStop ? () => void run(async isCurrent => { const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "interrupt", id: conversation!.id }); if (isCurrent()) setConversation(next); }, sendControl.current) : undefined}>
           {showStop ? <Square /> : <ArrowUp />}
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>
       </div>
     </form>
+    {open && errorAnchor && errorNotice && errorNotice !== providerNotice ? <FieldError id={problemId} anchor={errorAnchor} portalContainer={panel.current}>
+      <div className="grid justify-items-start gap-2">
+        <span>{i18n.t(errorNotice, { defaultValue: errorNotice })}</span>
+        {resumeProblem?.providerUnavailable ? <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button> : null}
+      </div>
+    </FieldError> : null}
     <FolderDialog open={choosingFile} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={folders}
       browse={browseFiles} places={fileRoots} onOpen={chooseFile} onClose={() => setChoosingFile(false)}
       preserveOutsideFocus={() => !filePicked.current}
@@ -512,8 +534,8 @@ function UserMessage({ text, references, previews, reuseDisabled, onReuse }: { t
 }
 
 /** Direct choices reuse the existing menu and item interaction. */
-function AssistantChoice({ label, value, help, disabled, visible, choiceOpen, onOpenChange, selected, options, onSelect }: {
-  label: string; value: string; help: string; disabled: boolean; visible: boolean; choiceOpen: string | null; onOpenChange(open: string | null): void;
+function AssistantChoice({ triggerRef, label, value, help, disabled, visible, choiceOpen, onOpenChange, selected, options, onSelect }: {
+  triggerRef?: React.Ref<HTMLButtonElement>; label: string; value: string; help: string; disabled: boolean; visible: boolean; choiceOpen: string | null; onOpenChange(open: string | null): void;
   selected: string; options: { value: string; label: string; disabled?: boolean }[]; onSelect(value: string): void;
 }) {
   const open = choiceOpen === label, name = i18n.t("{{name}} settings", { name: label });
@@ -522,7 +544,7 @@ function AssistantChoice({ label, value, help, disabled, visible, choiceOpen, on
   return <DropdownMenu open={open && visible && !disabled} onOpenChange={change}>
     {/* A locked choice keeps its reason readable: the wrapper becomes the named keyboard stop. */}
     <Tooltip disabled={open}><TooltipTrigger render={disabled ? <span tabIndex={0} aria-label={name} /> : <span />}>
-      <DropdownMenuTrigger disabled={disabled} render={<Button type="button" variant="outline" size="sm" aria-label={name} />}>{value || label}</DropdownMenuTrigger>
+      <DropdownMenuTrigger disabled={disabled} render={<Button ref={triggerRef} type="button" variant="outline" size="sm" aria-label={name} />}>{value || label}</DropdownMenuTrigger>
     </TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{label}: {help}</TooltipContent></Tooltip>
     <DropdownMenuContent side="top" align="start" aria-label={label} className="assistant-choices">
       {options.map(option => <DropdownMenuItem disabled={option.disabled} key={option.value} aria-current={selected === option.value ? "true" : undefined} onClick={() => onSelect(option.value)}>

@@ -1502,7 +1502,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await rowMenu('실험 결과 표와 다음 작업 확인').click();
   await page.getByRole('menuitem', { name: '보관', exact: true }).click();
   await expect(newer).toBeHidden();
-  await expect(page.locator('#notification-list').getByRole('alert').filter({ hasText: 'Fixture models unavailable.' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '대화 기록', exact: true })).toHaveAccessibleDescription('Fixture models unavailable.');
+  await expect(panel.getByRole('alert').filter({ hasText: 'Fixture models unavailable.' })).toBeVisible();
   await page.unroute('**/api/assistant/models?provider=codex*', failCodexModels);
   await panel.getByRole('button', { name: '대화 기록' }).click();
   await expect(panel.getByRole('button', { name: 'AI 공급자 설정' })).toBeEnabled();
@@ -1534,7 +1535,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   expect(await panel.locator('.assistant-turn').count()).toBe(0);
-  await expect(page.locator('#notification-list').getByRole('alert').filter({ hasText: '이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '대화 기록', exact: true })).toHaveAccessibleDescription('이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.');
+  await expect(panel.getByRole('alert').filter({ hasText: '이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.' })).toBeVisible();
   expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe(null);
   resumeFailure = false;
   // Old local/remote pointers do not select a conversation in the new namespace.
@@ -1569,7 +1571,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   copilotUnavailable = true;
   await search.fill('experiment');
   await newer.click();
-  const unavailableCopilot = page.locator('#notification-list').getByRole('listitem').filter({ hasText: 'Fixture Copilot is unavailable.' });
+  const unavailableCopilot = panel.getByRole('alert').filter({ hasText: 'Fixture Copilot is unavailable.' });
+  await expect(newer).toHaveAccessibleDescription(/Fixture Copilot is unavailable/);
   await expect(unavailableCopilot.getByRole('button', { name: '비서 설정 열기' })).toBeVisible();
   await expect(search).toHaveValue('experiment');
   const koreanProvider = panel.getByRole('button', { name: 'AI 공급자 설정' });

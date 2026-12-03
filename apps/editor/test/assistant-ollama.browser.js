@@ -75,7 +75,7 @@ async (page, { expect, screenshots, brand }) => {
   await address.fill('localhost:11434?x=1');
   await address.press('Tab');
   await expect(address).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.getByText('http:// 또는 https:// 주소를 입력하세요.', { exact: true })).toBeVisible();
+  await expect(address).toHaveAccessibleDescription('http:// 또는 https:// 주소를 입력하세요.');
   expect(writes.length).toBe(writesBefore);
   const readsBefore = diagnosticReads;
   await address.fill('http://127.0.0.1:11500/');
@@ -88,13 +88,19 @@ async (page, { expect, screenshots, brand }) => {
 
   const fact = label => dialog.locator('dl').filter({ has: page.locator('dt').getByText(label, { exact: true }) });
   const connection = fact('연결'), cliRow = fact('Copilot CLI');
+  const checkReason = async (row, reason) => {
+    const status = row.locator('[tabindex="0"][aria-description]');
+    await expect(status).toHaveAccessibleDescription(reason);
+    await status.focus();
+    await expect(page.getByRole('tooltip').filter({ hasText: reason })).toBeVisible();
+  };
   const rerun = () => dialog.getByRole('button', { name: '다시 진단', exact: true }).click();
   const unreachableReason = 'Ollama에 연결할 수 없습니다. 주소와 Ollama 실행 여부를 확인하세요.';
   const missingReason = 'Copilot CLI가 설치돼 있지 않습니다. Ollama는 Copilot CLI로 실행합니다.';
   for (const [state, reason] of [['unreachable', unreachableReason], ['no-models', 'Ollama에 받아 둔 모델이 없습니다.']]) {
     ollama = state;
     await rerun();
-    await expect(connection.getByRole('alert')).toHaveText(reason);
+    await checkReason(connection, reason);
     await expect(dialog).not.toContainText('Synthetic Host message');
     await capture(`diagnostics-${state}-1440-light-ko`);
   }
@@ -102,7 +108,7 @@ async (page, { expect, screenshots, brand }) => {
   cliMissing = true;
   await rerun();
   await expect(connection.locator('dd')).toHaveText('연결됨 · 모델 2개');
-  await expect(cliRow.getByRole('alert')).toHaveText(missingReason);
+  await checkReason(cliRow, missingReason);
   await expect(dialog).not.toContainText('Synthetic Host message');
   await expect(cliRow.getByRole('button', { name: '업데이트', exact: true })).toBeDisabled();
   await capture('diagnostics-cli-missing-1440-light-ko');
@@ -114,8 +120,8 @@ async (page, { expect, screenshots, brand }) => {
 
   ollama = 'unreachable';
   await rerun();
-  await expect(connection.getByRole('alert')).toHaveText(unreachableReason);
-  await expect(cliRow.getByRole('alert')).toHaveText(missingReason);
+  await checkReason(connection, unreachableReason);
+  await checkReason(cliRow, missingReason);
   await capture('diagnostics-unreachable-cli-missing-1440-light-ko');
   ollama = 'ok';
   await rerun();

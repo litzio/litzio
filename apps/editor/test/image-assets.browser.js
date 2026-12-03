@@ -427,7 +427,7 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   await page.route('**/api/file', route => route.fulfill({status:400, json:{error:'Rename denied'}}));
   const priorRename = JSON.stringify(await documentJSON());
   await page.getByTestId('figure-rename').click();
-  await page.getByTestId('figure-editor').getByText('Rename denied', {exact:true}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Rename denied'}).waitFor();
   assert(await filename.inputValue() === '회로도-final' && await page.getByTestId('figure-alt').inputValue() === 'Renamed alt' &&
     await page.getByTestId('figure-label').inputValue() === 'renamed-652', 'Rename refusal retains all form fields');
   assert(JSON.stringify(await documentJSON()) === priorRename, 'Rename refusal applies no properties');

@@ -3716,4 +3716,9 @@ span.command-menu-icon { display: inline-flex; align-items: center; justify-cont
   color: var(--id-color-text-muted);
   overflow-wrap: anywhere;
 }
-.in-place-status[data-tone="error"] { color: var(--id-color-danger); }
+.in-place-status[data-tone="error"] {
+  border: var(--border-width) solid var(--id-color-danger);
+  border-radius: var(--id-radius-md);
+  background: var(--id-color-surface-danger);
+  color: var(--id-color-danger);
+}

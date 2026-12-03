@@ -576,7 +576,7 @@ async (page, { openFolderPicker, openDocument, waitForEditorFocus, expect, scree
     await editor.waitFor();
     await page.getByTestId('figure-alt').fill(' invalid alt');
     await page.getByTestId('figure-apply').click();
-    const coreError = editor.getByText(/alt text cannot/);
+    const coreError = page.getByRole('alert').filter({ hasText: /alt text cannot/ });
     await coreError.waitFor();
     result.invalidApplyKeepsForm = await editor.isVisible() &&
       await page.getByTestId('figure-alt').inputValue() === ' invalid alt';

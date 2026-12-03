@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { useLayoutEffect, type HTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { i18n } from "../i18n.ts";
@@ -9,13 +9,26 @@ export function fieldErrorText(message: string) {
 }
 
 /** The input or action names this message with aria-describedby. */
-export function FieldError({ id, side = "bottom", children }: {
-  id: string; side?: "top" | "bottom"; children: ReactNode;
+export function FieldError({ id, side = "bottom", anchor, portalContainer, children }: {
+  id: string; side?: "top" | "bottom"; anchor?: HTMLElement | null; portalContainer?: HTMLElement | null; children: ReactNode;
 }) {
   useTranslation();
-  if (!children) return null;
+  const shown = !!children;
+  useLayoutEffect(() => {
+    if (!anchor || !shown) return;
+    // An action may originate in a menu that closes before the async failure arrives.
+    const description = () => (anchor.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    if (description().includes(id)) return;
+    anchor.setAttribute("aria-describedby", [...description(), id].join(" "));
+    return () => {
+      const remaining = description().filter(value => value !== id);
+      if (remaining.length) anchor.setAttribute("aria-describedby", remaining.join(" "));
+      else anchor.removeAttribute("aria-describedby");
+    };
+  }, [anchor, id, shown]);
+  if (!shown) return null;
   return <Popover open modal={false}>
-    <PopoverContent anchor={() => document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(id)}"]`)}
+    <PopoverContent portalContainer={portalContainer} anchor={() => anchor ?? document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(id)}"]`)}
       side={side} align="start" initialFocus={false} finalFocus={false}
       className="field-error-popover" positionerClassName="field-error-positioner" role="presentation">
       <div id={id} role="alert">{typeof children === "string" ? fieldErrorText(children) : children}</div>

@@ -243,7 +243,7 @@ async (page, { openPath, screenshots, expect, waitForEditorFocus, waitForActiveP
   await expect(figure.getByTestId('mermaid-preview')).toBeVisible();
   await page.getByTestId('mermaid-property-label').fill('fig-image');
   await page.locator('[data-block="figure"][data-editing="true"]').getByTestId('mermaid-edit-source').click();
-  await expect(properties.locator('[role=alert]')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /already names another target/ })).toBeVisible();
   await expect(field()).toHaveCount(0);
   expect(await model()).toEqual(metadataBefore);
   await page.getByTestId('mermaid-property-label').press('Escape');
@@ -437,7 +437,7 @@ async (page, { openPath, screenshots, expect, waitForEditorFocus, waitForActiveP
     if(method==='button')await active.getByTestId('mermaid-apply').click();
     else await field().press('ControlOrMeta+Enter');
     // Local field and Core refusals are distinct from asynchronous preview syntax errors.
-    await expect(active.getByTestId('mermaid-editor').locator('[role="alert"]:not([data-testid="mermaid-error"])')).toBeVisible();
+    await expect(page.locator(".field-error-popover").getByRole("alert")).toBeVisible();
     await expect(field()).toBeEnabled();
     expect(await field().evaluate(input=>document.activeElement===input)).toBe(true);
     expect(await field().inputValue()).toBe(source);expect(await model()).toEqual(opening);
@@ -469,7 +469,7 @@ async (page, { openPath, screenshots, expect, waitForEditorFocus, waitForActiveP
       expect(await otherTab.evaluate(tab=>document.activeElement===tab)).toBe(true);
       const diagramTab=page.getByRole('tab',{name:'diagram.md, Unsaved changes',exact:true});
       await diagramTab.click();await expect(field()).toBeEnabled();
-      await expect(active.getByTestId('mermaid-editor').locator('[role="alert"]:not([data-testid="mermaid-error"])')).toBeVisible();
+      await expect(page.locator(".field-error-popover").getByRole("alert")).toBeVisible();
       expect(await diagramTab.evaluate(tab=>document.activeElement===tab)).toBe(true);
     }
     expect(await field().inputValue()).toBe(rejectedSource);expect(await model()).toEqual(opening);
