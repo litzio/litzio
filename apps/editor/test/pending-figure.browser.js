@@ -106,7 +106,7 @@ async (page, { openPath, expect }) => {
     // Inspect immediately after upload/compensation finishes; no delayed form-reappearance poll.
     const retained = await figures.first().evaluate(n => ({
       source:n.querySelector('[data-testid="mermaid-source"]')?.value,
-      warning:!!n.querySelector('[data-testid="figure-draft-status"]'),
+      warning:!!n.ownerDocument.querySelector('[data-testid="draft-indicator"]'),
     }));
     expect(retained).toEqual({source:importantDraft,warning:true});
     expect(await entryDocument()).toEqual(beforePaste);

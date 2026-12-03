@@ -202,7 +202,6 @@ async (page, { showNotifications }) => {
     await page.locator('[data-document-tab][data-active=true] [data-block="equation"]').getByRole('button',{name:'Equation properties',exact:true}).click();
     await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
     await page.getByTestId('equation-latex').fill('x + 1');
-    result.equationDraftInBlock = await page.locator('[data-document-tab][data-active=true]').getByTestId('equation-draft-status').isVisible();
     result.saveAvailableDuringDraft = await page.getByTestId('save').isEnabled();
     result.draftScopeExplained = await page.getByTestId('draft-indicator').isVisible();
     await settings.click();
@@ -217,7 +216,7 @@ async (page, { showNotifications }) => {
     result.reloadCancelKeepsDraftAndFocus = await page.getByTestId('equation-latex').inputValue() === 'x + 1' && await isFocused(fileActions);
     await page.getByTestId('equation-cancel').click();
     await page.locator('.document-tab-row [data-testid="save"]:not([aria-disabled="true"])').waitFor();
-    result.saveEnabledAfterCancel = await page.locator('[data-document-tab][data-active=true]').getByTestId('equation-draft-status').count() === 0;
+    result.saveEnabledAfterCancel = await page.getByTestId('draft-indicator').count() === 0;
 
     // Selection ends at selection; only explicit Edit opens properties.
     await page.locator('[data-document-tab][data-active=true] [data-block="figure"] img').click();

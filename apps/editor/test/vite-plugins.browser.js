@@ -98,7 +98,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(destination).toHaveValue(circuitFolder);
   await expect(circuitName).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(circuitDialog.getByRole("alert")).toHaveText("A file or folder with this name already exists.");
+  await expect(circuitName).toHaveAccessibleDescription("A file or folder with this name already exists.");
   await expect(circuitName).toBeFocused();
   await page.keyboard.press("Control+a");
   await page.keyboard.type("copy.LITZSIM");
@@ -109,11 +109,11 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await startCircuit.click();
   await circuitName.fill("nested/circuit");
   await circuitName.press("Enter");
-  await expect(circuitDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await expect(circuitName).toHaveAccessibleDescription("Enter a file name without a directory path.");
   if (separator === "\\") {
     await circuitName.fill("회로?");
     await circuitName.press("Enter");
-    await expect(circuitDialog.getByRole("alert")).toHaveText("Windows does not allow this file name.");
+    await expect(circuitName).toHaveAccessibleDescription("Windows does not allow this file name.");
     await expect(circuitName).toHaveValue("회로?");
     await expect(picked).toHaveText("");
   }
@@ -127,7 +127,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   const documentName = documentDialog.getByRole("textbox", { name: "New document name" });
   await documentName.fill("nested/circuit");
   await documentName.press("Enter");
-  await expect(documentDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await expect(documentName).toHaveAccessibleDescription("Enter a file name without a directory path.");
   await documentName.fill("circuit.");
   await documentName.press("Enter");
   await expect(page.getByRole("tab", { name: "circuit..md", exact: true })).toBeVisible();
@@ -205,7 +205,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   } finally {
     await page.unroute("**/api/plugins", delayRegistration);
   }
-  await expect(picker.getByRole("alert")).toHaveText("This folder does not contain a plugin manifest (litzio-plugin.json). Choose a plugin folder.");
+  await expect(register).toHaveAccessibleDescription("This folder does not contain a plugin manifest (litzio-plugin.json). Choose a plugin folder.");
   await expect(input).toHaveValue(pluginFixture.folder);
   await expect(register).toBeEnabled();
   if (screenshots) {
@@ -381,6 +381,18 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
   await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
+  const updateRefusal = "Fixture update could not start.";
+  const refuseUpdate = route => route.request().method() === "POST" && route.request().postDataJSON()?.action === "update"
+    ? route.fulfill({ status: 503, json: { error: updateRefusal } }) : route.fallback();
+  await page.route("**/api/plugins", refuseUpdate);
+  try {
+    const update = betaSettings.getByRole("button", { name: "Update", exact: true });
+    await update.click();
+    await expect(update).toHaveAccessibleDescription(updateRefusal);
+    await expect(betaSettings.getByRole("button", { name: "Check for updates", exact: true })).not.toHaveAccessibleDescription(updateRefusal);
+  } finally {
+    await page.unroute("**/api/plugins", refuseUpdate);
+  }
   if (screenshots) {
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('ko');});
     await page.setViewportSize({width:1440,height:1100});

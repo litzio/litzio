@@ -1,11 +1,12 @@
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { isNewItemName } from "../../shared/file-operations.ts";
+import { FieldError } from "../ui/primitives.tsx";
 
 export type NewDestination = { path: string; label: string };
 
@@ -49,6 +50,7 @@ type NewDialogProps = {
 
 export function NewDialog({ kind = "file", newFile, open, busy, destinations, directory, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
   useTranslation();
+  const errorId = useId();
   const defaultName = newFile?.defaultName ?? "";
   const [name, setName] = useState(defaultName);
   const [destination, setDestination] = useState(directory);
@@ -131,7 +133,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
               data-testid={`new-${kind}-name`}
               aria-label={newFile ? i18n.t("New file name") : text.label}
               aria-invalid={error && invalidName ? true : undefined}
-              aria-describedby={error ? "new-error" : undefined}
+              aria-describedby={error ? errorId : undefined}
               className="text-foreground"
               value={name}
               onChange={(event) => {
@@ -144,7 +146,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
               autoFocus
             />
           </label>
-          {error ? <p id="new-error" className="text-sm text-destructive" role="alert" data-testid="new-error">{error}</p> : null}
+          <FieldError id={errorId} side="top">{error}</FieldError>
           <DialogFooter>
             <Button type="button" size="sm" variant="outline" onClick={onClose}>{i18n.t("Cancel")}</Button>
             <Button type="submit" size="sm" disabled={disabled || !trimmed}>{i18n.t("Create")}</Button>

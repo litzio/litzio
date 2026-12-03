@@ -364,11 +364,11 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
         onRename={renameHistory} onArchive={archiveHistory} />
         : conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
           {turn.items.filter(item => item.kind === "user" && !item.questionAnswer).map(item => <div key={item.id}>
-            <UserMessage text={item.text} references={item.references ?? []} previews={imagePreviews} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
+            <UserMessage text={item.text} references={item.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           </div>)}
           <div role="group" aria-label={i18n.t("Assistant response")}>
             {turn.items.map(item => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
-              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
+              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
               <span className="min-w-0 break-all flex-1" title={path}>{pathName(path)}</span>
               <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" disabled={pending || turn.status === "inProgress"} />} onClick={event => {
                 changeFocus.current = event.currentTarget;
@@ -408,12 +408,12 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
           {turn.status === "interrupted" ? <p>{i18n.t("Stopped")}</p> : null}
           {turn.error ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
           {turn.items.some(item => item.kind === "assistant" && item.text.trim()) ? <div className="assistant-turn-actions">
-            <CopyButton iconOnly text={turn.items.filter(item => item.kind === "assistant").map(item => item.text).join("\n\n")} label={i18n.t("Copy answer")} />
+            <CopyButton iconOnly text={turn.items.filter(item => item.kind === "assistant").map(item => item.text).join("\n\n")} label={i18n.t("Copy answer")} portalContainer={panel.current} />
           </div> : null}
         </section>)}
       {!history && visibleSubmissions.filter(value => !conversation?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))).map(value =>
         <div key={value.receipt.id} className="assistant-submission">
-          <UserMessage text={value.text} references={value.references} previews={imagePreviews} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
+          <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           {submissionActions(value)}
         </div>)}
       {!history && !conversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("Ask about your document")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
@@ -425,7 +425,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {percent !== null && percent >= 80 ? <p className="assistant-warning type-helper">{i18n.t("Context is nearly full. Start a new conversation soon.")}</p> : null}
       {models && !catalogModel ? <p role="status">{i18n.t("Choose a model and reasoning effort from the available list.")}</p> : null}
-      <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup}
+      <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup} portalContainer={panel.current}
         placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} />
       <div className="assistant-controls">
         <AssistantChoice triggerRef={providerControl} label={i18n.t("Provider")} value={providerLabel(provider)}
@@ -522,11 +522,13 @@ function isQuestionInProgress(question: import("../../shared/assistant.ts").Assi
 }
 
 /** A sent message can be copied or reused as new composer text; it is never edited in place. */
-function UserMessage({ text, references, previews, reuseDisabled, onReuse }: { text: string; references: AssistantFileReference[]; previews: Record<string, string>; reuseDisabled: boolean; onReuse(text: string): void }) {
+function UserMessage({ text, references, previews, portalContainer, reuseDisabled, onReuse }: {
+  text: string; references: AssistantFileReference[]; previews: Record<string, string>; portalContainer: HTMLElement | null; reuseDisabled: boolean; onReuse(text: string): void;
+}) {
   return <div className="assistant-user-message">
     <p className="assistant-user" role="group" aria-label={i18n.t("Your message")}><span>{text}</span><ReferenceChips previews={previews} references={references} /></p>
     {text.trim() ? <div className="assistant-user-actions">
-      <CopyButton iconOnly text={text} label={i18n.t("Copy message")} />
+      <CopyButton iconOnly text={text} label={i18n.t("Copy message")} portalContainer={portalContainer} />
       <Tooltip><TooltipTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={i18n.t("Reuse message")} disabled={reuseDisabled} />} onClick={() => onReuse(text)}><TextCursorInput /></TooltipTrigger>
         <TooltipContent>{i18n.t("Reuse message")}</TooltipContent></Tooltip>
     </div> : null}

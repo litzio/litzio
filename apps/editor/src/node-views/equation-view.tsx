@@ -136,11 +136,6 @@ function EquationView({ node, editor, selected, getPos, view, onDraftChange }: R
       contentEditable={false}
     >
       <p ref={anchor} className="block-kind block-metadata"><MetadataLabel kind={kind} label={label} onEdit={editable && !contentOnly && !editing && !properties ? beginProperties : undefined} /></p>
-      {editable && hasUnappliedDraft ? (
-        <p className="draft-status" role="status" data-testid="equation-draft-status">{i18n.t(editing
-          ? "Unapplied changes are not saved. Apply to include them, or Cancel."
-          : "Unapplied equation properties are not saved. Choose Done or press Esc to cancel.")}</p>
-      ) : null}
       {!editable || !editing ? (
         <>
           {/* The computed number sits right of the formula, as MyST renders it; it is never saved. */}

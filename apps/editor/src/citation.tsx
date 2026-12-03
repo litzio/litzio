@@ -17,6 +17,7 @@ import { canEditEndnoteAt, endnoteBlocks } from "./endnotes.ts";
 import { i18n } from "./i18n.ts";
 import { useMessageState } from "./ui-message.ts";
 import { useOverlayBounds, type OverlayAnchor } from "./ui/use-overlay-bounds.ts";
+import { FieldError } from "./ui/primitives.tsx";
 import { hangulJamo, searchJamo } from "./qwerty-hangul.ts";
 
 export const BibliographyContext = createContext<BibliographyEvaluation | undefined>(undefined);
@@ -284,6 +285,7 @@ export function CitationForm({ entries, current, className, style, anchor, onApp
           aria-expanded={listOpen && Boolean(entries?.length)}
           {...(!listOpen ? { "aria-activedescendant": undefined } : {})}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           onFocus={() => setListOpen(true)}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
@@ -330,7 +332,7 @@ export function CitationForm({ entries, current, className, style, anchor, onApp
       <Button size="sm" variant="outline" type="button" data-testid="citation-add" onClick={() => add()}>{i18n.t("Add")}</Button>
       <Button size="sm" type="submit" data-testid="citation-apply">{i18n.t("Apply")}</Button>
       {onRemove ? <Button size="sm" variant="outline" type="button" data-testid="citation-remove" onClick={onRemove}>{i18n.t("Remove")}</Button> : null}
-      {error ? <p className="link-form-error" role="alert">{error}</p> : null}
+      <FieldError id={`${id}-error`} side="top">{error}</FieldError>
     </form>
   );
 }

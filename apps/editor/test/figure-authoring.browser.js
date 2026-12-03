@@ -536,8 +536,8 @@ async (page, { openFolderPicker, openDocument, waitForEditorFocus, expect, scree
     await page.keyboard.type('Updated converter control diagram.');
     expect(await figures.first().locator('figcaption').innerText(), 'Direct caption edit before property Apply').toBe('Updated converter control diagram.');
     expect((await snapshot()).content.find(n => n.type === 'figure').content.map(n => n.text ?? '').join(''), 'Direct caption is in the engine before Apply').toBe('Updated converter control diagram.');
-    await page.locator('[data-document-tab][data-active=true]').getByTestId("figure-draft-status").waitFor();
-    result.existingDraftMarkedUnsaved = await figures.first().getByTestId('figure-draft-status').isVisible();
+    await page.getByTestId('draft-indicator').waitFor();
+    result.existingDraftMarkedUnsaved = await page.getByTestId('draft-indicator').isVisible();
     await page.getByTestId('figure-apply').click();
     await editor.waitFor({state:'detached'});
     expect(await figures.first().locator('figcaption').innerText(), 'Properties preserve the live direct caption').toBe('Updated converter control diagram.');

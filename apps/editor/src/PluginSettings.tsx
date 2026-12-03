@@ -73,6 +73,8 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const currentRowProblem = current && rowProblems.get(current.registrationId ?? current.id);
   const dialogError = useId();
   const dialogProblem = problem || (!currentApply && currentRowProblem?.action === "update" ? currentRowProblem.message : "");
+  const canUpdateCurrent = current?.update?.available && !wasSourceRemoved(current) && (current.source?.kind !== "catalog" || !current.update.error);
+  const describeUpdate = !removing && dialogProblem && !problem && canUpdateCurrent;
   const listError = error || listProblem;
   useNotifications([
     ...(folderProblem ? [{ id: "plugin-folder", severity: "error" as const, message: i18n.t("Could not open the plugin folder.") }] : []),
@@ -215,8 +217,8 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
         {current ? <ConnectionSettings key={current.id} plugin={current} change={change} busy={busy} /> : null}
         {current ? <div className="settings-actions plugin-actions">
           {currentApply ? <PluginApplySteps progress={currentApply} /> : wasSourceRemoved(current) ? <PluginSourceRemoved /> : checking !== current.id ? <PluginUpdateState plugin={current} upToDate /> : null}
-          {current.update?.available && !wasSourceRemoved(current) && (current.source?.kind !== "catalog" || !current.update.error) ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { setProblem(""); void runRow(current, "update"); }}>{i18n.t("Update")}</Button> : null}
-          <Button size="sm" variant="outline" disabled={busy || wasSourceRemoved(current)} aria-describedby={!removing && dialogProblem ? dialogError : undefined} onClick={async () => { setChecking(current.id); await run("check-updates", { id: current.id }, setProblem); setChecking(undefined); }}>{i18n.t(checking === current.id ? "Checking…" : "Check for updates")}</Button>
+          {canUpdateCurrent ? <Button size="sm" variant="outline" disabled={busy} aria-describedby={describeUpdate ? dialogError : undefined} onClick={() => { setProblem(""); void runRow(current, "update"); }}>{i18n.t("Update")}</Button> : null}
+          <Button size="sm" variant="outline" disabled={busy || wasSourceRemoved(current)} aria-describedby={!removing && dialogProblem && !describeUpdate ? dialogError : undefined} onClick={async () => { setChecking(current.id); await run("check-updates", { id: current.id }, setProblem); setChecking(undefined); }}>{i18n.t(checking === current.id ? "Checking…" : "Check for updates")}</Button>
           <Button ref={removeButton} size="sm" variant="destructive" disabled={busy} onClick={() => { setProblem(""); setRemoving(true); }}>{i18n.t("Remove")}</Button>
         </div> : null}
         <details><summary>{i18n.t("Details")}</summary><p className="settings-description">{i18n.t(current?.trusted ? "Trusted plugin" : "Trust required")}</p><p className="settings-status" style={{ overflowWrap: "anywhere" }}>{current?.digest}</p></details>

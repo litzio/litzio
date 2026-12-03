@@ -54,10 +54,13 @@ export function DataTable({
   const [sort, setSort] = useState<{ column: string; descending: boolean }>();
   const [filters, setFilters] = useState<Record<string, TableFilter>>({});
   const [page, setPage] = useState(0);
+  const [invalidRange, setInvalidRange] = useState<string>();
+  const rangeErrorId = useId();
   useEffect(() => {
     setSort(undefined);
     setFilters({});
     setPage(0);
+    setInvalidRange(undefined);
   }, [rows, columns.join("\0")]);
   const types = Object.fromEntries(
     columns.map((c) => [
@@ -151,6 +154,8 @@ export function DataTable({
                         rows={rows}
                         column={c}
                         value={filters[c]}
+                        rangeErrorId={invalidRange === c ? rangeErrorId : undefined}
+                        reportRangeError={invalid => setInvalidRange(previous => invalid ? c : previous === c ? undefined : previous)}
                         apply={(value) => {
                           setFilters((old) => {
                             const next = { ...old };
@@ -167,7 +172,9 @@ export function DataTable({
               </tr>
             </thead>
             <tbody>
-              {shown.slice(current * 50, current * 50 + 50).map((r, n) => (
+              {invalidRange ? <tr><td colSpan={columns.length}>
+                <InPlaceStatus id={rangeErrorId} tone="error">{i18n.t("Check the range.")}</InPlaceStatus>
+              </td></tr> : shown.slice(current * 50, current * 50 + 50).map((r, n) => (
                 <tr key={rowKey && (typeof r[rowKey] === "string" || typeof r[rowKey] === "number") ? String(r[rowKey]) : n}
                   tabIndex={onSelectRow ? 0 : undefined} aria-selected={onSelectRow ? !!rowKey && selectedKey !== undefined && r[rowKey] === selectedKey : undefined}
                   onClick={onSelectRow ? event => { if (!(event.target as Element).closest("a,button,input,select,textarea")) onSelectRow(r); } : undefined}
@@ -182,7 +189,7 @@ export function DataTable({
               ))}
             </tbody>
           </table>
-          {!shown.length ? <InPlaceStatus>{i18n.t("No matching rows.")}</InPlaceStatus> : null}
+          {!invalidRange && !shown.length ? <InPlaceStatus>{i18n.t("No matching rows.")}</InPlaceStatus> : null}
         </div>
       </div>
       {pages > 1 ? (
@@ -217,6 +224,8 @@ function ColumnFilter({
   rows,
   column,
   value,
+  rangeErrorId,
+  reportRangeError,
   apply,
 }: {
   name: string;
@@ -224,30 +233,34 @@ function ColumnFilter({
   rows: TableRow[];
   column: string;
   value?: TableFilter;
+  rangeErrorId?: string;
+  reportRangeError(invalid: boolean): void;
   apply(value?: TableFilter): void;
 }) {
-  const errorId = useId();
   const [open, setOpen] = useState(false),
     [draft, setDraft] = useState<TableFilter>(fresh),
-    [search, setSearch] = useState(""),
-    [error, setError] = useState("");
+    [search, setSearch] = useState("");
   const [emptyEdited, setEmptyEdited] = useState(false);
+  const rangeField = field.type === "number" || field.date;
   const values = [
     ...new Set(rows.map((r) => r[column]).filter((v) => !empty(v))),
   ];
-  const change = (patch: Partial<TableFilter>) =>
+  const change = (patch: Partial<TableFilter>) => {
+    if (rangeErrorId && ("min" in patch || "max" in patch || "mode" in patch)) reportRangeError(false);
     setDraft((old) => ({ ...old, ...patch }));
+  };
+  const close = () => { reportRangeError(false); setOpen(false); };
   return (
     <Popover
       open={open}
       onOpenChange={(v) => {
-        setOpen(v);
-        if (v) {
+        if (!v) close();
+        else {
+          setOpen(true);
           setDraft(value ?? { ...fresh(), mode: field.type === "string" && !field.date ? "values" : "contains", values, empty: field.type === "string" && !field.date });
           // Saved filters retain their explicit selection when reopened.
           setEmptyEdited(!!value);
           setSearch("");
-          setError("");
         }
       }}
     >
@@ -263,31 +276,31 @@ function ColumnFilter({
       >
         <Filter aria-hidden="true" fill={value ? "currentColor" : "none"} />
       </Primitive.Trigger>
-      <PopoverContent>
+      <PopoverContent side={rangeField ? "top" : "bottom"} align={rangeField ? "start" : "center"}>
         <form
-          className="data-table-filter"
+          className="data-table-filter grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             const convert = (v: string) =>
               field.date ? Date.parse(v) : Number(v);
-            if (
+            if (draft.mode === "contains" && (
               (draft.min && !Number.isFinite(convert(draft.min))) ||
               (draft.max && !Number.isFinite(convert(draft.max))) ||
               (draft.min &&
                 draft.max &&
                 convert(draft.min) > convert(draft.max))
-            ) {
-              setError(i18n.t("Check the range."));
+            )) {
+              reportRangeError(true);
               return;
             }
             const allValues = values.every(v => draft.values.includes(v));
-            const unrestricted = draft.mode === "values" ? allValues && draft.empty : draft.mode === "contains" && (field.type === "number" || field.date ? !draft.min && !draft.max : !draft.text);
+            const unrestricted = draft.mode === "values" ? allValues && draft.empty : draft.mode === "contains" && (rangeField ? !draft.min && !draft.max : !draft.text);
             apply(unrestricted ? undefined : draft);
-            setOpen(false);
+            close();
           }}
         >
           <strong>{name}</strong>
-          <label>
+          <label className="flex items-center gap-2">
             {i18n.t("Condition")}
             <select
               className="form-select"
@@ -339,16 +352,16 @@ function ColumnFilter({
                   ))}
               </div>
             </>
-          ) : field.type === "number" || field.date ? (
+          ) : rangeField ? (
             <>
               {(["min", "max"] as const).map((key) => (
-                <label key={key}>
+                <label key={key} className="grid gap-1">
                   {i18n.t(key === "min" ? "Minimum" : "Maximum")}
                   <Input
                     type={field.date ? "datetime-local" : "number"}
                     step="any"
-                    aria-invalid={!!error}
-                    aria-describedby={error ? errorId : undefined}
+                    aria-invalid={!!rangeErrorId}
+                    aria-describedby={rangeErrorId}
                     value={draft[key]}
                     onChange={(e) => change({ [key]: e.target.value })}
                   />
@@ -356,7 +369,7 @@ function ColumnFilter({
               ))}
             </>
           ) : field.type === "boolean" ? (
-            <label>
+            <label className="flex items-center gap-2">
               {i18n.t("Values")}
               <select
                 className="form-select"
@@ -375,7 +388,7 @@ function ColumnFilter({
               onChange={(e) => change({ text: e.target.value })}
             />
           )}
-          <label>
+          <label className="flex items-center gap-2">
             <input
               type="checkbox"
               checked={draft.empty}
@@ -383,12 +396,7 @@ function ColumnFilter({
             />
             {i18n.t("Include empty values")}
           </label>
-          {error ? (
-            <p id={errorId} role="alert">
-              {error}
-            </p>
-          ) : null}
-          <div className="view-controls">
+          <div className="view-controls flex flex-wrap items-center gap-2">
             <Button type="submit" size="sm">
               {i18n.t("Apply")}
             </Button>
@@ -396,7 +404,7 @@ function ColumnFilter({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               {i18n.t("Cancel")}
             </Button>
@@ -407,7 +415,7 @@ function ColumnFilter({
                 variant="ghost"
                 onClick={() => {
                   apply();
-                  setOpen(false);
+                  close();
                 }}
               >
                 {i18n.t("Clear")}

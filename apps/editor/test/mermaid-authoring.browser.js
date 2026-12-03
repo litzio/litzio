@@ -421,7 +421,7 @@ async (page, { openPath, screenshots, expect, waitForEditorFocus, waitForActiveP
   await field().press('ControlOrMeta+a');await field().press('ControlOrMeta+v');
   expect(await field().inputValue()).toBe('graph TD\n  Draft --> Next');
   await active.getByText('Before.',{exact:true}).click();await expect(field()).toBeVisible();
-  await expect(active.getByTestId('figure-draft-status')).toBeVisible();
+  await expect(page.getByTestId('draft-indicator')).toBeVisible();
   expect(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented;})).toBe(true);
   await save('saved-pending');expect(await disk()).toBe(originalDisk);
   await page.getByRole('button',{name:'Source',exact:true}).click();

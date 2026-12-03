@@ -24,6 +24,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
   "local-host": [{status:503,pathname:"/api/host-capabilities",minimum:1,description:"local observation recovers after outage"}],
   "vite-plugins": [
+    { status: 503, pathname: "/api/plugins", minimum: 1, maximum: 1, description: "Update fails before a progress record and describes its own button" },
     { status: 400, pathname: "/api/folder-browse", minimum: 1, description: "A missing folder is rejected during explicit address navigation" },
     { status: 400, pathname: "/api/plugins", minimum: 1, description: "An existing folder without a valid external artifact keeps the picker open for correction" },
     ...(process.platform === "win32" ? [{ status: 400, pathname: "/api/file-target", minimum: 1, maximum: 1,

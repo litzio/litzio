@@ -1,4 +1,4 @@
-// Rendered typography boundaries, including draft feedback outside PropertyForm.
+// Rendered typography boundaries in property forms and the shell's draft explanation.
 async (page, { openPath, expect, screenshots }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const initial = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
@@ -43,8 +43,7 @@ async (page, { openPath, expect, screenshots }) => {
   await open(equation, equation.getByRole('button', { name: '수식 속성', exact: true }));
   await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
   await page.getByTestId('equation-latex').fill('x + y');
-  // This status is a sibling of the form, inside .document-editor, not a form descendant.
-  await prose(page.getByTestId('equation-draft-status'), 'equation draft', true);
+  await expect(equation.getByRole('status')).toHaveCount(0);
   await prose(page.getByTestId('equation-editor'), 'embedded property form');
   await prose(page.getByTestId('equation-automatic-number'), 'embedded hint');
   await page.getByTestId('draft-indicator').hover();
@@ -60,7 +59,7 @@ async (page, { openPath, expect, screenshots }) => {
   const figure = active.locator('[data-block=figure]').first();
   await open(figure, figure.locator('.object-tools > button:first-child'));
   await page.getByTestId('figure-alt').fill('Changed alt');
-  await prose(figure.getByTestId('figure-draft-status'), 'image draft', true);
+  await expect(page.getByTestId('draft-indicator')).toBeVisible();
   await prose(page.getByTestId('figure-automatic-number'), 'image hint');
   await page.getByTestId('figure-alt').press('Escape');
   const table = active.locator('[data-block=table]').first();
@@ -72,7 +71,7 @@ async (page, { openPath, expect, screenshots }) => {
   await open(mermaid, mermaid.locator('.object-tools > button:first-child'));
   await page.locator('[data-block="figure"][data-editing="true"]').getByTestId('mermaid-edit-source').click();
   await page.getByTestId('mermaid-source').fill('graph LR\n A --> C');
-  await prose(mermaid.getByTestId('figure-draft-status'), 'Mermaid draft', true);
+  await expect(page.getByTestId('draft-indicator')).toBeVisible();
   await prose(page.getByTestId('mermaid-automatic-number'), 'Mermaid hint');
   await page.getByTestId('mermaid-cancel').click();
   await active.locator('.document-editor').evaluate(el => el.editor.commands.insertContentAt(el.editor.state.doc.content.size,

@@ -542,7 +542,10 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   // the name row before the dialog; rejected names create nothing.
   const newFolder = dialog.getByRole('button', {name:'New folder', exact:true});
   const newFolderName = page.getByTestId('new-folder-name');
-  const newFolderError = text => dialog.getByTestId('new-error').getByText(text, {exact:true}).waitFor();
+  const newFolderError = async text => {
+    await expect(newFolderName).toHaveAccessibleDescription(text);
+    await expect(page.locator('[data-slot="popover-content"]').getByRole('alert').filter({hasText:text})).toBeVisible();
+  };
   await newFolder.click();
   await newFolderName.fill('..');
   await newFolderName.press('Enter');
@@ -902,7 +905,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   for (const invalid of ['.', '..', '../outside.md', 'guides/nested.md', 'guides\\nested.md']) {
     await filename.fill(invalid);
     await filename.press('Enter');
-    await page.getByTestId('new-error').getByText('Enter a file name without a directory path.', {exact:true}).waitFor();
+    await expect(filename).toHaveAccessibleDescription('Enter a file name without a directory path.');
   }
   assert(createRequests === 0, 'Rejected names never reach file creation');
   result.folderNewRejectsPaths = true;
@@ -963,7 +966,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await item('New document…').click();
   await filename.fill('index.md');
   await filename.press('Enter');
-  await page.getByTestId('new-error').getByText('file already exists', {exact:true}).waitFor();
+  await expect(filename).toHaveAccessibleDescription('file already exists');
   assert((await read(existingPath)).revision === beforeExisting.revision && await current() === 'added.md', 'Existing file and current document survive a rejected creation');
   await dialog.getByRole('button', {name:'Cancel', exact:true}).click();
   result.folderNewKeepsExistingFile = true;

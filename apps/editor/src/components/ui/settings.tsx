@@ -1,5 +1,6 @@
 import { type ComponentProps, useId } from "react";
 import type { SettingsRowProps, SettingsSwitchProps, SettingsSelectProps } from "./settings-types.ts";
+import { FieldError } from "../../ui/primitives.tsx";
 
 export { Row as SettingsRow } from "./row.tsx";
 import { Row } from "./row.tsx";
@@ -25,10 +26,14 @@ export function SelectControl({ options, placeholder, onValueChange, ...props }:
     {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled} lang={option.lang}>{option.label}</option>)}
   </select>;
 }
-export function SettingsSelect({ value, options, onChange, disabled, testId, ...row }: SettingsSelectProps) {
+export function SettingsSelect({ value, options, onChange, disabled, testId, error, ...row }: SettingsSelectProps & { error?: string }) {
   const id = useId();
-  return <FieldRow {...row} id={id}><SelectControl id={id} data-testid={testId} value={value} options={options} disabled={disabled}
-    aria-describedby={row.description ? `${id}-description` : undefined} onValueChange={onChange} /></FieldRow>;
+  const errorId = `${id}-error`;
+  return <FieldRow {...row} id={id}>
+    <SelectControl id={id} data-testid={testId} value={value} options={options} disabled={disabled}
+      aria-describedby={[row.description ? `${id}-description` : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined} onValueChange={onChange} />
+    <FieldError id={errorId} side="top">{error}</FieldError>
+  </FieldRow>;
 }
 
 /** Shared progress semantics with a compositor-only value transition. */

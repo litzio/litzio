@@ -68,7 +68,7 @@ export function TargetPreviewContent({ editor, index }: { editor: Editor; index:
 function readOnlyCopy(source: Element): Element {
   const copy = source.cloneNode(true) as Element;
   // Editing affordances: hover metadata, object tools, draft status and any control.
-  copy.querySelectorAll(".block-metadata, [data-object-tools], .table-row-layer, .draft-status, form, input, select, textarea, button")
+  copy.querySelectorAll(".block-metadata, [data-object-tools], .table-row-layer, form, input, select, textarea, button")
     .forEach(element => element.remove());
   // Links read as in the endnote preview: formatted text, never a focusable destination.
   copy.querySelectorAll("a").forEach(anchor => {

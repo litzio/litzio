@@ -161,6 +161,7 @@ export const NOTIFICATION_SCENARIOS = [
   "text-mode",
   "ui-language",
   "document-view-editing",
+  "highlight-sets",
 ];
 
 /** Production HTTP has a different startup and filesystem policy; run it against its own Host. */

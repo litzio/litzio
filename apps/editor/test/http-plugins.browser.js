@@ -777,7 +777,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await expect(page.getByText(hint, { exact: true })).toBeVisible();
   if (screenshots) await capture("after-1440-light");
 
-  // A failed request to check the entire list can be dismissed in the window notification center.
+  // A successful retry clears the list-wide failure from the notification center.
   const checkUpdates = pluginList.getByRole("button", { name: "Check for updates", exact: true });
   const listFailure = "Fixture update check failed.";
   await page.route("**/api/plugins", route => route.request().postDataJSON()?.action === "check-updates"
@@ -786,10 +786,11 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const failureCard = page.locator("#notification-list").getByRole("listitem").filter({ hasText: listFailure });
   await expect(failureCard).toBeVisible();
   await expect(pluginList.getByRole("alert")).toHaveCount(0);
-  await failureCard.getByRole("button", { name: "Dismiss notification" }).click();
-  await expect(failureCard).toBeHidden();
   await page.unrouteAll({ behavior: "wait" });
+  const retry = page.waitForResponse(response => response.url().endsWith("/api/plugins") &&
+    response.request().method() === "POST" && response.request().postDataJSON()?.action === "check-updates");
   await checkUpdates.click();
+  expect((await retry).ok()).toBe(true);
   await expect(failureCard).toHaveCount(0);
   await expect(checkUpdates).toBeEnabled();
 

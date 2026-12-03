@@ -1,6 +1,6 @@
 // Citation authoring: slash search and insertion, the citation form's key group and role,
 // Cancel/Apply/Remove, Undo/Redo and Save → Reload. The external BibTeX file is never written.
-async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, waitForEditorFocus, bibliographyFixture }) => {
+async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocument, waitForEditorFocus, bibliographyFixture }) => {
   page.setDefaultTimeout(15000);
   const assert = (ok, message) => { if (!ok) throw Error(message); };
   const ready = () => page.locator('[data-testid="status"][data-operation="ready"]').waitFor({ state: 'attached' });
@@ -130,7 +130,10 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, wa
   await form.getByRole('button', { name: 'Remove key unicode', exact: true }).click();
   await page.getByTestId('citation-key').fill('bad key');
   await page.getByTestId('citation-add').click();
-  assert(await form.getByRole('alert').isVisible(), 'An invalid key is refused in the form');
+  const invalidKey = /A citation key cannot contain spaces, commas, semicolons, braces, brackets, backticks or backslashes/;
+  await expect(keyInput).toHaveAccessibleDescription(invalidKey);
+  await expect(page.getByRole('alert').filter({hasText:invalidKey})).toBeVisible();
+  await expect(keyInput).toHaveValue('bad key');
   await page.getByTestId('citation-key').fill('missing-key');
   await page.getByTestId('citation-key').press('Enter');
   await page.getByTestId('citation-key').fill('book');

@@ -1,12 +1,13 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Download, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button.tsx";
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
 import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { Input } from "@/components/ui/input.tsx";
+import { useNotifications } from "@/components/ui/notification-center.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
@@ -55,13 +56,11 @@ function WordChip({ set, text, color, revision }: { set: HighlightSet; text: str
   </li>;
 }
 
-function SetSection({ set, revision }: { set: HighlightSet; revision: string }) {
+function SetSection({ set, revision, onDelete }: {
+  set: HighlightSet; revision: string; onDelete(returnFocus: RefObject<HTMLButtonElement | null>): void;
+}) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameRevision, setRenameRevision] = useState<string>();
-  const saveProblem = useHighlightSaveProblem();
-  const [deleting, setDeleting] = useState<string>();
-  const [deleteError, setDeleteError] = useState(false);
-  const [pending, setPending] = useState(false);
   const [word, setWord] = useState("");
   const [color, setColor] = useState<HighlightColor>("blue");
   const deleteButton = useRef<HTMLButtonElement>(null);
@@ -79,18 +78,18 @@ function SetSection({ set, revision }: { set: HighlightSet; revision: string }) 
         <h3 className="type-item-name highlight-set-section-name">{set.name}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={() => downloadSet(set)}><Download aria-hidden="true" />{i18n.t("Export set")}</Button>
         <Button ref={renameButton} type="button" variant="ghost" size="sm" onClick={() => { setRenameRevision(revision); setRenaming(set.name); }}><Pencil aria-hidden="true" />{i18n.t("Rename")}</Button>
-        <Button ref={deleteButton} type="button" variant="ghost" size="sm" onClick={() => { setDeleteError(false); setDeleting(revision); }}><Trash2 aria-hidden="true" />{i18n.t("Delete set")}</Button>
-      </> : <><form className="highlight-set-form" onSubmit={async event => {
+        <Button ref={deleteButton} type="button" variant="ghost" size="sm" onClick={() => onDelete(deleteButton)}><Trash2 aria-hidden="true" />{i18n.t("Delete set")}</Button>
+      </> : <form className="highlight-set-form" onSubmit={async event => {
         event.preventDefault();
         if (!renaming.trim() || !await renameHighlightSet(set.id, renaming, renameRevision ?? revision, () => setRenameRevision(undefined))) return;
         setRenaming(null);
         requestAnimationFrame(() => renameButton.current?.focus());
       }}>
-        <Input autoFocus aria-label={i18n.t("Set name")} value={renaming} maxLength={HIGHLIGHT_NAME_MAX} onChange={event => setRenaming(event.target.value)}
+        <Input autoFocus aria-label={i18n.t("Set name")} title={renameRevision === undefined ? set.name : undefined} value={renaming} maxLength={HIGHLIGHT_NAME_MAX} onChange={event => setRenaming(event.target.value)}
           onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setRenaming(null); } }} />
         <Button type="submit" size="sm" disabled={!renaming.trim()}>{i18n.t("Done")}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>{i18n.t("Cancel")}</Button>
-      </form>{renameRevision === undefined ? <p className="type-helper">{set.name}</p> : null}</>}
+      </form>}
     </header>
     {set.words.length ? <ul className="highlight-word-list" aria-label={i18n.t("Words in {{name}}", { name: set.name })}>
       {set.words.map(item => <WordChip key={item.text} set={set} text={item.text} color={item.color} revision={revision} />)}
@@ -103,17 +102,6 @@ function SetSection({ set, revision }: { set: HighlightSet; revision: string }) 
         <Plus aria-hidden="true" />{existing ? i18n.t("Change color") : i18n.t("Add")}
       </Button>
     </form>
-    {deleting ? <DangerConfirmation title={i18n.t("Delete the highlight set “{{name}}”?", { name: set.name })}
-      description={i18n.t("Its words and the documents and folders using it stop showing these highlights. Documents are not changed.")}
-      confirmDisabled={deleteError}
-      action={i18n.t("Delete set")} pending={pending} error={deleteError ? i18n.t(saveProblem === "conflict" ? HIGHLIGHT_CONFLICT : "Could not confirm deletion. Close this dialog and check the current list.") : ""} returnFocus={deleteButton}
-      onConfirm={async () => {
-        if (pending || deleteError) return;
-        setPending(true);
-        if (await deleteHighlightSet(set.id, deleting)) setDeleting(undefined);
-        else setDeleteError(true);
-        setPending(false);
-      }} onClose={() => setDeleting(undefined)} /> : null}
   </section>;
 }
 
@@ -126,7 +114,20 @@ export function HighlightSetSettings() {
   const [importing, setImporting] = useState(false);
   const [fileError, setFileError] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<{ id: string; revision: string; returnFocus: RefObject<HTMLButtonElement | null> }>();
+  const [deleteError, setDeleteError] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const deletingSet = deleting && state.sets.find(set => set.id === deleting.id);
+  const saveError = saveProblem && i18n.t(saveProblem === "unavailable" ? "Could not read highlight sets from the Host."
+    : saveProblem === "conflict" ? HIGHLIGHT_CONFLICT
+    : saveProblem === "rejected" ? "The Host rejected the highlight change. Refresh the settings and try again."
+    : "The highlight change could not be confirmed. Check the settings before trying again.");
+  useNotifications([
+    ...(fileError ? [{ id: "highlight-file", severity: "error" as const,
+      message: i18n.t("Could not read the highlight set file. Choose a UTF-8 JSON file under 1 MB.") }] : []),
+    ...(saveError && !deletingSet ? [{ id: `highlight-settings:${saveProblem}`, severity: "error" as const, message: saveError }] : []),
+  ]);
   const hasDeviceSets = deviceHighlightSets().length > 0;
   const importSet = async (run: () => Promise<boolean>) => {
     setFileError(false);
@@ -164,8 +165,10 @@ export function HighlightSetSettings() {
         {i18n.t("Import existing sets from this device")}
       </Button> : null}
     </div>
-    {fileError ? <p role="alert">{i18n.t("Could not read the highlight set file. Choose a UTF-8 JSON file under 1 MB.")}</p> : null}
-    {state.sets.map(set => <SetSection key={set.id} set={set} revision={state.revision} />)}
+    {state.sets.map(set => <SetSection key={set.id} set={set} revision={state.revision} onDelete={returnFocus => {
+      setDeleteError(false);
+      setDeleting({ id: set.id, revision: state.revision, returnFocus });
+    }} />)}
     <form className="highlight-set-form highlight-set-new" onSubmit={async event => {
       event.preventDefault();
       if (creating || !state.revision) return;
@@ -177,9 +180,16 @@ export function HighlightSetSettings() {
         onChange={event => setName(event.target.value)} />
       <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || creating || !state.revision}><Plus aria-hidden="true" />{i18n.t("New set")}</Button>
     </form>
-    {saveProblem ? <p role="alert">{i18n.t(saveProblem === "unavailable" ? "Could not read highlight sets from the Host."
-      : saveProblem === "conflict" ? HIGHLIGHT_CONFLICT
-      : saveProblem === "rejected" ? "The Host rejected the highlight change. Refresh the settings and try again."
-      : "The highlight change could not be confirmed. Check the settings before trying again.")}</p> : null}
+    {deleting && deletingSet ? <DangerConfirmation title={i18n.t("Delete the highlight set “{{name}}”?", { name: deletingSet.name })}
+      description={i18n.t("Its words and the documents and folders using it stop showing these highlights. Documents are not changed.")}
+      confirmDisabled={deleteError} action={i18n.t("Delete set")} pending={deletePending} returnFocus={deleting.returnFocus}
+      error={deleteError ? i18n.t(saveProblem === "conflict" ? HIGHLIGHT_CONFLICT : "Could not confirm deletion. Close this dialog and check the current list.") : ""}
+      onConfirm={async () => {
+        if (deletePending || deleteError) return;
+        setDeletePending(true);
+        if (await deleteHighlightSet(deleting.id, deleting.revision)) setDeleting(undefined);
+        else setDeleteError(true);
+        setDeletePending(false);
+      }} onClose={() => setDeleting(undefined)} /> : null}
   </div>;
 }

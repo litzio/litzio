@@ -32,7 +32,7 @@ button {
 /* UI prose shares Korean eojeol wrapping across the shell, portals and embedded forms.
  * Draft status is a sibling of those forms inside the editor, so owns a prose boundary too.
  * Low specificity leaves each surface's existing nowrap/ellipsis and overflow rules in charge. */
-:where(.app-shell, .ui-portal, .block-properties-form, .ui-notice, .in-place-status, .draft-status, .form-hint) {
+:where(.app-shell, .ui-portal, .block-properties-form, .ui-notice, .in-place-status, .form-hint) {
   word-break: var(--word-break-document);
   overflow-wrap: anywhere;
 }
@@ -2618,16 +2618,6 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 .link-form .form-actions, .reference-form .form-actions { flex-basis: 100%; flex-wrap: wrap; }
 
-.link-form-error {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--id-color-danger);
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-label);
-  word-break: var(--word-break-document);
-  overflow-wrap: anywhere;
-}
-
 .inline-math {
   position: relative;
 }
@@ -2983,16 +2973,6 @@ ul.list[data-type="taskList"] > li > label > input {
 /* Match the collapsed disclosure's label-line clearance above Done. */
 .figure-properties details[open] { padding-bottom: var(--space-1); }
 
-.draft-status {
-  margin: var(--space-1) 0 0;
-  color: var(--id-color-warning);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  font-family: var(--font-family-sans);
-  line-height: var(--line-height-label);
-  text-align: left;
-}
-
 .overlay-title { margin: 0;  }
 
 /* The Document panel docks only where the document keeps a readable width beside both panels
@@ -3157,12 +3137,10 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 .folder-picker-option[aria-selected="true"]:hover { background: var(--id-color-surface-selected-hover); }
 .folder-picker-meta { padding: var(--space-4); color: var(--id-color-text-muted); }
 .folder-picker-meta { position: absolute; top: 0; pointer-events: none; }
-.folder-picker-error { padding: var(--space-2) var(--space-3); color: var(--id-color-danger); overflow-wrap: anywhere; }
 .folder-picker-preview { flex: 0 0 25%; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: var(--space-2); border-left: var(--border-width) solid var(--id-color-border); }
 .folder-picker-preview .file-preview-image { min-width: 0; max-height: 100%; }
 .folder-picker-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); }
 .folder-picker-new > input { flex: 1; min-width: 0; }
-.folder-picker-new > p { flex-basis: 100%; color: var(--id-color-danger); }
 .folder-picker-footer { flex-wrap: wrap; }
 .folder-picker-target { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
 .folder-picker-target > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3488,7 +3466,6 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .code-block-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
 .code-block-controls .code-language-control { margin: 0; }
 .code-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-family: var(--font-family-sans); font-size: var(--font-size-sm); }
-.code-copy [role="alert"] { color: var(--id-color-danger); overflow-wrap: anywhere; }
 
 .document-tabs-overflow { flex: 0 0 auto; gap: 0; margin-inline: 0; }
 .document-tabs-menu-name { overflow-wrap: anywhere; min-width: 0; }

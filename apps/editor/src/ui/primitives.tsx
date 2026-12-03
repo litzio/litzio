@@ -9,8 +9,8 @@ export function fieldErrorText(message: string) {
 }
 
 /** The input or action names this message with aria-describedby. */
-export function FieldError({ id, side = "bottom", anchor, portalContainer, children }: {
-  id: string; side?: "top" | "bottom"; anchor?: HTMLElement | null; portalContainer?: HTMLElement | null; children: ReactNode;
+export function FieldError({ id, side = "bottom", align = "start", anchor, portalContainer, children }: {
+  id: string; side?: "top" | "bottom"; align?: "start" | "end"; anchor?: HTMLElement | null; portalContainer?: HTMLElement | null; children: ReactNode;
 }) {
   useTranslation();
   const shown = !!children;
@@ -29,7 +29,7 @@ export function FieldError({ id, side = "bottom", anchor, portalContainer, child
   if (!shown) return null;
   return <Popover open modal={false}>
     <PopoverContent portalContainer={portalContainer} anchor={() => anchor ?? document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(id)}"]`)}
-      side={side} align="start" initialFocus={false} finalFocus={false}
+      side={side} align={align} initialFocus={false} finalFocus={false}
       className="field-error-popover" positionerClassName="field-error-positioner" role="presentation">
       <div id={id} role="alert">{typeof children === "string" ? fieldErrorText(children) : children}</div>
     </PopoverContent>

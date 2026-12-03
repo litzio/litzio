@@ -48,7 +48,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toBeEnabled();
   changeFolderContents();
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('Close this dialog and confirm again');
+  await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toHaveAccessibleDescription(/Close this dialog and confirm again/);
+  await expect(page.getByRole('alert').filter({hasText:'Close this dialog and confirm again'})).toBeVisible();
   await cancel();
   await expect(row('trash-target')).toBeVisible();
   // The document is physically in trash-target, but its opened path passes through a junction/symlink.
@@ -68,8 +69,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path.endsWith(sep+'inside.md'))).toBe(true);
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('inside.md');
-  await expect(dialog.getByRole('alert')).toContainText('Save these documents');
+  await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toHaveAccessibleDescription(/Save these documents.*inside\.md/);
   await cancel();
   await page.keyboard.press('Control+s');
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toBeVisible();
@@ -184,11 +184,17 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await page.getByRole('combobox').fill('> This document’s tables');
   await page.getByRole('option',{name:'This document’s tables: wrap long text',exact:true}).click();
   page.on('request', track); await context('a.md','Rename…');
-  await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('b');
-  await dialog.getByRole('button',{name:'Rename',exact:true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('already exists');
-  await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('renamed.MD');
-  await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+  const fileName = dialog.getByRole('textbox',{name:'File name',exact:true});
+  const renameFile = dialog.getByRole('button',{name:'Rename',exact:true});
+  await fileName.fill('a/b');
+  await renameFile.click();
+  await expect(fileName).toHaveAccessibleDescription('Enter a valid file name without an extension or directory path.');
+  await expect(fileName).toHaveValue('a/b');
+  await fileName.fill('b');
+  await renameFile.click();
+  await expect(fileName).toHaveAccessibleDescription(/already exists/);
+  await fileName.fill('renamed.MD');
+  await renameFile.click();
   await dialog.waitFor({state:'hidden'}); await row('renamed.md').waitFor();
   await expect(activeDocument(page).getByTestId('document-editor')).toHaveAttribute('data-table-wrap','false');
   const rememberedWrap = await page.evaluate(()=>JSON.parse(localStorage.getItem("litzio.tableWrapDocuments.v2")));
@@ -216,13 +222,13 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await context('diagram.svg','Rename…');
   await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('updated');
   await dialog.getByRole('button',{name:'Rename',exact:true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('ref.md');
+  await expect(page.getByRole('alert').filter({hasText:'ref.md'})).toBeVisible();
   for (const width of [1440, 640]) {
     await page.setViewportSize({width,height:900}); await page.evaluate(() => document.fonts.ready);
     if (screenshots) await page.screenshot({path:`tmp/file-actions-evidence/media-dirty-${width}.png`});
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   }
-  await expect(dialog.getByRole('alert')).toContainText('Save these documents before renaming');
+  await expect(dialog.getByRole('textbox',{name:'File name',exact:true})).toHaveAccessibleDescription(/Save these documents before renaming/);
   await cancel(); await page.setViewportSize({width:1440,height:900});
   expect((await (await page.request.get(origin+'/api/document?path='+encodeURIComponent(file('ref.md')), { headers: { Connection: "close" } })).json()).source).not.toContain('Applied edit.');
   await row('ref.md').click(); await expect(caption()).toContainText('Applied edit.');
@@ -234,7 +240,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await context('diagram.svg','Rename…');
   await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('updated');
   await dialog.getByRole('button',{name:'Rename',exact:true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('Save these documents before renaming the image: ref.md');
+  await expect(dialog.getByRole('textbox',{name:'File name',exact:true})).toHaveAccessibleDescription(/Save these documents before renaming the image: ref\.md/);
   await cancel(); await row('ref.md').focus(); await row('ref.md').press('Enter');
   await expect(page.getByRole('textbox',{name:'Alt text',exact:true})).toHaveValue('Unapplied alt');
   await page.getByTestId('figure-alt').press('Escape');
@@ -405,7 +411,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   try {
     await context('pending-renamed.md','Delete file…');
     await dialog.getByRole('button',{name:'Delete file',exact:true}).click();
-    await expect(dialog.getByRole('alert')).toContainText('Fixture deletion failure');
+    await expect(dialog.getByRole('button',{name:'Delete file',exact:true})).toHaveAccessibleDescription(/Fixture deletion failure/);
     expect(deletionAttempts).toBe(1);
     expect(await recoveryRecords(page)).toEqual(recoveryBeforeFailure);
     await cancel();

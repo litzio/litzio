@@ -40,8 +40,9 @@ async (page, { expect, assistantFixture, openPath }) => {
   await page.getByRole('button', { name: 'Saving & recovery', exact: true }).click();
   await review.click();
   await confirmation.getByRole('checkbox', { name: 'Also remove empty settings folders', exact: true }).check();
-  await confirmation.getByRole('button', { name: 'Delete data and restart', exact: true }).click();
-  await expect(confirmation.getByRole('alert')).toBeVisible();
+  const confirm = confirmation.getByRole('button', { name: 'Delete data and restart', exact: true });
+  await confirm.click();
+  await expect(confirm).toHaveAccessibleDescription('Save your changes, then restart to update.');
   await expect.poll(() => page.evaluate(() => window.__resetCalls)).toEqual([{ removeFolders: true, revision: 'reviewed-fixture' }]);
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.keyboard.press('Escape');

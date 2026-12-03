@@ -588,6 +588,13 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(table.getByRole('button',{name:'Filter score',exact:true})).toHaveAttribute('aria-pressed','false');
   await table.getByRole('button',{name:'Filter score',exact:true}).click();
   await filter.getByLabel('Minimum',{exact:true}).fill('99');
+  const maximum = filter.getByLabel('Maximum',{exact:true});
+  await maximum.fill('1');
+  await filter.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(table.locator('tbody').getByRole('alert')).toHaveText('Check the range.');
+  await expect(maximum).toHaveAccessibleDescription('Check the range.');
+  await expect(table.getByRole('button',{name:'Filter score',exact:true})).toHaveAttribute('aria-pressed','false');
+  await maximum.fill('');
   await filter.getByRole('button',{name:'Apply',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.getByRole('status')).toHaveText('1 / 61');

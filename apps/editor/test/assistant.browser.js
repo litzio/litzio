@@ -8,9 +8,16 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   let settings = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium' };
   const models = [{ id: 'sol', model: 'gpt-6.1-sol', displayName: 'GPT Sol', description: 'General model', defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['medium', 'high'].map(reasoningEffort => ({ reasoningEffort })) },
     { id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', description: 'Fast model', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }];
-  let skillsFail = false, longSkills = false, skillLookups = 0;
+  let skillsFail = false, skillsPartial = false, longSkills = false, skillLookups = 0;
   const skill = { displayName: 'Fixture · 문서 안내', name: 'litzio-guide', path: 'C:/assistant/.agents/skills/litzio-guide/SKILL.md', description: 'Explain Litzio documents and assistant tools' };
-  await page.route('**/api/assistant/skills*', route => { skillLookups++; return route.fulfill(skillsFail ? { status: 503, json: { error: 'Skills unavailable' } } : { json: { skills: longSkills ? Array.from({ length: 24 }, (_, index) => ({ ...skill, name: `scroll-skill-${index}`, path: skill.path + index })) : [skill], errors: [] } }); });
+  await page.route('**/api/assistant/skills*', route => {
+    skillLookups++;
+    if (skillsFail) return route.fulfill({ status: 503, json: { error: 'Skills unavailable' } });
+    return route.fulfill({ json: {
+      skills: longSkills ? Array.from({ length: 24 }, (_, index) => ({ ...skill, name: `scroll-skill-${index}`, path: skill.path + index })) : [skill],
+      errors: skillsPartial ? [{ path: 'fixture/invalid/SKILL.md', message: 'Missing skill name' }] : [],
+    } });
+  });
   const copilotOptions = { reasoningEffortSource: 'cli', currentMode: 'agent', modes: [{ id: 'agent', name: 'Agent', description: '' }, { id: 'plan', name: 'Plan', description: '' }] };
   const copilotModels = ['auto', 'copilot-model'].map(id => ({ id, model: id, displayName: id === 'auto' ? 'Auto' : 'Copilot fixture model', description: '', supportedReasoningEfforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].map(reasoningEffort => ({ reasoningEffort })), defaultReasoningEffort: 'medium' }));
   let refreshes = 0, connectionAvailable = true;
@@ -568,11 +575,16 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(message).not.toHaveValue(/\$litzio-guide/);
   await message.click(); await message.press('ControlOrMeta+A'); await message.press('Backspace'); skillsFail = true;
   await page.keyboard.type('/');
-  await expect(skillOptions.getByRole('alert')).toContainText('Skills unavailable');
+  await expect(message).toHaveAccessibleDescription('Could not load some skills. Skills unavailable');
+  await expect(panel.getByRole('alert').filter({hasText:'Skills unavailable'})).toBeVisible();
   await message.press('Escape'); skillsFail = false;
+  skillsPartial = true;
   await message.fill(''); await page.keyboard.type('/lit', { delay: 60 });
+  await expect(message).toHaveAccessibleDescription('Could not load some skills. fixture/invalid/SKILL.md: Missing skill name');
   await expect(skillOptions.getByRole('option')).toBeVisible();
   await skillOptions.getByRole('option').click();
+  await expect(message).not.toHaveAccessibleDescription(/Missing skill name/);
+  skillsPartial = false;
   await message.click(); await message.press('ControlOrMeta+A'); await message.press('Backspace');
   await page.keyboard.type('What changed in the current document?', { delay: 30 });
   await expect(draftChips).toHaveCount(1);
@@ -1179,6 +1191,21 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   expect(await copyAnswer.evaluate(element => element.matches(':focus-visible'))).toBe(true);
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => navigator.clipboard.readText().then(text => text.replace(/\r\n/g, '\n')))).toBe(markdownSource + '\n\n' + finalSource);
+  const copyFailure = 'Clipboard access is unavailable. Select the plaintext and copy it manually.';
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => Promise.reject(new Error('Clipboard denied')) });
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false });
+  });
+  try {
+    await copyAnswer.click();
+    await expect(copyAnswer).toHaveAccessibleDescription(copyFailure);
+    await expect(panel.getByRole('alert').filter({hasText:copyFailure})).toBeVisible();
+  } finally {
+    await page.evaluate(() => {
+      delete navigator.clipboard.writeText;
+      delete document.execCommand;
+    });
+  }
   selected.turns[0].items.pop();
   await expect(panel.getByText('마지막 답변', { exact: true })).toHaveCount(0);
 

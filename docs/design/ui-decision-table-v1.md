@@ -48,7 +48,7 @@
 | 독립 작업을 열어 다른 문서와 오간다 | 작업 탭 | 기존 탭 / ViewWorkspace | Settings·템플릿 갤러리·Plugin은 작업 막대·명령 센터로 진입 · 오류는 탭/알림에 표시 · Plugin 탭에는 문서 탭의 Save/복구 세션 없음 ([탭 수명](plugin-screens-v1.md#연결-수명), 문서 보기의 [내용 편집](plugin-screens-v1.md#내용-편집)은 블록을 벗어날 때 저장) | [화면 코드](plugin-screens-v1.md) | 문서 탭은 별도 [편집 세션](editing-session-save-v1.md#editor-ownership)을 갖는다. 집계·작업 목록을 문서 본문처럼 꾸미지 않는다. |
 | 문서를 보며 보조 작업을 동시에 한다 | 도킹 패널 | 기존 shell 패널 · 답변 동작은 CopyButton icon-sm + Tooltip | 사용자 오른쪽 말풍선·AI 왼쪽 본문, turn 끝 복사 1개 ([역할 구분](main-agent-v1.md#대화와-표시)) · Assistant로 진입 · Esc는 열린 선택 팝업부터 닫음 · 좁은 창 Escape/Close는 이전 편집 focus 복귀 ([비서 계약](main-agent-v1.md#대화와-표시)) | [AssistantPanel](../../apps/editor/src/shell/AssistantPanel.tsx) | 좁은 창의 modal 전환은 [현재 패널 계약](main-agent-v1.md#대화와-표시)을 따른다. 파일 참조는 대상 Host의 Explorer ContextMenu에서 초안 칩으로 추가하며(`@` 검색 제거, #1253), `/` Codex 스킬은 기존 후보 UI·칩·경로 Tooltip을 사용한다([스킬 계약](main-agent-v1.md#현재-한계)). Button·Tooltip을 재사용한다([#1047 계약](main-agent-v1.md#대화와-표시)). 범용 Plugin 패널 API는 없다. |
 | 현재 작업에서 확인이나 별도 입력 경계가 필요하다 | 모달 | Dialog / DangerConfirmation / 기존 파일 picker | 제목→대상→명시적 동작 · 안전한 취소·focus 복귀 · busy 중복 실행 방지 ([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위)) | [FolderDialog](../../apps/editor/src/shell/FolderDialog.tsx) | 확인·파일 선택만으로 제한하는 새 규칙은 없다. 파일·복구에 metadata의 바깥 적용을 이식하지 않는다([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위)). |
-| 앱 전체 설정을 바꾼다 | 작업 탭 | Settings / PluginSettings | 앱 설정은 즉시 반영 · 문서 Save와 분리 · 선택값 저장 오류는 입력 피드백 ([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위), [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)) | [SettingsDialog](../../apps/editor/src/shell/SettingsDialog.tsx) | [AI 설정의 순차 자동 저장](main-agent-v1.md#연결과-설정)의 저장 시점은 각 계약을 따른다. [#1032 탭 수명·키보드·캡처](editor-ux-shell-v1.md#settings-task-tab-1032)를 따른다. |
+| 앱 전체 설정을 바꾼다 | 작업 탭 | Settings / PluginSettings | 앱 설정은 즉시 반영 · 문서 Save와 분리 · 선택값 저장 오류는 해당 컨트롤의 말풍선 · 강조 세트 가져오기 실패는 알림 센터 ([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위), [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)) | [SettingsDialog](../../apps/editor/src/shell/SettingsDialog.tsx) | [AI 설정의 순차 자동 저장](main-agent-v1.md#연결과-설정)의 저장 시점은 각 계약을 따른다. [#1032 탭 수명·키보드·캡처](editor-ux-shell-v1.md#settings-task-tab-1032)를 따른다. |
 
 - Status: Implemented
 - Last verified: 2026-11-16 — #1662 문서·현재 코드·연결 계약을 정적으로 대조했다. 제품·브라우저 실행 재검증 없음.
@@ -71,8 +71,8 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 
 - Dialog에 `DialogTitle`을 둔다. 시각적으로 숨길 때는 `sr-only`를 사용한다([현재 Dialog 구성](../../apps/editor/src/components/ui/dialog.tsx), [단축키 제목](../../apps/editor/src/shell/KeyboardShortcutsDialog.tsx)).
 - 작업 결과와 백그라운드 소식은 창의 알림 센터를 사용한다. 심각도 아이콘과 접근성 이름이 종류를 표시하며, 이동 동작은 테두리 버튼이다.
-- 입력 오류와 대화상자 실패는 [FieldError](../../apps/editor/src/ui/primitives.tsx) 말풍선을 컨트롤에 붙인다. 입력은 `aria-invalid`와 `aria-describedby`를 사용한다.
-- 불러오는 중·렌더 실패·연결 불가처럼 대상의 상태를 표시할 때는 기존 슬롯에 `InPlaceStatus` 또는 `Status`를 사용한다. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다.
+- 입력 오류와 대화상자 실패는 [FieldError](../../apps/editor/src/ui/primitives.tsx) 말풍선을 컨트롤에 붙인다. 거절한 입력은 `aria-invalid`와 `aria-describedby`를 사용한다.
+- 불러오는 중·렌더 실패·연결 불가·표 조건 오류는 기존 내용 자리에 `InPlaceStatus` 또는 `Status`를 사용한다. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다.
 - 새 flex/grid 형제 배치는 `space-x/y-*` 대신 토큰에 맞는 `gap-*`를 쓴다([DialogHeader/Footer](../../apps/editor/src/components/ui/dialog.tsx)).
 - Tailwind로 같은 폭·높이를 지정할 때 `size-*`를 사용한다. 컨트롤 크기는 새 수치 대신 기존 size variant·토큰을 고른다([Button](../../apps/editor/src/components/ui/button.tsx)).
 
