@@ -743,7 +743,7 @@ function EditorApp() {
           }
         }
       }
-      if (destinationFolder && tab && (owner?.editorRef.current?.hasUnsavedChanges() || tab.restored)) {
+      if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
         openDocuments.push({ path: entry.path });
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
