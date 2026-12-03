@@ -27,6 +27,7 @@
 | 플러그인 파일의 위치와 이름 | 0.30.0 | 화면 `pickPath({kind:"newFile", ...})`. [새 파일 위치와 이름](plugin-screens-v1.md#새-파일-위치와-이름-2098)을 따른다. |
 | 플러그인 데이터 폴더 | 0.31.0 | Node 처리 코드의 `PluginContext.dataDirectory: string`. [플러그인 데이터 폴더](#플러그인-데이터-폴더-2118)를 따른다. |
 | 복합 확장자 파일 동작 | 0.32.0 | `fileActions[].extensions`의 복합 확장자(예: `.excalidraw.svg`), 구체적 확장자 우선과 이미지 미리보기 대비 기본 열기. [파일 동작](#파일-동작-2018)을 따른다. |
+| 여러 화면과 화면 사이 신호 | 0.34.0 | 선택 `screens`, 화면 prop `openScreen`·`channel`, SDK 타입 `ScreenOpenScreen`·`ScreenChannel`. [화면 계약](plugin-screens-v1.md#화면을-나란히-열기-2208)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
@@ -47,7 +48,7 @@
 
 선택 `repository`는 공개 GitHub 주소다. 저장소 주소(`https://github.com/<owner>/<repo>`)나 하위 폴더 주소(`https://github.com/<owner>/<repo>/tree/<ref>/<폴더>`)만 받으며 SDK가 형식을 검증한다. 로컬 폴더로 설치한 플러그인도 이 칸이 있으면 업데이트 확인·적용은 GitHub 기준이다([GitHub 출처](#github-출처)).
 
-선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`도 있다. 공개 작업은 id·version·effect(read/write)·scope·assistant·inputSchema·outputSchema를 선언한다. 생략 기본값은 version 1, read, host, assistant false, 빈 schema다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다.
+선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·effect(read/write)·scope·assistant·inputSchema·outputSchema를 선언한다. 생략 기본값은 version 1, read, host, assistant false, 빈 schema다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다.
 
 아이콘은 제공된 이름 또는 artifact 내부 SVG/PNG다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
 

@@ -25,6 +25,19 @@ test('settings save incrementally and health checks must be host reads accepting
  assert.throws(()=>validateManifest({...card,healthCheck:'check',operations:[{id:'check',effect:'write'}]}));
  assert.equal(validateManifest({...card,healthCheck:'check',operations:[{id:'check'}]}).contributes.healthCheck,'check');
 });
+test('additional screens preserve the main screen and require distinct IDs and package-local entries', () => {
+ const detail = {id:'detail',title:'Detail',entry:'detail.jsx'};
+ assert.deepEqual(validateManifest(card).contributes.screens, [
+  {id:'main',title:'Code',entry:'screen.jsx',icon:'LayoutDashboard',primary:true},
+ ]);
+ assert.deepEqual(validateManifest({...card,screens:[detail]}).contributes.screens.slice(1), [
+  {...detail,icon:'LayoutDashboard',primary:false},
+ ]);
+ for (const screens of [[detail,detail], [{...detail,id:'main'}]])
+  assert.throws(() => validateManifest({...card,screens}), /Duplicate identity/);
+ for (const entry of ['../detail.jsx','..\\detail.jsx','/detail.jsx','C:detail.jsx'])
+  assert.throws(() => validateManifest({...card,screens:[{...detail,entry}]}), /Entry must stay inside package/);
+});
 test('file actions validate the screen and unambiguous default opens', () => {
  const action = { id: 'convert', label: ' Convert ', extensions: ['.pdf', '.docx', '.excalidraw.svg'] };
  assert.deepEqual(validateManifest(card).contributes.fileActions, []);

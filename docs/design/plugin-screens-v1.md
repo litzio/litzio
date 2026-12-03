@@ -18,13 +18,29 @@
 
 ## 화면 실행
 
-플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 screen은 artifact 내부 진입 파일이고 default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
+플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`을 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
 `invoke(localOperationId,input)`는 자기 plugin과 해당 화면의 HostClient에 고정한다. 공개 작업은 schema·effect·receipt를 공유하고 화면 전용 handler는 JSON을 전달한다. Core 문서 의미나 공식 저장을 화면에서 우회하지 않는다. disable·reload 및 위 연결 수명 조건에 따라 이전 화면을 내린다. 열린 화면은 연결 확인이 정상일 때 2초마다 코드 없이 revision을 확인하며 변경 시 새 코드를 받는다. 파일 감시·자동 reload는 아니다. import/render/cleanup 오류는 해당 화면에서 격리한다. async/event 오류는 작성자가 catch한다. 창 단위 경고·오류는 알림 센터에 올리고, 입력이나 화면 내용에 연결된 피드백은 Notice로 표시한다.
 
 invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명시적 PluginPublicError일 때), errorKind, inputIssues, receipt를 덧붙인다. 예: `invoke("lookup", input).catch(e => setError(e.code ? e.code + ": " + e.message : e.message))`. 일반 텍스트로 표시하고 innerHTML로 삽입하지 않는다. 입력 진단의 필드 경로·이유와 공개 오류의 code/message 제한은 [실행 계약](plugin-stage1-v1.md#호출자에게-전달하는-실패-1634)을 따른다. 성공 반환값은 계속 result이며 receipt를 씌우지 않는다. 실패 receipt가 uncertain이면 대상을 확인한 뒤 재시도 여부를 결정한다.
+
+### 화면을 나란히 열기 (#2208)
+
+기본은 한 화면이다. 사용자가 두 화면을 동시에 나란히 보며 따로 배치해야 할 때만 화면을 나눈다. 그 밖에는 한 화면 안에서 나눈다.
+
+신분증의 `screen`은 대표 화면 `main`이다. 선택 `screens`에 `{id,title,icon?,entry}`를 더할 수 있다. `id`는 소문자 영문자로 시작하며 소문자 영숫자와 점·하이픈으로 연결한다. 중복 ID와 `main`은 거절한다. 아이콘은 제공된 이름을 사용하고 생략하면 `LayoutDashboard`다. `entry`는 패키지 내부 파일이다. 각 진입점은 같은 번들 검증·32 MiB 상한·설치본 revision을 사용한다. 서로 다른 진입 파일의 번들 경로는 겹칠 수 없다.
+
+작업 막대에는 플러그인당 대표 화면 하나를 표시한다. 커맨드센터에는 선언한 화면마다 열기 항목을 표시한다. 화면 prop `openScreen(id, {beside?: boolean})`은 같은 플러그인의 화면을 여는 데 성공하면 `true`를 반환한다. 이미 열린 화면은 그 자리에서 활성화한다. 새 화면은 호출한 화면의 문서 그룹에 열고, `beside: true`이고 분할할 수 있으면 다른 그룹에 연다. 다른 그룹이 없으면 오른쪽에 만든다. 분할할 수 없는 폭이나 전체화면에서는 호출한 그룹을 쓴다. 선언하지 않은 화면이나 현재 열 수 없는 화면은 `false`를 반환한다. 화면 열기는 창의 상호작용이다.
+
+합성 회로 화면에서 파형을 여는 예는 [열기 전](assets/plugin-multi-screens-2208/1440-before.png), 1440px [밝은 테마](assets/plugin-multi-screens-2208/1440-light.png)·[어두운 테마](assets/plugin-multi-screens-2208/1440-dark.png), [1920×1080](assets/plugin-multi-screens-2208/1920-light.png), [640px의 한 그룹](assets/plugin-multi-screens-2208/640-dark.png)에서 확인할 수 있다.
+
+### 화면 사이 신호 (#2208)
+
+`channel.post(message)`는 같은 창과 연결에 열린 같은 플러그인의 다른 화면 구독자에게 JSON 값을 보낸다. `channel.subscribe(handler)`가 반환한 함수로 구독을 해제할 수 있다. React에서는 Effect의 정리 함수로 반환한다. 탭을 닫거나 reload에서 새 화면 revision을 읽거나 연결 교체로 화면이 내려가면 해당 구독도 해제된다. 발신 화면에는 전달하지 않고, 뒤늦게 구독한 화면에 지난 신호를 재생하지 않는다.
+
+메시지는 직렬화된 JSON의 UTF-8 크기로 최대 4 KiB다. 상한을 넘으면 `post`가 `screen_channel_limit`, JSON 값이 아니면 `screen_channel_invalid_message` 공개 오류를 던진다. 데이터는 한 곳(Node 처리 코드·저장소·파일)에 두고 화면 사이 통로로는 바뀜 신호만 보낸 뒤 각 화면이 다시 읽는다. 늦게 열린 화면도 같은 곳에서 현재 상태를 읽는다.
 
 ### 화면 저장소
 

@@ -21,7 +21,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.32.0";
+export const SDK_VERSION = "0.34.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const operation = z.strictObject({ id, version: z.number().int().positive().default(1), effect: z.enum(["read","write"]).default("read"), scope: z.enum(["host","folder"]).default("host"), assistant: z.boolean().default(false), inputSchema: schema.default({}), outputSchema: schema.default({}) });
@@ -63,12 +63,22 @@ const fileAction = z.strictObject({
   screenId: z.literal("main").default("main"),
   openByDefault: z.boolean().default(false),
 });
-const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),fileActions:z.array(fileAction).default([])});
+const additionalScreen = z.strictObject({
+  id,
+  title: z.string().refine(nonEmptyLine, "Expected a non-empty single-line title").transform(value => value.trim()),
+  icon: z.enum(SCREEN_ICONS).default("LayoutDashboard"),
+  entry: z.string().min(1),
+});
+const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),fileActions:z.array(fileAction).default([])});
 export function validateManifest(input:unknown) {
  const card=cardSchema.parse(input);
- for(const file of [card.entry,card.screen]) if(/^(?:[a-z]+:|[/\\])/i.test(file)||file.split(/[/\\]/).includes(".."))throw new Error("Entry must stay inside package");
+ for(const file of [card.entry,card.screen,...card.screens.map(screen=>screen.entry)]) if(/^(?:[a-z]+:|[/\\])/i.test(file)||file.split(/[/\\]/).includes(".."))throw new Error("Entry must stay inside package");
  if(!SCREEN_ICONS.includes(card.icon as any)&&(!pluginIconMime(card.icon)||/^(?:[a-z]+:|[/\\])/i.test(card.icon)||card.icon.split(/[/\\]/).includes("..")))throw new Error("Invalid icon path");
- for(const values of [card.operations,card.secrets,card.skills,card.fileActions])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
+ const screens = [
+  {id:"main",title:card.name,icon:SCREEN_ICONS.includes(card.icon as any)?card.icon:"LayoutDashboard",entry:card.screen,primary:true},
+  ...card.screens.map(screen => ({...screen, primary:false})),
+ ];
+ for(const values of [card.operations,card.secrets,card.skills,card.fileActions,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
  const defaultExtensions = card.fileActions.filter(action => action.openByDefault).flatMap(action => action.extensions);
  if (new Set(defaultExtensions).size !== defaultExtensions.length) throw new Error("Only one default file action per extension is allowed in a plugin");
  if(Array.isArray(card.settingsSchema.required)&&card.settingsSchema.required.length)throw new Error("settingsSchema.required must be empty");
@@ -76,7 +86,7 @@ export function validateManifest(input:unknown) {
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
  if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
  return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:SCREEN_ICONS.includes(card.icon as any)?undefined:card.icon,settingsSchema:card.settingsSchema,secrets:card.secrets,
- contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,screens:[{id:"main",title:card.name,icon:SCREEN_ICONS.includes(card.icon as any)?card.icon:"LayoutDashboard",entry:card.screen,primary:true}]}};
+ contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,screens}};
 }
 export type PluginManifest=ReturnType<typeof validateManifest>;
 export type OperationDefinition=z.infer<typeof operation>;
@@ -149,6 +159,7 @@ export { validatePluginSource } from "./authoring.ts";
 export { SCREEN_UI, SCREEN_UI_GUIDANCE } from "./screen-ui.ts";
 export type { ScreenNotification } from "./screen-ui.ts";
 export type { ScreenConfirmInput, ScreenPickPathInput, ScreenPickedPath, ScreenOpenDocumentResult } from "./screen-actions.ts";
+export type { ScreenOpenScreen, ScreenChannel } from "./screen-actions.ts";
 export type { ScreenChartProps, ScreenSelectProps, ScreenSliderProps, ScreenSummaryProps, ScreenDocumentViewProps, ScreenDocumentViewLayout, ScreenDocumentViewState, ScreenDocumentEditState, ScreenDocumentSavedBlock, ScreenDocumentViewApply, ScreenDocumentApplyState } from "./screen-ui.ts";
 export { documentViewChange, type ScreenDocumentViewChange } from "./document-view-change.ts";
 export type { ScreenLinkedDocumentItem, ScreenLinkedDocumentViewProps } from "./screen-ui.ts";
