@@ -12,9 +12,9 @@ import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { matchesFileAction } from "../shared/plugin-file-actions.ts";
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
-import type { ViewScreen } from "./views/view-api.ts";
+import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
-import type { ScreenFileOpen, ScreenNotificationOpen } from "@litzio/plugin-sdk";
+import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import type { ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
@@ -222,8 +222,8 @@ function EditorApp() {
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
     if (!client) return false;
-    const id = `screen-${screen.plugin}-${screen.id}`;
-    const group = targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
+    const id = screenTabId(screen);
+    const group = !placement || targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
     if (group?.active && group.active !== id && sessions.current.get(group.active)?.busyRef.current) return false;
     const next: ViewTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
     setViewTabs(previous => {
@@ -236,7 +236,25 @@ function EditorApp() {
     if (placement) placeTab(id, placement.group, placement);
     else if (group) activateTab(id);
     else placeTab(id);
-    if (targeted) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+    if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+    return true;
+  }
+
+  function openSiblingScreen(tab: ViewTab, id: string, options?: Parameters<ScreenOpenScreen>[1]): boolean {
+    if (operationRef.current || fileOperationPending || continuation || tab.client !== hostConnection.getScreenClient() ||
+        screenCatalog?.client !== tab.client) return false;
+    const screen = screens.find(screen => screen.plugin === tab.screen?.plugin && screen.id === id);
+    const source = navigation.groups.find(group => group.tabs.includes(tab.id));
+    if (!screen || !source) return false;
+    const targetId = screenTabId(screen);
+    const existing = navigation.groups.find(group => group.tabs.includes(targetId));
+    const group = existing?.id ?? (options?.beside && canSplit && !fullscreen
+      ? navigation.groups.find(group => group.id !== source.id)?.id ?? rightGroup
+      : source.id);
+    const active = navigation.groups.find(candidate => candidate.id === group)?.active;
+    if (active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
+    if (!openScreen(screen, { placement: { group } })) return false;
+    if (targetId !== activeId) focusAfterClose.current = true;
     return true;
   }
 
@@ -267,7 +285,7 @@ function EditorApp() {
   const galleryFocused = activeId === "templates";
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
   const activePreviewPath = activeViewTab?.pdf ?? activeViewTab?.html;
-  const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.html ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
+  const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.html ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
   const allTabs = [...taskTabs, ...tabs];
   const split = navigation.groups.length === 2;
   const [mainWidth, setMainWidth] = useState(0);
@@ -1549,7 +1567,7 @@ function EditorApp() {
   const activityItems: ActivityItem[] = [{ id: "templates", label: i18n.t("Template gallery"), icon: <FileText aria-hidden="true" />, active: activeId === "templates", run: openTemplateGallery },
     ...screens.filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
       const Icon = viewScreenIcon(screen.icon);
-      return { id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === `screen-${screen.plugin}-${screen.id}`, run: () => openScreen(screen),
+      return { id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
         icon: <PluginIcon client={getHostClient()} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} /> };
     })];
 
@@ -1768,7 +1786,8 @@ function EditorApp() {
                     directory: screenNewDirectory,
                     openFolder: (focus, signal) => openScreenFolder(tab.client, focus, signal),
                   }}
-                  onOpenDocument={(path, signal) => openViewDocument(path, tab.client, signal)} /> : null}
+                  onOpenDocument={(path, signal) => openViewDocument(path, tab.client, signal)}
+                  onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)} /> : null}
 
             </div>;
           })}

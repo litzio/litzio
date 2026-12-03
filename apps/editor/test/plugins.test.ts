@@ -1770,7 +1770,7 @@ test("Host SDK runtime is one self-contained JavaScript module with only Node bu
     }
   }
   const runtime = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles![0]!.contents).toString("base64")}`);
-  assert.equal(runtime.SDK_VERSION, "0.33.0");
+  assert.equal(runtime.SDK_VERSION, "0.34.0");
   assert.equal(typeof runtime.insertFootnote, "function");
   assert.equal(typeof runtime.removeFootnote, "function");
   assert.equal(typeof runtime.updateDocumentStatus, "function");
@@ -2481,17 +2481,33 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
     await host.invoke("trust", { id: "fixture.screen", registrationId: (await host.list())[0]!.registrationId });
     await host.invoke("enable", { id: "fixture.screen" });
     const first = host.viewScreens()[0]!; assert.match(first.code!, /First/);
+    assert.deepEqual(host.viewScreens().map(screen => screen.id), ["main"]);
     assert.equal(host.viewScreens(false)[0]!.code, undefined); assert.equal(host.viewScreens(false)[0]!.codeRevision, first.codeRevision);
     assert.equal(host.viewScreens(false)[0]!.fileActions[0]!.id, "first");
     assert.deepEqual((await host.invoke("screen-invoke", {plugin:"fixture.screen",operation:"fixture.screen.measurements",input:{}}) as any).result, [10,18,12,24]);
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, screens: [{ id: "collision", title: "Collision", entry: "screen.js" }] }));
+    const collision = await host.invoke("validate", { directory }) as { valid: boolean; errors: { message: string }[] };
+    assert.equal(collision.valid, false);
+    assert.match(collision.errors[0]!.message, /distinct bundle paths/);
     writeFileSync(path.join(directory, "part.jsx"), 'export const label = "Second";');
+    manifest.screens = [{ id: "detail", title: "Detail", icon: "Table", entry: "detail.jsx" }];
+    writeFileSync(path.join(directory, "detail.jsx"), 'export default function Detail(){return "Additional detail"}');
     manifest.fileActions = [{ id: "second", label: "Second action", extensions: [".pdf"] }];
     writeFileSync(manifestPath, JSON.stringify(manifest));
     assert.equal(host.viewScreens(false)[0]!.fileActions[0]!.id, "first");
+    const bundle = await host.invoke("bundle", { directory }) as { receipt: { outcome: string } };
+    assert.equal(bundle.receipt.outcome, "success");
+    assert.ok(existsSync(path.join(directory, "detail.bundle.js")));
     await host.invoke("reload", { id: "fixture.screen" });
     assert.match(host.viewScreens()[0]!.code!, /Second/); assert.notEqual(host.viewScreens()[0]!.codeRevision, first.codeRevision);
     assert.equal(host.viewScreens(false)[0]!.fileActions[0]!.id, "second");
+    const [main, detail] = host.viewScreens(false);
+    assert.deepEqual([main?.id, main?.primary, detail?.id, detail?.primary], ["main", true, "detail", false]);
+    assert.equal(detail?.code, undefined);
+    assert.equal(detail?.codeRevision, main?.codeRevision);
+    assert.match(host.viewScreens()[1]!.code!, /Additional detail/);
     await host.invoke("disable", { id: "fixture.screen" }); assert.deepEqual(host.viewScreens(), []);
+    fs.unlinkSync(path.join(directory, "screen.bundle.js"));
     writeFileSync(path.join(directory, "screen.jsx"), 'export default function Screen(){return <div>}');
     const validation: any = await host.invoke("validate", { directory });
     assert.equal(validation.valid, false); assert.equal(validation.errors[0].file, "screen.jsx"); assert.ok(validation.errors[0].line);
@@ -2500,6 +2516,25 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
   } finally { await host.close(); }
 });
 
+
+test("bundling refuses a screen output that would overwrite the Host entry before writing any files", async t => {
+  const directory = testDirectory(t, "litzio-bundle-collision-");
+  const host = new PluginHost(path.join(directory, "state.json"), {});
+  const hostEntry = path.join(directory, "index.bundle.js");
+  const source = Buffer.from('export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
+  writeFileSync(hostEntry, source);
+  writeFileSync(path.join(directory, "index.jsx"), 'export default function Wave(){return "wave"}');
+  writeCodePluginManifest(directory, { id: "fixture.collision", name: "Collision", entry: "index.bundle.js", screen: "screen.jsx",
+    screens: [{ id: "wave", title: "Wave", entry: "index.jsx" }] });
+  try {
+    const result = await host.invoke("bundle", { directory }) as { receipt: { outcome: string }; code: string; message: string };
+    assert.deepEqual(readFileSync(hostEntry), source);
+    assert.equal(existsSync(path.join(directory, "screen.bundle.js")), false);
+    assert.equal(result.receipt.outcome, "failure");
+    assert.equal(result.code, "screen_bundle_collision");
+    assert.match(result.message, /Host entry/);
+  } finally { await host.close(); }
+});
 
 test("screen dependency bundle stays offline, resolves production CSS text and shares the app React instance", async t => {
   const { bundleScreens, compileScreen } = await import("../server/plugins/screen-code.ts");
