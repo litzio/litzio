@@ -221,11 +221,12 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
   const create = page.getByRole('button', {name:'Create', exact:true});
   check(await create.isDisabled() && Number((await state(create)).opacity) < 1, 'Unavailable Create needs its disabled appearance');
   await input.fill('../invalid'); await page.getByRole('button', {name:'Create', exact:true}).click();
-  await page.getByTestId('new-error').waitFor();
+  const nameError = page.getByRole('alert').filter({hasText:'Enter a file name without a directory path.'});
+  await nameError.waitFor();
   check(await input.getAttribute('aria-invalid') === 'true', 'Rejected name needs an invalid field');
   await input.focus(); await settle();
   const invalid = await state(input);
-  check(invalid.border === (await state(page.getByTestId('new-error'))).color && results[0].focus.ringColor && invalid.ring.includes(results[0].focus.ringColor),
+  check(invalid.border === (await state(nameError)).color && results[0].focus.ringColor && invalid.ring.includes(results[0].focus.ringColor),
     'Error boundary must coexist with the interaction focus ring');
   await input.fill('valid');
   check(await input.getAttribute('aria-invalid') !== 'true', 'Correcting input did not clear invalid state');
@@ -280,7 +281,7 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
     'Native and Base UI secondary controls disagree');
   await page.getByTestId('figure-alt').press('Escape');
 
-  // Preview layout must not override the Notice's error role.
+  // The in-place preview retains the error palette.
   await page.locator('[data-document-tab][data-active=true] .equation').hover();
   await page.locator('[data-document-tab][data-active=true] .equation').getByRole('button', {name:'Equation properties', exact:true}).click();
   await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();

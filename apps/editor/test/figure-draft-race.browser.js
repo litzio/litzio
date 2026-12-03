@@ -35,7 +35,7 @@ async (page, { openPath, expect, reloadDocument }) => {
   const afterSelectionMove = {
     selectedFigure: await page.locator('[data-document-tab][data-active=true] .ProseMirror-selectednode').count() === 1,
     formOpen: await page.getByTestId('figure-editor').count() === 1,
-    draftStatus: await page.locator('[data-document-tab][data-active=true]').getByTestId('figure-draft-status').count() === 1,
+    draftStatus: await page.getByTestId('draft-indicator').count() === 1,
     focusedField: await page.evaluate(() => document.activeElement?.getAttribute('data-testid')),
   };
   if (afterSelectionMove.selectedFigure || !afterSelectionMove.formOpen) {
@@ -44,8 +44,7 @@ async (page, { openPath, expect, reloadDocument }) => {
 
   const typedAlt = 'Alt text entered after Figure selection moved.';
   await page.getByTestId('figure-alt').fill(typedAlt);
-  const draftActive = await page.locator('[data-document-tab][data-active=true]').getByTestId('figure-draft-status').isVisible() &&
-    await page.getByTestId("draft-indicator").isVisible();
+  const draftActive = await page.getByTestId('draft-indicator').isVisible();
   const altStayedInField = await page.getByTestId('figure-alt').inputValue() === typedAlt &&
     await figure.getByTestId('figure-image').getAttribute('alt') !== typedAlt;
   await page.getByTestId('figure-apply').click();

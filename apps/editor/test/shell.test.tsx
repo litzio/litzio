@@ -32,7 +32,7 @@ import type { RecoveryDiff } from "../src/recovery-diff.ts";
 import { DocumentDiagnosticError } from "@litzio/core";
 import { labelPropertyError } from "../src/label-rename.ts";
 import { labelError, targetLabelError } from "@litzio/core/label";
-import { FieldError } from "../src/ui/primitives.tsx";
+import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
 
 test("assistant account and quota use readable localized units, login labels and compact reset times", async t => {
@@ -394,8 +394,8 @@ test("field errors translate Core label syntax while preserving unknown details"
       }
       assert.equal(labelPropertyError(new Error("Unknown refusal")), "Unknown refusal");
       for (const [message, korean] of examples) {
-        const markup = renderToStaticMarkup(<FieldError id="label-error">{message}</FieldError>);
-        assert.ok(markup.includes(renderToStaticMarkup(<>{language === "ko" ? korean : message}</>)), markup);
+        assert.ok(message);
+        assert.equal(fieldErrorText(message), language === "ko" ? korean : message);
       }
     }
   } finally { await i18n.changeLanguage("en"); }

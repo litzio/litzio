@@ -98,7 +98,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(destination).toHaveValue(circuitFolder);
   await expect(circuitName).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(circuitDialog.getByRole("alert")).toHaveText("A file or folder with this name already exists.");
+  await expect(circuitName).toHaveAccessibleDescription("A file or folder with this name already exists.");
   await expect(circuitName).toBeFocused();
   await page.keyboard.press("Control+a");
   await page.keyboard.type("copy.LITZSIM");
@@ -109,11 +109,11 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await startCircuit.click();
   await circuitName.fill("nested/circuit");
   await circuitName.press("Enter");
-  await expect(circuitDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await expect(circuitName).toHaveAccessibleDescription("Enter a file name without a directory path.");
   if (separator === "\\") {
     await circuitName.fill("회로?");
     await circuitName.press("Enter");
-    await expect(circuitDialog.getByRole("alert")).toHaveText("Windows does not allow this file name.");
+    await expect(circuitName).toHaveAccessibleDescription("Windows does not allow this file name.");
     await expect(circuitName).toHaveValue("회로?");
     await expect(picked).toHaveText("");
   }
@@ -127,7 +127,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   const documentName = documentDialog.getByRole("textbox", { name: "New document name" });
   await documentName.fill("nested/circuit");
   await documentName.press("Enter");
-  await expect(documentDialog.getByRole("alert")).toHaveText("Enter a file name without a directory path.");
+  await expect(documentName).toHaveAccessibleDescription("Enter a file name without a directory path.");
   await documentName.fill("circuit.");
   await documentName.press("Enter");
   await expect(page.getByRole("tab", { name: "circuit..md", exact: true })).toBeVisible();
@@ -205,7 +205,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   } finally {
     await page.unroute("**/api/plugins", delayRegistration);
   }
-  await expect(picker.getByRole("alert")).toHaveText("This folder does not contain a plugin manifest (litzio-plugin.json). Choose a plugin folder.");
+  await expect(register).toHaveAccessibleDescription("This folder does not contain a plugin manifest (litzio-plugin.json). Choose a plugin folder.");
   await expect(input).toHaveValue(pluginFixture.folder);
   await expect(register).toBeEnabled();
   if (screenshots) {
@@ -258,12 +258,12 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   }
   await github.getByRole("textbox", { name: "GitHub address", exact: true }).fill("https://github.com/litzio-fixtures/rate-limited");
   await github.getByRole("button", { name: "Find", exact: true }).click();
-  const rateError = github.getByRole("alert");
+  const rateError = page.getByRole("alert").filter({ hasText: "GitHub rate limit reached." });
   const loginHint = "Sign in with GitHub CLI or set GH_TOKEN to raise the limit.";
   await expect(rateError).toContainText("GitHub rate limit reached. Try again after");
   await expect(github.getByText(loginHint, { exact: true })).toHaveCount(0);
   await page.keyboard.press("Tab");
-  const rateDetails = github.getByRole("button", { name: "Plugin status details" });
+  const rateDetails = rateError.getByRole("button", { name: "Plugin status details" });
   await expect(rateDetails).toBeFocused();
   await expect(rateDetails).toHaveAccessibleDescription(loginHint);
   await expect(page.getByText(loginHint, { exact: true })).toBeVisible();
@@ -272,7 +272,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await page.setViewportSize({ width: 1440, height: 1100 });
     for (const theme of ["light", "dark"]) {
       await page.evaluate(async theme => { const { applyTheme } = await import("/src/theme.ts"); await applyTheme(theme, false); }, theme);
-      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("GitHub 요청 한도에 도달했습니다.");
+      await expect(page.getByRole("alert").filter({ hasText: "GitHub 요청 한도에 도달했습니다." })).toBeVisible();
       await captureRateLimit(`after-${theme}`);
     }
     await page.evaluate(async () => {
@@ -381,6 +381,18 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
   await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
+  const updateRefusal = "Fixture update could not start.";
+  const refuseUpdate = route => route.request().method() === "POST" && route.request().postDataJSON()?.action === "update"
+    ? route.fulfill({ status: 503, json: { error: updateRefusal } }) : route.fallback();
+  await page.route("**/api/plugins", refuseUpdate);
+  try {
+    const update = betaSettings.getByRole("button", { name: "Update", exact: true });
+    await update.click();
+    await expect(update).toHaveAccessibleDescription(updateRefusal);
+    await expect(betaSettings.getByRole("button", { name: "Check for updates", exact: true })).not.toHaveAccessibleDescription(updateRefusal);
+  } finally {
+    await page.unroute("**/api/plugins", refuseUpdate);
+  }
   if (screenshots) {
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('ko');});
     await page.setViewportSize({width:1440,height:1100});
@@ -505,7 +517,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await serviceUrl.press("Tab");
   await expect(serviceUrl).toHaveAttribute("aria-invalid", "true");
   await expect(serviceUrl).toHaveValue("https://fixture.example.test/service");
-  await expect(dialog.locator('[id="' + await serviceUrl.getAttribute("aria-describedby") + '"]')).toContainText("Could not save settings. Check the values and try again.");
+  await expect(serviceUrl).toHaveAccessibleDescription("Save failed: Could not save settings. Check the values and try again.");
   await check.click();
   expect(invokes).toBe(0);
   await page.unroute("**/api/plugins");
@@ -516,7 +528,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await serviceUrl.focus();
   await serviceUrl.press("Tab");
   await expect(dialog.getByRole("switch", { name: "Simulate failure", exact: true })).toHaveAttribute("aria-invalid", "true");
-  await expect(dialog.locator(".settings-row").filter({ has: page.getByRole("switch", { name: "Simulate failure", exact: true }) }).getByRole("alert")).toHaveText("Save failed: Enter a value of the expected type.");
+  await expect(dialog.getByRole("switch", { name: "Simulate failure", exact: true })).toHaveAccessibleDescription("Save failed: Enter a value of the expected type.");
   await page.unroute("**/api/plugins");
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -536,9 +548,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await serviceUrl.press("Tab");
   await expect(serviceUrl).toHaveAttribute("aria-invalid", "true");
   await expect(serviceUrl).toHaveValue("");
-  await expect(dialog.locator('[id="' + await serviceUrl.getAttribute("aria-describedby") + '"]')).toContainText("This value is too short. Enter a longer value.");
-  // The error belongs to the Service URL Row, not to the row below it.
-  await expect(dialog.locator(".settings-row").filter({ has: page.getByRole("textbox", { name: "Service URL", exact: true }) }).getByRole("alert")).toHaveText("Save failed: This value is too short. Enter a longer value.");
+  // The Service URL input describes the attached error.
+  await expect(serviceUrl).toHaveAccessibleDescription("Save failed: This value is too short. Enter a longer value.");
   if (screenshots) await page.screenshot({ path: "tmp/plugin-settings-1407/error-1440.png", mask: [page.locator(".activity-bar-status")] });
   await serviceUrl.fill("https://fixture.example.test/service");
   await serviceUrl.press("Tab");

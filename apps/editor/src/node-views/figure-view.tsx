@@ -27,7 +27,7 @@ import { captionPrefixText, useCaptionNumberText } from "../cross-reference.tsx"
 import { MermaidPreview } from "../mermaid-preview.tsx";
 import { normalizeMermaidSource } from "../mermaid-source.ts";
 import { figureContent, isNewBlockPath, type TiptapJSON } from "../tiptap-document.ts";
-import { FieldError, Notice } from "../ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { blockCommandAppearance } from "../command-icons.ts";
 import { ObjectTool } from "./object-tool.tsx";
 import { focusBlock, handleTextblockMouseDown, isolateInputDrag, useCaptionPlaceholder, useObjectActions, usePropertyEntry, useSourceInputFocus, type DraftListener } from "./shared.ts";
@@ -330,15 +330,10 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
       data-source-path={sourcePath}
     >
       <p ref={anchor} className="block-kind block-metadata" contentEditable={false}><MetadataLabel kind={numbered ?? i18n.t("Figure")} label={label} onEdit={editableFigure && !editing ? () => { beginEdit(); setLabelEntry(true); } : undefined} /></p>
-      {editableFigure && hasUnappliedDraft ? (
-        <p className="draft-status" role="status" data-testid="figure-draft-status" contentEditable={false}>{i18n.t(filenameDraft
-          ? "File name changes require Rename in Advanced. Press Esc to discard them."
-          : "Unapplied figure properties are not saved. Choose Done or press Esc to cancel.")}</p>
-      ) : null}
       {src ? <img crossOrigin={src.startsWith(client.url("/document/")) ? client.crossOrigin : undefined} key={src} src={src} alt={applied.imageAlt} hidden={imageFailed} data-testid="figure-image" contentEditable={false} onMouseDown={selectFigure} onDoubleClick={beginEdit}
         onError={() => setFailedSource(src)} onLoad={() => setFailedSource(undefined)} /> : null}
       {imageFailed ? (
-        <Notice tone="error" className="figure-image-error" data-testid="figure-image-error" contentEditable={false} onMouseDown={selectFigure} onDoubleClick={beginEdit}>{i18n.t("Image could not be loaded. Check the image path or URL.")}</Notice>
+        <InPlaceStatus tone="error" className="figure-image-error" data-testid="figure-image-error" contentEditable={false} onMouseDown={selectFigure} onDoubleClick={beginEdit}>{i18n.t("Image could not be loaded. Check the image path or URL.")}</InPlaceStatus>
       ) : null}
       {editableFigure && !src ? (
         <div className="figure-no-content" data-testid="figure-no-content" contentEditable={false}
@@ -408,6 +403,7 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
               onChange={event => { setFilename(event.target.value); setError(""); }} />
             <FieldError id={`${formId}-filename-error`}>{errorField === "filename" ? error : ""}</FieldError>
           </div><Button className="figure-rename" type="button" size="sm" variant="outline" disabled={validating || !filenameDraft}
+            title={i18n.t("File name changes require Rename in Advanced. Press Esc to discard them.")}
             data-testid="figure-rename" onClick={() => void apply(true)}>{i18n.t("Rename")}</Button></div>
         </details> : null}
       </FigureProperties>
@@ -555,9 +551,6 @@ function MermaidFigureView({ node, editor, selected, getPos, view, onDraftChange
       {editable ? <span className="mermaid-kind" data-testid="mermaid-kind" aria-hidden="true">Mermaid</span> : null}
       <span className="mermaid-metadata-label"><MetadataLabel kind={kind} label={label} onEdit={editable && !editing && !properties ? beginProperties : undefined} /></span>
     </p>
-    {editable && hasDraft ? <p className="draft-status" role="status" data-testid="figure-draft-status" contentEditable={false}>
-      {i18n.t(editing ? "Unapplied changes are not saved. Apply to include them, or Cancel."
-        : "Unapplied figure properties are not saved. Choose Done or press Esc to cancel.")}</p> : null}
     {editable && editing ? visible ? <div contentEditable={false} data-testid="mermaid-properties" onDragStart={isolateInputDrag}
       onDragEnter={isolateInputDrag} onDragOver={isolateInputDrag} onDragLeave={isolateInputDrag} onDrop={isolateInputDrag} onDragEnd={isolateInputDrag}>
       <PropertyForm kind={kind} testId="mermaid" error={errorField ? undefined : error} busy={busy} onApply={() => void apply()} onCancel={cancel}>

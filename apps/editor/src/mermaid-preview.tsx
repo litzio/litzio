@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
-import { Notice } from "./ui/primitives.tsx";
+import { InPlaceStatus } from "./ui/primitives.tsx";
 import { useEditorVisible } from "./editor-visibility.ts";
 import { useNotifications } from "./components/ui/notification-center.tsx";
 
@@ -39,9 +39,9 @@ export function MermaidPreview({ source, draft = false, onReveal }: { source: st
   return <div className={`mermaid-preview${draft ? " mermaid-preview--draft" : ""}`} data-testid={draft ? "mermaid-edit-preview" : "mermaid-preview"}
     role={draft ? "region" : undefined} aria-label={draft ? i18n.t("Diagram") : undefined} tabIndex={draft ? 0 : undefined}
     data-theme={dark ? "dark" : "light"} aria-busy={!current}>
-    {current?.error ? !draft ? <p>{i18n.t("Diagram preview unavailable")}</p> : <Notice tone="error" data-testid="mermaid-error">
+    {current?.error ? !draft ? <p>{i18n.t("Diagram preview unavailable")}</p> : <InPlaceStatus tone="error" data-testid="mermaid-error">
       {i18n.t("Diagram preview failed: {{reason}}", { reason: current.error })}
-    </Notice> : current?.url ? <img src={current.url} alt={i18n.t("Diagram")} draggable={false} />
+    </InPlaceStatus> : current?.url ? <img src={current.url} alt={i18n.t("Diagram")} draggable={false} />
       : <p role="status">{i18n.t("Rendering diagram…")}</p>}
   </div>;
 }

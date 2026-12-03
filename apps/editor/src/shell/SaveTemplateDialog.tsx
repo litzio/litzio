@@ -38,7 +38,7 @@ export function SaveTemplateDialog({ client, path, returnFocus, onClose, onSaved
             onChange={event => { setName(event.target.value); setError(""); }} /></label>
         <label className="form-field"><span>{templateText("Description")}</span>
           <Input value={description} disabled={pending} onChange={event => setDescription(event.target.value)} /></label>
-        <FieldError id="template-save-error">{error}</FieldError>
+        <FieldError id="template-save-error" side="top">{error}</FieldError>
         <DialogFooter><Button type="button" size="sm" variant="outline" disabled={pending} onClick={onClose}>{i18n.t("Cancel")}</Button>
           <Button type="submit" size="sm" disabled={pending || !name.trim()}>{i18n.t("Save")}</Button></DialogFooter>
       </form>

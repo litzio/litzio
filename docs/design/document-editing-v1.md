@@ -837,7 +837,7 @@ Figures remain diagrams with their existing source form, rather than code-block 
 This is an Editor clipboard interaction; Core operations and CLI parity are unnecessary.
 The shared CopyButton first tries the Clipboard API, then a temporary textarea and
 browser copy command if the API is absent or denied (#1049). The fallback restores
-focus and selection; if both paths fail, the existing manual-copy alert remains.
+focus and selection. If both paths fail, the manual-copy guidance attaches to the copy button and is available as its accessible description.
 `code-highlighting` covers real clipboard readback with the API absent and unchanged
 engine selection/history.
 

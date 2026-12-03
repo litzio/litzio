@@ -57,7 +57,7 @@ async (page, { openPath }) => {
   await edit.click();
   await page.getByTestId('label-target-input').fill('설치');
   await page.getByTestId('label-target-apply').click();
-  await page.getByTestId('label-target-properties').getByText(/ASCII/).waitFor();
+  await page.getByRole('alert').filter({hasText:/ASCII/}).waitFor();
   await page.getByTestId('label-target-input').press('Escape');
   result.labelRules = JSON.stringify(await labels()) === JSON.stringify(['sec-install']);
 

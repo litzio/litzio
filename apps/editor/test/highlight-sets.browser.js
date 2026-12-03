@@ -101,11 +101,28 @@ async (page, { openPath, expect, screenshots }) => {
   const exported = page.waitForEvent('download');
   await standard.getByRole('button', {name:'Export set'}).click();
   const download = await exported;
+  const chooseLargeFile = () => settings.locator('input[type=file]').evaluate(input => {
+    const files = new DataTransfer();
+    files.items.add(new File([new Uint8Array(1024 * 1024 + 1)], 'oversize.json', {type:'application/json'}));
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  });
+  const fileErrorCard = page.locator('#notification-list').getByRole('listitem').filter({hasText:'Could not read the highlight set file.'});
+  const fileError = fileErrorCard.getByRole('alert');
+  const sizeError = 'Choose a UTF-8 JSON file under 1 MB.';
+  await chooseLargeFile();
+  await expect(fileError).toContainText(sizeError);
+  await fileErrorCard.getByRole('button', {name:'Dismiss notification'}).click();
+  await expect(fileError).toHaveCount(0);
+  await chooseLargeFile();
+  await expect(fileError).toContainText(sizeError);
+  await expect(standard).toBeVisible();
   const fileChooser = page.waitForEvent('filechooser');
   await settings.getByRole('button', {name:'Import set from file'}).click();
   await (await fileChooser).setFiles(await download.path());
   const copy = section('English standards (2)');
   await expect(copy.getByText('shall not', {exact:true})).toBeVisible();
+  await expect(fileError).toHaveCount(0);
   await copy.getByRole('button', {name:'Color of shall not: Red'}).click();
   await page.locator('.highlight-color-popover').getByRole('radio', {name:'Green'}).click();
   await expect(copy.getByRole('button', {name:'Color of shall not: Green'})).toBeVisible();
@@ -165,7 +182,7 @@ async (page, { openPath, expect, screenshots }) => {
       response.request().method() === 'POST' && response.status() === 409);
     await otherSettings.getByRole('button', {name:'Done'}).click();
     await conflict;
-    await expect(otherSettings.getByRole('alert')).toContainText('Highlight settings changed elsewhere');
+    await expect(other.locator('#notification-list').getByRole('alert')).toContainText('Highlight settings changed elsewhere');
     await expect(draft).toHaveValue('Second window draft');
     await expect(section('First saved name')).toBeVisible();
     await draft.fill('Requirements');

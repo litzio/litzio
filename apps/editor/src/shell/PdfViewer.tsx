@@ -4,7 +4,7 @@ import { getDocument, GlobalWorkerOptions, TextLayer, AnnotationMode, type PDFDo
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?worker&url";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "../components/ui/tooltip.tsx";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import type { HostClient } from "../host-client.ts";
@@ -65,8 +65,8 @@ export function PdfViewer({ client, root, path, active }: { client: HostClient; 
       <span>{zoom === "fit" ? "" : `${Math.round(zoom * 100)}%`}</span>
       {pdf && !error ? <label className="pdf-page-control">{t("Page")} <Input key={page} aria-label={t("Page")} type="number" min={1} max={pdf.numPages} defaultValue={page} onKeyDown={event => { if (event.key === "Enter") go(Number(event.currentTarget.value)); }} onBlur={event => go(Number(event.currentTarget.value))} /> / {pdf.numPages}</label> : null}
     </div>
-    {error ? <Notice tone="error">{t(error === "password" ? "Password-protected PDFs cannot be opened." : failure)}</Notice> : !pdf ? <Notice>{t("Loading…")}</Notice> : null}
     <div className="pdf-scroll" ref={scroll} tabIndex={0} aria-label={t("PDF pages")}>
+      {error ? <InPlaceStatus tone="error">{t(error === "password" ? "Password-protected PDFs cannot be opened." : failure)}</InPlaceStatus> : !pdf ? <InPlaceStatus>{t("Loading…")}</InPlaceStatus> : null}
       {pdf && !error && width > 0 ? Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index} pdf={pdf} number={index + 1} width={width} zoom={zoom} active={active} scroll={scroll.current!} onCurrent={setPage} onError={fail} />) : null}
     </div>
   </div>;

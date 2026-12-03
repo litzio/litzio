@@ -120,6 +120,9 @@ export const STABLE_SCENARIOS = [
  * All others assume the floating center is absent (#1003 owner decision).
  */
 export const NOTIFICATION_SCENARIOS = [
+  "assistant-cli-update",
+  "http-plugins",
+  "template-gallery",
   "ui-gallery",
   "desktop-updates",
   "reveal-folder",
@@ -158,6 +161,7 @@ export const NOTIFICATION_SCENARIOS = [
   "text-mode",
   "ui-language",
   "document-view-editing",
+  "highlight-sets",
 ];
 
 /** Production HTTP has a different startup and filesystem policy; run it against its own Host. */

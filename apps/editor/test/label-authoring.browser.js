@@ -123,7 +123,7 @@ async (page, { openPath }) => {
   await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
   await page.getByTestId('equation-label').fill('FIG-Diagram');
   await page.getByTestId('equation-apply').click();
-  await page.getByTestId('equation-editor').getByText(/already names another target/).waitFor();
+  await page.getByRole('alert').filter({ hasText: /already names another target/ }).waitFor();
   result.duplicateApplyRejected = (await equation.locator('.block-kind').textContent()).includes('eq-reference');
   result.duplicateNotWritten = await markdown() === beforeDuplicate;
   await page.getByTestId('equation-cancel').click();
@@ -134,7 +134,7 @@ async (page, { openPath }) => {
   await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
   await page.getByTestId('equation-label').fill(' eq-x');
   await page.getByTestId('equation-apply').click();
-  result.invalidLabelRefusedAtApply = await page.getByTestId('equation-editor').getByText('Label cannot have leading or trailing spaces.').isVisible();
+  result.invalidLabelRefusedAtApply = await page.getByRole('alert').filter({ hasText: 'Label cannot have leading or trailing spaces.' }).isVisible();
   await page.getByTestId('equation-cancel').click();
 
   // E. Remove both labels; LaTeX, image, alt and caption stay.

@@ -49,6 +49,7 @@ async (page, { expect, screenshots, brand }) => {
   const before = reads;
   version = { version: 'codex-cli 0.172.0', versionStatus: 'current', latestVersion: '0.172.0', latestCheckedAt: 1793590000000 };
   update = { ...update, status: 'succeeded', exitCode: 0, finishedAt: 2, output: update.output + 'Codex CLI 0.172.0 installed successfully.\n' };
+  await page.getByRole('button', { name: '알림', exact: true }).click();
   await expect(page.getByTestId('assistant-cli-update-result')).toContainText('업데이트했습니다. 진행 중인 응답이 있으면 끝난 뒤 새 버전을 씁니다.');
   await expect(status).toHaveText('최신 버전');
   expect(reads).toBeGreaterThan(before);
@@ -68,8 +69,8 @@ async (page, { expect, screenshots, brand }) => {
   update = { ...update, status: 'failed', exitCode: 1, finishedAt: 3, output: update.output + 'error: release download failed\n' };
   const result = page.getByTestId('assistant-cli-update-result');
   await expect(result).toContainText('업데이트하지 못했습니다(종료 코드 1).');
-  await result.getByText('출력', { exact: true }).click();
-  await expect(result.getByTestId('assistant-cli-update-output')).toContainText('release download failed');
+  await page.getByText('출력', { exact: true }).click();
+  await expect(page.getByTestId('assistant-cli-update-output')).toContainText('release download failed');
   expect(started).toBe(2);
   await capture('failed-1440-light-ko');
 

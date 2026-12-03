@@ -101,7 +101,15 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     const dialog = page.getByRole("dialog", { name: "Add plugin source", exact: true });
     const input = dialog.getByLabel("Folder path or web address");
     await expect(input).toBeFocused();
-    if (captureExample && screenshots) await captureSource("add");
+    if (captureExample) {
+      if (screenshots) await captureSource("add");
+      await input.fill("relative-fixture-path");
+      await dialog.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(input).toHaveAccessibleDescription("Enter an absolute folder path or an HTTP(S) folder URL.");
+      await expect(input).toHaveValue("relative-fixture-path");
+      await expect(dialog.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
+    }
     if (pick) {
       // The Host folder picker fills the address; the user still confirms with Add.
       const choose = dialog.getByRole("button", { name: "Choose…", exact: true });
@@ -404,7 +412,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.reload(); await openSettings();
     await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
     await expectSecretState("Unavailable or damaged");
-    await expect(page.getByText("Unable to read this secret. Delete or replace it.", { exact: true })).toBeVisible();
+    const secretDetails = page.locator(".plugin-secret-form").filter({ has: secretInput }).getByRole("button", { name: "Plugin status details" });
+    const damagedSecret = "Unable to read this secret. Delete or replace it.";
+    await expect(secretDetails).toHaveAccessibleDescription(damagedSecret);
+    await secretInput.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(secretDetails).toBeFocused();
+    await expect(page.locator('[data-slot=tooltip-content][data-open]').filter({ hasText: damagedSecret })).toBeVisible();
     await expect(page.getByRole("button", { name: "Delete secret", exact: true })).toBeEnabled();
     await deleteSecret();
     await expectSecretState("Not configured");
@@ -768,19 +782,21 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await expect(page.getByText(hint, { exact: true })).toBeVisible();
   if (screenshots) await capture("after-1440-light");
 
-  // A failed request to check the entire list belongs below the list actions.
+  // A successful retry clears the list-wide failure from the notification center.
   const checkUpdates = pluginList.getByRole("button", { name: "Check for updates", exact: true });
   const listFailure = "Fixture update check failed.";
   await page.route("**/api/plugins", route => route.request().postDataJSON()?.action === "check-updates"
     ? route.fulfill({ status: 400, json: { error: listFailure } }) : route.continue());
   await checkUpdates.click();
-  const listError = pluginList.getByRole("alert");
-  await expect(listError).toHaveText(listFailure);
-  const actionsBox = await pluginList.locator(".plugin-actions").boundingBox();
-  expect((await listError.boundingBox()).y).toBeGreaterThan(actionsBox.y + actionsBox.height);
+  const failureCard = page.locator("#notification-list").getByRole("listitem").filter({ hasText: listFailure });
+  await expect(failureCard).toBeVisible();
+  await expect(pluginList.getByRole("alert")).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
+  const retry = page.waitForResponse(response => response.url().endsWith("/api/plugins") &&
+    response.request().method() === "POST" && response.request().postDataJSON()?.action === "check-updates");
   await checkUpdates.click();
-  await expect(listError).toHaveCount(0);
+  expect((await retry).ok()).toBe(true);
+  await expect(failureCard).toHaveCount(0);
   await expect(checkUpdates).toBeEnabled();
 
   if (screenshots) {

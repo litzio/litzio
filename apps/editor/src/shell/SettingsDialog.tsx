@@ -10,7 +10,7 @@ import { useTableWrapDefault, setTableWrapDefault } from "../table-wrap.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FileText, Highlighter, Info, Palette, History, Server } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
 import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
@@ -19,10 +19,11 @@ import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import type { CliIntegrationState, DesktopBridge, DesktopInfo, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { useNotifications } from "../components/ui/notification-center.tsx";
 import { PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
 import { hostConnection } from "../host-client.ts";
 import { applyPageBackground } from "../theme.ts";
+import { FieldError } from "../ui/primitives.tsx";
 
 /** Explanations stay reachable by hover and keyboard focus beside the row name. */
 function DetailsTip({ label, children }: { label: string; children: ReactNode }) {
@@ -106,6 +107,12 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
       try { setState(await desktop.cliIntegration()); } catch { /* Keep the first actionable error. */ }
     } finally { setBusy(false); }
   };
+  useNotifications([
+    ...(state?.conflict ? [{ id: `cli-conflict:${state.conflict}`, severity: "error" as const,
+      message: `${i18n.t("Another command or file conflicts with {{product}} CLI. Nothing was overwritten.")} ${state.conflict}` }] : []),
+    ...(problem ? [{ id: `cli-operation:${problem}`, severity: "error" as const, message: problem, testId: "cli-problem" }] : []),
+    ...(changed ? [{ id: "cli-path-changed", severity: "info" as const, message: i18n.t("PATH changes apply to new terminals.") }] : []),
+  ]);
   return <div data-testid="cli-integration" aria-busy={busy}>
     <Row label={i18n.t("Command-line tools (CLI)")} description={<>{i18n.t("Run {{command}} commands without installing Node.js.", { command: brand.cliCommand })}{state?.unsupported ? <p>{i18n.t("Available in the installed Windows app.")}</p> : null}</>}>
       <span role="status" data-testid="cli-status"><Status variant="plain" tone={!state ? "progress" : state.status === "installed" ? "ok" : state.status === "broken" ? "error" : "neutral"} label={!state ? i18n.t("Loading…") : state.status === "installed" ? i18n.t("On") : state.status === "broken" ? i18n.t("CLI path is broken") : i18n.t("CLI off")} /></span>
@@ -119,9 +126,6 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
       {problem || state?.conflict ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => void change()}>{i18n.t("Refresh CLI status")}</Button> : null}
       </div>
     </Row>
-    {changed ? <p className="type-helper" role="status">{i18n.t("PATH changes apply to new terminals.")}</p> : null}
-    {state?.conflict ? <Notice tone="error">{i18n.t("Another command or file conflicts with {{product}} CLI. Nothing was overwritten.")} {state.conflict}</Notice> : null}
-    {problem ? <Notice tone="error" data-testid="cli-problem">{problem}</Notice> : null}
   </div>;
 }
 
@@ -157,6 +161,7 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
   const [languageProblem, setLanguageProblem] = useState(false);
   const [accent, setAccent] = useState(() => ACCENT_COLORS.find(color => color === document.documentElement.dataset.accent) ?? readAccentColor());
   const [accentProblem, setAccentProblem] = useState(false);
+  const accentErrorId = useId();
   const [page, setPage] = useState(() => PAGE_BACKGROUNDS.find(page => page === document.documentElement.dataset.page) ?? readPageBackground());
   const [pageProblem, setPageProblem] = useState(false);
   const [activityLabels, setActivityLabels] = useState(() => ACTIVITY_LABELS.find(labels => labels === document.documentElement.dataset.activityLabels) ?? readActivityLabels());
@@ -165,6 +170,11 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
   const [tableWrapProblem, setTableWrapProblem] = useState(false);
   const [logBusy, setLogBusy] = useState(false);
   const [logProblem, setLogProblem] = useState(false);
+  useNotifications(category === "about" ? [
+    ...(logProblem ? [{ id: "open-log-folder", severity: "error" as const, message: i18n.t("Could not open the log folder.") }] : []),
+    ...(problem ? [{ id: `desktop-update:${problem}`, severity: "error" as const, message: problem, testId: "update-problem" }] : []),
+  ] : []);
+  useNotifications(recoveryProblem ? [{ id: "clear-recovery", severity: "error", message: recoveryProblem }] : []);
   const state = info?.update;
   const offered = state && "version" in state ? state : state?.phase === "error" ? state.update : undefined;
   const busy = state?.phase === "downloading" || state?.phase === "installing";
@@ -211,35 +221,36 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
               {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} /> : null}
               {category === "appearance" ? <>
                 <SettingsSelect label={i18n.t("Theme")} testId="theme"
+                  error={themeProblem ? i18n.t("Theme could not be saved. This choice applies until you close this page.") : undefined}
                   value={theme} onChange={value => {
                       onThemeChange(value as ThemePreference);
                     }} options={THEMES.map(value => ({ value, label: i18n.t(THEME_LABELS[value]) }))} />
-                  {themeProblem ? <p role="alert">{i18n.t("Theme could not be saved. This choice applies until you close this page.")}</p> : null}
 
                 <SettingsSelect label={i18n.t("Page style")} testId="page-background"
+                  error={pageProblem ? i18n.t("Page style could not be saved. This choice applies until you close this page.") : undefined}
                   value={page} onChange={value => {
                       const choice = value as PageBackground;
                       applyPageBackground(choice);
                       setPage(choice);
                       setPageProblem(!writePageBackground(choice));
                     }} options={PAGE_BACKGROUNDS.map(value => ({ value, label: i18n.t(PAGE_LABELS[value]) }))} />
-                  {pageProblem ? <p role="alert">{i18n.t("Page style could not be saved. This choice applies until you close this page.")}</p> : null}
 
                 <SettingsSelect label={<span title={i18n.t("Default for documents without a remembered choice on this device.")}>{i18n.t("Tables in new documents")}</span>} testId="table-wrap-default"
+                  error={tableWrapProblem ? i18n.t("This choice could not be saved. It applies until you close this page.") : undefined}
                   value={String(tableWrapDefault)} onChange={value => setTableWrapProblem(!setTableWrapDefault(value === "true"))} options={[{ value: "true", label: i18n.t("Wrap long text") }, { value: "false", label: i18n.t("Single line") }]} />
-                  {tableWrapProblem ? <p role="alert">{i18n.t("This choice could not be saved. It applies until you close this page.")}</p> : null}
 
                 <SettingsSelect label={<span title={i18n.t("Remembered here; never saved in the document.")}>{i18n.t("Display language")}</span>} testId="ui-language"
+                  error={languageProblem ? i18n.t("Language preference could not be saved. This choice applies until you close this page.") : undefined}
                   value={i18n.resolvedLanguage ?? i18n.language} onChange={value => {
                       const language = value as UiLanguage;
                       void i18n.changeLanguage(language);
                       setLanguageProblem(!writeUiLanguage(language));
                     }} options={[{ value: "ko", label: "한국어", lang: "ko" }, { value: "en", label: "English", lang: "en" }]} />
-                  {languageProblem ? <p role="alert">{i18n.t("Language preference could not be saved. This choice applies until you close this page.")}</p> : null}
 
                 <SettingsRow label={<span title={i18n.t("Remembered here; never saved in the document.")}>{i18n.t("Accent color")}</span>}>
                   <div className="settings-accent-control">
                     <ColorSwatches colors={ACCENT_COLORS} value={accent} label={i18n.t("Accent color")} testId="accent-color"
+                      describedBy={accentProblem ? accentErrorId : undefined}
                       colorLabel={color => i18n.t(ACCENT_LABELS[color])} colorValue={color => `var(--id-color-accent-${color})`}
                       onChange={color => {
                         document.documentElement.dataset.accent = color;
@@ -247,18 +258,18 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                         setAccentProblem(!writeAccentColor(color));
                       }} />
                     <span className="settings-accent-name">{i18n.t(ACCENT_LABELS[accent])}</span>
+                    <FieldError id={accentErrorId} side="top">{accentProblem ? i18n.t("Accent color could not be saved. This choice applies until you close this page.") : null}</FieldError>
                   </div>
                 </SettingsRow>
-                  {accentProblem ? <p role="alert">{i18n.t("Accent color could not be saved. This choice applies until you close this page.")}</p> : null}
 
                 <SettingsSelect label={i18n.t("Activity bar labels")} testId="activity-labels"
+                  error={activityLabelsProblem ? i18n.t("Activity bar labels could not be saved. This choice applies until you close this page.") : undefined}
                   value={activityLabels} onChange={value => {
                       const choice = value as ActivityLabels;
                       document.documentElement.dataset.activityLabels = choice;
                       setActivityLabels(choice);
                       setActivityLabelsProblem(!writeActivityLabels(choice));
                     }} options={ACTIVITY_LABELS.map(value => ({ value, label: i18n.t(ACTIVITY_LABEL_CHOICES[value]) }))} />
-                  {activityLabelsProblem ? <p role="alert">{i18n.t("Activity bar labels could not be saved. This choice applies until you close this page.")}</p> : null}
 
               </> : null}
               {category === "recovery" ? <Section title={i18n.t("Local recovery")}>
@@ -275,7 +286,6 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                     setClearing(true); setRecoveryProblem("");
                     void onClearRecovery?.().then(() => setClearConfirm(false)).catch(error => setRecoveryProblem(String(error))).finally(() => { setClearConfirm(false); setClearing(false); });
                   }} />
-                {recoveryProblem ? <p role="alert">{recoveryProblem}</p> : null}
                 {desktop ? <ResetSettings desktop={desktop} /> : null}
               </Section> : null}
               {category === "about" && info && desktop ? (
@@ -289,7 +299,6 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                       catch { setLogProblem(true); }
                       finally { setLogBusy(false); }
                     }}>{i18n.t("Open log folder")}</Button>
-                    {logProblem ? <Notice tone="error">{i18n.t("Could not open the log folder.")}</Notice> : null}
 
                     </Row>
                     </DaemonStatus>
@@ -315,7 +324,6 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                     {state?.phase === "downloading" ? (
                       <SettingsProgress max={100} value={state.percent} aria-label={i18n.t("Update download")} />
                     ) : null}
-                    {problem ? <Notice tone="error" data-testid="update-problem">{problem}</Notice> : null}
                   </div>
                   {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
                   <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}

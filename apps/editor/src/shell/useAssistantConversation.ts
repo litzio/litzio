@@ -84,8 +84,11 @@ export function useAssistantConversation({ request, open, settingsRevision, subm
     if (next.effort !== undefined) setEffort(next.effort);
     if (next.mode !== undefined) setMode(next.mode);
   };
-  const applySubmission = (result: AssistantSubmissionResult, updateConversation = true) => {
-    if (result.submission.status === "rejected") onProviderRecheck();
+  const applySubmission = (result: AssistantSubmissionResult, updateConversation = true, reportFailure = false) => {
+    if (result.submission.status === "rejected") {
+      onProviderRecheck();
+      if (reportFailure && result.submission.error) setProblem(result.submission.error);
+    }
     setSubmissions(previous => {
       return previous.map(value => value.receipt.id === result.submission.id ? { ...value,
         conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
@@ -229,7 +232,7 @@ export function useAssistantConversation({ request, open, settingsRevision, subm
     setSubmissions(previous => [...previous, { provider, conversationId: conversation?.id, receipt: { id: submissionId, status: "pending", conversationId: conversation?.id }, text: message, references: files }]);
     try {
       const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, sendBody(submissionId, conversation?.id, message, provider, files), AbortSignal.timeout(10_000));
-      if (isCurrent()) applySubmission(result, current.current === conversation);
+      if (isCurrent()) applySubmission(result, current.current === conversation, true);
     } catch (error) {
       if (isCurrent()) markUnknown(submissionId, error);
     }
@@ -250,7 +253,7 @@ export function useAssistantConversation({ request, open, settingsRevision, subm
       ? { ...value, receipt: { id: submissionId, status: "pending", conversationId: value.conversationId } } : item));
     try {
       const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, sendBody(submissionId, value.conversationId, value.text, value.provider, value.references), AbortSignal.timeout(10_000));
-      if (isCurrent()) applySubmission(result, current.current === before);
+      if (isCurrent()) applySubmission(result, current.current === before, true);
     } catch (error) {
       if (isCurrent()) markUnknown(submissionId, error);
     }

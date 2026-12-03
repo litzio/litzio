@@ -23,12 +23,11 @@
 .assistant-steps { margin-block: var(--space-3); }
 .assistant-steps summary { cursor: pointer; padding-block: var(--space-2); }
 .assistant-steps p, .assistant-steps pre { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-1); }
-.assistant-notice { overflow-wrap: anywhere; }
-.assistant-notice > p { margin: 0 0 var(--space-2); }
+.assistant-provider-status { overflow-wrap: anywhere; }
+.assistant-provider-status > p { margin: 0 0 var(--space-2); }
 /* The action is not destructive; keep its label out of the error tone. */
-.assistant-notice > button { color: var(--id-color-text); }
+.assistant-provider-status > button { color: var(--id-color-text); }
 .assistant-history-search { margin-block: var(--space-2) var(--space-3); }
-.assistant-history > .assistant-notice { margin-bottom: var(--space-3); }
 .assistant-history-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .assistant-history-header > h3 { margin: 0; }
 /* The row menu trigger sits in the row's top-right corner; the open button reserves its width. */

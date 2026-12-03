@@ -4,7 +4,7 @@ import type { SCREEN_UI, ScreenNotification } from "@litzio/plugin-sdk";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { DataTable } from "../components/DataTable.tsx";
-import { Notice } from "../ui/primitives.tsx";
+import { Notice } from "./screen-notice.tsx";
 import { Status, Steps, EmptyState, Progress, Select, Chart, ScreenLayout, Slider, SummaryCard, Toolbar } from "../components/ui/screen-parts.tsx";
 import { ContextMenu } from "../components/ui/context-menu.tsx";
 import { ItemList } from "../components/ui/item-list.tsx";

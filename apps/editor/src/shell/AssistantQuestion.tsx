@@ -8,7 +8,7 @@ export function AssistantQuestion({ question, disabled, composer, submit }: {
   question: AssistantUserInput;
   disabled?: boolean;
   composer?: RefObject<HTMLTextAreaElement | null>;
-  submit?(answers: AssistantUserInputAnswers): Promise<void>;
+  submit?(answers: AssistantUserInputAnswers, control: HTMLElement | null): Promise<void>;
 }) {
   const [values, setValues] = useState(() => new Map<string, string>());
   const [other, setOther] = useState(() => new Map<string, boolean>());
@@ -27,17 +27,17 @@ export function AssistantQuestion({ question, disabled, composer, submit }: {
     // A provider update can remove the form while the reader is still using it.
     return () => restoreFocus(element);
   }, [composer, waiting]);
-  const send = (answers: AssistantUserInputAnswers) => {
+  const send = (answers: AssistantUserInputAnswers, control: HTMLElement | null) => {
     if (!waiting || lock.current || disabled || !submit) return;
     // Move before disabling the focused control. Keep the transcript's reading position.
     restoreFocus(form.current);
     lock.current = true; setSending(true);
-    void submit(answers).finally(() => { lock.current = false; setSending(false); });
+    void submit(answers, control).finally(() => { lock.current = false; setSending(false); });
   };
   return <form ref={form} className="assistant-question" data-testid="assistant-question" data-question-status={status} data-question-request={JSON.stringify([question.turnId, typeof question.requestId, question.requestId])} onSubmit={event => {
     event.preventDefault();
     if (!waiting || lock.current || disabled || !question.questions.every(q => values.get(q.id)?.trim())) return;
-    send(Object.fromEntries(question.questions.map(q => [q.id, { answers: [values.get(q.id)!] }])));
+    send(Object.fromEntries(question.questions.map(q => [q.id, { answers: [values.get(q.id)!] }])), (event.nativeEvent as SubmitEvent).submitter);
   }}>
     {question.questions.map(q => <fieldset key={q.id} disabled={disabled || sending}>
       <legend className="type-item-name">{q.header ? i18n.t(q.header, { defaultValue: q.header }) : q.question}</legend>{q.header ? <p>{q.question}</p> : null}
@@ -46,7 +46,7 @@ export function AssistantQuestion({ question, disabled, composer, submit }: {
         {q.options?.map((option, index) => {
           const label = option.label.replace(/^\d+\. /, "");
           return <Button key={index} type="button" size="sm" variant={index === 0 ? "default" : "outline"} disabled={disabled || sending}
-            title={option.description || undefined} onClick={() => send({ [q.id]: { answers: [option.label] } })}>
+            title={option.description || undefined} onClick={event => send({ [q.id]: { answers: [option.label] } }, event.currentTarget)}>
             {i18n.t(label === "Allow once" ? "Allow" : label, { defaultValue: label })}
           </Button>;
         })}

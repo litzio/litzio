@@ -1,7 +1,7 @@
 import * as ReactDOM from "react-dom";
 import * as React from "react";
 import { screenUI as ui } from "./screen-ui.ts";
-import { Notice } from "../ui/primitives.tsx";
+import { Notice } from "./screen-notice.tsx";
 import type { HostClient } from "../host-client.ts";
 import { saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
 import { DocumentViewScope } from "./screen-document-view.tsx";

@@ -226,7 +226,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   await page.evaluate(() => window.__cli.state = {status:'off',conflict:'C:\\Another CLI\\litzio.cmd'});
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'About & updates',exact:true}).click();
-  await cli.getByText(/Another command or file conflicts/).waitFor();
+  await page.locator('#notification-list').getByRole('alert').filter({ hasText: /Another command or file conflicts/ }).waitFor();
   check(await cli.getByRole('button',{name:'Turn on',exact:true}).isDisabled(), 'Foreign command can be overwritten');
   await page.evaluate(() => window.__cli.state = {status:'off'});
   await cli.getByRole('button',{name:'Refresh status',exact:true}).click();

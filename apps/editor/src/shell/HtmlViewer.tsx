@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { HTML_PREVIEW_API, htmlPreviewAuthority } from "../../shared/html-preview.ts";
 import type { HostClient } from "../host-client.ts";
-import { Notice } from "../ui/primitives.tsx";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 
 type Preview = { id: string; url: string; revision: string };
 export type HtmlViewerHandle = { reload(): void; openInBrowser(): void; observe(revision: string | null): void };
@@ -67,9 +67,9 @@ export function HtmlViewer({ client, root, path, label, ref }: {
     };
   }, [client, root, path, attempt]);
 
-  if (!root || problem) return <Notice tone="error">{t(problem === "unavailable" ? "HTML preview is unavailable on this connection."
-    : !root ? "Open the HTML file’s folder to preview it." : "The HTML file could not be previewed.")}</Notice>;
-  if (!preview) return <Notice>{t("Loading…")}</Notice>;
+  if (!root || problem) return <InPlaceStatus tone="error">{t(problem === "unavailable" ? "HTML preview is unavailable on this connection."
+    : !root ? "Open the HTML file’s folder to preview it." : "The HTML file could not be previewed.")}</InPlaceStatus>;
+  if (!preview) return <InPlaceStatus>{t("Loading…")}</InPlaceStatus>;
   return <iframe className="html-viewer" key={generation} src={preview.url} title={label} referrerPolicy="no-referrer"
     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" />;
 }

@@ -1,3 +1,4 @@
+import { useNotifications } from "./components/ui/notification-center.tsx";
 import { Row, Section } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
@@ -11,7 +12,7 @@ import { providerLabel } from "./shell/AssistantHistory.tsx";
 import { unavailableReason } from "./shell/useAssistantProviderOptions.ts";
 import "./assistant-settings.css";
 import { SettingsSelect } from "./components/ui/settings.tsx";
-import { FieldError, Notice } from "./ui/primitives.tsx";
+import { FieldError } from "./ui/primitives.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Dialog as BaseDialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "./components/ui/dialog.tsx";
@@ -142,6 +143,7 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
     }, [savedProvider, providerReadRevision]);
     // One run per executable: the Copilot CLI's update shows in both the Copilot and the Ollama diagnostics.
     const cliUpdate = useCliUpdate(providerCli(inspecting), request, () => void loadDiagnostics(inspecting, false).catch(report));
+    useNotifications(problem ? [{ id: `assistant-settings:${problem}`, message: problem, severity: "error" }] : []);
     const copilot = inspecting === "copilot", ollama = inspecting === "ollama";
     const ollamaModelCount = diagnostics?.ollama?.models ?? 0;
     const ollamaCliError = ollama && diagnostics
@@ -181,12 +183,12 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
         <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
         <div className="agent-diagnostics">
           {ollama ? <>{ollamaAddress}
-            {row(t("Connection"), ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <>{t(diagnostics ? "Unavailable" : "Checking…")}{diagnostics?.error ? <Notice tone="error">{unavailableReason(diagnostics)}</Notice> : null}</>)}
+            {row(t("Connection"), ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics ? "Unavailable" : "Checking…")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <>{diagnostics?.version ?? t("Unavailable")}<CliVersionStatus diagnostics={diagnostics} /><CliUpdateButton provider={providerCli(inspecting)} diagnostics={diagnostics} running={cliUpdate.update?.status === "running"} start={cliUpdate.start} /><code>{diagnostics?.path ?? "—"}</code>{ollamaCliError ? <Notice tone="error">{ollamaCliError}</Notice> : null}</>)}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliUpdateButton provider={providerCli(inspecting)} diagnostics={diagnostics} running={cliUpdate.update?.status === "running"} start={cliUpdate.start} /><code>{diagnostics?.path ?? "—"}</code></>)}
           <CliUpdateResult update={cliUpdate.update} problem={cliUpdate.problem} />
           {diagnostics?.storePowerShellOnly ? row("PowerShell 7", <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{t("Possible shell issue · Install standard PowerShell 7")}</TooltipTrigger><TooltipContent>{t("Only Microsoft Store PowerShell 7 was found. Codex may fail in restricted modes (CreateProcessAsUserW failed: 5). Replace it with the standard PowerShell 7 installer and run diagnostics again.")}</TooltipContent></Tooltip>) : null}
-          {ollama ? null : row(copilot ? "ACP" : "app-server", <>{t(diagnostics?.connected ? "Connected" : "Unavailable")}{diagnostics?.error ? <Notice tone="error">{diagnostics.error}</Notice> : null}</>)}
+          {ollama ? null : row(copilot ? "ACP" : "app-server", <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : "Unavailable")} reason={diagnostics?.error} />)}
           {inspecting === "codex" ? <>{row(t("Account"), <>{diagnostics?.accountError ?? <AssistantAccount value={diagnostics} />}<code>account/read</code></>)}
           {row(t("Usage and limits"), <>{diagnostics?.rateLimitsError ?? <AssistantRateLimits value={diagnostics} />}<code>account/rateLimits/read</code></>)}
           {row(t("MCP servers"), <>{diagnostics?.mcpError ?? (diagnostics?.mcp?.length ? diagnostics.mcp.map(server => <div key={server.name}><p>{server.name} · {t(server.status === "connected" ? "Connected" : server.status === "starting" ? "Checking…" : "Unavailable")} · {t(server.authStatus === "oAuth" ? "oAuth" : server.authStatus === "bearerToken" ? "Token authentication" : server.authStatus === "notLoggedIn" ? "Login required" : server.authStatus === "unsupported" ? "No authentication" : "Not checked")}</p><details><summary>{t("Details")}</summary><code>{server.status} · {server.authStatus}</code></details></div>) : t("No MCP servers reported."))}<code>mcpServerStatus/list</code></>)}</> : null}
@@ -229,7 +231,6 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
           {settings?.provider === "codex" ? row(t("Litzio skills"), environment?.skills.length ? environment.skills.join(", ") : t("No Litzio skills installed.")) : null}
         </Section>
       </>}
-      {problem ? <Notice tone="error">{problem}</Notice> : null}
       {busy ? <p role="status">{t("Saving…")}</p> : null}
       <Dialog open={dialog} onClose={() => setDialog(false)} title={t(modelsTitle(inspecting))} description={t(ollama ? "Models installed in Ollama on the Host." : copilot ? "Models reported by Copilot CLI. Account access and quota may vary." : "Models and supported reasoning efforts reported by Codex.")} returnFocus={focus} testId="assistant-models-dialog"
         footer={<><span className="agent-updated type-helper">{t("Updated")}: {date(models?.updatedAt)}</span><Button variant="outline" onClick={() => { setDialog(false); setView("diagnostics"); }}>{t("Diagnostics")}</Button><Button variant="outline" disabled={loading} onClick={() => void refresh()}>{t("Refresh")}</Button></>}>
@@ -243,4 +244,10 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       </Dialog>
     </section>;
 
+}
+
+function DiagnosticStatus({ label, reason }: { label: string; reason?: string }) {
+  return reason ? <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={reason} />}>
+    <Status variant="plain" tone="error" label={label} />
+  </TooltipTrigger><TooltipContent>{reason}</TooltipContent></Tooltip> : label;
 }

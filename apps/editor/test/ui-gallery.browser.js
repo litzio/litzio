@@ -588,6 +588,13 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(table.getByRole('button',{name:'Filter score',exact:true})).toHaveAttribute('aria-pressed','false');
   await table.getByRole('button',{name:'Filter score',exact:true}).click();
   await filter.getByLabel('Minimum',{exact:true}).fill('99');
+  const maximum = filter.getByLabel('Maximum',{exact:true});
+  await maximum.fill('1');
+  await filter.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(table.locator('tbody').getByRole('alert')).toHaveText('Check the range.');
+  await expect(maximum).toHaveAccessibleDescription('Check the range.');
+  await expect(table.getByRole('button',{name:'Filter score',exact:true})).toHaveAttribute('aria-pressed','false');
+  await maximum.fill('');
   await filter.getByRole('button',{name:'Apply',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.getByRole('status')).toHaveText('1 / 61');
@@ -595,6 +602,25 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(table.locator('tbody tr')).toHaveCount(50);
   await expect(table.locator('tbody tr').first()).toContainText('100');
 
+  const tableViewport = page.viewportSize();
+  await page.setViewportSize({width:640,height:1000});
+  await table.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+  await table.getByRole('button',{name:'Filter date',exact:true}).click();
+  await activeFilter.getByLabel('Minimum',{exact:true}).fill('2026-12-03T12:00');
+  await activeFilter.getByLabel('Maximum',{exact:true}).fill('2026-12-01T12:00');
+  await activeFilter.getByRole('button',{name:'Apply',exact:true}).click();
+  const rangeError = table.getByRole('alert');
+  await expect(rangeError).toHaveText('Check the range.');
+  expect(await rangeError.evaluate(node => {
+    const region = node.closest('.view-table-scroll');
+    const viewport = region.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    const lines = [...text.getClientRects()].filter(rect => rect.width > 0);
+    return region.scrollLeft > 0 && lines.length > 0 && lines.every(rect => rect.left >= viewport.left && rect.right <= viewport.right);
+  }), 'The full range error is visible with the table scrolled right').toBe(true);
+  await activeFilter.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.setViewportSize(tableViewport);
 
   await navigation.getByRole('button',{name:'Document view',exact:true}).click();
   const documentView=page.getByRole('region',{name:'Document preview content',exact:true});

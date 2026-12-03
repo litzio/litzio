@@ -32,7 +32,7 @@ button {
 /* UI prose shares Korean eojeol wrapping across the shell, portals and embedded forms.
  * Draft status is a sibling of those forms inside the editor, so owns a prose boundary too.
  * Low specificity leaves each surface's existing nowrap/ellipsis and overflow rules in charge. */
-:where(.app-shell, .ui-portal, .block-properties-form, .ui-notice, .draft-status, .form-hint) {
+:where(.app-shell, .ui-portal, .block-properties-form, .ui-notice, .in-place-status, .form-hint) {
   word-break: var(--word-break-document);
   overflow-wrap: anywhere;
 }
@@ -1078,7 +1078,6 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .plugin-settings-dialog .settings-actions { justify-content: flex-end; }
 .plugin-actions { align-items: center; }
 .plugin-status { display: inline-flex; align-items: center; gap: var(--space-1); }
-.settings-group > .plugin-list-error { margin-block-start: var(--space-3); }
 .settings-section > [role="alert"] { grid-column: 1 / -1; }
 .settings-section > .settings-progress { grid-column: 1 / -1; }
 .settings-row { align-items: center; }
@@ -2619,16 +2618,6 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 .link-form .form-actions, .reference-form .form-actions { flex-basis: 100%; flex-wrap: wrap; }
 
-.form-error, .link-form-error {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--id-color-danger);
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-label);
-  word-break: var(--word-break-document);
-  overflow-wrap: anywhere;
-}
-
 .inline-math {
   position: relative;
 }
@@ -2983,17 +2972,6 @@ ul.list[data-type="taskList"] > li > label > input {
 .figure-properties details[open] > summary { margin-bottom: var(--space-2); }
 /* Match the collapsed disclosure's label-line clearance above Done. */
 .figure-properties details[open] { padding-bottom: var(--space-1); }
-.figure-properties .ui-notice { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-label); }
-
-.draft-status {
-  margin: var(--space-1) 0 0;
-  color: var(--id-color-warning);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  font-family: var(--font-family-sans);
-  line-height: var(--line-height-label);
-  text-align: left;
-}
 
 .overlay-title { margin: 0;  }
 
@@ -3159,12 +3137,10 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 .folder-picker-option[aria-selected="true"]:hover { background: var(--id-color-surface-selected-hover); }
 .folder-picker-meta { padding: var(--space-4); color: var(--id-color-text-muted); }
 .folder-picker-meta { position: absolute; top: 0; pointer-events: none; }
-.folder-picker-error { padding: var(--space-2) var(--space-3); color: var(--id-color-danger); overflow-wrap: anywhere; }
 .folder-picker-preview { flex: 0 0 25%; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: var(--space-2); border-left: var(--border-width) solid var(--id-color-border); }
 .folder-picker-preview .file-preview-image { min-width: 0; max-height: 100%; }
 .folder-picker-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); }
 .folder-picker-new > input { flex: 1; min-width: 0; }
-.folder-picker-new > p { flex-basis: 100%; color: var(--id-color-danger); }
 .folder-picker-footer { flex-wrap: wrap; }
 .folder-picker-target { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
 .folder-picker-target > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3447,7 +3423,24 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 
 .notification-center .notification-context {   line-height: var(--line-height-meta); }
 
-.notification-center .notification-reveal { padding-inline: 0; border-width: 0; }
+.notification-center .notification-reveal { max-width: 100%; white-space: normal; height: auto; min-height: var(--size-control-compact); }
+.notification-center li[data-severity]:not(.notification-group) > .notification-content {
+  padding-block-start: calc((var(--size-control-compact) - var(--line-height-label)) / 2);
+}
+.notification-group-heading .notification-context {
+  padding-block-start: calc((var(--size-control-compact) - var(--line-height-meta)) / 2);
+}
+.notification-severity {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--size-icon-slot);
+  height: var(--size-control-compact);
+  color: var(--id-color-info);
+}
+.notification-severity > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.notification-severity[data-severity="error"] { color: var(--id-color-danger); }
+.notification-severity[data-severity="warning"] { color: var(--id-color-warning); }
 
 
 /* Read and text editing share the native page; wrapping never changes stored text. */
@@ -3473,7 +3466,6 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .code-block-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
 .code-block-controls .code-language-control { margin: 0; }
 .code-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-family: var(--font-family-sans); font-size: var(--font-size-sm); }
-.code-copy [role="alert"] { color: var(--id-color-danger); overflow-wrap: anywhere; }
 
 .document-tabs-overflow { flex: 0 0 auto; gap: 0; margin-inline: 0; }
 .document-tabs-menu-name { overflow-wrap: anywhere; min-width: 0; }
@@ -3686,3 +3678,28 @@ span.command-menu-icon { display: inline-flex; align-items: center; justify-cont
 .highlight-word-popover-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; max-width: 18rem; font-size: var(--font-size-sm); color: var(--id-color-text-muted); }
 .highlight-word-popover-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--id-color-text); font-weight: var(--font-weight-semibold); }
 .highlight-word-popover-actions { display: flex; justify-content: flex-end; }
+
+/* Field feedback uses the shared portal and positioning, outside the form flow. */
+.field-error-positioner { pointer-events: none; }
+.field-error-popover[data-slot="popover-content"] {
+  width: max-content;
+  max-width: min(24rem, var(--available-width));
+  padding: var(--space-2) var(--space-3);
+  border-color: var(--id-color-danger);
+  background: var(--id-color-surface);
+  color: var(--id-color-danger);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.field-error-popover :is(button, a) { pointer-events: auto; }
+.in-place-status {
+  padding: var(--space-2) var(--space-3);
+  color: var(--id-color-text-muted);
+  overflow-wrap: anywhere;
+}
+.in-place-status[data-tone="error"] {
+  border: var(--border-width) solid var(--id-color-danger);
+  border-radius: var(--id-radius-md);
+  background: var(--id-color-surface-danger);
+  color: var(--id-color-danger);
+}

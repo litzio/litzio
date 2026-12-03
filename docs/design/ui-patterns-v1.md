@@ -94,21 +94,26 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 
 ## P07 입력 오류와 알림 센터
 
-- **목적·사용/비사용:** 고칠 입력과 문서·앱 문제를 구별하고 문제 위치로 이동시킨다. 입력칸 오류를 알림 센터만으로 대체하지 않으며 저장 거부/허용 정책을 바꾸지 않는다.
+- **목적·사용/비사용:** 피드백이 나타날 때 읽던 내용과 컨트롤의 위치를 유지한다. 작업 결과와 백그라운드 소식은 ① 알림 센터, 입력 오류와 대화상자 내부 실패는 ② 붙는 말풍선, 대상의 오류·연결·로딩은 ③ 내용이 있던 자리에 표시한다.
 - **배치:** 알림 버튼은 작업 막대 아래 묶음의 설정 바로 위에 있고, 직접 연 목록은 버튼 오른쪽에, 자동 카드는 작업 막대 바로 오른쪽 창 아래에서 열린다. 세부는 [Layout Rules의 알림 배치](editor-layout-rules-v1.md#activity-bar-notifications-1994)를 따른다.
 - **현재 기준:** [NotificationCenter](../../apps/editor/src/components/ui/notification-center.tsx)는 창의 App 인스턴스에 하나만 둔다(#792). 알림이 없어도 중립 버튼이 항상 보이고, 열면 “알림 없음” / “No notifications”를 표시한다. 열린 모든 문서의 적용된 번호 경고·저장 실패·지속 파일/Host 오류·앱 메시지와 적용된 Mermaid 렌더 실패를 모은다. 문서 이름과 문제 위치 이동을 제공하며 위치 없는 앱 메시지는 이동 없이 표시한다. [MessageArea](../../apps/editor/src/shell/MessageArea.tsx)는 기존 메시지의 등록·일회 안내 만료를 맡는다. 미적용 초안의 Save/Source 범위 설명은 아래 탭 줄 상태 표시로 제공한다(#839 소유자 결정). 문서 상단/번호 폼 대신 센터에 경고를 표시하며 저장 실패의 기술적 상세·다중 위치 탐색과 문서 안 빨간 테두리는 유지한다.
 - **현재 생명주기:** 새 경고·오류만 focus 없이 목록을 펼친다. 원인별 안정적인 ID를 쓰며 샘플 준비·복구 저장소 등 독립 원인을 합치지 않는다. 토글의 이름·툴팁은 “알림” / “Notifications”이며, 접근성 설명은 알림이 있으면 최고 심각도·개수, 없으면 “알림: 없음” / “Notifications: none”을 포함하고, 새 항목은 펼침과 독립된 polite live region에서 한 번 알린다. 접은 목록은 항목 제거·안내 추가로 다시 펼쳐지지 않는다. 마지막 알림이 없어지면 자동으로 접으며, 사용자가 마지막 항목을 닫으면 알림 버튼으로 focus를 돌린다(#986). 같은 종류가 둘 이상이면 접힌 묶음으로 모으고 한 항목이면 기존 행을 유지한다(#1005; 아래 기준). 일회 안내는 기존 5초 수명과 Undo를 유지한다. 원인 제거 시 항목을 없애고, 닫은 원인은 탭 전환·무관한 편집에서 숨김을 유지하다가 제거 후 재발하면 다시 표시한다. 탭을 닫으면 그 탭의 원인도 제거한다. 알림·접힘·숨김은 창 메모리에만 두고 문서·복구 기록에 쓰지 않는다. 저장 실패는 기존 계약대로 다음 성공한 Save가 해소하며, 편집 후 위치가 낡으면 재저장을 안내한다. Core/Host의 저장 허용·거부를 재판정하지 않는다.
-- **남기는 문맥 표시:** 미적용 초안은 탭 줄의 저장 버튼 왼쪽에 `미적용 초안` / `Unapplied draft` 상태로 표시한다. 1440px에서는 글자, 640px 및 compact 그룹에서는 아이콘만 보인다. hover·keyboard focus 시 기존 Save/Source 안내 전문을 보여 주며 접근성 이름에도 짧은 이름과 전문을 포함한다. 읽기·편집·소스 모두 같은 문서의 상태를 표시하고 기존 미저장 점과 구분한다. 일회 안내·알림 센터 항목·초안 위치 이동 동작으로 만들지 않는다. 표시·해제 시 문서 좌표와 native scroll이 변하지 않으며 초안이 없는 평소에도 문서 위 빈 공간을 확보하지 않는다. 입력칸 오류·Mermaid **초안** 미리보기 오류는 폼에 유지한다. 파일 picker의 경로/이름 오류·Settings 선택값 저장 오류는 해당 입력 피드백이다. 열린 Source/Recovery 비교 등의 읽기 실패는 그 화면 상태를 설명하는 P12 문맥 정보여서 화면 안에 둔다. 참고문헌 completeness는 ADR-0008 동결 범위를 유지한다. 블록의 짧은 미리보기 불가 표시는 위치 표식이며 상세 실패를 중복 출력하지 않는다. 폼 입력칸 연결은 아래 현재 기준을 따른다.
+- **남기는 문맥 표시:** 미적용 초안은 탭 줄의 저장 버튼 왼쪽에 `미적용 초안` / `Unapplied draft` 상태로 표시한다. 1440px에서는 글자, 640px 및 compact 그룹에서는 아이콘만 보인다. hover·keyboard focus 시 기존 Save/Source 안내 전문을 보여 주며 접근성 이름에도 짧은 이름과 전문을 포함한다. 읽기·편집·소스 모두 같은 문서의 상태를 표시하고 기존 미저장 점과 구분한다. 일회 안내·알림 센터 항목·초안 위치 이동 동작으로 만들지 않는다. 표시·해제 시 문서 좌표와 native scroll이 변하지 않으며 초안이 없는 평소에도 문서 위 빈 공간을 확보하지 않는다. 입력칸 오류는 해당 컨트롤의 말풍선, Mermaid **초안** 미리보기 오류는 미리보기의 자리를 사용한다. 파일 선택의 이름 오류와 Settings 선택값 저장 오류는 해당 컨트롤의 말풍선에, 폴더 목록의 불러오기 실패는 목록 자리에 표시한다. 강조 세트 가져오기 실패는 창 알림 센터에 표시한다. 열린 Source/Recovery 비교 등의 읽기 실패는 그 화면 상태를 설명하는 P12 문맥 정보여서 화면 안에 둔다. 참고문헌 completeness는 ADR-0008 동결 범위를 유지한다. 블록의 짧은 미리보기 불가 표시는 위치 표식이며 상세 실패를 중복 출력하지 않는다. 폼 입력칸 연결은 아래 현재 기준을 따른다.
 - **플러그인 화면:** 화면의 작업 알림은 [`ui.Notifications`](plugin-screens-v1.md#화면-알림-2056)로 등록한다. 카드에 화면 제목을 표시하고 해당 소스가 내려갈 때 정리한다. 새 거절은 이전 거절을 목록에서 빼고 새 ID로 올려, 이전 카드를 닫은 뒤에도 표시한다.
-- **플러그인 처리 코드:** 같은 알림 센터의 카드에 플러그인 이름을 표시한다. 화면이 있으면 공용 ghost 버튼으로 해당 화면을 연다. `info`는 종 단추의 심각도·개수를 갱신하고 목록을 자동으로 펼치지 않는다. 경고·오류는 기존 자동 표시를 따른다. 탭과 독립된 수명과 창별 닫기는 [처리 코드 알림](plugin-screens-v1.md#처리-코드-알림으로-열기-2205)을 따른다.
+- **플러그인 처리 코드:** 같은 알림 센터의 카드에 플러그인 이름을 표시한다. 화면이 있으면 공용 테두리 버튼으로 해당 화면을 연다. `info`는 종 단추의 심각도·개수를 갱신하고 목록을 자동으로 펼치지 않는다. 경고·오류는 기존 자동 표시를 따른다. 탭과 독립된 수명과 창별 닫기는 [처리 코드 알림](plugin-screens-v1.md#처리-코드-알림으로-열기-2205)을 따른다.
 - **저장 표기 안내:** 정규 원문과 다른 Markdown은 저장 버튼 왼쪽의 중립색 ghost icon-sm `FileDiff`로 표시한다. 호버·키보드 포커스의 Tooltip에 “저장하면 표기가 정리됩니다”를 표시한다. 누르면 기존 저장 전 비교의 소스 탭이 열린다. 해당 상태에서는 메뉴와 명령 센터에서도 미편집 문서를 비교할 수 있다. 저장이 완료되면 표시를 내리고 정리한 줄 수가 양수일 때 기존 저장 상태의 Tooltip에 표시한다.
 
 한국어 라이트 1440px [열기](assets/markdown-normalization-2068/01-open-1440.png) · [호버](assets/markdown-normalization-2068/02-hover-1440.png) · [소스 비교](assets/markdown-normalization-2068/03-comparison-1440.png) · [저장 결과](assets/markdown-normalization-2068/04-saved-1440.png), [1920px 열기](assets/markdown-normalization-2068/05-open-1920.png).
 
 - **진행 알림 정리:** Open 완료·취소처럼 모든 알림 producer가 제거되어 빈 상태로 돌아오면 polite live region의 이전 안내문도 지운다. 정상 문서 열기 뒤의 초기 무음 계약을 유지하며, 경고·오류의 재발 안내는 기존 원인 수명을 따른다.
 - **저장 교정:** 문서 탭과 문서 보기는 빠른 저장 후 교정 결과를 창의 동일한 알림 센터에서 5초 경고로 표시한다. [빠른 저장](editing-session-save-v1.md#빠른-저장-1983)에서 revision 반영과 입력 보존을 정한다.
-- **현재 기준 — 입력칸:** `FieldError`의 짧은 오류문을 해당 입력 바로 아래에 두고, 입력의 `aria-invalid`와 고유한 `aria-describedby`로 연결하며 거절된 값을 보존한다. 그림의 label·이미지 경로·alt·파일 이름, Mermaid 원문의 빈 값·label, 수식·표·절 label, 인라인 LaTeX·링크 URL과 기존 NumberField 오류가 이 표현을 쓴다. label 중복은 Core 거절을 표시하고 번호 제출 규칙은 #776 그대로다. 특정 입력으로 귀속할 수 없는 폼 내부 Host/검증 실패 Notice는 폼 문맥에 유지하고, 적용 문서 경고는 위 창 단위 센터로 보낸다. 기존 인용 오류 동작은 동결 범위로 유지한다.
+- **붙는 말풍선:** `FieldError`는 공용 Popover의 portal과 위치 조절을 사용한다. 해당 입력 또는 실패한 동작에 붙고, 포커스나 폼의 배치를 바꾸지 않는다. 입력값을 거절하면 값을 보존하고 `aria-invalid`와 고유한 `aria-describedby`로 설명을 연결한다. 폼 전체 실패는 실행 버튼에 연결한다. 번호 제출 규칙은 #776을 따른다.
+- **제자리 상태:** 렌더 실패·로딩·연결 불가 시 기존 미리보기·뷰어·상태 칸에서 `InPlaceStatus` 또는 `Status`를 사용한다. 짧은 상태와 현재 할 수 있는 행동을 표시하며, 기술적 상세가 별도로 필요하면 hover와 keyboard focus에서 읽을 수 있게 한다.
+- **비서 패널:** 도킹과 오버레이 모두 복사·스킬 불러오기를 비롯한 패널 안 조작의 실패는 컨트롤에 붙는 말풍선, 응답 실패·중단은 해당 턴의 상태, 문서 열기처럼 패널 밖 작업의 실패는 창 알림 센터에 표시한다. 좁은 창에서는 오버레이를 닫으면 창 알림을 볼 수 있다.
+- **알림 행:** 정보·경고·오류를 각각 아이콘과 접근성 이름으로 구별한다. 위치로 이동하거나 화면을 여는 동작은 테두리 버튼으로 표시한다.
 - **사용처:** U01–U16 문서 폼·번호·메시지·렌더 실패, U22–U25 설정·파일·복구·참고문헌 알림.
+
+한국어 1440px 기준 화면은 [배포처 입력 오류](assets/feedback-2206/field-1440-light.png), [혼합 알림 목록](assets/feedback-2206/center-1440-light.png), [수식 미리보기 오류](assets/feedback-2206/in-place-1440-light.png)다.
 
 ### 같은 종류 묶음과 마지막 닫기
 
@@ -128,7 +133,7 @@ Enter/Space·클릭 펼치기/접기를 제공하고 `aria-expanded`/`aria-contr
 자연 해소·만료로 비면 센터는 접되, 센터 밖에서 편집 중인 focus는 유지한다.
 빈 센터 버튼을 직접 열면 #837의 빈 상태 안내를 계속 볼 수 있다.
 
-비서 상태·접수·질문은 [대화와 표시](main-agent-v1.md#대화와-표시), 계정·컨텍스트·사용량은 [질문과 사용량](main-agent-v1.md#질문과-사용량)을 따른다. 공급자 연결·설정 요청 실패는 입력 오류가 아닌 `Notice tone="error"`다. 진단의 일반 label/값은 UI 14/20, 경로·프로토콜은 mono metadata 12/16이다. Host 주소 설명은 12/18, About daemon 값·facts는 Row fact의 type-value-name·type-body를 쓴다. Host footer는 Settings와 같은 16px 슬롯·padding·8px 간격이며 공통 Status 상태 점은 슬롯 중앙에 둔다. 읽기 전용 실행 계정 줄은 Tab focus·Tooltip 없이 보조기술 이름만 둔다.
+비서 상태·접수·질문은 [대화와 표시](main-agent-v1.md#대화와-표시), 계정·컨텍스트·사용량은 [질문과 사용량](main-agent-v1.md#질문과-사용량)을 따른다. 공급자 연결 상태는 해당 값의 자리에서 표시하고, 설정 요청 실패는 알림 센터에 표시한다. 진단의 일반 label/값은 UI 14/20, 경로·프로토콜은 mono metadata 12/16이다. Host 주소 설명은 12/18, About daemon 값·facts는 Row fact의 type-value-name·type-body를 쓴다. Host footer는 Settings와 같은 16px 슬롯·padding·8px 간격이며 공통 Status 상태 점은 슬롯 중앙에 둔다. 읽기 전용 실행 계정 줄은 Tab focus·Tooltip 없이 보조기술 이름만 둔다.
 
 계정·한도는 Context 링의 hover/keyboard-focus Tooltip과 AI Settings에서 같은 부품으로 표시한다. 날짜는 당일이면 시각만, 그 외에는 숫자 월/일과 시각으로 표시하고 연도·초를 생략한다. 로그인 방법과 기간은 지역화한다. 한도 행은 max-w-md Tooltip 안에서 한 줄을 유지한다. 조회 실패는 Tooltip의 짧은 Unavailable이며 전송을 막거나 대화 오류로 보내지 않는다. 성공한 빈 응답은 No usage information으로 표시한다. 개별 잔여량·과금 경고도 같은 짧은 표현을 사용하며 과금 경고는 기존 대비 면 안의 bold text로 표시한다.
 
@@ -221,7 +226,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 목록은 이름 아래에 버전·출처·설명을 표시한다. 설치된 플러그인 탭 머리의 테두리 [업데이트 확인]은 모든 등록의 출처를 확인한다. 새 내용이 있는 행은 버전 아래에 경고 Status plain(버전이 다르면 “새 버전 있음”, 같거나 없으면 “새 내용 있음”)과 설치·원본 버전 Tooltip을, 오른쪽 동작 맨 앞에 테두리 [업데이트]를 둔다. 확인 실패는 오류 Status와 사유 Tooltip이다. 모두 최신이면 확인 버튼 옆에 정상 Status “최신 버전”을 보인다. 목록 머리와 설정 대화 상자의 동작 줄은 상태와 단추의 세로 중심을 맞춘다. 설정 창은 이름·설명 → schema 선언 순서의 일반 설정 → secret → 연결 확인 → 제거 → 접힌 상세(신뢰·digest) 순서다. 일반 설정과 secret의 title은 label, description은 hover/keyboard-focus Tooltip이다. 목록의 실행 중·설치됨·오류·사용 불가는 Status plain으로 표시하고 켜짐은 기존 스위치로 조작한다. 폭은 settings-content-width와 viewport 양쪽 16px 여백을 사용한다.
 
-행의 스위치나 동작이 실패하면 해당 행의 오류 Status plain과 자세히 보기 Tooltip에 표시한다. 설치본이 바뀐 행은 식별자와 복구에 사용하는 출처를 표시하고, 오른쪽 동작 맨 앞의 테두리 [다시 설치]로 Host의 reload를 요청한다. 대기 중인 버튼에는 “다시 설치 중…”을 표시한다. 폴더 경로 입력과 GitHub 주소 찾기의 오류는 입력 곁에 둔다. 고른 폴더의 추가가 거절되면 폴더 대화 상자 안에 오류를 표시하고 입력 경로를 유지한다. 목록 읽기와 전체 업데이트 확인 등 목록 공통 요청이 실패하거나 해당 행이나 열린 대화 상자가 없는 실패는 단추 줄 아래의 Notice로 한 번 표시한다.
+행의 스위치나 동작이 실패하면 해당 행의 오류 Status plain과 자세히 보기 Tooltip에 표시한다. 설치본이 바뀐 행은 식별자와 복구에 사용하는 출처를 표시하고, 오른쪽 동작 맨 앞의 테두리 [다시 설치]로 Host의 reload를 요청한다. 대기 중인 버튼에는 “다시 설치 중…”을 표시한다. 폴더 경로 입력과 GitHub 주소 찾기의 오류는 입력 곁에 둔다. 고른 폴더의 추가가 거절되면 폴더 대화 상자 안에 오류를 표시하고 입력 경로를 유지한다. 목록 읽기와 전체 업데이트 확인 등 목록 공통 요청이 실패하거나 해당 행이나 열린 대화 상자가 없는 실패는 알림 센터에 한 번 표시한다.
 
 기준 화면은 [설치본 불일치 행](assets/plugin-error-row-1909/after-1440-light.png), [추가 실패](assets/plugin-error-row-1909/after-add-error-1440-light.png), [공식 배포처 목록](assets/plugin-settings-2194/after-official-1440-dark.png), [설정 대화 상자](assets/plugin-error-row-1909/after-alignment-dialog-1440-dark-ko.png)다.
 
@@ -229,7 +234,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 위치에 단계 순서를 한 줄로 표시한다. 완료는 체크, 현재는 진행 아이콘, 남은 단계는 원, 건너뛴 단계는 짧은 선, 실패는 ×로 구분한다. 현재 단계는 이름과 함께 받은 용량 또는 경과 시간을 표시한다. 실패하면 같은 단계와 이유를 유지하며 추가 설명은 기존 자세히 보기 Tooltip으로 제공한다. GitHub 추가 대화 상자는 대기·진행·설치·실패를 항목별로 보여 주고, 작업이 끝나면 실패한 항목과 이유를 남긴다. 대화 상자를 닫았다 다시 열어도 진행 중인 단계를 읽는다. 업데이트 목록 행에서는 기존 새 버전 상태 자리를 사용한다.
 
-일반 설정은 Dialog 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거될 때만 Dialog를 닫고 Notice를 보인다.
+일반 설정은 Dialog 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거될 때만 Dialog를 닫고 알림 센터에 표시한다.
 
 첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·제목 행의 장식용 16px img를 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 작업 막대에서는 그림의 모양을 막대 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
 
@@ -239,7 +244,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 좁은 창 비서의 Tab·Escape·이전 편집 focus 복귀와 넓은 창 비모달 패널은 [비서 계약](main-agent-v1.md#대화와-표시)을 따른다. 답을 기다리는 질문은 턴 하단의 기존 AssistantQuestion fieldset/radio·Input/Button을 사용한다. 답이 전달됐거나 더 이상 답할 수 없으면 기존 카드의 간결한 읽기 전용 기록을 물은 위치에 표시한다. 질문 앞뒤의 작업 단계는 각각 접을 수 있다. 사라지는 양식에 포커스가 있으면 입력창으로 옮긴다. 끝난 차단 RPC는 입력을 닫고 콜백을 복원하지 않는다. 렌더 확인은 카드가 mount된 창에서만 보내고 숨김 패널·기록 목록에서는 보내지 않는다([질문 계약](main-agent-v1.md#질문과-사용량)).
 
-비서 기록은 PanelHeader의 기존 기록 버튼으로 열며 ‘대화 기록’ 제목 아래에 접근성 이름 ‘대화 기록 검색’을 가진 Input을 둔다. 제목 줄 오른쪽의 ‘보관됨’은 top-bar-toggle과 같은 pressed 면을 쓰는 독립 토글이다. 기존 ghost Button 행의 제목과 보조 정보 역할을 사용하고, 행 오른쪽 위의 ⋯ DropdownMenu와 행의 ContextMenu는 탐색기 폴더 행처럼 같은 action 목록(이름 변경·보관/되살리기, 비활성 이유는 Tooltip)을 쓴다. 이름 변경은 탐색기 파일 이름 변경의 Dialog·Input·취소/이름 변경 버튼 구성을 따른다. 보관·되살리기로 행이 목록에서 빠지면 focus는 다음 행, 없으면 이전 행, 그것도 없으면 검색 Input으로 옮긴다. 재개 실패는 같은 패널의 오류 Notice에 표시한다. [비서 기록과 복원 계약](main-agent-v1.md#대화와-표시), [한국어 1440px 밝음](assets/assistant-history-1810/list-1440-light.png), [어두움](assets/assistant-history-1810/list-1440-dark.png), [검색 결과](assets/assistant-history-1810/search-1440-light.png), [행 메뉴](assets/assistant-history-1810/row-menu-1440-light.png), [이름 변경](assets/assistant-history-1810/renaming-1440-light.png), [보관 목록 밝음](assets/assistant-history-1810/archived-1440-light.png) / [어두움](assets/assistant-history-1810/archived-1440-dark.png).
+비서 기록은 PanelHeader의 기존 기록 버튼으로 열며 ‘대화 기록’ 제목 아래에 접근성 이름 ‘대화 기록 검색’을 가진 Input을 둔다. 제목 줄 오른쪽의 ‘보관됨’은 top-bar-toggle과 같은 pressed 면을 쓰는 독립 토글이다. 기존 ghost Button 행의 제목과 보조 정보 역할을 사용하고, 행 오른쪽 위의 ⋯ DropdownMenu와 행의 ContextMenu는 탐색기 폴더 행처럼 같은 action 목록(이름 변경·보관/되살리기, 비활성 이유는 Tooltip)을 쓴다. 이름 변경은 탐색기 파일 이름 변경의 Dialog·Input·취소/이름 변경 버튼 구성을 따른다. 보관·되살리기로 행이 목록에서 빠지면 focus는 다음 행, 없으면 이전 행, 그것도 없으면 검색 Input으로 옮긴다. 재개 실패는 해당 대화 조작에 붙는 말풍선으로 표시한다. [비서 기록과 복원 계약](main-agent-v1.md#대화와-표시), [한국어 1440px 밝음](assets/assistant-history-1810/list-1440-light.png), [어두움](assets/assistant-history-1810/list-1440-dark.png), [검색 결과](assets/assistant-history-1810/search-1440-light.png), [행 메뉴](assets/assistant-history-1810/row-menu-1440-light.png), [이름 변경](assets/assistant-history-1810/renaming-1440-light.png), [보관 목록 밝음](assets/assistant-history-1810/archived-1440-light.png) / [어두움](assets/assistant-history-1810/archived-1440-dark.png).
 
 질문 기록 다음에 작업이 이어지는 1440px 기준 화면은 [밝음](assets/answered-question-2121/after-continued-1440-light.png)과 [어두움](assets/answered-question-2121/after-continued-1440-dark.png)에서 확인할 수 있다.
 
@@ -273,7 +278,7 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 
 ### 열별 필터
 
-표 위 전체 텍스트 검색 상자 대신 각 열 머리글의 필터 버튼에서 공통 popover를 연다. 필터 버튼에는 열 이름을 포함한 접근 가능한 이름, 열림 상태·적용 여부를 제공한다. 키보드로 열기·입력·선택·적용·닫기가 가능하며 Escape로 닫으면 해당 버튼에 focus를 돌려준다. 수정 초안은 적용/취소로 확정하고 잘못된 범위는 공통 필드 오류로 표시하며 기존 적용 조건을 유지한다.
+표 위 전체 텍스트 검색 상자 대신 각 열 머리글의 필터 버튼에서 공통 popover를 연다. 필터 버튼에는 열 이름을 포함한 접근 가능한 이름, 열림 상태·적용 여부를 제공한다. 키보드로 열기·입력·선택·적용·닫기가 가능하며 Escape로 닫으면 해당 버튼에 focus를 돌려준다. 수정 초안은 적용/취소로 확정한다. 잘못된 범위는 표 본문 자리에 표시하고 두 범위 입력의 접근성 설명으로 연결한다. 가로로 스크롤해도 오류 전문은 현재 보이는 표의 폭 안에 표시한다. 필터 창의 초안과 기존 적용 조건을 유지한다. 범위를 고치거나 필터 창을 닫으면 표 결과가 다시 보인다.
 
 | 값 타입 | 기본 조건 |
 | --- | --- |
@@ -333,7 +338,7 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 
 플러그인 목록은 기존 Row의 이름 아래 설명 자리에 설치본 버전을 먼저 표시한다. 이어지는 설명과 오른쪽 Status·설정·스위치는 같은 Row 안에 둔다. [한국어 1440px 밝음 기준 화면](assets/plugin-installed-copy-1750/after-1440-light.png). 업데이트 확인 결과와 [업데이트]가 있는 행: [한국어 1440px 밝음](assets/plugin-local-update-1750/after-1440-light.png). 출처는 버전 다음에 공식 배포처, 배포처 이름 또는 주소, `로컬 폴더`, `GitHub <저장소/폴더> · 릴리스|브랜치`로 보인다. 기타 배포처 탭의 [다른 방식으로 추가] → [GitHub에서 추가…]는 주소 입력, 플러그인 체크 목록과 공통 추적을 담은 Dialog를 연다. 등록된 항목은 체크할 수 없고 설치됨 상태를 표시한다. [한국어 1440px 선택](assets/plugin-github-multi-2190/selected-1440-light.png), [진행 중](assets/plugin-github-multi-2190/progress-1440-light.png), [실패 결과](assets/plugin-github-multi-2190/failed-1440-light.png), [어두움](assets/plugin-github-multi-2190/selected-1440-dark.png). 행 ⚙ 설정 대화 상자의 [업데이트 확인]은 그 플러그인만 확인하고 결과와 [업데이트]를 [제거] 왼쪽에 둔다: [한국어 1440px 밝음](assets/plugin-github-install-1750/plugin-check-1440-light.png).
 
-GitHub 요청 한도에 도달하면 추가 Dialog의 FieldError가 재시도 시각을 표시하고, 업데이트 확인의 Status는 기존 Tooltip에 시각을 표시한다. 비로그인 요청의 로그인 안내는 Info Tooltip에서 hover와 키보드 focus로 볼 수 있다. [한국어 1440px 밝음](assets/plugin-github-rate-limit-1773/after-light-1440.png), [어두움](assets/plugin-github-rate-limit-1773/after-dark-1440.png).
+GitHub 요청 한도에 도달하면 추가 Dialog의 FieldError가 재시도 시각을 표시하고, 업데이트 확인의 Status는 기존 Tooltip에 시각을 표시한다. 비로그인 요청의 로그인 안내는 Info Tooltip에서 hover와 키보드 focus로 볼 수 있다.
 
 시작 화면의 복구 기록 목록: 1440 밝음 [전](assets/settings-parts-1685/before-recovery-list-1440-light.png) / [후](assets/settings-parts-1685/after-recovery-list-1440-light.png), 1440 어두움 [전](assets/settings-parts-1685/before-recovery-list-1440-dark.png) / [후](assets/settings-parts-1685/after-recovery-list-1440-dark.png), 640 밝음 [전](assets/settings-parts-1685/before-recovery-list-640-light.png) / [후](assets/settings-parts-1685/after-recovery-list-640-light.png). 캡처의 로컬 경로는 가렸다.
 

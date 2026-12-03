@@ -606,7 +606,7 @@ export function ReferenceForm({ editor, current, preferredLabel, className, styl
       <div className="form-actions">
         {onRemove ? <Button size="sm" variant="outline" disabled={busy} data-testid="reference-remove" onClick={onRemove}>{i18n.t("Remove")}</Button> : null}
         <Button size="sm" type="button" variant="outline" autoFocus={!mounted.current && !options.length} data-testid="reference-cancel" onClick={onClose}>{i18n.t("Cancel")}</Button>
-        <Button size="sm" type="submit" disabled={busy || !value} data-testid="reference-apply">{i18n.t("Apply")}</Button>
+        <Button size="sm" type="submit" disabled={busy || !value} aria-describedby={error ? `${formId}-error` : undefined} data-testid="reference-apply">{i18n.t("Apply")}</Button>
       </div>
     </form>
   );

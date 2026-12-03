@@ -6,7 +6,9 @@ import { renderAssistantMarkdown } from "../plain-markdown.ts";
 import { openExternalLink } from "../link-opening.ts";
 import { useAssistantText } from "./useAssistantText.ts";
 
-export function AssistantAnswer({ source, streaming = false, onLayout, onOpen }: { source: string; streaming?: boolean; onLayout?: () => void; onOpen(path: string): void }) {
+export function AssistantAnswer({ source, streaming = false, portalContainer, onLayout, onOpen }: {
+  source: string; streaming?: boolean; portalContainer?: HTMLElement | null; onLayout?: () => void; onOpen(path: string): void;
+}) {
   const { t } = useTranslation();
   const scope = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const displayed = useAssistantText(source, streaming);
@@ -26,6 +28,6 @@ export function AssistantAnswer({ source, streaming = false, onLayout, onOpen }:
       if (href.startsWith("#")) Array.from(event.currentTarget.querySelectorAll("[id]")).find(element => element.id === href.slice(1))?.scrollIntoView({ block: "nearest" });
       else openExternalLink(href);
     }} />
-    {blocks.map((block, index) => createPortal(<CopyButton text={block.querySelector("code")?.textContent ?? ""} label={t("Copy code")} />, block, String(index)))}
+    {blocks.map((block, index) => createPortal(<CopyButton text={block.querySelector("code")?.textContent ?? ""} label={t("Copy code")} portalContainer={portalContainer} />, block, String(index)))}
   </div>;
 }

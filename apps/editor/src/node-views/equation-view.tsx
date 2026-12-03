@@ -13,7 +13,7 @@ import { useEditorAuthoring, useEditorContentOnly } from "../editor-visibility.t
 import { useBlockNumber, useCaptionNumberText } from "../cross-reference.tsx";
 import { renderEquation } from "../equation-render.ts";
 import { isNewBlockPath } from "../tiptap-document.ts";
-import { FieldError, Notice } from "../ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { blockCommandAppearance } from "../command-icons.ts";
 import { ObjectTool } from "./object-tool.tsx";
 import { focusBlock, isolateInputDrag, useObjectActions, usePropertyEntry, useSourceInputFocus, type DraftListener } from "./shared.ts";
@@ -136,11 +136,6 @@ function EquationView({ node, editor, selected, getPos, view, onDraftChange }: R
       contentEditable={false}
     >
       <p ref={anchor} className="block-kind block-metadata"><MetadataLabel kind={kind} label={label} onEdit={editable && !contentOnly && !editing && !properties ? beginProperties : undefined} /></p>
-      {editable && hasUnappliedDraft ? (
-        <p className="draft-status" role="status" data-testid="equation-draft-status">{i18n.t(editing
-          ? "Unapplied changes are not saved. Apply to include them, or Cancel."
-          : "Unapplied equation properties are not saved. Choose Done or press Esc to cancel.")}</p>
-      ) : null}
       {!editable || !editing ? (
         <>
           {/* The computed number sits right of the formula, as MyST renders it; it is never saved. */}
@@ -220,8 +215,8 @@ export function EquationFormula({ className, latex, testId, inline = false, onDo
   const result = renderEquation(latex, !inline);
   if (result.error) {
     return (
-      <Notice className={`${className} equation-preview-error`} tone="error" data-testid={`${testId}-error`} onDoubleClick={onDoubleClick}>{i18n.t("Equation preview unavailable:")}{" "}{result.error}
-      </Notice>
+      <InPlaceStatus className={`${className} equation-preview-error`} tone="error" data-testid={`${testId}-error`} onDoubleClick={onDoubleClick}>{i18n.t("Equation preview unavailable:")}{" "}{result.error}
+      </InPlaceStatus>
     );
   }
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { FolderTrashConfirmation, FolderTrashResult } from "../../shared/file-operations.ts";
 import { type HostClient } from "../host-client.ts";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import { FieldError } from "../ui/primitives.tsx";
 
 export type FileAction = "rename" | "delete";
 export type FileActionHandler = (action: FileAction, root: string, entry: FolderEntry, name?: string, folderConfirmation?: FolderTrashConfirmation, client?: HostClient) => Promise<string>;
@@ -18,6 +19,7 @@ export function FileActionDialog({ action, entry, trash, dirty, root, client, re
   returnFocus: RefObject<HTMLElement | null>; onExecute(name?: string, confirmation?: FolderTrashConfirmation): Promise<void>; onClose(): void;
 }) {
   const { t } = useTranslation();
+  const errorId = useId();
   const dot = entry.name.lastIndexOf(".");
   const extension = dot > 0 ? entry.name.slice(dot) : "";
   const [name, setName] = useState(extension ? entry.name.slice(0, -extension.length) : entry.name);
@@ -66,11 +68,11 @@ export function FileActionDialog({ action, entry, trash, dirty, root, client, re
           <DialogDescription className="[overflow-wrap:anywhere]">{t("Rename “{{name}}” in this folder. The extension stays unchanged.", {name:entry.name})}</DialogDescription></DialogHeader>
         <label className="form-field"><span>{t("File name")}</span>
           <div className="flex min-w-0 items-center gap-2"><Input ref={input} aria-label={t("File name")}
-            aria-invalid={!!error} aria-describedby={error ? "rename-error" : undefined}
+            aria-invalid={!!error} aria-describedby={error ? errorId : undefined}
             value={name} onFocus={event => event.currentTarget.select()} disabled={pending}
             onChange={event => { setName(event.target.value); setError(""); }} />
             {extension ? <span className="shrink-0 text-muted-foreground">{extension}</span> : null}</div></label>
-        {error ? <p id="rename-error" role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error}</p> : null}
+        <FieldError id={errorId} side="top">{error}</FieldError>
         <DialogFooter><Button type="button" size="sm" variant="outline" disabled={pending} onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" size="sm" disabled={pending || !name}>{t("Rename")}</Button></DialogFooter>
       </form>

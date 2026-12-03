@@ -1,5 +1,5 @@
 async (page, { expect, screenshots, brand }) => {
-  await page.evaluate(prefix => { localStorage.setItem(prefix + '.uiLanguage', 'ko'); localStorage.setItem(prefix + '.theme', 'dark'); }, brand.storagePrefix);
+  await page.evaluate(prefix => { localStorage.setItem(prefix + '.uiLanguage', 'ko'); localStorage.setItem(prefix + '.theme', 'dark'); localStorage.removeItem(prefix + '.assistantConversation.v2'); }, brand.storagePrefix);
   const settings = { provider: 'codex', model: 'gpt-6-luna', reasoningEffort: 'low', permissionMode: 'read-only' };
   const id = '00000000-0000-4000-8000-000000000001';
   let conversation;
@@ -7,11 +7,11 @@ async (page, { expect, screenshots, brand }) => {
   await page.route('**/api/assistant/models*', r => r.fulfill({ json: { provider: 'codex', models: [{ id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }] } }));
   await page.route('**/api/assistant/diagnostics*', r => r.fulfill({ json: { connected: true, provider: 'codex', account: { type: 'chatgpt' } } }));
   await page.route('**/api/assistant/conversations*', r => {
-    if (r.request().method() === 'POST') {
-      const input = r.request().postDataJSON();
+    const input = r.request().method() === 'POST' ? r.request().postDataJSON() : undefined;
+    if (input?.action === 'send') {
       conversation = { id, provider: 'codex', title: '합성 로그 연결 시험', folders: [], createdAt: 1, updatedAt: 1, model: 'gpt-6-luna', reasoningEffort: 'low', turns: [{ id: 'turn', status: 'completed', items: [{ id: 'user', kind: 'user', submissionId: input.submissionId, text: input.message }, { id: 'assistant', kind: 'assistant', text: '합성 시험 대화입니다. 공급자 원본은 외부 앱에서 확인할 수 있습니다.' }] }] };
+      return r.fulfill({ json: { submission: { id: input.submissionId, status: 'accepted' }, conversation } });
     }
-    if (r.request().method() === 'POST' && r.request().postDataJSON().submissionId) return r.fulfill({ json: { submission: { id: r.request().postDataJSON().submissionId, status: 'accepted' }, conversation } });
     return r.fulfill({ json: conversation ?? [] });
   });
   await page.setViewportSize({ width: 640, height: 1000 });

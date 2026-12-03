@@ -1,13 +1,13 @@
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { useDocumentBounds } from "./ui/use-document-bounds.ts";
 import { useEditorAuthoring } from "./editor-visibility.ts";
 import { PROPERTY_APPLY_SHORTCUT } from "./shortcuts.ts";
-import { Notice } from "./ui/primitives.tsx";
+import { FieldError } from "./ui/primitives.tsx";
 import { metadataAnchorRect, useMetadataPlacement } from "./ui/use-metadata-placement.ts";
 
 /** Short metadata only. Source editing retains its explicit Apply/Cancel form. */
@@ -17,6 +17,7 @@ export function MetadataProperties({ editor, anchor, target, initialFocus, kind,
   media?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const errorId = useId();
   const visible = useEditorAuthoring();
   const bounds = useDocumentBounds(anchor, open);
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
@@ -102,10 +103,10 @@ export function MetadataProperties({ editor, anchor, target, initialFocus, kind,
           if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); }
         }}>
         {(side === "bottom" ? ["actions", "body"] : ["body", "actions"]).map(slot => slot === "actions"
-          ? <div key="actions" className="form-actions"><Button type="submit" size="sm" disabled={busy} data-testid={`${testId}-apply`}>{t("Done")}</Button></div>
+          ? <div key="actions" className="form-actions"><FieldError id={errorId} side="top">{error}</FieldError><Button type="submit" size="sm" disabled={busy} aria-describedby={error ? errorId : undefined} data-testid={`${testId}-apply`}>{t("Done")}</Button></div>
           : <div key="body" className="metadata-property-body">
             {(side === "bottom" ? ["fields", "media"] : ["media", "fields"]).map(part => part === "fields"
-              ? <div key="fields" className="metadata-property-fields">{children}{error ? <Notice tone="error">{error}</Notice> : null}</div>
+              ? <div key="fields" className="metadata-property-fields">{children}</div>
               : media ? <div key="media" className="metadata-property-media">{media}</div> : null)}
           </div>)}
       </form>

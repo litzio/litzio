@@ -1,5 +1,5 @@
 .data-table { min-width: 0; width: 100%; font-size: var(--font-size-sm); }
-.data-table .view-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
+.data-table .view-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; container-type: inline-size; }
 .data-table table { width: max-content; border-collapse: collapse; font-size: var(--font-size-sm); }
 .data-table th, .data-table td { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: var(--border-width) solid var(--id-color-border-subtle); min-width: calc(var(--layout-document-settings-label-width) + var(--space-6)); max-width: var(--layout-reading-preview-width); overflow-wrap: anywhere; }
 .data-table th { background: var(--id-color-surface-subtle); }
@@ -21,4 +21,5 @@
 
 /* The notice does not contribute intrinsic width; the table determines the pair. */
 .data-table-content { display: grid; grid-template-columns: minmax(0, 1fr); width: max-content; max-width: 100%; }
-.data-table-content > .ui-notice { contain: inline-size; min-width: 0; overflow-wrap: anywhere; }
+.data-table-content > .in-place-status { contain: inline-size; min-width: 0; overflow-wrap: anywhere; }
+.data-table-range-error { position: sticky; inset-inline-start: var(--space-3); max-inline-size: calc(100cqi - 2 * var(--space-3)); }

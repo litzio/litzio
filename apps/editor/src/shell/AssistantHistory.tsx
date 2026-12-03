@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Ellipsis, Pencil } from "lucide-react";
 import { ASSISTANT, type AiProvider, type AssistantConversationInfo } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
@@ -7,6 +7,7 @@ import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-men
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import { FieldError } from "../ui/primitives.tsx";
 import { i18n } from "../i18n.ts";
 
 export const pathName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || path;
@@ -14,14 +15,14 @@ export const pathName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\
 export const providerLabel = (provider: AiProvider | undefined) => provider === "copilot" ? "GitHub Copilot" : provider === "ollama" ? "Ollama" : "Codex";
 
 /** The history list the Assistant panel shows instead of the transcript; the panel owns the Host requests. */
-export function AssistantHistory({ entries, pending, notices, archiveUnavailable, onResume, onRename, onArchive }: {
-  entries: AssistantConversationInfo[]; pending: boolean; notices: ReactNode;
+export function AssistantHistory({ entries, pending, archiveUnavailable, onResume, onRename, onArchive }: {
+  entries: AssistantConversationInfo[]; pending: boolean;
   /** Why the row cannot be archived now; the Host makes the same check. */
   archiveUnavailable(entry: AssistantConversationInfo): string | undefined;
-  onResume(entry: AssistantConversationInfo): void;
+  onResume(entry: AssistantConversationInfo, control: HTMLButtonElement): void;
   /** Rejects with the Host reason so the rename form can keep the entered name. */
   onRename(entry: AssistantConversationInfo, title: string): Promise<void>;
-  onArchive(entry: AssistantConversationInfo, archived: boolean): Promise<void>;
+  onArchive(entry: AssistantConversationInfo, archived: boolean, control: HTMLElement | null): Promise<void>;
 }) {
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
@@ -51,12 +52,11 @@ export function AssistantHistory({ entries, pending, notices, archiveUnavailable
         <Archive aria-hidden="true" />{i18n.t("Archived")}</Button>
     </div>
     <Input ref={searchInput} aria-label={i18n.t("Search conversation history")} className="assistant-history-search" placeholder={i18n.t("Title or folder name")} value={search} disabled={pending} onChange={event => setSearch(event.target.value)} />
-    {notices}
     {!matches.length ? <p>{i18n.t(empty)}</p> : matches.map((entry, index) => {
       const unavailable = archiveUnavailable(entry);
       const move = () => {
         pendingFocus.current = { moved: entry.id, next: (matches[index + 1] ?? matches[index - 1])?.id };
-        void onArchive(entry, !archived);
+        void onArchive(entry, !archived, rows.current.get(entry.id) ?? null);
       };
       const actions: ContextMenuAction[] = [
         { id: "rename", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => { renameReturn.current = rows.current.get(entry.id) ?? null; setRenaming(entry); } },
@@ -64,7 +64,7 @@ export function AssistantHistory({ entries, pending, notices, archiveUnavailable
           : { id: "archive", label: i18n.t("Archive"), icon: <Archive aria-hidden="true" />, disabled: !!unavailable, disabledReason: unavailable, run: move },
       ];
       return <ContextMenu key={entry.id} actions={actions} disabled={pending} trigger={<div className="assistant-history-row">
-        <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={() => onResume(entry)}>
+        <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={event => onResume(entry, event.currentTarget)}>
           <strong className="type-item-name">{entry.title}</strong>
           <span className="type-helper"><time dateTime={new Date(entry.updatedAt).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(entry.updatedAt)}</time>{" · "}{providerLabel(entry.provider)}</span>
           {entry.folders.length ? <small className="type-helper" title={entry.folders.join("\n")}>{entry.folders.map(pathName).join(" · ")}</small> : null}</Button>
@@ -94,6 +94,7 @@ function RenameConversation({ entry, returnFocus, onRename, onClose }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const submit = async () => {
     if (pending || !name.trim()) return;
     setPending(true); setError("");
@@ -106,10 +107,10 @@ function RenameConversation({ entry, returnFocus, onRename, onClose }: {
       <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void submit(); }}>
         <DialogHeader><DialogTitle>{i18n.t("Rename conversation")}</DialogTitle></DialogHeader>
         <label className="form-field"><span>{i18n.t("Conversation name")}</span>
-          <Input ref={input} aria-invalid={!!error} aria-describedby={error ? "conversation-rename-error" : undefined}
+          <Input ref={input} aria-invalid={!!error} aria-describedby={error ? errorId : undefined}
             value={name} maxLength={ASSISTANT.conversationTitleLimit} onFocus={event => event.currentTarget.select()} disabled={pending}
             onChange={event => { setName(event.target.value); setError(""); }} /></label>
-        {error ? <p id="conversation-rename-error" role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error}</p> : null}
+        <FieldError id={errorId}>{error}</FieldError>
         <DialogFooter><Button type="button" size="sm" variant="outline" disabled={pending} onClick={onClose}>{i18n.t("Cancel")}</Button>
           <Button type="submit" size="sm" disabled={pending || !name.trim()}>{i18n.t("Rename")}</Button></DialogFooter>
       </form>

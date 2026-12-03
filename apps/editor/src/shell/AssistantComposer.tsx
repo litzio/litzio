@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { ASSISTANT, type AiProvider, type AssistantFileReference, type AssistantSkills } from "../../shared/assistant.ts";
 import type { createAssistantRequest } from "../assistant-api.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
+import { FieldError } from "../ui/primitives.tsx";
 
 type Request = ReturnType<typeof createAssistantRequest>;
 export type ComposerDraft = ReturnType<typeof useComposerDraft>;
@@ -93,23 +94,22 @@ export function useComposerDraft({ request, open, provider }: { request: Request
 }
 
 /** Attachments, the skill picker and the message field of the composer form. */
-export function AssistantComposer({ draft, previews, uploading, disabled, placeholder, onSend, onPasteImages }: {
-  draft: ComposerDraft; previews: Record<string, string>; uploading: boolean; disabled: boolean; placeholder: string;
+export function AssistantComposer({ draft, previews, uploading, disabled, placeholder, portalContainer, onSend, onPasteImages }: {
+  draft: ComposerDraft; previews: Record<string, string>; uploading: boolean; disabled: boolean; placeholder: string; portalContainer: HTMLElement | null;
   onSend(): void; onPasteImages(images: File[]): void;
 }) {
   const { input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex, chooseReference } = draft;
+  const skillErrorId = useId();
+  const skillError = mention && (skillProblem || skillCatalog?.errors.map(error => `${error.path}: ${error.message}`).join("; "));
   return <>
     <ReferenceChips composer uploading={uploading} previews={previews} references={references} remove={draft.removeReference} />
-    {mention ? <div className="assistant-reference-options" role="listbox" id="assistant-reference-options" aria-label={i18n.t("Codex skills")}>
+    {mention && !skillProblem ? <div className="assistant-reference-options" role="listbox" id="assistant-reference-options" aria-label={i18n.t("Codex skills")}>
       {matches.map((file, index) => <Button variant="ghost" size="sm" type="button" role="option" id={`assistant-reference-${index}`}
         aria-selected={candidateIndex === index} key={file.path} title={file.path} onMouseDown={event => event.preventDefault()} onClick={() => chooseReference(file)}>
         {file.displayName ?? file.name}
         <small className="type-helper">{file.kind === "skill" ? skillCatalog?.skills.find(skill => skill.path === file.path)?.description : file.path}</small>
       </Button>)}
-      {!skillCatalog && !skillProblem ? <p role="status">{i18n.t("Loading skills…")}</p> : null}
-      {(skillProblem || skillCatalog?.errors.length)
-        ? <p role="alert">{i18n.t("Could not load some skills.")} {skillProblem || skillCatalog?.errors.map(error => `${error.path}: ${error.message}`).join("; ")}</p>
-        : null}
+      {!skillCatalog ? <p role="status">{i18n.t("Loading skills…")}</p> : null}
       {!matches.length && skillCatalog ? <p>{i18n.t("No matching skills.")}</p> : null}
     </div> : null}
     <textarea onPaste={event => {
@@ -118,7 +118,8 @@ export function AssistantComposer({ draft, previews, uploading, disabled, placeh
       if (!images.length) return;
       event.preventDefault();
       onPasteImages(images);
-    }} ref={input} aria-controls={mention ? "assistant-reference-options" : undefined} aria-expanded={mention ? true : undefined}
+    }} ref={input} aria-controls={mention && !skillProblem ? "assistant-reference-options" : undefined} aria-expanded={mention && !skillProblem ? true : undefined}
+      aria-describedby={skillError ? skillErrorId : undefined}
       aria-activedescendant={mention && matches[candidateIndex] ? `assistant-reference-${candidateIndex}` : undefined}
       aria-label={i18n.t("Message assistant")} placeholder={placeholder} value={message}
       onChange={event => draft.change(event.target.value, event.target.selectionStart)}
@@ -133,6 +134,7 @@ export function AssistantComposer({ draft, previews, uploading, disabled, placeh
           if (event.key === "Enter") { event.preventDefault(); if (matches[candidateIndex]) chooseReference(matches[candidateIndex]); return; }
         }
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend(); } }} />
+    <FieldError id={skillErrorId} portalContainer={portalContainer}>{skillError ? `${i18n.t("Could not load some skills.")} ${skillError}` : null}</FieldError>
   </>;
 }
 

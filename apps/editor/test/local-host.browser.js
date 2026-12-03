@@ -107,9 +107,12 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   await row.click({button:'right'});
   await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
   const rename=page.getByRole('dialog');
-  await rename.getByRole('textbox').fill('must-not-rename');
+  const fileName=rename.getByRole('textbox',{name:'File name',exact:true});
+  await fileName.fill('must-not-rename');
   await rename.getByRole('button',{name:'Rename',exact:true}).click();
-  await expect(rename.getByRole('alert')).toContainText('connection changed');
+  const staleConnection='The Host connection changed. This operation belongs to the previous connection; reopen it explicitly.';
+  await expect(fileName).toHaveAccessibleDescription(staleConnection);
+  await expect(page.getByRole('alert').filter({hasText:staleConnection})).toBeVisible();
   expect(replacementWrites).toBe(0);
   await expect(page.locator(`[data-document-tab="${originalTab}"]`)).toHaveCount(1);
   await rename.getByRole('button',{name:'Cancel',exact:true}).click();

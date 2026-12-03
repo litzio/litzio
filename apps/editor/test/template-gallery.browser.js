@@ -91,10 +91,10 @@ async (page, { expect, waitForEditorFocus }) => {
     const save = page.getByRole('dialog', { name: '템플릿으로 저장…', exact: true });
     await save.getByLabel('이름', { exact: true }).fill('AI 작업 보고서');
     await save.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(save.getByRole('alert')).toContainText('예약된 이름');
+    await expect(save.getByLabel('이름', { exact: true })).toHaveAccessibleDescription(/예약된 이름/);
     await save.getByLabel('이름', { exact: true }).fill('My report');
     await save.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(save.getByRole('alert')).toContainText('같은 이름');
+    await expect(save.getByLabel('이름', { exact: true })).toHaveAccessibleDescription(/같은 이름/);
     await save.getByRole('button', { name: '저장', exact: true }).click();
     await expect(save).toBeHidden();
     expect(calls).toBe(3);
@@ -108,7 +108,7 @@ async (page, { expect, waitForEditorFocus }) => {
       await page.getByRole('option', { name: '템플릿으로 저장…', exact: true }).click();
       await save.getByLabel('이름', { exact: true }).fill('Previous connection');
       await save.getByRole('button', { name: '저장', exact: true }).click();
-      await expect(save.getByRole('alert')).toContainText('Host connection changed');
+      await expect(save.getByLabel('이름', { exact: true })).toHaveAccessibleDescription(/Host connection changed/);
       expect(calls).toBe(3);
       await save.getByRole('button', { name: '취소', exact: true }).click();
     } finally {
@@ -120,8 +120,9 @@ async (page, { expect, waitForEditorFocus }) => {
     await page.route('**/api/template?*', route => route.fulfill({ json: { ...user, source: loaded.source } }));
     await page.route('**/api/templates?*', route => route.fulfill({ json: { directory: loaded.path.split(sep).slice(0, -1).join(sep), templates: [...originalCatalog.templates, user], problems: [{ file: 'broken.md', error: 'Invalid native document' }] } }));
     await enter.click();
-    await expect(gallery.getByText('일부 사용자 템플릿을 불러오지 못했습니다.')).toBeVisible();
-    await expect(gallery.getByText('broken.md')).toBeVisible();
+    const catalogWarning = page.locator('#notification-list').getByRole('listitem').filter({ hasText: '일부 사용자 템플릿을 불러오지 못했습니다.' });
+    await expect(catalogWarning.getByText('broken.md')).toBeVisible();
+    await catalogWarning.getByRole('button', { name: '알림 닫기' }).click();
     await expect(gallery.locator('.template-card')).toHaveCount(originalCatalog.templates.length + 1);
     const userCard = gallery.getByRole('button', { name: 'technical-document 미리보기', exact: true });
     await userCard.hover();
@@ -155,9 +156,12 @@ async (page, { expect, waitForEditorFocus }) => {
     try {
       await gallery.getByRole('button', { name: '이 템플릿으로 새 문서', exact: true }).first().click();
       const newDocument = page.getByRole('dialog', { name: '새 문서', exact: true });
-      await page.getByTestId('new-file-name').fill('stale-template');
+      const newName = newDocument.getByTestId('new-file-name');
+      await newName.fill('stale-template');
       await newDocument.getByRole('button', { name: '만들기', exact: true }).click();
-      await expect(newDocument.getByRole('alert')).toContainText('Host connection changed');
+      const staleConnection = 'The Host connection changed. This operation belongs to the previous connection; reopen it explicitly.';
+      await expect(newName).toHaveAccessibleDescription(staleConnection);
+      await expect(page.getByRole('alert').filter({hasText:staleConnection})).toBeVisible();
       expect(staleCreates).toBe(0);
       await newDocument.getByRole('button', { name: '취소', exact: true }).click();
     } finally {

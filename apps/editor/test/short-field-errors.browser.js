@@ -28,12 +28,13 @@ async (page, { openPath, expect, screenshots }) => {
   };
   const checkError = async (testId, value, expectedMessage) => {
     const field = page.getByTestId(testId);
+    await expect(field).toHaveAccessibleDescription(expectedMessage ?? /\S/);
     const state = await field.evaluate(input => {
       const ids = (input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
       const messages = ids.map(id => document.getElementById(id));
       return { message: messages.map(message => message?.textContent ?? '').join(' '), invalid: input.getAttribute('aria-invalid'), border: getComputedStyle(input).borderTopColor,
         errorColor: messages[0] ? getComputedStyle(messages[0]).color : undefined, described: messages.some(message => message?.textContent?.trim()),
-        below: messages.some(message => message && message.getBoundingClientRect().top >= input.getBoundingClientRect().bottom - 1) };
+        below: messages.some(message => message && (message.getBoundingClientRect().top >= input.getBoundingClientRect().bottom - 1 || message.getBoundingClientRect().bottom <= input.getBoundingClientRect().top + 1)) };
     });
     if ((expectedMessage && state.message !== expectedMessage) || state.invalid !== 'true' || state.border !== state.errorColor || !state.described || !state.below || await field.inputValue() !== value) {
       problems.push({ testId, value, state });
@@ -173,5 +174,5 @@ async (page, { openPath, expect, screenshots }) => {
     await checkError('link-url', 'bad url');
     await page.getByTestId('link-url').press('Escape');
   }
-  expect(problems, 'Every rejected input retains its value and describes a localized error below itself').toEqual([]);
+  expect(problems, 'Every rejected input retains its value and describes a localized error beside itself').toEqual([]);
 }

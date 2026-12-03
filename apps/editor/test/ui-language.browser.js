@@ -1,5 +1,5 @@
 // Runtime display preferences preserve the editor, drafts, selection and real Save path.
-async (page, { openPath, screenshots, waitForEditorFocus }) => {
+async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
   page.setDefaultTimeout(15000);
   await page.emulateMedia({colorScheme:'light'});
   const check = (ok, reason) => { if (!ok) throw Error(reason); };
@@ -352,12 +352,15 @@ async (page, { openPath, screenshots, waitForEditorFocus }) => {
     await page.getByTestId('page-background').selectOption('flat');
     check(await page.locator('html').getAttribute('data-page') === 'flat', 'Live page background must work without storage');
     await page.getByRole('alert').filter({hasText:'Page style could not be saved.'}).waitFor();
+    await expect(page.getByTestId('page-background')).toHaveAccessibleDescription(/Page style could not be saved/);
     await page.getByTestId('theme').selectOption('dark');
     check(await page.locator('html').getAttribute('data-theme') === 'dark', 'Live theme must work without storage');
     await page.getByRole('alert').filter({hasText:'Theme could not be saved.'}).waitFor();
+    await expect(page.getByTestId('theme')).toHaveAccessibleDescription(/Theme could not be saved/);
     await page.getByTestId('accent-color').getByRole('radio', {name:'Teal',exact:true}).check();
     check(await page.evaluate(() => document.documentElement.dataset.accent === 'teal'), 'Live accent must work without storage');
     await page.getByRole('alert').filter({ hasText: 'Accent color could not be saved.' }).waitFor();
+    await expect(page.getByTestId('accent-color').getByRole('radio', {checked:true})).toHaveAccessibleDescription(/Accent color could not be saved/);
     await closeSettings();
     await settings('en');
     check(await page.getByTestId('accent-color').getByRole('radio', {name:'Teal',exact:true}).isChecked(), 'Reopening Settings lost the live choice');

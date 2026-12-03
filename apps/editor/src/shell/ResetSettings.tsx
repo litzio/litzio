@@ -1,3 +1,4 @@
+import { useNotifications } from "../components/ui/notification-center.tsx";
 import { Row } from "../components/ui/row.tsx";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,6 @@ import type { DesktopBridge } from "../../shared/desktop-bridge.ts";
 import type { AppResetPlan } from "../../shared/app-reset.ts";
 import { Button } from "../components/ui/button.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
-import { Notice } from "../ui/primitives.tsx";
 
 export function ResetSettings({ desktop }: { desktop: DesktopBridge }) {
   const { t } = useTranslation();
@@ -14,6 +14,7 @@ export function ResetSettings({ desktop }: { desktop: DesktopBridge }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [removeFolders, setRemoveFolders] = useState(false);
+  useNotifications(!plan && problem ? [{ id: `reset-plan:${problem}`, message: problem, severity: "error" }] : []);
   if (!desktop.resetPlan || !desktop.resetApp) return null;
   return <>
     <Row label={t("Reset app")}>
@@ -23,7 +24,6 @@ export function ResetSettings({ desktop }: { desktop: DesktopBridge }) {
         catch (error) { setProblem((error as Error).message); }
         finally { setBusy(false); }
       }}>{t("Review app reset…")}</Button></div>
-      {!plan && problem ? <Notice tone="error">{problem}</Notice> : null}
     </Row>
     {plan ? <DangerConfirmation title={t("Reset app?")}
       description={t("All local Litzio data listed below will be permanently deleted. Save your work first. The app will close and restart.")}

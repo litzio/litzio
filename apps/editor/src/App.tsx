@@ -1218,10 +1218,10 @@ function EditorApp() {
   // never applies. Modal dialogs cover the Save button, so the shortcut waits for them too.
   const saveShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
   saveShortcut.current = (event) => {
-    // Own Settings Escape here only: child surfaces must receive the same event first.
+    // Interactive child surfaces get Escape first. Field errors leave Settings' shortcut available.
     if (event.key === "Escape" && !event.isComposing && activeId === "settings" &&
         !(event.target instanceof Element && event.target.closest('.assistant-panel, .notification-center')) &&
-        !globalThis.document.querySelector('[data-slot="dialog-content"], [role="menu"], [data-slot="popover-content"][data-open]')) {
+        !globalThis.document.querySelector('[data-slot="dialog-content"], [role="menu"], [data-slot="popover-content"][data-open]:not(.field-error-popover)')) {
       event.preventDefault(); event.stopPropagation(); closeSettingsTab(); return;
     }
     if (event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
