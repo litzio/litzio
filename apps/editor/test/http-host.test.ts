@@ -517,6 +517,31 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.equal(fs.readFileSync(path.join(b, "document.md"), "utf8"), source, "another allowed root is outside the chosen opened folder");
 });
 
+test("relative media uses the selected folder and otherwise the document directory", async t => {
+  const { a, b, send } = await fixture(t);
+  const docs = path.join(a, "docs");
+  fs.mkdirSync(docs);
+  const file = path.join(docs, "guide.md");
+  fs.writeFileSync(file, nativeSource("# Guide\n"));
+  const media = (relative: string, root?: string) => send(
+    `/document/${encodeURIComponent(relative)}?${new URLSearchParams({ path: file, ...(root ? { root } : {}) })}`,
+  );
+  assert.equal((await media("../image.png", a)).status, 200);
+  assert.equal((await media("../image.png")).status, 400);
+  assert.equal((await media("../../" + path.basename(b) + "/image.png", a)).status, 400);
+  assert.equal((await media("../image.png", b)).status, 403);
+  fs.symlinkSync(b, path.join(a, "linked"), process.platform === "win32" ? "junction" : "dir");
+  assert.equal((await media("../linked/image.png", a)).status, 403);
+  const chosen = await send("/api/asset", "POST", { documentPath: file, source: path.join(a, "image.png"), root: a });
+  assert.equal(chosen.status, 200);
+  assert.deepEqual(await chosen.json(), { path: "./../image.png" });
+  fs.writeFileSync(file, nativeSource(":::{figure} ../image.png\n\nCaption.\n:::\n"));
+  const renamed = await send("/api/file", "PATCH", { root: a, path: path.join(a, "image.png"), name: "diagram" });
+  assert.equal(renamed.status, 200);
+  assert.deepEqual((await renamed.json()).updatedDocuments, [file]);
+  assert.equal((await media("../diagram.png", a)).status, 200);
+});
+
 test("recovery Source mode preserves HTTP Root checks for existing and absent files", async t => {
   const { a, outside, send } = await fixture(t);
   const endpoint = "/api/document-source?recovery=1";

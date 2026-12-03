@@ -1,4 +1,4 @@
-import { useHostClient } from "../host-context.tsx";
+import { MediaRootContext, useHostClient } from "../host-context.tsx";
 import { getHostClient } from "../host-client.ts";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +16,7 @@ import { i18n } from "../i18n.ts";
 import { type UiMessage, useMessageState } from "../ui-message.ts";
 import { ImageRenameContext, imageFileStem } from "../image-rename.ts";
 import { validFileStem } from "../../shared/file-operations.ts";
-import { figureMediaPath } from "../../shared/figure-media-path.ts";
+import { figureMediaPath, mediaRequestPath } from "../../shared/figure-media-path.ts";
 import { PropertyForm } from "../block-properties.tsx";
 import { MetadataLabel } from "../metadata-properties.tsx";
 import { FigureProperties } from "../figure-properties.tsx";
@@ -89,7 +89,7 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
   const [choosing, setChoosing] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const applied = figureAttrs(node);
-  const src = resolveFigureSource(applied.imageUrl, documentPath, client);
+  const src = resolveFigureSource(applied.imageUrl, documentPath, client, useContext(MediaRootContext));
   const [failedSource, setFailedSource] = useState<string>();
   const imageFailed = !!src && failedSource === src;
   const label = String(node.attrs.label ?? "");
@@ -609,10 +609,9 @@ function MermaidFigureView({ node, editor, selected, getPos, view, onDraftChange
   </NodeViewWrapper>;
 }
 
-export function resolveFigureSource(imageUrl: string, documentPath?: string | (() => string), client = getHostClient()): string {
+export function resolveFigureSource(imageUrl: string, documentPath?: string | (() => string), client = getHostClient(), root?: string): string {
   const locator = typeof documentPath === "function" ? documentPath() : documentPath;
   const encodedPath = figureMediaPath(imageUrl);
   if (encodedPath === undefined) return imageUrl;
-  const query = locator ? `?path=${encodeURIComponent(locator)}` : "";
-  return client.url(`/document/${encodedPath}${query}`);
+  return client.url(mediaRequestPath(encodedPath, locator, root));
 }

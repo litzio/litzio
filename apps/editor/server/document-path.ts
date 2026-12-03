@@ -1,8 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertUnicode } from "@litzio/file-commit";
-import { accessPath, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
+import { accessPath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 
 const editorRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -24,7 +23,15 @@ export function resolveEditorPath(requestedPath?: string, access: FileAccess = L
   return resolved;
 }
 
-export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS): string {
+/** The client supplies its current folder per request, as for folder listing. */
+export function mediaBoundary(document: string, access: FileAccess, openedFolder?: string, creating = false): RootAccess {
+  const root = path.resolve(accessPath(openedFolder ?? path.dirname(document), access));
+  const boundary = new RootAccess([root]);
+  boundary.resolve(document, creating);
+  return boundary;
+}
+
+export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, openedFolder?: string): string {
   const decodedPath = decodeURIComponent(assetPath);
   assertUnicode(decodedPath);
   const documentFile = resolveDocumentPath(documentPath, access);
@@ -36,17 +43,17 @@ export function resolveMediaPath(assetPath: string, documentPath?: string, acces
     throw new Error("media path escapes the document directory");
   }
   const resolved = path.resolve(documentDirectory, decodedPath);
-  const relative = path.relative(documentDirectory, resolved);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error("media path escapes the document directory");
+  const boundary = mediaBoundary(documentFile, access, openedFolder, true);
+  if (!inside(boundary.roots[0], resolved)) {
+    throw new Error("media path escapes the media folder");
   }
-  // Existing media (and the nearest existing parent) must also stay inside the real boundary.
-  const root = fs.realpathSync(documentDirectory);
-  let existing = resolved;
-  while (!fs.existsSync(existing) && existing !== documentDirectory) existing = path.dirname(existing);
-  const actual = path.relative(root, fs.realpathSync(existing));
-  if (actual === ".." || actual.startsWith(`..${path.sep}`) || path.isAbsolute(actual)) {
-    throw new Error("media symlink escapes the document directory");
+  try { boundary.resolve(resolved, true, true); }
+  catch (error) {
+    if (error instanceof FileAccessError) {
+      if (openedFolder === undefined) throw new Error("media symlink escapes the document directory");
+      throw new FileAccessError("media path escapes the media folder");
+    }
+    throw error;
   }
   return accessPath(resolved, access, true);
 }

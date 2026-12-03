@@ -465,7 +465,7 @@ function captionNodeView(renderer: NodeViewRenderer): NodeViewRenderer {
   };
 }
 
-const Figure = Node.create<{ documentPath?: string | (() => string) }>({
+const Figure = Node.create<{ documentPath?: string | (() => string); mediaRoot?: () => string | undefined }>({
   name: "figure",
   group: "block",
   content: "(text | hardBreak | inlineMath | crossReference | footnoteReference | citation)*",
@@ -487,7 +487,7 @@ const Figure = Node.create<{ documentPath?: string | (() => string) }>({
     return [{ tag: "figure[data-figure]", contentElement: "figcaption" }];
   },
   renderHTML({ node, HTMLAttributes }) {
-    const src = resolveFigureSource(node.attrs.imageUrl, this.options.documentPath);
+    const src = resolveFigureSource(node.attrs.imageUrl, this.options.documentPath, undefined, this.options.mediaRoot?.());
     return ["figure", { ...HTMLAttributes, "data-figure": "" },
       ...(src ? [["img", { src, alt: node.attrs.imageAlt }]] : []), ["figcaption", 0]];
   },
@@ -521,8 +521,8 @@ function equationNode(onDraftChange?: DraftListener) {
   });
 }
 
-function figureNode(documentPath?: string | (() => string), onDraftChange?: DraftListener, validateFigure?: FigureValidator, chooseImage?: ImageChooser) {
-  return Figure.configure({ documentPath }).extend({
+function figureNode(documentPath?: string | (() => string), onDraftChange?: DraftListener, validateFigure?: FigureValidator, chooseImage?: ImageChooser, mediaRoot?: () => string | undefined) {
+  return Figure.configure({ documentPath, mediaRoot }).extend({
     addNodeView() {
       return captionNodeView(ReactNodeViewRenderer(createFigureNodeView(documentPath, onDraftChange, validateFigure, chooseImage)));
     },
@@ -820,6 +820,7 @@ export function editorExtensions(
   validateFigure?: FigureValidator,
   hasActiveDraft?: (sourcePath?: string) => boolean,
   chooseImage?: ImageChooser,
+  mediaRoot?: () => string | undefined,
 ): Extensions {
   return [
     StarterKit.configure({
@@ -873,7 +874,7 @@ export function editorExtensions(
     FootnoteDefinition,
     Divider,
     HtmlComment,
-    figureNode(documentPath, onDraftChange, validateFigure, chooseImage),
+    figureNode(documentPath, onDraftChange, validateFigure, chooseImage, mediaRoot),
     equationNode(onDraftChange),
     tableNode(onDraftChange),
     TableGrid,
@@ -907,15 +908,16 @@ export function createEditorExtensions(
   client?: HostClient,
   onInlineMathShortcut?: (editor: Editor) => boolean,
   lockStructure = false,
+  mediaRoot?: () => string | undefined,
 ): Extensions {
-  return [...editorExtensions(onDraftChange, documentPath, validateFigure, hasActiveDraft, chooseImage),
+  return [...editorExtensions(onDraftChange, documentPath, validateFigure, hasActiveDraft, chooseImage, mediaRoot),
     Extension.create({
       name: "inlineMathShortcut",
       addKeyboardShortcuts: () => ({
         [EDITOR_SHORTCUTS.inlineMath.binding]: ({ editor }) => onInlineMathShortcut?.(editor) ?? false,
       }),
     }),
-    ...(documentPath ? [imageAssets({ host: client && createAssetHost(client), documentPath, reject: onAssetError ?? onReject, pending: onAssetPendingChange, changed: onAssetChange, hasActiveDraft })] : []),
+    ...(documentPath ? [imageAssets({ host: client && createAssetHost(client, mediaRoot), documentPath, reject: onAssetError ?? onReject, pending: onAssetPendingChange, changed: onAssetChange, hasActiveDraft })] : []),
     documentInteraction(onReject), structureGuard(baseline, onReject, initialDeletedPaths, lockStructure)];
 }
 

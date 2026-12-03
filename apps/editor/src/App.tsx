@@ -779,6 +779,7 @@ function EditorApp() {
       rememberTabs();
       folders.refreshParents(entry.path);
       await refreshRecovery();
+      if (figure) return result.figureDocument?.replacements.find(item => item.from === figure.imageUrl)?.to ?? figure.imageUrl;
       return path;
     } finally {
       if (!completed) owner?.resumeRecovery();
@@ -794,8 +795,7 @@ function EditorApp() {
     const separator = documentPath.includes("\\") ? "\\" : "/";
     const path = directory + imageUrl.replace(/^\.\//, "").replaceAll("/", separator);
     const root = folders.rootOf(documentPath) ?? directory.replace(/[\\/]$/, "");
-    const renamed = await fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
-    return `./${renamed.slice(directory.length).replaceAll("\\", "/")}`;
+    return fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
   };
   function closeTab(id: string, protectedTabs?: { id: string; session: EditorSession }[]): boolean {
     if (!navigation.groups.some(group => group.tabs.includes(id))) return false;
@@ -1696,7 +1696,7 @@ function EditorApp() {
           {tabs.map(tab => {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
-            return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
+            return <DocumentTab client={tab.client} mediaRoot={folders.rootOf(tab.path)} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onCompare={compareExternal} />;

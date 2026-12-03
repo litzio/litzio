@@ -127,7 +127,7 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
           const loaded = loadDocumentFile(target, access);
           if (loaded.document.blocks.some(block => {
             if (block.block !== "figure" || !block.imageUrl) return false;
-            try { const media = figureMediaPath(block.imageUrl); return !!media && inside(realFolder, fs.realpathSync(resolveMediaPath(media, target, access))); }
+            try { const media = figureMediaPath(block.imageUrl); return !!media && inside(realFolder, fs.realpathSync(resolveMediaPath(media, target, access, root))); }
             catch { return false; }
           })) references.push(path.relative(root, target));
         } catch { referencesComplete = false; }
@@ -182,7 +182,7 @@ function imageReferences(root: string, file: string, destination: string, openDo
     try {
       const encoded = figureMediaPath(source);
       if (!encoded) return false;
-      const referenced = fs.statSync(resolveMediaPath(encoded, documentPath, access), { bigint: true });
+      const referenced = fs.statSync(resolveMediaPath(encoded, documentPath, access, root), { bigint: true });
       return referenced.dev === image.dev && referenced.ino === image.ino;
     } catch { return false; } // Remote, missing and out-of-scope media are not this image.
   };
@@ -225,7 +225,7 @@ function imageReferences(root: string, file: string, destination: string, openDo
     // A hard-link alias may be reachable where the newly named image is not. Preserve
     // the existing media boundary: refuse the whole plan rather than write a broken URL.
     const to = `./${path.relative(path.dirname(loaded.path), destination).split(path.sep).join("/")}`;
-    resolveMediaPath(to.split("/").map(encodeURIComponent).join("/"), loaded.path, access);
+    resolveMediaPath(figureMediaPath(to)!, loaded.path, access, root);
     const markdown = serialize(updateMediaReferences(parse(loaded.source), [...sources].map(from => ({ from, to }))));
     preflightFileCommit(loaded.path, markdown, loaded.revision);
     return { path: loaded.path, source: loaded.source, revision: loaded.revision, markdown };
@@ -251,7 +251,7 @@ export function renameFile(request: RenameFileRequest, access: FileAccess = LOCA
     // The shared media resolver decides eligibility, including real file and folder boundaries.
     const relative = figureMediaPath(current.imageUrl);
     if (!relative) throw new Error("Choose a document-relative image file.");
-    const file = resolveMediaPath(relative, loaded.path, access);
+    const file = resolveMediaPath(relative, loaded.path, access, request.root);
     request = { ...request, path: file, figureDocument: { ...current, path: loaded.path } };
   }
   const { root, file, owner } = scope(request, access);
@@ -261,7 +261,7 @@ export function renameFile(request: RenameFileRequest, access: FileAccess = LOCA
   const leaf = request.name + extension;
   if (Buffer.byteLength(leaf, "utf8") > 255) throw new Error("The file name is too long.");
   const destination = path.join(path.dirname(file), leaf);
-  if (current) resolveMediaPath(`./${path.relative(path.dirname(request.figureDocument!.path), destination).split(path.sep).map(encodeURIComponent).join("/")}`, request.figureDocument!.path, access);
+  if (current) resolveMediaPath(figureMediaPath(`./${path.relative(path.dirname(request.figureDocument!.path), destination).split(path.sep).join("/")}`)!, request.figureDocument!.path, access, root);
   if (destination === file) return { path: file };
   // Do not turn a no-extension or hidden entry into a different kind of tree item.
   if (path.extname(leaf) !== extension || leaf.startsWith(".")) throw new Error("The file extension must stay unchanged.");

@@ -5,10 +5,10 @@ import taskLists from "markdown-it-task-lists";
 import texmath from "markdown-it-texmath";
 import dollarmath from "markdown-it-dollarmath";
 import katex from "katex";
-import { figureMediaPath } from "../shared/figure-media-path.ts";
+import { figureMediaPath, mediaRequestPath } from "../shared/figure-media-path.ts";
 
 /** Display only. No Core admission, rewriting or serialization. Raw HTML stays text. */
-export function renderPlainMarkdown(source: string, path: string, client = getHostClient()): string {
+export function renderPlainMarkdown(source: string, path: string, client = getHostClient(), root?: string): string {
   const md = markdownRenderer();
   const image = md.renderer.rules.image!;
   md.renderer.rules.image = (tokens, index, options, env, renderer) => {
@@ -16,7 +16,7 @@ export function renderPlainMarkdown(source: string, path: string, client = getHo
     const src = token.attrGet("src") ?? "";
     const relative = figureMediaPath(src);
     if (relative !== undefined) {
-      token.attrSet("src", client.url(`/document/${relative}?path=${encodeURIComponent(path)}`));
+      token.attrSet("src", client.url(mediaRequestPath(relative, path, root)));
       if (client.crossOrigin) token.attrSet("crossorigin", client.crossOrigin);
     }
     else if (!/^https?:\/\//i.test(src)) return md.utils.escapeHtml(token.content);

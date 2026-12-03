@@ -393,7 +393,7 @@ export async function handleDocumentRequest(
   }
   if (url.startsWith("/document/")) {
     if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
-    serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD");
+    serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD", query.get("root") ?? undefined);
     return;
   }
   if (url === "/api/bibliography") {
@@ -702,10 +702,10 @@ function isDirectory(candidate: string): boolean {
   }
 }
 
-function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false): void {
+function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false, root?: string): void {
   let file: string;
   try {
-    file = resolveMediaPath(assetPath, documentPath, access);
+    file = resolveMediaPath(assetPath, documentPath, access, root);
   } catch (error) {
     res.statusCode = fileErrorStatus(error);
     res.end();
