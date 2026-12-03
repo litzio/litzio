@@ -7,17 +7,18 @@ import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
 import { Notice } from "./screen-notice.tsx";
 import { i18n } from "../i18n.ts";
-import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenDocumentResult } from "@litzio/plugin-sdk";
+import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, client, newFileLocation }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, client, newFileLocation }: {
   roots?: string[]; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   fileOpen?: ScreenFileOpen;
   notificationOpen?: ScreenNotificationOpen;
   newFileLocation?: ScreenNewFileLocation;
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
+  onOpenScreen: ScreenOpenScreen;
 }) {
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const current = hostConnection.getScreenClient() === client;
@@ -69,7 +70,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
     {problem ? <Notice tone="error">{problem}</Notice> : null}
     <ScreenBoundary resetKey={contribution?.codeRevision}>{active && contribution?.code ?
       <NotificationScope value={{ name: screen.title, reveal: action => action() }}>
-        <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution.codeRevision}`} code={contribution.code} owner={owner} client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument} newFileLocation={newFileLocation} />
+        <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution.codeRevision}`} code={contribution.code} owner={owner} client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument} onOpenScreen={onOpenScreen} newFileLocation={newFileLocation} />
       </NotificationScope> : null}</ScreenBoundary>
   </ScreenFrame></div>;
 }

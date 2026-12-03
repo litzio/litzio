@@ -1,13 +1,13 @@
 import { availableHostCli } from "../host-cli.ts";
 import type { PluginCli } from "@litzio/plugin-sdk";
 import { installScreenDependencies, ScreenDependencyError } from "./screen-dependencies.ts";
-import { compileScreen, bundleScreens, screenBundlePath } from "./screen-code.ts";
+import { compileScreen, bundleScreens } from "./screen-code.ts";
 import { PluginSettingsError } from "../../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../../shared/plugin-artifact-error.ts";
 import { PLUGIN_OPERATION_UNAVAILABLE, type PluginActivation, type PluginActivationFailure } from "../../shared/plugin-activation.ts";
 import type { PluginApplyProgress, PluginApplyStage } from "../../shared/plugin-apply-progress.ts";
 import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistantSkills } from "./assistant-skills.ts";
-import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginPublicError, type OperationReceipt } from "@litzio/plugin-sdk";
+import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginPublicError, screenBundlePath, screenEntries, type OperationReceipt } from "@litzio/plugin-sdk";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
@@ -55,6 +55,7 @@ class MissingPluginManifestError extends Error {
   constructor() { super(PLUGIN_MANIFEST_MISSING); }
 }
 function validationDiagnostics(error: unknown, file: string): ValidationDiagnostic[] {
+  if (error instanceof PluginPublicError && error.code === "screen_bundle_collision") return [{ file, line: null, column: null, kind: "Manifest schema violation", message: error.message, code: error.code }];
   if (error instanceof CatalogError) return [{ file: "Plugin source", line: null, column: null, kind: "Plugin source operation failed", path: "source", message: error.message, code: error.code }];
   if (error instanceof MissingPluginManifestError) return [{ file, line: null, column: null, kind: "Artifact or SDK/schema validation failed", message: error.message }];
   if (error instanceof GitHubSourceError) return [{ file: "GitHub source", line: null, column: null, kind: "GitHub source unavailable", path: "source", message: error.message, code: "github_source" }];
@@ -374,7 +375,7 @@ export class PluginHost {
     validateAssistantSkills(directory, manifest);
     let icon: Artifact["icon"];
     if (manifest.icon) { inspecting(manifest.icon); icon = readPluginIcon(directory, manifest.icon); }
-    for (const screen of manifest.contributes.screens) if (screen.entry) { inspecting(screen.entry); compileScreen(directory, screen.entry); }
+    for (const entry of screenEntries(manifest.contributes.screens)) { inspecting(entry); compileScreen(directory, entry); }
     inspecting("package.json");
     inspecting("host entry");
     const entry = realpathSync(path.join(directory, manifest.entry));
@@ -738,14 +739,12 @@ export class PluginHost {
       await this.prepareDependencies(directory, progress);
       preparation = "bundle the plugin screen";
       enterApplyStage(progress, "packaging");
-      const screen = manifest.contributes.screens[0]?.entry;
+      const screens = screenEntries(manifest.contributes.screens);
       if (fromGitHub && (!existsSync(path.join(directory, manifest.entry)) ||
-          screen && !existsSync(path.join(directory, screen)) && !existsSync(path.join(directory, screenBundlePath(screen))))) {
+          screens.some(entry => !existsSync(path.join(directory, entry)) && !existsSync(path.join(directory, screenBundlePath(entry)))))) {
         throw new CatalogError("build_required", "Required plugin files are missing from this GitHub folder. If they are build outputs, build the plugin and publish its output folder.");
       }
-      if (screen && (existsSync(path.join(directory, screen)) || !existsSync(path.join(directory, screenBundlePath(screen))))) {
-        bundleScreens(directory);
-      }
+      bundleScreens(directory, { preservePrepared: true });
       preparation = "load the prepared plugin files";
       const artifact = await this.artifact(directory);
       preparation = "validate the plugin Host entry";
@@ -989,7 +988,7 @@ export class PluginHost {
       // Bundled distributions need no npm tree. Rebuild from editable sources when
       // local dependencies are available, or when a dependency-free bundle exists.
       if (!origin?.catalog && screens.length && (dependencies ? existsSync(path.join(copy.directory, "node_modules")) : hasBundle)) {
-        bundleScreens(copy.directory);
+        bundleScreens(copy.directory, { preservePrepared: true });
       }
       const artifact = await this.artifact(copy.directory, inspecting);
       inspecting(artifact.manifest.entry);
@@ -1301,7 +1300,13 @@ export class PluginHost {
         const directory = this.artifactDirectory(args.directory!, creationScope);
         // The target folder is outside installed copies; the files written there must be too.
         const outside = (file: string) => this.copies.assertOutside(file);
-        if (action === "bundle") return { ...bundleScreens(directory, outside), receipt: receipt("success") };
+        if (action === "bundle") {
+          try { return { ...bundleScreens(directory, { outsideInstalledCopies: outside }), receipt: receipt("success") }; }
+          catch (error) {
+            if (!(error instanceof PluginPublicError) || error.code !== "screen_bundle_collision") throw error;
+            return { ...publicOperationError(error, "read"), receipt: receipt("failure") };
+          }
+        }
         // Litzio chooses these npm write locations; other npm settings in the target folder are its author's.
         const npmData = this.npmData();
         for (const file of [path.join(directory, "node_modules"), path.join(directory, "package-lock.json"), npmData.cache, npmData.logs]) outside(file);

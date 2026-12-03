@@ -235,6 +235,40 @@ for (const name of scenarios) {
       { id: "fixture.convert", name: "Document tools", label: "Convert document", extensions: [".docx", ".eml", ".pdf", ".md", ".excalidraw.svg"] },
       { id: "fixture.mail", name: "Mail tools", label: "Inspect message", extensions: [".eml", ".svg"] },
     ].map(plugin => ({ ...plugin, directory: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", plugin.id) }));
+    if (name === "plugin-multi-screens") {
+      mkdirSync(pluginDirectory, { recursive: true });
+      writeFileSync(path.join(pluginDirectory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
+      writeCodePluginManifest(pluginDirectory, {
+        id: "fixture.circuit", name: "회로", icon: "LayoutDashboard", entry: "host.mjs", screen: "screen.jsx",
+        screens: [{ id: "waveform", title: "파형", icon: "ChartColumn", entry: "waveform.jsx" }],
+      });
+      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel }) {
+        const [runs, setRuns] = React.useState(0);
+        const calculate = async () => {
+          await storage.set("voltage", (runs + 1) * 5);
+          channel.post({ type: "updated" });
+          setRuns(runs + 1);
+        };
+        return <ui.ScreenLayout status={<ui.Status tone={runs ? "ok" : "neutral"} variant="plain" label={runs ? "실행 " + runs + "회 완료" : "실행 대기 중"} />}
+          actions={<ui.Button onClick={() => openScreen("waveform", { beside: true })}>파형 열기</ui.Button>}>
+          <ui.Section title="R1 · 1 kΩ">
+            <ui.Button variant="default" onClick={calculate}>시뮬레이션 실행</ui.Button>
+          </ui.Section>
+        </ui.ScreenLayout>;
+      }`);
+      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel }) {
+        const [voltage, setVoltage] = React.useState();
+        React.useEffect(() => {
+          const read = () => storage.get("voltage").then(setVoltage);
+          const stop = channel.subscribe(message => { if (message.type === "updated") void read(); });
+          void read();
+          return stop;
+        }, [storage, channel]);
+        return <ui.ScreenLayout>
+          <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
+        </ui.ScreenLayout>;
+      }`);
+    }
     if (name === "plugin-file-actions") {
       for (const { id, name, label, extensions, directory } of fileActionPlugins) {
         mkdirSync(directory, { recursive: true });

@@ -1,4 +1,11 @@
+import type { JsonValue } from "./plugin-storage.ts";
+
 export type ScreenConfirmInput = { title: string; message?: string; confirmLabel: string };
+export type ScreenOpenScreen = (id: string, options?: { beside?: boolean }) => boolean;
+export type ScreenChannel = Readonly<{
+  post(message: JsonValue): void;
+  subscribe(handler: (message: JsonValue) => void): () => void;
+}>;
 /** Screen interactions; no Host identity, window state or renderer types. */
 export type ScreenPickPathInput =
   | { kind: "pdf" | "folder" | "document"; initialPath?: string }
