@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { lstat, open, readFile, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Transform, Writable } from "node:stream";
+import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { c, x } from "tar";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { FileAccessError, type FileAccess } from "../file-access.ts";
 
 const suffix = ".litzio-plugin.tgz";
 const indexName = "plugins.json";
+export const isWebSource = (locator: string) => /^https?:\/\//i.test(locator);
 export const pluginId = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 export const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 export const sourceName = z.string().trim().min(1).max(160).regex(/^[^\u0000-\u001f\u007f]+$/u);
@@ -59,6 +60,35 @@ export function normalizeSourcePath(directory: string) {
   return path.resolve(directory);
 }
 
+export function normalizeSourceAddress(locator: string) {
+  if (!isWebSource(locator)) return normalizeSourcePath(locator);
+  try {
+    const url = new URL(locator);
+    if (url.username || url.password || /[?#]/.test(url.href)) throw new Error();
+    if (!url.pathname.endsWith("/")) url.pathname += "/";
+    return url.href;
+  } catch {
+    throw new CatalogError("invalid_source_url", "Enter an HTTP or HTTPS folder URL without credentials, a query, or a fragment.");
+  }
+}
+
+export function assertWritableSource(locator: string) {
+  if (isWebSource(locator)) throw new CatalogError("source_read_only", "Web plugin sources are read-only.");
+}
+
+async function fetchSource(locator: string, file: string, signal: AbortSignal, missing: CatalogError) {
+  const response = await fetch(new URL(file, locator), { redirect: "follow", signal });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    if (response.status === 404) throw missing;
+    if (response.status === 401 || response.status === 403) {
+      throw new CatalogError("source_permission", "Access to the web plugin source was denied.");
+    }
+    throw new CatalogError("source_unavailable", "The web plugin source did not return the requested file.");
+  }
+  return response;
+}
+
 export async function catalogDirectory(directory: string, access: FileAccess) {
   const locator = normalizeSourcePath(directory);
   try {
@@ -74,19 +104,31 @@ export async function catalogDirectory(directory: string, access: FileAccess) {
 }
 
 export async function readCatalog(directory: string, allowMissing = false): Promise<Catalog> {
-  const file = path.join(directory, indexName);
   let raw: string;
   try {
-    raw = await catalogDeadline((async () => {
-      if (!(await lstat(file)).isFile()) throw new CatalogError("invalid_catalog", "plugins.json must be a regular file.");
-      return await readFile(file, "utf8");
-    })());
+    if (isWebSource(directory)) {
+      const signal = AbortSignal.timeout(15_000);
+      try {
+        const response = await fetchSource(directory, indexName, signal,
+          new CatalogError("catalog_missing", "plugins.json was not found at the plugin source URL."));
+        raw = await response.text();
+      } catch (error) {
+        if (signal.aborted) throw new CatalogError("source_timeout", "The web plugin source did not respond. Check the connection.");
+        throw error;
+      }
+    } else {
+      const file = path.join(directory, indexName);
+      raw = await catalogDeadline((async () => {
+        if (!(await lstat(file)).isFile()) throw new CatalogError("invalid_catalog", "plugins.json must be a regular file.");
+        return await readFile(file, "utf8");
+      })());
+    }
   } catch (error) {
     if (codeOf(error) === "ENOENT") {
       if (allowMissing) return { formatVersion: 1, plugins: [] };
       throw new CatalogError("catalog_missing", "plugins.json was not found in the plugin source folder.");
     }
-    throw catalogError(error);
+    throw catalogError(error, isWebSource(directory) ? "Could not read the web plugin source. Check the address and connection." : undefined);
   }
   try { return catalogSchema.parse(JSON.parse(raw)); }
   catch { throw new CatalogError("invalid_catalog", "plugins.json is damaged or uses an unsupported format."); }
@@ -138,35 +180,40 @@ export async function bundleFile(directory: string, entry: CatalogEntry) {
 }
 
 /** Count and hash the bytes as they pass through the copy stream. */
-async function transfer(input: string, output?: string, progress?: (bytes: number) => void) {
+async function transfer(input: string | ((signal: AbortSignal) => Promise<Readable>), output?: string, progress?: (bytes: number) => void) {
   const hash = createHash("sha256");
   const controller = new AbortController();
   let received = 0;
   let timer: ReturnType<typeof setTimeout>;
-  const timeout = new CatalogError("source_timeout", "Plugin bundle copy stopped making progress. Check the shared folder connection.");
+  const timeout = new CatalogError("source_timeout", "Plugin bundle transfer stopped making progress. Check the source connection.");
   const reset = () => {
     clearTimeout(timer);
     timer = setTimeout(() => controller.abort(timeout), 30_000);
   };
   reset();
-  const stopped = new Promise<never>((_, reject) => {
+  const stopped = typeof input === "string" ? new Promise<never>((_, reject) => {
     controller.signal.addEventListener("abort", () => reject(timeout), { once: true });
-  });
-  const copy = pipeline(createReadStream(input), new Transform({
-    transform(chunk: Buffer, _encoding, done) {
-      hash.update(chunk);
-      received += chunk.length;
-      reset();
-      progress?.(received);
-      done(null, chunk);
-    },
-  }), output ? createWriteStream(output, { flags: "wx" }) : new Writable({ write(_chunk, _encoding, done) { done(); } }),
-  { signal: controller.signal });
+  }) : undefined;
+  const copy = (async () => {
+    const stream = typeof input === "string" ? createReadStream(input) : await input(controller.signal);
+    await pipeline(stream, new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        hash.update(chunk);
+        received += chunk.length;
+        reset();
+        progress?.(received);
+        done(null, chunk);
+      },
+    }), output ? createWriteStream(output, { flags: "wx" }) : new Writable({ write(_chunk, _encoding, done) { done(); } }),
+    { signal: controller.signal });
+  })();
   try {
-    await Promise.race([copy, stopped]);
+    // Wait for the aborted HTTP stream and staging writer to close before cleanup.
+    await (stopped ? Promise.race([copy, stopped]) : copy);
     return { sha256: hash.digest("hex"), bytes: received };
   } catch (error) {
-    throw controller.signal.aborted ? timeout : catalogError(error);
+    throw controller.signal.aborted ? timeout : catalogError(error,
+      typeof input === "string" ? undefined : "Could not download the plugin bundle. Check the source connection.");
   } finally { clearTimeout(timer!); }
 }
 
@@ -285,11 +332,29 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   }
 }
 
-export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total: number) => void) {
-  const { file, bytes } = await bundleFile(directory, entry);
+export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total?: number) => void) {
   const archive = path.join(stage, "bundle.tgz");
-  onCopy?.(0, bytes);
-  if ((await transfer(file, archive, received => onCopy?.(received, bytes))).sha256 !== entry.sha256) {
+  let total: number | undefined;
+  let input: string | ((signal: AbortSignal) => Promise<Readable>);
+  if (isWebSource(directory)) {
+    input = async signal => {
+      const response = await fetchSource(directory, entry.file, signal,
+        new CatalogError("bundle_missing", "The bundle listed in plugins.json was not found."));
+      if (!response.headers.has("content-encoding") && response.headers.has("content-length")) {
+        const length = Number(response.headers.get("content-length"));
+        if (Number.isSafeInteger(length) && length >= 0) total = length;
+      }
+      onCopy?.(0, total);
+      // DOM fetch and Node streams describe the same runtime stream with different types.
+      return Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
+    };
+  } else {
+    const bundle = await bundleFile(directory, entry);
+    input = bundle.file;
+    total = bundle.bytes;
+    onCopy?.(0, total);
+  }
+  if ((await transfer(input, archive, received => onCopy?.(received, total))).sha256 !== entry.sha256) {
     throw new CatalogError("bundle_hash_mismatch", "The plugin bundle SHA-256 differs from plugins.json.");
   }
   const directories = new Set<string>();

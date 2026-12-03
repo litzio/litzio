@@ -11,7 +11,7 @@ import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginP
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
-import { CatalogError, bundleRequirements, catalogDirectory, catalogError, catalogWritable, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, type CatalogEntry } from "./plugin-catalog.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
@@ -675,6 +675,9 @@ export class PluginHost {
 
   private async publish(input: z.infer<typeof publishInput>, github: GitHubSource, creationScope: FileAccess, progress?: PluginApplyProgress) {
     const { to, sourceName, targetPlatform, minSdkVersion, minHostVersion } = input;
+    assertWritableSource(to);
+    const target = "installed" in input && !path.isAbsolute(to) ? await this.sources.open(to) : undefined;
+    if (target) assertWritableSource(target.directory);
     const requirements = { targetPlatform, minSdkVersion, minHostVersion };
     const installed = "installed" in input ? { id: input.installed, record: this.record(input.installed), confirmEnv: input.confirmEnv } : undefined;
     const origin = installed && this.publishOrigin(installed.record, creationScope);
@@ -682,7 +685,6 @@ export class PluginHost {
     const track = "track" in input ? input.track : undefined;
     const fromGitHub = origin ? "commit" in origin : !!locator && !!parseGitHubSource(locator);
     if (!fromGitHub && (track || locator?.includes("://"))) throw new CatalogError("invalid_publish_input", "Provide a plugin folder or a GitHub plugin URL. Track applies only to GitHub.");
-    const target = installed && !path.isAbsolute(to) ? await this.sources.open(to) : undefined;
     if (progress) progress.sourceId = target?.sourceId;
     const destination = target?.directory ?? await catalogDirectory(to, this.access);
     const sourceId = target?.sourceId ?? createHash("sha256").update(destination).digest("hex");
@@ -1216,9 +1218,11 @@ export class PluginHost {
           if (action === "source-remove") return { source: await this.sources.remove(sourceLocator!), receipt: receipt("success") };
           const { directory, sourceId } = await this.sources.open(sourceLocator!);
           if (action === "source-writable") {
+            if (isWebSource(directory)) return { writable: false, receipt: receipt("success") };
             if (creationScope) await catalogDirectory(directory, creationScope);
             return { writable: await catalogWritable(directory), receipt: receipt("success") };
           }
+          if (action === "source-publications") assertWritableSource(directory);
           const catalog = await readCatalog(directory);
           if (action === "source-publications") return { publications: await this.publicationStatus(sourceId, catalog.plugins), receipt: receipt("success") };
           const plugins = catalog.plugins.map(entry => {
