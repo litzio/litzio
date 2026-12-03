@@ -505,7 +505,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await serviceUrl.press("Tab");
   await expect(serviceUrl).toHaveAttribute("aria-invalid", "true");
   await expect(serviceUrl).toHaveValue("https://fixture.example.test/service");
-  await expect(dialog.locator('[id="' + await serviceUrl.getAttribute("aria-describedby") + '"]')).toContainText("Could not save settings. Check the values and try again.");
+  await expect(serviceUrl).toHaveAccessibleDescription("Save failed: Could not save settings. Check the values and try again.");
   await check.click();
   expect(invokes).toBe(0);
   await page.unroute("**/api/plugins");
@@ -536,9 +536,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await serviceUrl.press("Tab");
   await expect(serviceUrl).toHaveAttribute("aria-invalid", "true");
   await expect(serviceUrl).toHaveValue("");
-  await expect(dialog.locator('[id="' + await serviceUrl.getAttribute("aria-describedby") + '"]')).toContainText("This value is too short. Enter a longer value.");
   // The Service URL input describes the attached error.
-  await expect(dialog.getByRole("textbox", { name: "Service URL", exact: true })).toHaveAccessibleDescription("Save failed: This value is too short. Enter a longer value.");
+  await expect(serviceUrl).toHaveAccessibleDescription("Save failed: This value is too short. Enter a longer value.");
   if (screenshots) await page.screenshot({ path: "tmp/plugin-settings-1407/error-1440.png", mask: [page.locator(".activity-bar-status")] });
   await serviceUrl.fill("https://fixture.example.test/service");
   await serviceUrl.press("Tab");

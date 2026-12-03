@@ -196,7 +196,7 @@ HTTP는 `GET /api/assistant/provider-update?provider=<codex|copilot>`(상태)와
 
 입력창 아래 선택(공급자·모델·추론 강도·쓰기 범위·모드)이 대화 시작이나 진행 중 작업으로 잠기면 감싸개가 이름 있는 keyboard 정지점이 되어 hover와 같은 이유 안내를 보인다. 그 아래 줄은 ‘파일 추가’ 아이콘·사용량 고리·보내기 단추이며, 줄바꿈 안내는 보내기 단추의 Tooltip(‘메시지 보내기 (Enter) · 줄바꿈 Shift+Enter’)에 있다.
 좁은 창 overlay에서 Tab·Shift+Tab은 비서 패널과 제목 줄의 전체화면·비서 버튼 사이에서 순환하고, 비활성 컨트롤과 이름 없는 감싸개는 정지점이 되지 않는다.
-보낸 메시지의 접수 상태는 도구 줄과 같은 plain Status로 표시한다(보내는 중은 진행, 확인 필요는 경고, 실패는 오류). 공급자 사용 불가·로그인 필요는 입력 영역을 [비서 설정 열기]가 있는 상태로 바꾸어 표시하며, 같은 이유로 실패한 모델 목록 요청을 다시 표시하지 않는다.
+보낸 메시지의 접수 상태는 도구 줄과 같은 plain Status로 표시한다(보내는 중은 진행, 확인 필요는 경고, 실패는 오류). 공급자 사용 불가·로그인 필요는 모델 선택 자리에 [비서 설정 열기]가 있는 상태로 표시하며, 같은 이유로 실패한 모델 목록 요청을 다시 표시하지 않는다.
 
 [공급자 사용 불가 표시](assets/assistant-panel-a11y-1787/after-unavailable-1440-dark-ko.png) · [접수 상태](assets/assistant-panel-a11y-1787/after-submission-1440-light-en.png)
 
