@@ -156,9 +156,12 @@ async (page, { expect, waitForEditorFocus }) => {
     try {
       await gallery.getByRole('button', { name: '이 템플릿으로 새 문서', exact: true }).first().click();
       const newDocument = page.getByRole('dialog', { name: '새 문서', exact: true });
-      await page.getByTestId('new-file-name').fill('stale-template');
+      const newName = newDocument.getByTestId('new-file-name');
+      await newName.fill('stale-template');
       await newDocument.getByRole('button', { name: '만들기', exact: true }).click();
-      await expect(newDocument.getByRole('alert')).toContainText('Host connection changed');
+      const staleConnection = 'The Host connection changed. This operation belongs to the previous connection; reopen it explicitly.';
+      await expect(newName).toHaveAccessibleDescription(staleConnection);
+      await expect(page.getByRole('alert').filter({hasText:staleConnection})).toBeVisible();
       expect(staleCreates).toBe(0);
       await newDocument.getByRole('button', { name: '취소', exact: true }).click();
     } finally {
