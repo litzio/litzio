@@ -77,7 +77,11 @@
 .plugin-source-official { align-items: center; }
 .plugin-source-official > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .plugin-direct-actions { margin-bottom: var(--space-4); }
-.plugin-source-toolbar .settings-actions { justify-content: flex-start; }
+.plugin-source-toolbar .settings-actions {
+  justify-content: flex-start;
+  align-items: center;
+  min-height: var(--size-control);
+}
 .plugin-source-toolbar .plugin-source-field { flex: 1 1 var(--layout-settings-control-width); }
 .plugin-source-field { display: grid; gap: var(--space-1); min-width: 0; }
 .plugin-source-field select { width: 100%; text-overflow: ellipsis; }

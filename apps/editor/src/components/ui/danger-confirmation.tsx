@@ -6,14 +6,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 /** Named destructive actions always begin on Cancel and return to the surviving target. */
 export function DangerConfirmation({ title, description, action, pending, error, returnFocus, onConfirm, onClose, children, confirmDisabled }: {
   title: string; description: ReactNode; action: string; pending: boolean; error: string;
-  returnFocus: RefObject<HTMLElement | null>; onConfirm(): void; onClose(): void;
+  returnFocus: RefObject<HTMLElement | null> | (() => HTMLElement | null); onConfirm(): void; onClose(): void;
   children?: ReactNode;
   confirmDisabled?: boolean;
 }) {
   const { t } = useTranslation();
   const cancel = useRef<HTMLButtonElement>(null);
   return <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
-    <DialogContent showCloseButton={false} initialFocus={cancel} finalFocus={() => returnFocus.current ?? true}
+    <DialogContent showCloseButton={false} initialFocus={cancel}
+      finalFocus={() => (typeof returnFocus === "function" ? returnFocus() : returnFocus.current) ?? true}
       aria-busy={pending || undefined}>
       <DialogHeader><DialogTitle>{title}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">{description}</DialogDescription></DialogHeader>
