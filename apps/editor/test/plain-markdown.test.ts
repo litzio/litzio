@@ -25,14 +25,15 @@ test("reading extensions and Host-relative images preserve display only", () => 
 import { renderAssistantMarkdown } from "../src/plain-markdown.ts";
 
 test("assistant display isolates footnotes and excludes images and unsafe navigation", () => {
-  const source = '**Answer**[^n]\n\n[^n]: note\n\n![remote](https://example.com/a.png) ![local](a.png)\n\n<script>bad</script> [bad](file:///a) [ok](https://example.com)';
+  const source = '**Answer**[^n]\n\n[^n]: note\n\n![remote](https://example.com/a.png) ![local](a.png)\n\n<script>bad</script> [file](file:///report.md#L12) [relative](./a.md) [bad](javascript:alert%281%29) [ok](https://example.com)';
   const first = renderAssistantMarkdown(source, 'answer-a');
   const second = renderAssistantMarkdown(source, 'answer-b');
   assert.match(first, /<strong>Answer<\/strong>/);
   assert.match(first, /id="fnanswer-a-1"/);
   assert.match(first, /href="#fnanswer-a-1"/);
   assert.doesNotMatch(second, /fnanswer-a-/);
-  assert.doesNotMatch(first, /<(img|script)\b|href="file:/);
+  assert.doesNotMatch(first, /<(img|script)\b|href="(?:file:|javascript:|\.\/)/);
+  assert.match(first, /<a href="#" data-assistant-file-path="\/report.md">file<\/a>/);
   assert.match(first, /href="https:\/\/example.com"/);
 });
 

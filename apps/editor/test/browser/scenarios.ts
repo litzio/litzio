@@ -128,6 +128,7 @@ export const NOTIFICATION_SCENARIOS = [
   "writeability-preflight",
   "notification-center",
   "assistant",
+  "assistant-result",
   "numbering-mode",
   "continuous-editing",
   "cross-reference",

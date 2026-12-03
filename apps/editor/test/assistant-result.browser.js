@@ -15,8 +15,15 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   expect(templateReceipt.source).not.toContain('template:');
   const files = await Promise.all(paths.map(async path => (await page.request.get(origin + '/api/document?path=' + encodeURIComponent(path), { headers: { Connection: "close" } })).json()));
   const identities = await Promise.all(paths.map(async path => (await page.request.delete(origin + '/api/file', { headers: { Origin: origin, Connection: "close" }, data: { root, path, checkOnly: true } })).json()));
+  const outsidePath = assistantFixture.document.replaceAll('\\', '/');
+  const reportPath = paths[1].replaceAll('\\', '/');
+  const reportUrl = 'file://' + (reportPath.startsWith('/') ? '' : '/') + encodeURI(reportPath);
+  // Vite uses local file access. Supply the production Host's RootAccess refusal for this link.
+  const outsideReason = 'Path is outside the allowed folders.';
+  await page.route(url => url.pathname === '/api/document' && url.searchParams.get('path') === assistantFixture.document,
+    route => route.fulfill({ status: 403, json: { error: outsideReason } }));
   const conversation = { id: 'created-thread', title: 'Create a document', folders: [root], createdAt: Date.now(), updatedAt: Date.now(), ...settings,
-    turns: [{ id: 'created-turn', status: 'completed', items: [{ id: 'answer', kind: 'assistant', text: 'Created documents. A suggestion mentioning /untrusted.md is only text.' },
+    turns: [{ id: 'created-turn', status: 'completed', items: [{ id: 'answer', kind: 'assistant', text: `Created documents. [Open report](${reportUrl}#L12-L20) or [outside document](${encodeURI(outsidePath)}:12:3).` },
       ...files.map((file, i) => ({ id: 'created-' + i, kind: 'tool', text: 'create_document', status: 'completed', toolResult: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ path: file.path, identity: i === 0 ? templateReceipt.identity : identities[i].identity, revision: i === 0 ? templateReceipt.revision : i === 2 ? '0'.repeat(64) : file.revision }) }] } }))] }] };
   let resumes = 0, editUndos = 0;
   const editItem = { id: "edit-files", kind: "tool", text: "Update text files", status: "completed", work: { kind: "edit" }, fileChanges: paths.slice(0, 2) };
@@ -41,6 +48,18 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await panel.getByRole('textbox').fill('Create a document'); await panel.getByRole('button', { name: 'Send message', exact: true }).click();
   const cards = panel.getByTestId('assistant-result');
   await expect(cards).toHaveCount(3);
+  const reportLink = panel.getByRole('link', { name: 'Open report', exact: true });
+  await reportLink.click();
+  await expect(activeDocument(page)).toContainText('Beta.');
+  const outsideLink = panel.getByRole('link', { name: 'outside document', exact: true });
+  await outsideLink.focus();
+  await page.keyboard.press('Enter');
+  const notifications = page.locator('.notification-auto');
+  await expect(notifications.getByText(outsideReason, { exact: true })).toBeVisible();
+  await expect(activeDocument(page)).toContainText('Beta.');
+  await notifications.getByRole('button', { name: 'Dismiss error', exact: true }).click();
+  await page.getByRole('treeitem', { name: 'a.md', exact: true }).click();
+  await expect(activeDocument(page)).toContainText('Goal');
   const editRows = panel.getByTestId('assistant-file-change');
   await expect(editRows).toHaveCount(2);
   const firstChange = editRows.first().getByRole('button', { name: 'View changes', exact: true, includeHidden: true });
@@ -97,6 +116,8 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await card('b.md').getByRole('button', { name: 'Open', exact: true }).click();
   const editor = activeDocument(page); await expect(editor).toContainText('Beta.');
   await editor.locator('.tiptap p').first().click(); await page.keyboard.press('End'); await page.keyboard.type(' unsaved change');
+  await reportLink.press('Enter');
+  await expect(editor).toContainText('unsaved change');
   await editRows.nth(1).getByRole('button', { name: 'Undo change', exact: true }).click();
   const editConfirm = page.getByRole('dialog', { name: 'Undo change?', exact: true });
   await expect(editConfirm).toBeVisible();
