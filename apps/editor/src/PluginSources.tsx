@@ -14,7 +14,7 @@ import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
-import { PluginSourceError, type usePlugins } from "./plugin-state.ts";
+import { newPluginObservationId, PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
 
@@ -189,7 +189,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const apply = async (entry: Entry, action: "install" | "update" | "replace" | "reload") => {
     if (!sourceId || locked) return;
     const key = sourceId + ":" + entry.id;
-    const requestId = crypto.randomUUID();
+    const requestId = newPluginObservationId();
     setConfirm(undefined);
     setAttempt({ id: entry.id, requestId, sourceId });
     setFailures(previous => ({ ...previous, [key]: "" }));
@@ -232,7 +232,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     try {
       for (const item of items) {
         const key = sourceId + ":" + item.id;
-        const requestId = crypto.randomUUID();
+        const requestId = newPluginObservationId();
         setAttempt({ id: item.id, requestId, sourceId });
         setFailures(previous => ({ ...previous, [key]: "" }));
         try {

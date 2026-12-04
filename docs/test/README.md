@@ -503,7 +503,7 @@ Host·공급자는 finally에서 종료한다. 비정상 강제 종료 시 출�
 
 - `pnpm --filter @litzio/editor exec tsx --test test/plugins.test.ts test/plugin-operation-errors.test.ts`로 신뢰 확인, reload, crash·timeout과 공개 오류의 비밀값 가림을 확인한다.
 - `pnpm browser:test vite-plugins`로 개발 Host에서 플러그인을 켜고 끌 때 화면 진입점이 나타나고 사라지는지 확인한다.
-- `pnpm browser:test plugin-settings-tabs`는 설치 목록의 빈 상태에서 공식 배포처로 이동하고, 화살표로 기타 배포처의 직접 추가 메뉴에 접근한 뒤, 공식 탭에서 한 플러그인을 신뢰·설치하고 설치 행의 출처를 확인한다. Host가 만든 시험용 카탈로그와 꾸러미를 사용하므로 외부 네트워크를 호출하지 않는다. `--screenshots`는 격리 Host로 실제 공개 카탈로그를 읽어 한국어 화면을 `tmp/plugin-settings-2194/`에 촬영한다.
+- `pnpm browser:test plugin-settings-tabs`는 설치 목록의 빈 상태에서 공식 배포처로 이동하고, 화살표로 기타 배포처의 직접 추가 메뉴에 접근한 뒤, 공식 탭에서 한 플러그인을 신뢰·설치하고 설치 행의 출처를 확인한다. 비루프백 HTTP의 제약을 재현하기 위해 시나리오 페이지에서 `crypto.randomUUID`를 숨긴다. Host가 만든 시험용 카탈로그와 꾸러미를 사용하므로 외부 네트워크를 호출하지 않는다. `--screenshots`는 격리 Host로 실제 공개 카탈로그를 읽어 한국어 화면을 `tmp/plugin-settings-2194/`에 촬영한다.
 - [Production HTTP regression](#production-http-regression)의 CLI 빌드 뒤 `pnpm browser:test http-plugins plugin-screen-code plugin-screen-connection document-view-editing`을 실행한다. CLI와 화면의 상태·설정이 일치하고 비밀값이 응답에 나타나지 않아야 한다. 화면 코드와 저장 검사는 아래를 따른다.
 - 배포 경계 변경은 [Production HTTP regression](#production-http-regression)의 아카이브 검사(`packages/cli/test/packaged.test.ts`)를 실행한다. 설치된 CLI가 동봉 SDK로 외부 플러그인을 실행하고 두 Root에서 저장해야 한다. Desktop 설치본의 CLI·플러그인 목록 확인은 CI의 `apps/desktop/test/packaged/cli.e2e.ts`에서 실행한다.
 

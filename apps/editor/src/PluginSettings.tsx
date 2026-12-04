@@ -27,7 +27,7 @@ import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { SettingsSwitch } from "./components/ui/settings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./components/ui/dialog.tsx";
-import { usePlugins, type Plugin } from "./plugin-state.ts";
+import { newPluginObservationId, usePlugins, type Plugin } from "./plugin-state.ts";
 
 const ARTIFACT_CHANGED_HINT = "The installed files differ from when the plugin was installed. Reinstall to restore it from its source.";
 const ACTIVATION_HINTS = {
@@ -351,7 +351,7 @@ function GitHubPluginDialog({
   };
   const register = async () => {
     const queue = chosen.map((plugin): GitHubAttempt => ({
-      plugin, requestId: crypto.randomUUID(), track: trackFor(plugin), status: "waiting",
+      plugin, requestId: newPluginObservationId(), track: trackFor(plugin), status: "waiting",
     }));
     const update = (attempt: GitHubAttempt) =>
       setAttempts(previous => previous?.map(item => item.requestId === attempt.requestId ? attempt : item));

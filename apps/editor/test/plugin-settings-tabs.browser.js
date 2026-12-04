@@ -37,6 +37,14 @@ async (page, { expect, screenshots, pluginFixture }) => {
     return;
   }
 
+  // Simulate the Web Crypto API on non-loopback HTTP. The scenario fixture closes
+  // this page during teardown, which also removes its page-scoped init script.
+  await page.addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined });
+  });
+  await page.reload();
+  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
+
   const { directory: input, source: to } = pluginFixture.catalog;
   await manage({ action: "publish", input, to });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -59,7 +67,13 @@ async (page, { expect, screenshots, pluginFixture }) => {
   const panel = page.getByRole("tabpanel", { name: "Official source", exact: true });
   await expect(panel.getByRole("button", { name: /Add source|Publish/ })).toHaveCount(0);
   await panel.getByRole("button", { name: "Install Official fixture", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Trust and install", exact: true }).click();
+  const [install] = await Promise.all([
+    page.waitForResponse(response => response.url().includes("/api/plugins?observationId=") &&
+      response.request().method() === "POST" && response.request().postDataJSON()?.action === "install"),
+    page.getByRole("dialog").getByRole("button", { name: "Trust and install", exact: true }).click(),
+  ]);
+  const result = await install.json();
+  expect(result.receipt?.outcome, JSON.stringify(result)).toBe("success");
   await expect(panel.getByText("Installed", { exact: true })).toBeVisible();
   await installed.click();
   await expect(page.getByRole("region", { name: "Official fixture", exact: true }).getByText(/Official source/)).toBeVisible();
