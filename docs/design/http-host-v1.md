@@ -328,8 +328,10 @@ The package test installs the archive offline outside the checkout and runs exis
 Windows/Linux CI runs package and production browser checks; Windows splits host (`http-host http-plugins`) and plugins (`plugin-screen-code`) onto independent runners with separate checkout, daemon, port and fixtures, each retaining archive and crash recovery checks; Linux keeps the full group; the two Windows Desktop unit partitions (foundation and editor, together the full `pnpm test`) run the filesystem/HTTP suite, and Linux's quality job runs it with all Editor tests. The path policy always selects Desktop when HTTP is selected; the HTTP job retains archive and production browser checks without repeating unit/integration tests. CI does not upload the generated `.tgz`. Optional `tmp/http-host-capture/` screen evidence belongs to manual `--screenshots` runs. CI retains failed jobs' `tmp/browser-results/` diagnostics for 7 days in artifacts named by OS and group. Existing Vite browser and Windows packaged Desktop regressions remain required. This does not establish arbitrary NAS compatibility, measured startup speed improvements, public Internet hardening or OS-native clipboard/IME correctness.
 
 `pnpm browser:test http-host` also runs `http-recovery.spec.ts` against its own production CLI daemon.
-It kills only its launched browser PID (and its children on Windows), checks exit and a new PID,
-and reopens the same persistent profile and exact origin. Browser crash recovery keeps the daemon alive;
+It kills its launched browser PID, waits for it and the Windows children captured through CDP to exit,
+and reopens the same persistent profile and exact origin with a new PID. See the
+[browser automation rules](../contributing/windows-browser-automation.md#process-and-session-cleanup)
+for exit diagnostics. Browser crash recovery keeps the daemon alive.
 The recovery scenario additionally stops/restarts that owned daemon via a native bridge stand-in and asserts
 unsaved edits, Undo/Redo and Save without renderer reload. Committed
 records survive; the actual list/prompt/Restore, dirty state, explicit Save/Reload and external

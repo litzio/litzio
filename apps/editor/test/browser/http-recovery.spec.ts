@@ -1,6 +1,7 @@
 import { startOwnedDaemon } from "./owned-daemon.ts";
 import { brand } from "../../../../brand.ts";
 import { test as base, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
+import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { DAEMON_PROTOCOL } from "../../server/daemon-protocol.ts";
@@ -8,6 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { prepareBrowserFixtures, REPOSITORY_ROOT } from "./fixtures.ts";
 import { openPath, reloadDocument } from "./navigation.ts";
 import { recoveryRecords, resetRecovery } from "./recovery-records.ts";
@@ -17,6 +19,30 @@ import { ownedBrowserDirectory } from "./host-environment.ts";
 // Same checkout-owned persistent Chrome profile as the serial HTTP harness.
 const profile = path.join(tmpdir(), `${brand.appName}-browser-profile`, createHash("sha256").update(REPOSITORY_ROOT).digest("hex").slice(0, 16));
 const ready = (page: Page) => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({ state: "attached" });
+const execFileAsync = promisify(execFile);
+
+async function summarizeSurvivingChromeProcesses(processes: readonly { id: number; type: string }[]) {
+  const filter = processes.map(({ id }) => `ProcessId = ${id}`).join(" OR ");
+  const snapshot = await execFileAsync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-Command",
+    `$ErrorActionPreference = 'Stop'; ConvertTo-Json -Compress -InputObject @(` +
+      `Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe' AND (${filter})" | ` +
+      "Select-Object ProcessId, ParentProcessId, CommandLine)",
+  ], { timeout: 5_000, windowsHide: true }).then(({ stdout }) => {
+    return JSON.parse(stdout) as { ProcessId: number; ParentProcessId: number; CommandLine: string | null }[];
+  }).catch(() => []);
+
+  return processes.map(({ id, type }) => {
+    const entry = snapshot.find(process => process.ProcessId === id);
+    const identity = `PID ${id} (CDP type: ${type})`;
+    if (!entry) return `${identity}, Windows process details unavailable`;
+    // Keep only role switches. The executable, profile and other arguments may contain local paths.
+    const roleSwitches = [...(entry.CommandLine ?? "").matchAll(
+      /(?:^|\s)(--(?:type|utility-sub-type|service-sandbox-type)=[a-zA-Z0-9_.-]+)(?=\s|$)/g,
+    )].map(match => match[1]);
+    return `${identity}, parent PID ${entry.ParentProcessId}, ${roleSwitches.join(" ") || "no Chrome role switches available"}`;
+  }).join("\n");
+}
 
 const test = base.extend<{ data: string }>({
   data: async ({}, use) => {
@@ -96,13 +122,13 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
   const crash = async () => {
     const owned = context!;
     const pid = processes.at(-1)!;
-    let ownedPids = [pid];
+    let ownedProcesses: { id: number; type: string }[] = [{ id: pid, type: "browser" }];
     if (process.platform === "win32") {
       const cdp = await owned.browser()!.newBrowserCDPSession();
       try {
         const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
         expect(processInfo.find(entry => entry.type === "browser")?.id).toBe(pid);
-        ownedPids = processInfo.map(entry => entry.id);
+        ownedProcesses = processInfo;
       } finally {
         await cdp.detach();
       }
@@ -114,13 +140,23 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
       closed,
       (async () => {
         process.kill(pid, "SIGKILL");
-        await expect.poll(() => ownedPids.filter(ownedPid => {
-          try { process.kill(ownedPid, 0); return true; }
-          catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return false; throw error; }
-        }), {
-          timeout: info.project.use.actionTimeout,
-          message: `Owned browser processes must exit before reusing the profile after killing PID ${pid}`,
-        }).toEqual([]);
+        let survivingProcesses: typeof ownedProcesses = [];
+        try {
+          await expect.poll(() => {
+            survivingProcesses = ownedProcesses.filter(({ id }) => {
+              try { process.kill(id, 0); return true; }
+              catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return false; throw error; }
+            });
+            return survivingProcesses.map(({ id }) => id);
+          }, {
+            timeout: info.project.use.actionTimeout,
+            message: `Owned browser processes must exit before reusing the profile after killing PID ${pid}`,
+          }).toEqual([]);
+        } catch (error) {
+          if (process.platform !== "win32" || !survivingProcesses.length) throw error;
+          const details = await summarizeSurvivingChromeProcesses(survivingProcesses);
+          throw new Error(`Windows Chrome processes still present at the last exit poll:\n${details}`, { cause: error });
+        }
       })(),
     ]);
     context = undefined;
