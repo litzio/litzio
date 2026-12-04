@@ -62,14 +62,23 @@
   /* Highlight sets (#2020): this device's word colors. Own values, so an accent preset never
    * changes them; blue stays apart from the link blue and pink apart from the default plum
    * selection. Text on paper >= 5.5:1 in both themes; see Visual Language. */
-  --id-color-highlight-blue: #1d3f9e;
-  --id-color-highlight-green: #2f7031;
-  --id-color-highlight-teal: #00726b;
-  --id-color-highlight-violet: #6a3cc4;
-  --id-color-highlight-pink: #b3246e;
-  --id-color-highlight-amber: #7a6400;
-  --id-color-highlight-red: #b3261e;
-  --id-color-highlight-gray: #5a636c;
+  /* PDF paper uses these light palette values in both themes. */
+  --id-color-highlight-blue-paper: #1d3f9e;
+  --id-color-highlight-blue: var(--id-color-highlight-blue-paper);
+  --id-color-highlight-green-paper: #2f7031;
+  --id-color-highlight-green: var(--id-color-highlight-green-paper);
+  --id-color-highlight-teal-paper: #00726b;
+  --id-color-highlight-teal: var(--id-color-highlight-teal-paper);
+  --id-color-highlight-violet-paper: #6a3cc4;
+  --id-color-highlight-violet: var(--id-color-highlight-violet-paper);
+  --id-color-highlight-pink-paper: #b3246e;
+  --id-color-highlight-pink: var(--id-color-highlight-pink-paper);
+  --id-color-highlight-amber-paper: #7a6400;
+  --id-color-highlight-amber: var(--id-color-highlight-amber-paper);
+  --id-color-highlight-red-paper: #b3261e;
+  --id-color-highlight-red: var(--id-color-highlight-red-paper);
+  --id-color-highlight-gray-paper: #5a636c;
+  --id-color-highlight-gray: var(--id-color-highlight-gray-paper);
   --font-weight-highlight: 650;
   /* White document's top/bottom padding; the outer canvas gap uses --layout-content-gutter. */
   --layout-document-block-padding: var(--space-8);

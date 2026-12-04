@@ -17,8 +17,9 @@ const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/", import.meta.url));
 /** Committed sources the scratch files are made from. Tests never write these. */
 export const SOURCE_DIRS = [DOCUMENT_DIR, FIXTURE_DIR, path.join(REPOSITORY_ROOT, "apps/editor/samples")];
 
-function syntheticPdf(): Buffer {
-  const stream = "BT /F1 24 Tf 50 700 Td (Selectable PDF text) Tj ET q 80 0 0 40 50 600 cm /Im0 Do Q";
+function syntheticPdf(showPalette = false): Buffer {
+  const palette = showPalette ? " BT /F1 24 Tf 50 525 Td (Blue  Green  Teal  Violet) Tj 0 -40 Td (Pink  Amber  Red  Gray) Tj ET" : "";
+  const stream = "BT /F1 24 Tf 50 700 Td (Selectable PDF text) Tj ET q 80 0 0 40 50 600 cm /Im0 Do Q" + palette;
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
     ...[3, 4].map(() => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> /XObject << /Im0 7 0 R >> >> /Contents 6 0 R >>"),
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
@@ -84,7 +85,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       "```python\nshall = 1\n```",
       ...Array.from({ length: 12 }, (_, i) => `Requirement ${i + 1}: the system shall respond and must record the event.`),
     ].join("\n\n") + "\n") },
-    { name: "reading.pdf", create: syntheticPdf },
+    { name: "reading.pdf", create: () => syntheticPdf(true) },
     { name: "other.md", create: () => nativeSource("# Other requirements\n\nThis document shall follow the folder default.\n") },
   ], scenarios: ["highlight-sets"] },
   "app-reset": { files: [{ name: "document.md", create: () => nativeSource("# Reset fixture\n\nLocal pending work.\n") }], scenarios: ["app-reset"] },

@@ -1408,10 +1408,10 @@ text-mode tabs and template previews show none. A current Find match keeps its o
 
 PDF tabs use the same matching rules and resolve the set by PDF path, with the containing folder's default as a fallback.
 Matches stay inside one pdf.js text fragment and never span fragments or lines.
-The PDF viewer paints a translucent palette background over the page without changing text selection, copied text or file bytes.
+The PDF viewer paints translucent backgrounds from the light palette on white PDF paper in both themes. Text selection, copied text and file bytes stay intact.
 Pages reflect changes to the set as soon as the choice changes or their text layer renders.
 PDF captures use a synthetic fixture ([1440 light](assets/pdf-highlights-2230/pdf-1440-light.png),
-[1440 dark](assets/pdf-highlights-2230/pdf-1440-dark.png),
+[1440 dark, all eight colors](assets/pdf-highlights-2230/pdf-1440-dark.png),
 [tab row menu](assets/pdf-highlights-2230/pdf-menu-1440-dark.png),
 [640 Korean dark](assets/pdf-highlights-2230/pdf-640-dark-ko.png)).
 

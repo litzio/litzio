@@ -8,26 +8,26 @@
 .pdf-page .textLayer { inset: 0; }
 
 .pdf-viewer .textLayer ::highlight(litzio-pdf-blue) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-blue) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-blue-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-green) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-green) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-green-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-teal) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-teal) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-teal-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-violet) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-violet) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-violet-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-pink) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-pink) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-pink-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-amber) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-amber) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-amber-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-red) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-red) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-red-paper) var(--pdf-highlight-strength), transparent);
 }
 .pdf-viewer .textLayer ::highlight(litzio-pdf-gray) {
-  background-color: color-mix(in srgb, var(--id-color-highlight-gray) var(--pdf-highlight-strength), transparent);
+  background-color: color-mix(in srgb, var(--id-color-highlight-gray-paper) var(--pdf-highlight-strength), transparent);
 }

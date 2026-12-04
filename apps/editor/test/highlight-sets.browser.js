@@ -453,7 +453,6 @@ async (page, { openPath, expect, screenshots }) => {
     await configure('en', 'dark');
     await pdfTab.click();
     await expect.poll(() => pdfMatches()).toEqual(['PDF text:teal']);
-    await shot('pdf-1440-dark');
     await button().click();
     await shot('pdf-menu-1440-dark');
     await page.keyboard.press('Escape');
@@ -504,6 +503,13 @@ async (page, { openPath, expect, screenshots }) => {
     await expect(button().locator('.highlight-set-name')).toHaveCount(0);
     check(await fits(), '640 PDF tab row overlaps');
     await shot('pdf-640-dark-ko');
+    await page.setViewportSize({width:1440, height:900});
+
+    const colors = ['blue', 'green', 'teal', 'violet', 'pink', 'amber', 'red', 'gray'];
+    await hostChange({action:'update', id:pdfSet.id, words:colors.map(color => ({text:color, color}))});
+    await expect.poll(async () => (await pdfMatches()).sort()).toEqual(
+      ['PDF text:teal', ...colors.map(color => `${color[0].toUpperCase()}${color.slice(1)}:${color}`)].sort());
+    await shot('pdf-1440-dark');
   }
 
   return { highlighted: 29 };

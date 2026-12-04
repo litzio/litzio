@@ -116,7 +116,8 @@ test("accent presets leave resolved native appearance roles unchanged", () => {
 
 test("every accent preset meets text, primary-action, focus and control contrast requirements", () => {
   const tokens = readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
-  for (const [preset, values] of accentPalettes(tokens)) {
+  const palettes = accentPalettes(tokens);
+  for (const [preset, values] of palettes) {
     const resolve = (name: string): string => {
       const value = values.get(`--id-color-${name}`);
       assert.ok(value, `${preset}: missing ${name}`);
@@ -151,7 +152,13 @@ test("every accent preset meets text, primary-action, focus and control contrast
     for (const fg of ["info", "warning", "danger"]) check(fg, "surface-muted", 4.5);
     if (preset.startsWith("dark-")) for (const bg of ["paper", "surface-subtle"]) check("border", bg, 3);
     // Highlight set words (#2020) are document text on paper, including Flat.
-    for (const color of HIGHLIGHT_COLORS) check(`highlight-${color}`, "paper", 4.5);
+    const light = palettes.get(preset.replace(/^dark-/u, "light-"))!;
+    for (const color of HIGHLIGHT_COLORS) {
+      check(`highlight-${color}`, "paper", 4.5);
+      const paperRole = `highlight-${color}-paper`;
+      assert.equal(resolve(paperRole), light.get(`--id-color-${paperRole}`), `${preset}: PDF palette follows the theme`);
+      if (preset.startsWith("light-")) assert.equal(resolve(`highlight-${color}`), resolve(paperRole));
+    }
   }
 });
 
