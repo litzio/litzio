@@ -80,7 +80,6 @@ button {
 
 .app-shell[data-detached] {
   --shell-sidebar: 0px;
-  --shell-panel: 0px;
   grid-template-rows: 0px 1fr;
 }
 

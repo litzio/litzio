@@ -127,6 +127,7 @@ export function App() {
 }
 
 function EditorApp() {
+  const detached = Boolean(detachedToken);
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   useEffect(observeHighlightSets, []);
   useTranslation();
@@ -139,7 +140,7 @@ function EditorApp() {
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
-  } = useShellLayout({ fileOperationPending, fullscreen });
+  } = useShellLayout({ fileOperationPending, fullscreen, detached });
   const [assistantStatus, setAssistantStatus] = useState<AssistantButtonStatus>();
   const newFileButton = useRef<HTMLElement | null>(null);
   const newFolderButton = useRef<HTMLElement>(null);
@@ -190,7 +191,6 @@ function EditorApp() {
   const renameImageRef = useRef<ImageRenamer | undefined>(undefined);
   const renameImage = useCallback<ImageRenamer>((...args) => renameImageRef.current!(...args), []);
   const [tabs, setTabs] = useState<Tab[]>([]);
-  const detached = Boolean(detachedToken);
   const detachedDocuments = useRef(new Map<string, DetachedDocument>());
   const preservedPaths = useRef(new Set<string>());
   const [handoffRoot, setHandoffRoot] = useState<string>();
@@ -483,7 +483,7 @@ function EditorApp() {
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
   // Hiding task tabs must not change the user's document navigation preference.
-  const documentPanelOpen = !detached && panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
+  const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
   const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });
@@ -1951,7 +1951,7 @@ function EditorApp() {
               openRightDisabled={!owner || !canSplit || groupBusy}
               moveDisabled={!owner || !split || groupBusy}
               outline={panelOpen && !assistantOpen}
-              onToggleOutline={detached || owner?.kind === "text" ? undefined : toggleOutline}
+              onToggleOutline={owner?.kind === "text" ? undefined : toggleOutline}
               outlineToggleRef={group.id === navigation.focused ? outlineToggle : undefined}
               onManageHighlights={!detached && owner?.kind === "native" ? openHighlightSettings : undefined}
               onFullscreen={detached ? undefined : () => enterFullscreen(group.active)}

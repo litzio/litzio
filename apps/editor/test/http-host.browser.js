@@ -234,6 +234,21 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   try {
     await expect(child.getByTestId('sidebar')).toHaveCount(0);
     await expect(child.locator('.notification-center button').first()).toBeVisible();
+    await child.setViewportSize({width:1440, height:900});
+    const outline = child.getByRole('button', {name:'Outline', exact:true});
+    const panel = child.getByTestId('document-panel');
+    const mainPanelWasOpen = await page.getByTestId('document-panel').isVisible();
+    await expect(panel).toBeHidden();
+    await outline.click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('tablist').getByRole('tab')).toHaveCount(3);
+    await child.setViewportSize({width:640, height:812});
+    await expect(panel).toHaveClass(/document-panel--overlay/);
+    await child.setViewportSize({width:1440, height:900});
+    await expect(panel).not.toHaveClass(/document-panel--overlay/);
+    await outline.click();
+    await expect(panel).toBeHidden();
+    check(await page.getByTestId('document-panel').isVisible() === mainPanelWasOpen, 'A detached window keeps its own panel state');
     await expect.poll(() => child.locator('.document-scroll').evaluate(scroll => {
       const header = document.querySelector('.app-header').getBoundingClientRect();
       return header.top === 0 && scroll.getBoundingClientRect().top >= header.bottom;
@@ -308,6 +323,10 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
       try {
         await detached.setViewportSize({width:1440, height:900});
         await expect(detached.locator('.document-editor')).toContainText('Saved in the new window.');
+        if (theme === 'light') {
+          await detached.getByRole('button', {name:'개요', exact:true}).click();
+          await expect(detached.getByTestId('document-panel')).toBeVisible();
+        }
         await detached.screenshot({path:`tmp/http-host-capture/2221-detached-1440-${theme}.png`});
         if (theme === 'dark') {
           for (const size of [{width:640, height:812}, {width:1920, height:1080}]) {

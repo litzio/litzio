@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { brand } from "../../../../brand.ts";
 
-export function usePanelWidth(kind: "sidebar" | "document-panel") {
-  return useRememberedSize(`${kind}Width`);
+export function usePanelWidth(kind: "sidebar" | "document-panel", persist = true) {
+  return useRememberedSize(`${kind}Width`, Infinity, persist);
 }
 
-export function useRememberedSize(name: string, max = Infinity) {
+export function useRememberedSize(name: string, max = Infinity, persist = true) {
   const key = `${brand.storagePrefix}.${name}`;
   const [width, setWidth] = useState<number | undefined>(() => {
     try { const value = Number(localStorage.getItem(key)); return Number.isFinite(value) && value > 0 && value <= max ? value : undefined; }
@@ -13,6 +13,7 @@ export function useRememberedSize(name: string, max = Infinity) {
   });
   const remember = (value: number) => {
     setWidth(value);
+    if (!persist) return;
     try { localStorage.setItem(key, String(value)); } catch { /* Live width remains usable. */ }
   };
   return [width, remember] as const;
