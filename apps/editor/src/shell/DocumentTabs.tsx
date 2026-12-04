@@ -1,13 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown, PanelRightOpen, X } from "lucide-react";
+import { ArrowLeftToLine, ArrowLeftRight, ChevronDown, ExternalLink, PanelRightOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { tabLabels } from "../document-tabs.ts";
 import { ContextMenu } from "@/components/ui/context-menu.tsx";
 
-export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab }: {
+export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab, windowAction }: {
   actions?: ReactNode;
   tabs: { id: string; path: string; dirty: boolean; icon?: ReactNode; title?: string }[];
   allTabs?: { id: string; path: string; title?: string }[];
@@ -18,6 +18,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
   onClose(id: string): void;
   onOpenRight?(id: string): void;
   onMove?(id: string): void;
+  windowAction?(id: string): { returning: boolean; disabled: boolean; run(): void } | undefined;
   onDragTab?(event: DragEvent, id: string): void;
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
@@ -100,9 +101,14 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
             <button type="button" className="document-tab-close" aria-label={i18n.t("Close {{name}}", { name: names[labelIndex] })}
               disabled={disabled} onClick={() => onClose(tab.id)}><X aria-hidden="true" /></button>
           </div>;
-          return onOpenRight && onMove ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
-            { id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(tab.id) },
-            { id: "move-group", group: "open", label: i18n.t("Move to other group"), icon: <ArrowLeftRight aria-hidden="true" />, disabled: moveDisabled, run: () => onMove(tab.id) },
+          const changeWindow = windowAction?.(tab.id);
+          return onOpenRight || onMove || changeWindow ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
+            ...(onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(tab.id) }] : []),
+            ...(onMove ? [{ id: "move-group", group: "open", label: i18n.t("Move to other group"), icon: <ArrowLeftRight aria-hidden="true" />, disabled: moveDisabled, run: () => onMove(tab.id) }] : []),
+            ...(changeWindow ? [{ id: "change-window", group: "open",
+              label: i18n.t(changeWindow.returning ? "Return to main window" : "Move to new window"),
+              icon: changeWindow.returning ? <ArrowLeftToLine aria-hidden="true" /> : <ExternalLink aria-hidden="true" />,
+              disabled: changeWindow.disabled, run: changeWindow.run }] : []),
             { id: "close", group: "close", label: i18n.t("Close"), icon: <X />, run: () => onClose(tab.id) },
             ...([
               ["Close Others", tabs.filter(other => other.id !== tab.id)],

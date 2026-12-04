@@ -78,6 +78,12 @@ button {
   --shell-sidebar: var(--layout-activity-bar-width);
 }
 
+.app-shell[data-detached] {
+  --shell-sidebar: 0px;
+  --shell-panel: 0px;
+  grid-template-rows: 0px 1fr;
+}
+
 /* The Activity bar remains; Explorer expansion overlays beside it instead of narrowing the document. */
 .app-shell--navigation-overlay { --shell-sidebar: var(--layout-activity-bar-width); }
 .app-shell .sidebar--overlay {

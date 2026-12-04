@@ -166,6 +166,16 @@ Single-group mode retains the previous window/header bounds and CSS size limits.
 
 The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
+### Move a document to another window (#2221)
+
+**Move to new window** in the Markdown/text tab context menu and File actions moves that document to a separate single-tab window. The window uses the shared document toolbar, tab and notification center. The Activity bar, Explorer, Assistant and Outline stay in the main window. **Return to main window** appears in the same menus in the detached window.
+
+Both directions hand off the applied content, saved baseline and path-based recovery record after the destination can accept it. Pending document operations and unapplied property drafts must finish first. The receiving editor starts its own selection and Undo history. Opening the same normalized document in the main window asks the detached window to come forward. Relative file links from the detached document use the main window's existing file-opening flow and opened-folder scope. Moving or deleting the document through Explorer requires returning its tab first.
+
+The detached tab close button uses the existing Save, Don’t save and Cancel dialog. Window controls use the platform unload prompt. A browser main window also checks its detached documents before unloading, then requests each child to close through its own unload guard. A child that stays open keeps its editing and recovery state. Desktop asks each detached window to close before closing the main window. Only the main window writes the open-tab preference, including detached document paths, so restarting restores them there. See [Desktop windows](desktop-distribution-v1.md#detached-document-windows-2221).
+
+Korean browser captures at 1440px show the main window in [light](assets/detached-document-windows-2221/primary-1440-light.png) and [dark](assets/detached-document-windows-2221/primary-1440-dark.png), the [tab menu](assets/detached-document-windows-2221/tab-menu-1440-light.png), and the detached window in [light](assets/detached-document-windows-2221/detached-1440-light.png) and [dark](assets/detached-document-windows-2221/detached-1440-dark.png). The detached window also has dark captures at [640px](assets/detached-document-windows-2221/detached-640-dark.png) and [1920×1080](assets/detached-document-windows-2221/detached-1920-dark.png).
+
 ### Reopen closed tab (#2040)
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.

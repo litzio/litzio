@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { operationText, type Operation } from "../operation.ts";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
-import { ArrowLeftRight, Check, Circle, Copy, Ellipsis, FileDiff, FilePenLine, LoaderCircle, Maximize, PanelRight, PanelRightOpen, RotateCcw, StretchHorizontal, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, ArrowLeftToLine, Check, Circle, Copy, Ellipsis, ExternalLink, FileDiff, FilePenLine, LoaderCircle, Maximize, PanelRight, PanelRightOpen, RotateCcw, StretchHorizontal, TriangleAlert } from "lucide-react";
 import { ChoiceGroup } from "@/components/ui/choice-group.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
@@ -80,6 +80,9 @@ type DocumentActionsProps = PluginFileMenuProps & {
   compact?: boolean;
   onOpenRight?(): void;
   onMove?(): void;
+  onMoveToWindow?(): void;
+  onReturnToMain?(): void;
+  windowMoveDisabled?: boolean;
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
   /** Present for documents that show highlight sets (#2020); opens their Settings. */
@@ -91,7 +94,7 @@ export function DocumentActions({
   documentPath, textMode, markdownText, hideViewControls, wide, onToggleWide, status, unsaved = false, draftNotice = "", view, viewDisabled, onViewChange, saveDisabled,
   onSave, onCompare, compareDisabled, normalizationPending, normalizationDetail, normalizedLineCount = 0,
   onReload, reloadDisabled, onCopyPath, fileActionsRef, pluginActions, onOpenPluginFile, onFullscreen,
-  outline, onToggleOutline, outlineToggleRef, compact: groupCompact = false, onOpenRight, onMove, openRightDisabled, moveDisabled, onManageHighlights,
+  outline, onToggleOutline, outlineToggleRef, compact: groupCompact = false, onOpenRight, onMove, openRightDisabled, moveDisabled, onManageHighlights, onMoveToWindow, onReturnToMain, windowMoveDisabled,
 }: DocumentActionsProps) {
   useTranslation();
   // Outline stays directly reachable, including the overlay's Escape/focus-return path.
@@ -179,6 +182,10 @@ export function DocumentActions({
                 <PanelRightOpen aria-hidden="true" />{i18n.t("Open to the right")}</DropdownMenuItem> : null}
               {onMove ? <DropdownMenuItem onClick={onMove} disabled={moveDisabled}>
                 <ArrowLeftRight aria-hidden="true" />{i18n.t("Move to other group")}</DropdownMenuItem> : null}
+              {onMoveToWindow ? <DropdownMenuItem onClick={onMoveToWindow} disabled={windowMoveDisabled}>
+                <ExternalLink aria-hidden="true" />{i18n.t("Move to new window")}</DropdownMenuItem> : null}
+              {onReturnToMain ? <DropdownMenuItem onClick={onReturnToMain} disabled={windowMoveDisabled}>
+                <ArrowLeftToLine aria-hidden="true" />{i18n.t("Return to main window")}</DropdownMenuItem> : null}
               {onCompare ? <DropdownMenuItem onClick={() => onCompare()} disabled={compareDisabled}>
                 <FileDiff aria-hidden="true" />{i18n.t("Changes before saving")}</DropdownMenuItem> : null}
               <DropdownMenuItem onClick={onReload} disabled={reloadDisabled}>

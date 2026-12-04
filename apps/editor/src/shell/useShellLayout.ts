@@ -133,16 +133,17 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
     }
     const element = header.current;
     const title = titlebar.current;
-    if (!element || !title) return;
+    if (!element) return;
     const measure = () => {
-      shell.current?.style.setProperty("--app-titlebar-height", `${title.offsetHeight}px`);
+      const titleHeight = title?.offsetHeight ?? 0;
+      shell.current?.style.setProperty("--app-titlebar-height", `${titleHeight}px`);
       // Automatic notification cards start below the same header, outside the shell history boundary.
-      for (const target of [shell.current, notifications.current]) target?.style.setProperty("--app-header-height", `${title.offsetHeight + element.offsetHeight}px`);
+      for (const target of [shell.current, notifications.current]) target?.style.setProperty("--app-header-height", `${titleHeight + element.offsetHeight}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    observer.observe(title);
+    if (title) observer.observe(title);
     return () => observer.disconnect();
   }, [fullscreen]);
 

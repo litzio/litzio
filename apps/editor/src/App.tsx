@@ -18,6 +18,7 @@ import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import type { ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
+import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, holdDetachedDocument, mainWindow, openDetachedWindow, type DetachedDocument, type DocumentHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
@@ -189,8 +190,17 @@ function EditorApp() {
   const renameImageRef = useRef<ImageRenamer | undefined>(undefined);
   const renameImage = useCallback<ImageRenamer>((...args) => renameImageRef.current!(...args), []);
   const [tabs, setTabs] = useState<Tab[]>([]);
+  const detached = Boolean(detachedToken);
+  const detachedDocuments = useRef(new Map<string, DetachedDocument>());
+  const preservedPaths = useRef(new Set<string>());
+  const [handoffRoot, setHandoffRoot] = useState<string>();
+  const handoffReceived = useRef(false);
+  const transferred = useRef(false);
+  const closingDetachedTab = useRef(false);
+  const preserveDetachedTab = useRef(false);
+  const closingPrimary = useRef(false);
   const latestTabs = useRef(tabs); latestTabs.current = tabs;
-  const assistantAvailable = true;
+  const assistantAvailable = !detached;
   const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
@@ -221,6 +231,7 @@ function EditorApp() {
   function openScreen(screen: ViewScreen, { fileOpen, notificationOpen, placement }: {
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement;
   } = {}) {
+    if (detached) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
     if (!client) return false;
@@ -299,7 +310,8 @@ function EditorApp() {
   const maxLeftWidth = splitWidth - SPLIT_GROUP_MIN_WIDTH;
   const leftWidth = Math.max(SPLIT_GROUP_MIN_WIDTH, Math.min(maxLeftWidth, splitRatio * splitWidth));
   const splitAvailable = useRef(false);
-  const tabMemory = useTabNavigationMemory(tabs, navigation, activeId);
+  const tabMemory = useTabNavigationMemory(tabs, navigation, activeId,
+    [...preservedPaths.current, ...[...detachedDocuments.current.values()].filter(item => item.moved).map(item => item.path)], detached);
   const { tabsRestored, rememberTabs, startupOverrides, markStartupOverride } = tabMemory;
   const sessions = useRef(new Map<string, EditorSession>());
   const [, refreshShell] = useReducer(value => value + 1, 0);
@@ -319,7 +331,8 @@ function EditorApp() {
           .map(record => discardConfirmedRecovery(record, client)));
         if (discarded.some(Boolean)) records = await recoveryStorage.list();
       }
-      setRecoveryRecords(records);
+      setRecoveryRecords(records.filter(record => ![...detachedDocuments.current.values()].some(
+        item => item.moved && !item.child.closed && item.path === record.path)));
       setRecoveryProblem("");
       return records;
     } catch (cause) {
@@ -389,7 +402,7 @@ function EditorApp() {
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   useEffect(() => {
-    if (desktop?.setOpenedFolders) void desktop.setOpenedFolders(openedFolderPaths).catch(cause => setError(messageOf(cause)));
+    if (!detached && desktop?.setOpenedFolders) void desktop.setOpenedFolders(openedFolderPaths).catch(cause => setError(messageOf(cause)));
   }, [JSON.stringify(openedFolderPaths)]);
 
   const openedRoots: {path:string;id:string}[] = folders.trees.flatMap(tree => {
@@ -470,7 +483,7 @@ function EditorApp() {
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
   // Hiding task tabs must not change the user's document navigation preference.
-  const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
+  const documentPanelOpen = !detached && panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
   const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });
@@ -667,12 +680,155 @@ function EditorApp() {
     sessions, setTabs, navigate, placeTab, rememberTabs, setRecoveryReview, refreshRecovery,
   });
   useHostTabRestore({
-    memory: tabMemory, folders, desktop, addInitial,
+    memory: tabMemory, folders, desktop, addInitial, detached,
     refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate,
     setError, operationRef, setOperation,
   });
 
+  function focusDetached(path: string): boolean {
+    const item = [...detachedDocuments.current.values()].find(item => item.moved && item.path === path && !item.child.closed);
+    if (!item) return false;
+    item.child.focus();
+    return true;
+  }
+
+  function canHandoff(owner?: EditorSession): owner is EditorSession {
+    return Boolean(owner?.editorRef.current && owner.client === getHostClient() && !operationRef.current &&
+      !owner.busyRef.current && !owner.draftActive && !continuation &&
+      (owner.kind !== "native" || !owner.pendingRevision));
+  }
+
+  function captureHandoff(id: string): DocumentHandoff | undefined {
+    const tab = latestTabs.current.find(tab => tab.id === id);
+    const owner = sessions.current.get(id);
+    if (!tab || !canHandoff(owner)) return;
+    return { snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId, root: handoffRoot ?? folders.rootOf(tab.path) };
+  }
+
+  function addHandoff({ snapshot, recoveryId, root }: DocumentHandoff): void {
+    const id = `document-${++nextId.current}`;
+    const file = snapshot.file;
+    const tab = { id, client: getHostClient(), path: file.path, file, recoveryId, restored: snapshot };
+    setTabs(previous => [...previous, tab]);
+    placeTab(id);
+    if (detached) setHandoffRoot(root);
+    else rememberTabs();
+  }
+
+  function moveToWindow(id: string): void {
+    const path = latestTabs.current.find(tab => tab.id === id)?.path;
+    if (!path || focusDetached(path)) return;
+    if ([...detachedDocuments.current.values()].some(item => item.path === path && !item.child.closed)) return;
+    const token = crypto.randomUUID();
+    const child = openDetachedWindow(token);
+    if (child) detachedDocuments.current.set(token, { child, path, tabId: id, moved: false });
+    else setError({ key: "Allow pop-ups to move this tab into a new window." });
+  }
+
+  function returnToMain(id: string): void {
+    const primary = mainWindow();
+    const handoff = captureHandoff(id);
+    if (detachedToken && primary && handoff &&
+        primary.litzioMainWindow?.receive(detachedToken, window, getHostClient().url("/"), handoff)) {
+      sessions.current.get(id)?.suspendRecovery();
+      transferred.current = true;
+      primary.focus();
+      window.close();
+    } else setError({ key: "Could not move the tab. Finish the current edit or operation and check that the other window is open." });
+  }
+
+  useLayoutEffect(() => {
+    if (detached) return;
+    editorWindow.litzioMainWindow = {
+      path(token, child) {
+        const item = detachedDocuments.current.get(token);
+        return item?.child === child && !item.moved ? item.path : undefined;
+      },
+      take(token, child, host) {
+        const item = detachedDocuments.current.get(token);
+        if (item?.child !== child || item.moved || getHostClient().url("/") !== host) return;
+        const handoff = captureHandoff(item.tabId);
+        if (!handoff || handoff.snapshot.file.path !== item.path) {
+          setError({ key: "Could not move the tab. Finish the current edit or operation and check that the other window is open." });
+          return;
+        }
+        item.moved = true;
+        sessions.current.get(item.tabId)?.suspendRecovery();
+        sessions.current.delete(item.tabId);
+        setTabs(previous => previous.filter(tab => tab.id !== item.tabId));
+        navigate({ type: "close", id: item.tabId });
+        rememberTabs();
+        return handoff;
+      },
+      receive(token, child, host, handoff) {
+        const item = detachedDocuments.current.get(token);
+        if (item?.child !== child || !item.moved || closingPrimary.current || operationRef.current || continuation ||
+            (activeId && sessions.current.get(activeId)?.busyRef.current) ||
+            getHostClient().url("/") !== host || item.path !== handoff.snapshot.file.path || openedTab(latestTabs.current, item.path)) return false;
+        detachedDocuments.current.delete(token);
+        addHandoff(handoff);
+        return true;
+      },
+      closed(token, child, preserve) {
+        const item = detachedDocuments.current.get(token);
+        if (item?.child !== child || closingPrimary.current) return;
+        detachedDocuments.current.delete(token);
+        if (preserve && item.moved) preservedPaths.current.add(item.path);
+        if (item.moved) rememberTabs();
+      },
+      followFileLink(token, child, host, href, path) {
+        const item = detachedDocuments.current.get(token);
+        const client = getHostClient();
+        if (item?.child !== child || !item.moved || item.path !== path || client.url("/") !== host) return false;
+        void openRelativeFileLinkRef.current(href, path, client);
+        return true;
+      },
+    };
+    return () => { delete editorWindow.litzioMainWindow; };
+  });
+
+  useEffect(() => {
+    const token = detachedToken;
+    if (!token || handoffReceived.current || hostConnection.get().state !== "connected") return;
+    handoffReceived.current = true;
+    const primary = mainWindow();
+    const host = getHostClient().url("/");
+    const path = primary?.litzioMainWindow?.path(token, window);
+    const unavailable = () => {
+      setError({ key: "This window has no document. Open the document from the main window." });
+      if (primary) window.close();
+    };
+    if (!path) { unavailable(); return; }
+    void holdDetachedDocument(host, path, () => {
+      const handoff = primary?.litzioMainWindow?.take(token, window, host);
+      if (!handoff) return false;
+      addHandoff(handoff);
+      tabMemory.setTabsRestored(true);
+      operationRef.current = false;
+      setOperation("");
+      return true;
+    }).then(moved => { if (!moved) unavailable(); }, unavailable);
+  }, [hostConnection.get().state]);
+
   function removeTab(id: string): void {
+    if (detached) {
+      const owner = sessions.current.get(id);
+      if (!owner || closingDetachedTab.current) return;
+      closingDetachedTab.current = true;
+      const stage = main.current?.querySelector("main");
+      if (stage) stage.inert = true;
+      void (async () => {
+        if (await owner.discardRecovery() === false) {
+          if (stage) stage.inert = false;
+          closingDetachedTab.current = false;
+          setError({ key: "The tab is still open because its local recovery record could not be deleted." });
+          return;
+        }
+        transferred.current = true;
+        window.close();
+      })();
+      return;
+    }
     const closingGroup = navigation.groups.find(group => group.tabs.includes(id));
     if (closingGroup) cancelOpen(closingGroup.id);
     const closing = latestTabs.current.find(tab => tab.id === id);
@@ -692,6 +848,10 @@ function EditorApp() {
   const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, creation?: { revision: string; identity?: FileIdentity }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
+    if ([...detachedDocuments.current.values()].some(item => item.moved && !item.child.closed &&
+        (item.path === entry.path || isFolder && folderChain(entry.path, item.path).length > 0))) {
+      throw new UiError({ key: "Return the document to the main window before moving or deleting it." });
+    }
     if (isFolder && (action !== "delete" || hostConnection.get().capabilities?.fileDeletion !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
     // Invalidate before any await: the read may already contain the pre-mutation file.
     // Folder membership needs Host filesystem identity, so cancel all this Host's pending reads.
@@ -949,6 +1109,7 @@ function EditorApp() {
     client.assertCurrent();
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
+    if (focusDetached(requestedPath)) return "";
     if (isHtmlPreviewFile(requestedPath)) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
       const root = folders.rootOf(requestedPath);
@@ -1005,6 +1166,10 @@ function EditorApp() {
       if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
       guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
+      if (focusDetached(next.path) || await findDetachedDocument(client.url("/"), next.path, true)) return "";
+      if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
+      guard?.check();
+      preservedPaths.current.delete(next.path);
       if (reopening) focusAfterClose.current = true;
       acceptFile(next, client, group, position);
       void offerRecovery(next, client);
@@ -1229,8 +1394,14 @@ function EditorApp() {
   const openRelativeFileLinkRef = useRef(openRelativeFileLink);
   openRelativeFileLinkRef.current = openRelativeFileLink;
   const followFileLink = useCallback((href: string, documentPath: string, client: HostClient) => {
+    if (detachedToken) {
+      const primary = mainWindow();
+      if (primary?.litzioMainWindow?.followFileLink(detachedToken, window, client.url("/"), href, documentPath)) primary.focus();
+      else setError({ key: "Open the main window to follow this file link." });
+      return;
+    }
     void openRelativeFileLinkRef.current(href, documentPath, client);
-  }, []);
+  }, [setError]);
   async function openRelativeFileLink(href: string, documentPath: string, client: HostClient) {
     const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     const target = relativeFileLink(href) ?? href;
@@ -1272,7 +1443,7 @@ function EditorApp() {
         !globalThis.document.querySelector('[data-slot="dialog-content"], [role="menu"], [data-slot="popover-content"][data-open]:not(.field-error-popover)')) {
       event.preventDefault(); event.stopPropagation(); closeSettingsTab(); return;
     }
-    if (event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
+    if (!detached && event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
       event.preventDefault();
       if (!event.repeat) {
         if (fullscreen) setTabFullscreen(false);
@@ -1296,7 +1467,7 @@ function EditorApp() {
       if (globalThis.document.querySelector('[data-slot="dialog-content"]')) return;
       event.preventDefault(); toggleAssistant(); return;
     }
-    if (COMMAND_CENTER_SHORTCUT.matches(event)) {
+    if (!detached && COMMAND_CENTER_SHORTCUT.matches(event)) {
       event.preventDefault();
       if (globalThis.document.querySelector('[data-slot="dialog-content"]:not(.command-center-dialog)') ||
           folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
@@ -1304,7 +1475,7 @@ function EditorApp() {
       return;
     }
     const closeShortcut = desktop && CLOSE_TAB_SHORTCUT.matches(event);
-    const reopenShortcut = desktop && REOPEN_TAB_SHORTCUT.matches(event);
+    const reopenShortcut = desktop && !detached && REOPEN_TAB_SHORTCUT.matches(event);
     if (!closeShortcut && !reopenShortcut && (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
         (event.key.toLowerCase() !== "s" && event.code !== "KeyS"))) return;
     event.preventDefault();
@@ -1346,7 +1517,7 @@ function EditorApp() {
   }, []);
 
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || detached) return;
     let active = true;
     let stop: (() => void) | undefined;
     void desktop.info().then(({ version }) => {
@@ -1357,7 +1528,8 @@ function EditorApp() {
   const restartCheck = useRef<() => RestartCheck>(() => ({ ok: false, reason: i18n.t("The editor is not ready.") }));
   restartCheck.current = () => {
     if (!tabsRestored) return { ok: false, reason: i18n.t("The editor is not ready.") };
-    const reason = allTabsPendingWork(sessions.current.values(), operationRef.current);
+    const reason = allTabsPendingWork(sessions.current.values(), operationRef.current) ??
+      [...detachedDocuments.current.values()].map(item => childPendingWork(item.child)).find(Boolean);
     return reason ? { ok: false, reason } : { ok: true };
   };
   const reportedPendingWork = useRef<boolean | null>(null);
@@ -1404,13 +1576,36 @@ function EditorApp() {
   }, [settingsOpen, settingsCategory, unseenUpdate]);
 
   useEffect(() => {
+    editorWindow.litzioChildWindow = detached ? {
+      pendingWork: () => allTabsPendingWork(sessions.current.values(), operationRef.current),
+    } : undefined;
     const protect = (event: BeforeUnloadEvent) => {
-      if (!allTabsPendingWork(sessions.current.values(), operationRef.current)) return;
+      if (transferred.current) return;
+      const work = allTabsPendingWork(sessions.current.values(), operationRef.current);
+      if (!work && ![...detachedDocuments.current.values()].some(item => childPendingWork(item.child))) return;
       event.preventDefault();
       event.returnValue = "";
     };
+    const stopPreserve = desktop?.onPreserveDetachedTab?.(preserve => { preserveDetachedTab.current = preserve; });
+    const leaving = () => {
+      if (detachedToken) {
+        mainWindow()?.litzioMainWindow?.closed(detachedToken, window, preserveDetachedTab.current && !transferred.current);
+      }
+      else {
+        closingPrimary.current = true;
+        for (const { child } of detachedDocuments.current.values()) {
+          child.close();
+        }
+      }
+    };
     window.addEventListener("beforeunload", protect);
-    return () => window.removeEventListener("beforeunload", protect);
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      delete editorWindow.litzioChildWindow;
+      stopPreserve?.();
+      window.removeEventListener("beforeunload", protect);
+      window.removeEventListener("pagehide", leaving);
+    };
   }, []);
 
   /** Browsers expose the Clipboard API only on secure (HTTPS or local) pages; elsewhere, say so. */
@@ -1623,8 +1818,8 @@ function EditorApp() {
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
-      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${assistantOpen ? " app-shell--assistant" : ""}${sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
-      <ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
+      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
+      {!detached && <><ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
         settingsDisabled={settingsDisabled}
@@ -1698,7 +1893,7 @@ function EditorApp() {
 
             location={documentLocation(activePreviewPath ?? openedPath, (activePreviewPath && activeViewTab?.root) || folders.rootOf(openedPath))} />
         </div>
-      </div>
+      </div></>}
       <div className="app-main" ref={main}>
         <div className="app-header" ref={header}>
           <div className="editor-group-headers">
@@ -1717,11 +1912,15 @@ function EditorApp() {
           <DocumentTabs allTabs={allTabs} tabs={group.tabs.flatMap(id => allTabs.filter(tab => tab.id === id)).map(tab => ({ ...tab,
             dirty: Boolean(sessions.current.get(tab.id)?.documentDirty || sessions.current.get(tab.id)?.draftActive),
           }))} active={group.active} disabled={groupBusy || Boolean(continuation)} onActivate={activateTab} onClose={closeTab} onCloseMany={closeTabs}
-            onDragTab={tabDrag.startTab}
-            onOpenRight={id => moveTab(id, true)} onMove={id => moveTab(id)} openRightDisabled={!canSplit || groupBusy} moveDisabled={!split || groupBusy} actions={fileTab ?
+            onDragTab={detached ? undefined : tabDrag.startTab}
+            windowAction={id => tabs.some(tab => tab.id === id) ? {
+              returning: detached, disabled: !canHandoff(sessions.current.get(id)),
+              run: () => detached ? returnToMain(id) : moveToWindow(id),
+            } : undefined}
+            onOpenRight={detached ? undefined : id => moveTab(id, true)} onMove={detached ? undefined : id => moveTab(id)} openRightDisabled={!canSplit || groupBusy} moveDisabled={!split || groupBusy} actions={fileTab ?
             <DocumentActions
               documentPath={owner?.openedPath ?? ""}
-              pluginActions={pluginActions} onOpenPluginFile={openPluginFile}
+              pluginActions={detached ? undefined : pluginActions} onOpenPluginFile={openPluginFile}
               wide={documentWidth === "wide"}
               onToggleWide={owner?.kind === "text" ? undefined : toggleDocumentWidth}
               compact={split}
@@ -1744,15 +1943,18 @@ function EditorApp() {
               reloadDisabled={!owner || groupBusy}
               onCopyPath={() => void copyPath(owner?.openedPath)}
               fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}
-              onOpenRight={() => { if (group.active) moveTab(group.active, true); }}
-              onMove={() => { if (group.active) moveTab(group.active); }}
+              onOpenRight={detached ? undefined : () => { if (group.active) moveTab(group.active, true); }}
+              onMove={detached ? undefined : () => { if (group.active) moveTab(group.active); }}
+              onMoveToWindow={detached || !group.active ? undefined : () => moveToWindow(group.active!)}
+              onReturnToMain={detached && group.active ? () => returnToMain(group.active!) : undefined}
+              windowMoveDisabled={!canHandoff(owner)}
               openRightDisabled={!owner || !canSplit || groupBusy}
               moveDisabled={!owner || !split || groupBusy}
               outline={panelOpen && !assistantOpen}
-              onToggleOutline={owner?.kind === "text" ? undefined : toggleOutline}
+              onToggleOutline={detached || owner?.kind === "text" ? undefined : toggleOutline}
               outlineToggleRef={group.id === navigation.focused ? outlineToggle : undefined}
-              onManageHighlights={owner?.kind === "native" ? openHighlightSettings : undefined}
-              onFullscreen={() => enterFullscreen(group.active)}
+              onManageHighlights={!detached && owner?.kind === "native" ? openHighlightSettings : undefined}
+              onFullscreen={detached ? undefined : () => enterFullscreen(group.active)}
             /> : group.active ? <div className="top-bar-actions">
               <TabFileMenu documentPath={pdfTab?.pdf} pluginActions={pluginActions} onOpenPluginFile={openPluginFile} onFullscreen={() => enterFullscreen(group.active)}
                 disabled={groupBusy || Boolean(continuation)} fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}>
@@ -1810,7 +2012,7 @@ function EditorApp() {
           {tabs.map(tab => {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
-            return <DocumentTab client={tab.client} mediaRoot={folders.rootOf(tab.path)} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
+            return <DocumentTab client={tab.client} mediaRoot={handoffRoot ?? folders.rootOf(tab.path)} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onOpenFileLink={followFileLink} onCompare={compareExternal} />;
@@ -1924,7 +2126,7 @@ function EditorApp() {
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
-      <PluginNotificationSource items={pluginNotifications} screens={screens} onOpen={(screen, id) => {
+      <PluginNotificationSource items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
         if (screenCatalog?.client && hostConnection.getScreenClient() === screenCatalog.client &&
             hostConnection.get().state === "connected") {
           openScreen(screen, { notificationOpen: { request: ++nextScreenOpen.current, id } });
@@ -1938,7 +2140,12 @@ function EditorApp() {
       {saveComparison ? <Suspense fallback={null}><SaveCompare comparison={saveComparison}
         returnFocus={saveComparisonReturnFocus} onClose={() => setSaveComparison(null)} /></Suspense> : null}
       <RecoveryPrompt key={recoveryReview?.record.id ?? "closed"} record={recoveryReview?.record ?? null} reason={recoveryReview?.reason ?? ""}
-        onRestore={async () => { if (recoveryReview) await restoreRecovery(recoveryReview.record); }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record.id); setRecoveryReview(null); }}
+        onRestore={async () => {
+          if (!recoveryReview) return;
+          if (focusDetached(recoveryReview.record.path) ||
+              await findDetachedDocument(getHostClient().url("/"), recoveryReview.record.path, true)) setRecoveryReview(null);
+          else await restoreRecovery(recoveryReview.record);
+        }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record.id); setRecoveryReview(null); }}
         onClose={() => setRecoveryReview(null)} />
       <FolderDialog
         open={folderDialog}
@@ -2029,7 +2236,7 @@ function EditorApp() {
       <OpenRefusalDialog openRefusal={openRefusal} setOpenRefusal={setOpenRefusal} openRefusalReturnFocus={openRefusalReturnFocus} document={document} />
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />
     </div>
-    <ShellNotificationCenter ref={notifications} fullscreen={fullscreen} onKeyDown={fullscreen ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={assistantOpen
+    <ShellNotificationCenter ref={notifications} fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
       : !fullscreen && documentPanelOpen && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
   </>);

@@ -1,5 +1,5 @@
 // Production bundle, real HTTP and two independent allowed roots. No mocked file API.
-async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, screenshots }) => {
+async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, screenshots, expect, brand }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const ready = () => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -218,5 +218,105 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await sidebar.getByRole('treeitem',{name:'reading.pdf',exact:true}).dblclick();
   await page.locator('.pdf-viewer .textLayer').first().getByText('Selectable PDF text',{exact:true}).waitFor();
   check(await page.locator('.pdf-viewer canvas').first().evaluate(el => el.width > 0), 'Production CSP permits the bundled PDF worker and rendered pages');
-  return {twoRoots:true, sourceSaveReload:true, newFileAndFolder:true, imageSaveReload:true, draftProtection:true, realConflict:true, mediaSandbox:true};
+  const mainTab = page.getByRole('tab', {name:/^a\.md(?:,|$)/});
+  const detach = async () => {
+    await mainTab.click({button:'right'});
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('menuitem', {name:'Move to new window', exact:true}).click();
+    const child = await popup;
+    await expect(child.getByRole('tab')).toHaveCount(1);
+    await expect(mainTab).toHaveCount(0);
+    return child;
+  };
+  const child = await detach();
+  const childEditor = child.locator('.document-editor');
+  const childTab = child.getByRole('tab', {name:/^a\.md(?:,|$)/});
+  try {
+    await expect(child.getByTestId('sidebar')).toHaveCount(0);
+    await expect(child.locator('.notification-center button').first()).toBeVisible();
+    await expect.poll(() => child.locator('.document-scroll').evaluate(scroll => {
+      const header = document.querySelector('.app-header').getBoundingClientRect();
+      return header.top === 0 && scroll.getBoundingClientRect().top >= header.bottom;
+    })).toBe(true);
+    await childEditor.getByText('Changed elsewhere.', {exact:true}).click();
+    await child.keyboard.press('End');
+    await child.keyboard.type(' Saved in the new window.');
+    await expect(childTab).toHaveAccessibleName(/Unsaved changes/);
+    await child.getByTestId('save').click();
+    await expect(childTab).not.toHaveAccessibleName(/Unsaved changes/);
+    const saved = await (await child.request.get(`${origin}/api/document?path=${encodeURIComponent(fileA)}`, {headers:{Connection:'close'}})).json();
+    check(saved.source.includes('Saved in the new window.'), 'Detached Save commits to the original file over HTTP');
+    await child.evaluate(() => {
+      const focus = window.focus.bind(window);
+      window.focus = () => { document.body.dataset.focusRequested = 'yes'; focus(); };
+    });
+    await sidebar.getByRole('treeitem', {name:'a.md', exact:true}).dblclick();
+    await expect(child.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
+    await expect(mainTab).toHaveCount(0);
+    await childEditor.getByRole('link', {name:'the bibliography', exact:true}).click({modifiers:['ControlOrMeta']});
+    await expect(page.getByRole('tab', {name:'bibliography.md', exact:true})).toHaveAttribute('aria-selected', 'true');
+    await expect(child.getByRole('tab')).toHaveCount(1);
+    await childEditor.getByText(/Saved in the new window/).click();
+    await child.keyboard.press('End');
+    await child.keyboard.type(' Returned unsaved.');
+    await expect(childTab).toHaveAccessibleName(/Unsaved changes/);
+    const close = child.waitForEvent('close');
+    await childTab.click({button:'right'});
+    await child.getByRole('menuitem', {name:'Return to main window', exact:true}).click();
+    await expect(mainTab).toHaveAccessibleName(/Unsaved changes/);
+    await close;
+    await expect(editor).toContainText('Returned unsaved.');
+  } finally { if (!child.isClosed()) await child.close(); }
+  const closeChild = await detach();
+  try {
+    await closeChild.getByRole('button', {name:'Close a.md', exact:true}).click();
+    const confirmation = closeChild.getByRole('dialog');
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole('button', {name:'Cancel', exact:true}).click();
+    await expect(closeChild.getByRole('tab')).toHaveAccessibleName(/Unsaved changes/);
+    const close = closeChild.waitForEvent('close');
+    await closeChild.getByRole('button', {name:'Close a.md', exact:true}).click();
+    await confirmation.getByRole('button', {name:"Don't save", exact:true}).click();
+    await close;
+    await expect(mainTab).toHaveCount(0);
+  } finally { if (!closeChild.isClosed()) await closeChild.close(); }
+  await openPath(page, fileA);
+  const restartingChild = await detach();
+  try {
+    const closed = restartingChild.waitForEvent('close');
+    await page.reload();
+    await expect(mainTab).toBeVisible();
+    await closed;
+  } finally { if (!restartingChild.isClosed()) await restartingChild.close(); }
+  if (screenshots) {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(({prefix, theme}) => {
+        localStorage.setItem(prefix + '.uiLanguage', 'ko');
+        localStorage.setItem(prefix + '.theme', theme);
+      }, {prefix:brand.storagePrefix, theme});
+      await page.goto(`${origin}/?path=${encodeURIComponent(fileA)}`);
+      await page.setViewportSize({width:1440, height:900});
+      await expect(mainTab).toBeVisible();
+      await page.screenshot({path:`tmp/http-host-capture/2221-primary-1440-${theme}.png`});
+      await mainTab.click({button:'right'});
+      const item = page.getByRole('menuitem', {name:'새 창으로 옮기기', exact:true});
+      await expect(item).toBeEnabled();
+      if (theme === 'light') await page.screenshot({path:'tmp/http-host-capture/2221-tab-menu-1440-light.png'});
+      const popup = page.waitForEvent('popup');
+      await item.click();
+      const detached = await popup;
+      try {
+        await detached.setViewportSize({width:1440, height:900});
+        await expect(detached.locator('.document-editor')).toContainText('Saved in the new window.');
+        await detached.screenshot({path:`tmp/http-host-capture/2221-detached-1440-${theme}.png`});
+        if (theme === 'dark') {
+          for (const size of [{width:640, height:812}, {width:1920, height:1080}]) {
+            await detached.setViewportSize(size);
+            await detached.screenshot({path:`tmp/http-host-capture/2221-detached-${size.width}-dark.png`});
+          }
+        }
+      } finally { await detached.close(); }
+    }
+  }
+  return {twoRoots:true, sourceSaveReload:true, newFileAndFolder:true, imageSaveReload:true, draftProtection:true, realConflict:true, mediaSandbox:true, detachedDocument:true};
 }

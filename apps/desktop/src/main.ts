@@ -10,6 +10,7 @@ import { removeResetReceipt, resetReceiptDirectory, RESET_RECEIPT_PREFIX } from 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { closeDetachedWindows, isDetachedWindowRequest } from "./detached-windows.ts";
 import electronUpdater from "electron-updater";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter.js";
 import { load as loadYaml } from "js-yaml";
@@ -50,6 +51,9 @@ if (!process.argv.some(arg => arg === "--user-data-dir" || arg.startsWith("--use
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
 const preferencesFile = () => path.join(app.getPath("userData"), "preferences.json");
 let window: BrowserWindow | null = null;
+type DetachedWindow = { window: BrowserWindow; pending: boolean; veto?: () => void };
+const detachedWindows = new Map<WebContents, DetachedWindow>();
+let closingDetached = false;
 let readyToShow = false;
 let appearanceReady = false;
 let startupPending = false;
@@ -200,8 +204,9 @@ function updatesUnsupported(updater: typeof electronUpdater.autoUpdater): string
 }
 
 /** Only the app's own page may call the Desktop bridge. */
-function trusted(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
-  return window !== null && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&
+function trusted(event: IpcMainInvokeEvent | IpcMainEvent, allowDetached = false): boolean {
+  return (event.sender === window?.webContents || allowDetached && detachedWindows.has(event.sender)) &&
+    event.senderFrame === event.sender.mainFrame &&
     trustedDesktopUrl(event.senderFrame?.url ?? "");
 }
 
@@ -209,7 +214,8 @@ function canWriteClipboard(contents: WebContents | null, permission: string, det
   isMainFrame: boolean;
   requestingUrl?: string;
 }): boolean {
-  return permission === "clipboard-sanitized-write" && window !== null && contents === window.webContents &&
+  return permission === "clipboard-sanitized-write" && contents !== null &&
+    (contents === window?.webContents || detachedWindows.has(contents)) &&
     details.isMainFrame && trustedDesktopUrl(details.requestingUrl ?? "");
 }
 
@@ -252,7 +258,8 @@ function askEditorToRestart(target: BrowserWindow): Promise<RestartCheck> {
 async function installUpdate(): Promise<RestartCheck> {
   const target = window;
   if (!target || updates.state.phase !== "downloaded") return { ok: false, reason: "No downloaded update is ready to install." };
-  if (restartAnswers.size) return { ok: false, reason: "Already checking whether the app may restart." };
+  if (restartAnswers.size || closingDetached) return { ok: false, reason: "Already checking whether the app may restart." };
+  if ([...detachedWindows.values()].some(item => item.pending)) return { ok: false, reason: "Save your changes in the detached windows before restarting." };
   // No input reaches the Editor between its answer and the window closing.
   target.setEnabled(false);
   const check = await askEditorToRestart(target);
@@ -295,6 +302,7 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
   const target = window;
   if (!target || typeof removeFolders !== "boolean" || typeof revision !== "string") return { ok: false, reason: "Invalid reset request." };
   if (resetting || restartAnswers.size || installing || updates.state.phase === "downloading") return { ok: false, reason: "Finish the current restart or update before resetting." };
+  if (closingDetached || [...detachedWindows.values()].some(item => item.pending)) return { ok: false, reason: "Save your changes in the detached windows before resetting." };
   resetting = true;
   target.setEnabled(false);
   let temporary: string | undefined;
@@ -360,9 +368,9 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
 
 function registerIpc(): void {
   let folderRequest = 0;
-  const handle = (channel: string, run: (...args: unknown[]) => unknown) => {
+  const handle = (channel: string, run: (...args: unknown[]) => unknown, allowDetached = false) => {
     ipcMain.handle(channel, (event, ...args) => {
-      if (!trusted(event)) throw new Error("Untrusted sender.");
+      if (!trusted(event, allowDetached)) throw new Error("Untrusted sender.");
       return run(...args);
     });
   };
@@ -375,7 +383,7 @@ function registerIpc(): void {
   handle("desktop:startup", () => first);
   handle("desktop:reset-plan", () => resetPlan());
   handle("desktop:reset-app", (removeFolders, revision) => resetApp(removeFolders, revision));
-  handle("desktop:host-connection", () => hostConnection());
+  handle("desktop:host-connection", () => hostConnection(), true);
   handle("desktop:browser", () => shell.openExternal(daemon.record.url));
   handle("desktop:daemon-info", async () => {
     await initialConnection;
@@ -386,7 +394,7 @@ function registerIpc(): void {
     if (!window || dialog.showMessageBoxSync(window, { type: "warning", message: "Stop daemon?", detail: "Connected tabs will disconnect and ongoing work will stop.", buttons: ["Cancel", "Stop"], defaultId: 0, cancelId: 0, noLink: true }) !== 1) return false;
     await daemon.stopExplicitly(); trayStatus(false); return true;
   });
-  handle("desktop:daemon-check", () => observeDaemon());
+  handle("desktop:daemon-check", () => observeDaemon(), true);
   handle("desktop:daemon-reconnect", async () => {
     const previous = daemon.record;
     initialConnection = daemon.connect();
@@ -434,12 +442,18 @@ function registerIpc(): void {
     if (value !== "system" && value !== "light" && value !== "dark") throw new Error("Unknown theme.");
     nativeTheme.themeSource = value;
     return nativeTheme.shouldUseDarkColors;
-  });
-  handle("desktop:set-window-background", (color, overlay) => {
+  }, true);
+  ipcMain.handle("desktop:set-window-background", (event, color: unknown, overlay: unknown) => {
+    if (!trusted(event, true)) throw new Error("Untrusted sender.");
     try {
       const colors = overlay as { color?: unknown; symbolColor?: unknown } | null;
       const valid = (value: unknown): value is string => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
       if (!valid(color) || !valid(colors?.color) || !valid(colors?.symbolColor)) throw new Error("Invalid window appearance.");
+      const detached = detachedWindows.get(event.sender);
+      if (detached) {
+        detached.window.setBackgroundColor(color);
+        return;
+      }
       window?.setBackgroundColor(color);
       window?.setTitleBarOverlay({ color: colors.color, symbolColor: colors.symbolColor });
       appearanceReady = true;
@@ -468,8 +482,10 @@ function registerIpc(): void {
   handle("desktop:release-notes", (version) => openExternal(releaseNotesUrl(typeof version === "string" ? version : undefined)));
   ipcMain.on("desktop:pending-work", (event, pending: unknown) => {
     event.returnValue = false;
-    if (!trusted(event) || typeof pending !== "boolean") return;
-    pendingWindowWork = pending;
+    if (!trusted(event, true) || typeof pending !== "boolean") return;
+    const detached = detachedWindows.get(event.sender);
+    if (detached) detached.pending = pending;
+    else pendingWindowWork = pending;
     event.returnValue = true;
   });
   ipcMain.on("desktop:restart-check-result", (event, id: unknown, check: unknown) => {
@@ -479,6 +495,69 @@ function registerIpc(): void {
       : { ok: false, reason: typeof record.reason === "string" && record.reason ? record.reason : "The editor did not allow restarting." };
     restartAnswers.get(id)?.(answer);
   });
+}
+
+function confirmWindowUnload(target: BrowserWindow): boolean {
+  return dialog.showMessageBoxSync(target, {
+    type: "warning", buttons: ["Close without saving", "Keep editing"], defaultId: 1, cancelId: 1, noLink: true,
+    title: brand.name.en, message: "Open documents have unsaved changes or work in progress.", detail: "Close without saving the original files. Local recovery keeps only the last successfully recorded applied edits; unapplied drafts and later changes may be lost. Keep editing to finish and save each document first.",
+  }) === 0;
+}
+
+function trackDetachedWindow(child: BrowserWindow): void {
+  const contents = child.webContents;
+  const state: DetachedWindow = { window: child, pending: true };
+  detachedWindows.set(contents, state);
+  child.once("closed", () => detachedWindows.delete(contents));
+  if (process.platform === "win32") {
+    child.on("query-session-end", event => {
+      if (state.pending) event.preventDefault();
+    });
+  }
+  contents.on("render-process-gone", () => { state.pending = true; });
+  contents.on("will-prevent-unload", event => {
+    if (!installing && !resetting && confirmWindowUnload(child)) event.preventDefault();
+    else state.veto?.();
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    openExternal(url);
+    return { action: "deny" };
+  });
+  guardWindowNavigation(contents);
+}
+
+function guardWindowNavigation(contents: WebContents): void {
+  const guard = (event: { preventDefault(): void }, url: string) => {
+    if (!trustedDesktopUrl(url)) event.preventDefault();
+  };
+  contents.on("will-navigate", guard);
+  contents.on("will-redirect", guard);
+}
+
+async function closeChildrenThenPrimary(primary: BrowserWindow): Promise<void> {
+  closingDetached = true;
+  const closed = await closeDetachedWindows([...detachedWindows.values()], child => {
+    if (child.window.isDestroyed()) return Promise.resolve(true);
+    return new Promise<boolean>(resolve => {
+      const onClosed = () => finish(true);
+      const finish = (closed: boolean) => {
+        child.veto = undefined;
+        child.window.removeListener("closed", onClosed);
+        if (!closed) child.window.webContents.send("desktop:preserve-detached-tab", false);
+        resolve(closed);
+      };
+      child.veto = () => finish(false);
+      child.window.once("closed", onClosed);
+      child.window.webContents.send("desktop:preserve-detached-tab", true);
+      child.window.close();
+    });
+  });
+  closingDetached = false;
+  if (!closed) {
+    exiting = false;
+    if (installing) { installing = false; updates.cancelInstall(); }
+    if (!primary.isDestroyed() && !resetting) primary.setEnabled(true);
+  } else if (!primary.isDestroyed()) primary.close();
 }
 
 function createWindow(): void {
@@ -499,6 +578,11 @@ function createWindow(): void {
   });
   window = created;
   created.on("close", event => {
+    if (detachedWindows.size) {
+      event.preventDefault();
+      if (!closingDetached) void closeChildrenThenPrimary(created);
+      return;
+    }
     if (exiting || installing || resetting) {
       // A native unsaved-work dialog must be visible even when removal starts in the tray.
       openWindow();
@@ -524,7 +608,7 @@ function createWindow(): void {
     created.on("query-session-end", event => {
       // Cancel the OS query synchronously, before the asynchronous renderer unload guard.
       // Keep editing can then preserve both the window and the daemon, even from the tray.
-      if (pendingWindowWork) event.preventDefault();
+      if (pendingWindowWork || [...detachedWindows.values()].some(item => item.pending)) event.preventDefault();
       exiting = true;
       created.close();
     });
@@ -572,22 +656,25 @@ function createWindow(): void {
       created.setEnabled(true);
       return;
     }
-    const leave = dialog.showMessageBoxSync(created, {
-      type: "warning", buttons: ["Close without saving", "Keep editing"], defaultId: 1, cancelId: 1, noLink: true,
-      title: brand.name.en, message: "Open documents have unsaved changes or work in progress.", detail: "Close without saving the original files. Local recovery keeps only the last successfully recorded applied edits; unapplied drafts and later changes may be lost. Keep editing to finish and save each document first.",
-    }) === 0;
-    if (leave) event.preventDefault();
+    if (confirmWindowUnload(created)) event.preventDefault();
     else exiting = false;
   });
-  created.webContents.setWindowOpenHandler(({ url }) => {
+  created.webContents.setWindowOpenHandler(({ url, disposition }) => {
+    if (!closingDetached && !installing && !resetting && !exiting && isDetachedWindowRequest(url, disposition)) {
+      return { action: "allow", outlivesOpener: true, overrideBrowserWindowOptions: {
+        width: 1440, height: 900, minWidth: 640, minHeight: 480, title: brand.name.en, icon: path.join(appRoot, "icon.ico"),
+        webPreferences: {
+          preload: path.join(appRoot, "preload.cjs"),
+          contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false,
+          devTools: !app.isPackaged,
+        },
+      } };
+    }
     openExternal(url);
     return { action: "deny" };
   });
-  const preventForeignNavigation = (event: { preventDefault(): void }, url: string) => {
-    if (!trustedDesktopUrl(url)) event.preventDefault();
-  };
-  created.webContents.on("will-navigate", preventForeignNavigation);
-  created.webContents.on("will-redirect", preventForeignNavigation);
+  created.webContents.on("did-create-window", trackDetachedWindow);
+  guardWindowNavigation(created.webContents);
   created.on("closed", () => {
     clearTimeout(appearanceTimer);
     clearTimeout(startupTimer);
