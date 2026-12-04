@@ -7,6 +7,16 @@ import { useHostClient } from "./host-context.tsx";
 import type { PluginStatus } from "@litzio/plugin-sdk";
 type SecretStatus = { supported: boolean; declarations: { id: string; title: string; description?: string; configured: boolean; error?: string }[] };
 export type Plugin = { installationId?: string; catalogSha256?: string; registrationId?: string; iconDigest?: string; healthCheck?: string; secrets?: SecretStatus; id: string; name?: string; version?: string | null; description?: string; digest?: string; trusted?: boolean; enabled: boolean; running: boolean; error?: string; artifactChanged?: true; activation?: PluginActivation; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true; update?: { currentVersion: string | null; sourceVersion: string | null; available: boolean; track?: "release" | "branch"; error?: string; code?: string }; source?: { kind: "catalog"; sourceId: string } | { kind: "local" } | { kind: "github"; url: string; path?: string; track?: "release" | "branch"; local: boolean }; status?: PluginStatus | null; settings?: Record<string, unknown>; settingsSchema?: { properties?: Record<string, { type?: string; title?: string; description?: string }> } };
+
+export function newPluginObservationId(): string {
+  // The Host expects a UUID, including when the browser is on non-loopback HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // Version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC variant
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 export function usePlugins(active = true, observeApply = false) {
   const client = useHostClient(), [plugins, setPlugins] = useState<Plugin[]>([]), [error, setError] = useState("");
   const [applyProgress, setApplyProgress] = useState<PluginApplyProgress[]>([]);
