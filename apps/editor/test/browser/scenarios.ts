@@ -122,6 +122,7 @@ export const STABLE_SCENARIOS = [
 export const NOTIFICATION_SCENARIOS = [
   "assistant-cli-update",
   "http-plugins",
+  "http-host",
   "template-gallery",
   "ui-gallery",
   "desktop-updates",

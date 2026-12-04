@@ -18,7 +18,7 @@ import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import type { ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
-import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, holdDetachedDocument, mainWindow, openDetachedWindow, type DetachedDocument, type DocumentHandoff } from "./shell/detached-documents.ts";
+import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, holdDetachedDocument, mainWindow, newDetachedToken, openDetachedWindow, type DetachedDocument, type DocumentHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
@@ -692,6 +692,10 @@ function EditorApp() {
     return true;
   }
 
+  async function focusDetachedDocument(client: HostClient, path: string): Promise<boolean> {
+    return focusDetached(path) || await findDetachedDocument(client.url("/"), path, true);
+  }
+
   function canHandoff(owner?: EditorSession): owner is EditorSession {
     return Boolean(owner?.editorRef.current && owner.client === getHostClient() && !operationRef.current &&
       !owner.busyRef.current && !owner.draftActive && !continuation &&
@@ -719,7 +723,7 @@ function EditorApp() {
     const path = latestTabs.current.find(tab => tab.id === id)?.path;
     if (!path || focusDetached(path)) return;
     if ([...detachedDocuments.current.values()].some(item => item.path === path && !item.child.closed)) return;
-    const token = crypto.randomUUID();
+    const token = newDetachedToken();
     const child = openDetachedWindow(token);
     if (child) detachedDocuments.current.set(token, { child, path, tabId: id, moved: false });
     else setError({ key: "Allow pop-ups to move this tab into a new window." });
@@ -935,6 +939,12 @@ function EditorApp() {
       }
       if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
         openDocuments.push({ path: entry.path });
+      }
+      if (action === "rename" && entry.kind === "image" && !figure && !destinationFolder &&
+          [...detachedDocuments.current.values()].some(item => item.moved &&
+            folderChain(root, item.path).length > 0 && childPendingWork(item.child))) {
+        setError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
+        return "";
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
         ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
@@ -1166,7 +1176,7 @@ function EditorApp() {
       if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
       guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
-      if (focusDetached(next.path) || await findDetachedDocument(client.url("/"), next.path, true)) return "";
+      if (await focusDetachedDocument(client, next.path)) return "";
       if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
       guard?.check();
       preservedPaths.current.delete(next.path);
@@ -1252,9 +1262,11 @@ function EditorApp() {
     setNotice("");
     try {
       const client = target?.client ?? newTemplate?.client ?? getHostClient();
+      client.assertCurrent();
+      if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
       const root = target ? target.root : folders.rootOf(path);
       const file = await createDocumentRequests(client).requestDocument("PUT", path, root, !target && newTemplate ? { template: newTemplate.id, language: templateLanguage() } : undefined);
-      acceptFile(file, client, navigation.focused);
+      if (!await focusDetachedDocument(client, file.path)) acceptFile(file, client, navigation.focused);
       return "";
     } catch (cause) { const message = messageOf(cause); setError(message); return message; }
     finally { operationRef.current = false; setOperation(""); }
@@ -1542,7 +1554,7 @@ function EditorApp() {
     reportedPendingWork.current = pending;
   });
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || detached) return;
     let active = true;
     void desktop.info().then((info) => { if (active) setDesktopInfo(info); })
       .catch((cause: unknown) => { if (active) setError({ key: "Desktop settings unavailable: {{reason}}", values: { reason: messageOf(cause) } }); });
@@ -2142,8 +2154,7 @@ function EditorApp() {
       <RecoveryPrompt key={recoveryReview?.record.id ?? "closed"} record={recoveryReview?.record ?? null} reason={recoveryReview?.reason ?? ""}
         onRestore={async () => {
           if (!recoveryReview) return;
-          if (focusDetached(recoveryReview.record.path) ||
-              await findDetachedDocument(getHostClient().url("/"), recoveryReview.record.path, true)) setRecoveryReview(null);
+          if (await focusDetachedDocument(getHostClient(), recoveryReview.record.path)) setRecoveryReview(null);
           else await restoreRecovery(recoveryReview.record);
         }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record.id); setRecoveryReview(null); }}
         onClose={() => setRecoveryReview(null)} />

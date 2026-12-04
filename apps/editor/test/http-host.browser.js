@@ -1,9 +1,10 @@
 // Production bundle, real HTTP and two independent allowed roots. No mocked file API.
-async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, screenshots, expect, brand }) => {
+async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, showNotifications, screenshots, expect, brand }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const ready = () => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
   const origin = page.url().split('/').slice(0, 3).join('/');
+  const secureContext = await page.evaluate(() => isSecureContext);
   const start = await (await page.request.get(origin + '/api/document', { headers: { Connection: "close" } })).json();
   check(start.start && start.allowedRoots?.length === 2 && !start.sample, 'Production HTTP must start without a sample and with two roots');
   const [a, b] = start.allowedRoots;
@@ -268,13 +269,62 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await sidebar.getByRole('treeitem', {name:'a.md', exact:true}).dblclick();
     await expect(child.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
     await expect(mainTab).toHaveCount(0);
+    httpHostFixture.moveDocument(true);
+    try {
+      await child.locator('body').evaluate(body => delete body.dataset.focusRequested);
+      const folderA = sidebar.locator(`[data-testid="folder"][data-root=${JSON.stringify(join(a, 'fixture'))}]`);
+      await folderA.getByRole('button', {name:'New document…', exact:true}).click();
+      const newDocument = page.getByRole('dialog', {name:'New document', exact:true});
+      await page.getByTestId('new-file-name').fill('a');
+      await newDocument.getByRole('button', {name:'Create', exact:true}).click();
+      await expect(page.getByTestId('new-file-name')).toHaveAccessibleDescription(/already open in another window/);
+      await expect(child.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
+      await expect(mainTab).toHaveCount(0);
+      const missing = await page.request.get(`${origin}/api/document?path=${encodeURIComponent(fileA)}`, {headers:{Connection:'close'}});
+      expect(missing.ok()).toBe(false);
+      await newDocument.getByRole('button', {name:'Cancel', exact:true}).click();
+    } finally { httpHostFixture.moveDocument(false); }
     await childEditor.getByRole('link', {name:'the bibliography', exact:true}).click({modifiers:['ControlOrMeta']});
     await expect(page.getByRole('tab', {name:'bibliography.md', exact:true})).toHaveAttribute('aria-selected', 'true');
     await expect(child.getByRole('tab')).toHaveCount(1);
     await childEditor.getByText(/Saved in the new window/).click();
     await child.keyboard.press('End');
     await child.keyboard.type(' Returned unsaved.');
+    await child.keyboard.press('Enter');
+    await child.keyboard.type('/figure');
+    await child.getByRole('menu', {name:'Insert block'}).getByRole('menuitem', {name:'Figure', exact:true}).click();
+    await child.getByTestId('figure-no-content').dblclick();
+    await child.getByTestId('figure-image-url').fill('./diagram.svg');
+    await child.getByTestId('figure-alt').fill('Diagram added in the other window');
+    await child.getByTestId('figure-apply').click();
+    await expect(child.getByTestId('figure-image')).toHaveAttribute('alt', 'Diagram added in the other window');
     await expect(childTab).toHaveAccessibleName(/Unsaved changes/);
+    if (screenshots) await page.setViewportSize({width:1440, height:900});
+    await sidebar.getByRole('treeitem', {name:'diagram.svg', exact:true}).click({button:'right'});
+    await page.getByRole('menuitem', {name:'Rename…', exact:true}).click();
+    const rename = page.getByRole('dialog', {name:'Rename file', exact:true});
+    await rename.getByRole('textbox', {name:'File name', exact:true}).fill('renamed-diagram');
+    if (screenshots) await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-before-1440.png'});
+    await rename.getByRole('button', {name:'Rename', exact:true}).click();
+    const guidance = page.locator('.notification-center').getByText(/Save the document in the other window or return it to the main window/);
+    await expect(guidance.first()).toBeVisible();
+    const unchanged = await page.request.get(`${origin}/api/file-preview?root=${encodeURIComponent(a)}&path=${encodeURIComponent(join(a, 'fixture', 'diagram.svg'))}`, {headers:{Connection:'close'}});
+    expect(unchanged.ok()).toBe(true);
+    if (screenshots) {
+      await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-1440.png'});
+      const configure = async (language, theme) => {
+        await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
+        await page.getByTestId('theme').selectOption(theme);
+        await page.getByTestId('ui-language').selectOption(language);
+        await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      };
+      await configure('ko', 'dark');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await showNotifications(page);
+      await expect(page.locator('.notification-center').getByText('다른 창의 문서를 저장하거나 주 창으로 돌려보낸 뒤 그림 이름을 바꾸세요.').first()).toBeVisible();
+      await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-1440-dark.png'});
+      await configure('en', 'light');
+    }
     const close = child.waitForEvent('close');
     await childTab.click({button:'right'});
     await child.getByRole('menuitem', {name:'Return to main window', exact:true}).click();
@@ -303,6 +353,28 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await expect(mainTab).toBeVisible();
     await closed;
   } finally { if (!restartingChild.isClosed()) await restartingChild.close(); }
+  // Model the browser APIs exposed on plain LAN HTTP while still using the real Host.
+  await page.context().addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'locks', {value:undefined, configurable:true});
+    Object.defineProperty(Crypto.prototype, 'randomUUID', {value:undefined, configurable:true});
+  });
+  await page.reload();
+  await expect(mainTab).toBeVisible();
+  const survivingChild = await detach();
+  const reopened = await page.context().newPage();
+  try {
+    await survivingChild.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = 'yes'; }; });
+    await reopened.goto(`${origin}/?path=${encodeURIComponent(fileA)}`);
+    await expect(survivingChild.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
+    const reopenedTab = reopened.getByRole('tab', {name:/^a\.md(?:,|$)/});
+    await expect(reopenedTab).toHaveCount(0);
+    await survivingChild.close();
+    await reopened.reload();
+    await expect(reopenedTab).toBeVisible();
+  } finally {
+    await reopened.close();
+    if (!survivingChild.isClosed()) await survivingChild.close();
+  }
   if (screenshots) {
     for (const theme of ['light', 'dark']) {
       await page.evaluate(({prefix, theme}) => {
@@ -337,5 +409,5 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
       } finally { await detached.close(); }
     }
   }
-  return {twoRoots:true, sourceSaveReload:true, newFileAndFolder:true, imageSaveReload:true, draftProtection:true, realConflict:true, mediaSandbox:true, detachedDocument:true};
+  return {twoRoots:true, sourceSaveReload:true, newFileAndFolder:true, imageSaveReload:true, draftProtection:true, realConflict:true, mediaSandbox:true, detachedDocument:true, secureContext};
 }
