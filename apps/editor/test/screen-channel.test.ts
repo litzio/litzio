@@ -4,18 +4,19 @@ import type { JsonValue } from "@litzio/plugin-sdk";
 import type { HostClient } from "../src/host-client.ts";
 import { createScreenChannel } from "../src/views/screen-channel.ts";
 
-test("screen signals are isolated by plugin and connection, copied, and released with their screen", () => {
+test("screen signals are isolated by plugin, connection and revision, copied, and released with their screen", () => {
   const client = {} as HostClient;
   const sender = new AbortController(), receiver = new AbortController();
-  const source = createScreenChannel("fixture.code", client, sender.signal);
-  const target = createScreenChannel("fixture.code", client, receiver.signal);
+  const source = createScreenChannel("fixture.code", client, sender.signal, "current");
+  const target = createScreenChannel("fixture.code", client, receiver.signal, "current");
   const received: JsonValue[] = [];
   source.post("past");
   target.subscribe(value => received.push(value));
   const disallowed: JsonValue[] = [];
   const stop = source.subscribe(value => disallowed.push(value));
-  createScreenChannel("fixture.other", client, receiver.signal).subscribe(value => disallowed.push(value));
-  createScreenChannel("fixture.code", {} as HostClient, receiver.signal).subscribe(value => disallowed.push(value));
+  createScreenChannel("fixture.other", client, receiver.signal, "current").subscribe(value => disallowed.push(value));
+  createScreenChannel("fixture.code", {} as HostClient, receiver.signal, "current").subscribe(value => disallowed.push(value));
+  createScreenChannel("fixture.code", client, receiver.signal, "previous").subscribe(value => disallowed.push(value));
   assert.deepEqual(received, []);
   const signal = { changed: 1 };
   source.post(signal);
@@ -32,7 +33,7 @@ test("screen signals are isolated by plugin and connection, copied, and released
 });
 
 test("screen signals refuse non-JSON and count the UTF-8 bytes of serialized messages", () => {
-  const source = createScreenChannel("fixture.code", {} as HostClient, new AbortController().signal);
+  const source = createScreenChannel("fixture.code", {} as HostClient, new AbortController().signal, "current");
   source.post("한".repeat(1364) + "ab"); // 4096 bytes including the JSON quotes.
   assert.throws(() => source.post("한".repeat(1365)), { code: "screen_channel_limit" });
   assert.throws(() => source.post(NaN), { code: "screen_channel_invalid_message" });

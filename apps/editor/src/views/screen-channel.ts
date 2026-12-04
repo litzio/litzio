@@ -7,12 +7,12 @@ const messages = new EventTarget();
 const rendererId = typeof window === "undefined" ? "" : newRecoveryId();
 const maxBytes = 4 * 1024;
 
-type SignalMessage = { owner: string; client: HostClient; sender: AbortSignal; json: string };
+type SignalMessage = { owner: string; client: HostClient; revision: string | undefined; sender: AbortSignal; json: string };
 
-export function createScreenChannel(owner: string, client: HostClient, signal: AbortSignal): ScreenChannel {
+export function createScreenChannel(owner: string, client: HostClient, signal: AbortSignal, revision: string | undefined): ScreenChannel {
   const scope = hostConnection.screenScope(client);
   const address = rendererId && scope && typeof BroadcastChannel !== "undefined"
-    ? `litzio:screen-signals:${JSON.stringify([scope, owner])}` : undefined;
+    ? `litzio:screen-signals:${JSON.stringify([scope, owner, revision])}` : undefined;
   const current = () => hostConnection.screenScope(client) === scope;
   return Object.freeze({
     post(message: JsonValue) {
@@ -29,7 +29,7 @@ export function createScreenChannel(owner: string, client: HostClient, signal: A
       if (new TextEncoder().encode(json).length > maxBytes) {
         throw new PluginPublicError("screen_channel_limit", `Screen messages are limited to ${maxBytes} UTF-8 bytes.`);
       }
-      messages.dispatchEvent(new CustomEvent<SignalMessage>("message", { detail: { owner, client, sender: signal, json } }));
+      messages.dispatchEvent(new CustomEvent<SignalMessage>("message", { detail: { owner, client, revision, sender: signal, json } }));
       if (address && !signal.aborted && current()) {
         const channel = new BroadcastChannel(address);
         try { channel.postMessage({ rendererId, json }); }
@@ -40,7 +40,8 @@ export function createScreenChannel(owner: string, client: HostClient, signal: A
       if (signal.aborted) return () => {};
       const receive = (event: Event) => {
         const detail = (event as CustomEvent<SignalMessage>).detail;
-        if (detail.sender !== signal && detail.owner === owner && detail.client === client && current()) handler(JSON.parse(detail.json));
+        if (detail.sender !== signal && detail.owner === owner && detail.client === client &&
+            detail.revision === revision && current()) handler(JSON.parse(detail.json));
       };
       messages.addEventListener("message", receive, { signal });
       // A subscription creates its own endpoint so earlier posts cannot queue for it.

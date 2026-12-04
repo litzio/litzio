@@ -211,7 +211,6 @@ function EditorApp() {
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const rememberedScreens = useRef<Set<string> | null>(null);
-  const orphanedScreens = useRef(new Set<string>());
   const { screenCatalog, pluginNotifications } = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
@@ -234,9 +233,9 @@ function EditorApp() {
     window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
   });
   function openScreen(screen: ViewScreen, options: {
-    fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement;
+    fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement; focusTab?: boolean; restore?: boolean;
   } = {}) {
-    const { fileOpen, notificationOpen, placement } = options;
+    const { fileOpen, notificationOpen, placement, focusTab, restore } = options;
     if (detached) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
@@ -255,25 +254,32 @@ function EditorApp() {
       child.child.focus();
       return true;
     }
-    if (orphanedScreens.current.has(id)) {
-      void findDetachedScreen(id, true).then(held => {
-        if (!held && orphanedScreens.current.delete(id) && client === hostConnection.getScreenClient()) openScreen(screen, options);
+    const existingGroup = navigation.groups.find(group => group.tabs.includes(id));
+    const group = !placement || targeted ? existingGroup : undefined;
+    const destination = placement ? navigation.groups.find(group => group.id === placement.group) : group ?? focusedGroup;
+    const destinationBusy = () => destination?.active && destination.active !== id && sessions.current.get(destination.active)?.busyRef.current;
+    if (destinationBusy()) return false;
+    const admit = () => {
+      setViewTabs(previous => {
+        const existing = previous.find(tab => tab.id === id);
+        if (!existing) return [...previous, next];
+        if (existing.client === client && !targeted) return previous;
+        return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen } : next) : tab);
+      });
+      if (sidebarOverlay) closeSidebar();
+      if (focusTab) focusAfterClose.current = true;
+      if (placement) placeTab(id, placement.group, placement);
+      else if (group) activateTab(id);
+      else placeTab(id);
+      if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+    };
+    if (existingGroup) admit();
+    else {
+      // Another main window can detach this screen after this window has finished restoring.
+      void findDetachedScreen(id, !restore).then(held => {
+        if (!held && client === hostConnection.getScreenClient() && !closingPrimary.current && !operationRef.current && !destinationBusy()) admit();
       }).catch(cause => setError(messageOf(cause)));
-      return true;
     }
-    const group = !placement || targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
-    if (group?.active && group.active !== id && sessions.current.get(group.active)?.busyRef.current) return false;
-    setViewTabs(previous => {
-      const existing = previous.find(tab => tab.id === id);
-      if (!existing) return [...previous, next];
-      if (existing.client === client && !targeted) return previous;
-      return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen } : next) : tab);
-    });
-    if (sidebarOverlay) closeSidebar();
-    if (placement) placeTab(id, placement.group, placement);
-    else if (group) activateTab(id);
-    else placeTab(id);
-    if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     return true;
   }
 
@@ -295,9 +301,7 @@ function EditorApp() {
       : source);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
     if (active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
-    if (!openScreen(screen, { placement: { group } })) return false;
-    if (targetId !== activeId) focusAfterClose.current = true;
-    return true;
+    return openScreen(screen, { placement: { group }, focusTab: targetId !== activeId });
   }
 
   const openPluginFile: OpenPluginFile = (entry, path, placement) => {
@@ -345,18 +349,11 @@ function EditorApp() {
   const restoredScreens = useRef(false);
   useEffect(() => {
     if (detached || !tabsRestored || !screenCatalog || restoredScreens.current) return;
-    const client = screenCatalog.client;
     restoredScreens.current = true;
     rememberedScreens.current ??= new Set(readDetachedScreens());
     const remembered = screens.filter(screen => rememberedScreens.current?.has(screenTabId(screen)));
     // A surviving child keeps ownership after the primary window is reopened.
-    for (const screen of remembered) {
-      const id = screenTabId(screen);
-      orphanedScreens.current.add(id);
-      void findDetachedScreen(id).then(held => {
-        if (!held && orphanedScreens.current.delete(id) && client === hostConnection.getScreenClient()) openScreen(screen);
-      }).catch(cause => setError(messageOf(cause)));
-    }
+    for (const screen of remembered) openScreen(screen, { restore: true });
   }, [tabsRestored, screenCatalog]);
   const sessions = useRef(new Map<string, EditorSession>());
   const [, refreshShell] = useReducer(value => value + 1, 0);
@@ -1383,11 +1380,10 @@ function EditorApp() {
           }
           setError({ key: "The plugin file action is unavailable: {{path}}", values: { path } });
           return;
-        } else if (!openScreen(screen)) {
+        } else if (!openScreen(screen, { focusTab: true })) {
           setError({ key: "The plugin screen is unavailable. Check that its plugin is enabled." });
           return;
         }
-        focusAfterClose.current = true;
       } else if (tab.kind === "settings") {
         focusAfterClose.current = true;
         openSettingsTab();

@@ -91,6 +91,11 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots }) => {
     return popup;
   };
   await openWaveform.click();
+  const anotherMain = await page.context().newPage();
+  await anotherMain.goto(origin);
+  await anotherMain.getByTestId("activity-bar").getByRole("button", { name: "회로", exact: true }).click();
+  const anotherOpenWaveform = anotherMain.getByRole("button", { name: "파형 열기", exact: true });
+  await expect(anotherOpenWaveform).toBeVisible();
   const child = await detach();
   await expect(tab("파형")).toHaveCount(0);
   await expect(childTab("파형")).toBeVisible();
@@ -103,6 +108,11 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots }) => {
   await openWaveform.click();
   await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
   await expect(tab("파형")).toHaveCount(0);
+  await child.evaluate(() => { delete document.body.dataset.focusRequested; });
+  await anotherOpenWaveform.click();
+  await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
+  await expect(anotherMain.getByRole("tab", { name: "파형", exact: true })).toHaveCount(0);
+  await anotherMain.close();
 
   if (screenshots) {
     await child.setViewportSize({ width: 1440, height: 900 });
