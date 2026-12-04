@@ -354,27 +354,29 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await closed;
   } finally { if (!restartingChild.isClosed()) await restartingChild.close(); }
   // Model the browser APIs exposed on plain LAN HTTP while still using the real Host.
-  await page.context().addInitScript(() => {
+  const plainHttpProbe = await page.context().addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'locks', {value:undefined, configurable:true});
     Object.defineProperty(Crypto.prototype, 'randomUUID', {value:undefined, configurable:true});
   });
-  await page.reload();
-  await expect(mainTab).toBeVisible();
-  const survivingChild = await detach();
-  const reopened = await page.context().newPage();
   try {
-    await survivingChild.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = 'yes'; }; });
-    await reopened.goto(`${origin}/?path=${encodeURIComponent(fileA)}`);
-    await expect(survivingChild.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
-    const reopenedTab = reopened.getByRole('tab', {name:/^a\.md(?:,|$)/});
-    await expect(reopenedTab).toHaveCount(0);
-    await survivingChild.close();
-    await reopened.reload();
-    await expect(reopenedTab).toBeVisible();
-  } finally {
-    await reopened.close();
-    if (!survivingChild.isClosed()) await survivingChild.close();
-  }
+    await page.reload();
+    await expect(mainTab).toBeVisible();
+    const survivingChild = await detach();
+    const reopened = await page.context().newPage();
+    try {
+      await survivingChild.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = 'yes'; }; });
+      await reopened.goto(`${origin}/?path=${encodeURIComponent(fileA)}`);
+      await expect(survivingChild.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
+      const reopenedTab = reopened.getByRole('tab', {name:/^a\.md(?:,|$)/});
+      await expect(reopenedTab).toHaveCount(0);
+      await survivingChild.close();
+      await reopened.reload();
+      await expect(reopenedTab).toBeVisible();
+    } finally {
+      await reopened.close();
+      if (!survivingChild.isClosed()) await survivingChild.close();
+    }
+  } finally { await plainHttpProbe.dispose(); }
   if (screenshots) {
     for (const theme of ['light', 'dark']) {
       await page.evaluate(({prefix, theme}) => {
