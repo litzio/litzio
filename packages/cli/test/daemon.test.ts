@@ -142,6 +142,13 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     const selected = highlights("list", "--path", document);
     assert.equal(selected.document.effective, created.after.set.id);
     assert.equal(selected.revision, created.revision);
+    const pdf = path.join(base, "requirements.pdf");
+    const pdfBytes = Buffer.from("%PDF-1.7\n");
+    fs.writeFileSync(pdf, pdfBytes);
+    const applied = highlights("apply", pdf, created.after.set.id).receipt;
+    assert.equal(applied.outcome, "success");
+    assert.equal(applied.after.choice, created.after.set.id);
+    assert.deepEqual(fs.readFileSync(pdf), pdfBytes);
     const exchange = path.join(base, "exchange.json");
     const definition = { name: created.after.set.name, words: created.after.set.words };
     assert.deepEqual(highlights("export", created.after.set.id), definition);

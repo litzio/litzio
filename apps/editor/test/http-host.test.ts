@@ -491,7 +491,29 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.deepEqual(trashed, [renamed]);
   assert.deepEqual(fs.readFileSync(path.join(base, "trashed-renamed.md")), original);
   const folder = path.join(a, "child"); fs.mkdirSync(folder);
-  fs.writeFileSync(path.join(folder, "saved.txt"), "saved");
+  const pdf = path.join(a, "reading.PDF");
+  const pdfBytes = Buffer.from("%PDF-1.7\n");
+  fs.writeFileSync(pdf, pdfBytes);
+  const applyPdf = await send("/api/highlight-sets", "POST", { action: "apply", path: pdf, choice: "off" });
+  assert.equal(applyPdf.status, 200);
+  const renamedPdf = path.join(a, "renamed.PDF");
+  const movedPdf = path.join(folder, "renamed.PDF");
+  for (const [request, destination] of [
+    [{ root: a, path: pdf, name: "renamed" }, renamedPdf],
+    [{ root: a, path: renamedPdf, destinationFolder: folder }, movedPdf],
+  ] as const) {
+    const response = await send("/api/file", "PATCH", request);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).highlightChoiceWarning, undefined);
+    const choice = await send("/api/highlight-sets", "POST", { action: "read", path: destination });
+    assert.equal(choice.status, 200);
+    assert.equal((await choice.json()).document.choice, "off");
+  }
+  assert.deepEqual(fs.readFileSync(movedPdf), pdfBytes);
+  fs.unlinkSync(movedPdf);
+  const text = path.join(folder, "saved.txt");
+  fs.writeFileSync(text, "saved");
+  assert.equal((await send("/api/highlight-sets", "POST", { action: "apply", path: text, choice: selectedId })).status, 400);
   assert.equal((await send("/api/folder-trash", "GET")).status, 405);
   assert.equal((await send("/api/folder-trash", "POST", { root: a, path: a })).status, 400);
   const preview = await send("/api/folder-trash", "POST", { root: a, path: folder, checkOnly: true });

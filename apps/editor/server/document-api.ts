@@ -19,7 +19,7 @@ import { readBibliographySources } from "./bibliography.ts";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import type { HostServices } from "./host-services.ts";
 import { HIGHLIGHT_API, HIGHLIGHT_REQUEST_BYTES } from "../shared/highlight-sets.ts";
-import { HighlightError } from "./highlight-sets.ts";
+import { HighlightError, supportsHighlightPath } from "./highlight-sets.ts";
 import { MAX_ASSET_BYTES } from "../shared/asset-policy.ts";
 import { ImageValidationError, validateImage } from "./image-validation.ts";
 import fs, { readFileSync, statSync } from "node:fs";
@@ -352,7 +352,7 @@ export async function handleDocumentRequest(
       if (req.method === "DELETE") sendJson(res, 200, await deleteFile(request as FileOperationRequest, access, removeFile));
       else {
         let previous: string | undefined;
-        if (services?.highlights && typeof request?.path === "string" && !request.figureDocument && path.extname(request.path).toLowerCase() === ".md") {
+        if (services?.highlights && typeof request?.path === "string" && !request.figureDocument && supportsHighlightPath(request.path)) {
           try { previous = canonicalFilePath(accessPath(request.path, access)); }
           catch { /* The file operation reports invalid rename targets. */ }
         }

@@ -27,6 +27,7 @@ import { creationUndoNeedsConfirmation, type FolderTrashConfirmation, type FileI
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
+import { HighlightSetMenu } from "./shell/HighlightSetMenu.tsx";
 import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { PanelResize } from "./shell/PanelResize.tsx";
@@ -340,6 +341,14 @@ function EditorApp() {
   const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.html ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
   const allTabs = [...taskTabs, ...tabs];
   const split = navigation.groups.length === 2;
+  const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 64rem)");
+    const change = () => setNarrow(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  const compactTabActions = split || narrow;
   const [mainWidth, setMainWidth] = useState(0);
   const canSplit = mainWidth >= SPLIT_MIN_WIDTH;
   const showSplit = split && canSplit;
@@ -559,7 +568,8 @@ function EditorApp() {
     if (highlightProblem === "rejected") setError({ key: "The Host rejected the highlight change. Refresh the settings and try again." });
     if (highlightProblem === "uncertain") setError({ key: "The highlight change could not be confirmed. Check the settings before trying again." });
   }, [activeId, highlightProblem, setError]);
-  const activeHighlight = activeHighlightSet(tableWrapPath, highlightState);
+  const highlightPath = activeViewTab?.pdf ?? tableWrapPath;
+  const activeHighlight = activeHighlightSet(highlightPath, highlightState);
   const busy = Boolean(operation || fileOperationPending || session?.busy || continuationPending);
   // Match the window-level navigation guard; a tab-owned Save still permits Settings diagnostics.
   const settingsDisabled = Boolean(operation || fileOperationPending || continuation);
@@ -1966,12 +1976,12 @@ function EditorApp() {
       detail: i18n.t(tableWrap ? "Current: wrap" : "Current: single line"), disabled: !tableWrapPath || busy,
       run: () => { setTableWrap(tableWrapPath, !tableWrap); } },
     ...highlightState.sets.map(set => ({ id: `highlight-set:${set.id}`, kind: "command" as const,
-      label: i18n.t("Highlight set: {{name}}", { name: set.name }), icon: Highlighter, disabled: !tableWrapPath || busy,
+      label: i18n.t("Highlight set: {{name}}", { name: set.name }), icon: Highlighter, disabled: !highlightPath || busy,
       detail: activeHighlight?.set.id === set.id ? i18n.t("Current") : undefined, keywords: ["highlight", "강조"],
-      run: () => { chooseHighlightSet(tableWrapPath, set.id, highlightState.revision); } })),
+      run: () => { chooseHighlightSet(highlightPath, set.id, highlightState.revision); } })),
     { id: "highlight-off", kind: "command", label: i18n.t("Turn off highlights"), icon: Highlighter,
-      disabled: !tableWrapPath || busy || !activeHighlight, keywords: ["highlight", "강조"],
-      run: () => { chooseHighlightSet(tableWrapPath, "off", highlightState.revision); } },
+      disabled: !highlightPath || busy || !activeHighlight, keywords: ["highlight", "강조"],
+      run: () => { chooseHighlightSet(highlightPath, "off", highlightState.revision); } },
     { id: "highlight-settings", kind: "command", label: i18n.t("Manage highlight sets"), icon: Highlighter, takesFocus: true,
       disabled: settingsDisabled, keywords: ["highlight", "강조", "settings", "설정"],
       run: () => { settingsReturnFocus.current = commandReturnFocus.current; openHighlightSettings(); } },
@@ -2128,7 +2138,7 @@ function EditorApp() {
               pluginActions={detached ? undefined : pluginActions} onOpenPluginFile={openPluginFile}
               wide={documentWidth === "wide"}
               onToggleWide={owner?.kind === "text" ? undefined : toggleDocumentWidth}
-              compact={split}
+              compact={compactTabActions}
               status={operation || (owner?.assetPending ? "adding-image" : owner?.busy ? owner.status : pendingOpens.current.has(group.id) ? "opening" : owner?.status ?? "ready")}
               unsaved={owner?.documentDirty || owner?.draftActive}
               draftNotice={owner?.draftNotice}
@@ -2161,6 +2171,7 @@ function EditorApp() {
               onManageHighlights={!detached && owner?.kind === "native" ? openHighlightSettings : undefined}
               onFullscreen={detached ? undefined : () => enterFullscreen(group.active)}
             /> : group.active ? <div className="top-bar-actions">
+              {pdfTab?.pdf ? <HighlightSetMenu path={pdfTab.pdf} compact={compactTabActions} onManage={openHighlightSettings} /> : null}
               <TabFileMenu documentPath={pdfTab?.pdf} pluginActions={pluginActions} onOpenPluginFile={openPluginFile} onFullscreen={() => enterFullscreen(group.active)}
                 disabled={groupBusy || Boolean(continuation)} fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}>
                 {htmlTab ? <>
@@ -2232,7 +2243,8 @@ function EditorApp() {
               data-group-index={groupIndex}
               onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
-                ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
+                ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
+                words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={detachedScreenFolders?.roots ?? openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   newFileLocation={{
                     destinations: detachedScreenFolders?.destinations ?? newLocations,

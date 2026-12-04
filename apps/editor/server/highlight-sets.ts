@@ -5,10 +5,13 @@ import { isDeepStrictEqual } from "node:util";
 import { assertUnicode, commitFile, createFile, decodeUtf8, FileChangedError, textRevision } from "@litzio/file-commit";
 import { highlightDefinition, highlightWordKey, highlightWordText, HIGHLIGHT_NAME_MAX, HIGHLIGHT_PRESETS, HIGHLIGHT_REQUEST_BYTES, isHighlightColor, parseHighlightState,
   type HighlightColor, type HighlightSet, type HighlightSnapshot, type HighlightState, type HighlightWord } from "../shared/highlight-sets.ts";
-import { resolveDocumentPath } from "./document-path.ts";
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
 
 const empty: HighlightState = { sets: [], documents: {}, folders: {} };
+
+export function supportsHighlightPath(file: string): boolean {
+  return [".md", ".pdf"].includes(path.extname(file).toLowerCase());
+}
 
 export class HighlightError extends Error {
   constructor(readonly code: string, message: string, readonly status = 400) { super(message); }
@@ -127,9 +130,11 @@ export class HighlightSetsStore {
       throw new HighlightError("invalid_path", "An absolute Host path is required.");
     }
     try {
-      const target = canonicalFilePath(folder ? accessPath(value, this.access) : resolveDocumentPath(value, this.access));
+      const resolved = path.resolve(accessPath(folder ? value : value.trim(), this.access));
+      if (!folder && !supportsHighlightPath(resolved)) throw new Error("file path must point to a .md or .pdf file");
+      const target = canonicalFilePath(resolved);
       const stat = fs.statSync(target);
-      if (folder ? !stat.isDirectory() : !stat.isFile()) throw new HighlightError("invalid_path", folder ? "Expected a folder." : "Expected a Markdown file.");
+      if (folder ? !stat.isDirectory() : !stat.isFile()) throw new HighlightError("invalid_path", folder ? "Expected a folder." : "Expected a Markdown or PDF file.");
       return target;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new HighlightError("path_not_found", "The target path was not found.", 404);
