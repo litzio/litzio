@@ -18,7 +18,7 @@ import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import type { ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
-import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, holdDetachedDocument, mainWindow, newDetachedToken, openDetachedWindow, type DetachedDocument, type DocumentHandoff } from "./shell/detached-documents.ts";
+import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, holdDetachedDocument, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedDocument, type DocumentHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
@@ -128,6 +128,7 @@ export function App() {
 
 function EditorApp() {
   const detached = Boolean(detachedToken);
+  const windowMoveUnavailable = !detached && !supportsDetachedDocuments();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   useEffect(observeHighlightSets, []);
   useTranslation();
@@ -697,7 +698,7 @@ function EditorApp() {
   }
 
   function canHandoff(owner?: EditorSession): owner is EditorSession {
-    return Boolean(owner?.editorRef.current && owner.client === getHostClient() && !operationRef.current &&
+    return Boolean(!windowMoveUnavailable && owner?.editorRef.current && owner.client === getHostClient() && !operationRef.current &&
       !owner.busyRef.current && !owner.draftActive && !continuation &&
       (owner.kind !== "native" || !owner.pendingRevision));
   }
@@ -720,6 +721,7 @@ function EditorApp() {
   }
 
   function moveToWindow(id: string): void {
+    if (!canHandoff(sessions.current.get(id))) return;
     const path = latestTabs.current.find(tab => tab.id === id)?.path;
     if (!path || focusDetached(path)) return;
     if ([...detachedDocuments.current.values()].some(item => item.path === path && !item.child.closed)) return;
@@ -940,10 +942,12 @@ function EditorApp() {
       if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
         openDocuments.push({ path: entry.path });
       }
-      if (action === "rename" && entry.kind === "image" && !figure && !destinationFolder &&
+      if (action === "rename" && entry.kind === "image" && !destinationFolder &&
           [...detachedDocuments.current.values()].some(item => item.moved &&
             folderChain(root, item.path).length > 0 && childPendingWork(item.child))) {
-        setError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
+        const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
+        if (figure) throw refusal;
+        setError(refusal);
         return "";
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
@@ -1927,6 +1931,7 @@ function EditorApp() {
             onDragTab={detached ? undefined : tabDrag.startTab}
             windowAction={id => tabs.some(tab => tab.id === id) ? {
               returning: detached, disabled: !canHandoff(sessions.current.get(id)),
+              disabledReason: windowMoveUnavailable ? i18n.t("This browser does not support moving documents to another window.") : undefined,
               run: () => detached ? returnToMain(id) : moveToWindow(id),
             } : undefined}
             onOpenRight={detached ? undefined : id => moveTab(id, true)} onMove={detached ? undefined : id => moveTab(id)} openRightDisabled={!canSplit || groupBusy} moveDisabled={!split || groupBusy} actions={fileTab ?

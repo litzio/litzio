@@ -18,7 +18,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
   onClose(id: string): void;
   onOpenRight?(id: string): void;
   onMove?(id: string): void;
-  windowAction?(id: string): { returning: boolean; disabled: boolean; run(): void } | undefined;
+  windowAction?(id: string): { returning: boolean; disabled: boolean; disabledReason?: string; run(): void } | undefined;
   onDragTab?(event: DragEvent, id: string): void;
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
@@ -108,7 +108,8 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
             ...(changeWindow ? [{ id: "change-window", group: "open",
               label: i18n.t(changeWindow.returning ? "Return to main window" : "Move to new window"),
               icon: changeWindow.returning ? <ArrowLeftToLine aria-hidden="true" /> : <ExternalLink aria-hidden="true" />,
-              disabled: changeWindow.disabled, run: changeWindow.run }] : []),
+              disabled: changeWindow.disabled, disabledReason: changeWindow.disabledReason, disabledReasonSide: "right" as const,
+              run: changeWindow.run }] : []),
             { id: "close", group: "close", label: i18n.t("Close"), icon: <X />, run: () => onClose(tab.id) },
             ...([
               ["Close Others", tabs.filter(other => other.id !== tab.id)],

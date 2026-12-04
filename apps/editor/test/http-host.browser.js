@@ -229,6 +229,9 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await expect(mainTab).toHaveCount(0);
     return child;
   };
+  const figureReference = join(a, 'fixture', 'figure-reference.md');
+  await openPath(page, figureReference);
+  await expect(editor.getByTestId('figure-image')).toHaveAttribute('alt', 'Saved image');
   const child = await detach();
   const childEditor = child.locator('.document-editor');
   const childTab = child.getByRole('tab', {name:/^a\.md(?:,|$)/});
@@ -294,13 +297,42 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await child.keyboard.type('/figure');
     await child.getByRole('menu', {name:'Insert block'}).getByRole('menuitem', {name:'Figure', exact:true}).click();
     await child.getByTestId('figure-no-content').dblclick();
-    await child.getByTestId('figure-image-url').fill('./diagram.svg');
+    await child.getByTestId('figure-image-url').fill('./x.png');
     await child.getByTestId('figure-alt').fill('Diagram added in the other window');
     await child.getByTestId('figure-apply').click();
     await expect(child.getByTestId('figure-image')).toHaveAttribute('alt', 'Diagram added in the other window');
     await expect(childTab).toHaveAccessibleName(/Unsaved changes/);
-    if (screenshots) await page.setViewportSize({width:1440, height:900});
-    await sidebar.getByRole('treeitem', {name:'diagram.svg', exact:true}).click({button:'right'});
+    const childImage = child.getByTestId('figure-image');
+    const appliedImage = await childImage.getAttribute('src');
+    expect(appliedImage).toContain('x.png');
+    const preview = name => page.request.get(`${origin}/api/file-preview?root=${encodeURIComponent(a)}&path=${encodeURIComponent(join(a, 'fixture', name))}`, {headers:{Connection:'close'}});
+    if (screenshots) {
+      await page.setViewportSize({width:1440, height:900});
+      const lightMode = page.getByRole('button', {name:'Color mode: Light', exact:true});
+      if (await lightMode.isVisible()) await lightMode.click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    }
+    await page.getByRole('tab', {name:'figure-reference.md', exact:true}).click();
+    await editor.getByTestId('figure-image').dblclick();
+    const referenceForm = page.getByTestId('figure-editor');
+    await referenceForm.getByText('Advanced', {exact:true}).click();
+    await referenceForm.getByTestId('figure-file-name').fill('y');
+    await referenceForm.getByTestId('figure-alt').fill('Unapplied alt text');
+    if (screenshots) await page.screenshot({path:'tmp/http-host-capture/2222-figure-rename-before-1440-dark.png'});
+    await referenceForm.getByTestId('figure-rename').click();
+    const figureRefusal = /Save the document in the other window or return it to the main window/;
+    await expect(referenceForm.getByTestId('figure-apply')).toHaveAccessibleDescription(figureRefusal);
+    await expect(page.getByRole('alert').filter({hasText:figureRefusal})).toBeVisible();
+    expect((await preview('x.png')).ok()).toBe(true);
+    expect((await preview('y.png')).ok()).toBe(false);
+    await expect(childImage).toHaveAttribute('src', appliedImage);
+    await expect(referenceForm.getByTestId('figure-file-name')).toHaveValue('y');
+    await expect(referenceForm.getByTestId('figure-alt')).toHaveValue('Unapplied alt text');
+    if (screenshots) await page.screenshot({path:'tmp/http-host-capture/2222-figure-rename-refusal-1440-dark.png'});
+    await referenceForm.getByTestId('figure-alt').press('Escape');
+    if (screenshots) await page.getByRole('button', {name:'Color mode: Dark', exact:true}).click();
+    await page.getByRole('tab', {name:'bibliography.md', exact:true}).click();
+    await sidebar.getByRole('treeitem', {name:'x.png', exact:true}).click({button:'right'});
     await page.getByRole('menuitem', {name:'Rename…', exact:true}).click();
     const rename = page.getByRole('dialog', {name:'Rename file', exact:true});
     await rename.getByRole('textbox', {name:'File name', exact:true}).fill('renamed-diagram');
@@ -308,7 +340,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await rename.getByRole('button', {name:'Rename', exact:true}).click();
     const guidance = page.locator('.notification-center').getByText(/Save the document in the other window or return it to the main window/);
     await expect(guidance.first()).toBeVisible();
-    const unchanged = await page.request.get(`${origin}/api/file-preview?root=${encodeURIComponent(a)}&path=${encodeURIComponent(join(a, 'fixture', 'diagram.svg'))}`, {headers:{Connection:'close'}});
+    const unchanged = await preview('x.png');
     expect(unchanged.ok()).toBe(true);
     if (screenshots) {
       await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-1440.png'});
@@ -377,6 +409,22 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
       if (!survivingChild.isClosed()) await survivingChild.close();
     }
   } finally { await plainHttpProbe.dispose(); }
+  const unsupportedWindowProbe = await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'locks', {value:undefined, configurable:true});
+    Object.defineProperty(window, 'SharedWorker', {value:undefined, configurable:true});
+  });
+  try {
+    await page.goto(`${origin}/?path=${encodeURIComponent(fileA)}`);
+    await expect(mainTab).toBeVisible();
+    if (screenshots) await page.setViewportSize({width:1440, height:900});
+    await mainTab.click({button:'right'});
+    const unavailableMove = page.getByRole('menuitem', {name:'Move to new window', exact:true});
+    await expect(unavailableMove).toBeDisabled();
+    await unavailableMove.hover();
+    await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText('This browser does not support moving documents to another window.');
+    if (screenshots) await page.screenshot({path:'tmp/http-host-capture/2222-move-unavailable-1440.png'});
+    await page.keyboard.press('Escape');
+  } finally { await unsupportedWindowProbe.dispose(); }
   if (screenshots) {
     for (const theme of ['light', 'dark']) {
       await page.evaluate(({prefix, theme}) => {

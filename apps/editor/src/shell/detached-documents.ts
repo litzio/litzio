@@ -51,6 +51,10 @@ const lockPrefix = "litzio:detached-document:";
 const lockName = (host: string, path: string) => lockPrefix + JSON.stringify([host, path]);
 const focusChannel = "litzio:detached-document:focus";
 
+export function supportsDetachedDocuments(): boolean {
+  return Boolean(navigator.locks || typeof SharedWorker !== "undefined");
+}
+
 // Plain HTTP lacks Web Locks. The worker tracks live ports without guessing that
 // a slow background window has closed or leaving a claim in persistent storage.
 function askOwnershipWorker(request: OwnershipRequest): Promise<{ found: boolean; port: MessagePort }> {
@@ -68,8 +72,8 @@ function askOwnershipWorker(request: OwnershipRequest): Promise<{ found: boolean
 /** Keep an orphaned window visible to a newly opened main window. The browser releases the
  * lock when the document window unloads, so a crash cannot leave a stale owner marker. */
 export async function holdDetachedDocument(host: string, path: string, take: () => boolean): Promise<boolean> {
+  if (!supportsDetachedDocuments()) return false;
   if (!navigator.locks) {
-    if (typeof SharedWorker === "undefined") return false;
     const { found, port } = await askOwnershipWorker({ action: "hold", key: lockName(host, path) });
     const release = () => {
       port.postMessage({ action: "release" });
@@ -100,9 +104,9 @@ export async function holdDetachedDocument(host: string, path: string, take: () 
 }
 
 export async function findDetachedDocument(host: string, path: string, focus = false): Promise<boolean> {
+  if (!supportsDetachedDocuments()) return false;
   const key = lockName(host, path);
   if (!navigator.locks) {
-    if (typeof SharedWorker === "undefined") return false;
     const { found, port } = await askOwnershipWorker({ action: "find", key, focus });
     port.close();
     return found;
