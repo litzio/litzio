@@ -42,6 +42,8 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 떼어낸 화면의 `openScreen`은 주 창의 현재 그룹을 기준으로 동작한다. `beside: true`이면 주 창에서 같은 분할 규칙을 적용하며, 이미 열린 대상은 그 자리에서 활성화한다. `openDocument`와 저장 후 열기는 주 창의 열린 폴더와 탭을 사용한다. 새 파일 위치를 고르기 위해 폴더를 열 때도 주 창에서 폴더를 연다.
 
+같은 브라우저의 다른 주 창이 소유한 떼어낸 화면을 파일 동작으로 열면, 요청을 거절하고 알림 센터에서 화면을 떼어낸 주 창에서 파일을 열도록 안내한 뒤 떼어낸 창에 포커스를 요청한다.
+
 1440px 한국어 화면에서 회로를 실행한 [주 창](assets/plugin-windows-2221/plugin-windows-main-1440-light.png)과 결과를 받은 [떼어낸 파형 창](assets/plugin-windows-2221/plugin-windows-detached-1440-light.png)을 확인할 수 있다. 어두운 테마는 [주 창](assets/plugin-windows-2221/plugin-windows-main-1440-dark.png)과 [파형 창](assets/plugin-windows-2221/plugin-windows-detached-1440-dark.png)이다.
 
 ### 화면 사이 신호 (#2208)

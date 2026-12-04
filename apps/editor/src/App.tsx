@@ -276,8 +276,13 @@ function EditorApp() {
     if (existingGroup) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
-      void findDetachedScreen(id, !restore).then(held => {
-        if (!held && client === hostConnection.getScreenClient() && !closingPrimary.current && !operationRef.current && !destinationBusy()) admit();
+      void findDetachedScreen(id, !restore && !fileOpen).then(held => {
+        if (client !== hostConnection.getScreenClient() || closingPrimary.current) return;
+        if (held && fileOpen) {
+          setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
+          return findDetachedScreen(id, true);
+        }
+        if (!held && !operationRef.current && !destinationBusy()) admit();
       }).catch(cause => setError(messageOf(cause)));
     }
     return true;
