@@ -52,6 +52,11 @@ const bridge: DesktopBridge = {
     restartCheck = check;
     return () => { if (restartCheck === check) restartCheck = null; };
   },
+  onPreserveDetachedTab(listener) {
+    const handle = (_event: unknown, preserve: boolean) => listener(preserve);
+    ipcRenderer.on("desktop:preserve-detached-tab", handle);
+    return () => { ipcRenderer.removeListener("desktop:preserve-detached-tab", handle); };
+  },
 };
 
 contextBridge.exposeInMainWorld("litzioDesktop", bridge);

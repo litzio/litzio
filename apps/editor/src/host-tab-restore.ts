@@ -9,9 +9,10 @@ import type { RecoveryRecord } from "./recovery-storage.ts";
 import type { createTabAdmission, Tab } from "./tab-admission.ts";
 import type { useFolderTrees } from "./shell/folder-tree.ts";
 import type { Operation } from "./operation.ts";
+import { findDetachedDocument } from "./shell/detached-documents.ts";
 
 /** Kept separate from restoration so the existing memory effect runs before shell effects. */
-export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, activeId: string | null) {
+export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, activeId: string | null, detachedPaths: string[], readOnly: boolean) {
   const startupOverrides = useRef(new Set<string>());
   const [tabsRestored, setTabsRestored] = useState(false);
   // A startup failure protects old memory until the user navigates this Host explicitly.
@@ -21,17 +22,16 @@ export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, ac
     explicitNavigation.current = true;
     advanceTabMemory();
   }
-  const serializedTabs = JSON.stringify({ paths: navigation.groups.flatMap(group => group.tabs).flatMap(id => {
+  const serializedTabs = JSON.stringify({ paths: [...navigation.groups.flatMap(group => group.tabs).flatMap(id => {
     const tab = tabs.find(tab => tab.id === id); return tab ? [tab.path] : [];
-  }), activePath: tabs.find(tab => tab.id === activeId)?.path ?? null });
+  }), ...detachedPaths], activePath: tabs.find(tab => tab.id === activeId)?.path ?? null });
   // Like folder memory, explicit actions remember the live list, even after another tab wrote it.
   // Session reports, Save and restoration alone never write navigation preferences.
   useEffect(() => {
-    if (tabsRestored && rememberVersion > 0) {
-      const paths = navigation.groups.flatMap(group => group.tabs).flatMap(id => tabs.filter(tab => tab.id === id).map(tab => tab.path));
-      writeOpenTabs({ paths, activePath: tabs.find(tab => tab.id === activeId)?.path ?? null });
+    if (!readOnly && tabsRestored && rememberVersion > 0) {
+      writeOpenTabs(JSON.parse(serializedTabs));
     }
-  }, [serializedTabs, tabsRestored, rememberVersion]);
+  }, [serializedTabs, tabsRestored, rememberVersion, readOnly]);
   function markStartupOverride(path: string): void {
     startupOverrides.current.add(path);
   }
@@ -39,12 +39,13 @@ export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, ac
 }
 
 /** Restore local navigation; admission owns registration and rejects late results. */
-export function useHostTabRestore({ memory, folders, desktop, addInitial,
+export function useHostTabRestore({ memory, folders, desktop, addInitial, detached,
   refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate, setError, operationRef, setOperation }: {
   memory: ReturnType<typeof useTabNavigationMemory>;
   folders: Pick<ReturnType<typeof useFolderTrees>, "restored" | "rootOf">;
   desktop: DesktopBridge | undefined;
   addInitial: ReturnType<typeof createTabAdmission>["addInitial"];
+  detached: boolean;
   refreshRecovery: (client: HostClient, reopening: ReadonlySet<string>) => Promise<RecoveryRecord[] | null>;
   reviewRecovery: (record: RecoveryRecord, preserveCurrent?: boolean) => void;
   setStart: Dispatch<SetStateAction<DocumentStartResponse | null>>;
@@ -59,7 +60,7 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial,
   useEffect(() => {
     // Only remembered tabs need restored folder context. Without them, retain the existing
     // usable start/default document while folder restoration continues independently.
-    if (tabsRestored || !folders.restored && readOpenTabs()?.paths.length) return;
+    if (detached || tabsRestored || !folders.restored && readOpenTabs()?.paths.length) return;
     let current = true;
     const client = getHostClient();
     const { requestDocument, cancelReads } = createDocumentRequests(client);
@@ -94,7 +95,7 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial,
       let activePath: string | null = null;
       let recovery: RecoveryRecord | undefined;
       if (explicit || !saved) {
-        if (!("start" in next)) {
+        if (!("start" in next) && !await findDetachedDocument(client.url("/"), next.path, explicit)) {
           add(next);
           activePath = next.path;
           recovery = records?.find(record => record.path === next.path);
@@ -107,7 +108,8 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial,
           try {
             const file = await requestDocument("GET", remembered, folders.rootOf(remembered));
             if (!current) return;
-            if (!("start" in file) && !records.some(record => record.path === file.path)) add(file);
+            if (!("start" in file) && !records.some(record => record.path === file.path) &&
+                !await findDetachedDocument(client.url("/"), file.path)) add(file);
           } catch { /* Missing, refused and non-native documents are quietly left out. */ }
         }
         activePath = saved.activePath;

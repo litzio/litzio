@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { transformSync } from "esbuild";
 import { DESKTOP_ENTRY, DESKTOP_ORIGIN, trustedDesktopUrl } from "../../editor/shared/desktop-origin.ts";
 import { bundledUiResponse } from "../src/bundled-ui.ts";
+import * as detachedWindows from "../src/detached-windows.ts";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 import * as daemonLog from "../../editor/server/daemon-log.ts";
 import { ExplorerFolders } from "../src/explorer.ts";
@@ -54,15 +55,29 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
   let restartAnswer: ((...args: any[]) => void) | undefined;
   class Window extends EventEmitter {
     visible = false; minimized = false; shows = 0; focused = false; destroyed = false;
+    closeRefused = false;
     hooks = new Map<number, () => void>();
     loaded = "";
     background = ""; overlay: unknown;
+    windowOpenHandler?: (details: { url: string; disposition: string }) => {
+      action: "allow" | "deny"; outlivesOpener?: boolean; overrideBrowserWindowOptions?: unknown;
+    };
     webContents = Object.assign(new EventEmitter(), {
-      mainFrame: { url: DESKTOP_ENTRY }, setWindowOpenHandler() {}, send(channel: string, id: number) {
+      mainFrame: { url: DESKTOP_ENTRY },
+      setWindowOpenHandler: (handler: Window["windowOpenHandler"]) => { this.windowOpenHandler = handler; },
+      send(channel: string, id: number) {
         if (channel === "desktop:restart-check") restartAnswer?.({ sender: this, senderFrame: this.mainFrame }, id, options.restartAllowed === false ? { ok: false, reason: "Unsaved draft" } : { ok: true });
       },
     });
     constructor(_options: unknown) { super(); windows.push(this); }
+    openPopup(url: string, disposition = "new-window") {
+      const result = this.windowOpenHandler?.({ url, disposition });
+      if (result?.action !== "allow") return;
+      const child = new Window(result.overrideBrowserWindowOptions);
+      child.webContents.mainFrame.url = url;
+      this.webContents.emit("did-create-window", child);
+      return { child, outlivesOpener: result.outlivesOpener };
+    }
     isDestroyed() { return this.destroyed; }
     isVisible() { return this.visible; }
     isMinimized() { return this.minimized; }
@@ -77,12 +92,13 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
       let prevented = false;
       this.emit("close", { preventDefault() { prevented = true; } });
       if (prevented) return;
-      if (options.resetCloseRefused) {
+      if (this.closeRefused || options.resetCloseRefused) {
         let leave = false;
         this.webContents.emit("will-prevent-unload", { preventDefault() { leave = true; } });
         if (!leave) return;
       }
-      this.destroyed = true; this.emit("closed"); app.emit("window-all-closed");
+      this.destroyed = true; this.emit("closed");
+      if (windows.every(window => window.destroyed)) app.emit("window-all-closed");
     }
     setBackgroundColor(color: string) { this.background = color; }
     setTitleBarOverlay(overlay: unknown) { this.overlay = overlay; }
@@ -102,6 +118,7 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
   } = { request: null, check: null };
   const require = createRequire(import.meta.url);
   const dependencies: Record<string, unknown> = {
+    "./detached-windows.ts": detachedWindows,
     "./provider-session-log.ts": { openProviderSessionLog: async () => assert.fail("Provider logs must not open during startup.") },
     "../../../brand.ts": { brand },
     "electron": {
@@ -390,6 +407,36 @@ test("close hides without unloading or daemon shutdown; tray restores the same w
   assert.equal(seen.trays[0].balloons.length, 0);
   await h.invoke("desktop:daemon-stop", []); // Cancel leaves connection untouched.
   assert.match(h.trays[0].tooltip, /백그라운드 실행 중/);
+});
+
+test("closing the primary Desktop window goes through each detached window's own unload guard", async () => {
+  const h = await start({ stopChoice: 1 });
+  h.app.emit("second-instance");
+  const first = `${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`;
+  const second = `${DESKTOP_ENTRY}?detachedTab=51a6179b-118d-4cb0-92a4-fd417f4b8401`;
+  assert.equal(h.window.openPopup(DESKTOP_ENTRY), undefined);
+  assert.equal(h.window.openPopup(first, "foreground-tab"), undefined);
+  assert.equal(h.window.openPopup(first + "&path=a.md"), undefined);
+  assert.equal(h.window.openPopup(first.replace("index.html", "preview.html")), undefined);
+  const popup = h.window.openPopup(first);
+  const next = h.window.openPopup(second);
+  assert.ok(popup && next);
+  assert.equal(popup.outlivesOpener, true);
+  assert.equal(popup.child.openPopup(second), undefined);
+  popup.child.closeRefused = true;
+  h.window.close();
+  await setImmediate();
+  assert.equal(h.window.visible, true);
+  assert.equal(popup.child.destroyed, false);
+  assert.equal(next.child.destroyed, false);
+  popup.child.closeRefused = false;
+  h.window.close();
+  await setImmediate();
+  assert.equal(popup.child.destroyed, true);
+  assert.equal(next.child.destroyed, true);
+  assert.equal(h.window.visible, false);
+  assert.equal(h.window.destroyed, false);
+  assert.deepEqual(h.daemonCalls, ["connect"]);
 });
 
 test("tray quit confirms interruption, cancellation keeps running, and accepted quit cleans up", async () => {

@@ -17,11 +17,11 @@ const navigationOverlayLayout = () => `(width < ${getComputedStyle(globalThis.do
  * the Sidebar, Document panel and Assistant, their widths and the layout DOM refs.
  * `fileOperationPending` joins the overlaid Assistant in making the rest of the shell inert.
  */
-export function useShellLayout({ fileOperationPending, fullscreen }: { fileOperationPending: boolean; fullscreen: boolean }) {
+export function useShellLayout({ fileOperationPending, fullscreen, detached }: { fileOperationPending: boolean; fullscreen: boolean; detached: boolean }) {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [splitRatio, setSplitRatio] = useRememberedSize("splitRatio", 1);
   const [sidebarSize, setSidebarSize] = usePanelWidth("sidebar");
-  const [documentPanelSize, setDocumentPanelSize] = usePanelWidth("document-panel");
+  const [documentPanelSize, setDocumentPanelSize] = usePanelWidth("document-panel", !detached);
   const [assistantSize, setAssistantSize] = useState(assistantWidth);
   const [assistantOverlay, setAssistantOverlay] = useState(() => matchMedia(navigationOverlayLayout()).matches);
   const assistantReturn = useRef<HTMLElement | null>(null);
@@ -75,7 +75,7 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
   }, [sidebarOpen]);
   const [panelOverlay, setPanelOverlay] = useState(() => globalThis.matchMedia?.(PANEL_OVERLAY_LAYOUT).matches ?? false);
   // Page state only: open when docked, closed (and overlaying when opened) below the docking width.
-  const [panelOpen, setPanelOpen] = useState(!panelOverlay);
+  const [panelOpen, setPanelOpen] = useState(!detached && !panelOverlay);
   // Only explicit docked choices survive layout changes; overlays always start closed.
   const dockedPanelOpen = useRef<boolean | undefined>(undefined);
   const choosePanelOpen = (open: boolean) => {
@@ -133,16 +133,17 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
     }
     const element = header.current;
     const title = titlebar.current;
-    if (!element || !title) return;
+    if (!element) return;
     const measure = () => {
-      shell.current?.style.setProperty("--app-titlebar-height", `${title.offsetHeight}px`);
+      const titleHeight = title?.offsetHeight ?? 0;
+      shell.current?.style.setProperty("--app-titlebar-height", `${titleHeight}px`);
       // Automatic notification cards start below the same header, outside the shell history boundary.
-      for (const target of [shell.current, notifications.current]) target?.style.setProperty("--app-header-height", `${title.offsetHeight + element.offsetHeight}px`);
+      for (const target of [shell.current, notifications.current]) target?.style.setProperty("--app-header-height", `${titleHeight + element.offsetHeight}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    observer.observe(title);
+    if (title) observer.observe(title);
     return () => observer.disconnect();
   }, [fullscreen]);
 
@@ -174,13 +175,13 @@ export function useShellLayout({ fileOperationPending, fullscreen }: { fileOpera
     const query = matchMedia(PANEL_OVERLAY_LAYOUT);
     const change = () => {
       setPanelOverlay(query.matches);
-      setPanelOpen(query.matches ? false : dockedPanelOpen.current ?? true);
+      if (!detached) setPanelOpen(query.matches ? false : dockedPanelOpen.current ?? true);
     };
     if (fullscreen) return;
     if (query.matches !== panelOverlay) change();
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
-  }, [fullscreen, panelOverlay]);
+  }, [fullscreen, panelOverlay, detached]);
 
   return {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,

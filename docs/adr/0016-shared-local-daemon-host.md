@@ -1,7 +1,7 @@
 # ADR-0016: 공유 로컬 daemon Host
 
 - Status: Accepted
-- Amended by: [ADR-0017](0017-bundled-client-and-official-ai.md) — 공식 AI·Desktop 번들 UI. [ADR-0020](0020-plugin-architecture.md)·[ADR-0022](0022-plugin-screen-code.md) — 플러그인 실행·화면.
+- Amended by: [ADR-0017](0017-bundled-client-and-official-ai.md) — 공식 AI·Desktop 번들 UI. [ADR-0020](0020-plugin-architecture.md)·[ADR-0022](0022-plugin-screen-code.md) — 플러그인 실행·화면. [#2221](https://github.com/litzio/litzio/issues/2221) (2026-12-04) — [떼어낸 문서 창](../design/desktop-distribution-v1.md#detached-document-windows-2221).
 - Decision date: 2026-11-04
 - Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
 - Authority: [#1142 소유자 결정](https://github.com/litzio/litzio/issues/1142), [#834 S1 승인 조건](https://github.com/litzio/litzio/discussions/834#discussioncomment-19389153), under [AGENTS.md](../../AGENTS.md).
@@ -31,6 +31,8 @@ Desktop daemon은 loopback 전용이고 자동 탐색·연결도 같은 PC 범�
 Windows `query-session-end`에서는 미저장 편집·미적용 초안 등 기존 전체 탭 보호 대상 작업이 있으면 OS 이벤트를 동기적으로 취소해 종료를 보류한다. 숨긴 창은 복원·포커스하고 기존 미저장 확인을 보여 준다. **Keep editing**은 창과 소유 daemon을 유지하며, 작업을 저장·정리한 뒤 다음 종료 요청에서는 보류하지 않는다. Windows의 차단 앱 안내와 사용자 강제 종료는 허용한다. 작업이 없으면 query를 취소하지 않고 기존 정리로 종료하며, 실제 `session-end`는 취소하지 않고 정상 정리만 시도한다.
 
 Desktop이 직접 띄운 인스턴스는 Desktop의 실제 종료와 함께 종료한다. spawn 시 연결한 IPC pipe가 끊기면 daemon도 종료하므로 Desktop 비정상 종료에도 고아로 남지 않는다. Desktop은 자기가 spawn한 인스턴스 ID만 소유하며 다른 클라이언트 수나 진행 작업을 추적·판별하지 않는다. CLI `daemon start` 또는 `daemon run`으로 띄운 daemon은 Desktop 종료 뒤에도 유지한다. 항상 유지 설정·유휴 자동 종료·로그인 자동 시작·다중 창은 제공하지 않는다. Desktop 완전 종료 뒤에도 로컬 작업을 계속 실행하려면 CLI로 시작한다.
+
+[#2221](https://github.com/litzio/litzio/issues/2221)에 따라 Desktop은 탭 하나를 새 창으로 옮길 수 있으며 기존 daemon 수명·종료 규칙을 따른다.
 
 Desktop 메뉴에는 **daemon 종료**를 제공한다. 명시적으로 선택하면 띄운 주체와 무관하게 종료하되 연결된 탭·진행 작업이 끊긴다는 확인 창을 항상 표시한다. 종료 후에는 **연결이 끊겼습니다 / 다시 연결**을 제공한다. 다시 연결은 시작과 같은 로컬 탐색·없으면 spawn 경로이며 자동 재시작은 하지 않는다. **브라우저에서 열기**는 일반 daemon URL을 기본 브라우저로 연다.
 

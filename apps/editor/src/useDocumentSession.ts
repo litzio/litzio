@@ -477,7 +477,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
       setView("visual");
       requestAnimationFrame(() => { if (isCurrent()) editorRef.current?.revealSaveLocation(location); });
     },
-    draftActive, assetPending, documentDirty, busy, switching, busyRef, draftNotice,
+    draftActive, assetPending, documentDirty, busy, switching, busyRef, draftNotice, pendingRevision,
     normalizationPending, normalizedLineCount,
     normalizationDetail: endnotesMove ? i18n.t(ENDNOTES_MOVE_NOTICE) : "",
     load, save, showSource, reload, reloadFromDisk, reloadDialog, setReloadDialog,

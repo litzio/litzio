@@ -95,6 +95,7 @@ export type DesktopBridge = {
   onUpdateState(listener: (state: UpdateState) => void): () => void;
   /** The Editor's restart check. It answers from current state, synchronously. */
   onRestartCheck(check: () => RestartCheck): () => void;
+  onPreserveDetachedTab?(listener: (preserve: boolean) => void): () => void;
 };
 
 declare global {

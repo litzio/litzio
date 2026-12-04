@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactElement, type ReactNode } from "react";
+import { Fragment, useRef, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
 import { MENU_ITEM_CLASS, MENU_POPUP_CLASS, MENU_SEPARATOR_CLASS } from "./dropdown-menu.tsx";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ export type ContextMenuAction = {
   visible?: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  disabledReasonSide?: ComponentProps<typeof TooltipContent>["side"];
   danger?: boolean;
   run(): void;
 };
@@ -49,7 +50,7 @@ export function ContextMenu({ trigger, actions, disabled = false }: {
             </Primitive.Item>;
             return <Fragment key={action.id}>
               {index > 0 && action.group !== visible[index - 1]?.group && <Primitive.Separator className={MENU_SEPARATOR_CLASS} />}
-              {action.disabledReason ? <Tooltip><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item}
+              {action.disabledReason ? <Tooltip><TooltipTrigger render={item} /><TooltipContent side={action.disabledReasonSide}>{action.disabledReason}</TooltipContent></Tooltip> : item}
             </Fragment>;
           })}
         </Primitive.Popup>
