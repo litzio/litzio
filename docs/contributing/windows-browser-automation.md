@@ -47,10 +47,10 @@ Playwright의 Node 측 `page.request.*`와 `route.fetch()` 호출에만 `headers
 
 The production HTTP recovery test deliberately terminates its own browser process and launches a
 new PID with the **same** checkout-owned profile and exact origin. It obtains that PID from its
-own browser CDP session; Windows termination targets only that PID's tree. It does not judge
-success from taskkill's exit code: already-exited children can cause a nonzero status.
-The test logs taskkill's status and stderr, then requires the owned browser PID to disappear
-with the existing ESRCH poll; a surviving PID fails with those termination diagnostics.
+own browser CDP session. On Windows, it also captures the browser's current renderer and service
+PIDs through CDP before killing the browser PID. Killing the browser first prevents it from
+restarting a service during termination. The restart waits for the context to close and for the
+captured processes to exit. A surviving process is reported by PID before relaunch.
 It does not clear storage
 between browser crash/restart steps, which keep the daemon alive. The recovery test separately stops/restarts
 its own production CLI daemon at the same origin to check unsaved input, Undo/Redo and Save
