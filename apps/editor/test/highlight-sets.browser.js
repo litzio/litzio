@@ -426,5 +426,85 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(button()).toHaveAccessibleName('Highlights: off');
   await clean();
 
+  // A PDF uses the same folder and file choices, including when pdf.js rebuilds its text layer.
+  const {receipt: {after: {set: pdfSet}}} = await hostChange({ action: 'create', name: 'PDF phrases', words: [
+    {text:'pdf', color:'red'}, {text:'pdf text', color:'teal'}, {text:'lectable', color:'amber'},
+  ] });
+  await hostChange({action:'create', name:'PDF alternate', words:[{text:'selectable', color:'blue'}]});
+  await hostChange({action:'folder', path:file('requirements.md'), fromDocument:true, choice:pdfSet.id});
+  const pdfTab = page.getByRole('tab', {name:'reading.pdf', exact:true});
+  const pdf = page.locator('.pdf-viewer:visible');
+  const openPdf = async () => {
+    await page.getByTestId('sidebar').getByRole('treeitem').filter({hasText:'reading.pdf'}).dblclick();
+    await expect(pdfTab).toHaveAttribute('aria-selected', 'true');
+    await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
+  };
+  const pdfMatches = (number = 1) => pdf.evaluate((viewer, number) => {
+    const layer = viewer.querySelector(`[data-pdf-page="${number}"] .textLayer`);
+    return [...(CSS.highlights ?? [])].filter(([name]) => name.startsWith('litzio-pdf-')).flatMap(([name, ranges]) =>
+      [...ranges].filter(range => layer?.contains(range.startContainer)).map(range =>
+        `${range.startContainer.textContent.slice(range.startOffset, range.endOffset)}:${name.slice('litzio-pdf-'.length)}`));
+  }, number);
+  await openPdf();
+  await expect(button()).toHaveAccessibleName('Highlights: PDF phrases (folder default)');
+  await expect.poll(() => pdfMatches()).toEqual(['PDF text:teal']);
+  await shot('pdf-1440-light');
+  if (screenshots) {
+    await configure('en', 'dark');
+    await pdfTab.click();
+    await expect.poll(() => pdfMatches()).toEqual(['PDF text:teal']);
+    await shot('pdf-1440-dark');
+    await button().click();
+    await shot('pdf-menu-1440-dark');
+    await page.keyboard.press('Escape');
+  }
+
+  await button().click();
+  await menu.getByRole('menuitemradio', {name:'PDF alternate'}).click();
+  await expect.poll(() => pdfMatches()).toEqual(['Selectable:blue']);
+  const nextPage = pdf.getByRole('spinbutton', {name:'Page', exact:true});
+  await nextPage.fill('2');
+  await nextPage.press('Enter');
+  await expect(nextPage).toHaveValue('2');
+  const secondPage = pdf.locator('[data-pdf-page="2"]');
+  const beforeZoom = await secondPage.getAttribute('data-scale');
+  await pdf.getByRole('button', {name:'Zoom in', exact:true}).click();
+  await expect(secondPage).not.toHaveAttribute('data-scale', beforeZoom);
+  await expect.poll(() => pdfMatches(2)).toEqual(['Selectable:blue']);
+
+  await command('Turn off highlights');
+  await expect(button()).toHaveAccessibleName('Highlights: off');
+  await expect.poll(() => pdfMatches(2)).toEqual([]);
+  await page.getByRole('button', {name:'Close reading.pdf', exact:true}).click();
+  await openPdf();
+  await expect(button()).toHaveAccessibleName('Highlights: off');
+  await expect.poll(() => pdfMatches()).toEqual([]);
+  await command('Highlight set: PDF phrases');
+  await expect.poll(() => pdfMatches()).toEqual(['PDF text:teal']);
+  const text = pdf.locator('[data-pdf-page="1"] .textLayer').getByText('Selectable PDF text', {exact:true});
+  const center = await text.evaluate(span => {
+    const range = document.createRange();
+    range.setStart(span.firstChild, 'Selectable PDF '.length);
+    range.setEnd(span.firstChild, 'Selectable PDF text'.length);
+    const rect = range.getBoundingClientRect();
+    return {x:rect.x + rect.width / 2, y:rect.y + rect.height / 2};
+  });
+  await page.mouse.dblclick(center.x, center.y);
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('text');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.keyboard.press('ControlOrMeta+C');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('text');
+
+  if (screenshots) {
+    await configure('ko', 'dark');
+    await pdfTab.click();
+    await page.setViewportSize({width:640, height:900});
+    await expect(button()).toHaveAccessibleName('강조: PDF phrases');
+    await expect.poll(() => pdfMatches()).toEqual(['PDF text:teal']);
+    await expect(button().locator('.highlight-set-name')).toHaveCount(0);
+    check(await fits(), '640 PDF tab row overlaps');
+    await shot('pdf-640-dark-ko');
+  }
+
   return { highlighted: 29 };
 }

@@ -84,6 +84,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       "```python\nshall = 1\n```",
       ...Array.from({ length: 12 }, (_, i) => `Requirement ${i + 1}: the system shall respond and must record the event.`),
     ].join("\n\n") + "\n") },
+    { name: "reading.pdf", create: syntheticPdf },
     { name: "other.md", create: () => nativeSource("# Other requirements\n\nThis document shall follow the folder default.\n") },
   ], scenarios: ["highlight-sets"] },
   "app-reset": { files: [{ name: "document.md", create: () => nativeSource("# Reset fixture\n\nLocal pending work.\n") }], scenarios: ["app-reset"] },

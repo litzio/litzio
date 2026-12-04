@@ -6,6 +6,7 @@
   --duration-theme-transition: 500ms; /* Whole-screen theme crossfade for user and assistant changes. */
   /* Adjustable values: tuned by hand or chosen by a user preference. Change them here only;
    * no rule or script repeats these numbers. See Visual Language "Adjustable values". */
+  --pdf-highlight-strength: 28%;
   --duration-fast: 250ms;
   --duration-normal: 250ms;
   --ease-motion: cubic-bezier(0.2, 0, 0, 1);

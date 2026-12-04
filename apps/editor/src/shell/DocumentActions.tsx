@@ -2,7 +2,7 @@ import { SAVE_SHORTCUT } from "../shortcuts.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { operationText, type Operation } from "../operation.ts";
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { ArrowLeftRight, ArrowLeftToLine, Check, Circle, Copy, Ellipsis, ExternalLink, FileDiff, FilePenLine, LoaderCircle, Maximize, PanelRight, PanelRightOpen, RotateCcw, StretchHorizontal, TriangleAlert } from "lucide-react";
 import { ChoiceGroup } from "@/components/ui/choice-group.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -94,18 +94,9 @@ export function DocumentActions({
   documentPath, textMode, markdownText, hideViewControls, wide, onToggleWide, status, unsaved = false, draftNotice = "", view, viewDisabled, onViewChange, saveDisabled,
   onSave, onCompare, compareDisabled, normalizationPending, normalizationDetail, normalizedLineCount = 0,
   onReload, reloadDisabled, onCopyPath, fileActionsRef, pluginActions, onOpenPluginFile, onFullscreen,
-  outline, onToggleOutline, outlineToggleRef, compact: groupCompact = false, onOpenRight, onMove, openRightDisabled, moveDisabled, onManageHighlights, onMoveToWindow, onReturnToMain, windowMoveDisabled,
+  outline, onToggleOutline, outlineToggleRef, compact = false, onOpenRight, onMove, openRightDisabled, moveDisabled, onManageHighlights, onMoveToWindow, onReturnToMain, windowMoveDisabled,
 }: DocumentActionsProps) {
   useTranslation();
-  // Outline stays directly reachable, including the overlay's Escape/focus-return path.
-  const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
-  const compact = groupCompact || narrow;
-  useEffect(() => {
-    const query = matchMedia("(max-width: 64rem)");
-    const change = () => setNarrow(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
   const idle = status === "ready" || status === "saved" || status === "saved-pending";
   const displayStatus = idle
     ? (unsaved ? i18n.t("Unsaved changes") : status === "ready" ? "" : operationText("saved"))

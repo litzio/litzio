@@ -7,6 +7,9 @@ import { Input } from "../components/ui/input.tsx";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "../components/ui/tooltip.tsx";
 import { ZoomIn, ZoomOut } from "lucide-react";
+import type { HighlightWord } from "../../shared/highlight-sets.ts";
+import { observeHighlightPath } from "../highlight-sets.ts";
+import { paintPdfHighlights } from "./pdf-highlights.ts";
 import type { HostClient } from "../host-client.ts";
 import pdfStyles from "pdfjs-dist/web/pdf_viewer.css?inline";
 import "./pdf-viewer.css";
@@ -14,7 +17,7 @@ import "./pdf-viewer.css";
 GlobalWorkerOptions.workerSrc = workerUrl;
 const failure = "The PDF could not be opened. It may be unavailable, damaged, or larger than 25 MiB.";
 
-export function PdfViewer({ client, root, path, active }: { client: HostClient; root: string; path: string; active: boolean }) {
+export function PdfViewer({ client, root, path, active, words }: { client: HostClient; root: string; path: string; active: boolean; words?: readonly HighlightWord[] }) {
   const { t } = useTranslation();
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [error, setError] = useState<"password" | "failed">();
@@ -22,6 +25,7 @@ export function PdfViewer({ client, root, path, active }: { client: HostClient; 
   const [page, setPage] = useState(1);
   const [width, setWidth] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => observeHighlightPath(path), [path]);
   const zoomBy = (factor: number) => setZoom(value => Math.min(4, Math.max(.25, (value === "fit" ? Number(scroll.current?.querySelector<HTMLElement>("[data-pdf-page]")?.dataset.scale ?? 1) : value) * factor)));
   useEffect(() => {
     const controller = new AbortController();
@@ -67,15 +71,19 @@ export function PdfViewer({ client, root, path, active }: { client: HostClient; 
     </div>
     <div className="pdf-scroll" ref={scroll} tabIndex={0} aria-label={t("PDF pages")}>
       {error ? <InPlaceStatus tone="error">{t(error === "password" ? "Password-protected PDFs cannot be opened." : failure)}</InPlaceStatus> : !pdf ? <InPlaceStatus>{t("Loading…")}</InPlaceStatus> : null}
-      {pdf && !error && width > 0 ? Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index} pdf={pdf} number={index + 1} width={width} zoom={zoom} active={active} scroll={scroll.current!} onCurrent={setPage} onError={fail} />) : null}
+      {pdf && !error && width > 0 ? Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index} pdf={pdf} number={index + 1} width={width} zoom={zoom} active={active} scroll={scroll.current!} onCurrent={setPage} onError={fail} words={words} />) : null}
     </div>
   </div>;
 }
 
-function PdfPage({ pdf, number, width, zoom, active, scroll, onCurrent, onError }: { pdf: PDFDocumentProxy; number: number; width: number; zoom: number | "fit"; active: boolean; scroll: HTMLElement; onCurrent(page: number): void; onError(): void }) {
+function PdfPage({ pdf, number, width, zoom, active, scroll, onCurrent, onError, words }: { pdf: PDFDocumentProxy; number: number; width: number; zoom: number | "fit"; active: boolean; scroll: HTMLElement; onCurrent(page: number): void; onError(): void; words?: readonly HighlightWord[] }) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  const [textDivs, setTextDivs] = useState<readonly HTMLElement[]>();
+  useEffect(() => {
+    if (words && textDivs) return paintPdfHighlights(textDivs, words);
+  }, [textDivs, words]);
   const [near, setNear] = useState(false);
   const [size, setSize] = useState({ width: 612, height: 792 });
   const scale = zoom === "fit" ? Math.min(width / size.width, 4) : zoom;
@@ -87,6 +95,7 @@ function PdfPage({ pdf, number, width, zoom, active, scroll, onCurrent, onError 
     return () => { nearby.disconnect(); current.disconnect(); };
   }, [scroll, number, active, onCurrent]);
   useEffect(() => {
+    setTextDivs(undefined);
     if (!near || !active) return;
     let cancelled = false, render: RenderTask | undefined, layer: TextLayer | undefined;
     const drawing = canvas.current!, textContainer = text.current!;
@@ -105,6 +114,7 @@ function PdfPage({ pdf, number, width, zoom, active, scroll, onCurrent, onError 
         if (cancelled) return;
         layer = new TextLayer({ textContentSource: page.streamTextContent(), container: textContainer, viewport });
         await layer.render();
+        if (!cancelled) setTextDivs(layer.textDivs);
       } catch { if (!cancelled) onError(); }
     })();
     return () => { cancelled = true; render?.cancel(); layer?.cancel(); textContainer.replaceChildren(); drawing.width = drawing.height = 0; };

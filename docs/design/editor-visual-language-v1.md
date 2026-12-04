@@ -66,7 +66,7 @@ Settings offers six validated presets, default Plum, with no free color picker. 
 | Green | `#9bce91` | `#c2e5ba` | `#2d3d2c` | `#374a35` |
 | Graphite | `#b5c6d1` | `#d4e0e8` | `#303b43` | `#3a4751` |
 
-[Highlight sets](editor-ux-shell-v1.md#highlight-sets-2020) color words with eight fixed palette colors at weight 650; there is no free color picker. Their values are their own (`--id-color-highlight-*`), so an accent preset never changes them. Blue is darker than the link blue in light and brighter in dark, and Pink replaces Plum so a word never takes the default selection color. Contrast is on `paper`; OKLab distance is from the link color and from Plum selected text.
+[Highlight sets](editor-ux-shell-v1.md#highlight-sets-2020) use eight fixed palette colors with no free color picker. Document highlights color text at weight 650. PDF tabs use the colors as translucent text-range backgrounds. Their values are their own (`--id-color-highlight-*`), so an accent preset never changes them. Blue is darker than the link blue in light and brighter in dark, and Pink replaces Plum so a word never takes the default selection color. Contrast is on `paper`; OKLab distance is from the link color and from Plum selected text.
 
 | Color | Light | Contrast | Dark | Contrast | Distance from link (light/dark) |
 | --- | --- | --- | --- | --- | --- |
@@ -244,7 +244,7 @@ Values tuned by hand or changed by taste live under **Adjustable values** in `st
 | Settings | `--layout-settings-content-width`, `--layout-settings-control-width`, `--layout-document-settings-label-width`, `--layout-document-settings-label-width-narrow`, `--space-document-settings-after` |
 | Figure metadata | `--layout-figure-popover-width`, `--size-figure-property-thumbnail-max-width/height`, `--space-figure-popover-gap`; preview retains intrinsic ratio |
 | Motion | `--duration-fast` (250ms, control colors), `--duration-normal` (250ms, surfaces, progress, disclosure), `--ease-motion` (deceleration); at most 250ms, reduced motion disables both durations |
-| Highlight sets | `--id-color-highlight-blue/green/teal/violet/pink/amber/red/gray`, `--font-weight-highlight` (650); see the palette above |
+| Highlight sets | `--id-color-highlight-blue/green/teal/violet/pink/amber/red/gray`, `--font-weight-highlight` (650), `--pdf-highlight-strength`; see the palette above |
 | Heading depth | `--font-size-heading-level`, `--id-color-heading-level`, `--space-heading-level-gap`, `--layout-reading-heading-gutter`, `--space-heading-level-reading-gap`; all in Adjustable values, using existing metadata/theme tokens |
 | Folder/image picker | `--layout-folder-picker-width`, `--layout-folder-picker-height` |
 | File/reading previews/comparison | `--layout-file-preview-width`, `--layout-file-preview-image-max-height`, `--layout-reading-preview-width/height`, `--layout-recovery-compare-width`, `--layout-recovery-diff-max-height` |

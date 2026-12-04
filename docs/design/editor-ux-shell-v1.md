@@ -1388,7 +1388,7 @@ Save preview in progress: [1440 light](assets/document-replace-2039/replace-busy
 
 ## Highlight sets (#2020)
 
-A highlight set is a named list of words, each shown in one of eight palette colors at weight 650
+A highlight set is a named list of words, each assigned one of eight palette colors
 ([palette](editor-visual-language-v1.md#tokens-and-palette)); there is no free color picker, regular
 expression or per-word style. An English entry consists of one or more words (a letter, then letters,
 digits, apostrophes or hyphens) joined by ASCII spaces. It matches on word boundaries in any case,
@@ -1406,7 +1406,16 @@ sent to the assistant. They show in a document tab's Read and Edit views, plugin
 (`ui.DocumentView`, `ui.LinkedDocumentView`) and comparisons, each resolving the set by its document path; Source,
 text-mode tabs and template previews show none. A current Find match keeps its own face over a highlighted word.
 
-The tab row's highlighter button (after Outline) chooses the document's set. While a set is on, the button shows
+PDF tabs use the same matching rules and resolve the set by PDF path, with the containing folder's default as a fallback.
+Matches stay inside one pdf.js text fragment and never span fragments or lines.
+The PDF viewer paints a translucent palette background over the page without changing text selection, copied text or file bytes.
+Pages reflect changes to the set as soon as the choice changes or their text layer renders.
+PDF captures use a synthetic fixture ([1440 light](assets/pdf-highlights-2230/pdf-1440-light.png),
+[1440 dark](assets/pdf-highlights-2230/pdf-1440-dark.png),
+[tab row menu](assets/pdf-highlights-2230/pdf-menu-1440-dark.png),
+[640 Korean dark](assets/pdf-highlights-2230/pdf-640-dark-ko.png)).
+
+The document or PDF tab row's highlighter button chooses the file's set. While a set is on, the button shows
 up to three of its colors and its name; at widths up to 1024px it keeps the icon and colors. Its tooltip and
 accessible name give the set and whether it comes from the folder default. The menu lists the sets (radio, with
 their colors and a Folder default hint), Off, a **Use folder default** action when an explicit choice
@@ -1472,7 +1481,7 @@ the counts of cleared document choices and folder defaults. Create can
 store words and apply the set to a document in one commit. Updates add, recolor or remove multiple
 words. The optional revision condition guards writes, and deletion requires it. The Host also
 serves preset listings and individual exchange definitions and returns the imported set in a write
-receipt. The CLI exposes these operations under `litzio highlight-sets --help`. CLI failures exit nonzero. A dispatched
+receipt. The CLI exposes these operations under `litzio highlight-sets --help`. Host file choices and CLI `highlight-sets apply` accept existing `.md` and `.pdf` files. CLI failures exit nonzero. A dispatched
 write with a lost response is reported as uncertain and never automatically run again.
 
 A full rescan happens when a set or choice changes; an edit rescans only the text blocks it touched. With 5,000
@@ -2005,7 +2014,7 @@ and keeps input entered after submission unsaved. The opening HostClient remains
 
 ## Read-only PDF tabs (#1337)
 
-Explorer activation of a `.pdf` opens a read-only task tab identified by path. Reopening activates the existing tab. It uses DocumentTabs close, grouping and Host work accounting, without document admission, drafts, Save or startup tab restoration. The tab owns its fetch, pdf.js document and worker lifetime; closing aborts the fetch and destroys the document/worker.
+Explorer activation of a `.pdf` opens a read-only task tab identified by path. Reopening activates the existing tab. It uses DocumentTabs close, grouping and Host work accounting, without document admission, drafts, Save or startup tab restoration. The tab owns its fetch, pdf.js document and worker lifetime; closing aborts the fetch and destroys the document/worker. The tab row and Command Center can choose a [highlight set](#highlight-sets-2020) for the PDF.
 
 The first viewer supports vertical scrolling, zoom buttons, Ctrl+wheel, fit width, current/total pages, page-number navigation (Enter or field exit), and text selection/copy. Only pages within 800px of the viewport render canvas/text; inactive tabs release their rendered surfaces. Each canvas dimension is bounded to 4096 pixels with DPR at most 2. Paper stays white in dark mode; the surrounding surface follows theme. Unavailable/damaged/over-25-MiB files and password PDFs show fixed localized notices.
 
