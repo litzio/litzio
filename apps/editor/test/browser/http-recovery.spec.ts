@@ -1,7 +1,6 @@
 import { startOwnedDaemon } from "./owned-daemon.ts";
 import { brand } from "../../../../brand.ts";
 import { test as base, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
-import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { DAEMON_PROTOCOL } from "../../server/daemon-protocol.ts";
@@ -96,20 +95,31 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
   };
   const crash = async () => {
     const owned = context!;
-    const stopped = owned.waitForEvent("close");
-    // PID came from this launched browser's CDP session, never a process-name/port search.
-    let termination = "SIGKILL";
+    const pid = processes.at(-1)!;
+    let ownedPids = [pid];
     if (process.platform === "win32") {
-      const result = spawnSync("taskkill", ["/PID", String(processes.at(-1)), "/T", "/F"], { encoding: "utf8" });
-      termination = `taskkill status=${result.status}, signal=${result.signal}, stderr=${result.stderr}, error=${result.error?.message ?? "none"}`;
-      console.log(termination);
+      const cdp = await owned.browser()!.newBrowserCDPSession();
+      try {
+        const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
+        expect(processInfo.find(entry => entry.type === "browser")?.id).toBe(pid);
+        ownedPids = processInfo.map(entry => entry.id);
+      } finally {
+        await cdp.detach();
+      }
     }
-    else process.kill(processes.at(-1)!, "SIGKILL");
-    await expect.poll(() => {
-      try { process.kill(processes.at(-1)!, 0); return false; }
-      catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return true; throw error; }
-    }, { message: `Owned browser PID ${processes.at(-1)} must exit after ${termination}` }).toBe(true);
-    await stopped;
+    const closed = owned.waitForEvent("close", { timeout: info.project.use.actionTimeout! });
+    // Kill the browser before its services. On Windows a tree kill can terminate a service
+    // while the browser is still alive and capable of spawning a replacement in this profile.
+    await Promise.all([
+      closed,
+      (async () => {
+        process.kill(pid, "SIGKILL");
+        await expect.poll(() => ownedPids.filter(ownedPid => {
+          try { process.kill(ownedPid, 0); return true; }
+          catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return false; throw error; }
+        }), { message: `Owned browser processes must exit before reusing the profile after killing PID ${pid}` }).toEqual([]);
+      })(),
+    ]);
     context = undefined;
   };
   try {

@@ -351,7 +351,7 @@ Editor session and adds client-local persistence, not a new document semantic op
 
 ## Local recovery records
 
-The client records applied dirty work in IndexedDB (`litzio-recovery`) in the current browser/app
+The client records applied dirty work in IndexedDB (`${prefix}-recovery-v3`) in the current browser/app
 profile and origin. The original Markdown remains the SSOT. Records contain a format version,
 independent session identifier, Host-normalized path, recording time, independent plaintext recovery copy,
 and the PR1 snapshot: current/saved engine documents (including deletion metadata and new locators),
