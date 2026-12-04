@@ -130,8 +130,8 @@ export class HighlightSetsStore {
       throw new HighlightError("invalid_path", "An absolute Host path is required.");
     }
     try {
-      const resolved = path.resolve(accessPath(value, this.access));
-      if (!folder && !supportsHighlightPath(resolved)) throw new HighlightError("invalid_path", "Expected a Markdown or PDF file.");
+      const resolved = path.resolve(accessPath(folder ? value : value.trim(), this.access));
+      if (!folder && !supportsHighlightPath(resolved)) throw new Error("file path must point to a .md or .pdf file");
       const target = canonicalFilePath(resolved);
       const stat = fs.statSync(target);
       if (folder ? !stat.isDirectory() : !stat.isFile()) throw new HighlightError("invalid_path", folder ? "Expected a folder." : "Expected a Markdown or PDF file.");
