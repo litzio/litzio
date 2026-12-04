@@ -172,10 +172,14 @@ async (page, {openPath, activeDocument, expect, screenshots}) => {
   await expect(preview).toHaveCount(0);
   expect(requests).toEqual([]);
   page.off('request',observe);
-  // Modified clicks keep the existing relative-link behavior.
+  // A modified click opens the same read-only image dialog as Explorer.
   await link('Local diagram').click({modifiers:['Control']});
+  const filePreview = page.getByRole('dialog', {name:'diagram.svg', exact:true});
+  await expect(filePreview.getByRole('img', {name:'diagram.svg', exact:true})).toBeVisible();
   expect(page.url().startsWith(origin)).toBe(true);
   expect(page.context().pages()).toHaveLength(pagesBefore);
+  await page.keyboard.press('Escape');
+  await expect(filePreview).toHaveCount(0);
   await settledSelection();
   // Make actual scrolling possible without changing the captured fixture state.
   await editor.evaluate(dom => dom.editor.commands.insertContentAt(dom.editor.state.doc.content.size,
