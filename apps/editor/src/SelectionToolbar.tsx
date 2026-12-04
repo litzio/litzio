@@ -13,7 +13,7 @@ import { useEditorAuthoring, useEditorContentOnly } from "./editor-visibility.ts
 import type { DraftListener } from "./node-views/shared.ts";
 import { FieldError } from "./ui/primitives.tsx";
 import { Input } from "@/components/ui/input.tsx";
-import { externalLinkUrl, fragmentTarget, openExternalLink, unresolvedLink } from "./link-opening.ts";
+import { externalLinkUrl, fragmentTarget, openExternalLink, relativeFileLink, unresolvedLink } from "./link-opening.ts";
 import { hasSectionLabel, insertSectionLabel, newSectionLabel } from "./cross-reference.tsx";
 import { LinkTargetPicker, resolveLinkTargetChoice, sectionLinkMatchesHeading } from "./LinkTargetPicker.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -208,7 +208,7 @@ export function linkDraftOf(editor: Editor): LinkDraft {
  * Add, change or remove an ordinary Markdown link on the selected text. The change is an
  * ordinary editor transaction; Core validates the link when the document is saved.
  */
-export function LinkForm({ editor, draft, style, anchor, onClose, onDraftChange, onReveal }: {
+export function LinkForm({ editor, draft, style, anchor, onClose, onDraftChange, onReveal, onOpenFileLink }: {
   editor: Editor;
   draft: LinkDraft;
   style?: CSSProperties;
@@ -216,6 +216,7 @@ export function LinkForm({ editor, draft, style, anchor, onClose, onDraftChange,
   onClose: () => void;
   onDraftChange: DraftListener;
   onReveal(index: number): void;
+  onOpenFileLink?(href: string): void;
 }) {
   useTranslation();
   const visible = useEditorAuthoring();
@@ -256,7 +257,9 @@ export function LinkForm({ editor, draft, style, anchor, onClose, onDraftChange,
   });
   const target = headingPath === undefined ? fragmentTarget(doc, url) : heading;
   const external = externalLinkUrl(url);
-  const openHint = external || target !== undefined ? i18n.t("Open") : url.startsWith("#")
+  const file = !!onOpenFileLink && !!relativeFileLink(url);
+  const canOpen = !!external || target !== undefined || file;
+  const openHint = canOpen ? i18n.t("Open") : url.startsWith("#")
     ? messageText(unresolvedLink(url)) : i18n.t("Enter an http(s) URL or a document link to open it.");
   const choose = (candidate: Parameters<typeof resolveLinkTargetChoice>[1]) => {
     setPicking(false);
@@ -355,9 +358,10 @@ export function LinkForm({ editor, draft, style, anchor, onClose, onDraftChange,
       <div className="form-actions">
         <span title={openHint}>
           <Button size="sm" variant="outline" type="button" data-testid="link-open"
-            disabled={!external && target === undefined} onClick={() => {
-              if (target === undefined) openExternalLink(url);
-              else onReveal(target);
+            disabled={!canOpen} onClick={() => {
+              if (target !== undefined) onReveal(target);
+              else if (file) onOpenFileLink?.(url);
+              else openExternalLink(url);
             }}>{i18n.t("Open")}</Button>
         </span>
         {draft.href ? (

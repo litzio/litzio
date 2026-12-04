@@ -212,7 +212,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "Diagram.excalidraw.svg", create: () => '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#2563eb"/></svg>' },
     { name: "Plain.svg", create: () => '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="14" fill="#16a34a"/></svg>' },
     { name: "README", create: () => "Synthetic source" },
-    { name: "Outline.md", create: () => nativeSource("# Project outline\n\nA sample document.\n") },
+    { name: "Outline.md", create: () => nativeSource("# Project outline\n\nA sample document with a [linked proposal](Proposal.DOCX).\n") },
   ], scenarios: ["plugin-file-actions"] },
   // Content editing in a plugin document view (#1976), inside the HTTP Host's first root.
   "http-host-a/content-edit": { files: [
@@ -358,7 +358,10 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     scenarios: ["pending-figure"],
   },
   "table-cell-editing": { files: [...technical, fixture("mixed-table.md"), fixture("complex-table.md")], scenarios: ["table-cell-editing"] },
-  "link-authoring": { files: [fixture("links.md")], scenarios: ["link-authoring"] },
+  "link-authoring": { files: [fixture("links.md"),
+    { name: "Nearby note.md", create: () => nativeSource("# Nearby note\n\nRelative file link target.\n") },
+    { name: "relative.md", create: () => nativeSource("# File links\n\nSee [nearby note](./Nearby%20note.md#unused) and [missing note](missing.md).\n") },
+  ], scenarios: ["link-authoring"] },
   "reference-preview": { files: [fixture("reference-preview.md"), { name: "refs.bib", create: bibliography }, document("diagram.svg")], scenarios: ["reference-preview"] },
   "image-link-preview": { files: [
     document("diagram.svg"),

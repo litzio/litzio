@@ -3,14 +3,13 @@ import { getHostClient, type HostClient } from "../host-client.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
 import { FileActionDialog, type FileAction, type FileActionHandler } from "./FileActionDialog.tsx";
-import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
+import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Copy, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FileCode, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
-import { defaultViewFileActions, viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
+import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import { fileDeletion } from "../host-capabilities.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
@@ -35,7 +34,8 @@ type FolderTreeProps = {
   documentPath: string;
   onToggleFolder(path: string): void;
   onToggleSection(): void;
-  onOpenDocument(path: string, placement?: TabPlacement): void;
+  onOpenFile?: OpenExplorerFile;
+  onPreviewFile?: OpenExplorerFile;
   onDragFile?: StartFileDrag;
   dropFolder?: string;
   onOpenRight?(path: string): void;
@@ -73,7 +73,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenDocument, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -103,33 +103,13 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
     }
   }, [tree, fileAction]);
   const [focused, setFocused] = useState<string>();
-  const [preview, setPreview] = useState<TreeItem>();
-  const previewReturn = useRef<HTMLElement | null>(null);
-  const [pickPlugin, setPickPlugin] = useState<{ item: TreeItem; placement?: TabPlacement }>();
-  const pluginReturn = useRef<HTMLElement | null>(null);
-  const pluginChoices = pickPlugin ? defaultPluginActions(pickPlugin.item) : [];
   // One tab stop: the item last focused, else the open document, else the first item.
   const tabStop = [focused, documentPath].find(path => items.some(item => item.entry.path === path)) ?? items[0]?.entry.path;
 
-  function defaultPluginActions(item: TreeItem) {
-    const { kind, path } = item.entry;
-    if (kind === "folder" || kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path)) return [];
-    return defaultViewFileActions(pluginScreens, path, kind === "image" ? 2 : 1);
-  }
-  function previewFile(item: TreeItem) {
-    previewReturn.current = rows.current.get(item.entry.path) ?? null;
-    setPreview(item);
-  }
   function activate(item: TreeItem, placement?: TabPlacement) {
-    const { kind, path } = item.entry;
-    if (kind === "folder") { onToggleFolder(path); return; }
-    if (kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path)) { onOpenDocument(path, placement); return; }
-    const candidates = defaultPluginActions(item);
-    if (!candidates.length) { previewFile(item); return; }
-    if (fileActionsDisabled || !onOpenPluginFile) return;
-    if (candidates.length === 1) { onOpenPluginFile(candidates[0]!, path, placement); return; }
-    pluginReturn.current = rows.current.get(path) ?? null;
-    setPickPlugin({ item, placement });
+    const { entry } = item;
+    if (entry.kind === "folder") { onToggleFolder(entry.path); return; }
+    onOpenFile?.(entry, tree.root, rows.current.get(entry.path) ?? null, placement);
   }
   // A drop can follow a render with updated Host or file-action availability.
   const activateRef = useRef(activate);
@@ -196,9 +176,9 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           // Only known text entries are distinguished before Open.
           const pluginActions = folder ? [] : viewFileActions(pluginScreens, entry.path);
           const html = entry.kind === "file" && isHtmlPreviewFile(entry.path);
-          const usesPlugin = !folder && defaultPluginActions(item).length > 0;
+          const usesPlugin = !folder && defaultFilePluginActions(pluginScreens, entry).length > 0;
           const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder);
-          const opensInDocument = entry.kind === "document" || /\.pdf$/i.test(entry.path) || html || usesPlugin && onOpenPluginFile;
+          const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
           const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const Icon = html ? FileCode : entry.kind === "image" ? ImageIcon : entry.kind === "file" ? File : FileText;
           const row = (
@@ -248,7 +228,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           const actions: ContextMenuAction[] = [
             ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
             ...(onAddToChat ? [{ id: "add-to-chat", group: "info", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
-            ...(usesPlugin ? [{ id: "file-info", group: "info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => previewFile(item) }] : []),
+            ...(usesPlugin && onPreviewFile ? [{ id: "file-info", group: "info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => onPreviewFile(entry, tree.root, rows.current.get(entry.path) ?? null) }] : []),
             ...pluginActions.map(pluginAction => {
               const ActionIcon = viewScreenIcon(pluginAction.action.icon);
               return { id: pluginAction.key, group: "plugin", label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,
@@ -261,29 +241,6 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           return <ContextMenu key={entry.path} trigger={row} actions={actions} disabled={fileActionsDisabled} />;
         })}
       </ul>
-      {pickPlugin ? <Dialog open onOpenChange={open => { if (!open) setPickPlugin(undefined); }}>
-        <DialogContent finalFocus={() => pluginReturn.current ?? false}>
-          <DialogHeader>
-            <DialogTitle>{i18n.t("Choose a plugin to open this file")}</DialogTitle>
-          <DialogDescription className="break-all">{pickPlugin.item.entry.name}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            {pluginChoices.map(choice => {
-              const Icon = viewScreenIcon(choice.action.icon);
-              return <Button key={choice.key} variant="outline" className="h-auto min-h-[var(--size-control)] justify-start whitespace-normal text-left" disabled={fileActionsDisabled}
-                onClick={() => {
-                  if (!onOpenPluginFile?.(choice, pickPlugin.item.entry.path, pickPlugin.placement)) return;
-                  pluginReturn.current = null;
-                  setPickPlugin(undefined);
-                }}>
-                <Icon aria-hidden="true" />{`${choice.screen.title} · ${choice.action.label}`}
-              </Button>;
-            })}
-            {!pluginChoices.length ? <p role="status">{i18n.t("Unavailable")}</p> : null}
-          </div>
-          <Button variant="ghost" className="justify-self-end" onClick={() => setPickPlugin(undefined)}>{i18n.t("Cancel")}</Button>
-        </DialogContent>
-      </Dialog> : null}
       {fileAction ? <FileActionDialog action={fileAction.action} entry={fileAction.item.entry}
         root={tree.root} client={fileAction.client}
         trash={fileDeletion() === "trash"} dirty={isFileDirty(fileAction.item.entry.path)}
@@ -295,8 +252,6 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
           actionReturn.current = focus ? rows.current.get(focus) ?? null : section.current?.querySelector<HTMLButtonElement>(".sidebar-folder-toggle") ?? null;
           pendingFocus.current = focus ?? null;
         }} /> : null}
-      {preview ? <FilePreviewDialog key={preview.entry.path} entry={preview.entry} root={tree.root}
-        returnFocus={previewReturn} onClose={() => setPreview(undefined)} /> : null}
       {tree.nodes.get(tree.root)?.entries.length === 0 ? <p className="sidebar-folder-empty" hidden={!tree.sectionExpanded}>{i18n.t("No files or folders")}</p> : null}
     </section>
   );

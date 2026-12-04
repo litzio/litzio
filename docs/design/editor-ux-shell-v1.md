@@ -1111,8 +1111,15 @@ scrolls to the block and briefly shows the shared accent outline. Core resolves 
 the live block order. A missing target leaves the scroll position alone and uses the existing
 unresolved-reference message in the notification center.
 
-The Link form's keyboard-accessible **Open / 열기** uses the current URL draft for http(s) or a
-resolved fragment. Unsupported URLs disable Open with a tooltip. **Choose document target / 문서 안
+In document tabs (#2218), the same gestures open Markdown relative file links in Edit and Read.
+Read also supports keyboard activation. The editor decodes the path relative to the saved
+document's directory and opens the file using the [Explorer defaults](#plugin-file-actions-2018),
+including activation of an already open tab or screen. The destination's fragment is ignored.
+The Host checks the destination inside an opened folder. A missing or unavailable file, a path
+outside the opened folders, or a document without a saved path is reported in the notification center.
+
+The Link form's keyboard-accessible **Open / 열기** uses the current URL draft for http(s), a
+resolved fragment, or a relative file link in a document tab. Unsupported URLs disable Open with a tooltip. **Choose document target / 문서 안
 대상 고르기** expands a search input and the same candidate rows, names and search rules as slash
 reference insertion. The picker includes unlabeled headings when browsing. A choice fills the URL
 with `#label`. Applying a choice for an unlabeled heading inserts its `sec-<slug>` target in the same

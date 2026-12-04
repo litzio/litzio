@@ -3,7 +3,7 @@
 // reloads a real file, and checks that cross-references stay read-only and invalid links fail
 // closed. The file is a scratch copy under the repository's ignored tmp/ directory; prepare it
 // first (see docs/test/TEST_GUIDE.md). The scenario writes that copy only.
-async (page, { openPath, screenshots, expect }) => {
+async (page, { openPath, openFolderPicker, screenshots, expect }) => {
   page.setDefaultTimeout(15000);
   const problems = [];
   page.on('console', message => { if (message.type() === 'error') problems.push(message.text()); });
@@ -72,6 +72,36 @@ async (page, { openPath, screenshots, expect }) => {
     throw new Error('Scratch document is not a fresh links.md copy');
   }
   const result = {};
+  if (!screenshots) {
+    await openFolderPicker(page);
+    await page.getByTestId('folder-path').fill([root, 'tmp', 'link-authoring'].join(separator));
+    await page.getByTestId('folder-open').click();
+    await page.getByRole('treeitem', {name:'relative.md', exact:true}).click();
+    const note = editor.getByRole('link', {name:'nearby note'});
+    const target = page.getByRole('tab', {name:'Nearby note.md', exact:true});
+    await note.click();
+    await expect(target).toHaveCount(0);
+    await note.click({modifiers:['ControlOrMeta']});
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    const linkSourceTab = page.getByRole('tab', {name:'relative.md', exact:true});
+    await linkSourceTab.click();
+    await select('nearby note', 'open relative URL from the link form');
+    await page.keyboard.press('Control+Quote');
+    await page.getByTestId('link-open').click();
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    await linkSourceTab.click();
+    await page.getByTestId('link-cancel').click();
+    await page.getByTestId('view-read').click();
+    await expect(editor.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false');
+    await note.press('Enter');
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    await linkSourceTab.click();
+    await editor.getByRole('link', {name:'missing note'}).click();
+    const notification = page.locator('.notification-auto');
+    await expect(notification.getByText('The linked file is missing or unavailable: missing.md', {exact:true})).toBeVisible();
+    await notification.getByRole('button', {name:'Dismiss error', exact:true}).click();
+    for (const name of ['relative.md', 'Nearby note.md']) await page.getByRole('button', {name:`Close ${name}`, exact:true}).click();
+  }
   await open();
   result.linkParagraphEditable = await editor.locator('p.paragraph', {hasText: 'OpenAI'}).count() === 1;
   // {eq} reference paragraphs are editable since cross-reference authoring.
@@ -209,7 +239,7 @@ async (page, { openPath, screenshots, expect }) => {
   const sourceBeforeOpen = await editor.locator('.ProseMirror').evaluate(el => JSON.stringify(el.editor.getJSON()));
   await select('OpenAI', 'open button');
   await page.keyboard.press("Control+Quote");
-  for (const url of ['./other.md', '//example.com', 'mailto:a@example.com', 'javascript:alert(1)', 'https://']) {
+  for (const url of ['//example.com', 'mailto:a@example.com', 'javascript:alert(1)', 'https://']) {
     await page.getByTestId('link-url').fill(url);
     if (!await page.getByTestId('link-open').isDisabled() ||
       await page.getByTestId('link-open').locator('..').getAttribute('title') !== 'Enter an http(s) URL or a document link to open it.') throw Error(`Open allowed ${url}`);

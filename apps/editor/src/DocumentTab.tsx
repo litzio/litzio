@@ -31,6 +31,7 @@ type TabProps = {
   groupIndex: number;
   onFocus(id: string): void;
   onReveal(id: string): void;
+  onOpenFileLink(href: string, documentPath: string, client: HostClient): void;
   report(id: string, session: EditorSession | null): void;
   onAssetChange(documentPath: string, assetPath: string): void;
   renameImage: ImageRenamer;
@@ -51,7 +52,7 @@ export const DocumentTab = memo(function DocumentTab(props: TabProps) {
   </MediaRootContext.Provider></HostClientContext.Provider>;
 });
 
-const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, onFocus, report, onAssetChange, renameImage, onReveal, replaceFile, onCompare }:
+const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, replaceFile, onCompare }:
   Omit<TabProps, "file" | "restored"> & { file: DocumentFileResponse; restored?: DocumentSessionSnapshot; replaceFile(file: EditorFileResponse): void }) {
   useTranslation();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
@@ -85,7 +86,8 @@ const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisa
             <DocumentEditor key={session.editorGeneration} ref={session.editorRef} readOnly={session.view === "read"}
               validateReplacement={session.validateReplacement}
               settingsExpanded={settingsExpanded} onSettingsExpandedChange={setSettingsExpanded} settingsDisabled={settingsDisabled || session.busy}
-              document={session.document} bibliography={session.bibliography} initialSnapshot={session.initialEditorSnapshot} documentPath={session.openedPath} {...session.editorCallbacks} />
+              document={session.document} bibliography={session.bibliography} initialSnapshot={session.initialEditorSnapshot} documentPath={session.openedPath}
+              onOpenFileLink={(href, path) => onOpenFileLink(href, path, client)} {...session.editorCallbacks} />
           </EditorVisibility>
         </div>
       </div>

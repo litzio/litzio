@@ -136,6 +136,7 @@ export const NOTIFICATION_SCENARIOS = [
   "numbering-mode",
   "continuous-editing",
   "cross-reference",
+  "link-authoring",
   "document-tabs",
   "editor-shell",
   "equation-node-selection-typing",

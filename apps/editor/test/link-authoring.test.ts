@@ -1,5 +1,6 @@
 import { nativeSource } from "./helpers/document.ts";
-import { assistantFileLinkPath, externalLinkUrl, fragmentTarget } from "../src/link-opening.ts";
+import { assistantFileLinkPath, externalLinkUrl, fragmentTarget, resolveRelativeFileLink } from "../src/link-opening.ts";
+import { containingRoot } from "../src/shell/folder-tree.ts";
 import { isRelativeImageLink } from "../src/image-link.ts";
 import { MEDIA_TYPES } from "../server/document-api.ts";
 import assert from "node:assert/strict";
@@ -43,6 +44,21 @@ test("opening links accepts only complete absolute http(s) URLs, independently o
   }
   assert.equal(externalLinkUrl(" https://example.com/path?q=1#part "), "https://example.com/path?q=1#part");
   assert.equal(externalLinkUrl("HTTP://example.com"), "http://example.com/");
+});
+
+test("document file links resolve decoded relative paths for the Host's opened-folder check", () => {
+  const source = "/workspace/design/guide.md";
+  assert.equal(resolveRelativeFileLink("./Circuit%20A.md#unused", source), "/workspace/design/Circuit A.md");
+  assert.equal(resolveRelativeFileLink("../notes/Part%231.md", source), "/workspace/notes/Part#1.md");
+  assert.equal(resolveRelativeFileLink("../assets/a.svg", String.raw`C:\workspace\design\guide.md`), String.raw`C:\workspace\assets\a.svg`);
+  assert.equal(resolveRelativeFileLink("../assets/a.svg", String.raw`\\server\share\design\guide.md`), String.raw`\\server\share\assets\a.svg`);
+  const outside = resolveRelativeFileLink("../%2e%2e/workspace-copy/notes.md", source)!;
+  assert.equal(outside, "/workspace-copy/notes.md");
+  assert.equal(containingRoot(["/workspace"], outside), undefined);
+  for (const href of ["#fragment", "https://example.com/file.md", "https://", "mailto:a@example.com", "file:///file.md", "/file.md", "//host/file.md", "%2Ffile.md", "bad%2", "bad%00file.md"]) {
+    assert.equal(resolveRelativeFileLink(href, source), undefined, href);
+  }
+  assert.equal(resolveRelativeFileLink("note.md", ""), undefined);
 });
 
 test("assistant file links decode absolute paths and drop source locations", () => {

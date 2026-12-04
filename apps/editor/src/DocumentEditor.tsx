@@ -8,7 +8,7 @@ import { useDocumentReading, type ReadingCallbacks } from "./document-reading.ts
 import { NumberingNotice, editorNumberingReport, changeEditorNumbering } from "./numbering-properties.tsx";
 import { documentScrollContainer } from "./document-scroll.ts";
 import type { OverlayAnchor } from "./ui/use-overlay-bounds.ts";
-import { fragmentTarget, handleLinkActivation, handleLinkClick, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
+import { fragmentTarget, handleFileLinkKeyDown, handleLinkActivation, handleLinkClick, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
@@ -164,6 +164,7 @@ type DocumentEditorProps = ReadingCallbacks & {
   /** Internal initialization only; the opening model remains the structural baseline. */
   initialSnapshot?: EditorSnapshot;
   documentPath?: string;
+  onOpenFileLink?(href: string, documentPath: string): void;
   /** The path's highlight set (#2020); off for template previews. */
   highlights?: boolean;
   onStructuralReject: (reason?: UiMessage) => void;
@@ -188,7 +189,7 @@ type DocumentEditorProps = ReadingCallbacks & {
 };
 
 export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorProps>(function DocumentEditor(
-  { readOnly = false, preview = false, contentOnly = false, validateReplacement, inputHeld = false, onBlockLeave, comparison, showHeadingLevels = !readOnly && !contentOnly, onReadingLayout, onReadingSelection, settingsExpanded = false, onSettingsExpandedChange, settingsDisabled = false, document, bibliography, initialSnapshot, documentPath, highlights = true, onStructuralReject, onNotice, onDraftChange, onAssetPendingChange, onAssetError, onAssetChange, onDirtyChange, onAppliedEdit, onSaveLocationsChange, onHeadingNumberingChange, onReferenceTemplatesChange, validateFigure, chooseImage, renameImage, onOutlineChange },
+  { readOnly = false, preview = false, contentOnly = false, validateReplacement, inputHeld = false, onBlockLeave, comparison, showHeadingLevels = !readOnly && !contentOnly, onReadingLayout, onReadingSelection, settingsExpanded = false, onSettingsExpandedChange, settingsDisabled = false, document, bibliography, initialSnapshot, documentPath, onOpenFileLink, highlights = true, onStructuralReject, onNotice, onDraftChange, onAssetPendingChange, onAssetError, onAssetChange, onDirtyChange, onAppliedEdit, onSaveLocationsChange, onHeadingNumberingChange, onReferenceTemplatesChange, validateFigure, chooseImage, renameImage, onOutlineChange },
   ref,
 ) {
   useTranslation();
@@ -277,6 +278,9 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     });
   }, []);
   const documentPathRef = useRef(documentPath);
+  const followFile = onOpenFileLink ? (href: string) => onOpenFileLink(href, documentPath ?? "") : undefined;
+  const followFileRef = useRef(followFile);
+  followFileRef.current = followFile;
   documentPathRef.current = documentPath;
   const highlightsRef = useRef(highlights);
   highlightsRef.current = highlights;
@@ -402,10 +406,11 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         }
       },
       editorProps: {
-        handleClick: (view, pos, event) => !comparison && handleLinkClick(view, pos, event, href => followFragment(view, href)),
+        handleClick: (view, pos, event) => !comparison && handleLinkClick(view, pos, event, href => followFragment(view, href), followFileRef.current),
         handleDOMEvents: {
           mousedown: handleLinkMouseDown,
-          click: (view, event) => !comparison && handleLinkActivation(view, event, href => followFragment(view, href)),
+          keydown: (view, event) => !comparison && handleFileLinkKeyDown(view, event, followFileRef.current),
+          click: (view, event) => !comparison && handleLinkActivation(view, event, href => followFragment(view, href), followFileRef.current),
         },
         handleKeyDown: (_view, event) => linkKey.current(event) || slashKeys.current(event),
         scrollThreshold: caretRoom(host, 0),
@@ -1226,7 +1231,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       ) : null}
       {linkDraft ? (
         <LinkForm editor={editor} draft={linkDraft} style={linkStyle} anchor={caretAnchor(linkDraft.from, linkDraft.to)} onClose={() => setLinkDraft(null)}
-          onReveal={index => revealLinkBlock(editor.view, index)} onDraftChange={reportDraft} />
+          onReveal={index => revealLinkBlock(editor.view, index)} onOpenFileLink={followFile} onDraftChange={reportDraft} />
       ) : null}
       {inlineMathDraft ? (
         <>
