@@ -421,7 +421,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     const unavailableMove = page.getByRole('menuitem', {name:'Move to new window', exact:true});
     await expect(unavailableMove).toBeDisabled();
     await unavailableMove.hover();
-    await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText('This browser does not support moving documents to another window.');
+    await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText('This browser does not support moving tabs to another window.');
     if (screenshots) await page.screenshot({path:'tmp/http-host-capture/2222-move-unavailable-1440.png'});
     await page.keyboard.press('Escape');
   } finally { await unsupportedWindowProbe.dispose(); }

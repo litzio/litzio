@@ -74,7 +74,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
       <ScreenBoundary resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
         {code ? <ScreenVisibility.Provider value={visible}>
           <NotificationScope value={{ name: screen.title, reveal: action => action() }}>
-            <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} owner={owner}
+            <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument}
               onOpenScreen={onOpenScreen} newFileLocation={newFileLocation} />
           </NotificationScope>

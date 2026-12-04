@@ -41,8 +41,8 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
-export function PluginScreenCode({ code, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, newFileLocation }: {
-  code: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
+export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, newFileLocation }: {
+  code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; newFileLocation?: ScreenNewFileLocation;
 }) {
   const lifetime = React.useRef<AbortController | null>(null);
@@ -63,12 +63,12 @@ export function PluginScreenCode({ code, owner, client, roots, fileOpen, notific
       if (typeof Component !== "function") throw new Error("Screen entry must export a default React component");
       if (!disposed) setLoaded({
         Screen: Component,
-        channel: createScreenChannel(owner, client, controller.signal),
+        channel: createScreenChannel(owner, client, controller.signal, codeRevision),
         openScreen: (id, options) => !controller.signal.aborted && latestOpenScreen.current(id, options),
       });
     }).catch(error => { if (!disposed) setError(String(error?.stack ?? error)); }).finally(() => URL.revokeObjectURL(url));
     return () => { disposed = true; controller.abort(); };
-  }, [code, client, owner]);
+  }, [code, codeRevision, client, owner]);
   const invoke = React.useCallback((operation: string, input: unknown = {}) =>
     requestPlugin(client, { action: "screen-invoke", plugin: owner, operation: `${owner}.${operation}`, input }, lifetime.current?.signal), [client, owner]);
   const storage = React.useMemo<PluginStorage>(() => {

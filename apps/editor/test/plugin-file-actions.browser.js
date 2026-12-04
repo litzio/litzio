@@ -23,11 +23,11 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
     await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
     return page.getByRole("option", { name: "Reopen closed tab", exact: true });
   };
-  const configure = async (language, theme) => {
-    await page.getByTestId("activity-bar").locator("[data-open-settings]").click();
-    await page.getByTestId("theme").selectOption(theme);
-    await page.getByTestId("ui-language").selectOption(language);
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  const configure = async (language, theme, target = page) => {
+    await target.getByTestId("activity-bar").locator("[data-open-settings]").click();
+    await target.getByTestId("theme").selectOption(theme);
+    await target.getByTestId("ui-language").selectOption(language);
+    await target.locator('[data-tab-id="settings"] .document-tab-close').click();
   };
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -41,6 +41,53 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await expect(pdf).toBeVisible();
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: mail.name, exact: true })).toBeVisible();
+
+  // A second main window can find the detached screen but cannot supply its file selection.
+  const otherMain = await page.context().newPage();
+  await otherMain.setViewportSize({ width: 1440, height: 900 });
+  await otherMain.goto(page.url());
+  const otherDiagram = otherMain.getByRole("treeitem", { name: "Diagram.excalidraw.svg", exact: true });
+  await expect(otherDiagram).toBeVisible();
+  await expect(otherMain.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
+  await proposal.dblclick();
+  await expect(output).toHaveText("Proposal.DOCX");
+  await tab(converter.name).click({ button: "right" });
+  const popup = page.waitForEvent("popup");
+  await action("Move to new window").click();
+  const child = await popup;
+  const childOutput = child.getByTestId("view-workspace").locator("output");
+  await expect(childOutput).toHaveText("Proposal.DOCX");
+  await expect(tab(converter.name)).toHaveCount(0);
+  await child.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = "true"; }; });
+  if (screenshots) {
+    await configure("ko", "light", otherMain);
+    await otherMain.getByRole("treeitem", { name: "Outline.md", exact: true }).click();
+    await expect(otherMain.getByRole("tab", { name: "Outline.md", exact: true })).toBeVisible();
+  }
+  await otherDiagram.click({ button: "right" });
+  await otherMain.getByRole("menuitem", { name: "Convert document", exact: true }).click();
+  await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
+  await expect(childOutput).toHaveText("Proposal.DOCX");
+  await expect(otherMain.getByRole("tab", { name: converter.name, exact: true })).toHaveCount(0);
+  const refusal = screenshots
+    ? "이 화면은 다른 창에서 열려 있습니다. 화면을 떼어낸 주 창에서 파일을 여세요."
+    : "This screen is open in another window. Open the file from the main window this screen came from.";
+  await expect(otherMain.locator("#notification-list").getByText(refusal, { exact: true })).toBeVisible();
+  if (screenshots) {
+    await otherMain.mouse.move(1000, 400);
+    for (const theme of ["light", "dark"]) {
+      await otherMain.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await otherMain.screenshot({ path: `tmp/plugin-file-actions-detached-refusal-1440-${theme}.png`, animations: "disabled" });
+    }
+  }
+  await otherMain.close();
+  await diagram.click({ button: "right" });
+  await action("Convert document").click();
+  await expect(childOutput).toHaveText("Diagram.excalidraw.svg");
+  await child.getByRole("tab", { name: converter.name, exact: true }).click({ button: "right" });
+  await child.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+  await expect(output).toHaveText("Diagram.excalidraw.svg");
+  await closeTab(converter.name);
 
   if (screenshots) {
     const capture = async name => {
