@@ -16,12 +16,13 @@ import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
-import type { ViewTab } from "./views/view-page.ts";
+import type { ScreenTab, ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
-import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, holdDetachedDocument, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedDocument, type DocumentHandoff } from "./shell/detached-documents.ts";
+import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
+import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import { creationUndoNeedsConfirmation, type FolderTrashConfirmation, type FileIdentity } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
@@ -53,7 +54,7 @@ import { DocumentTabs } from "./shell/DocumentTabs.tsx";
 import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
 import { useEditorTabDrag } from "./shell/useEditorTabDrag.ts";
 import { messageOf, NativeOpenError, createDocumentRequests } from "./document-session.ts";
-import { THEME_LABELS, THEMES, writeTheme, type ThemePreference, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
+import { THEME_LABELS, THEMES, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
 import { applyTheme, currentTheme } from "./theme.ts";
 import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
@@ -192,9 +193,10 @@ function EditorApp() {
   const renameImageRef = useRef<ImageRenamer | undefined>(undefined);
   const renameImage = useCallback<ImageRenamer>((...args) => renameImageRef.current!(...args), []);
   const [tabs, setTabs] = useState<Tab[]>([]);
-  const detachedDocuments = useRef(new Map<string, DetachedDocument>());
+  const detachedTabs = useRef(new Map<string, DetachedTab>());
   const preservedPaths = useRef(new Set<string>());
   const [handoffRoot, setHandoffRoot] = useState<string>();
+  const [detachedScreenFolders, setDetachedScreenFolders] = useState<ScreenFolderContext>();
   const handoffReceived = useRef(false);
   const transferred = useRef(false);
   const closingDetachedTab = useRef(false);
@@ -208,6 +210,8 @@ function EditorApp() {
   const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
+  const rememberedScreens = useRef<Set<string> | null>(null);
+  const orphanedScreens = useRef(new Set<string>());
   const { screenCatalog, pluginNotifications } = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
@@ -229,17 +233,36 @@ function EditorApp() {
     const open = (event: Event) => { const screen = (event as CustomEvent<ViewScreen>).detail; openScreen(screen); };
     window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
   });
-  function openScreen(screen: ViewScreen, { fileOpen, notificationOpen, placement }: {
+  function openScreen(screen: ViewScreen, options: {
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement;
   } = {}) {
+    const { fileOpen, notificationOpen, placement } = options;
     if (detached) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
     if (!client) return false;
     const id = screenTabId(screen);
+    const next: ScreenTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
+    const child = [...detachedTabs.current.values()].find(item => item.target.kind === "screen" && item.tabId === id && item.moved && !item.child.closed);
+    if (child) {
+      const scope = hostConnection.screenScope(client);
+      if (!scope) return false;
+      if (targeted || child.screenClient !== client) {
+        const { client: _client, ...tab } = next;
+        child.child.litzioChildWindow?.updateScreen?.(tab, scope);
+        child.screenClient = client;
+      }
+      child.child.focus();
+      return true;
+    }
+    if (orphanedScreens.current.has(id)) {
+      void findDetachedScreen(id, true).then(held => {
+        if (!held && orphanedScreens.current.delete(id) && client === hostConnection.getScreenClient()) openScreen(screen, options);
+      }).catch(cause => setError(messageOf(cause)));
+      return true;
+    }
     const group = !placement || targeted ? navigation.groups.find(group => group.tabs.includes(id)) : undefined;
     if (group?.active && group.active !== id && sessions.current.get(group.active)?.busyRef.current) return false;
-    const next: ViewTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
     setViewTabs(previous => {
       const existing = previous.find(tab => tab.id === id);
       if (!existing) return [...previous, next];
@@ -255,16 +278,21 @@ function EditorApp() {
   }
 
   function openSiblingScreen(tab: ViewTab, id: string, options?: Parameters<ScreenOpenScreen>[1]): boolean {
-    if (operationRef.current || fileOperationPending || continuation || tab.client !== hostConnection.getScreenClient() ||
-        screenCatalog?.client !== tab.client) return false;
-    const screen = screens.find(screen => screen.plugin === tab.screen?.plugin && screen.id === id);
-    const source = navigation.groups.find(group => group.tabs.includes(tab.id));
-    if (!screen || !source) return false;
+    if (detachedToken) return mainWindow()?.litzioMainWindow?.openScreen(detachedToken, window, hostConnection.screenScope(tab.client), id, options) ?? false;
+    if (tab.client !== hostConnection.getScreenClient()) return false;
+    return openScreenInGroup(tab.screen?.plugin, id, navigation.groups.find(group => group.tabs.includes(tab.id))?.id, options);
+  }
+
+  function openScreenInGroup(plugin: string | undefined, id: string, source: number | undefined, options?: Parameters<ScreenOpenScreen>[1]): boolean {
+    if (operationRef.current || fileOperationPending || continuation ||
+        screenCatalog?.client !== hostConnection.getScreenClient()) return false;
+    const screen = screens.find(screen => screen.plugin === plugin && screen.id === id);
+    if (!screen || source === undefined) return false;
     const targetId = screenTabId(screen);
     const existing = navigation.groups.find(group => group.tabs.includes(targetId));
     const group = existing?.id ?? (options?.beside && canSplit && !fullscreen
-      ? navigation.groups.find(group => group.id !== source.id)?.id ?? rightGroup
-      : source.id);
+      ? navigation.groups.find(group => group.id !== source)?.id ?? rightGroup
+      : source);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
     if (active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
     if (!openScreen(screen, { placement: { group } })) return false;
@@ -312,8 +340,24 @@ function EditorApp() {
   const leftWidth = Math.max(SPLIT_GROUP_MIN_WIDTH, Math.min(maxLeftWidth, splitRatio * splitWidth));
   const splitAvailable = useRef(false);
   const tabMemory = useTabNavigationMemory(tabs, navigation, activeId,
-    [...preservedPaths.current, ...[...detachedDocuments.current.values()].filter(item => item.moved).map(item => item.path)], detached);
+    [...preservedPaths.current, ...[...detachedTabs.current.values()].flatMap(item => item.moved && item.target.kind === "document" ? [item.target.path] : [])], detached);
   const { tabsRestored, rememberTabs, startupOverrides, markStartupOverride } = tabMemory;
+  const restoredScreens = useRef(false);
+  useEffect(() => {
+    if (detached || !tabsRestored || !screenCatalog || restoredScreens.current) return;
+    const client = screenCatalog.client;
+    restoredScreens.current = true;
+    rememberedScreens.current ??= new Set(readDetachedScreens());
+    const remembered = screens.filter(screen => rememberedScreens.current?.has(screenTabId(screen)));
+    // A surviving child keeps ownership after the primary window is reopened.
+    for (const screen of remembered) {
+      const id = screenTabId(screen);
+      orphanedScreens.current.add(id);
+      void findDetachedScreen(id).then(held => {
+        if (!held && orphanedScreens.current.delete(id) && client === hostConnection.getScreenClient()) openScreen(screen);
+      }).catch(cause => setError(messageOf(cause)));
+    }
+  }, [tabsRestored, screenCatalog]);
   const sessions = useRef(new Map<string, EditorSession>());
   const [, refreshShell] = useReducer(value => value + 1, 0);
   const reportSession = useCallback((id: string, next: EditorSession | null) => {
@@ -332,8 +376,8 @@ function EditorApp() {
           .map(record => discardConfirmedRecovery(record, client)));
         if (discarded.some(Boolean)) records = await recoveryStorage.list();
       }
-      setRecoveryRecords(records.filter(record => ![...detachedDocuments.current.values()].some(
-        item => item.moved && !item.child.closed && item.path === record.path)));
+      setRecoveryRecords(records.filter(record => ![...detachedTabs.current.values()].some(
+        item => item.moved && !item.child.closed && item.target.kind === "document" && item.target.path === record.path)));
       setRecoveryProblem("");
       return records;
     } catch (cause) {
@@ -687,7 +731,7 @@ function EditorApp() {
   });
 
   function focusDetached(path: string): boolean {
-    const item = [...detachedDocuments.current.values()].find(item => item.moved && item.path === path && !item.child.closed);
+    const item = [...detachedTabs.current.values()].find(item => item.moved && item.target.kind === "document" && item.target.path === path && !item.child.closed);
     if (!item) return false;
     item.child.focus();
     return true;
@@ -707,7 +751,7 @@ function EditorApp() {
     const tab = latestTabs.current.find(tab => tab.id === id);
     const owner = sessions.current.get(id);
     if (!tab || !canHandoff(owner)) return;
-    return { snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId, root: handoffRoot ?? folders.rootOf(tab.path) };
+    return { kind: "document", snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId, root: handoffRoot ?? folders.rootOf(tab.path) };
   }
 
   function addHandoff({ snapshot, recoveryId, root }: DocumentHandoff): void {
@@ -721,19 +765,27 @@ function EditorApp() {
   }
 
   function moveToWindow(id: string): void {
-    if (!canHandoff(sessions.current.get(id))) return;
+    const screen = viewTabs.find(tab => tab.id === id && tab.screen);
     const path = latestTabs.current.find(tab => tab.id === id)?.path;
-    if (!path || focusDetached(path)) return;
-    if ([...detachedDocuments.current.values()].some(item => item.path === path && !item.child.closed)) return;
+    let target: DetachedTarget;
+    if (screen) {
+      if (!canMoveScreen(screen)) return;
+      target = { kind: "screen", id };
+    } else {
+      if (!path || !canHandoff(sessions.current.get(id)) || focusDetached(path)) return;
+      target = { kind: "document", path };
+    }
+    if ([...detachedTabs.current.values()].some(item => !item.child.closed &&
+        (target.kind === "document" && item.target.kind === "document" ? item.target.path === target.path : item.tabId === id))) return;
     const token = newDetachedToken();
     const child = openDetachedWindow(token);
-    if (child) detachedDocuments.current.set(token, { child, path, tabId: id, moved: false });
+    if (child) detachedTabs.current.set(token, { child, target, tabId: id, moved: false, screenClient: screen?.client });
     else setError({ key: "Allow pop-ups to move this tab into a new window." });
   }
 
   function returnToMain(id: string): void {
     const primary = mainWindow();
-    const handoff = captureHandoff(id);
+    const handoff = captureScreenHandoff(id) ?? captureHandoff(id);
     if (detachedToken && primary && handoff &&
         primary.litzioMainWindow?.receive(detachedToken, window, getHostClient().url("/"), handoff)) {
       sessions.current.get(id)?.suspendRecovery();
@@ -743,18 +795,53 @@ function EditorApp() {
     } else setError({ key: "Could not move the tab. Finish the current edit or operation and check that the other window is open." });
   }
 
+  function canMoveScreen(tab: ViewTab): boolean {
+    return !windowMoveUnavailable && !busy && !operationRef.current && !continuation &&
+      (detached || tab.client === hostConnection.getScreenClient());
+  }
+
+  function captureScreenHandoff(id: string): ScreenHandoff | undefined {
+    const tab = viewTabs.find((tab): tab is ScreenTab => tab.id === id && !!tab.screen);
+    if (!tab || !canMoveScreen(tab)) return;
+    const { client: _client, ...screenTab } = tab;
+    return { kind: "screen", tab: screenTab };
+  }
+
+  function rememberDetachedScreen(id: string, remember: boolean): void {
+    const remembered = rememberedScreens.current ??= new Set(readDetachedScreens());
+    if (remember) remembered.add(id);
+    else remembered.delete(id);
+    writeDetachedScreens(remembered);
+  }
+
   useLayoutEffect(() => {
     if (detached) return;
+    const screenSource = (token: string, child: Window, scope: string | undefined) => {
+      const item = detachedTabs.current.get(token);
+      return item?.child === child && item.moved && item.target.kind === "screen" && item.screenClient && scope &&
+        !closingPrimary.current && hostConnection.screenScope(item.screenClient) === scope ? item.screenClient : undefined;
+    };
     editorWindow.litzioMainWindow = {
-      path(token, child) {
-        const item = detachedDocuments.current.get(token);
-        return item?.child === child && !item.moved ? item.path : undefined;
+      target(token, child) {
+        const item = detachedTabs.current.get(token);
+        return item?.child === child && !item.moved ? item.target : undefined;
       },
-      take(token, child, host) {
-        const item = detachedDocuments.current.get(token);
+      take(token, child, host, scope) {
+        const item = detachedTabs.current.get(token);
         if (item?.child !== child || item.moved || getHostClient().url("/") !== host) return;
+        if (item.target.kind === "screen") {
+          if (!scope || !item.screenClient || hostConnection.screenScope(item.screenClient) !== scope) return;
+          const handoff = captureScreenHandoff(item.tabId);
+          if (!handoff) return;
+          item.moved = true;
+          rememberDetachedScreen(item.tabId, true);
+          item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
+          setViewTabs(previous => previous.filter(tab => tab.id !== item.tabId));
+          navigate({ type: "close", id: item.tabId });
+          return handoff;
+        }
         const handoff = captureHandoff(item.tabId);
-        if (!handoff || handoff.snapshot.file.path !== item.path) {
+        if (!handoff || handoff.snapshot.file.path !== item.target.path) {
           setError({ key: "Could not move the tab. Finish the current edit or operation and check that the other window is open." });
           return;
         }
@@ -767,31 +854,74 @@ function EditorApp() {
         return handoff;
       },
       receive(token, child, host, handoff) {
-        const item = detachedDocuments.current.get(token);
+        const item = detachedTabs.current.get(token);
         if (item?.child !== child || !item.moved || closingPrimary.current || operationRef.current || continuation ||
-            (activeId && sessions.current.get(activeId)?.busyRef.current) ||
-            getHostClient().url("/") !== host || item.path !== handoff.snapshot.file.path || openedTab(latestTabs.current, item.path)) return false;
-        detachedDocuments.current.delete(token);
+            (activeId && sessions.current.get(activeId)?.busyRef.current)) return false;
+        if (handoff.kind === "screen") {
+          const client = item.screenClient;
+          if (!client || item.target.kind !== "screen" || handoff.tab.id !== item.tabId || viewTabs.some(tab => tab.id === item.tabId)) return false;
+          detachedTabs.current.delete(token);
+          setViewTabs(previous => [...previous, { ...handoff.tab, client }]);
+          placeTab(item.tabId);
+          return true;
+        }
+        if (item.target.kind !== "document" || getHostClient().url("/") !== host ||
+            item.target.path !== handoff.snapshot.file.path || openedTab(latestTabs.current, item.target.path)) return false;
+        detachedTabs.current.delete(token);
         addHandoff(handoff);
         return true;
       },
       closed(token, child, preserve) {
-        const item = detachedDocuments.current.get(token);
+        const item = detachedTabs.current.get(token);
         if (item?.child !== child || closingPrimary.current) return;
-        detachedDocuments.current.delete(token);
-        if (preserve && item.moved) preservedPaths.current.add(item.path);
-        if (item.moved) rememberTabs();
+        detachedTabs.current.delete(token);
+        if (!item.moved) return;
+        if (item.target.kind === "screen") {
+          if (!preserve) rememberDetachedScreen(item.tabId, false);
+        } else {
+          if (preserve) preservedPaths.current.add(item.target.path);
+          rememberTabs();
+        }
       },
       followFileLink(token, child, host, href, path) {
-        const item = detachedDocuments.current.get(token);
+        const item = detachedTabs.current.get(token);
         const client = getHostClient();
-        if (item?.child !== child || !item.moved || item.path !== path || client.url("/") !== host) return false;
+        if (item?.child !== child || !item.moved || item.target.kind !== "document" || item.target.path !== path || client.url("/") !== host) return false;
         void openRelativeFileLinkRef.current(href, path, client);
         return true;
+      },
+      openScreen(token, child, scope, id, options) {
+        if (!screenSource(token, child, scope)) return false;
+        const source = screens.find(screen => screenTabId(screen) === detachedTabs.current.get(token)?.tabId);
+        if (!source) return false;
+        window.focus();
+        return openScreenInGroup(source.plugin, id, navigation.focused, options);
+      },
+      async openDocument(token, child, scope, path, signal) {
+        const client = screenSource(token, child, scope);
+        if (!client) return { status: "refused", path, message: i18n.t("Unavailable") };
+        const result = await openViewDocument(path, client, signal);
+        if (result.status === "opened") window.focus();
+        return result;
+      },
+      async openFolder(token, child, scope, signal) {
+        const client = screenSource(token, child, scope);
+        if (!client) return null;
+        window.focus();
+        try { return await openScreenFolder(client, null, signal); }
+        finally { if (!child.closed) child.focus(); }
       },
     };
     return () => { delete editorWindow.litzioMainWindow; };
   });
+
+  useLayoutEffect(() => {
+    for (const item of detachedTabs.current.values()) {
+      if (item.moved && item.target.kind === "screen" && !item.child.closed) {
+        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
+      }
+    }
+  }, [newLocations, screenNewDirectory]);
 
   useEffect(() => {
     const token = detachedToken;
@@ -799,22 +929,28 @@ function EditorApp() {
     handoffReceived.current = true;
     const primary = mainWindow();
     const host = getHostClient().url("/");
-    const path = primary?.litzioMainWindow?.path(token, window);
+    const target = primary?.litzioMainWindow?.target(token, window);
     const unavailable = () => {
       setError({ key: "This window has no document. Open the document from the main window." });
       if (primary) window.close();
     };
-    if (!path) { unavailable(); return; }
-    void holdDetachedDocument(host, path, () => {
-      const handoff = primary?.litzioMainWindow?.take(token, window, host);
+    if (!target) { unavailable(); return; }
+    const client = hostConnection.getScreenClient();
+    if (target.kind === "screen" && !client) { handoffReceived.current = false; return; }
+    void holdDetachedTab(host, target, () => {
+      const handoff = primary?.litzioMainWindow?.take(token, window, host, client && hostConnection.screenScope(client));
       if (!handoff) return false;
-      addHandoff(handoff);
+      if (handoff.kind === "document") addHandoff(handoff);
+      else {
+        setViewTabs([{ ...handoff.tab, client: client! }]);
+        placeTab(handoff.tab.id);
+      }
       tabMemory.setTabsRestored(true);
       operationRef.current = false;
       setOperation("");
       return true;
     }).then(moved => { if (!moved) unavailable(); }, unavailable);
-  }, [hostConnection.get().state]);
+  }, [hostConnection.get().state, screenClient]);
 
   function removeTab(id: string): void {
     if (detached) {
@@ -854,8 +990,8 @@ function EditorApp() {
   const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, creation?: { revision: string; identity?: FileIdentity }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
-    if ([...detachedDocuments.current.values()].some(item => item.moved && !item.child.closed &&
-        (item.path === entry.path || isFolder && folderChain(entry.path, item.path).length > 0))) {
+    if ([...detachedTabs.current.values()].some(item => item.moved && !item.child.closed && item.target.kind === "document" &&
+        (item.target.path === entry.path || isFolder && folderChain(entry.path, item.target.path).length > 0))) {
       throw new UiError({ key: "Return the document to the main window before moving or deleting it." });
     }
     if (isFolder && (action !== "delete" || hostConnection.get().capabilities?.fileDeletion !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
@@ -943,8 +1079,8 @@ function EditorApp() {
         openDocuments.push({ path: entry.path });
       }
       if (action === "rename" && entry.kind === "image" && !destinationFolder &&
-          [...detachedDocuments.current.values()].some(item => item.moved &&
-            folderChain(root, item.path).length > 0 && childPendingWork(item.child))) {
+          [...detachedTabs.current.values()].some(item => item.moved && item.target.kind === "document" &&
+            folderChain(root, item.target.path).length > 0 && childPendingWork(item.child))) {
         const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
         if (figure) throw refusal;
         setError(refusal);
@@ -1046,12 +1182,18 @@ function EditorApp() {
     const viewTab = viewTabs.find(tab => tab.id === id);
     if (viewTab) {
       if (busy || continuation) return false;
+      if (detached) {
+        transferred.current = true;
+        window.close();
+        return true;
+      }
       const readOnlyPath = viewTab.pdf ?? viewTab.html;
       if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
       if (viewTab.screen) {
         const { fileOpen, screen } = viewTab;
         rememberClosedTab({ kind: "screen", plugin: screen.plugin, screen: screen.id,
           fileOpen: fileOpen && { actionId: fileOpen.actionId, path: fileOpen.path } });
+        if (rememberedScreens.current?.has(id)) rememberDetachedScreen(id, false);
       }
       setViewTabs(previous => previous.filter(tab => tab.id !== id));
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
@@ -1545,7 +1687,7 @@ function EditorApp() {
   restartCheck.current = () => {
     if (!tabsRestored) return { ok: false, reason: i18n.t("The editor is not ready.") };
     const reason = allTabsPendingWork(sessions.current.values(), operationRef.current) ??
-      [...detachedDocuments.current.values()].map(item => childPendingWork(item.child)).find(Boolean);
+      [...detachedTabs.current.values()].map(item => childPendingWork(item.child)).find(Boolean);
     return reason ? { ok: false, reason } : { ok: true };
   };
   const reportedPendingWork = useRef<boolean | null>(null);
@@ -1592,13 +1734,54 @@ function EditorApp() {
   }, [settingsOpen, settingsCategory, unseenUpdate]);
 
   useEffect(() => {
+    if (!desktop || detached) return;
+    let version = desktopConnection.get().version;
+    return desktopConnection.subscribe(() => {
+      const next = desktopConnection.get();
+      const changed = next.phase === "connected" && next.version !== version;
+      if (changed) version = next.version;
+      if (!changed && next.phase !== "connecting" && !next.ended) return;
+      for (const item of detachedTabs.current.values()) {
+        if (item.moved && item.target.kind === "screen" && !item.child.closed) {
+          item.child.litzioChildWindow?.syncConnection?.(changed ? next.version : undefined);
+        }
+      }
+    });
+  }, []);
+
+  const detachedScreen = detached && viewTabs.some(tab => tab.screen);
+  useEffect(() => {
+    if (!desktop || !detachedScreen) return;
+    let stop: (() => void) | undefined;
+    const monitor = () => {
+      stop?.();
+      const version = desktopConnection.get().version;
+      if (desktopConnection.get().phase === "connected" && version) stop = monitorDesktopHost(version.desktopVersion);
+    };
+    const unsubscribe = desktopConnection.subscribe(monitor);
+    monitor();
+    return () => { unsubscribe(); stop?.(); };
+  }, [detachedScreen]);
+
+  useLayoutEffect(() => {
     editorWindow.litzioChildWindow = detached ? {
       pendingWork: () => allTabsPendingWork(sessions.current.values(), operationRef.current),
+      updateScreen: (tab, scope) => {
+        const client = hostConnection.getScreenClient();
+        if (client && hostConnection.screenScope(client) === scope) {
+          setViewTabs(previous => previous.map(current => current.id === tab.id ? { ...tab, client } : current));
+        }
+      },
+      syncConnection: version => {
+        if (version) bindDesktopConnection(version);
+        else disconnectDesktop(undefined, true);
+      },
+      setScreenFolders: setDetachedScreenFolders,
     } : undefined;
     const protect = (event: BeforeUnloadEvent) => {
       if (transferred.current) return;
       const work = allTabsPendingWork(sessions.current.values(), operationRef.current);
-      if (!work && ![...detachedDocuments.current.values()].some(item => childPendingWork(item.child))) return;
+      if (!work && ![...detachedTabs.current.values()].some(item => childPendingWork(item.child))) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -1609,7 +1792,7 @@ function EditorApp() {
       }
       else {
         closingPrimary.current = true;
-        for (const { child } of detachedDocuments.current.values()) {
+        for (const { child } of detachedTabs.current.values()) {
           child.close();
         }
       }
@@ -1929,11 +2112,15 @@ function EditorApp() {
             dirty: Boolean(sessions.current.get(tab.id)?.documentDirty || sessions.current.get(tab.id)?.draftActive),
           }))} active={group.active} disabled={groupBusy || Boolean(continuation)} onActivate={activateTab} onClose={closeTab} onCloseMany={closeTabs}
             onDragTab={detached ? undefined : tabDrag.startTab}
-            windowAction={id => tabs.some(tab => tab.id === id) ? {
-              returning: detached, disabled: !canHandoff(sessions.current.get(id)),
-              disabledReason: windowMoveUnavailable ? i18n.t("This browser does not support moving documents to another window.") : undefined,
-              run: () => detached ? returnToMain(id) : moveToWindow(id),
-            } : undefined}
+            windowAction={id => {
+              const screen = viewTabs.find(tab => tab.id === id && tab.screen);
+              if (!screen && !tabs.some(tab => tab.id === id)) return;
+              return {
+                returning: detached, disabled: screen ? !canMoveScreen(screen) : !canHandoff(sessions.current.get(id)),
+                disabledReason: windowMoveUnavailable ? i18n.t("This browser does not support moving tabs to another window.") : undefined,
+                run: () => detached ? returnToMain(id) : moveToWindow(id),
+              };
+            }}
             onOpenRight={detached ? undefined : id => moveTab(id, true)} onMove={detached ? undefined : id => moveTab(id)} openRightDisabled={!canSplit || groupBusy} moveDisabled={!split || groupBusy} actions={fileTab ?
             <DocumentActions
               documentPath={owner?.openedPath ?? ""}
@@ -2045,13 +2232,18 @@ function EditorApp() {
               onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible} /></Suspense> : tab.screen ?
-                <ViewWorkspace visible={visible} client={tab.client} roots={openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
+                <ViewWorkspace visible={visible} client={tab.client} roots={detachedScreenFolders?.roots ?? openedFolderPaths} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   newFileLocation={{
-                    destinations: newLocations,
-                    directory: screenNewDirectory,
-                    openFolder: (focus, signal) => openScreenFolder(tab.client, focus, signal),
+                    destinations: detachedScreenFolders?.destinations ?? newLocations,
+                    directory: detachedScreenFolders ? detachedScreenFolders.directory : screenNewDirectory,
+                    openFolder: (focus, signal) => detachedToken
+                      ? mainWindow()?.litzioMainWindow?.openFolder(detachedToken, window, hostConnection.screenScope(tab.client), signal) ?? Promise.resolve(null)
+                      : openScreenFolder(tab.client, focus, signal),
                   }}
-                  onOpenDocument={(path, signal) => openViewDocument(path, tab.client, signal)}
+                  onOpenDocument={(path, signal) => detachedToken
+                    ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
+                      ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
+                    : openViewDocument(path, tab.client, signal)}
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)} /> : null}
 
             </div>;

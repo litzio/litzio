@@ -1,4 +1,4 @@
-async (page, { expect, pluginFixture, screenshots }) => {
+async (page, { expect, pluginFixture, openFolderPicker, screenshots }) => {
   const origin = await page.evaluate(() => location.origin);
   const headers = { Connection: "close", Origin: origin };
   const install = await page.request.post(`${origin}/api/plugins`, { headers, data: { action: "install", directory: pluginFixture.directory } });
@@ -75,4 +75,73 @@ async (page, { expect, pluginFixture, screenshots }) => {
     await page.mouse.move(0, 0);
     await page.screenshot({ path: "tmp/plugin-multi-screens-640-dark.png" });
   }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openFolderPicker(page, screenshots ? "ko" : "en");
+  await page.getByTestId("folder-path").fill(pluginFixture.folder);
+  await page.getByTestId("folder-open").click();
+  await expect(page.getByRole("treeitem", { name: "a.md", exact: true })).toBeVisible();
+  await bar.locator("[data-activity-id=explorer]").click();
+  await bar.getByRole("button", { name: "회로", exact: true }).click();
+  const childTab = name => child.getByRole("tab", { name, exact: true });
+  const detach = async () => {
+    await tab("파형").click({ button: "right" });
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("menuitem", { name: screenshots ? "새 창으로 옮기기" : "Move to new window", exact: true }).click();
+    return popup;
+  };
+  await openWaveform.click();
+  const child = await detach();
+  await expect(tab("파형")).toHaveCount(0);
+  await expect(childTab("파형")).toBeVisible();
+  await expect(child.getByRole("tab")).toHaveCount(1);
+  await expect(child.getByTestId("activity-bar")).toHaveCount(0);
+  await expect(child.getByText("10 V", { exact: true })).toBeVisible();
+  await run.click();
+  await expect(child.getByText("15 V", { exact: true })).toBeVisible();
+  await child.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = "true"; }; });
+  await openWaveform.click();
+  await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
+  await expect(tab("파형")).toHaveCount(0);
+
+  if (screenshots) {
+    await child.setViewportSize({ width: 1440, height: 900 });
+    for (const [windowPage, name] of [[page, "main"], [child, "detached"]]) {
+      await expect(windowPage.locator("html")).toHaveAttribute("lang", "ko");
+      await windowPage.mouse.move(1000, 400);
+      for (const theme of ["light", "dark"]) {
+        await windowPage.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+        await windowPage.screenshot({ path: `tmp/plugin-windows-${name}-1440-${theme}.png` });
+      }
+    }
+  }
+
+  await tab("회로").locator("..").locator(".document-tab-close").click();
+  await child.getByRole("button", { name: "회로 열기", exact: true }).click();
+  await expect(tab("회로")).toBeVisible();
+  await expect(childTab("회로")).toHaveCount(0);
+  await child.getByRole("button", { name: "시험 문서 열기", exact: true }).click();
+  await expect(tab("a.md")).toBeVisible();
+  await expect(childTab("a.md")).toHaveCount(0);
+  const setPlugin = async action => {
+    const response = await page.request.post(`${origin}/api/plugins`, { headers, data: { action, id: "fixture.circuit" } });
+    expect(response.ok()).toBe(true);
+    expect((await response.json()).receipt.outcome).toBe("success");
+  };
+  await setPlugin("disable");
+  await expect(child.getByTestId("view-workspace").getByText(screenshots ? "사용 불가" : "Unavailable", { exact: true })).toBeVisible();
+  await setPlugin("enable");
+  await expect(child.getByText("15 V", { exact: true })).toBeVisible();
+  await childTab("파형").click({ button: "right" });
+  await child.getByRole("menuitem", { name: screenshots ? "주 창으로 돌려보내기" : "Return to main window", exact: true }).click();
+  await expect(tab("파형")).toBeVisible();
+  expect(child.isClosed()).toBe(true);
+  await expect(page.getByText("15 V", { exact: true })).toBeVisible();
+
+  const onRestart = await detach();
+  await expect(onRestart.getByRole("tab", { name: "파형", exact: true })).toBeVisible();
+  const childClosed = onRestart.waitForEvent("close");
+  await page.reload();
+  await childClosed;
+  await expect(tab("파형")).toBeVisible();
 }

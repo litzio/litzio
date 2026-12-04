@@ -33,6 +33,11 @@ export function createHostConnection(client = createHostClient("/")) {
     snapshot: () => revision,
     get: () => runtime,
     getScreenClient: () => typeof window !== "undefined" && window.litzioDesktop ? activeScreenClient() : runtime.client,
+    screenScope(client: HostClient): string | undefined {
+      if (typeof window !== "undefined" && window.litzioDesktop) {
+        if (screenConnection?.active && screenConnection.client === client) return JSON.stringify([client.url("/"), screenConnection.instanceId]);
+      } else if (client === runtime.client) return JSON.stringify([client.url("/")]);
+    },
     endScreenConnection,
     bindScreenConnection(instanceId: string, guardInstance: boolean) {
       const { client } = runtime;

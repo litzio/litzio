@@ -36,9 +36,17 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 합성 회로 화면에서 파형을 여는 예는 [열기 전](assets/plugin-multi-screens-2208/1440-before.png), 1440px [밝은 테마](assets/plugin-multi-screens-2208/1440-light.png)·[어두운 테마](assets/plugin-multi-screens-2208/1440-dark.png), [1920×1080](assets/plugin-multi-screens-2208/1920-light.png), [640px의 한 그룹](assets/plugin-multi-screens-2208/640-dark.png)에서 확인할 수 있다.
 
+### 화면을 다른 창으로 옮기기 (#2221)
+
+대표 화면과 추가 화면의 탭 메뉴에서 **새 창으로 옮기기**와 **주 창으로 돌려보내기**를 쓴다. 이미 떼어낸 화면을 다시 열면 기존 창을 앞으로 가져온다. 화면은 양방향 이동 때 새로 마운트되며, 플러그인이 처리 코드·저장소·파일에서 필요한 상태를 다시 읽는다. 떼어낸 화면도 비활성화·제거·다시 읽기·Host 교체 시 [연결 수명](#연결-수명)을 따른다.
+
+떼어낸 화면의 `openScreen`은 주 창의 현재 그룹을 기준으로 동작한다. `beside: true`이면 주 창에서 같은 분할 규칙을 적용하며, 이미 열린 대상은 그 자리에서 활성화한다. `openDocument`와 저장 후 열기는 주 창의 열린 폴더와 탭을 사용한다. 새 파일 위치를 고르기 위해 폴더를 열 때도 주 창에서 폴더를 연다.
+
+1440px 한국어 화면에서 회로를 실행한 [주 창](assets/plugin-windows-2221/plugin-windows-main-1440-light.png)과 결과를 받은 [떼어낸 파형 창](assets/plugin-windows-2221/plugin-windows-detached-1440-light.png)을 확인할 수 있다. 어두운 테마는 [주 창](assets/plugin-windows-2221/plugin-windows-main-1440-dark.png)과 [파형 창](assets/plugin-windows-2221/plugin-windows-detached-1440-dark.png)이다.
+
 ### 화면 사이 신호 (#2208)
 
-`channel.post(message)`는 같은 창과 연결에 열린 같은 플러그인의 다른 화면 구독자에게 JSON 값을 보낸다. `channel.subscribe(handler)`가 반환한 함수로 구독을 해제할 수 있다. React에서는 Effect의 정리 함수로 반환한다. 탭을 닫거나 reload에서 새 화면 revision을 읽거나 연결 교체로 화면이 내려가면 해당 구독도 해제된다. 발신 화면에는 전달하지 않고, 뒤늦게 구독한 화면에 지난 신호를 재생하지 않는다.
+`channel.post(message)`는 같은 연결에 열린 같은 플러그인의 다른 화면 구독자에게 창을 넘어 JSON 값을 보낸다. Desktop에서는 검증한 daemon 인스턴스가 같아야 한다. `channel.subscribe(handler)`가 반환한 함수로 구독을 해제할 수 있다. React에서는 Effect의 정리 함수로 반환한다. 탭을 닫거나 reload에서 새 화면 revision을 읽거나 연결 교체로 화면이 내려가면 해당 구독도 해제된다. 발신 화면에는 전달하지 않고, 뒤늦게 구독한 화면에 지난 신호를 재생하지 않는다.
 
 메시지는 직렬화된 JSON의 UTF-8 크기로 최대 4 KiB다. 상한을 넘으면 `post`가 `screen_channel_limit`, JSON 값이 아니면 `screen_channel_invalid_message` 공개 오류를 던진다. 데이터는 한 곳(Node 처리 코드·저장소·파일)에 두고 화면 사이 통로로는 바뀜 신호만 보낸 뒤 각 화면이 다시 읽는다. 늦게 열린 화면도 같은 곳에서 현재 상태를 읽는다.
 

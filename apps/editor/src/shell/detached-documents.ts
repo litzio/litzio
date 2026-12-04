@@ -2,19 +2,34 @@ import { DETACHED_TAB_PARAMETER, detachedTabToken } from "../../shared/detached-
 import type { SessionSnapshot } from "../DocumentTab.tsx";
 import { newRecoveryId } from "../recovery-storage.ts";
 import type { OwnershipRequest } from "./detached-ownership.worker.ts";
+import type { ScreenTab } from "../views/view-page.ts";
+import type { HostConnection } from "../../shared/desktop-bridge.ts";
+import type { HostClient } from "../host-client.ts";
+import type { ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
+import type { NewDestination } from "./NewDialog.tsx";
 
-export type DocumentHandoff = { snapshot: SessionSnapshot; recoveryId: string; root?: string };
-export type DetachedDocument = { child: Window; path: string; tabId: string; moved: boolean };
+export type DocumentHandoff = { kind: "document"; snapshot: SessionSnapshot; recoveryId: string; root?: string };
+export type ScreenHandoff = { kind: "screen"; tab: Omit<ScreenTab, "client"> };
+export type ScreenFolderContext = { roots: string[]; destinations: NewDestination[]; directory?: string };
+export type DetachedTarget = { kind: "document"; path: string } | { kind: "screen"; id: string };
+export type DetachedTab = { child: EditorWindow; target: DetachedTarget; tabId: string; moved: boolean; screenClient?: HostClient };
+type Handoff = DocumentHandoff | ScreenHandoff;
 
 type MainWindow = {
-  path(token: string, child: Window): string | undefined;
-  take(token: string, child: Window, host: string): DocumentHandoff | undefined;
-  receive(token: string, child: Window, host: string, handoff: DocumentHandoff): boolean;
+  target(token: string, child: Window): DetachedTarget | undefined;
+  take(token: string, child: Window, host: string, scope: string | undefined): Handoff | undefined;
+  receive(token: string, child: Window, host: string, handoff: Handoff): boolean;
   closed(token: string, child: Window, preserve: boolean): void;
   followFileLink(token: string, child: Window, host: string, href: string, path: string): boolean;
+  openScreen(token: string, child: Window, scope: string | undefined, id: string, options?: Parameters<ScreenOpenScreen>[1]): boolean;
+  openDocument(token: string, child: Window, scope: string | undefined, path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
+  openFolder(token: string, child: Window, scope: string | undefined, signal: AbortSignal): Promise<string | null>;
 };
 type ChildWindow = {
   pendingWork(): string | null;
+  updateScreen?(tab: ScreenHandoff["tab"], scope: string): void;
+  syncConnection?(connection: HostConnection | undefined): void;
+  setScreenFolders?(folders: ScreenFolderContext): void;
 };
 type EditorWindow = Window & { litzioMainWindow?: MainWindow; litzioChildWindow?: ChildWindow };
 
@@ -33,12 +48,12 @@ export function mainWindow(): EditorWindow | undefined {
   } catch { /* The opener can navigate away independently. */ }
 }
 
-export function openDetachedWindow(token: string): Window | null {
+export function openDetachedWindow(token: string): EditorWindow | null {
   const url = new URL(window.location.href);
   url.search = "";
   url.hash = "";
   url.searchParams.set(DETACHED_TAB_PARAMETER, token);
-  return window.open(url, "_blank", "popup,width=1440,height=900");
+  return window.open(url, "_blank", "popup,width=1440,height=900") as EditorWindow | null;
 }
 
 export function childPendingWork(child: EditorWindow): string | null {
@@ -49,6 +64,7 @@ export function childPendingWork(child: EditorWindow): string | null {
 
 const lockPrefix = "litzio:detached-document:";
 const lockName = (host: string, path: string) => lockPrefix + JSON.stringify([host, path]);
+const screenLock = (id: string) => `litzio:detached-screen:${id}`;
 const focusChannel = "litzio:detached-document:focus";
 
 export function supportsDetachedDocuments(): boolean {
@@ -71,10 +87,11 @@ function askOwnershipWorker(request: OwnershipRequest): Promise<{ found: boolean
 
 /** Keep an orphaned window visible to a newly opened main window. The browser releases the
  * lock when the document window unloads, so a crash cannot leave a stale owner marker. */
-export async function holdDetachedDocument(host: string, path: string, take: () => boolean): Promise<boolean> {
+export async function holdDetachedTab(host: string, target: DetachedTarget, take: () => boolean): Promise<boolean> {
   if (!supportsDetachedDocuments()) return false;
+  const key = target.kind === "screen" ? screenLock(target.id) : lockName(host, target.path);
   if (!navigator.locks) {
-    const { found, port } = await askOwnershipWorker({ action: "hold", key: lockName(host, path) });
+    const { found, port } = await askOwnershipWorker({ action: "hold", key });
     const release = () => {
       port.postMessage({ action: "release" });
       port.close();
@@ -90,7 +107,7 @@ export async function holdDetachedDocument(host: string, path: string, take: () 
     } finally { if (!moved) release(); }
   }
   return new Promise((resolve, reject) => {
-    void navigator.locks.request(lockName(host, path), { ifAvailable: true }, async lock => {
+    void navigator.locks.request(key, { ifAvailable: true }, async lock => {
       if (!lock) { resolve(false); return; }
       const focus = new BroadcastChannel(focusChannel);
       focus.onmessage = event => { if (event.data === lock.name) window.focus(); };
@@ -104,8 +121,15 @@ export async function holdDetachedDocument(host: string, path: string, take: () 
 }
 
 export async function findDetachedDocument(host: string, path: string, focus = false): Promise<boolean> {
+  return findDetachedTab(lockName(host, path), focus);
+}
+
+export async function findDetachedScreen(id: string, focus = false): Promise<boolean> {
+  return findDetachedTab(screenLock(id), focus);
+}
+
+async function findDetachedTab(key: string, focus: boolean): Promise<boolean> {
   if (!supportsDetachedDocuments()) return false;
-  const key = lockName(host, path);
   if (!navigator.locks) {
     const { found, port } = await askOwnershipWorker({ action: "find", key, focus });
     port.close();

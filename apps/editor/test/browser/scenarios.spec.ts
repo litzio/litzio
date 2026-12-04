@@ -159,6 +159,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         localStorage.removeItem("litzio.openFolders.v2");
         localStorage.removeItem("litzio.collapsedFolderSections.v2");
         localStorage.removeItem("litzio.openTabs.v2");
+        localStorage.removeItem("litzio.detachedScreens");
         localStorage.removeItem("litzio.uiLanguage");
         localStorage.removeItem("litzio.accentColor");
         localStorage.removeItem("litzio.theme");
@@ -256,7 +257,7 @@ for (const name of scenarios) {
           </ui.Section>
         </ui.ScreenLayout>;
       }`);
-      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel }) {
+      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel, openScreen, openDocument }) {
         const [voltage, setVoltage] = React.useState();
         React.useEffect(() => {
           const read = () => storage.get("voltage").then(setVoltage);
@@ -264,7 +265,10 @@ for (const name of scenarios) {
           void read();
           return stop;
         }, [storage, channel]);
-        return <ui.ScreenLayout>
+        return <ui.ScreenLayout actions={<>
+          <ui.Button onClick={() => openScreen("main", { beside: true })}>회로 열기</ui.Button>
+          <ui.Button onClick={() => openDocument({ path: ${JSON.stringify(path.join(pluginFolder, "a.md"))} })}>시험 문서 열기</ui.Button>
+        </>}>
           <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
         </ui.ScreenLayout>;
       }`);

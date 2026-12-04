@@ -205,6 +205,20 @@ export function writeOpenTabs(tabs: OpenTabsPreference): void {
   catch { /* Disabled storage leaves the current page's tabs usable. */ }
 }
 
+const DETACHED_SCREENS_KEY = `${brand.storagePrefix}.detachedScreens`;
+
+export function readDetachedScreens(): string[] {
+  try {
+    const value: unknown = JSON.parse(globalThis.localStorage?.getItem(DETACHED_SCREENS_KEY) ?? "null");
+    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string"))] : [];
+  } catch { return []; }
+}
+
+export function writeDetachedScreens(ids: ReadonlySet<string>): void {
+  try { globalThis.localStorage?.setItem(DETACHED_SCREENS_KEY, JSON.stringify([...ids])); }
+  catch { /* Disabled storage leaves the current page's tabs usable. */ }
+}
+
 /** Puts a folder first in the recent list; returns the new list. */
 export function rememberRecentFolder(folder: string, previous: string[] | undefined = undefined): string[] {
   previous ??= readRecentFolders();
