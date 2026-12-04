@@ -117,7 +117,10 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
         await expect.poll(() => ownedPids.filter(ownedPid => {
           try { process.kill(ownedPid, 0); return true; }
           catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return false; throw error; }
-        }), { message: `Owned browser processes must exit before reusing the profile after killing PID ${pid}` }).toEqual([]);
+        }), {
+          timeout: info.project.use.actionTimeout,
+          message: `Owned browser processes must exit before reusing the profile after killing PID ${pid}`,
+        }).toEqual([]);
       })(),
     ]);
     context = undefined;
