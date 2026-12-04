@@ -50,7 +50,9 @@ new PID with the **same** checkout-owned profile and exact origin. It obtains th
 own browser CDP session. On Windows, it also captures the browser's current renderer and service
 PIDs through CDP before killing the browser PID. Killing the browser first prevents it from
 restarting a service during termination. The restart waits for the context to close and for the
-captured processes to exit. A surviving process is reported by PID before relaunch.
+captured processes to exit. If the Windows exit check fails, it reports the PIDs and CDP types
+from the last poll. A best-effort Windows lookup adds the parent PID and Chrome role switches
+for processes still available. The summary omits executable paths, profile paths and other arguments.
 It does not clear storage
 between browser crash/restart steps, which keep the daemon alive. The recovery test separately stops/restarts
 its own production CLI daemon at the same origin to check unsaved input, Undo/Redo and Save
