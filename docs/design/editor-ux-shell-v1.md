@@ -144,7 +144,9 @@ With a desktop pointer, drag an openable Explorer file or an open tab into an
 editor group. The tab row shows an insertion line and uses the indicated tab
 order, including when reordering within a group. Dropping on the document area
 targets the group under the pointer. In a single group with room to split,
-the outer left and right strips indicate a new group on that side.
+dropping in the left or right third of the document area creates a new group on
+that side, and the preview covers the half that group will take. The middle third
+adds the tab to the current group.
 Escape, release outside the targets, or removal of the dragged item cancels the drag.
 Files follow their normal Open or default plugin file action, including the
 chooser when multiple default actions match. Opening a document already in a tab
