@@ -113,9 +113,10 @@
 | 권한 | Codex | Copilot·Ollama | 전용 Host 도구 |
 | --- | --- | --- | --- |
 | 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 열린 폴더·Host Roots 안 읽기/검색 자동 허용. 나머지는 승인 카드 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
-| 열린 폴더 | `workspaceWrite`, 열린 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 경로 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로 있는 파일 작업과 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 열린 폴더와 Host Roots 안에서 작업 |
+| 열린 폴더 | `workspaceWrite`, 열린 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로 있는 파일 작업과 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 열린 폴더와 Host Roots 안에서 작업 |
 | 전체 접근 | `dangerFullAccess`, `never` 승인 | 지원 시 `allow_all=on`, 도구·경로·네트워크 요청 자동 승인 | 열린 폴더 제한 없이 선택 Host의 파일 정책 적용 |
 
+Windows PowerShell은 OS 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨진다. 그래서 열린 폴더는 OS 임시 폴더 쓰기를 허용한다. 읽기 전용은 쓰기를 열지 않으므로 이 제한이 남는다.
 Copilot·Ollama 제한 모드는 `allow_all=off`이며 셸 금지 실행 플래그는 없다. Copilot에는 OS sandbox가 없고 상속한 사전 승인이 승인 요청을 생략할 수 있다.
 Codex 조직 정책이 전체 접근을 명시적으로 거부하면 실행 전 `turn/start` 거절에 한해 열린 폴더로 한 번 낮춰 시작한다. 전송 실패·실행 오류는 재실행하지 않는다.
 전용 Host 도구의 거부를 공급자 승인으로 해제하는 별도 권한 상태는 없다.

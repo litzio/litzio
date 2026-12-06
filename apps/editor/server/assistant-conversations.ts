@@ -469,6 +469,8 @@ export class AssistantConversations {
           const directory = this.plugins.authoringPath();
           if (directory) writableRoots.push(directory);
         }
+        // A writable OS temp folder keeps Windows PowerShell out of ConstrainedLanguage,
+        // where Codex cannot switch shell output to UTF-8 (#2234).
         const start = () => {
           checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
           context.permissionMode = settings.permissionMode;
@@ -476,7 +478,7 @@ export class AssistantConversations {
           return this.connection.client.request("turn/start", { threadId: conversation!.id, input: messages,
           cwd: this.connection.cwd, model: input.model, effort: input.reasoningEffort, summary: "auto", approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request",
           sandboxPolicy: settings.permissionMode === "full-access" ? { type: "dangerFullAccess" } : settings.permissionMode === "opened-folders" ? { type: "workspaceWrite", writableRoots,
-            networkAccess: true, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: "readOnly", networkAccess: false } });
+            networkAccess: true, excludeTmpdirEnvVar: false, excludeSlashTmp: true } : { type: "readOnly", networkAccess: false } });
         };
         const turnsBeforeStart = conversation.turns.length;
         attempt.stage = "turn";
