@@ -50,14 +50,15 @@ function dropTarget(event: DragEvent, canSplit: boolean): { placement: TabPlacem
     const rect = group.getBoundingClientRect();
     if (x < rect.left || x >= rect.right || y < rect.bottom) continue;
     const id = Number(group.dataset.editorGroup);
-    const edgeWidth = Math.min(64, rect.width / 4);
-    const leading = x < rect.left + edgeWidth;
-    const trailing = x >= rect.right - edgeWidth;
+    // The outer thirds split; the preview shows the half the new group will take.
+    const leading = x < rect.left + rect.width / 3;
+    const trailing = x >= rect.right - rect.width / 3;
     const split = groups.length === 1 && canSplit && (leading || trailing);
+    const width = split ? rect.width / 2 : rect.width;
     return {
       placement: split ? { group: 1 - id, leading } : { group: id },
-      preview: { kind: "area", left: split && trailing ? rect.right - edgeWidth : rect.left,
-        top: rect.bottom, width: split ? edgeWidth : rect.width, height: stage.getBoundingClientRect().bottom - rect.bottom },
+      preview: { kind: "area", left: split && trailing ? rect.right - width : rect.left,
+        top: rect.bottom, width, height: stage.getBoundingClientRect().bottom - rect.bottom },
     };
   }
 }

@@ -21,12 +21,19 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
     try {
       await page.mouse.move(x, y + 12, { steps: 4 });
       const end = await target.boundingBox();
-      const dropX = edge === 'right' ? end.x + end.width - 12 : edge === 'left' ? end.x + 12 : end.x + end.width / 4;
+      // Outside the former 64px strips but inside the outer thirds; 'center' joins the current group.
+      const dropX = edge === 'right' ? end.x + end.width * 4 / 5 : edge === 'left' ? end.x + end.width / 5 :
+        edge === 'center' ? end.x + end.width / 2 : end.x + end.width / 4;
       const dropY = end.y + (edge ? 90 : end.height / 2);
       await page.mouse.move(dropX, dropY, { steps: 10 });
       // Chromium needs another move over the destination to deliver dragover reliably.
       await page.mouse.move(dropX + 1, dropY);
       await expect(dropIndicator).toHaveAttribute('data-drop-kind', edge ? 'area' : 'tab');
+      if (edge === 'left' || edge === 'right') {
+        const area = await dropIndicator.boundingBox();
+        const side = edge === 'left' ? area.x - end.x : end.x + end.width - area.x - area.width;
+        check(Math.abs(area.width - end.width / 2) <= 1 && Math.abs(side) <= 1, `Split preview does not cover the ${edge} half`);
+      }
       if (capture) await page.screenshot({ path: `tmp/drag-tabs-2200-${capture}.png` });
       await whileDragging?.();
       if (cancel) await page.keyboard.press('Escape');
@@ -311,6 +318,10 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expect(groups()).toHaveCount(1);
   const tabA = page.locator(`#tab-${aid}`);
   const tabC = page.getByRole('tab', { name: 'technical-3.md', exact: true });
+  await tabDrop(explorerFile(waitingPath), groups().first(), { edge: 'center' });
+  await expect(groups()).toHaveCount(1);
+  await expect(groups().first().getByRole('tab', { name: 'technical-3.md', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close technical-3.md', exact: true }).click();
   await tabDrop(explorerFile(waitingPath), groups().first(), { edge: 'right' });
   await expect(groups()).toHaveCount(2);
   await expect(groups().last().getByRole('tab', { name: 'technical-3.md', exact: true })).toBeVisible();
