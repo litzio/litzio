@@ -188,6 +188,50 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await expect(output).toHaveAttribute("title", docx);
   await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
 
+  // #2236: the active screen tab's current file is the assistant's viewed document, with no real AI call.
+  const sent = [];
+  const settings = { provider: "codex", permissionMode: "opened-folders", model: "gpt-6-luna", reasoningEffort: "low", responseLanguage: "en" };
+  const conversation = { id: "screen-file-thread", title: "Screen file", folders: [folder], createdAt: Date.now(), updatedAt: Date.now(), ...settings, turns: [] };
+  const assistantRoutes = {
+    "**/api/assistant/settings*": route => route.fulfill({ json: settings }),
+    "**/api/assistant/models*": route => route.fulfill({ json: { provider: "codex", models: [{ id: "luna", model: settings.model, displayName: "GPT Luna", defaultReasoningEffort: "low", supportedReasoningEfforts: [{ reasoningEffort: "low" }] }] } }),
+    "**/api/assistant/diagnostics*": route => route.fulfill({ json: { provider: "codex", connected: true, account: { type: "chatgpt" } } }),
+    "**/api/assistant/conversations*": route => {
+      const request = route.request();
+      if (request.method() === "POST" && request.postDataJSON().action === "send") {
+        const body = request.postDataJSON();
+        sent.push(body);
+        conversation.turns.push({ id: "turn-" + sent.length, status: "completed", items: [{ id: "user-" + sent.length, kind: "user", text: body.message, submissionId: body.submissionId }] });
+        return route.fulfill({ json: { submission: { id: body.submissionId, status: "accepted" }, conversation } });
+      }
+      return route.fulfill({ json: request.method() === "GET" && !request.url().includes("?id=") ? [conversation] : conversation });
+    },
+  };
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.route(url, handler);
+  await page.getByRole("button", { name: /^Assistant(?: — |$)/ }).click();
+  const panel = page.getByTestId("assistant-panel");
+  const viewed = panel.locator(".assistant-context-file > span").first();
+  const sendViewed = async () => {
+    await panel.getByRole("textbox").fill("Suggest requirements from this file");
+    await panel.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect.poll(() => sent.length).toBe(conversation.turns.length);
+    return sent.at(-1).document;
+  };
+  await expect(viewed).toHaveText("Proposal.DOCX");
+  expect(await sendViewed()).toEqual({ path: docx });
+  await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Choose a file inside this screen's opened folders.");
+  await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
+  await expect(viewed).toHaveText("Preview.pdf");
+  expect(await sendViewed()).toEqual({ path: pdfPath });
+  await tab("Outline.md").click();
+  await expect(viewed).toHaveText("Outline.md");
+  expect(await sendViewed()).toEqual({ path: await row("Outline.md").getAttribute("data-path") });
+  await tab(converter.name).click();
+  await expect(viewed).toHaveText("Preview.pdf");
+  await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
+
   await message.press("Enter");
   const choices = chooser("Choose a plugin to open this file");
   await expect(choices.getByRole("button", { name: "Document tools · Convert document", exact: true })).toBeVisible();

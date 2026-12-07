@@ -2,6 +2,8 @@ import type { JsonValue } from "./plugin-storage.ts";
 
 export type ScreenConfirmInput = { title: string; message?: string; confirmLabel: string };
 export type ScreenOpenScreen = (id: string, options?: { beside?: boolean }) => boolean;
+/** Reports the one file this screen works on; null clears it. Accepts an absolute path inside the opened folders. */
+export type ScreenSetCurrentFile = (path: string | null) => void;
 export type ScreenChannel = Readonly<{
   post(message: JsonValue): void;
   subscribe(handler: (message: JsonValue) => void): () => void;

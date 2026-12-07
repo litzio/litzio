@@ -242,7 +242,7 @@ function EditorApp() {
     const client = hostConnection.getScreenClient();
     if (!client) return false;
     const id = screenTabId(screen);
-    const next: ScreenTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
+    const next: ScreenTab = { id, client, screen, fileOpen, notificationOpen, currentFile: fileOpen?.path, root: openedFolderPaths[0] ?? "", label: screen.title };
     const child = [...detachedTabs.current.values()].find(item => item.target.kind === "screen" && item.tabId === id && item.moved && !item.child.closed);
     if (child) {
       const scope = hostConnection.screenScope(client);
@@ -265,7 +265,7 @@ function EditorApp() {
         const existing = previous.find(tab => tab.id === id);
         if (!existing) return [...previous, next];
         if (existing.client === client && !targeted) return previous;
-        return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen } : next) : tab);
+        return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen, ...(fileOpen ? { currentFile: fileOpen.path } : {}) } : next) : tab);
       });
       if (sidebarOverlay) closeSidebar();
       if (focusTab) focusAfterClose.current = true;
@@ -1151,8 +1151,9 @@ function EditorApp() {
             if (tab.client !== client) return tab;
             if (tab.pdf === entry.path) return { ...tab, pdf: path };
             if (tab.html === entry.path) return { ...tab, html: path };
-            if (tab.fileOpen?.path === entry.path) return { ...tab, fileOpen: { ...tab.fileOpen, path } };
-            return tab;
+            const currentFile = tab.currentFile === entry.path ? path : tab.currentFile;
+            if (tab.fileOpen?.path === entry.path) return { ...tab, fileOpen: { ...tab.fileOpen, path }, currentFile };
+            return currentFile === tab.currentFile ? tab : { ...tab, currentFile };
           }));
           folders.refreshParents(path);
           folders.reveal(path);
@@ -2257,7 +2258,9 @@ function EditorApp() {
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
                     : openViewDocument(path, tab.client, signal)}
-                  onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)} /> : null}
+                  onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
+                  onCurrentFile={path => setViewTabs(previous => previous.map(current =>
+                    current.id === tab.id && current.client === tab.client ? { ...current, currentFile: path ?? undefined } : current))} /> : null}
 
             </div>;
           })}
@@ -2344,7 +2347,7 @@ function EditorApp() {
           if (!root) throw new Error(i18n.t("The created file is outside the opened folders."));
           return await fileAction("delete", root, { path: result.path, name: splitDocumentPath(result.path).name, kind: "document" }, undefined, undefined, result, client) !== "";
         }}
-        documentPath={session?.openedPath ?? ""} folders={openedFolderPaths}
+        documentPath={(activeViewTab?.screen ? activeViewTab.currentFile : session?.openedPath) ?? ""} folders={openedFolderPaths}
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
