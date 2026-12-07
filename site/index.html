@@ -37,7 +37,10 @@
         </div>
       </div>
       <figure>
-        <img class="capture" src="assets/editor.webp" width="1440" height="900" alt="리치오 편집 화면에 열린 실내 관측 장치 설계 노트. 번호가 매겨진 제목, 표, 수식과 본문의 상호참조가 함께 보입니다." fetchpriority="high">
+        <picture>
+          <source srcset="assets/editor-dark.webp" media="(prefers-color-scheme: dark)">
+          <img class="capture" src="assets/editor.webp" width="2124" height="1494" alt="리치오 편집 화면의 관측 장치 설계 노트와 오른쪽 개요. 번호가 매겨진 제목, 표, 수식과 본문의 상호참조가 함께 보입니다." fetchpriority="high">
+        </picture>
       </figure>
     </section>
 
@@ -53,7 +56,10 @@
               <a class="text-link" href="https://github.com/litzio/litzio#core-and-cli">CLI 사용법</a>
             </div>
             <figure>
-              <img class="capture" src="assets/source.webp" width="1440" height="900" alt="같은 설계 노트의 원문 화면. Markdown 제목, 표와 MyST 수식 구문이 텍스트로 보입니다." loading="lazy">
+              <picture>
+                <source srcset="assets/source-dark.webp" media="(prefers-color-scheme: dark)">
+                <img class="capture" src="assets/source.webp" width="1148" height="930" alt="같은 설계 노트의 원문 화면. Markdown 제목, 표와 MyST 수식 구문이 텍스트로 보입니다." loading="lazy">
+              </picture>
             </figure>
           </section>
           <section class="feature" aria-labelledby="assistant">
@@ -62,17 +68,22 @@
               <p>문서를 보면서 비서에게 검토나 수정 작업을 요청할 수 있습니다. 요청에 문서를 참조로 붙이고 대화 패널에서 진행 상황과 응답을 확인합니다.</p>
             </div>
             <figure>
-              <img class="capture" src="assets/assistant.webp" width="1440" height="900" alt="편집기 옆에 열린 비서 패널에 설계 노트의 기록 조건을 검토해 달라는 요청을 입력한 화면." loading="lazy">
+              <picture>
+                <source srcset="assets/assistant-dark.webp" media="(prefers-color-scheme: dark)">
+                <img class="capture" src="assets/assistant.webp" width="1816" height="980" alt="설계 노트 옆 비서 패널에 파일을 첨부한 질문과 답변이 보입니다. 비서는 온도를 5초마다 읽고 1분마다 평균을 낸다고 답합니다." loading="lazy">
+              </picture>
             </figure>
           </section>
           <section class="feature" aria-labelledby="plugins">
             <div>
               <h3 id="plugins">플러그인으로 작업 화면 확장</h3>
-              <p>설정에서 플러그인을 찾아 설치하고, 플러그인이 제공하는 화면에서 작업할 수 있습니다.</p>
+              <p>설정의 공식 배포처에서 플러그인을 설치할 수 있습니다. ‘문서 가져오기’는 PDF나 Word 문서를 리치오 문서로 옮기고, 변환 결과를 원본과 나란히 보여 줍니다.</p>
             </div>
             <figure>
-              <img class="capture" src="assets/plugin.webp" width="1440" height="460" alt="예시 플러그인의 회로와 파형 화면이 나란히 열려 있으며, 시험 계산 결과가 5 V로 표시됩니다." loading="lazy">
-              <figcaption>회로 계산 화면을 가진 예시 플러그인</figcaption>
+              <picture>
+                <source srcset="assets/plugin-dark.webp" media="(prefers-color-scheme: dark)">
+                <img class="capture" src="assets/plugin.webp" width="2192" height="1272" alt="문서 가져오기 플러그인의 대조 화면. 왼쪽 PDF와 오른쪽 변환 문서에서 같은 제목이 강조되어 연결선으로 이어져 있습니다." loading="lazy">
+              </picture>
             </figure>
           </section>
         </div>

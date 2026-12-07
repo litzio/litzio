@@ -54,7 +54,7 @@ a:focus-visible {
 }
 
 .frame {
-  width: min(100% - clamp(2.5rem, 8vw, 9rem), 82rem);
+  width: min(100% - clamp(2.5rem, 8vw, 9rem), 92rem);
   margin-inline: auto;
 }
 
@@ -91,9 +91,9 @@ nav a:hover, nav a:focus-visible { text-decoration: underline; }
 
 .hero, .feature, .download {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
   align-items: center;
-  gap: clamp(1.75rem, 4vw, 4rem);
+  gap: clamp(1.75rem, 3vw, 3rem);
 }
 
 .hero {
@@ -106,7 +106,7 @@ nav a:hover, nav a:focus-visible { text-decoration: underline; }
   letter-spacing: -.035em;
 }
 
-.hero p { max-width: 32ch; font-size: clamp(1.0625rem, 1.4vw, 1.25rem); }
+.hero p { font-size: clamp(1.0625rem, 1.4vw, 1.25rem); }
 .hero .actions { margin-top: 1.5rem; }
 
 .button {
@@ -134,12 +134,6 @@ nav a:hover, nav a:focus-visible { text-decoration: underline; }
   box-shadow: var(--paper-shadow);
 }
 
-figcaption {
-  margin-top: .5rem;
-  color: var(--text-muted);
-  font-size: .875rem;
-}
-
 .feature-band {
   background: var(--canvas);
   border-block: 1px solid var(--edge);
@@ -154,7 +148,6 @@ h3 { font-size: clamp(1.25rem, 2vw, 1.8rem); letter-spacing: -.02em; }
 .feature { padding-block: clamp(1.5rem, 4vw, 3.5rem); }
 .feature + .feature { border-top: 1px solid var(--edge); }
 .feature:last-child { padding-bottom: 0; }
-.feature p { max-width: 39ch; }
 
 .text-link {
   display: inline-block;
@@ -172,5 +165,4 @@ h3 { font-size: clamp(1.25rem, 2vw, 1.8rem); letter-spacing: -.02em; }
 
 @media (max-width: 58rem) {
   .hero, .feature, .download { grid-template-columns: minmax(0, 1fr); }
-  .hero p, .feature p { max-width: 54ch; }
 }
