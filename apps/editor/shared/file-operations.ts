@@ -31,6 +31,9 @@ export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expe
   openDocuments?: RenameFileRequest["openDocuments"];
 };
 export type FileRelocationRequest = RenameFileRequest | MoveFileRequest;
+export type DuplicateFileRequest = Pick<FileOperationRequest, "root" | "path">;
+/** The new file and its saved bytes, the same receipt as document creation. */
+export type DuplicateFileResponse = { path: string; revision: string; identity: FileIdentity };
 export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
   highlightChoiceWarning?: true;

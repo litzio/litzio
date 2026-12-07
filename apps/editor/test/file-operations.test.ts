@@ -2,12 +2,13 @@ import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import { executeDocumentTool } from "../server/assistant-document-tools.ts";
 import { creationUndoNeedsConfirmation } from "../shared/file-operations.ts";
 import { textRevision } from "@litzio/file-commit";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { executeFolderTrash, deleteFile, renameFile, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
+import { executeFolderTrash, deleteFile, duplicateFile, renameFile, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { nativeSource } from "./helpers/document.ts";
 import { getEditableDocument, parse, serialize } from "@litzio/core";
@@ -289,6 +290,44 @@ test("file operations constrain roots, symlinks, regular files, names and extens
   assert.equal(fs.existsSync(renamed.path), true);
   await deleteFile({ root, path: renamed.path }, access);
   assert.equal(fs.existsSync(renamed.path), false);
+});
+
+test("duplicate copies saved bytes to the next free copy name without overwriting, inside the root only", async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-duplicate-"));
+  t.after(() => removeTestDirectory(base));
+  const root = path.join(base, "root"); fs.mkdirSync(root);
+  const access = new RootAccess([root]);
+  // Opaque plugin bytes, not valid UTF-8: the copy must not decode or rewrite them.
+  const bytes = Buffer.from([0xff, 0x00, 0xfe, 0x0d, 0x0a, 0x41]);
+  const file = path.join(root, "회로.litzsim"); fs.writeFileSync(file, bytes);
+  const copy = (name: string) => path.join(root, name);
+  const first = await duplicateFile({ root, path: file }, access);
+  assert.equal(first.path, copy("회로 (사본).litzsim"));
+  assert.deepEqual(fs.readFileSync(first.path), bytes);
+  assert.equal(first.revision, createHash("sha256").update(bytes).digest("hex"));
+  assert.equal(first.identity.ino, fs.statSync(first.path, { bigint: true }).ino.toString());
+  assert.equal((await duplicateFile({ root, path: file }, access)).path, copy("회로 (사본 2).litzsim"));
+  fs.writeFileSync(copy("회로 (사본 3).litzsim"), "keep");
+  // Another writer takes the free name between the check and the exclusive publication.
+  const link = fs.linkSync;
+  t.mock.method(fs, "linkSync", (from: fs.PathLike, to: fs.PathLike) => {
+    if (path.basename(String(to)) === "회로 (사본 4).litzsim") fs.writeFileSync(to, "raced");
+    return link(from, to);
+  });
+  assert.equal((await duplicateFile({ root, path: file }, access)).path, copy("회로 (사본 5).litzsim"));
+  t.mock.restoreAll();
+  assert.equal(fs.readFileSync(copy("회로 (사본 3).litzsim"), "utf8"), "keep");
+  assert.equal(fs.readFileSync(copy("회로 (사본 4).litzsim"), "utf8"), "raced");
+  assert.deepEqual(fs.readFileSync(first.path), bytes);
+  assert.equal(fs.readdirSync(root).some(name => name.endsWith(".tmp")), false);
+  fs.writeFileSync(copy("Makefile"), "all:");
+  assert.equal((await duplicateFile({ root, path: copy("Makefile") }, access)).path, copy("Makefile (사본)"));
+  const outside = path.join(base, "outside.md"); fs.writeFileSync(outside, "outside");
+  await assert.rejects(duplicateFile({ root, path: outside }));
+  await assert.rejects(duplicateFile({ root: base, path: outside }, access));
+  fs.mkdirSync(copy("folder"));
+  await assert.rejects(duplicateFile({ root, path: copy("folder") }, access), /regular files/);
+  assert.deepEqual(fs.readdirSync(base).sort(), ["outside.md", "root"]);
 });
 
 test("image rename checks admitted Figure read models recursively plus applied unsaved snapshots", t => {

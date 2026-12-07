@@ -12,6 +12,8 @@ import { FieldError } from "../ui/primitives.tsx";
 
 export type FileAction = "rename" | "delete";
 export type FileActionHandler = (action: FileAction, root: string, entry: FolderEntry, name?: string, folderConfirmation?: FolderTrashConfirmation, client?: HostClient) => Promise<string>;
+/** Copies the file beside itself and returns the copy's path; undefined when the window reported a failure. */
+export type DuplicateFileHandler = (root: string, entry: FolderEntry, client: HostClient) => Promise<string | undefined>;
 
 export function FileActionDialog({ action, entry, trash, dirty, root, client, returnFocus, onExecute, onClose }: {
   action: FileAction; entry: FolderEntry; trash: boolean; dirty: boolean;

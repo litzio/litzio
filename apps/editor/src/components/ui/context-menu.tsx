@@ -13,6 +13,8 @@ export type ContextMenuAction = {
   disabled?: boolean;
   disabledReason?: string;
   disabledReasonSide?: ComponentProps<typeof TooltipContent>["side"];
+  /** Hover and keyboard-focus guidance for an available action, shown beside the item. */
+  hint?: string;
   danger?: boolean;
   run(): void;
 };
@@ -50,7 +52,7 @@ export function ContextMenu({ trigger, actions, disabled = false }: {
             </Primitive.Item>;
             return <Fragment key={action.id}>
               {index > 0 && action.group !== visible[index - 1]?.group && <Primitive.Separator className={MENU_SEPARATOR_CLASS} />}
-              {action.disabledReason ? <Tooltip><TooltipTrigger render={item} /><TooltipContent side={action.disabledReasonSide}>{action.disabledReason}</TooltipContent></Tooltip> : item}
+              {action.disabledReason ?? action.hint ? <Tooltip><TooltipTrigger render={item} /><TooltipContent side={action.disabledReason ? action.disabledReasonSide : "right"}>{action.disabledReason ?? action.hint}</TooltipContent></Tooltip> : item}
             </Fragment>;
           })}
         </Primitive.Popup>

@@ -1,11 +1,11 @@
 import type { HostClient } from "../host-client.ts";
 import type { FileAction } from "./FileActionDialog.tsx";
-import type { FileIdentity, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
+import type { DuplicateFileResponse, FileIdentity, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
 import { i18n, type MessageKey } from "../i18n.ts";
 import { splitDocumentPath } from "./document-path.ts";
 
 /**
- * Host requests for Rename, Delete, folder Trash and creation Undo, and how their replies read.
+ * Host requests for Rename, Delete, Duplicate, folder Trash and creation Undo, and how their replies read.
  * Every value is captured by the caller when the action starts (client, root, path, revision,
  * identity); nothing here reads tabs, sessions or the active tab, so a reply belongs to the
  * target the action started with.
@@ -55,6 +55,16 @@ export async function requestFileAction(client: HostClient, request: FileActionR
   }).catch(interrupted);
   const result: FileActionResult = await response.json().catch(interrupted);
   return { ok: response.ok, status: response.status, result };
+}
+
+/** Copies a file's saved bytes beside it; returns the copy's path. A lost reply may still have copied. */
+export async function requestFileDuplicate(client: HostClient, root: string, path: string): Promise<string> {
+  const interrupted = (): never => { throw new Error(i18n.t("The duplicate response was interrupted. Check the folder before trying again.")); };
+  const response = await client.request("/api/file-duplicate", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ root, path }) }).catch(interrupted);
+  const result: Partial<DuplicateFileResponse> & { error?: string } = await response.json().catch(interrupted);
+  if (!response.ok || typeof result.path !== "string") throw new Error(result.error ? i18n.t(result.error as MessageKey) : `File operation failed (${response.status})`);
+  return result.path;
 }
 
 /** The Host refused because these documents must be saved first. */

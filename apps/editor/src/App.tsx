@@ -1,6 +1,6 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
 import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } from "./shell/folder-requests.ts";
-import { checkCreatedFile, fileActionFailure, requestFileAction, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
+import { checkCreatedFile, fileActionFailure, requestFileAction, requestFileDuplicate, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
@@ -66,7 +66,7 @@ import { NewDialog } from "./shell/NewDialog.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
-import type { FileActionHandler } from "./shell/FileActionDialog.tsx";
+import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
 import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
@@ -1182,6 +1182,21 @@ function EditorApp() {
       operationRef.current = false; setFileOperationPending(false); setFigureRenamePending(false); setFileMovePending(false);
     }
   };
+  /** Saved bytes only: open tabs and their drafts stay as they are. */
+  const duplicateFile: DuplicateFileHandler = async (chosenRoot, entry, client) => {
+    if (operationRef.current) { setError({ key: "Wait for the current file operation to finish." }); return undefined; }
+    operationRef.current = true; setFileOperationPending(true);
+    try {
+      client.assertCurrent();
+      const path = await requestFileDuplicate(client, folders.rootOf(entry.path) ?? chosenRoot, entry.path);
+      folders.reveal(path);
+      return path;
+    } catch (cause) {
+      folders.refreshParents(entry.path);
+      setError(cause instanceof Error ? cause : messageOf(cause));
+      return undefined;
+    } finally { operationRef.current = false; setFileOperationPending(false); }
+  };
   renameImageRef.current = async (documentPath, imageUrl, name) => {
     const { directory } = splitDocumentPath(documentPath);
     const separator = documentPath.includes("\\") ? "\\" : "/";
@@ -2045,7 +2060,7 @@ function EditorApp() {
       <Sidebar onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
-        onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, undefined, client, identity)} fileActionsDisabled={busy || Boolean(continuation)}
+        onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
         isFileDirty={path => { const tab = tabs.find(tab => tab.path === path); return !!(tab && sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()); }}
         onWidth={setSidebarSize}
         open={sidebarOpen}

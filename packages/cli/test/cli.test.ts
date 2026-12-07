@@ -151,6 +151,31 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   assert.equal(readFileSync(source, "utf8"), "new");
 });
 
+test("duplicate CLI prints the Host receipt and refuses a path outside the root", async t => {
+  const root = path.join(fixtures, "duplicate-cli"); mkdirSync(root);
+  const source = path.join(root, "circuit.litzsim");
+  writeFileSync(source, "saved");
+  const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), null));
+  await listenForFetch(server);
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const address = server.address() as { port: number };
+  let stdout = "";
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return originalWrite(text);
+    stdout += text; return true;
+  });
+  assert.equal(await runCliAsync(["duplicate", source, "--root", root, "--host", `http://127.0.0.1:${address.port}`, "--json"]), 0);
+  const receipt = JSON.parse(stdout);
+  assert.equal(receipt.path, path.join(root, "circuit (사본).litzsim"));
+  assert.equal(receipt.revision, textRevision("saved"));
+  assert.equal(readFileSync(receipt.path, "utf8"), "saved");
+  stdout = "";
+  assert.equal(await runCliAsync(["duplicate", fixture, "--root", root, "--host", `http://127.0.0.1:${address.port}`, "--json"]), 1);
+  assert.equal(typeof JSON.parse(stdout).error, "string");
+  assert.deepEqual(readdirSync(root).sort(), ["circuit (사본).litzsim", "circuit.litzsim"]);
+});
+
 test("folder-trash CLI shares Host receipts, inspection and unavailable-trash refusal", async t => {
   const root = path.join(fixtures, "folder-cli"); mkdirSync(root);
   const child = path.join(root, "child"); mkdirSync(child);
@@ -796,7 +821,7 @@ test("litzio help exits successfully", () => {
     }
     const help = args.length === 0 ? result.stderr : result.stdout;
     const expectedGroups: Record<string, string[]> = {
-      "Create and inspect": ["compare", "create", "folder-trash", "inspect", "move", "templates"],
+      "Create and inspect": ["compare", "create", "duplicate", "folder-trash", "inspect", "move", "templates"],
       "Check": ["check"],
       "Edit — batch": ["apply-batch"],
       "Edit — insert blocks": ["insert-block", "insert-heading", "insert-admonition", "insert-quote", "insert-divider", "insert-equation", "insert-figure", "insert-list", "insert-code-block"],
