@@ -1029,6 +1029,9 @@ function EditorApp() {
     const tab = tabs.find(tab => tab.path === entry.path);
     const owner = tab && sessions.current.get(tab.id);
     const client = formSession ? formSession.client : owner?.client ?? capturedClient ?? getHostClient();
+    // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
+    const screenClient = hostConnection.getScreenClient();
+    const sameConnection = (tabClient: HostClient) => tabClient === client || tabClient === screenClient && screenClient.url("/") === client.url("/");
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
     owner?.suspendRecovery();
@@ -1150,7 +1153,7 @@ function EditorApp() {
           return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
         }));
         setViewTabs(previous => previous.map(tab => {
-          if (tab.client !== client) return tab;
+          if (!sameConnection(tab.client)) return tab;
           // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
           const current = tab.currentFile === entry.path ? { ...tab, currentFile: path } : tab;
           if (!destinationFolder) return current;
@@ -1173,7 +1176,7 @@ function EditorApp() {
       } else {
         for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
         setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
-        setViewTabs(previous => previous.map(tab => tab.client === client && tab.currentFile &&
+        setViewTabs(previous => previous.map(tab => sameConnection(tab.client) && tab.currentFile &&
           (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? { ...tab, currentFile: undefined } : tab));
       }
       rememberTabs();
