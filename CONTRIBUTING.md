@@ -52,6 +52,7 @@ pnpm --filter @litzio/editor build
 ### 공개 소개 페이지
 
 - 기능이 바뀌어 공개 소개가 현재 동작과 어긋나면 `site/`의 설명과 해당 화면 캡처도 함께 고친다.
+- 글꼴은 `site/fonts/`에 Pretendard에서 잘라 둔 두 파일이다. 첫 파일은 지금 쓰는 글자를 담고, 둘째 파일은 그 밖의 한글이 나올 때만 브라우저가 받는다. 문구를 고친 뒤 `python scripts/site-fonts.py`(fonttools·brotli 필요)를 실행하면 첫 파일을 새 문구에 맞춘다.
 - [Pages 워크플로](.github/workflows/pages.yml)는 `site/**` 또는 워크플로 자체가 `master`에서 바뀌면 `site/`를 그대로 게시한다. 저장소 Pages 소스는 **GitHub Actions**로 설정한다. 첫 게시나 재게시가 필요하면 `master`에서 이 워크플로를 수동으로 실행한다.
 
 ### Review and sequential merge
