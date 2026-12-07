@@ -67,6 +67,16 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const panel = page.getByRole("tabpanel", { name: "Other sources", exact: true });
   const row = (name = "Catalog screen fixture") => panel.getByRole("region", { name, exact: true });
   const progress = row().getByRole("list", { name: "Plugin apply progress" });
+  const setCaptureLanguage = async language => {
+    await page.evaluate(language => {
+      localStorage.setItem("litzio.uiLanguage", language);
+      localStorage.setItem("litzio.theme", "light");
+    }, language);
+    await page.reload();
+    await page.getByRole("button", { name: /^(Settings|설정)$/ }).click();
+    await page.getByRole("button", { name: /^(Plugins|플러그인)$/ }).click();
+  };
+  const captureUnpublish = (state, size) => page.screenshot({ path: `tmp/plugin-unpublish-2245/${state}-${size}.png` });
   const captureSource = async state => {
     if (!screenshots) return;
     await page.mouse.move(0, 0);
@@ -270,6 +280,21 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await publishButton.click();
   await expect(row().getByText("Published", { exact: true })).toBeVisible();
   await expect(publishButton).toBeHidden();
+  const unpublish = row().getByRole("button", { name: "Unpublish Catalog screen fixture…", exact: true });
+  await unpublish.click();
+  const unpublishDialog = page.getByRole("dialog", { name: "Unpublish plugin?", exact: true });
+  await expect(unpublishDialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  if (screenshots) {
+    await page.mouse.move(0, 0);
+    await captureUnpublish("confirm", "1440-light");
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await captureUnpublish("confirm", "1440-dark");
+    await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  }
+  await unpublishDialog.getByRole("button", { name: "Unpublish", exact: true }).click();
+  await expect(unpublishDialog).toBeHidden();
+  await expect(row().getByText("Not in this source", { exact: true })).toBeVisible();
+  await expect(unpublish).toBeHidden();
   // A copy installed from its local folder can switch to the source that already lists it, even where it can also publish.
   await addSource(sourceFixture.source, false, true);
   const receive = row().getByRole("button", { name: "Get Catalog screen fixture from this source", exact: true });
@@ -277,6 +302,29 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   expect(await receive.evaluate((button, other) => !!(button.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
     await publishButton.elementHandle())).toBe(true);
   await captureSource("receive");
+  if (screenshots) {
+    await page.mouse.move(0, 0);
+    await captureUnpublish("row", "1440-light");
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await captureUnpublish("row", "1920-light");
+    await page.setViewportSize({ width: 640, height: 900 });
+    await setCaptureLanguage("ko");
+    await page.getByRole("tab", { name: "기타 배포처", exact: true }).click();
+    await page.getByLabel("배포처 주소").selectOption({ label: "Team plugins" });
+    const unpublishKorean = page.getByRole("button", { name: "Catalog screen fixture 배포에서 빼기…", exact: true });
+    await expect(unpublishKorean).toBeVisible();
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await page.mouse.move(0, 0);
+    await captureUnpublish("row", "640-dark-ko");
+    await unpublishKorean.click();
+    const koreanDialog = page.getByRole("dialog", { name: "플러그인을 배포에서 뺄까요?", exact: true });
+    await captureUnpublish("confirm", "640-dark-ko");
+    await koreanDialog.getByRole("button", { name: "취소", exact: true }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setCaptureLanguage("en");
+    await sourceTab.click();
+    await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
+  }
   await receive.click();
   const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
   await expect(replaceDialog.getByText(/Settings and data are kept/)).toBeVisible();
@@ -294,15 +342,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
 
   const web = await sourceFixture.web();
-  const setCaptureLanguage = async language => {
-    await page.evaluate(language => {
-      localStorage.setItem("litzio.uiLanguage", language);
-      localStorage.setItem("litzio.theme", "light");
-    }, language);
-    await page.reload();
-    await page.getByRole("button", { name: /^(Settings|설정)$/ }).click();
-    await page.getByRole("button", { name: /^(Plugins|플러그인)$/ }).click();
-  };
   const webPanel = page.getByRole("tabpanel", { name: /^(Other sources|기타 배포처)$/ });
   const webRow = webPanel.getByRole("region", { name: "Catalog screen fixture", exact: true });
   const captureWeb = async (name, theme) => {

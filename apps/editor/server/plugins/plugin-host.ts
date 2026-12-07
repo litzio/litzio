@@ -11,7 +11,7 @@ import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginP
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
-import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
@@ -46,6 +46,7 @@ const publishInput = z.union([
 ]);
 const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional(), replace: z.boolean().optional() });
 const sourceLocatorInput = z.strictObject({ source: z.string().min(1) });
+const unpublishInput = sourceLocatorInput.extend({ id: pluginId, sha256: sha256.optional() });
 const sourceCreateInput = sourceLocatorInput.extend({ name: sourceName });
 
 
@@ -848,6 +849,16 @@ export class PluginHost {
       enterApplyStage(progress, "downloading");
       const plugin = await stageBundle(directory, entry, stage, (received, total) => {
         if (progress) progress.download = { received, total };
+      }).catch(async error => {
+        if (action !== "reload" || !(error instanceof CatalogError) || error.code !== "bundle_missing") throw error;
+        const catalog = await readCatalog(directory).catch(() => undefined);
+        if (!catalog) throw error;
+        const current = catalog.plugins.find(item => item.id === id);
+        if (!current) throw new CatalogError(error.code, "This plugin was removed from the source. The installed copy can still be used.", "plugin-unlisted");
+        if (current.sha256 !== entry.sha256) {
+          throw new CatalogError(error.code, "This version is no longer in the source. Update the plugin.", "version-unlisted");
+        }
+        throw error;
       });
       const manifest = this.precheckSourceManifest(plugin);
       if (manifest.id !== id || (manifest.version ?? null) !== entry.version) throw new CatalogError("invalid_bundle", "The plugin ID or version differs from the source list.");
@@ -1166,11 +1177,12 @@ export class PluginHost {
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
     if (action === "screen-storage" || action === "storage-show" || action === "storage-clear") return this.invokeStorage(action, args);
     const publishing = action === "publish" ? publishInput.parse(args) : undefined;
+    const unpublishing = action === "unpublish" ? unpublishInput.parse(args) : undefined;
     const catalogInstall = action === "install" && args.id !== undefined && args.source !== undefined ? catalogInstallInput.parse(args) : undefined;
     const creatingSource = action === "source-create" ? sourceCreateInput.parse(args) : undefined;
     const sourceLocator = ["source-add", "source-remove", "source-show", "source-writable", "source-publications"].includes(action) ? sourceLocatorInput.parse(args).source : creatingSource?.source;
     if (action === "source-list") z.strictObject({}).parse(args);
-    else if (!publishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
+    else if (!publishing && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
     if (action === "list") return this.list().then(plugins => ({ plugins, pluginSdkVersion: SDK_VERSION }));
     const github = this.github.forOperation();
     if (action === "source-plugins") return github.find(args.source!).then(found => ({ ...found,
@@ -1191,7 +1203,10 @@ export class PluginHost {
       progress.finishedAt = Date.now();
       if (outcome === "failure") {
         progress.error = applyFailureMessage(error);
-        if (error instanceof CatalogError) progress.code = error.code;
+        if (error instanceof CatalogError) {
+          progress.code = error.code;
+          if (error.reason) progress.reason = error.reason;
+        }
       }
     };
     const logResult = (outcome: "success" | "failure", error?: unknown) => {
@@ -1228,7 +1243,7 @@ export class PluginHost {
       };
       const catalogFailure = (error: unknown, fallback?: string) => {
         const issue = catalogError(error, fallback);
-        return { code: issue.code, error: issue.message, receipt: receipt("failure", issue) };
+        return { code: issue.code, error: issue.message, ...(issue.reason ? { reason: issue.reason } : {}), receipt: receipt("failure", issue) };
       };
       if (action === "source-list" || sourceLocator) {
         try {
@@ -1257,6 +1272,17 @@ export class PluginHost {
           "installed" in publishing && sha256.safeParse(publishing.to).success ? publishing.to : undefined);
         try { return { ...await this.publish(publishing, github, creationScope, progress), receipt: receipt("success") }; }
         catch (error) { return catalogFailure(error, "Unable to prepare and publish the plugin. Check the build output, dependencies, and source folder."); }
+      }
+      if (unpublishing) {
+        try {
+          assertWritableSource(unpublishing.source);
+          const target = await this.sources.open(unpublishing.source, true);
+          if (target.official) throw new CatalogError("source_official", "Plugins cannot be unpublished from the official source.");
+          assertWritableSource(target.directory);
+          if (creationScope) await catalogDirectory(target.directory, creationScope);
+          const result = await unpublishBundle(target.directory, unpublishing.id, unpublishing.sha256);
+          return { ...result, receipt: receipt("success") };
+        } catch (error) { return catalogFailure(error); }
       }
       if (action === "install") {
         let file = "artifact directory";

@@ -1,7 +1,7 @@
 import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 import type { PluginActivation, PluginActivationFailure } from "../shared/plugin-activation.ts";
-import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
+import type { MissingPluginBundleReason, PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
 import { useEffect, useRef, useState } from "react";
 import { useHostClient } from "./host-context.tsx";
 import type { PluginStatus } from "@litzio/plugin-sdk";
@@ -77,10 +77,11 @@ export function usePlugins(active = true, observeApply = false) {
     }
     if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
     else window.dispatchEvent(new Event("plugins-changed"));
-    if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error);
+    if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error, value.reason);
+    return value as { unreferencedBundles?: number };
   } };
 }
 
 export class PluginSourceError extends Error {
-  constructor(readonly code?: string, message?: string) { super(message ?? "Plugin operation failed"); }
+  constructor(readonly code?: string, message?: string, readonly reason?: MissingPluginBundleReason) { super(message ?? "Plugin operation failed"); }
 }

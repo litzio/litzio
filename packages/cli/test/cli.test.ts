@@ -3503,7 +3503,7 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
   assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
 });
 
-test("plugin CLI exposes official source results and the removal failure receipt", async t => {
+test("plugin CLI exposes official source results and publication removal receipts", async t => {
   const origin = "http://127.0.0.1:5180";
   const source = { sourceId: "a".repeat(64), path: "https://example.invalid/official/", official: true };
   const cases = [
@@ -3514,6 +3514,9 @@ test("plugin CLI exposes official source results and the removal failure receipt
       result: { code: "source_official", error: "The official plugin source cannot be removed." }, exit: 1 },
     { args: ["install", "local.example", "--source", source.sourceId],
       body: { action: "install", id: "local.example", source: source.sourceId }, result: { id: "local.example" }, exit: 0 },
+    { args: ["unpublish", "local.example", "--from", "C:/shared/plugins"],
+      body: { action: "unpublish", id: "local.example", source: "C:/shared/plugins" },
+      result: { entry: { id: "local.example" }, unreferencedBundles: 1 }, exit: 0 },
   ];
   let output = "";
   t.mock.method(process.stdout, "write", (chunk: string) => { output += chunk; return true; });
