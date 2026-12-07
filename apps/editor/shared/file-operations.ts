@@ -33,7 +33,7 @@ export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expe
 export type FileRelocationRequest = RenameFileRequest | MoveFileRequest;
 export type DuplicateFileRequest = Pick<FileOperationRequest, "root" | "path">;
 export type SaveAsSuggestion = DuplicateFileRequest & { extension: string };
-export type SaveAsRequest = DuplicateFileRequest & { target: string; bytes?: boolean };
+export type SaveAsRequest = DuplicateFileRequest & { target: string; targetRoot?: string; bytes?: boolean };
 /** The new file and its saved bytes, the same receipt as document creation. */
 export type DuplicateFileResponse = { path: string; revision: string; identity: FileIdentity };
 export type MediaReplacement = { from: string; to: string };

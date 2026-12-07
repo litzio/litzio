@@ -130,7 +130,7 @@ const COMMANDS: CommandSpec[] = [
     details: ["inspect lists deleted and retained data. apply requires the reviewed revision and confirmation; live Desktop/Host/CLI writers refuse reset. External browser profiles and provider accounts remain untouched."] },
   { name: "folder-trash", group: "Create and inspect", summary: "Move a child folder to OS Trash", usage: `${brand.cliCommand} folder-trash <path> --root <folder> [--host <origin>] [--check | --revision <sha256>] --json`, details: ["Only descendants of root are eligible. No permanent deletion. --check inspects file count and external image references without moving. Receipts distinguish refusal before mutation from uncertain OS results. Window drafts are not visible to CLI."] },
   { name: "duplicate", group: "Create and inspect", summary: "Copy a file beside itself", usage: `${brand.cliCommand} duplicate <path> --root <folder> [--host <origin>] --json`, details: ["Copies the saved bytes to \"<name> (사본).<ext>\", or the next free \"(사본 N)\", in the same folder. Never overwrites. Prints the new path, revision and identity. Window drafts are not visible to CLI."] },
-  { name: "save-as", group: "Create and inspect", summary: "Save a file under a new name", usage: `${brand.cliCommand} save-as <path> <target> --root <folder> [--bytes] [--host <origin>] --json`, details: ["The new path must be inside the same Root, use the original extension and be unused. Cross-folder Markdown copies keep relative references pointing to the original files. Use --bytes for an opaque plugin file. Bibliography files are excluded. Prints the new path, revision and identity."] },
+  { name: "save-as", group: "Create and inspect", summary: "Save a file under a new name", usage: `${brand.cliCommand} save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`, details: ["The target must be unused and keep the original extension. --target-root defaults to --root. When a Markdown copy changes folders, local references must stay within the destination Root. Text Markdown can change folders when its read tree establishes that it has no local relative references. Use --bytes for an opaque plugin file. Bibliography files are excluded. Prints the new path, revision and identity."] },
   { name: "move", group: "Create and inspect", summary: "Move a file within a folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`, details: ["Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
   { name: "templates", group: "Create and inspect", summary: "List, read or save document templates",
@@ -1429,7 +1429,8 @@ export async function runCliAsync(args: string[]): Promise<number> {
       for (let index = 0; index < tokens.length; index++) {
         const option = tokens[index];
         const flag = option === "--json" || savingAs && option === "--bytes";
-        if ((!flag && option !== "--root" && option !== "--host") || options.has(option)) throw new Error(commandHelp(command));
+        const valued = option === "--root" || option === "--host" || savingAs && option === "--target-root";
+        if ((!flag && !valued) || options.has(option)) throw new Error(commandHelp(command));
         const value = flag ? undefined : tokens[++index];
         if (!flag && (!value || value.startsWith("--"))) throw new Error(commandHelp(command));
         options.set(option, value);
@@ -1437,7 +1438,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const root = options.get("--root");
       if (!source || source.startsWith("--") || savingAs && (!target || target.startsWith("--")) || !root || !options.has("--json")) throw new Error(commandHelp(command));
       const input = { root, path: source };
-      const saveAs = target ? { ...input, target, bytes: options.has("--bytes") } : undefined;
+      const saveAs = target ? { ...input, target, targetRoot: options.get("--target-root"), bytes: options.has("--bytes") } : undefined;
       const host = options.get("--host");
       if (!host) {
         process.stdout.write(JSON.stringify(saveAs ? await saveFileAs(saveAs) : await duplicateFile(input)) + "\n");

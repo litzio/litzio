@@ -1290,27 +1290,40 @@ export function rewriteDocumentLinks(document: MystDocument, rewrite: (url: stri
   return rewriteReferenceUrls(document, (url, kind) => kind === "link" ? rewrite(url) : url);
 }
 
-/** Rebase local references. The caller supplies only the filesystem's relative-path calculation. */
-export function rebaseDocumentReferences(document: MystDocument, rebasePath: (relative: string) => string): MystDocument {
-  const isRelative = (value: string) => !!value && !/^[\\/]/.test(value) && !URL.canParse(value);
+function relativeReferencePath(url: string, kind: "link" | "image"): string | undefined {
+  const candidate = kind === "link" ? url.split(/[?#]/, 1)[0]! : url;
+  if (candidate && !/^[\\/]|^[a-z][a-z\d+.-]*:/i.test(candidate)) return candidate;
+}
+
+/** Prefix relative destinations without normalizing their authored spelling. */
+export function rebaseDocumentReferences(document: MystDocument, prefix: string,
+  check?: (path: string, kind: "link" | "image", original: string) => void): MystDocument {
+  const linkPrefix = prefix.split("/").map(encodeURIComponent).join("/");
   return rewriteReferenceUrls(document, (url, kind) => {
-    if (!isRelative(url)) return url;
-    if (kind === "image") {
-      const rebased = rebasePath(url);
-      return URL.canParse(rebased) ? "./" + rebased : rebased;
-    }
-    const suffixStart = url.search(/[?#]/);
-    const relative = suffixStart < 0 ? url : url.slice(0, suffixStart);
-    const suffix = suffixStart < 0 ? "" : url.slice(suffixStart);
-    if (!relative || /\\|%(?:5c|00)/i.test(relative)) return url;
-    let decoded: string;
-    try { decoded = decodeURIComponent(relative); }
-    catch { return url; }
-    if (!isRelative(decoded) || decoded.includes("\0")) return url;
-    const rebased = rebasePath(decoded);
-    return rebased.split("/").map(encodeURIComponent).join("/") +
-      (relative.endsWith("/") && !rebased.endsWith("/") ? "/" : "") + suffix;
+    const relative = relativeReferencePath(url, kind);
+    if (!relative) return url;
+    const base = kind === "link" ? linkPrefix : prefix;
+    const joined = base ? base + "/" + relative : relative;
+    const rebased = URL.canParse(joined) ? "./" + joined : joined;
+    check?.(rebased, kind, relative);
+    return rebased + url.slice(relative.length);
   });
+}
+
+/** Use the existing read tree for text Markdown. Opaque syntax cannot establish absence of references. */
+export function hasNoLocalMarkdownReferences(source: string): boolean {
+  const transparent = new Set(["root", "frontmatter", "paragraph", "heading", "text", "strong", "emphasis",
+    "delete", "break", "inlineCode", "code", "blockquote", "list", "listItem", "thematicBreak", "link", "image",
+    "table", "tableRow", "tableCell", "admonition", "footnoteDefinition", "footnoteReference", "htmlComment",
+    "container", "caption", "crossReference", "math", "inlineMath"]);
+  const inspect = (node: MystNode): boolean => {
+    if (!transparent.has(node.type) || node.type === "container" && node.kind !== "figure") return false;
+    if ((node.type === "link" || node.type === "image") &&
+        (typeof node.url !== "string" || relativeReferencePath(node.url, node.type))) return false;
+    return node.children?.every(inspect) ?? true;
+  };
+  try { return inspect(parse(source, { documentMetadata: true })); }
+  catch { return false; }
 }
 
 function rewriteReferenceUrls(document: MystDocument, rewrite: (url: string, kind: "link" | "image") => string): MystDocument {

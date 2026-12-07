@@ -175,8 +175,9 @@ The document must have a saved file and an opened folder containing it. Unsaved 
 and unapplied drafts disable the action with guidance on hover and keyboard focus.
 The [location and name form](plugin-screens-v1.md#새-파일-위치와-이름-2098) starts in
 the source folder with the first available copy name and the original extension.
-The source and destination use the same opened folder as their Root. An existing
-name is reported in the form. The copy opens and receives focus in a new tab in
+The destination can be under any opened folder. The form reports name conflicts
+and refuses locations where relative references would leave the destination Root
+or cannot be safely relocated from text Markdown. The copy opens and receives focus in a new tab in
 the source group, or in the main window if the source is detached. The source tab
 and file stay in place. Bibliography files are excluded. Explorer retains its
 same-folder Duplicate action. [Plugin screens](plugin-screens-v1.md#화면이-다루는-파일-2236)

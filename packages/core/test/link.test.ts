@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { posix } from "node:path";
 import test from "node:test";
 import { parse as parseDocument, rebaseDocumentReferences, rewriteDocumentLinks, serialize as serializeDocument } from "../src/index.ts";
 import {
@@ -29,13 +28,20 @@ test("rebasing a copy changes only relative image and file-link destinations", (
     ":::{figure} https://example.org/remote.svg\n\nRemote.\n:::",
   ].join("\n\n") + "\n";
   const original = parseDocument(source);
-  const next = rebaseDocumentReferences(original, relative => posix.relative("/root/copies", posix.resolve("/root/original", relative)));
+  const next = rebaseDocumentReferences(original, "../original");
   const output = serializeDocument(next);
-  for (const url of ["../original/assets/a%20b.pdf?download#section", "../manual.md", "/shared/note.md", "C:/Shared/note.md",
+  for (const url of ["../original/assets%2Fa%20b.pdf?download#section", "../original/../manual.md", "/shared/note.md", "C:/Shared/note.md",
     "https://example.org/notes", "#section", "../original/original.md#section", "../original/pictures/diagram.svg",
-    "../original/near.svg", "../original/note.md", "https://example.org/remote.svg"]) assert.ok(output.includes(url), url);
+    "../original/../original/near.svg", "../original/./note.md", "https://example.org/remote.svg"]) assert.ok(output.includes(url), url);
   assert.equal(serializeDocument(parseDocument(output)), output);
   assert.match(serializeDocument(original), /\[self\]\(original.md#section\)/);
+});
+
+test("rebasing preserves distinct spellings of adjacent relative links", () => {
+  const original = parseDocument("[First](api%2Fmanual.md)[Second](api/manual.md)\n");
+  const rebased = serializeDocument(rebaseDocumentReferences(original, ".."));
+  assert.equal(rebased, "[First](../api%2Fmanual.md)[Second](../api/manual.md)\n");
+  assert.equal(serializeDocument(parseDocument(rebased)), rebased);
 });
 
 function paragraph(document: MystDocument, index = 0) {

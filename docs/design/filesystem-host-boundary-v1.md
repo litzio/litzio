@@ -633,22 +633,24 @@ not retried locally.
 
 `GET /api/file-save-as?root=…&path=…&extension=…` suggests the next available copy
 name using Duplicate's naming sequence. It does not reserve the name.
-`POST /api/file-save-as` accepts `{root, path, target, bytes?}`. The source is a
-regular file. Both paths use the same selected Root with the existing Host
-RootAccess and source/parent symlink checks. The target's extension must match the
+`POST /api/file-save-as` accepts `{root, path, target, targetRoot?, bytes?}`. The
+source is a regular file inside its opened Root. The destination can use another
+opened Root supplied as `targetRoot`, which defaults to `root`. Both Roots use
+existing Host RootAccess and source/parent symlink checks. The target's extension must match the
 source's extension. Bibliography files are refused. Exclusive creation keeps
 existing names and the source intact. Success returns `{path, revision, identity}`.
 The client handles tab opening separately after creation.
 
 Same-directory copies, plain-text files and opaque plugin files use the same
-byte-copy path as Duplicate. When Markdown is saved into another directory,
-Core rebases Figure and inline file-link references to their original targets and
-the Host uses the canonical document creation path, which requires native Markdown.
-Referenced files are shared
-with the source document. `bytes: true` applies the opaque copy behavior to plugin
-files of any supported extension.
+byte-copy path as Duplicate. For a native Markdown copy in another directory,
+Core prefixes the existing spellings of relative Figure images and file links.
+The Host checks their resolved locations against the destination Root before
+canonical creation and reports any escape in the form. Text Markdown can change
+folders as a byte copy when Core can establish it has no relative references.
+The form reports a refusal when references are present or their absence cannot be established.
+`bytes: true` applies the opaque copy behavior to plugin files across opened Roots.
 
-`litzio save-as <path> <target> --root <folder> [--bytes] [--host <origin>] --json`
+`litzio save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`
 invokes the same operation. Without `--host`, it uses the local filesystem.
 An interrupted Host request can have created the file.
 

@@ -1348,17 +1348,18 @@ function EditorApp() {
 
   async function submitSaveAs(form: SaveAsForm, directory: string, name: string): Promise<string> {
     const source = saveAsSource(form.id);
-    if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client ||
-        !saveAsRoots.includes(form.root) || !containsFolder(form.root, directory)) return i18n.t("Unavailable");
-    if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");
     const target = childPath(directory, name);
+    const targetRoot = containingRoot(saveAsRoots, target);
+    if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client ||
+        !saveAsRoots.includes(form.root) || !targetRoot) return i18n.t("Unavailable");
+    if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");
     const pluginFile = source.pluginFile;
     if (pluginFile && !matchesFileAction(pluginFile.action, target)) return i18n.t("The file extension must stay the same.");
     operationRef.current = true;
     setFileOperationPending(true);
     let path: string;
     try {
-      path = await requestSaveAs(form.client, { root: form.root, path: form.path, target, bytes: !!pluginFile });
+      path = await requestSaveAs(form.client, { root: form.root, path: form.path, target, targetRoot, bytes: !!pluginFile });
     } catch (cause) {
       folders.refreshParents(target);
       return messageOf(cause);
@@ -2625,7 +2626,7 @@ function EditorApp() {
       <NewDialog open={!!saveAsForm} busy={busy}
         newFile={{ extension: saveAsForm?.extension ?? "", defaultName: saveAsForm?.name, title: i18n.t("Save as…"), submitLabel: i18n.t("Save") }}
         destinations={saveAsForm ? [
-          ...saveAsLocations.filter(location => containsFolder(saveAsForm.root, location.path)),
+          ...saveAsLocations,
           ...(!saveAsLocations.some(location => location.path === saveAsForm.directory)
             ? [{ path: saveAsForm.directory, label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") }] : []),
         ] : []}

@@ -220,12 +220,14 @@ already express these states. Migration and stored-data compatibility are out of
 
 ## Interfaces and errors
 
-`rebaseDocumentReferences(document, rebasePath)` applies a filesystem-relative
-path mapping to the Figure images and ordinary relative file links in a document.
+`rebaseDocumentReferences(document, prefix, check?)` prefixes relative Figure images
+and ordinary file links while preserving their original destination spelling.
 Absolute addresses, URL schemes and anchor-only links keep their destinations.
 Link query strings, fragments, titles and text are kept. The Host supplies the
-path calculation for the two folders, then uses the canonical serializer and
-exclusive document creation to [save the copy](filesystem-host-boundary-v1.md#save-as-775).
+relative prefix and validates the resulting paths within the destination Root
+before canonical serialization and exclusive creation. For text Markdown,
+`hasNoLocalMarkdownReferences(source)` uses the existing read tree to establish
+when an unchanged [copy can change folders](filesystem-host-boundary-v1.md#save-as-775).
 
 - Label rename (#216): `update-label --update-references true` calls Core `updateLabel` with `{ updateReferences: true }` for an existing Equation/Figure/Table/section label. It atomically updates only references previously resolved to that target, preserving display content and refusing conflicts or meaning changes; omission/`false` keeps references untouched. Single edits and `apply-batch` share this option. [Section references](section-references-v1.md#opt-in-label-rename-with-references-216) defines resolution, implicit heading IDs and refusals. The implemented [Editor entry point](section-references-v1.md#editor) uses this Core opt-in for non-empty label renames. Native admission is unchanged.
 - Equation authoring: `insert-equation <file> --at <index|end> --latex <latex> [--label <label>]` composes Core `insertEquation` and `updateLabel` in one edit and one file replacement. Empty LaTeX is supported; the shared [label collision rules](section-references-v1.md#core), including implicit heading IDs, apply; failures preserve the original. Single commands and `apply-batch` share this contract (#280).
