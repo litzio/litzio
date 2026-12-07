@@ -153,14 +153,22 @@ queue에서 병합 없이 빠지면 원인을 먼저 가른다.
 - **충돌(`CONFLICTING`):** 원래 작업자에게 `origin/master` merge와 충돌 해결을 맡긴다. 앞서 병합된 PR이 무엇을 바꿨는지 함께 알려 준다.
 - **이유 확인:** `queue-watch`가 끝났다는 것은 상태가 바뀌었다는 뜻일 뿐이다. 반드시 `gh pr view <N> --json state`로 병합 여부를 확인한다. 빠진 이유는 GraphQL `RemovedFromMergeQueueEvent.reason`(예: `failed_checks`)으로 본다.
 - **같은 무관한 실패가 여러 PR의 queue를 막으면:** 이슈를 등록하고 다른 예정 작업보다 먼저 고친다. 막힌 PR은 원인 기록 댓글과 함께 다시 enqueue한다.
-- **merge_group CI 실패:** `gh run list --event merge_group`에서 실패 run을 찾고 `gh run view <id> --log-failed`로 시나리오를 확인한다. 이 PR의 테스트면 원래 작업자에게 4절 기준으로 판정·수정을 맡긴다. 앞서 병합된 다른 PR이 만든 master 결함이면 새 worktree에서 별도 수정 PR을 만들고, 원래 PR은 head가 그대로이므로 그 사실을 댓글에 남기고 다시 enqueue한다.
+- **merge_group CI 실패:** `gh run list --event merge_group`에서 실패 run을 찾고 `gh run view <id> --log-failed`로 시나리오를 확인한다. 이 PR의 테스트면 원래 작업자에게 4절 기준으로 판정·수정을 맡긴다. 앞서 병합된 다른 PR이 만든 master 결함이면 새 worktree에서 별도 수정 PR을 만들고, 원래 PR은 head가 그대로이므로 그 사실을 댓글에 남기고 다시 enqueue한다. 이 PR과 무관하고 PR CI·직전 queue에서는 통과한 간헐 실패면 artifact로 원인을 가린 뒤 이슈로 기록하고(있는 이슈면 댓글) 다시 enqueue한다. 같은 원인이 두 번째 PR을 막으면 위 "여러 PR의 queue를 막으면"으로 처리한다.
 
 ## 7. 정리와 보고
 
 - PR이 병합된 것을 `state: MERGED`로 확인한 뒤에만 그 worktree를 archive한다(작업자와 리뷰어 포함). queue에서 빠졌을 때 고칠 작업자가 사라지지 않게 하기 위해서다. 결과만 남기고 끝난 조사·스파이크 작업자는 결과를 확인한 뒤 archive한다.
 - worktree를 archive하기 전에 그 폴더 안에 worktree 밖(특히 주 checkout)을 가리키는 junction·심볼릭 링크가 있는지 확인한다(PowerShell `Get-ChildItem <worktree> -Recurse -Force -Attributes ReparsePoint`에서 Target이 worktree 밖인 것). 있으면 링크 항목만 먼저 지운다(재귀 삭제 금지). archive가 링크를 따라가 주 checkout의 추적 파일을 지운 사고가 있었다(2026-11-23). 병합이나 archive 뒤 주 checkout은 `git status --short`의 줄 수가 0인지로 확인한다. 첫 줄(브랜치 표시)만 보지 않는다.
+- Paseo archive가 `Directory not empty`로 폴더를 남기면(Windows에서 흔하다) 손으로 지우지 않고 [remove-worktree.ps1](scripts/remove-worktree.ps1)을 쓴다. 이 스크립트는 다음을 한다.
+  - 주 checkout과 그 상위 경로는 거부한다.
+  - 추적 파일에 고친 것이 남은 등록 worktree는 거부한다.
+  - 링크 항목만 먼저 떼고, 링크가 0인 것을 확인한 뒤에 지운다.
+  - 지운 뒤 주 checkout의 상태와 바깥 링크 대상이 그대로인지 확인한다.
+  ```powershell
+  pwsh -File <skill>/scripts/remove-worktree.ps1 -Path <worktree 폴더> -Branch <병합된 로컬 브랜치>
+  ```
 - 하나의 PR이 병합될 때마다, 병합을 확인한 그 턴에서 맞물린 다음 작업을 시작한다. 선행 조건이 풀린 이슈의 작업자 배정, master 반영이 필요한 PR에 대한 지시가 여기에 해당한다. 그 뒤 사용자에게 다음 할 일을 짧게 보고한다. 병합 보고만 하고 멈추지 않는다.
-- 지휘 중 릴리스를 요청받으면 CONTRIBUTING의 발행 순서를 따른다. 게시는 소유자의 명시적 지시가 있을 때만 하고, 아무도 빌드로 써 보지 않은 화면 변경이 들어 있으면 Beta를 기본으로 한다. 실행하지 않은 검증(실제 설치·업데이트 등)은 그대로 보고한다.
+- 지휘 중 릴리스를 요청받으면 [release.md](references/release.md)의 순서로 한다. 게시는 소유자의 명시적 지시가 있을 때만 하고, 아무도 빌드로 써 보지 않은 화면 변경이 들어 있으면 Beta를 기본으로 한다. 실행하지 않은 검증(실제 설치·업데이트 등)은 그대로 보고한다.
 - 세션에서 얻은 지휘 교훈(지시문의 빈 곳, 빠진 확인, 새 공통 규칙)은 개인 메모리에만 두지 않는다. 세션을 끝내기 전에 이 스킬과 `references/`를 고치는 PR로 올리고 바뀐 문장을 소유자에게 보인다. 더할 때는 지울 조항을 함께 찾는다. 메모리는 다른 하네스의 오케스트레이터가 읽지 못하고, 다음 지시문을 쓸 때 강제로 읽히지 않는다.
 - 끝나면 확인한다: 대상 이슈의 상태, 열린 PR, 남은 worktree와 작업자. 직접 시작한 백그라운드 감시도 종료한다.
 - 최종 보고: 병합한 이슈·PR 표(리뷰 여부 포함), 저장소 절차에서 벗어난 점, 남은 일과 확인하지 못한 것(재현·실측·실제 IME 등), 리뷰의 비차단 메모, 처음 나온 간헐 실패, 정리 상태.
