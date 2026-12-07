@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { assertUnicode, commitFile, createFile, createFileFromPath, decodeUtf8, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
-import { hasNoLocalMarkdownReferences, parse, rebaseDocumentReferences, serialize, updateMediaReferences } from "@litzio/core";
+import { assertUnicode, commitFile, createFileFromPath, decodeUtf8, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
+import { parse, rebaseDocumentReferences, serialize, updateMediaReferences } from "@litzio/core";
 import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
 import { accessPath, actualFolderMembership, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
@@ -258,43 +258,29 @@ export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LO
         if (checkDestination() !== publication || canonicalFilePath(path.dirname(realTarget)) !== path.dirname(publication)) throw new FileAccessError();
       }, access);
     }
-    const textRefusal = "Cannot save here because relative references in text Markdown cannot be safely relocated.";
     const bytes = fs.readFileSync(file);
-    let source: string;
-    try { source = decodeUtf8(bytes); }
-    catch { throw new Error(textRefusal); }
-    let document: ReturnType<typeof parse> | undefined;
-    try { document = parse(source); }
-    catch {
-      if (!hasNoLocalMarkdownReferences(source)) throw new Error(textRefusal);
-    }
+    let document: ReturnType<typeof parse>;
+    try { document = parse(decodeUtf8(bytes)); }
+    catch { throw new Error("This document can only be saved in the same folder because its image and link paths cannot be rewritten."); }
 
-    let markdown: string | undefined;
-    if (document) {
-      const prefix = path.relative(directory, path.dirname(file)).split(path.sep).join("/");
-      const boundary = mediaBoundary(target, access, targetRoot, true);
-      const rebased = rebaseDocumentReferences(document, prefix, (relative, kind, original) => {
-        const refusal = () => new Error("Cannot save here because the document would contain references outside the destination folder.");
-        if (path.isAbsolute(prefix)) throw refusal();
-        try {
-          const decoded = kind === "image" ? relative : decodeURIComponent(relative);
-          if (kind === "link") {
-            const from = decodeURIComponent(original);
-            if (/^[\\/]|\0/.test(from) || process.platform === "win32" && /[\\:]/.test(from)) throw refusal();
-          }
-          const linked = path.resolve(directory, decoded);
-          if (!inside(targetRoot, linked) || !boundary.containsReal(linked, true)) throw refusal();
-        } catch { throw refusal(); }
-      });
-      markdown = serialize(rebased);
-    }
+    const prefix = path.relative(directory, path.dirname(file)).split(path.sep).join("/");
+    const boundary = mediaBoundary(target, access, targetRoot, true);
+    const rebased = rebaseDocumentReferences(document, prefix, (relative, kind, original) => {
+      const refusal = () => new Error("Cannot save here because the document would contain references outside the destination folder.");
+      if (path.isAbsolute(prefix)) throw refusal();
+      try {
+        const decoded = kind === "image" ? relative : decodeURIComponent(relative);
+        if (kind === "link") {
+          const from = decodeURIComponent(original);
+          if (/^[\\/]|\0/.test(from) || process.platform === "win32" && /[\\:]/.test(from)) throw refusal();
+        }
+        const linked = path.resolve(directory, decoded);
+        if (!inside(targetRoot, linked) || !boundary.containsReal(linked, true)) throw refusal();
+      } catch { throw refusal(); }
+    });
+    const markdown = serialize(rebased);
     assertOwner(request, owner, access);
     if (checkDestination() !== publication) throw new FileAccessError();
-    if (markdown === undefined) {
-      // Strict UTF-8 decoding preserves BOM and all other bytes. Publish the checked snapshot.
-      createFile(accessPath(target, access, true), source);
-      return { path: target, revision: textRevision(source), identity: fileIdentity(fs.lstatSync(target, { bigint: true })) };
-    }
     const { source: _source, ...receipt } = createDocumentSourceFile(target, markdown, access);
     return receipt;
   } catch (error) {

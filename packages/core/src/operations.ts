@@ -1310,22 +1310,6 @@ export function rebaseDocumentReferences(document: MystDocument, prefix: string,
   });
 }
 
-/** Use the existing read tree for text Markdown. Opaque syntax cannot establish absence of references. */
-export function hasNoLocalMarkdownReferences(source: string): boolean {
-  const transparent = new Set(["root", "frontmatter", "paragraph", "heading", "text", "strong", "emphasis",
-    "delete", "break", "inlineCode", "code", "blockquote", "list", "listItem", "thematicBreak", "link", "image",
-    "table", "tableRow", "tableCell", "admonition", "footnoteDefinition", "footnoteReference", "htmlComment",
-    "container", "caption", "crossReference", "math", "inlineMath"]);
-  const inspect = (node: MystNode): boolean => {
-    if (!transparent.has(node.type) || node.type === "container" && node.kind !== "figure") return false;
-    if ((node.type === "link" || node.type === "image") &&
-        (typeof node.url !== "string" || relativeReferencePath(node.url, node.type))) return false;
-    return node.children?.every(inspect) ?? true;
-  };
-  try { return inspect(parse(source, { documentMetadata: true })); }
-  catch { return false; }
-}
-
 function rewriteReferenceUrls(document: MystDocument, rewrite: (url: string, kind: "link" | "image") => string): MystDocument {
   const next = cloneDocument(document);
   const visit = (node: MystNode) => {

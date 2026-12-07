@@ -159,7 +159,6 @@ export const updateEnumerator = fence(operations.updateEnumerator);
 export const updateFigure = fence(operations.updateFigure);
 export const updateMediaReferences = fence(operations.updateMediaReferences);
 export const rebaseDocumentReferences = fence(operations.rebaseDocumentReferences);
-export const hasNoLocalMarkdownReferences = operations.hasNoLocalMarkdownReferences;
 export const rewriteDocumentLinks = fence(operations.rewriteDocumentLinks);
 export const updateTableCell = fence(operations.updateTableCell);
 export const tryUpdateTableCells = fence(operations.tryUpdateTableCells);

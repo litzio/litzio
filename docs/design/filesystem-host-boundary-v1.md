@@ -645,9 +645,8 @@ Same-directory copies, plain-text files and opaque plugin files use the same
 byte-copy path as Duplicate. For a native Markdown copy in another directory,
 Core prefixes the existing spellings of relative Figure images and file links.
 The Host checks their resolved locations against the destination Root before
-canonical creation and reports any escape in the form. Text Markdown can change
-folders as a byte copy when Core can establish it has no relative references.
-The form reports a refusal when references are present or their absence cannot be established.
+canonical creation and reports any escape in the form. Text Markdown supports byte
+copies in the same folder. A request to save it in another folder fails before publication.
 `bytes: true` applies the opaque copy behavior to plugin files across opened Roots.
 
 `litzio save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`
