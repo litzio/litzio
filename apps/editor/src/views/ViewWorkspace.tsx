@@ -13,8 +13,9 @@ import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, onCurrentFile, client, newFileLocation, visible }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, onCurrentFile, client, newFileLocation, visible }: {
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
+  tabTitle?: string;
   fileOpen?: ScreenFileOpen;
   notificationOpen?: ScreenNotificationOpen;
   newFileLocation?: ScreenNewFileLocation;
@@ -66,7 +67,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
   const loading = canReadCatalog && !problem && (catalogClient !== client || !!contribution?.activation);
   const code = active ? contribution?.code : undefined;
   useNotifications(code && problem ? [{
-    id: `plugin-screen-refresh:${id}`, context: screen.title, message: problem, severity: "error",
+    id: `plugin-screen-refresh:${id}`, context: tabTitle, message: problem, severity: "error",
   }] : []);
   const selection = fileOpen && contribution?.fileActions?.some(action =>
     action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path)) ? fileOpen : undefined;
@@ -74,7 +75,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
     <ScreenFrame title={screen.title}>
       <ScreenBoundary resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
         {code ? <ScreenVisibility.Provider value={visible}>
-          <NotificationScope value={{ name: screen.title, reveal: action => action() }}>
+          <NotificationScope value={{ name: tabTitle, reveal: action => action() }}>
             <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument}
               onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} newFileLocation={newFileLocation} />

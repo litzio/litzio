@@ -159,7 +159,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         localStorage.removeItem("litzio.openFolders.v2");
         localStorage.removeItem("litzio.collapsedFolderSections.v2");
         localStorage.removeItem("litzio.openTabs.v2");
-        localStorage.removeItem("litzio.detachedScreens");
+        localStorage.removeItem("litzio.detachedScreenTargets");
         localStorage.removeItem("litzio.uiLanguage");
         localStorage.removeItem("litzio.accentColor");
         localStorage.removeItem("litzio.theme");

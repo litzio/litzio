@@ -37,7 +37,8 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   }`;
   let legacy = false;
   await page.route("**/api/plugin-screens", route => route.fulfill({ json: {
-    screens: [{ plugin: "fixture.slow", id: "main", entry: "screen.jsx", title: "Slow save", primary: true, code: code(legacy), codeRevision: "1" }],
+    screens: [{ plugin: "fixture.slow", id: "main", entry: "screen.jsx", title: "Slow save", primary: true, code: code(legacy), codeRevision: "1",
+      fileActions: [{ id: "open-sample", label: "Open measurement screen", extensions: [".csv"], screenId: "main", icon: "FileText", openByDefault: false }] }],
     receipt: { outcome: "success" },
   } }));
   await page.reload();
@@ -108,9 +109,15 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   await workspace.getByRole("button", { name: "Work on measurements.CSV", exact: true }).click();
   await expect(viewed).toHaveText("measurements.CSV");
   await row("measurements.CSV").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open measurement screen", exact: true }).click();
+  const fileTab = page.getByRole("tab", { name: "measurements.CSV", exact: true });
+  await expect(fileTab).toHaveAttribute("aria-selected", "true");
+  await row("measurements.CSV").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete file…", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move to Trash", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(fileTab).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Slow save", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(viewed).toHaveText("No file opened");
   expect(await sendViewed()).toBeUndefined();
   await panel.getByRole("button", { name: "Close assistant", exact: true }).click();

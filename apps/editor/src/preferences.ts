@@ -205,17 +205,28 @@ export function writeOpenTabs(tabs: OpenTabsPreference): void {
   catch { /* Disabled storage leaves the current page's tabs usable. */ }
 }
 
-const DETACHED_SCREENS_KEY = `${brand.storagePrefix}.detachedScreens`;
+const DETACHED_SCREENS_KEY = `${brand.storagePrefix}.detachedScreenTargets`;
 
-export function readDetachedScreens(): string[] {
+type ScreenTarget = import("./views/view-page.ts").ScreenTarget;
+
+function isScreenTarget(value: unknown): value is ScreenTarget {
+  if (!value || typeof value !== "object" || !("plugin" in value) || typeof value.plugin !== "string" ||
+      !("screenId" in value) || typeof value.screenId !== "string") return false;
+  if (!("file" in value) || value.file === undefined) return true;
+  const file = value.file;
+  return !!file && typeof file === "object" && "path" in file && typeof file.path === "string" &&
+    "actionId" in file && typeof file.actionId === "string";
+}
+
+export function readDetachedScreens(): ScreenTarget[] {
   try {
     const value: unknown = JSON.parse(globalThis.localStorage?.getItem(DETACHED_SCREENS_KEY) ?? "null");
-    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string"))] : [];
+    return Array.isArray(value) ? value.filter(isScreenTarget) : [];
   } catch { return []; }
 }
 
-export function writeDetachedScreens(ids: ReadonlySet<string>): void {
-  try { globalThis.localStorage?.setItem(DETACHED_SCREENS_KEY, JSON.stringify([...ids])); }
+export function writeDetachedScreens(targets: Iterable<ScreenTarget>): void {
+  try { globalThis.localStorage?.setItem(DETACHED_SCREENS_KEY, JSON.stringify([...targets])); }
   catch { /* Disabled storage leaves the current page's tabs usable. */ }
 }
 

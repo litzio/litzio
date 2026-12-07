@@ -2,7 +2,7 @@ import { DETACHED_TAB_PARAMETER, detachedTabToken } from "../../shared/detached-
 import type { SessionSnapshot } from "../DocumentTab.tsx";
 import { newRecoveryId } from "../recovery-storage.ts";
 import type { OwnershipRequest } from "./detached-ownership.worker.ts";
-import type { ScreenTab } from "../views/view-page.ts";
+import { screenTargetKey, type ScreenTab, type ScreenTarget } from "../views/view-page.ts";
 import type { HostConnection } from "../../shared/desktop-bridge.ts";
 import type { HostClient } from "../host-client.ts";
 import type { ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
@@ -11,7 +11,7 @@ import type { NewDestination } from "./NewDialog.tsx";
 export type DocumentHandoff = { kind: "document"; snapshot: SessionSnapshot; recoveryId: string; root?: string };
 export type ScreenHandoff = { kind: "screen"; tab: Omit<ScreenTab, "client"> };
 export type ScreenFolderContext = { roots: string[]; destinations: NewDestination[]; directory?: string };
-export type DetachedTarget = { kind: "document"; path: string } | { kind: "screen"; id: string };
+export type DetachedTarget = { kind: "document"; path: string } | ({ kind: "screen" } & ScreenTarget);
 export type DetachedTab = { child: EditorWindow; target: DetachedTarget; tabId: string; moved: boolean; screenClient?: HostClient };
 type Handoff = DocumentHandoff | ScreenHandoff;
 
@@ -89,7 +89,7 @@ function askOwnershipWorker(request: OwnershipRequest): Promise<{ found: boolean
  * lock when the document window unloads, so a crash cannot leave a stale owner marker. */
 export async function holdDetachedTab(host: string, target: DetachedTarget, take: () => boolean): Promise<boolean> {
   if (!supportsDetachedDocuments()) return false;
-  const key = target.kind === "screen" ? screenLock(target.id) : lockName(host, target.path);
+  const key = target.kind === "screen" ? screenLock(screenTargetKey(target)) : lockName(host, target.path);
   if (!navigator.locks) {
     const { found, port } = await askOwnershipWorker({ action: "hold", key });
     const release = () => {

@@ -190,7 +190,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, plugin screens, Settings and Template gallery. Documents are read from disk, and a plugin file action opens the same screen with a fresh request for the same file. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, plugin screens, Settings and Template gallery. Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -917,7 +917,10 @@ The image picker remains independent. HTML and HTM dispatch to [read-only HTML t
 An Explorer file's context menu and the owning file tab group's **File actions** menu show matching
 actions from enabled, trusted plugins. The file menu includes read-only PDF tabs when a plugin
 contributes a matching action. Both menus use the declared label and icon and disambiguate duplicate
-labels with the plugin name. Choosing an action opens or activates its screen with that file selected.
+labels with the plugin name. Choosing an action opens a screen tab for that file or
+activates the existing tab for the same screen and file. Each file tab keeps its
+screen state when hidden or moved to the other group. File tabs show the filename
+and plugin icon.
 
 A click, Enter or Space first attempts the existing document, text, PDF or HTML tab path.
 For other files, matching default plugins are narrowed to the most specific matched extension (most dot-separated segments); for image files, only compound extensions (two or more segments, such as `.excalidraw.svg`) take precedence over the built-in read-only image preview.
@@ -928,6 +931,12 @@ double-click never delivers the action again. The dialog lists the file name and
 buttons. Escape or Cancel returns focus to the Explorer row.
 
 See the [screen handoff contract](plugin-screens-v1.md#파일-동작으로-열기-2018).
+
+The same plugin can open [two file tabs at 1440px](assets/plugin-file-tabs-2242/tabs-1440-light.png)
+and show them in [split view](assets/plugin-file-tabs-2242/split-1440-light.png).
+See also the [Korean dark split](assets/plugin-file-tabs-2242/split-1440-ko-dark.png),
+the [1920×1080 split](assets/plugin-file-tabs-2242/split-1920-light.png), and
+the [640px single group](assets/plugin-file-tabs-2242/tabs-640-ko-dark.png).
 
 Reference captures at 1440px show the [Explorer menu](assets/plugin-file-actions-2018/explorer-1440-light.png),
 [PDF tab menu](assets/plugin-file-actions-2018/pdf-tab-1440-light.png),
