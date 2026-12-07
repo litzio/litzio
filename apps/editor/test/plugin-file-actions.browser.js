@@ -177,6 +177,10 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
     await otherMain.getByRole("menuitem", { name: "Move to new window", exact: true }).click();
     const otherChild = await otherPopup;
     await expect(screenTab("Diagram.excalidraw.svg", otherChild)).toBeVisible();
+    // Closing the second main window's local copy must leave the first child's restore entry intact.
+    await otherMain.getByRole("button", { name: "Close Proposal.DOCX", exact: true }).click();
+    await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+    await expect(childOutput).toHaveText("Proposal.DOCX");
     const restartChildClosed = child.waitForEvent("close");
     await page.reload();
     await restartChildClosed;

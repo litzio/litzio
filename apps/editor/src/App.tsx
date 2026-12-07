@@ -1275,11 +1275,7 @@ function EditorApp() {
       }
       const readOnlyPath = viewTab.pdf ?? viewTab.html;
       if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
-      if (viewTab.screen) {
-        const target = screenTarget(viewTab.screen, viewTab.fileTarget);
-        rememberClosedTab({ kind: "screen", ...target });
-        rememberDetachedScreen(target, false);
-      }
+      if (viewTab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(viewTab.screen, viewTab.fileTarget) });
       setViewTabs(previous => previous.filter(tab => tab.id !== id));
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
