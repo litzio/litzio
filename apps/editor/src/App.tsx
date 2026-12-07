@@ -70,7 +70,8 @@ import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileAction
 import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
-import { folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { isScreenPath } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -242,7 +243,7 @@ function EditorApp() {
     const client = hostConnection.getScreenClient();
     if (!client) return false;
     const id = screenTabId(screen);
-    const next: ScreenTab = { id, client, screen, fileOpen, notificationOpen, root: openedFolderPaths[0] ?? "", label: screen.title };
+    const next: ScreenTab = { id, client, screen, fileOpen, notificationOpen, currentFile: fileOpen?.path, root: openedFolderPaths[0] ?? "", label: screen.title };
     const child = [...detachedTabs.current.values()].find(item => item.target.kind === "screen" && item.tabId === id && item.moved && !item.child.closed);
     if (child) {
       const scope = hostConnection.screenScope(client);
@@ -265,7 +266,7 @@ function EditorApp() {
         const existing = previous.find(tab => tab.id === id);
         if (!existing) return [...previous, next];
         if (existing.client === client && !targeted) return previous;
-        return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen } : next) : tab);
+        return previous.map(tab => tab === existing ? (tab.client === client ? { ...tab, fileOpen, notificationOpen, ...(fileOpen ? { currentFile: fileOpen.path } : {}) } : next) : tab);
       });
       if (sidebarOverlay) closeSidebar();
       if (focusTab) focusAfterClose.current = true;
@@ -456,6 +457,8 @@ function EditorApp() {
     ...viewTabs.flatMap(({ id, html }) => html ? [{ path: html, accept: (revision: string | null) => htmlViewers.current.get(id)?.observe(revision) }] : []),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
+  // A screen's file reaches the assistant only while one of the opened folders contains it.
+  const screenFileInFolders = (path?: string) => path && isScreenPath(path, openedFolderPaths) ? path : undefined;
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   useEffect(() => {
     if (!detached && desktop?.setOpenedFolders) void desktop.setOpenedFolders(openedFolderPaths).catch(cause => setError(messageOf(cause)));
@@ -1026,6 +1029,11 @@ function EditorApp() {
     const tab = tabs.find(tab => tab.path === entry.path);
     const owner = tab && sessions.current.get(tab.id);
     const client = formSession ? formSession.client : owner?.client ?? capturedClient ?? getHostClient();
+    // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
+    // A reply applies to those tabs only while the captured instance is still the active one.
+    const screenClient = hostConnection.getScreenClient();
+    const sameConnection = (tabClient: HostClient) => tabClient === client ||
+      tabClient === screenClient && screenClient === hostConnection.getScreenClient() && screenClient.url("/") === client.url("/");
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
     owner?.suspendRecovery();
@@ -1146,14 +1154,17 @@ function EditorApp() {
           if (restored) restored.file.path = path;
           return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
         }));
+        setViewTabs(previous => previous.map(tab => {
+          if (!sameConnection(tab.client)) return tab;
+          // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
+          const current = tab.currentFile === entry.path ? { ...tab, currentFile: path } : tab;
+          if (!destinationFolder) return current;
+          if (tab.pdf === entry.path) return { ...current, pdf: path };
+          if (tab.html === entry.path) return { ...current, html: path };
+          if (tab.fileOpen?.path === entry.path) return { ...current, fileOpen: { ...tab.fileOpen, path } };
+          return current;
+        }));
         if (destinationFolder) {
-          setViewTabs(previous => previous.map(tab => {
-            if (tab.client !== client) return tab;
-            if (tab.pdf === entry.path) return { ...tab, pdf: path };
-            if (tab.html === entry.path) return { ...tab, html: path };
-            if (tab.fileOpen?.path === entry.path) return { ...tab, fileOpen: { ...tab.fileOpen, path } };
-            return tab;
-          }));
           folders.refreshParents(path);
           folders.reveal(path);
           const moved = i18n.t("Moved {{name}}.", { name: entry.name });
@@ -1167,6 +1178,8 @@ function EditorApp() {
       } else {
         for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
         setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
+        setViewTabs(previous => previous.map(tab => sameConnection(tab.client) && tab.currentFile &&
+          (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? { ...tab, currentFile: undefined } : tab));
       }
       rememberTabs();
       folders.refreshParents(figure ? path : entry.path);
@@ -2272,7 +2285,9 @@ function EditorApp() {
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
                     : openViewDocument(path, tab.client, signal)}
-                  onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)} /> : null}
+                  onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
+                  onCurrentFile={path => setViewTabs(previous => previous.map(current =>
+                    current.id === tab.id && current.client === tab.client ? { ...current, currentFile: path ?? undefined } : current))} /> : null}
 
             </div>;
           })}
@@ -2359,7 +2374,7 @@ function EditorApp() {
           if (!root) throw new Error(i18n.t("The created file is outside the opened folders."));
           return await fileAction("delete", root, { path: result.path, name: splitDocumentPath(result.path).name, kind: "document" }, undefined, undefined, result, client) !== "";
         }}
-        documentPath={session?.openedPath ?? ""} folders={openedFolderPaths}
+        documentPath={(activeViewTab?.screen ? screenFileInFolders(activeViewTab.currentFile) : session?.openedPath) ?? ""} folders={openedFolderPaths}
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />

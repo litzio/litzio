@@ -8,3 +8,9 @@ export function isScreenPath(path: string, roots: readonly string[], allowRoot =
     return allowRoot && value === base || value.startsWith(base + "/");
   });
 }
+
+/** A screen path written with its opened folder's separator, so it compares as text with Host-resolved paths. */
+export function screenPathSpelling(path: string, roots: readonly string[]): string {
+  const separator = roots.find(root => isScreenPath(path, [root]))?.includes("\\") ? "\\" : "/";
+  return path.replace(/[\\/]+$/, "").replace(/[\\/]/g, separator);
+}

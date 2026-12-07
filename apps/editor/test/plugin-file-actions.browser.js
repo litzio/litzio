@@ -188,6 +188,95 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await expect(output).toHaveAttribute("title", docx);
   await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
 
+  // #2236: the active screen tab's current file is the assistant's viewed document, with no real AI call.
+  const sent = [];
+  const settings = { provider: "codex", permissionMode: "opened-folders", model: "gpt-6-luna", reasoningEffort: "low", responseLanguage: "en" };
+  const conversation = { id: "screen-file-thread", title: "Screen file", folders: [folder], createdAt: Date.now(), updatedAt: Date.now(), ...settings, turns: [] };
+  const assistantRoutes = {
+    "**/api/assistant/settings*": route => route.fulfill({ json: settings }),
+    "**/api/assistant/models*": route => route.fulfill({ json: { provider: "codex", models: [{ id: "luna", model: settings.model, displayName: "GPT Luna", defaultReasoningEffort: "low", supportedReasoningEfforts: [{ reasoningEffort: "low" }] }] } }),
+    "**/api/assistant/diagnostics*": route => route.fulfill({ json: { provider: "codex", connected: true, account: { type: "chatgpt" } } }),
+    "**/api/assistant/conversations*": route => {
+      const request = route.request();
+      if (request.method() === "POST" && request.postDataJSON().action === "send") {
+        const body = request.postDataJSON();
+        sent.push(body);
+        conversation.turns.push({ id: "turn-" + sent.length, status: "completed", items: [{ id: "user-" + sent.length, kind: "user", text: body.message, submissionId: body.submissionId }] });
+        return route.fulfill({ json: { submission: { id: body.submissionId, status: "accepted" }, conversation } });
+      }
+      return route.fulfill({ json: request.method() === "GET" && !request.url().includes("?id=") ? [conversation] : conversation });
+    },
+  };
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.route(url, handler);
+  await page.getByRole("button", { name: /^Assistant(?: — |$)/ }).click();
+  const panel = page.getByTestId("assistant-panel");
+  const viewed = panel.locator(".assistant-context-file > span").first();
+  const sendViewed = async () => {
+    const before = sent.length;
+    await panel.getByRole("textbox").fill("Suggest requirements from this file");
+    await panel.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect.poll(() => sent.length).toBe(before + 1);
+    return sent.at(-1).document;
+  };
+  const renameFile = async (from, to) => {
+    await row(from).click({ button: "right" });
+    await action("Rename…").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "File name", exact: true }).fill(to);
+    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await expect(viewed).toHaveText("Proposal.DOCX");
+  expect(await sendViewed()).toEqual({ path: docx });
+  // A rename carries the screen's file to its new name, so a file later given the old name is never read.
+  await renameFile("Proposal.DOCX", "Proposal-2236");
+  await expect(viewed).toHaveText("Proposal-2236.DOCX");
+  expect(await sendViewed()).toEqual({ path: await row("Proposal-2236.DOCX").getAttribute("data-path") });
+  await renameFile("Proposal-2236.DOCX", "Proposal");
+  await expect(viewed).toHaveText("Proposal.DOCX");
+  await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Choose a file inside this screen's opened folders.");
+  await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
+  await expect(viewed).toHaveText("Preview.pdf");
+  expect(await sendViewed()).toEqual({ path: pdfPath });
+  // A closed folder's file is neither shown nor sent; reopening the folder brings the tab's file back.
+  const folderSection = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
+  await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
+  await action("Close folder").click();
+  await folderSection.waitFor({ state: "hidden" });
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(folder);
+  await page.getByTestId("folder-open").click();
+  await expect(pdf).toBeVisible();
+  await expect(viewed).toHaveText("Preview.pdf");
+  await tab("Outline.md").click();
+  await expect(viewed).toHaveText("Outline.md");
+  expect(await sendViewed()).toEqual({ path: await row("Outline.md").getAttribute("data-path") });
+  await tab(converter.name).click();
+  await expect(viewed).toHaveText("Preview.pdf");
+  // Deleting the screen's file clears it rather than sending a path that no longer exists.
+  // The HTTP Host deletes through OS Trash, which tests never invoke (CI containers have none):
+  // this adapter returns the Host's success reply for the synthetic file only.
+  const scratch = await row("Scratch.DOCX").getAttribute("data-path");
+  const trashScratch = route => {
+    const input = route.request().postDataJSON();
+    return route.request().method() === "DELETE" && input?.path === scratch && !input.checkOnly ? route.fulfill({ json: { path: scratch } }) : route.fallback();
+  };
+  await page.route("**/api/file", trashScratch);
+  await row("Scratch.DOCX").dblclick();
+  await expect(viewed).toHaveText("Scratch.DOCX");
+  await row("Scratch.DOCX").click({ button: "right" });
+  await action("Delete file…").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
+  await page.unroute("**/api/file", trashScratch);
+  await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
+
   await message.press("Enter");
   const choices = chooser("Choose a plugin to open this file");
   await expect(choices.getByRole("button", { name: "Document tools · Convert document", exact: true })).toBeVisible();

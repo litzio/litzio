@@ -18,7 +18,7 @@
 
 ## 화면 실행
 
-플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`을 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
+플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`을 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
@@ -95,6 +95,14 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 파일 동작으로 연 화면의 컴포넌트는 선택 prop `fileOpen?: ScreenFileOpen`을 받는다. 값은 `{request:number,actionId:string,path:string}`이며 `path`는 누른 파일의 Host 경로다. `request`는 같은 파일을 다시 골라도 매번 달라진다. 화면은 이 값으로 파일을 먼저 선택하고 다음 처리와 사용자 확인을 정한다. 기존 화면 API와 공개 작업의 범위는 각 작업에서 적용한다.
 
 새로 연 화면은 첫 렌더에 값을 받고, 열린 화면은 탭 상태를 유지하며 갱신된 prop을 받는다. 준비 중 여러 파일을 선택하면 같은 탭에서 마지막 선택을 넘긴다. 준비 전에 화면이나 일치하는 동작이 사라지면 그 값을 폐기한다. 같은 탭에 새 코드 revision을 읽을 때 동작이 여전히 있으면 동일한 `request`를 가진 선택 문맥을 전달한다. 값의 수명은 탭과 고정 client를 따르며 탭을 닫거나 연결을 교체하면 폐기한다.
+
+## 화면이 다루는 파일 (#2236)
+
+화면 탭마다 지금 다루는 파일 하나를 둔다. 파일 동작으로 열거나 활성화한 화면은 `fileOpen.path`가 처음 값이다. 화면이 다루는 파일을 고르거나 바꾸면 `setCurrentFile(path)`, 비우면 `setCurrentFile(null)`을 호출한다. 이 탭이 활성이면 비서 메시지의 활성 문서와 비서 패널 맥락 줄의 파일 이름이 이 값을 쓴다([비서 계약](main-agent-v1.md#대화와-표시)). `.md`가 아닌 파일도 같다. 문서 탭이 활성이면 기존대로 그 문서다.
+
+`path`는 이 화면의 열린 폴더 안의 Host 절대 경로다. 상대 경로·범위 밖 경로·문자열이 아닌 값은 `Error`를 던지고 값을 바꾸지 않는다. 범위 검사는 [열린 폴더 범위](#파일폴더-선택과-문서-열기)와 같은 경로 문자열 비교다. 받은 경로의 구분자는 그 열린 폴더의 표기로 맞춘다. 값은 화면 탭이 소유하며 Host·디스크·복구 기록에 저장하지 않고 탭을 닫으면 사라진다. 화면 reload·연결 교체·창 이동으로 다시 마운트해도 탭의 값은 유지되며, 내려간 화면 인스턴스의 늦은 호출은 무시한다. 탐색기에서 이 파일의 이름을 바꾸거나 옮기면 값도 새 경로로 바뀌고, 이 파일이나 이를 담은 폴더를 삭제하면 값을 비운다. 값이 지금 열린 폴더 밖이면(폴더를 닫았거나 탐색기에 없는 문서 탭에서 파일 동작을 연 경우) 비서에게 표시·전달하지 않으며, 그 폴더를 다시 열면 다시 쓴다. 여러 파일, 화면의 선택 상태, 비서의 화면 조작은 전달하지 않는다.
+
+파일 동작으로 연 합성 화면의 파일을 비서 패널 맥락 줄이 표시하는 예는 1440px [바꾸기 전](assets/screen-current-file-2236/1440-before-light.png)과 [바꾼 뒤](assets/screen-current-file-2236/1440-after-light.png)다.
 
 ## 화면 부품
 

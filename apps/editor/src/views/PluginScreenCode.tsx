@@ -9,13 +9,14 @@ import { DocumentViewScope } from "./screen-document-view.tsx";
 import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
 import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
-import { isScreenPath } from "./screen-path.ts";
+import { isScreenPath, screenPathSpelling } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
-import type { ScreenChannel, ScreenOpenScreen } from "@litzio/plugin-sdk";
+import type { ScreenChannel, ScreenOpenScreen, ScreenSetCurrentFile } from "@litzio/plugin-sdk";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
   storage: PluginStorage;
   channel: ScreenChannel;
   openScreen: ScreenOpenScreen;
+  setCurrentFile: ScreenSetCurrentFile;
   fileOpen?: ScreenFileOpen;
   notificationOpen?: ScreenNotificationOpen;
   confirm(input: ScreenConfirmInput): Promise<boolean>;
@@ -41,16 +42,17 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
-export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, newFileLocation }: {
+export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, onCurrentFile, newFileLocation }: {
   code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
-  onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; newFileLocation?: ScreenNewFileLocation;
+  onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
 }) {
   const lifetime = React.useRef<AbortController | null>(null);
   const latestOpenScreen = React.useRef(onOpenScreen); latestOpenScreen.current = onOpenScreen;
+  const latestCurrentFile = React.useRef(onCurrentFile); latestCurrentFile.current = onCurrentFile;
   const latestRoots = React.useRef(roots); latestRoots.current = roots;
   const { confirm, dialog: confirmation } = useScreenConfirmation(client, lifetime);
   const { pickPath, dialog } = useScreenPathPicker(client, roots, lifetime, newFileLocation);
-  const [loaded, setLoaded] = React.useState<{ Screen: React.ComponentType<ScreenProps>; channel: ScreenChannel; openScreen: ScreenOpenScreen }>();
+  const [loaded, setLoaded] = React.useState<{ Screen: React.ComponentType<ScreenProps>; channel: ScreenChannel; openScreen: ScreenOpenScreen; setCurrentFile: ScreenSetCurrentFile }>();
   const [error, setError] = React.useState("");
   React.useEffect(() => {
     let disposed = false;
@@ -65,6 +67,11 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
         Screen: Component,
         channel: createScreenChannel(owner, client, controller.signal, codeRevision),
         openScreen: (id, options) => !controller.signal.aborted && latestOpenScreen.current(id, options),
+        setCurrentFile: path => {
+          if (controller.signal.aborted) return;
+          if (path !== null && !isScreenPath(path, latestRoots.current)) throw new Error("Choose a file inside this screen's opened folders.");
+          latestCurrentFile.current?.(path === null ? null : screenPathSpelling(path, latestRoots.current));
+        },
       });
     }).catch(error => { if (!disposed) setError(String(error?.stack ?? error)); }).finally(() => URL.revokeObjectURL(url));
     return () => { disposed = true; controller.abort(); };
@@ -109,7 +116,7 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
   }, [client, openDocument]);
   return error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></InPlaceStatus> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}>
     <loaded.Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
-      openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} openScreen={loaded.openScreen} />
+      openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} openScreen={loaded.openScreen} setCurrentFile={loaded.setCurrentFile} />
     {dialog}{confirmation}
   </DocumentViewScope.Provider> : <InPlaceStatus>{i18n.t("Loading")}</InPlaceStatus>;
 }

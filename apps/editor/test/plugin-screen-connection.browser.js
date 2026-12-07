@@ -1,4 +1,4 @@
-async (page, { expect, openPath, pluginFixture, screenshots }) => {
+async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots }) => {
   const origin = page.url().split("/").slice(0, 3).join("/");
   const health = await page.request.get(origin + "/daemon/health", {
     headers: { Connection: "close", "X-Litzio-Protocol": "4" },
@@ -19,7 +19,7 @@ async (page, { expect, openPath, pluginFixture, screenshots }) => {
     };
   }, { instanceId, productVersion, screenInstanceGuard });
   const code = legacy => `export default function(React) {
-    return function Screen({ ui, saveDocument }) {
+    return function Screen({ ui, saveDocument, setCurrentFile }) {
       const [status, setStatus] = React.useState("Ready");
       async function save(name) {
         setStatus("Saving sample");
@@ -31,7 +31,8 @@ async (page, { expect, openPath, pluginFixture, screenshots }) => {
       return React.createElement(ui.ScreenLayout, { status: React.createElement(ui.Status, { tone: "neutral", label: status }),
         actions: React.createElement(React.Fragment, null,
           React.createElement(ui.Button, { onClick: () => save(${JSON.stringify(legacy ? "legacy-save.md" : "slow-save.md")}) }, "Save sample"),
-          ${legacy ? 'React.createElement(ui.Button, { onClick: () => save("replacement-save.md") }, "Save after replacement")' : "null"}) });
+          ${legacy ? 'React.createElement(ui.Button, { onClick: () => save("replacement-save.md") }, "Save after replacement")' : "null"},
+          ${["README", "measurements.CSV"].map(name => `React.createElement(ui.Button, { onClick: () => setCurrentFile(${JSON.stringify(pluginFixture.folder + "/" + name)}) }, ${JSON.stringify("Work on " + name)})`).join(", ")}) });
     };
   }`;
   let legacy = false;
@@ -46,6 +47,73 @@ async (page, { expect, openPath, pluginFixture, screenshots }) => {
   const workspace = page.getByTestId("view-workspace").filter({ visible: true });
   const hostStatus = page.locator(".host-status");
   await expect(hostStatus).toHaveAttribute("data-tone", "connected");
+
+  // #2236: Desktop binds the screen tab to the daemon instance, while Explorer's rename and delete
+  // finish on the plain Host client. The screen's assistant file must still follow them.
+  const sent = [];
+  const settings = { provider: "codex", permissionMode: "opened-folders", model: "gpt-6-luna", reasoningEffort: "low", responseLanguage: "en" };
+  const conversation = { id: "desktop-screen-file", title: "Screen file", folders: [pluginFixture.folder], createdAt: Date.now(), updatedAt: Date.now(), ...settings, turns: [] };
+  const row = name => page.getByRole("treeitem", { name, exact: true });
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(pluginFixture.folder);
+  await page.getByTestId("folder-open").click();
+  await row("README").waitFor();
+  const trashed = await row("measurements.CSV").getAttribute("data-path");
+  const assistantRoutes = {
+    "**/api/assistant/settings*": route => route.fulfill({ json: settings }),
+    "**/api/assistant/models*": route => route.fulfill({ json: { provider: "codex", models: [{ id: "luna", model: settings.model, displayName: "GPT Luna", defaultReasoningEffort: "low", supportedReasoningEfforts: [{ reasoningEffort: "low" }] }] } }),
+    "**/api/assistant/diagnostics*": route => route.fulfill({ json: { provider: "codex", connected: true, account: { type: "chatgpt" } } }),
+    "**/api/assistant/conversations*": route => {
+      const request = route.request();
+      if (request.method() === "POST" && request.postDataJSON().action === "send") {
+        const body = request.postDataJSON();
+        sent.push(body);
+        conversation.turns.push({ id: "turn-" + sent.length, status: "completed", items: [{ id: "user-" + sent.length, kind: "user", text: body.message, submissionId: body.submissionId }] });
+        return route.fulfill({ json: { submission: { id: body.submissionId, status: "accepted" }, conversation } });
+      }
+      return route.fulfill({ json: request.method() === "GET" && !request.url().includes("?id=") ? [conversation] : conversation });
+    },
+    // OS Trash is the Host's own work and never invoked by tests; answer the synthetic file's delete with the Host's success reply.
+    "**/api/file": route => {
+      const input = route.request().postDataJSON();
+      return route.request().method() === "DELETE" && input?.path === trashed && !input.checkOnly ? route.fulfill({ json: { path: trashed } }) : route.fallback();
+    },
+  };
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.route(url, handler);
+  await page.getByRole("button", { name: /^Assistant(?: — |$)/ }).click();
+  const panel = page.getByTestId("assistant-panel");
+  const viewed = panel.locator(".assistant-context-file > span").first();
+  const sendViewed = async () => {
+    const before = sent.length;
+    await panel.getByRole("textbox").fill("Summarize this file");
+    await panel.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect.poll(() => sent.length).toBe(before + 1);
+    return sent.at(-1).document;
+  };
+  const renameFile = async (from, to) => {
+    await row(from).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "File name", exact: true }).fill(to);
+    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await workspace.getByRole("button", { name: "Work on README", exact: true }).click();
+  await expect(viewed).toHaveText("README");
+  await renameFile("README", "README-2236");
+  await expect(viewed).toHaveText("README-2236");
+  expect(await sendViewed()).toEqual({ path: await row("README-2236").getAttribute("data-path") });
+  await renameFile("README-2236", "README");
+  await expect(viewed).toHaveText("README");
+  await workspace.getByRole("button", { name: "Work on measurements.CSV", exact: true }).click();
+  await expect(viewed).toHaveText("measurements.CSV");
+  await row("measurements.CSV").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete file…", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
+  await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
 
   let holdingSave = false;
   let saveInstance;
@@ -95,11 +163,37 @@ async (page, { expect, openPath, pluginFixture, screenshots }) => {
   await expect(hostStatus).toHaveAttribute("data-tone", "connected", { timeout: 10_000 });
 
   // The same address can report a new daemon instance between native reconnects.
+  // A rename reply held across that change must leave the ended screen's file alone (#2236).
+  await workspace.getByRole("button", { name: "Work on README", exact: true }).click();
+  await page.getByRole("button", { name: /^Assistant(?: — |$)/ }).click();
+  await expect(viewed).toHaveText("README");
+  const readme = await row("README").getAttribute("data-path");
+  let releaseRename;
+  const renameGate = new Promise(resolve => { releaseRename = resolve; });
+  const heldRename = async route => {
+    if (route.request().method() === "PATCH") await renameGate;
+    return route.fallback();
+  };
+  await page.route("**/api/file", heldRename);
+  await row("README").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
+  const renameDialog = page.getByRole("dialog");
+  await renameDialog.getByRole("textbox", { name: "File name", exact: true }).fill("README-2236");
+  await renameDialog.getByRole("button", { name: "Rename", exact: true }).click();
   await page.route("**/daemon/health", route => route.fulfill({ json: {
     protocolVersion: "4", productVersion, instanceId: "replacement-instance",
   } }), { times: 1 });
   await expect(workspace.getByText("Unavailable", { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(workspace.getByRole("button", { name: "Save sample" })).toHaveCount(0);
+  releaseRename();
+  await renameDialog.waitFor({ state: "hidden" });
+  await row("README-2236").waitFor();
+  await expect(viewed).toHaveText("README");
+  expect(await sendViewed()).toEqual({ path: readme });
+  await page.unroute("**/api/file", heldRename);
+  await renameFile("README-2236", "README");
+  await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
 
   // Report a legacy daemon at this origin, then hold observations until the real
   // replacement Host would have received any write from the old screen.

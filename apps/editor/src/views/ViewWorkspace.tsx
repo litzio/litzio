@@ -13,13 +13,14 @@ import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, client, newFileLocation, visible }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, onCurrentFile, client, newFileLocation, visible }: {
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   fileOpen?: ScreenFileOpen;
   notificationOpen?: ScreenNotificationOpen;
   newFileLocation?: ScreenNewFileLocation;
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   onOpenScreen: ScreenOpenScreen;
+  onCurrentFile?(path: string | null): void;
 }) {
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const current = hostConnection.getScreenClient() === client;
@@ -76,7 +77,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, fileOpen, n
           <NotificationScope value={{ name: screen.title, reveal: action => action() }}>
             <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument}
-              onOpenScreen={onOpenScreen} newFileLocation={newFileLocation} />
+              onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} newFileLocation={newFileLocation} />
           </NotificationScope>
         </ScreenVisibility.Provider> :
           <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t(loading ? "Loading" : "Unavailable")}</InPlaceStatus>}

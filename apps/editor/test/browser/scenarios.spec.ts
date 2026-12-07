@@ -88,7 +88,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         const body = route.request().postDataJSON();
         const paths = [body?.root, body?.path, ...(body?.figureDocument ? [body.figureDocument.path] : []),
           ...(body?.destinationFolder !== undefined ? [body.destinationFolder] : [])].map(value => String(value ?? "").replaceAll("\\", "/"));
-        const fileRoots = [scratchRoots[1]!, ...["image-assets/fresh", "http-host-a/fixture", "http-host-b/fixture"].map(folder => path.join(REPOSITORY_ROOT, "tmp", folder).replaceAll("\\", "/"))];
+        const fileRoots = [scratchRoots[1]!, ...["image-assets/fresh", "http-host-a/fixture", "http-host-a/file-actions", "http-host-b/fixture"].map(folder => path.join(REPOSITORY_ROOT, "tmp", folder).replaceAll("\\", "/"))];
         if (!fileRoots.some(root => paths.every(file => withinScratch(file, root)))) {
           return route.fulfill({ status: 403, json: { error: "Browser tests may mutate scratch files only." } });
         }
@@ -277,9 +277,14 @@ for (const name of scenarios) {
       for (const { id, name, label, extensions, directory } of fileActionPlugins) {
         mkdirSync(directory, { recursive: true });
         writeFileSync(path.join(directory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
-        writeFileSync(path.join(directory, "screen.jsx"), `export default function Screen({ React, ui, fileOpen }) {
+        writeFileSync(path.join(directory, "screen.jsx"), `export default function Screen({ React, ui, fileOpen, setCurrentFile }) {
           const [count, setCount] = React.useState(0);
+          const [refusal, setRefusal] = React.useState("");
+          const choose = file => { try { setCurrentFile(file); setRefusal(""); } catch (error) { setRefusal(error.message); } };
           return <><ui.Button onClick={() => setCount(value => value + 1)}>Count: {count}</ui.Button>
+            <ui.Button onClick={() => choose(${JSON.stringify(path.join(fileActionFolder, "Preview.pdf").replaceAll("\\", "/"))})}>Work on preview</ui.Button>
+            <ui.Button onClick={() => choose("Preview.pdf")}>Work on relative path</ui.Button>
+            <p data-testid="current-file-refusal">{refusal}</p>
             <output title={fileOpen?.path} data-request={fileOpen?.request}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
         }`);
         writeCodePluginManifest(directory, { id, name, entry: "host.mjs", screen: "screen.jsx",
