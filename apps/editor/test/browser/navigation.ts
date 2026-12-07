@@ -1,6 +1,14 @@
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { Editor } from "@tiptap/core";
+
+/** A click that closes its own page completes when the page emits close. */
+export async function clickAndWaitForPageClose(locator: Locator): Promise<void> {
+  await Promise.all([
+    locator.page().waitForEvent("close"),
+    locator.click({ noWaitAfter: true }),
+  ]);
+}
 
 /** Resize completion may precede matchMedia delivery and the responsive React commit. */
 export async function waitForExplorerLayout(page: Page): Promise<void> {

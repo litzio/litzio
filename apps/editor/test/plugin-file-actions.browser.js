@@ -1,4 +1,4 @@
-async (page, { brand, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
+async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
   const { folder, plugins: [converter, mail] } = pluginFixture.fileActions;
   const cli = pluginFixture.cli;
   const row = name => page.getByRole("treeitem", { name, exact: true });
@@ -102,7 +102,7 @@ async (page, { brand, expect, pluginFixture, openFolderPicker, screenshots, wait
     await expect(output).toHaveText("Diagram.excalidraw.svg");
     await expect(childOutput).toHaveText("Proposal.DOCX");
     await screenTab("Proposal.DOCX", child).click({ button: "right" });
-    await child.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+    await clickAndWaitForPageClose(child.getByRole("menuitem", { name: "Return to main window", exact: true }));
     await expect(output).toHaveText("Proposal.DOCX");
 
     const capture = async name => {
@@ -187,7 +187,7 @@ async (page, { brand, expect, pluginFixture, openFolderPicker, screenshots, wait
     await expect(output).toHaveText("Proposal.DOCX");
     await expect(screenTab("Diagram.excalidraw.svg")).toHaveCount(0);
     await screenTab("Diagram.excalidraw.svg", otherChild).click({ button: "right" });
-    await otherChild.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+    await clickAndWaitForPageClose(otherChild.getByRole("menuitem", { name: "Return to main window", exact: true }));
     await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toBeVisible();
     await otherMain.getByRole("button", { name: "Close Diagram.excalidraw.svg", exact: true }).click();
     await closeTab("Proposal.DOCX", true);
