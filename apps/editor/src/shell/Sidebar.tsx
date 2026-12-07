@@ -3,7 +3,7 @@ import { splitDocumentPath } from "./document-path.ts";
 import { FolderTree, folderActions } from "./FolderTree.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { usePanelWidthBounds } from "./panel-width.ts";
-import type { FileActionHandler } from "./FileActionDialog.tsx";
+import type { DuplicateFileHandler, FileActionHandler } from "./FileActionDialog.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useRef } from "react";
@@ -21,6 +21,7 @@ type SidebarProps = {
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
   onFileAction: FileActionHandler;
+  onDuplicateFile?: DuplicateFileHandler;
   pluginScreens?: readonly ViewScreen[];
   onOpenPluginFile?: OpenPluginFile;
   fileActionsDisabled: boolean;
@@ -60,7 +61,7 @@ type SidebarProps = {
 /** Explorer panel beside the Activity bar, which owns its open/collapse toggle. File navigation
  * stays mounted when collapsed. Outline remains independent on the right. */
 export function Sidebar({
-  onCopyPath, onFileAction, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
+  onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
   folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
@@ -98,7 +99,7 @@ export function Sidebar({
           return <FolderTree onCopyPath={onCopyPath}
             key={tree.root}
             onAddToChat={onAddToChat ? (path, focus) => onAddToChat(path, focus) : undefined}
-            onFileAction={onFileAction} fileActionsDisabled={fileActionsDisabled} isFileDirty={isFileDirty}
+            onFileAction={onFileAction} onDuplicateFile={onDuplicateFile} fileActionsDisabled={fileActionsDisabled} isFileDirty={isFileDirty}
             pluginScreens={pluginScreens} onOpenPluginFile={onOpenPluginFile}
             tree={tree}
             focusFolder={focusFolder}

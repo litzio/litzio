@@ -31,7 +31,7 @@ import { assertUnicode, commitFile, decodeUtf8, FileChangedError } from "@litzio
 import { accessPath, canonicalFilePath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { readRequestBody, RequestBodyError } from "./request-body.ts";
 import { requestQuery } from "./request-query.ts";
-import { executeFolderTrash, deleteFile, renameFile, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
+import { executeFolderTrash, deleteFile, duplicateFile, renameFile, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
 import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
 import { resolveDocumentPath, resolveEditorPath, resolveMediaPath } from "./document-path.ts";
@@ -368,6 +368,12 @@ export async function handleDocumentRequest(
       else if (error instanceof ImageRenameError) sendJson(res, 400, { error: error.message, updatedDocuments: error.updatedDocuments, skippedDocuments: error.skippedDocuments });
       else failure(error);
     }
+    return;
+  }
+  if (url === "/api/file-duplicate") {
+    if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+    try { sendJson(res, 200, await duplicateFile(JSON.parse(await readBody(req)), access)); }
+    catch (error) { failure(error); }
     return;
   }
   if (url === "/api/folder-trash") {

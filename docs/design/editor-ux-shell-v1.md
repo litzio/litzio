@@ -425,7 +425,7 @@ operation boundary. [Host/CLI receipt](filesystem-host-boundary-v1.md#child-fold
 
 ## File context menu (#505 / #504 PR A)
 
-Each file tree row (native/foreign document, image or other file) offers Rename… and Delete file…
+Each file tree row (native/foreign document, image or other file) offers Duplicate, Rename… and Delete file…
 in a shared Base UI ContextMenu. Right click and focused-row Shift+F10 / Menu key open the
 same menu in every Host. These file targets suppress the browser context menu;
 the document body follows the [block context-menu boundary](#body-block-context-menu-223),
@@ -433,7 +433,7 @@ while Outline retains native behavior; child-folder rows, opened root headers an
 Explorer blank space follow the folder context-menu contract above. There are no new ellipsis,
 toolbar, F2 or Delete entries. Target-local data supplies IDs, labels, icons, visibility and execution;
 there is no global registry. Separators distinguish opening, chat and information, plugin
-actions, path copying, and rename/delete. The shared ContextMenu inserts a separator only
+actions, path copying, and duplicate/rename/delete. The shared ContextMenu inserts a separator only
 between adjacent visible action groups. Keyboard menu navigation is independent of tree arrows; Escape
 restores the target row. Choosing an action hands focus to its shared dialog.
 
@@ -481,6 +481,18 @@ moves with any updated or skipped documents. [Host operation](filesystem-host-bo
 [끌기 어두움](assets/file-move-2201/drag-1440-ko-dark.png) ·
 [결과 밝음](assets/file-move-2201/result-1440-ko-light.png) ·
 [결과 어두움](assets/file-move-2201/result-1440-ko-dark.png)을 확인한다.
+
+### Explorer duplicate (#2237)
+
+Duplicate in a file row's context menu copies the file into its own folder as
+`<name> (사본).<ext>`, then `(사본 2)` and so on. Folders do not offer it. The copy is made from the
+saved file; an open tab's unsaved changes stay in that tab and are not copied. The menu item's
+hover/keyboard-focus Tooltip says the copy uses the saved content. The Explorer lists and focuses
+the copy and opens the existing Rename dialog for it without opening a tab. Cancel keeps the copy
+name. Failures use the notification center. [Host operation](filesystem-host-boundary-v1.md#file-duplicate-2237).
+
+1440px 한국어 밝은 화면에서 [메뉴와 안내](assets/explorer-duplicate-2237/menu-1440-ko-light.png) ·
+[사본의 이름 바꾸기](assets/explorer-duplicate-2237/rename-1440-ko-light.png)를 확인한다.
 
 ## Document settings placement (#554)
 

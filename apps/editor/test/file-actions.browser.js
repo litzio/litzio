@@ -172,6 +172,32 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await cancel();
   }
   await page.setViewportSize({width:1440,height:900}); await chooseTheme('light');
+  // Duplicate (#2237): the copy appears beside its file and opens in the existing Rename dialog.
+  if (screenshots) {
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByRole('button',{name:'Appearance & language',exact:true}).click();
+    await page.getByTestId('ui-language').selectOption('ko');
+    await page.getByRole('tab',{name:'a.md',exact:true}).click();
+  }
+  const label = screenshots ? {duplicate:'복제', hint:'저장된 내용으로 사본을 만듭니다.', fileName:'파일 이름', rename:'이름 변경'}
+    : {duplicate:'Duplicate', hint:'Creates a copy from the saved content.', fileName:'File name', rename:'Rename'};
+  const evidenceMask = [page.getByTestId('current-file'), page.locator('.sidebar-folder-name'), page.locator('.activity-bar-status')];
+  await row('notes.txt').click({button:'right'});
+  const duplicate = page.getByRole('menuitem',{name:label.duplicate,exact:true});
+  await duplicate.hover();
+  await expect(page.getByText(label.hint,{exact:true})).toBeVisible();
+  if (screenshots) await page.screenshot({path:'tmp/file-actions-evidence/duplicate-menu-1440-ko-light.png', mask:evidenceMask});
+  await duplicate.click(); await dialog.waitFor();
+  const copyName = dialog.getByRole('textbox',{name:label.fileName,exact:true});
+  await expect(copyName).toHaveValue('notes (사본)'); await expect(copyName).toBeFocused();
+  // The modal hides the tree from the accessibility tree; the listed row is still in the DOM.
+  await page.locator('.sidebar-tree-item').filter({hasText:/^notes \(사본\)\.txt$/}).waitFor();
+  if (screenshots) await page.screenshot({path:'tmp/file-actions-evidence/duplicate-rename-1440-ko-light.png', mask:evidenceMask});
+  await copyName.fill('notes-copy');
+  await dialog.getByRole('button',{name:label.rename,exact:true}).click(); await dialog.waitFor({state:'hidden'});
+  await expect(row('notes-copy.txt')).toBeFocused();
+  await expect(row('notes.txt')).toBeVisible();
+  if (screenshots) await page.getByTestId('ui-language').selectOption('en');
   await row('a.md').click(); await expect(page.getByTestId('current-file')).toHaveText('a.md');
   const paragraph = activeDocument(page).locator('.document-editor p').first();
   await paragraph.click(); await page.keyboard.press('End'); await page.keyboard.type(' Changed.');

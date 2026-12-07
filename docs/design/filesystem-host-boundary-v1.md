@@ -613,6 +613,22 @@ may require edits after the move. External changes are protected by revision che
 invokes the same operation. Without `--host`, the CLI uses the local filesystem. Editor drafts
 are available only to the requesting window.
 
+### File duplicate (#2237)
+
+`POST /api/file-duplicate` accepts `{root, path}` with the same root, regular-file and symlink
+checks as rename. The Host copies the file's bytes unchanged, without parsing or serializing a
+document, to `<stem> (사본)<extension>` in the same folder. When that entry exists it uses
+`(사본 2)`, `(사본 3)` and so on. The copy is staged in a temporary sibling and published with the
+exclusive hard-link protocol of `createFileFromPath`; the source identity and scope are checked
+again before publication. A name taken between the check and publication moves on to the next
+number, at most five times. Existing files are never replaced.
+
+The response is the creation receipt `{path, revision, identity}`: the absolute new path, the
+SHA-256 of the copied bytes and the new file's identity. Editor drafts are not sent.
+`litzio duplicate <path> --root <folder> [--host <origin>] --json` invokes the same operation.
+Without `--host`, the CLI uses the local filesystem. A lost Host reply is reported as uncertain,
+not retried locally.
+
 ### Referenced image rename (#504 PR B)
 
 The Host passes the matched Figure source strings to Core's `updateMediaReferences` operation.

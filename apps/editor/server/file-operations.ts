@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { assertUnicode, commitFile, FileChangedError, preflightFileCommit, textRevision } from "@litzio/file-commit";
+import { assertUnicode, commitFile, createFileFromPath, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
 import { parse, serialize, updateMediaReferences } from "@litzio/core";
-import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse } from "../shared/file-operations.ts";
+import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
 import { accessPath, actualFolderMembership, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
 import { resolveMediaPath } from "./document-path.ts";
@@ -173,6 +173,37 @@ export async function deleteFile(request: FileOperationRequest, access: FileAcce
   if (request.expectedRevision !== undefined && textRevision(fs.readFileSync(target, "utf8")) !== request.expectedRevision) throw new Error("The file changed during the operation. Review it and try again.");
   await remove(target);
   return { path: file };
+}
+
+const DUPLICATE_NAMES = 1000, DUPLICATE_COLLISIONS = 5;
+
+/** `<stem> (사본).<ext>`, then `(사본 2)` and on. */
+function duplicateName(stem: string, extension: string, number: number): string {
+  return `${stem} (사본${number === 1 ? "" : ` ${number}`})${extension}`;
+}
+
+/**
+ * Copies the source's saved bytes, without document processing, to the next free copy name in
+ * its folder. Publication is exclusive; a name taken in the meantime moves on to the next number.
+ */
+export async function duplicateFile(request: DuplicateFileRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<DuplicateFileResponse> {
+  const { file, owner } = scope(request, access);
+  const extension = path.extname(file), stem = path.basename(file, extension);
+  for (let number = 1, collisions = 0; number <= DUPLICATE_NAMES; number++) {
+    const destination = path.join(path.dirname(file), duplicateName(stem, extension, number));
+    if (fs.lstatSync(destination, { throwIfNoEntry: false })) continue;
+    const target = accessPath(destination, access, true);
+    if (Buffer.byteLength(path.basename(destination), "utf8") > 255) throw new Error("The file name is too long.");
+    prepareFileCreation(target);
+    try {
+      const revision = await createFileFromPath(target, file, Number.MAX_SAFE_INTEGER, () => { assertOwner(request, owner, access); });
+      return { path: destination, revision, identity: fileIdentity(fs.lstatSync(destination, { bigint: true })) };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (++collisions >= DUPLICATE_COLLISIONS) throw new Error("A file with this name already exists.");
+    }
+  }
+  throw new Error("Too many copies of this file already exist.");
 }
 
 function imageReferences(root: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {

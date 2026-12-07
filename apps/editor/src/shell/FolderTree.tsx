@@ -2,12 +2,12 @@ import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
-import { FileActionDialog, type FileAction, type FileActionHandler } from "./FileActionDialog.tsx";
+import { FileActionDialog, type DuplicateFileHandler, type FileAction, type FileActionHandler } from "./FileActionDialog.tsx";
 import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Copy, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FileCode, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
+import { Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FileCode, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
@@ -24,6 +24,7 @@ type FolderTreeProps = {
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
   onFileAction: FileActionHandler;
+  onDuplicateFile?: DuplicateFileHandler;
   pluginScreens?: readonly ViewScreen[];
   onOpenPluginFile?: OpenPluginFile;
   fileActionsDisabled: boolean;
@@ -73,7 +74,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -97,14 +98,26 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
     }
   }, [focusFolder, tree, onFolderFocused]);
   useLayoutEffect(() => {
-    if (pendingFocus.current && !fileAction) {
-      const target = rows.current.get(pendingFocus.current);
-      if (target) { actionReturn.current = target; target.focus(); pendingFocus.current = null; }
-    }
+    const target = pendingFocus.current ? rows.current.get(pendingFocus.current) : undefined;
+    if (!target) return;
+    // A dialog already open for a just-created row returns focus to that row once it is listed.
+    actionReturn.current = target;
+    if (!fileAction) { target.focus(); pendingFocus.current = null; }
   }, [tree, fileAction]);
   const [focused, setFocused] = useState<string>();
   // One tab stop: the item last focused, else the open document, else the first item.
   const tabStop = [focused, documentPath].find(path => items.some(item => item.entry.path === path)) ?? items[0]?.entry.path;
+
+  /** The copy appears beside its source and opens in Rename. */
+  async function duplicate(item: TreeItem) {
+    const client = getHostClient();
+    actionReturn.current = rows.current.get(item.entry.path) ?? null;
+    const path = await onDuplicateFile?.(tree.root, item.entry, client);
+    if (!path) return;
+    pendingFocus.current = path;
+    setFocused(path);
+    setFileAction({ action: "rename", item: { ...item, entry: { ...item.entry, path, name: name(path) } }, client });
+  }
 
   function activate(item: TreeItem, placement?: TabPlacement) {
     const { entry } = item;
@@ -235,6 +248,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, pluginScreen
                 run: () => { onOpenPluginFile?.(pluginAction, entry.path); } };
             }),
             ...pathActions(entry.path, tree.root, onCopyPath),
+            ...(onDuplicateFile ? [{ id: "duplicate", group: "edit", label: i18n.t("Duplicate"), icon: <CopyPlus aria-hidden="true" />,
+              hint: i18n.t("Creates a copy from the saved content."), run: () => void duplicate(item) }] : []),
             { id: "rename", group: "edit", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => choose("rename") },
             { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: () => choose("delete") },
           ];
