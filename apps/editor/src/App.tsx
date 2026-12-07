@@ -198,7 +198,7 @@ function EditorApp() {
   const [newDialog, setNewDialog] = useState(false);
   const [saveAsForm, setSaveAsForm] = useState<SaveAsForm>();
   const saveAsReturn = useRef<HTMLElement | null>(null);
-  const saveAsFocus = useRef<{ tabId: string } | { path: string } | null>(null);
+  const saveAsFocus = useRef<{ path: string; screenKey?: string } | null>(null);
   const [newDirectory, setNewDirectory] = useState("");
   const [newFolderDialog, setNewFolderDialog] = useState(false);
   const [undoConfirmation, setUndoConfirmation] = useState<{ edit?: boolean; name: string; resolve(value: boolean): void }>();
@@ -345,15 +345,8 @@ function EditorApp() {
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
     if (!current || (placement && !acceptsTabDrop(placement))) return false;
-    const fileOpen = { request: ++nextScreenOpen.current, actionId: current.action.id, path };
-    if (detached) {
-      const tab = viewTabs.find(tab => tab.id === screenTabId(current.screen) && tab.client === screenCatalog.client);
-      if (!tab) return false;
-      setViewTabs(previous => previous.map(item => item.id === tab.id ? { ...item, fileOpen, currentFile: path } : item));
-      return true;
-    }
     return openScreen(current.screen, {
-      fileOpen, placement,
+      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement,
     });
   };
 
@@ -974,6 +967,17 @@ function EditorApp() {
         }
         return result.status === "opened" ? "" : result.message;
       },
+      openSavedScreenCopy(token, child, scope, actionId, path) {
+        const client = screenSource(token, child, scope);
+        const source = detachedTabs.current.get(token)?.target;
+        if (!client || client !== hostConnection.getScreenClient() || source?.kind !== "screen" || !folders.rootOf(path)) return false;
+        const action = viewFileActions(screens, path).find(entry =>
+          entry.screen.plugin === source.plugin && entry.screen.id === source.screenId && entry.action.id === actionId);
+        if (!action || !openPluginFile(action, path)) return false;
+        folders.reveal(path);
+        window.focus();
+        return true;
+      },
       async openFolder(token, child, scope, signal) {
         const client = screenSource(token, child, scope);
         if (!client) return null;
@@ -1318,7 +1322,7 @@ function EditorApp() {
       : !root ? i18n.t("Open the file’s folder before using Save as.") : undefined;
     return { id: "save-as", label: i18n.t("Save as…"), group: "file", icon: <Copy aria-hidden="true" />,
       disabled: Boolean(disabledReason), disabledReason,
-      hint: source.pluginFile ? i18n.t("Creates a copy from the saved contents and opens it in this screen.") : undefined,
+      hint: source.pluginFile ? i18n.t("Creates a copy from the saved contents and opens it in a new tab.") : undefined,
       run: () => { if (root && !disabledReason) void startSaveAs(source, root); },
     };
   }
@@ -1342,7 +1346,9 @@ function EditorApp() {
   }
 
   function savedTabElement(target: typeof saveAsFocus.current) {
-    const id = target && ("tabId" in target ? target.tabId : openedTab(latestTabs.current, target.path)?.id);
+    const id = target && (target.screenKey
+      ? viewTabs.find(tab => tab.screen && tab.fileTarget && screenTargetKey(screenTarget(tab.screen, tab.fileTarget)) === target.screenKey)?.id
+      : openedTab(latestTabs.current, target.path)?.id);
     return id ? globalThis.document.getElementById(`tab-${id}`) : null;
   }
 
@@ -1368,11 +1374,18 @@ function EditorApp() {
     try {
       form.client.assertCurrent();
       const group = navigation.groups.find(group => group.tabs.includes(form.id));
-      const problem = pluginFile ? (openPluginFile(pluginFile, path) ? "" : null)
-        : detachedToken ? await mainWindow()?.litzioMainWindow?.openSavedCopy(detachedToken, window, form.client.url("/"), path)
+      if (pluginFile) {
+        const opened = detachedToken
+          ? mainWindow()?.litzioMainWindow?.openSavedScreenCopy(detachedToken, window, hostConnection.screenScope(form.client), pluginFile.action.id, path)
+          : openPluginFile(pluginFile, path);
+        if (!opened) throw new Error(i18n.t("Unavailable"));
+        saveAsFocus.current = { path, screenKey: screenTargetKey(screenTarget(pluginFile.screen, { path, actionId: pluginFile.action.id })) };
+        return "";
+      }
+      const problem = detachedToken ? await mainWindow()?.litzioMainWindow?.openSavedCopy(detachedToken, window, form.client.url("/"), path)
         : await openFile(path, "", group?.id, form.client, undefined, false, undefined, true);
       if (problem !== "") throw new Error(problem || i18n.t("Unavailable"));
-      saveAsFocus.current = pluginFile ? { tabId: form.id } : { path };
+      saveAsFocus.current = { path };
     } catch (cause) {
       setError(i18n.t("Saved {{name}}. Could not open it: {{reason}}", { name: splitDocumentPath(path).name, reason: messageOf(cause) }));
     }

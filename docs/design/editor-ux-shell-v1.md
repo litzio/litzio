@@ -182,7 +182,8 @@ The copy opens and receives focus in a new tab in
 the source group, or in the main window if the source is detached. The source tab
 and file stay in place. Bibliography files are excluded. Explorer retains its
 same-folder Duplicate action. [Plugin screens](plugin-screens-v1.md#화면이-다루는-파일-2236)
-open the copy in the current screen tab when its file action matches.
+open the copy in a new file tab for the same plugin screen and focus that tab.
+The original screen tab stays open.
 
 1440px 한국어 밝은 테마의 [탭 메뉴](assets/save-as-775/menu-1440-ko-light.png)와
 [위치·이름 양식](assets/save-as-775/form-1440-ko-light.png).
