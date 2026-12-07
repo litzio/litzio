@@ -83,7 +83,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
                 if (next !== null) {
                   event.preventDefault();
                   onActivate(tabs[next]!.id);
-                  row.current?.querySelector<HTMLElement>(`#tab-${tabs[next]!.id}`)?.focus({ preventScroll: true });
+                  event.currentTarget.ownerDocument.getElementById(`tab-${tabs[next]!.id}`)?.focus({ preventScroll: true });
                 } else if (event.key === "Delete") {
                   event.preventDefault();
                   onClose(tab.id);

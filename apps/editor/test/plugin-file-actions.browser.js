@@ -50,8 +50,16 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await otherMain.setViewportSize({ width: 1440, height: 900 });
   await otherMain.goto(page.url());
   const otherDiagram = otherMain.getByRole("treeitem", { name: "Diagram.excalidraw.svg", exact: true });
+  const otherProposal = otherMain.getByRole("treeitem", { name: "Proposal.DOCX", exact: true });
+  const otherProposalOutput = otherMain.getByTestId("view-workspace").locator("output").filter({ hasText: /^Proposal\.DOCX$/ });
   await expect(otherDiagram).toBeVisible();
   await expect(otherMain.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
+  let otherProposalRequest;
+  if (!screenshots) {
+    await otherProposal.dblclick();
+    await expect(otherProposalOutput).toBeVisible();
+    otherProposalRequest = await otherProposalOutput.getAttribute("data-request");
+  }
   await proposal.dblclick();
   await expect(output).toHaveText("Proposal.DOCX");
   await screenTab("Proposal.DOCX").click({ button: "right" });
@@ -70,10 +78,14 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await otherDiagram.click({ button: "right" });
   await otherMain.getByRole("menuitem", { name: "Convert document", exact: true }).click();
   await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toBeVisible();
-  await otherMain.getByRole("treeitem", { name: "Proposal.DOCX", exact: true }).dblclick();
+  await otherProposal.dblclick();
   await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
   await expect(childOutput).toHaveText("Proposal.DOCX");
-  await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+  if (screenshots) await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+  else {
+    await expect(otherProposalOutput).toHaveAttribute("data-request", otherProposalRequest);
+    await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toHaveAttribute("aria-selected", "true");
+  }
   const refusal = screenshots
     ? "이 화면은 다른 창에서 열려 있습니다. 화면을 떼어낸 주 창에서 파일을 여세요."
     : "This screen is open in another window. Open the file from the main window this screen came from.";
@@ -84,17 +96,15 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
       await otherMain.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       await otherMain.screenshot({ path: `tmp/plugin-file-actions-detached-refusal-1440-${theme}.png`, animations: "disabled" });
     }
-  }
-  await otherMain.close();
-  await diagram.click({ button: "right" });
-  await action("Convert document").click();
-  await expect(output).toHaveText("Diagram.excalidraw.svg");
-  await expect(childOutput).toHaveText("Proposal.DOCX");
-  await screenTab("Proposal.DOCX", child).click({ button: "right" });
-  await child.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
-  await expect(output).toHaveText("Proposal.DOCX");
+    await otherMain.close();
+    await diagram.click({ button: "right" });
+    await action("Convert document").click();
+    await expect(output).toHaveText("Diagram.excalidraw.svg");
+    await expect(childOutput).toHaveText("Proposal.DOCX");
+    await screenTab("Proposal.DOCX", child).click({ button: "right" });
+    await child.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+    await expect(output).toHaveText("Proposal.DOCX");
 
-  if (screenshots) {
     const capture = async name => {
       await page.evaluate(() => document.fonts.ready);
       const bar = page.getByTestId("activity-bar");
@@ -156,17 +166,27 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
     await configure("en", "light");
     await closeTab("Preview.pdf");
   } else {
-    // Reload restores the detached file target in the main window once its child is closed.
-    await screenTab("Proposal.DOCX").click({ button: "right" });
-    const restartPopup = page.waitForEvent("popup");
-    await action("Move to new window").click();
-    const restartChild = await restartPopup;
-    await expect(screenTab("Proposal.DOCX", restartChild)).toBeVisible();
-    const restartChildClosed = restartChild.waitForEvent("close");
+    await diagram.click({ button: "right" });
+    await action("Convert document").click();
+    await expect(output).toHaveText("Diagram.excalidraw.svg");
+    await expect(childOutput).toHaveText("Proposal.DOCX");
+
+    // The second window's detached target must not overwrite the first window's restore entry.
+    await screenTab("Diagram.excalidraw.svg", otherMain).click({ button: "right" });
+    const otherPopup = otherMain.waitForEvent("popup");
+    await otherMain.getByRole("menuitem", { name: "Move to new window", exact: true }).click();
+    const otherChild = await otherPopup;
+    await expect(screenTab("Diagram.excalidraw.svg", otherChild)).toBeVisible();
+    const restartChildClosed = child.waitForEvent("close");
     await page.reload();
     await restartChildClosed;
     await expect(output).toHaveText("Proposal.DOCX");
     await expect(screenTab("Diagram.excalidraw.svg")).toHaveCount(0);
+    await screenTab("Diagram.excalidraw.svg", otherChild).click({ button: "right" });
+    await otherChild.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+    await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toBeVisible();
+    await otherMain.getByRole("button", { name: "Close Diagram.excalidraw.svg", exact: true }).click();
+    await otherMain.close();
     await closeTab("Proposal.DOCX", true);
   }
 
@@ -217,6 +237,8 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await expect(workspace.getByRole("button", { name: "Count: 0", exact: true })).toBeVisible();
   await screenTab("Preview.pdf").click();
   await expect(workspace.getByRole("button", { name: "Count: 1", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(screenTab("Proposal.DOCX")).toBeFocused();
   await screenTab("Proposal.DOCX").click({ button: "right" });
   await action("Open to the right").click();
   await expect(output).toHaveText(["Preview.pdf", "Proposal.DOCX"]);

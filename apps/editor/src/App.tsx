@@ -212,7 +212,6 @@ function EditorApp() {
   const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
-  const rememberedScreens = useRef<Map<string, ScreenTarget> | null>(null);
   const { screenCatalog, pluginNotifications } = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
@@ -293,7 +292,7 @@ function EditorApp() {
       else placeTab(id);
       if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     };
-    if (existingGroup) admit();
+    if (existingGroup && !fileOpen) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
       void findDetachedScreen(key, !restore && !fileOpen).then(held => {
@@ -391,9 +390,8 @@ function EditorApp() {
   useEffect(() => {
     if (detached || !tabsRestored || !screenCatalog || restoredScreens.current) return;
     restoredScreens.current = true;
-    rememberedScreens.current ??= new Map(readDetachedScreens().map(target => [screenTargetKey(target), target]));
     // A surviving child keeps ownership after the primary window is reopened.
-    for (const target of rememberedScreens.current.values()) void reopenScreen(target, true);
+    for (const target of readDetachedScreens()) void reopenScreen(target, true);
   }, [tabsRestored, screenCatalog]);
   const sessions = useRef(new Map<string, EditorSession>());
   const [, refreshShell] = useReducer(value => value + 1, 0);
@@ -847,11 +845,13 @@ function EditorApp() {
     return { kind: "screen", tab: screenTab };
   }
 
-  function rememberDetachedScreen(target: ScreenTarget, remember: boolean): void {
-    const remembered = rememberedScreens.current ??= new Map(readDetachedScreens().map(target => [screenTargetKey(target), target]));
+  function rememberDetachedScreen(target: ScreenTarget, remember: boolean, relocated?: ScreenTarget): void {
+    // Other main windows write to the same preference.
+    const remembered = new Map(readDetachedScreens().map(target => [screenTargetKey(target), target]));
     const key = screenTargetKey(target);
     if (remember) remembered.set(key, screenTarget({ plugin: target.plugin, id: target.screenId }, target.file));
     else if (!remembered.delete(key)) return;
+    if (relocated) remembered.set(screenTargetKey(relocated), relocated);
     writeDetachedScreens(remembered.values());
   }
 
@@ -1189,10 +1189,7 @@ function EditorApp() {
         for (const tab of affectedScreens) {
           if (!sameConnection(tab.client)) continue;
           const target = screenTarget(tab.screen, tab.fileTarget);
-          if (rememberedScreens.current?.has(screenTargetKey(target))) {
-            rememberDetachedScreen(target, false);
-            rememberDetachedScreen(screenTarget(tab.screen, { ...tab.fileTarget, path }), true);
-          }
+          rememberDetachedScreen(target, false, screenTarget(tab.screen, { ...tab.fileTarget, path }));
         }
         setViewTabs(previous => previous.map(tab => {
           if (!sameConnection(tab.client)) return tab;
