@@ -1958,6 +1958,8 @@ absent, the version label and value are omitted.
 
 기타 배포처에서 걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
 기타 배포처 목록은 배포처 항목과 이 PC의 설치본을 함께 보여 준다. 행에 이름·버전·상태·동작을 표시하고, 설명과 상태 이유는 ⓘ의 hover와 키보드 focus로 제공한다. 쓰기 확인을 통과한 폴더 배포처에는 [올리기]와 [바뀐 것 모두 올리기]가 표시된다. 빈 폴더를 추가하면 배포처를 만들지 묻고 이름을 받는다.
+
+쓰기 확인을 통과한 기타 폴더 배포처의 목록에 있는 항목에는 같은 행에 [배포에서 빼기…]를 둔다. 배포처 [제거…]와 같은 DangerConfirmation에서 플러그인 이름과 함께, 이미 설치한 사람은 계속 쓸 수 있지만 이 배포처에서 업데이트하거나 다시 설치할 수 없다고 안내한다. 확인하면 배포 목록에서 항목이 빠지고 설치본이 있는 행은 [배포처에 없음]으로 바뀐다. 정리하지 못한 꾸러미 수는 알림 센터에 표시한다.
 다른 출처로 설치된 플러그인과 호환되는 배포처 항목의 내용이 다르거나 확인되지 않으면 [배포처 것으로 받기]를 표시한다. [올리기]가 함께 보이는 줄에서는 받는 단추를 먼저 둔다. 설치와 같은 공용 Dialog에서 새 출처를 신뢰할지 확인하고, 설정·데이터가 유지되며 이후 업데이트를 선택한 배포처에서 받는다고 안내한다. 전환이 끝난 줄은 [설치됨]을 표시하고 다음 변경부터 [업데이트]를 제공한다. 설치된 플러그인 탭에도 새 출처를 표시한다.
 설치·전환·업데이트·게시 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
 탭을 바꾸거나 설정을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
@@ -1974,6 +1976,9 @@ absent, the version label and value are omitted.
 [1920×1080 한국어 밝음](assets/plugin-settings-2194/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-settings-2194/after-official-640-dark.png)
 
 [배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
+
+배포에서 빼기 화면은 1440px 밝은 테마의 [목록 행](assets/plugin-unpublish-2245/row-1440-light.png)과 [확인창](assets/plugin-unpublish-2245/confirm-1440-light.png)을 기준으로 한다.
+[1920×1080 목록 행](assets/plugin-unpublish-2245/row-1920-light.png) · 640px 한국어 어두운 테마의 [목록 행](assets/plugin-unpublish-2245/row-640-dark-ko.png)과 [확인창](assets/plugin-unpublish-2245/confirm-640-dark-ko.png)
 
 ## Template gallery task tab (#936)
 

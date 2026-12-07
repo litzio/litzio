@@ -112,7 +112,7 @@ export class PluginSources {
     return source;
   }
 
-  private async lookup(locator: string, sources: ListedSource[]) {
+  private async lookup(locator: string, sources: ListedSource[], allowUnregisteredFolder = false): Promise<ListedSource> {
     const address = isWebSource(locator) ? normalizeSourceAddress(locator) : locator;
     const known = sources.find(source => source.sourceId === locator || source.path === address ||
       (path.isAbsolute(locator) && source.path === path.resolve(locator)));
@@ -121,6 +121,11 @@ export class PluginSources {
       const directory = await catalogDirectory(locator, this.access);
       const byPath = sources.find(source => source.path === directory);
       if (byPath) return byPath;
+      if (allowUnregisteredFolder) {
+        const official = sources.find(source => source.official && !isWebSource(source.path));
+        if (official && directory === await catalogDirectory(official.path, this.access).catch(() => undefined)) return official;
+        return { sourceId: idForAddress(directory), path: directory };
+      }
     }
     throw new CatalogError("source_not_added", "Add this plugin source to the Host before using it.");
   }
@@ -133,8 +138,8 @@ export class PluginSources {
     return source;
   }
 
-  async open(locator: string) {
-    const source = await this.lookup(locator, await this.list());
+  async open(locator: string, allowUnregisteredFolder = false) {
+    const source = await this.lookup(locator, await this.list(), allowUnregisteredFolder);
     if (isWebSource(source.path)) return { ...source, directory: source.path };
     const directory = await catalogDirectory(source.path, this.access);
     if (!source.official && directory !== source.path) throw new CatalogError("source_moved", "The plugin source path changed. Check the saved source folder.");

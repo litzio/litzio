@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { c, x } from "tar";
 import { z } from "zod";
 import { FileAccessError, type FileAccess } from "../file-access.ts";
+import type { MissingPluginBundleReason } from "../../shared/plugin-apply-progress.ts";
 
 const suffix = ".litzio-plugin.tgz";
 const indexName = "plugins.json";
@@ -31,7 +32,7 @@ export type BundleRequirements = Omit<z.infer<typeof metadataSchema>, "formatVer
 export type Catalog = z.infer<typeof catalogSchema>;
 
 export class CatalogError extends Error {
-  constructor(readonly code: string, message: string) { super(message); }
+  constructor(readonly code: string, message: string, readonly reason?: MissingPluginBundleReason) { super(message); }
 }
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 export function catalogError(error: unknown, fallback = "Plugin source operation failed. Check that the folder is accessible."): CatalogError {
@@ -274,6 +275,50 @@ async function inspectFiles(directory: string) {
   return { entries, native, fileCount: files.length, bytes, largest: files.sort((a, b) => b.bytes - a.bytes).slice(0, 5) };
 }
 
+async function replaceCatalog(directory: string, next: Catalog) {
+  const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp.json");
+  try {
+    await catalogDeadline(writeFile(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" }));
+    try { await catalogDeadline(rename(temporary, path.join(directory, indexName))); }
+    catch (error) {
+      const issue = catalogError(error);
+      throw new CatalogError(issue.code, "Unable to confirm that plugins.json was replaced. Check the source list before retrying. " + issue.message);
+    }
+  } finally {
+    // Cleanup is best effort on a disconnected share, including an OS operation that settles late.
+    void unlink(temporary).catch(() => {});
+  }
+}
+
+const listArchives = (directory: string) => catalogDeadline(readdir(directory, { withFileTypes: true }));
+
+// Work from the files observed before replacing the list so a later upload
+// does not add a new candidate for deletion.
+async function pruneBundles(directory: string, id: string, keep: string | undefined, archives: Awaited<ReturnType<typeof listArchives>>) {
+  const prefix = id + "--";
+  const obsolete = archives.filter(item => item.isFile() && item.name !== keep && item.name.startsWith(prefix) &&
+    /^[0-9a-f]{64}\.litzio-plugin\.tgz$/.test(item.name.slice(prefix.length)));
+  const remaining = await Promise.all(obsolete.map(async ({ name }) => {
+    try {
+      await catalogDeadline(unlink(path.join(directory, name)));
+      return false;
+    } catch (error) { return codeOf(error) !== "ENOENT"; }
+  }));
+  return remaining.filter(Boolean).length;
+}
+
+export async function unpublishBundle(directory: string, id: string, expectedSha256?: string) {
+  const catalog = await readCatalog(directory);
+  const entry = catalog.plugins.find(item => item.id === id);
+  if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by this source.");
+  if (expectedSha256 && entry.sha256 !== expectedSha256) {
+    throw new CatalogError("source_changed", "The selected plugin bundle changed. Check the source list again.");
+  }
+  const archives = await listArchives(directory);
+  await replaceCatalog(directory, { ...catalog, plugins: catalog.plugins.filter(item => item.id !== id) });
+  return { entry, unreferencedBundles: await pruneBundles(directory, id, undefined, archives) };
+}
+
 export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
   requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, name?: string, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
@@ -293,10 +338,9 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const { sha256: digest, bytes } = await transfer(archive);
   const { formatVersion: _, ...compatibility } = metadata;
   const entry = catalogEntry.parse({ ...plugin, ...compatibility, file: fileName(plugin.id, digest), sha256: digest });
-  const archives = await catalogDeadline(readdir(directory, { withFileTypes: true }));
+  const archives = await listArchives(directory);
   const target = path.join(directory, entry.file);
   const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
-  const temporaryIndex = temporary + ".json";
   const changed = previous?.sha256 !== digest;
   const nextName = name ?? catalog.name;
   const sourceNameChanged = nextName !== catalog.name;
@@ -311,24 +355,16 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
     }
     if (changed || sourceNameChanged) {
       const next: Catalog = { formatVersion: 1, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins };
-      await catalogDeadline(writeFile(temporaryIndex, JSON.stringify(next, null, 2) + "\n", { flag: "wx" }));
-      try { await catalogDeadline(rename(temporaryIndex, path.join(directory, indexName))); }
-      catch (error) {
-        const issue = catalogError(error);
-        throw new CatalogError(issue.code, "Unable to confirm that plugins.json was replaced. Check the source list before retrying. " + issue.message);
-      }
-      catalog.plugins = next.plugins;
+      await replaceCatalog(directory, next);
     }
-    const referenced = new Set(catalog.plugins.map(item => item.file));
     return {
       entry, changed, sourceName: nextName, sourceNameChanged, bytes, contents,
-      unreferencedBundles: archives.filter(item => item.isFile() && /--[0-9a-f]{64}\.litzio-plugin\.tgz$/.test(item.name) && !referenced.has(item.name)).length,
+      unreferencedBundles: await pruneBundles(directory, entry.id, entry.file, archives),
       warnings: contents.bytes >= 300 * 1024 ** 2 ? ["The expanded bundle exceeds 300 MiB. Review the largest files before distributing."] : [],
     };
   } finally {
     // Cleanup is best effort on a disconnected share, including an OS operation that settles late.
     void unlink(temporary).catch(() => {});
-    void unlink(temporaryIndex).catch(() => {});
   }
 }
 

@@ -27,7 +27,7 @@ import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { SettingsSwitch } from "./components/ui/settings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./components/ui/dialog.tsx";
-import { newPluginObservationId, usePlugins, type Plugin } from "./plugin-state.ts";
+import { newPluginObservationId, PluginSourceError, usePlugins, type Plugin } from "./plugin-state.ts";
 
 const ARTIFACT_CHANGED_HINT = "The installed files differ from when the plugin was installed. Reinstall to restore it from its source.";
 const ACTIVATION_HINTS = {
@@ -118,7 +118,8 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
       } else {
         report(error instanceof PluginArtifactChangedError
           ? ARTIFACT_CHANGED_HINT
-          : error instanceof Error ? error.message : String(error));
+          : error instanceof PluginSourceError && error.reason ? pluginSourceError(error.code, error.reason)
+            : error instanceof Error ? error.message : String(error));
       }
     } finally {
       if (action === "reload") setReinstalling(undefined);
@@ -164,7 +165,7 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
     <GitHubPluginDialog open={fromGitHub} returnFocus={addButton} onClose={() => setFromGitHub(false)}
       installed={plugins} adding={addingFromGitHub} setAdding={setAddingFromGitHub} locked={busy}
       applyProgress={applyProgress} active={activeApply?.action === "register" ? activeApply : undefined}
-      add={(source, track, requestId) => change("register", { source, track }, requestId)} />
+      add={async (source, track, requestId) => { await change("register", { source, track }, requestId); }} />
   </>;
   const installed = <section className="settings-group" aria-label={i18n.t("Plugins")}>
     {plugins.length ? <div className="settings-actions plugin-actions">
@@ -179,7 +180,8 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
       }}>{i18n.t("Browse official plugins")}</Button> : undefined} /> : null}
     {plugins.map(plugin => {
       const progress = updateApply(plugin.id);
-      const rowProblem = progress ? undefined : rowProblems.get(plugin.registrationId ?? plugin.id);
+      const rowFailure = rowProblems.get(plugin.registrationId ?? plugin.id);
+      const rowProblem = progress && rowFailure?.action !== "reload" ? undefined : rowFailure;
       const hasError = !!(rowProblem || plugin.error || plugin.activationFailure);
       const reinstallHint = plugin.artifactChanged ? i18n.t(ARTIFACT_CHANGED_HINT) : undefined;
       const kind = plugin.activationFailure;
@@ -280,7 +282,7 @@ function PluginUpdateState({ plugin, upToDate = false }: { plugin: Plugin; upToD
 }
 function PluginApplySteps({ progress }: { progress: PluginApplyProgress }) {
   return <ApplySteps progress={progress} catalog={!!progress.sourceId} errorText={progress.error
-    ? progress.sourceId ? pluginSourceError(progress.code) : <GitHubError message={progress.error} />
+    ? progress.sourceId ? pluginSourceError(progress.code, progress.reason) : <GitHubError message={progress.error} />
     : undefined} />;
 }
 type GitHubPlugin = { path: string; source: string; id?: string; name?: string; version?: string | null; release: boolean; branch: boolean };
@@ -465,7 +467,7 @@ function PluginState({ tone, label, detail }: { tone: "ok" | "error" | "warning"
   return <span className="plugin-status" role="status"><Status variant="plain" tone={tone} label={label} />{detail ? <PluginDetail>{detail}</PluginDetail> : null}</span>;
 }
 /** Dialog-owned drafts; Host remains the owner of saved settings. */
-function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: (action: string, args: Record<string, unknown>) => Promise<void>; busy: boolean }) {
+function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: (action: string, args: Record<string, unknown>) => Promise<unknown>; busy: boolean }) {
   const prefix = useId();
   const [draft, setDraft] = useState(plugin.settings ?? {});
   const [states, setStates] = useState<Record<string, { status?: "Saving…" | "Saved"; error?: string }>>({});
@@ -542,7 +544,7 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
   </>;
 }
 
-function PluginSecrets({ plugin, busy, change }: { plugin?: Plugin; busy: boolean; change: (action: string, args: Record<string, unknown>) => Promise<void> }) {
+function PluginSecrets({ plugin, busy, change }: { plugin?: Plugin; busy: boolean; change: (action: string, args: Record<string, unknown>) => Promise<unknown> }) {
   const client = useHostClient();
   const prefix = useId();
   const [values, setValues] = useState<Record<string, string>>({}), [problems, setProblems] = useState<Record<string, string>>({}), [saving, setSaving] = useState(false);

@@ -3160,6 +3160,15 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const originalBundle = readFileSync(path.join(directory, "screen.bundle.js"));
   const first = await publish();
   assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
+  const staleBundle = (plugin: string, digit: string) => path.join(source, plugin + "--" + digit.repeat(64) + ".litzio-plugin.tgz");
+  const stale = staleBundle(id, "a");
+  const foreign = staleBundle(id + "-other", "b");
+  const nested = staleBundle(id, "c");
+  const unrelated = path.join(source, id + "--notes.litzio-plugin.tgz");
+  for (const file of [stale, foreign, unrelated]) writeFileSync(file, "fixture");
+  mkdirSync(nested);
+  const nestedBundle = path.join(nested, first.entry.file);
+  writeFileSync(nestedBundle, "fixture");
   const repeated = await publisher.invoke("publish", { input: directory, to: source, sourceName: "Team plugins" }) as typeof first;
   assert.equal(repeated.entry.sha256, first.entry.sha256);
   assert.equal(repeated.changed, false);
@@ -3211,9 +3220,13 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.deepEqual(readFileSync(path.join(directory, "screen.bundle.js")), originalBundle);
   assert.equal(second.entry.version, first.entry.version);
   assert.notEqual(second.entry.sha256, first.entry.sha256);
-  assert.equal(second.unreferencedBundles, 1);
+  assert.equal(second.unreferencedBundles, 0);
+  assert.equal(existsSync(stale), false);
   assert.equal((await apply("check-updates")).updates[0].sourceSha256, second.entry.sha256);
-  assert.equal((await apply("reload")).receipt.outcome, "success");
+  const outOfDistribution = await apply("reload");
+  assert.equal(outOfDistribution.receipt.outcome, "failure");
+  assert.equal(outOfDistribution.code, "bundle_missing");
+  assert.equal(outOfDistribution.reason, "version-unlisted");
   assert.equal((await readInstalled()).status?.message, "first");
   assert.equal(readScreen().codeRevision, firstScreen.codeRevision);
   assert.equal((await apply("update")).receipt.outcome, "success");
@@ -3229,6 +3242,10 @@ test("folder sources publish and apply immutable bundles while retaining the run
   writeHost("failing", true);
   const candidate = await publish();
   assert.equal(candidate.receipt.outcome, "success", "publish validates without starting the candidate");
+  assert.deepEqual(fs.readdirSync(source, { withFileTypes: true })
+    .filter(item => item.isFile() && item.name.startsWith(id + "--") && item.name !== path.basename(unrelated))
+    .map(item => item.name), [candidate.entry.file]);
+  for (const file of [foreign, unrelated, nestedBundle]) assert.equal(readFileSync(file, "utf8"), "fixture");
   assert.equal((await apply("update")).receipt.outcome, "failure");
   assert.equal((await readInstalled()).status?.message, "second");
 
@@ -3264,6 +3281,27 @@ test("folder sources publish and apply immutable bundles while retaining the run
   fs.renameSync(directory, renamed);
   assert.equal((await status()).publications[id].available, false);
   assert.equal((await publishRegistered()).code, "publish_origin_unavailable");
+  const otherId = id + "-other";
+  const other = await publisher.invoke("publish", { input: lifecycleFixture(root, otherId), to: source }) as typeof first;
+  assert.equal(other.receipt.outcome, "success", JSON.stringify(other));
+  writeFileSync(staleBundle(otherId, "b"), "other plugin's previous bundle");
+  writeFileSync(stale, "a previous bundle from this plugin");
+  const current = (await show(sourceId)).plugins.find((entry: { id: string }) => entry.id === id);
+  const unpublish = (args: { id: string; source: string; sha256?: string }) => publisher.invoke("unpublish", args) as Promise<any>;
+  assert.equal((await unpublish({ id, source: sourceId, sha256: first.entry.sha256 })).code, "source_changed");
+  assert.equal((await unpublish({ id: "fixture.absent", source })).code, "plugin_not_listed");
+  assert.equal((await unpublish({ id, source: "https://example.invalid/plugins/" })).code, "source_read_only");
+  const removed = await unpublish({ id, source: sourceId, sha256: current.sha256 });
+  assert.equal(removed.receipt.outcome, "success", JSON.stringify(removed));
+  assert.equal(removed.entry.id, id);
+  assert.equal(removed.unreferencedBundles, 0);
+  assert.deepEqual((await show(sourceId)).plugins.map((entry: { id: string }) => entry.id), [otherId]);
+  assert.equal(existsSync(path.join(source, current.file)), false);
+  assert.equal(existsSync(stale), false);
+  assert.equal(readFileSync(staleBundle(otherId, "b"), "utf8"), "other plugin's previous bundle");
+  assert.equal((await receiver.invoke("install", { id: otherId, source }) as any).receipt.outcome, "success");
+  assert.equal((await readInstalled()).registrationId, initial.registrationId);
+  assert.match(readScreen().code!, /SCREEN_SECOND/);
   const empty = path.join(root, "new-catalog");
   fs.mkdirSync(empty);
   assert.equal((await publisher.invoke("source-add", { source: empty }) as any).code, "empty_source");
@@ -3568,7 +3606,6 @@ test("folder source readers see a complete catalog while a new bundle is being p
   const observed = (await whileCopying)?.plugins[0]?.sha256;
   assert.ok(observed === first.entry.sha256 || observed === second.entry.sha256);
   assert.equal((await readCatalog(source)).plugins[0]?.sha256, second.entry.sha256);
-  assert.ok(existsSync(path.join(source, first.entry.file)));
 });
 
 test("compound file actions match full dotted suffixes and prefer the most specific default candidate", async () => {

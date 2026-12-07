@@ -17,13 +17,14 @@ import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { newPluginObservationId, PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
+import type { MissingPluginBundleReason } from "../shared/plugin-apply-progress.ts";
 
 type Source = { sourceId: string; path: string; name?: string; official?: true };
 type Entry = { id: string; name: string; description?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
 type Publication = { available?: boolean; env?: string[]; sha256?: string; originChanged?: boolean };
 type PublishRow = { id: string; name: string; env: string[] };
 
-export function pluginSourceError(code?: string) {
+export function pluginSourceError(code?: string, reason?: MissingPluginBundleReason) {
   switch (code) {
     case "invalid_source_path":
     case "invalid_source_url": return i18n.t("Enter an absolute folder path or an HTTP(S) folder URL.");
@@ -37,7 +38,10 @@ export function pluginSourceError(code?: string) {
     case "source_not_empty": return i18n.t("Choose an empty folder to create a plugin source.");
     case "publish_origin_unavailable": return i18n.t("The original plugin folder is unavailable.");
     case "publish_env_changed": return i18n.t("The .env files changed. Refresh and confirm them again.");
-    case "bundle_missing": return i18n.t("The plugin bundle is missing. Ask the source owner to republish it.");
+    case "bundle_missing":
+      if (reason === "version-unlisted") return i18n.t("This version is no longer in the source. Update the plugin.");
+      if (reason === "plugin-unlisted") return i18n.t("This plugin was removed from the source. The installed copy can still be used.");
+      return i18n.t("The plugin bundle is missing. Ask the source owner to republish it.");
     case "bundle_hash_mismatch": return i18n.t("The bundle differs from the list. Ask the source owner to republish it.");
     case "platform_mismatch": return i18n.t("This bundle does not run on this PC. Ask for a compatible bundle.");
     case "sdk_version_required":
@@ -51,7 +55,7 @@ export function pluginSourceError(code?: string) {
     default: return i18n.t("The plugin operation failed. Try again.");
   }
 }
-const sourceError = (error: unknown) => pluginSourceError(error instanceof PluginSourceError ? error.code : undefined);
+const sourceError = (error: unknown) => error instanceof PluginSourceError ? pluginSourceError(error.code, error.reason) : pluginSourceError();
 
 export function usePluginSources() {
   const client = useHostClient();
@@ -120,7 +124,9 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const removedSource = useRef(false);
   const [confirm, setConfirm] = useState<{ entry: Entry; replaceName?: string }>();
   const [publishConfirm, setPublishConfirm] = useState<PublishRow[]>();
+  const [unpublishTarget, setUnpublishTarget] = useState<{ entry: Entry; sourceId: string; trigger: HTMLButtonElement }>();
   const [publishing, setPublishing] = useState(false);
+  const [cleanupWarning, setCleanupWarning] = useState(0);
   const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
   const [failures, setFailures] = useState<Record<string, string>>({});
   const field = useId(), picker = useId(), filterId = useId();
@@ -224,11 +230,15 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const visible = rows?.filter(({ name, entry, installed }) => [name, entry?.description ?? installed?.description]
     .some(value => value?.toLocaleLowerCase().includes(query)));
   const publishable = rows?.flatMap(({ id, name, publication, canPublish }) => canPublish ? [{ id, name, env: publication?.env ?? [] }] : []) ?? [];
-  const locked = busy || !!attempt || publishing;
+  const locked = busy || !!attempt || publishing || saving;
+  const writeError = (error: unknown) => error instanceof PluginSourceError && error.code === "source_permission"
+    ? i18n.t("Could not write to the folder. Ask the folder owner for permission.") : sourceError(error);
   const publish = async (items: PublishRow[]) => {
     if (!sourceId || locked) return;
     setPublishConfirm(undefined);
     setPublishing(true);
+    setCleanupWarning(0);
+    let remainingBundles = 0;
     try {
       for (const item of items) {
         const key = sourceId + ":" + item.id;
@@ -236,14 +246,15 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         setAttempt({ id: item.id, requestId, sourceId });
         setFailures(previous => ({ ...previous, [key]: "" }));
         try {
-          await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
+          const result = await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
+          remainingBundles += result.unreferencedBundles ?? 0;
         } catch (error) {
-          setFailures(previous => ({ ...previous, [key]: error instanceof PluginSourceError && error.code === "source_permission"
-            ? i18n.t("Could not write to the folder. Ask the folder owner for permission.") : sourceError(error) }));
+          setFailures(previous => ({ ...previous, [key]: writeError(error) }));
           break;
         } finally { reload(); }
       }
     } finally {
+      setCleanupWarning(remainingBundles);
       setAttempt(undefined);
       setPublishing(false);
     }
@@ -253,8 +264,29 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     if (items.some(item => item.env.length)) setPublishConfirm(items);
     else void publish(items);
   };
-  useNotifications(active && error ? [{ id: `plugin-sources:${error}`, severity: "error", message: error,
-    actionLabel: i18n.t("Retry"), reveal: () => void refresh() }] : []);
+  const unpublish = async () => {
+    if (!unpublishTarget || locked) return;
+    const { entry, sourceId } = unpublishTarget;
+    setSaving(true);
+    setProblem("");
+    setCleanupWarning(0);
+    try {
+      const result = await change("unpublish", { id: entry.id, source: sourceId, sha256: entry.sha256 });
+      setCleanupWarning(result.unreferencedBundles ?? 0);
+      setCatalog(previous => previous.entries ? { entries: previous.entries.filter(item => item.id !== entry.id) } : previous);
+      setUnpublishTarget(undefined);
+      reload();
+    } catch (error) {
+      setProblem(writeError(error));
+      if (error instanceof PluginSourceError && ["source_changed", "plugin_not_listed"].includes(error.code ?? "")) reload();
+    } finally { setSaving(false); }
+  };
+  useNotifications([
+    ...(active && error ? [{ id: `plugin-sources:${error}`, severity: "error" as const, message: error,
+      actionLabel: i18n.t("Retry"), reveal: () => void refresh() }] : []),
+    ...(active && cleanupWarning ? [{ id: "plugin-bundle-cleanup", severity: "warning" as const,
+      message: i18n.t("The list was updated. Bundle files still in the folder: {{count}}.", { count: cleanupWarning }) }] : []),
+  ]);
   return <div className="plugin-sources">
     {!error && !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
     {sources?.length === 0 ? <EmptyState title={i18n.t("No plugin sources yet")}
@@ -301,6 +333,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             const versionValue = !update && installed ? installed.version : entry?.version;
             const version = i18n.t(versionValue ? "Version {{version}}" : "No version", { version: versionValue ?? "" });
             const description = entry?.description ?? installed?.description;
+            const canUnpublish = writable && entry && sourceId;
             const label = reinstall ? "Plugin error" : update ? "Source update available" : same ? installed?.catalogSha256 ? "Installed" : "Published" : !entry ? "Not in this source"
               : !entry.compatible ? "Unavailable on this PC"
                 : installed ? publication?.sha256 || installed.catalogSha256 ? "Differs from source" : "Unverified" : "Not installed";
@@ -313,7 +346,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
               <Row label={name} description={<>
                 <div>{version}</div>
                 {progressVisible
-                  ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code) : undefined} catalog />
+                  ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code, progress.reason) : undefined} catalog />
                   : local ? <Status variant="plain" tone="progress" label={i18n.t(publishing ? "Publishing…" : "Applying…")} />
                     : failure ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
               </>}>
@@ -335,8 +368,12 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
                         setConfirm({ entry, replaceName: replace ? installed?.name ?? name : undefined });
                       }
                     }}>{i18n.t(update ? "Update" : replace ? "Get from this source" : "Install")}</Button> : null}
-                {canPublish ? <Button size="sm" variant="outline" disabled={locked} aria-label={i18n.t("Publish {{name}}", { name })}
-                  onClick={event => startPublish([{ id, name, env: publication?.env ?? [] }], event.currentTarget)}>{i18n.t("Publish plugin")}</Button> : null}
+                {canPublish || canUnpublish ? <div className="settings-actions">
+                  {canPublish ? <Button size="sm" variant="outline" disabled={locked} aria-label={i18n.t("Publish {{name}}", { name })}
+                    onClick={event => startPublish([{ id, name, env: publication?.env ?? [] }], event.currentTarget)}>{i18n.t("Publish plugin")}</Button> : null}
+                  {canUnpublish ? <Button size="sm" variant="destructive" disabled={locked} aria-label={i18n.t("Unpublish {{name}}…", { name })}
+                    onClick={event => { setProblem(""); setUnpublishTarget({ entry, sourceId, trigger: event.currentTarget }); }}>{i18n.t("Unpublish…")}</Button> : null}
+                </div> : null}
               </Row>
             </section>;
           })}
@@ -399,6 +436,11 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {unpublishTarget ? <DangerConfirmation
+      title={i18n.t("Unpublish plugin?")} description={<>{unpublishTarget.entry.name}<br />{i18n.t("Installed copies keep working. Updates and reinstallation from this source will be unavailable.")}</>}
+      action={i18n.t("Unpublish")} pending={saving} error={problem} confirmDisabled={busy}
+      returnFocus={() => unpublishTarget.trigger.isConnected ? unpublishTarget.trigger : filterInput.current ?? sourceSelect.current}
+      onClose={() => setUnpublishTarget(undefined)} onConfirm={() => void unpublish()} /> : null}
     {removing ? <DangerConfirmation
       title={i18n.t("Remove plugin source?")} description={<><span title={removing.path}>{removing.name ?? removing.path}</span><br />{i18n.t("Installed plugins keep working. Add this source again to get updates.")}</>}
       action={i18n.t("Remove")} pending={saving} error={problem}
