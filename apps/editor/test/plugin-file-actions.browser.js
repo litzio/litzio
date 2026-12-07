@@ -1,8 +1,10 @@
-async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
+async (page, { brand, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
   const { folder, plugins: [converter, mail] } = pluginFixture.fileActions;
   const cli = pluginFixture.cli;
   const row = name => page.getByRole("treeitem", { name, exact: true });
-  const tab = name => page.getByRole("tab", { name, exact: true });
+  const fileScreenRow = '[data-tab-id^="screen-file:"]';
+  const tab = name => page.locator(`.document-tab:not(${fileScreenRow})`).getByRole("tab", { name, exact: true });
+  const screenTab = (name, target = page) => target.locator(fileScreenRow).getByRole("tab", { name, exact: true });
   const action = name => page.getByRole("menuitem", { name, exact: true });
   const fileMenu = name => page.getByRole("button", { name, exact: true });
   const chooser = name => page.getByRole("dialog", { name, exact: true });
@@ -17,7 +19,8 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
     await fileMenu(name).click();
     await expect(action("Convert document")).toBeVisible();
   };
-  const closeTab = name => page.getByRole("button", { name: `Close ${name}`, exact: true }).click();
+  const closeTab = (name, fileScreen = false) => page.locator(fileScreen ? fileScreenRow : `.document-tab:not(${fileScreenRow})`)
+    .getByRole("button", { name: `Close ${name}`, exact: true }).click();
   const reopenCommand = async () => {
     await page.keyboard.press("Control+/");
     await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
@@ -42,22 +45,30 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: mail.name, exact: true })).toBeVisible();
 
-  // A second main window can find the detached screen but cannot supply its file selection.
+  // A second main window may open another file, but cannot replace the detached file's selection.
   const otherMain = await page.context().newPage();
   await otherMain.setViewportSize({ width: 1440, height: 900 });
   await otherMain.goto(page.url());
   const otherDiagram = otherMain.getByRole("treeitem", { name: "Diagram.excalidraw.svg", exact: true });
+  const otherProposal = otherMain.getByRole("treeitem", { name: "Proposal.DOCX", exact: true });
+  const otherProposalOutput = otherMain.getByTestId("view-workspace").locator("output").filter({ hasText: /^Proposal\.DOCX$/ });
   await expect(otherDiagram).toBeVisible();
   await expect(otherMain.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
+  let otherProposalRequest;
+  if (!screenshots) {
+    await otherProposal.dblclick();
+    await expect(otherProposalOutput).toBeVisible();
+    otherProposalRequest = await otherProposalOutput.getAttribute("data-request");
+  }
   await proposal.dblclick();
   await expect(output).toHaveText("Proposal.DOCX");
-  await tab(converter.name).click({ button: "right" });
+  await screenTab("Proposal.DOCX").click({ button: "right" });
   const popup = page.waitForEvent("popup");
   await action("Move to new window").click();
   const child = await popup;
   const childOutput = child.getByTestId("view-workspace").locator("output");
   await expect(childOutput).toHaveText("Proposal.DOCX");
-  await expect(tab(converter.name)).toHaveCount(0);
+  await expect(screenTab("Proposal.DOCX")).toHaveCount(0);
   await child.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = "true"; }; });
   if (screenshots) {
     await configure("ko", "light", otherMain);
@@ -66,9 +77,15 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   }
   await otherDiagram.click({ button: "right" });
   await otherMain.getByRole("menuitem", { name: "Convert document", exact: true }).click();
+  await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toBeVisible();
+  await otherProposal.dblclick();
   await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
   await expect(childOutput).toHaveText("Proposal.DOCX");
-  await expect(otherMain.getByRole("tab", { name: converter.name, exact: true })).toHaveCount(0);
+  if (screenshots) await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+  else {
+    await expect(otherProposalOutput).toHaveAttribute("data-request", otherProposalRequest);
+    await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toHaveAttribute("aria-selected", "true");
+  }
   const refusal = screenshots
     ? "이 화면은 다른 창에서 열려 있습니다. 화면을 떼어낸 주 창에서 파일을 여세요."
     : "This screen is open in another window. Open the file from the main window this screen came from.";
@@ -79,23 +96,41 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
       await otherMain.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       await otherMain.screenshot({ path: `tmp/plugin-file-actions-detached-refusal-1440-${theme}.png`, animations: "disabled" });
     }
-  }
-  await otherMain.close();
-  await diagram.click({ button: "right" });
-  await action("Convert document").click();
-  await expect(childOutput).toHaveText("Diagram.excalidraw.svg");
-  await child.getByRole("tab", { name: converter.name, exact: true }).click({ button: "right" });
-  await child.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
-  await expect(output).toHaveText("Diagram.excalidraw.svg");
-  await closeTab(converter.name);
+    await otherMain.close();
+    await diagram.click({ button: "right" });
+    await action("Convert document").click();
+    await expect(output).toHaveText("Diagram.excalidraw.svg");
+    await expect(childOutput).toHaveText("Proposal.DOCX");
+    await screenTab("Proposal.DOCX", child).click({ button: "right" });
+    await child.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+    await expect(output).toHaveText("Proposal.DOCX");
 
-  if (screenshots) {
     const capture = async name => {
       await page.evaluate(() => document.fonts.ready);
       const bar = page.getByTestId("activity-bar");
       await page.screenshot({ path: `tmp/plugin-file-actions-${name}.png`, animations: "disabled",
         mask: [bar.locator(".activity-bar-status")], maskColor: await bar.evaluate(node => getComputedStyle(node).backgroundColor) });
     };
+    await page.mouse.move(1000, 400);
+    await capture("2242-tabs-1440-light");
+    await screenTab("Proposal.DOCX").click({ button: "right" });
+    await action("Open to the right").click();
+    await expect(output).toHaveText(["Diagram.excalidraw.svg", "Proposal.DOCX"]);
+    await page.mouse.move(1000, 400);
+    await capture("2242-split-1440-light");
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await capture("2242-split-1920-light");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await configure("ko", "dark");
+    await capture("2242-split-1440-ko-dark");
+    await page.setViewportSize({ width: 640, height: 900 });
+    await waitForExplorerLayout(page);
+    await expect(output).toHaveText("Proposal.DOCX");
+    await capture("2242-tabs-640-ko-dark");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await configure("en", "light");
+    await closeTab("Proposal.DOCX", true);
+    await closeTab("Diagram.excalidraw.svg", true);
     await pdf.click();
     await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".pdf-viewer .textLayer").first().getByText("Selectable PDF text", { exact: true })).toBeVisible();
@@ -126,7 +161,45 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     await openTabMenu("파일 작업");
     await capture("pdf-tab-640-ko-dark");
-    return;
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await configure("en", "light");
+    await closeTab("Preview.pdf");
+  } else {
+    await diagram.click({ button: "right" });
+    await action("Convert document").click();
+    await expect(output).toHaveText("Diagram.excalidraw.svg");
+    await expect(childOutput).toHaveText("Proposal.DOCX");
+
+    // The second window's detached target must not overwrite the first window's restore entry.
+    await screenTab("Diagram.excalidraw.svg", otherMain).click({ button: "right" });
+    const otherPopup = otherMain.waitForEvent("popup");
+    await otherMain.getByRole("menuitem", { name: "Move to new window", exact: true }).click();
+    const otherChild = await otherPopup;
+    await expect(screenTab("Diagram.excalidraw.svg", otherChild)).toBeVisible();
+    // Closing the second main window's local copy must leave the first child's restore entry intact.
+    await otherMain.getByRole("button", { name: "Close Proposal.DOCX", exact: true }).click();
+    await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+    await expect(childOutput).toHaveText("Proposal.DOCX");
+    const restartChildClosed = child.waitForEvent("close");
+    await page.reload();
+    await restartChildClosed;
+    await expect(output).toHaveText("Proposal.DOCX");
+    await expect(screenTab("Diagram.excalidraw.svg")).toHaveCount(0);
+    await screenTab("Diagram.excalidraw.svg", otherChild).click({ button: "right" });
+    await otherChild.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
+    await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toBeVisible();
+    await otherMain.getByRole("button", { name: "Close Diagram.excalidraw.svg", exact: true }).click();
+    await closeTab("Proposal.DOCX", true);
+    // Returning or restoring a detached tab ends its startup restore entry.
+    const restoreKey = `${brand.storagePrefix}.detachedScreenTargets`;
+    expect(await otherMain.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), restoreKey)).toEqual([]);
+    await otherMain.reload();
+    await expect(otherDiagram).toBeVisible();
+    await expect(otherMain.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
+    await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toHaveCount(0);
+    await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+    await otherMain.close();
   }
 
   const docx = await proposal.getAttribute("data-path");
@@ -146,16 +219,16 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await page.keyboard.press("Escape");
   await diagram.click();
   await expect(output).toHaveAttribute("title", diagramPath);
-  await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
+  await expect(screenTab("Diagram.excalidraw.svg")).toHaveAttribute("aria-selected", "true");
   await diagram.click({ button: "right" });
   await action("Read-only image preview").click();
   await expect(chooser("Diagram.excalidraw.svg")).toBeVisible();
   await page.keyboard.press("Escape");
-  await closeTab(converter.name);
+  await closeTab("Diagram.excalidraw.svg", true);
 
   await pdf.dblclick();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
-  await expect(tab(converter.name)).toHaveCount(0);
+  await expect(screenTab("Preview.pdf")).toHaveCount(0);
   await pdf.click({ button: "right" });
   await action("Convert document").click();
   await expect(output).toHaveAttribute("title", pdfPath);
@@ -171,7 +244,24 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await proposal.dblclick();
   await expect(output).toHaveAttribute("title", docx);
   await expect(output).toHaveAttribute("data-request", String(before + 1));
-  await expect(tab(converter.name)).toHaveCount(1);
+  await expect(screenTab("Proposal.DOCX")).toHaveCount(1);
+  await expect(screenTab("Preview.pdf")).toHaveCount(1);
+  await expect(workspace.getByRole("button", { name: "Count: 0", exact: true })).toBeVisible();
+  await screenTab("Preview.pdf").click();
+  await expect(workspace.getByRole("button", { name: "Count: 1", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(screenTab("Proposal.DOCX")).toBeFocused();
+  await screenTab("Proposal.DOCX").click({ button: "right" });
+  await action("Open to the right").click();
+  await expect(output).toHaveText(["Preview.pdf", "Proposal.DOCX"]);
+  await screenTab("Proposal.DOCX").click({ button: "right" });
+  await action("Move to other group").click();
+  await expect(output).toHaveText("Proposal.DOCX");
+  // The Activity bar still opens its own tab while both file tabs remain available.
+  await page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true }).click();
+  await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
+  await expect(output).toHaveText("No file");
+  await closeTab(converter.name);
   await proposal.click({ button: "right" });
   await action("File information").click();
   await expect(chooser("Proposal.DOCX")).toBeVisible();
@@ -186,7 +276,7 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await page.getByTestId("view-read").click();
   await page.getByRole("link", { name: "linked proposal", exact: true }).click();
   await expect(output).toHaveAttribute("title", docx);
-  await expect(tab(converter.name)).toHaveAttribute("aria-selected", "true");
+  await expect(screenTab("Proposal.DOCX")).toHaveAttribute("aria-selected", "true");
 
   // #2236: the active screen tab's current file is the assistant's viewed document, with no real AI call.
   const sent = [];
@@ -228,10 +318,16 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   };
   await expect(viewed).toHaveText("Proposal.DOCX");
   expect(await sendViewed()).toEqual({ path: docx });
+  await screenTab("Preview.pdf").click();
+  await expect(viewed).toHaveText("Preview.pdf");
+  expect(await sendViewed()).toEqual({ path: pdfPath });
+  await screenTab("Proposal.DOCX").click();
   // A rename carries the screen's file to its new name, so a file later given the old name is never read.
   await renameFile("Proposal.DOCX", "Proposal-2236");
   await expect(viewed).toHaveText("Proposal-2236.DOCX");
   expect(await sendViewed()).toEqual({ path: await row("Proposal-2236.DOCX").getAttribute("data-path") });
+  await row("Proposal-2236.DOCX").dblclick();
+  await expect(screenTab("Proposal-2236.DOCX")).toHaveCount(1);
   await renameFile("Proposal-2236.DOCX", "Proposal");
   await expect(viewed).toHaveText("Proposal.DOCX");
   await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
@@ -254,9 +350,9 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await tab("Outline.md").click();
   await expect(viewed).toHaveText("Outline.md");
   expect(await sendViewed()).toEqual({ path: await row("Outline.md").getAttribute("data-path") });
-  await tab(converter.name).click();
+  await screenTab("Proposal.DOCX").click();
   await expect(viewed).toHaveText("Preview.pdf");
-  // Deleting the screen's file clears it rather than sending a path that no longer exists.
+  // Deleting the entry file closes its screen tab through the document deletion path.
   // The HTTP Host deletes through OS Trash, which tests never invoke (CI containers have none):
   // this adapter returns the Host's success reply for the synthetic file only.
   const scratch = await row("Scratch.DOCX").getAttribute("data-path");
@@ -271,8 +367,9 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await action("Delete file…").click();
   await page.getByRole("dialog").getByRole("button", { name: "Move to Trash", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await expect(viewed).toHaveText("No file opened");
-  expect(await sendViewed()).toBeUndefined();
+  await expect(screenTab("Scratch.DOCX")).toHaveCount(0);
+  await screenTab("Proposal.DOCX").click();
+  await expect(viewed).toHaveText("Preview.pdf");
   await page.unroute("**/api/file", trashScratch);
   await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
   for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
@@ -286,15 +383,15 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await message.press("Space");
   await choices.getByRole("button", { name: "Mail tools · Inspect message", exact: true }).click();
   await expect(output).toHaveText("Message.eml");
-  await expect(tab(mail.name)).toHaveAttribute("aria-selected", "true");
+  await expect(screenTab("Message.eml")).toHaveAttribute("aria-selected", "true");
 
   await closeTab("Outline.md");
   await closeTab("Preview.pdf");
-  await closeTab(mail.name);
+  await closeTab("Message.eml", true);
 
   await (await reopenCommand()).click();
   await expect(output).toHaveAttribute("title", await message.getAttribute("data-path"));
-  await expect(tab(mail.name)).toHaveAttribute("aria-selected", "true");
+  await expect(screenTab("Message.eml")).toHaveAttribute("aria-selected", "true");
   await (await reopenCommand()).click();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".pdf-viewer .textLayer").first().getByText("Selectable PDF text", { exact: true })).toBeVisible();
@@ -303,12 +400,12 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
 
   // A disabled screen must stop the first reopen attempt even with an older tab available.
   await closeTab("Outline.md");
-  await closeTab(converter.name);
+  await closeTab("Proposal.DOCX", true);
   expect(cli(["plugins", "disable", converter.id]).receipt.outcome).toBe("success");
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toHaveCount(0);
   await (await reopenCommand()).click();
   await expect(page.getByText("The plugin screen is unavailable. Check that its plugin is enabled.", { exact: true }).first()).toBeAttached();
-  await expect(tab(converter.name)).toHaveCount(0);
+  await expect(screenTab("Proposal.DOCX")).toHaveCount(0);
   await expect(tab("Outline.md")).toHaveCount(0);
   await (await reopenCommand()).click();
   await expect(tab("Outline.md")).toHaveAttribute("aria-selected", "true");

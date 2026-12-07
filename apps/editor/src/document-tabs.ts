@@ -78,13 +78,14 @@ export function editorGroups(state: EditorGroups, action: GroupAction): EditorGr
 export function tabLabels(tabs: readonly { path: string }[]): { name: string; folder?: string }[] {
   const parts = tabs.map(tab => splitDocumentPath(tab.path));
   return parts.map(({ name, directory }) => {
-    const same = parts.filter(part => part.name === name);
-    if (same.length === 1) return { name };
+    // A document and its plugin screen can refer to the identical path.
+    const peers = parts.filter(part => part.name === name && part.directory !== directory);
+    if (!peers.length) return { name };
     const folders = directory.replace(/[\\/]$/, "").split(/[\\/]/);
     // Use the shortest parent suffix that distinguishes even sibling folders with the same name.
     for (let count = 1; count <= folders.length; count++) {
       const suffix = folders.slice(-count).join("/");
-      if (same.filter(part => part.directory.replace(/[\\/]$/, "").split(/[\\/]/).slice(-count).join("/") === suffix).length === 1) {
+      if (peers.every(part => part.directory.replace(/[\\/]$/, "").split(/[\\/]/).slice(-count).join("/") !== suffix)) {
         return { name, folder: suffix };
       }
     }
