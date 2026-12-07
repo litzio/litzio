@@ -3104,6 +3104,8 @@ test("web sources follow file redirects and apply verified bundles through the H
   const check = (await invoke("check-updates", { id })).updates[0];
   assert.equal(check.available, true);
   assert.equal(check.sourceSha256, second.sha256);
+  // This web source still serves the applied bundle after publishing a new catalog entry.
+  writeFileSync(bundle, bytes);
   assert.equal((await invoke("reload", { id })).receipt.outcome, "success");
   assert.equal((await host.list())[0]!.version, "1.0.0");
   assert.equal((await invoke("update", { id })).receipt.outcome, "success");
