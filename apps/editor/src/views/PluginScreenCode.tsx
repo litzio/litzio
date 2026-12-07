@@ -9,7 +9,7 @@ import { DocumentViewScope } from "./screen-document-view.tsx";
 import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
 import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
-import { isScreenPath } from "./screen-path.ts";
+import { isScreenPath, screenPathSpelling } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
 import type { ScreenChannel, ScreenOpenScreen, ScreenSetCurrentFile } from "@litzio/plugin-sdk";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
@@ -68,8 +68,9 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
         channel: createScreenChannel(owner, client, controller.signal, codeRevision),
         openScreen: (id, options) => !controller.signal.aborted && latestOpenScreen.current(id, options),
         setCurrentFile: path => {
+          if (controller.signal.aborted) return;
           if (path !== null && !isScreenPath(path, latestRoots.current)) throw new Error("Choose a file inside this screen's opened folders.");
-          if (!controller.signal.aborted) latestCurrentFile.current?.(path);
+          latestCurrentFile.current?.(path === null ? null : screenPathSpelling(path, latestRoots.current));
         },
       });
     }).catch(error => { if (!disposed) setError(String(error?.stack ?? error)); }).finally(() => URL.revokeObjectURL(url));

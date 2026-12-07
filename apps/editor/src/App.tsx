@@ -70,7 +70,8 @@ import type { FileActionHandler } from "./shell/FileActionDialog.tsx";
 import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
-import { folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { isScreenPath } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -456,6 +457,8 @@ function EditorApp() {
     ...viewTabs.flatMap(({ id, html }) => html ? [{ path: html, accept: (revision: string | null) => htmlViewers.current.get(id)?.observe(revision) }] : []),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
+  // A screen's file reaches the assistant only while one of the opened folders contains it.
+  const screenFileInFolders = (path?: string) => path && isScreenPath(path, openedFolderPaths) ? path : undefined;
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   useEffect(() => {
     if (!detached && desktop?.setOpenedFolders) void desktop.setOpenedFolders(openedFolderPaths).catch(cause => setError(messageOf(cause)));
@@ -1146,15 +1149,17 @@ function EditorApp() {
           if (restored) restored.file.path = path;
           return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
         }));
+        setViewTabs(previous => previous.map(tab => {
+          if (tab.client !== client) return tab;
+          // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
+          const current = tab.currentFile === entry.path ? { ...tab, currentFile: path } : tab;
+          if (!destinationFolder) return current;
+          if (tab.pdf === entry.path) return { ...current, pdf: path };
+          if (tab.html === entry.path) return { ...current, html: path };
+          if (tab.fileOpen?.path === entry.path) return { ...current, fileOpen: { ...tab.fileOpen, path } };
+          return current;
+        }));
         if (destinationFolder) {
-          setViewTabs(previous => previous.map(tab => {
-            if (tab.client !== client) return tab;
-            if (tab.pdf === entry.path) return { ...tab, pdf: path };
-            if (tab.html === entry.path) return { ...tab, html: path };
-            const currentFile = tab.currentFile === entry.path ? path : tab.currentFile;
-            if (tab.fileOpen?.path === entry.path) return { ...tab, fileOpen: { ...tab.fileOpen, path }, currentFile };
-            return currentFile === tab.currentFile ? tab : { ...tab, currentFile };
-          }));
           folders.refreshParents(path);
           folders.reveal(path);
           const moved = i18n.t("Moved {{name}}.", { name: entry.name });
@@ -1168,6 +1173,8 @@ function EditorApp() {
       } else {
         for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
         setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
+        setViewTabs(previous => previous.map(tab => tab.client === client && tab.currentFile &&
+          (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? { ...tab, currentFile: undefined } : tab));
       }
       rememberTabs();
       folders.refreshParents(figure ? path : entry.path);
@@ -2347,7 +2354,7 @@ function EditorApp() {
           if (!root) throw new Error(i18n.t("The created file is outside the opened folders."));
           return await fileAction("delete", root, { path: result.path, name: splitDocumentPath(result.path).name, kind: "document" }, undefined, undefined, result, client) !== "";
         }}
-        documentPath={(activeViewTab?.screen ? activeViewTab.currentFile : session?.openedPath) ?? ""} folders={openedFolderPaths}
+        documentPath={(activeViewTab?.screen ? screenFileInFolders(activeViewTab.currentFile) : session?.openedPath) ?? ""} folders={openedFolderPaths}
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />

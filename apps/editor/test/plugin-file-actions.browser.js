@@ -212,23 +212,59 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   const panel = page.getByTestId("assistant-panel");
   const viewed = panel.locator(".assistant-context-file > span").first();
   const sendViewed = async () => {
+    const before = sent.length;
     await panel.getByRole("textbox").fill("Suggest requirements from this file");
     await panel.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect.poll(() => sent.length).toBe(conversation.turns.length);
+    await expect.poll(() => sent.length).toBe(before + 1);
     return sent.at(-1).document;
+  };
+  const renameFile = async (from, to) => {
+    await row(from).click({ button: "right" });
+    await action("Rename…").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "File name", exact: true }).fill(to);
+    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
   };
   await expect(viewed).toHaveText("Proposal.DOCX");
   expect(await sendViewed()).toEqual({ path: docx });
+  // A rename carries the screen's file to its new name, so a file later given the old name is never read.
+  await renameFile("Proposal.DOCX", "Proposal-2236");
+  await expect(viewed).toHaveText("Proposal-2236.DOCX");
+  expect(await sendViewed()).toEqual({ path: await row("Proposal-2236.DOCX").getAttribute("data-path") });
+  await renameFile("Proposal-2236.DOCX", "Proposal");
+  await expect(viewed).toHaveText("Proposal.DOCX");
   await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
   await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Choose a file inside this screen's opened folders.");
   await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
   await expect(viewed).toHaveText("Preview.pdf");
   expect(await sendViewed()).toEqual({ path: pdfPath });
+  // A closed folder's file is neither shown nor sent; reopening the folder brings the tab's file back.
+  const folderSection = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
+  await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
+  await action("Close folder").click();
+  await folderSection.waitFor({ state: "hidden" });
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(folder);
+  await page.getByTestId("folder-open").click();
+  await expect(pdf).toBeVisible();
+  await expect(viewed).toHaveText("Preview.pdf");
   await tab("Outline.md").click();
   await expect(viewed).toHaveText("Outline.md");
   expect(await sendViewed()).toEqual({ path: await row("Outline.md").getAttribute("data-path") });
   await tab(converter.name).click();
   await expect(viewed).toHaveText("Preview.pdf");
+  // Deleting the screen's file clears it rather than sending a path that no longer exists.
+  await row("Scratch.DOCX").dblclick();
+  await expect(viewed).toHaveText("Scratch.DOCX");
+  await row("Scratch.DOCX").click({ button: "right" });
+  await action("Delete file…").click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Delete file|Move to Trash)$/ }).click();
+  await expect(row("Scratch.DOCX")).toHaveCount(0);
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
   await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
   for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
 
