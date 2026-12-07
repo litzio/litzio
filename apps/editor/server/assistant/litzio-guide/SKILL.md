@@ -49,6 +49,7 @@ description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어�
 - 전체 접근의 새 문서 CLI: litzio create <new-file>, litzio inspect <file>, litzio apply-batch <file> --operations <json-file> --if-revision <revision>, litzio check <file> 순서로 작성·검사한다.
 - 긴 텍스트는 명령 인수(`--text` 등)로 넘기지 말고 `apply-batch --operations <json-file>`(또는 `-`로 stdin)으로 넘긴다. Windows 명령줄은 약 8,000자에서 잘린다.
 - 전체 접근의 파일 복제 CLI: litzio duplicate <file> --root <열린-폴더> --json은 저장본을 같은 폴더의 `<이름> (사본).<확장자>`(있으면 `(사본 2)`…)로 복사하며 덮어쓰지 않는다.
+- 다른 이름으로 저장: litzio save-as <file> <target> --root <열린-폴더> --json은 같은 Root 안에 같은 확장자로 배타 생성한다. Markdown을 다른 폴더에 저장하면 그림과 상대 파일 링크가 기존 대상을 가리킨다. 플러그인 파일은 --bytes로 저장본 바이트를 복사한다.
 - 전체 접근의 템플릿 CLI: litzio templates list --json --language <ko|en>, litzio templates read <id> --json --language <ko|en>, litzio create <new-file> --template <id> --language <ko|en>, litzio templates save <name> --from <file> --description <text>를 사용한다.
 - CLI 생성에는 리치오 결과 카드·카드 Undo가 없으므로 경로·검사 결과를 텍스트로 보고한다.
 

@@ -23,6 +23,7 @@ type MainWindow = {
   followFileLink(token: string, child: Window, host: string, href: string, path: string): boolean;
   openScreen(token: string, child: Window, scope: string | undefined, id: string, options?: Parameters<ScreenOpenScreen>[1]): boolean;
   openDocument(token: string, child: Window, scope: string | undefined, path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
+  openSavedCopy(token: string, child: Window, host: string, path: string): Promise<string | null>;
   openFolder(token: string, child: Window, scope: string | undefined, signal: AbortSignal): Promise<string | null>;
 };
 type ChildWindow = {

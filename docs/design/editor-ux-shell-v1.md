@@ -168,6 +168,23 @@ Single-group mode retains the previous window/header bounds and CSS size limits.
 
 The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
+### Save as (#775)
+
+**Save as…** uses the clicked document tab or the active tab in Command Center.
+The document must have a saved file and an opened folder containing it. Unsaved edits
+and unapplied drafts disable the action with guidance on hover and keyboard focus.
+The [location and name form](plugin-screens-v1.md#새-파일-위치와-이름-2098) starts in
+the source folder with the first available copy name and the original extension.
+The source and destination use the same opened folder as their Root. An existing
+name is reported in the form. The copy opens and receives focus in a new tab in
+the source group, or in the main window if the source is detached. The source tab
+and file stay in place. Bibliography files are excluded. Explorer retains its
+same-folder Duplicate action. [Plugin screens](plugin-screens-v1.md#화면이-다루는-파일-2236)
+open the copy in the current screen tab when its file action matches.
+
+1440px 한국어 밝은 테마의 [탭 메뉴](assets/save-as-775/menu-1440-ko-light.png)와
+[위치·이름 양식](assets/save-as-775/form-1440-ko-light.png).
+
 ### Move a document to another window (#2221)
 
 **Move to new window** in the Markdown/text tab context menu and File actions moves that document to a separate single-tab window. The window uses the shared document toolbar, tab and notification center. The Activity bar, Explorer and Assistant stay in the main window. Native document tabs use the same Outline, Tables and Figures panel in either window. The panel starts closed in each detached window and remembers its open state and width changes locally for that window's lifetime. **Return to main window** appears in the same menus in the detached window.

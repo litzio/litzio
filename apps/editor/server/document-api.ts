@@ -31,7 +31,7 @@ import { assertUnicode, commitFile, decodeUtf8, FileChangedError } from "@litzio
 import { accessPath, canonicalFilePath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { readRequestBody, RequestBodyError } from "./request-body.ts";
 import { requestQuery } from "./request-query.ts";
-import { executeFolderTrash, deleteFile, duplicateFile, renameFile, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
+import { executeFolderTrash, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
 import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
 import { resolveDocumentPath, resolveEditorPath, resolveMediaPath } from "./document-path.ts";
@@ -374,6 +374,16 @@ export async function handleDocumentRequest(
     if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
     try { sendJson(res, 200, await duplicateFile(JSON.parse(await readBody(req)), access)); }
     catch (error) { failure(error); }
+    return;
+  }
+  if (url === "/api/file-save-as") {
+    try {
+      if (req.method === "GET") {
+        sendJson(res, 200, suggestSaveAs({ root: query.get("root") ?? "", path: query.get("path") ?? "", extension: query.get("extension") ?? "" }, access));
+      } else if (req.method === "POST") {
+        sendJson(res, 200, await saveFileAs(JSON.parse(await readBody(req)), access));
+      } else { res.statusCode = 405; res.end(); }
+    } catch (error) { failure(error); }
     return;
   }
   if (url === "/api/folder-trash") {

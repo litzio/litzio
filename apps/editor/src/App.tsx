@@ -1,16 +1,16 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
 import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } from "./shell/folder-requests.ts";
-import { checkCreatedFile, fileActionFailure, requestFileAction, requestFileDuplicate, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
+import { checkCreatedFile, fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
-import { viewFileActions, type OpenPluginFile } from "./views/view-file-actions.ts";
+import { viewFileActions, type OpenPluginFile, type ViewFileAction } from "./views/view-file-actions.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
-import { matchesFileAction } from "../shared/plugin-file-actions.ts";
+import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
 import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
@@ -70,7 +70,7 @@ import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileAction
 import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
-import { containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
 import { isScreenPath } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
@@ -124,6 +124,9 @@ type ScreenFolderRequest = {
   root?: string;
   finish(): void;
 };
+
+type SaveAsSource = { id: string; client: HostClient; path: string; extension: string; pluginFile?: ViewFileAction };
+type SaveAsForm = SaveAsSource & { root: string; directory: string; name: string };
 
 export function App() {
   return <NotificationProvider><EditorApp /></NotificationProvider>;
@@ -193,6 +196,9 @@ function EditorApp() {
   const [templateRevision, setTemplateRevision] = useState(0);
   const [saveTemplate, setSaveTemplate] = useState<{ client: HostClient; path: string; returnFocus: HTMLElement | null }>();
   const [newDialog, setNewDialog] = useState(false);
+  const [saveAsForm, setSaveAsForm] = useState<SaveAsForm>();
+  const saveAsReturn = useRef<HTMLElement | null>(null);
+  const saveAsFocus = useRef<{ tabId: string } | { path: string } | null>(null);
   const [newDirectory, setNewDirectory] = useState("");
   const [newFolderDialog, setNewFolderDialog] = useState(false);
   const [undoConfirmation, setUndoConfirmation] = useState<{ edit?: boolean; name: string; resolve(value: boolean): void }>();
@@ -339,8 +345,15 @@ function EditorApp() {
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
     if (!current || (placement && !acceptsTabDrop(placement))) return false;
+    const fileOpen = { request: ++nextScreenOpen.current, actionId: current.action.id, path };
+    if (detached) {
+      const tab = viewTabs.find(tab => tab.id === screenTabId(current.screen) && tab.client === screenCatalog.client);
+      if (!tab) return false;
+      setViewTabs(previous => previous.map(item => item.id === tab.id ? { ...item, fileOpen, currentFile: path } : item));
+      return true;
+    }
     return openScreen(current.screen, {
-      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement,
+      fileOpen, placement,
     });
   };
 
@@ -888,6 +901,7 @@ function EditorApp() {
           return;
         }
         item.moved = true;
+        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
         sessions.current.get(item.tabId)?.suspendRecovery();
         sessions.current.delete(item.tabId);
         setTabs(previous => previous.filter(tab => tab.id !== item.tabId));
@@ -947,6 +961,19 @@ function EditorApp() {
         if (result.status === "opened") window.focus();
         return result;
       },
+      async openSavedCopy(token, child, host, path) {
+        const item = detachedTabs.current.get(token);
+        const client = getHostClient();
+        if (item?.child !== child || !item.moved || item.target.kind !== "document" || closingPrimary.current ||
+            client.url("/") !== host || !folders.rootOf(path)) return i18n.t("Unavailable");
+        const result = await openViewDocument(path, client, new AbortController().signal);
+        if (result.status === "opened") {
+          folders.reveal(path);
+          requestAnimationFrame(() => savedTabElement({ path })?.focus({ preventScroll: true }));
+          window.focus();
+        }
+        return result.status === "opened" ? "" : result.message;
+      },
       async openFolder(token, child, scope, signal) {
         const client = screenSource(token, child, scope);
         if (!client) return null;
@@ -960,7 +987,7 @@ function EditorApp() {
 
   useLayoutEffect(() => {
     for (const item of detachedTabs.current.values()) {
-      if (item.moved && item.target.kind === "screen" && !item.child.closed) {
+      if (item.moved && !item.child.closed) {
         item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
       }
     }
@@ -1258,6 +1285,98 @@ function EditorApp() {
       return undefined;
     } finally { operationRef.current = false; setFileOperationPending(false); }
   };
+  const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
+  const saveAsLocations = detachedScreenFolders?.destinations ?? newLocations;
+  const documentHasDrafts = (id: string) => {
+    const owner = sessions.current.get(id);
+    return Boolean(owner?.documentDirty || owner?.draftActive || owner?.editorRef.current?.hasUnsavedChanges());
+  };
+  function saveAsSource(id: string): SaveAsSource | undefined {
+    const tab = tabs.find(tab => tab.id === id);
+    const owner = sessions.current.get(id);
+    if (tab && owner?.openedPath) {
+      const path = owner.openedPath;
+      return { id, client: tab.client, path, extension: splitDocumentPath(path).name.match(/\.[^.]+$/)?.[0] ?? "" };
+    }
+    const tabScreen = viewTabs.find(tab => tab.id === id);
+    const path = tabScreen?.currentFile;
+    const screen = tabScreen?.screen;
+    if (!tabScreen || !screen || !path || /\.bib$/i.test(path)) return;
+    const actions = viewFileActions(screens, path).filter(entry => entry.screen.plugin === screen.plugin && entry.screen.id === screen.id);
+    const depth = (entry: ViewFileAction) => fileActionMatchDepth(entry.action, path);
+    const pluginFile = actions.sort((a, b) => depth(b) - depth(a))[0];
+    if (!pluginFile) return;
+    const extension = "." + splitDocumentPath(path).name.split(".").slice(-depth(pluginFile)).join(".");
+    return { id, client: tabScreen.client, path, extension, pluginFile };
+  }
+
+  function saveAsAction(id: string) {
+    const source = saveAsSource(id);
+    if (!source) return;
+    const root = containingRoot(saveAsRoots, source.path);
+    const disabledReason = documentHasDrafts(id) ? i18n.t("Save your changes before using Save as.")
+      : !root ? i18n.t("Open the file’s folder before using Save as.") : undefined;
+    return { id: "save-as", label: i18n.t("Save as…"), group: "file", icon: <Copy aria-hidden="true" />,
+      disabled: Boolean(disabledReason), disabledReason,
+      hint: source.pluginFile ? i18n.t("Creates a copy from the saved contents and opens it in this screen.") : undefined,
+      run: () => { if (root && !disabledReason) void startSaveAs(source, root); },
+    };
+  }
+
+  async function startSaveAs(source: SaveAsSource, root: string) {
+    if (operationRef.current || busy || continuation || saveAsForm) return;
+    saveAsReturn.current = globalThis.document.getElementById(`tab-${source.id}`);
+    saveAsFocus.current = null;
+    operationRef.current = true;
+    setFileOperationPending(true);
+    try {
+      const suggestion = await requestSaveAsName(source.client, root, source.path, source.extension);
+      source.client.assertCurrent();
+      const directory = splitDocumentPath(source.path).directory.replace(/[\\/]+$/, "");
+      const location = saveAsLocations.find(option => option.path.replace(/[\\/]+$/, "") === directory);
+      setSaveAsForm({ ...source, root, directory: location?.path ?? splitDocumentPath(source.path).directory, name: suggestion });
+    } catch (cause) {
+      setError(messageOf(cause));
+      saveAsReturn.current?.focus();
+    } finally { operationRef.current = false; setFileOperationPending(false); }
+  }
+
+  function savedTabElement(target: typeof saveAsFocus.current) {
+    const id = target && ("tabId" in target ? target.tabId : openedTab(latestTabs.current, target.path)?.id);
+    return id ? globalThis.document.getElementById(`tab-${id}`) : null;
+  }
+
+  async function submitSaveAs(form: SaveAsForm, directory: string, name: string): Promise<string> {
+    const source = saveAsSource(form.id);
+    if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client ||
+        !saveAsRoots.includes(form.root) || !containsFolder(form.root, directory)) return i18n.t("Unavailable");
+    if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");
+    const target = childPath(directory, name);
+    const pluginFile = source.pluginFile;
+    if (pluginFile && !matchesFileAction(pluginFile.action, target)) return i18n.t("The file extension must stay the same.");
+    operationRef.current = true;
+    setFileOperationPending(true);
+    let path: string;
+    try {
+      path = await requestSaveAs(form.client, { root: form.root, path: form.path, target, bytes: !!pluginFile });
+    } catch (cause) {
+      folders.refreshParents(target);
+      return messageOf(cause);
+    } finally { operationRef.current = false; setFileOperationPending(false); }
+    folders.reveal(path);
+    try {
+      form.client.assertCurrent();
+      const group = navigation.groups.find(group => group.tabs.includes(form.id));
+      const problem = pluginFile ? (openPluginFile(pluginFile, path) ? "" : null)
+        : detachedToken ? await mainWindow()?.litzioMainWindow?.openSavedCopy(detachedToken, window, form.client.url("/"), path)
+        : await openFile(path, "", group?.id, form.client, undefined, false, undefined, true);
+      if (problem !== "") throw new Error(problem || i18n.t("Unavailable"));
+      saveAsFocus.current = pluginFile ? { tabId: form.id } : { path };
+    } catch (cause) {
+      setError(i18n.t("Saved {{name}}. Could not open it: {{reason}}", { name: splitDocumentPath(path).name, reason: messageOf(cause) }));
+    }
+    return "";
+  }
   renameImageRef.current = async (documentPath, imageUrl, name) => {
     const { directory } = splitDocumentPath(documentPath);
     const separator = documentPath.includes("\\") ? "\\" : "/";
@@ -1959,7 +2078,10 @@ function EditorApp() {
       else if (message === "") setCommandFileFocus(samplePath);
     });
   };
+  const activeSaveAs = activeId ? saveAsAction(activeId) : undefined;
   const commandItems: CommandCenterItem[] = [
+    ...(activeSaveAs ? [{ id: activeSaveAs.id, kind: "command" as const, label: activeSaveAs.label, icon: Copy,
+      takesFocus: true, disabled: busy || Boolean(continuation) || activeSaveAs.disabled, detail: activeSaveAs.disabledReason, run: activeSaveAs.run }] : []),
     ...(nativeSession ? [{ id: "character-count", kind: "command" as const, label: i18n.t("Character count"),
       icon: CaseSensitive, takesFocus: true, disabled: busy || Boolean(continuation),
       keywords: ["characters", "글자 수"], run: () => characterCountDialog.current?.show(nativeSession.appliedSource, commandReturnFocus.current) }] : []),
@@ -2209,6 +2331,7 @@ function EditorApp() {
             dirty: Boolean(sessions.current.get(tab.id)?.documentDirty || sessions.current.get(tab.id)?.draftActive),
           }))} active={group.active} disabled={groupBusy || Boolean(continuation)} onActivate={activateTab} onClose={closeTab} onCloseMany={closeTabs}
             onDragTab={detached ? undefined : tabDrag.startTab}
+            saveAsAction={saveAsAction}
             windowAction={id => {
               const screen = viewTabs.find(tab => tab.id === id && tab.screen);
               if (!screen && !tabs.some(tab => tab.id === id)) return;
@@ -2499,6 +2622,18 @@ function EditorApp() {
       /></HostClientContext.Provider>
       {saveTemplate ? <SaveTemplateDialog {...saveTemplate} onClose={() => setSaveTemplate(undefined)}
         onSaved={() => { setSaveTemplate(undefined); setTemplateRevision(value => value + 1); setNotice({ key: "Template saved." }); }} /> : null}
+      <NewDialog open={!!saveAsForm} busy={busy}
+        newFile={{ extension: saveAsForm?.extension ?? "", defaultName: saveAsForm?.name, title: i18n.t("Save as…"), submitLabel: i18n.t("Save") }}
+        destinations={saveAsForm ? [
+          ...saveAsLocations.filter(location => containsFolder(saveAsForm.root, location.path)),
+          ...(!saveAsLocations.some(location => location.path === saveAsForm.directory)
+            ? [{ path: saveAsForm.directory, label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") }] : []),
+        ] : []}
+        directory={saveAsForm?.directory ?? ""}
+        onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
+        createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
+        finalFocus={() => shellReturnFocus(saveAsReturn.current)}
+        onClose={() => { if (!operationRef.current) setSaveAsForm(undefined); }} />
       <NewDialog
         open={newDialog}
         destinations={newLocations}

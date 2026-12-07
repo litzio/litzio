@@ -84,9 +84,11 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         return !relative || relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
       };
       const writableScratch = (file: string) => scratchRoots.some(root => withinScratch(file, root));
-      await context.route(/\/api\/(?:file|file-duplicate|folder-trash)$/, route => {
+      await context.route(/\/api\/(?:file|file-duplicate|file-save-as|folder-trash)$/, route => {
+        if (route.request().method() === "GET") return route.continue();
         const body = route.request().postDataJSON();
         const paths = [body?.root, body?.path, ...(body?.figureDocument ? [body.figureDocument.path] : []),
+          ...(body?.target !== undefined ? [body.target] : []),
           ...(body?.destinationFolder !== undefined ? [body.destinationFolder] : [])].map(value => String(value ?? "").replaceAll("\\", "/"));
         const fileRoots = [scratchRoots[1]!, ...["image-assets/fresh", "http-host-a/fixture", "http-host-a/file-actions", "http-host-b/fixture"].map(folder => path.join(REPOSITORY_ROOT, "tmp", folder).replaceAll("\\", "/"))];
         if (!fileRoots.some(root => paths.every(file => withinScratch(file, root)))) {

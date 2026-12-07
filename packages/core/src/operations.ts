@@ -1287,9 +1287,36 @@ export function updateMediaReferences(document: MystDocument, replacements: { fr
 
 /** Apply the caller's URL mapping to ordinary inline links, preserving their content and title. */
 export function rewriteDocumentLinks(document: MystDocument, rewrite: (url: string) => string): MystDocument {
+  return rewriteReferenceUrls(document, (url, kind) => kind === "link" ? rewrite(url) : url);
+}
+
+/** Rebase local references. The caller supplies only the filesystem's relative-path calculation. */
+export function rebaseDocumentReferences(document: MystDocument, rebasePath: (relative: string) => string): MystDocument {
+  const isRelative = (value: string) => !!value && !/^[\\/]/.test(value) && !URL.canParse(value);
+  return rewriteReferenceUrls(document, (url, kind) => {
+    if (!isRelative(url)) return url;
+    if (kind === "image") {
+      const rebased = rebasePath(url);
+      return URL.canParse(rebased) ? "./" + rebased : rebased;
+    }
+    const suffixStart = url.search(/[?#]/);
+    const relative = suffixStart < 0 ? url : url.slice(0, suffixStart);
+    const suffix = suffixStart < 0 ? "" : url.slice(suffixStart);
+    if (!relative || /\\|%(?:5c|00)/i.test(relative)) return url;
+    let decoded: string;
+    try { decoded = decodeURIComponent(relative); }
+    catch { return url; }
+    if (!isRelative(decoded) || decoded.includes("\0")) return url;
+    const rebased = rebasePath(decoded);
+    return rebased.split("/").map(encodeURIComponent).join("/") +
+      (relative.endsWith("/") && !rebased.endsWith("/") ? "/" : "") + suffix;
+  });
+}
+
+function rewriteReferenceUrls(document: MystDocument, rewrite: (url: string, kind: "link" | "image") => string): MystDocument {
   const next = cloneDocument(document);
   const visit = (node: MystNode) => {
-    if (node.type === "link" && typeof node.url === "string") node.url = rewrite(node.url);
+    if ((node.type === "link" || node.type === "image") && typeof node.url === "string") node.url = rewrite(node.url, node.type);
     node.children?.forEach(visit);
   };
   next.children.forEach(visit);

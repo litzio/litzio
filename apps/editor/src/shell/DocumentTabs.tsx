@@ -5,9 +5,9 @@ import { ArrowLeftToLine, ArrowLeftRight, ChevronDown, ExternalLink, PanelRightO
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { tabLabels } from "../document-tabs.ts";
-import { ContextMenu } from "@/components/ui/context-menu.tsx";
+import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
-export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab, windowAction }: {
+export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab, windowAction, saveAsAction }: {
   actions?: ReactNode;
   tabs: { id: string; path: string; dirty: boolean; icon?: ReactNode; title?: string }[];
   allTabs?: { id: string; path: string; title?: string }[];
@@ -19,6 +19,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
   onOpenRight?(id: string): void;
   onMove?(id: string): void;
   windowAction?(id: string): { returning: boolean; disabled: boolean; disabledReason?: string; run(): void } | undefined;
+  saveAsAction?(id: string): ContextMenuAction | undefined;
   onDragTab?(event: DragEvent, id: string): void;
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
@@ -102,7 +103,9 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
               disabled={disabled} onClick={() => onClose(tab.id)}><X aria-hidden="true" /></button>
           </div>;
           const changeWindow = windowAction?.(tab.id);
-          return onOpenRight || onMove || changeWindow ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
+          const saveAs = saveAsAction?.(tab.id);
+          return onOpenRight || onMove || changeWindow || saveAs ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
+            ...(saveAs ? [saveAs] : []),
             ...(onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(tab.id) }] : []),
             ...(onMove ? [{ id: "move-group", group: "open", label: i18n.t("Move to other group"), icon: <ArrowLeftRight aria-hidden="true" />, disabled: moveDisabled, run: () => onMove(tab.id) }] : []),
             ...(changeWindow ? [{ id: "change-window", group: "open",

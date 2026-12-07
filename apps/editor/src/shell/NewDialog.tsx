@@ -31,7 +31,7 @@ type NewDialogProps = {
   /** A Markdown file (the default) or a folder. */
   kind?: "file" | "folder";
   /** A plugin file uses the same form with a caller-supplied extension. */
-  newFile?: { extension: string; defaultName?: string; title?: string };
+  newFile?: { extension: string; defaultName?: string; title?: string; submitLabel?: string };
   open: boolean;
   busy: boolean;
   /** Host-resolved folders the item can be created in, in tree order. */
@@ -91,7 +91,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
             }
             // One leaf name; the Host still resolves and validates the address.
             const leaf = kind === "folder" ? trimmed
-              : hasExtension ? newFile ? trimmed.slice(0, -extension.length) + extension : trimmed
+              : hasExtension ? newFile && extension ? trimmed.slice(0, -extension.length) + extension : trimmed
               : trimmed + extension;
             setPending(true);
             const message = await onCreate(destination, leaf);
@@ -106,7 +106,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
         >
           <DialogHeader title={kind === "folder" ? text.description : undefined}>
             <DialogTitle>{newFile ? newFile.title ?? i18n.t("New file") : text.title}</DialogTitle>
-            {kind === "file" && <DialogDescription>{newFile ? i18n.t("Name your file. The {{extension}} extension is added if omitted.", { extension }) : text.description}</DialogDescription>}
+            {kind === "file" && <DialogDescription>{newFile ? extension ? i18n.t("Name your file. The {{extension}} extension is added if omitted.", { extension }) : i18n.t("Enter a file name without a directory path.") : text.description}</DialogDescription>}
           </DialogHeader>
           <label className="form-field">
             <span>{i18n.t("Location")}</span>
@@ -149,7 +149,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
           <FieldError id={errorId} side="top">{error}</FieldError>
           <DialogFooter>
             <Button type="button" size="sm" variant="outline" onClick={onClose}>{i18n.t("Cancel")}</Button>
-            <Button type="submit" size="sm" disabled={disabled || !trimmed}>{i18n.t("Create")}</Button>
+            <Button type="submit" size="sm" disabled={disabled || !trimmed}>{newFile?.submitLabel ?? i18n.t("Create")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

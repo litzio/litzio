@@ -629,6 +629,29 @@ SHA-256 of the copied bytes and the new file's identity. Editor drafts are not s
 Without `--host`, the CLI uses the local filesystem. A lost Host reply is reported as uncertain,
 not retried locally.
 
+### Save as (#775)
+
+`GET /api/file-save-as?root=…&path=…&extension=…` suggests the next available copy
+name using Duplicate's naming sequence. It does not reserve the name.
+`POST /api/file-save-as` accepts `{root, path, target, bytes?}`. The source is a
+regular file. Both paths use the same selected Root with the existing Host
+RootAccess and source/parent symlink checks. The target's extension must match the
+source's extension. Bibliography files are refused. Exclusive creation keeps
+existing names and the source intact. Success returns `{path, revision, identity}`.
+The client handles tab opening separately after creation.
+
+Same-directory copies, plain-text files and opaque plugin files use the same
+byte-copy path as Duplicate. When Markdown is saved into another directory,
+Core rebases Figure and inline file-link references to their original targets and
+the Host uses the canonical document creation path, which requires native Markdown.
+Referenced files are shared
+with the source document. `bytes: true` applies the opaque copy behavior to plugin
+files of any supported extension.
+
+`litzio save-as <path> <target> --root <folder> [--bytes] [--host <origin>] --json`
+invokes the same operation. Without `--host`, it uses the local filesystem.
+An interrupted Host request can have created the file.
+
 ### Referenced image rename (#504 PR B)
 
 The Host passes the matched Figure source strings to Core's `updateMediaReferences` operation.
