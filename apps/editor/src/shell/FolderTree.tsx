@@ -97,26 +97,33 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
       onFolderFocused?.();
     }
   }, [focusFolder, tree, onFolderFocused]);
+  // A copy opens in Rename only once its row is listed and focused: the dialog then returns
+  // focus to the copy, never to its source row, which outlives the Rename.
+  const renameCopy = useRef<{ path: string; client: HostClient } | undefined>(undefined);
   useLayoutEffect(() => {
-    const target = pendingFocus.current ? rows.current.get(pendingFocus.current) : undefined;
-    if (!target) return;
-    // A dialog already open for a just-created row returns focus to that row once it is listed.
-    actionReturn.current = target;
-    if (!fileAction) { target.focus(); pendingFocus.current = null; }
-  }, [tree, fileAction]);
+    if (pendingFocus.current && !fileAction) {
+      const target = rows.current.get(pendingFocus.current);
+      const copy = renameCopy.current?.path === pendingFocus.current ? renameCopy.current : undefined;
+      // The duplicate request keeps the Explorer inert until its guard is removed.
+      if (target && !(copy && fileActionsDisabled)) {
+        actionReturn.current = target; target.focus(); pendingFocus.current = null;
+        renameCopy.current = undefined;
+        const item = copy && items.find(item => item.entry.path === copy.path);
+        if (item) setFileAction({ action: "rename", item, client: copy.client });
+      }
+    }
+  }, [tree, fileAction, fileActionsDisabled]);
   const [focused, setFocused] = useState<string>();
   // One tab stop: the item last focused, else the open document, else the first item.
   const tabStop = [focused, documentPath].find(path => items.some(item => item.entry.path === path)) ?? items[0]?.entry.path;
 
-  /** The copy appears beside its source and opens in Rename. */
+  /** The copy appears beside its source, then opens in Rename. */
   async function duplicate(item: TreeItem) {
     const client = getHostClient();
-    actionReturn.current = rows.current.get(item.entry.path) ?? null;
     const path = await onDuplicateFile?.(tree.root, item.entry, client);
     if (!path) return;
+    renameCopy.current = { path, client };
     pendingFocus.current = path;
-    setFocused(path);
-    setFileAction({ action: "rename", item: { ...item, entry: { ...item.entry, path, name: name(path) } }, client });
   }
 
   function activate(item: TreeItem, placement?: TabPlacement) {
