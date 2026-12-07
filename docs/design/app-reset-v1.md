@@ -1,7 +1,7 @@
 # Complete app reset (#1285)
 
+- Status: Implemented
 - Last verified: 2026-12-01 — #2132의 Desktop receipt 정리를 Windows helper·main 단위 검사에서 확인했다. 실제 Electron 패키지의 재실행이나 브라우저 UI는 이번 변경에서 재검증하지 않았다.
-- Last verified: 2026-11-27 — #2047의 gate 등록 방식을 gate·CLI·Vite·helper 검사와 격리 폴더의 실제 CLI 종료 재현으로 확인했다. 브라우저·Desktop UI·AI 실행 재검증 없음.
 - Scope: 로컬 Desktop profile과 Litzio 소유 Host 데이터 초기화. 외부 서비스·외부 브라우저·공급자 계정은 삭제하지 않는다.
 - Authority: [#1285](https://github.com/litzio/litzio/issues/1285)의 소유자 결정, [ADR-0015](../adr/0015-shared-host-operations.md), [ADR-0016](../adr/0016-shared-local-daemon-host.md). 관련 현재 계약은 [Desktop distribution](desktop-distribution-v1.md), [HTTP Host](http-host-v1.md), [Editing session and Save](editing-session-save-v1.md)다.
 

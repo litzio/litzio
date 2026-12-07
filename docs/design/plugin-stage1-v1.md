@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-11-24 — 비서용 제작 안내의 전달(#1926)을 단위 검사와 실제 Host의 Codex 제작·설치 한 번으로 확인했다. 그 밖의 절은 2026-11-16 정적 대조(현재 계약·코드와 삭제된 기능의 잔재) 그대로이며 제품·브라우저·Desktop 재검증은 없다.
+- Last verified: 2026-12-08 — 처리 코드 알림의 창별 표시와 일반·공개 오류의 경계를 코드와 정적으로 대조했다. 처리 코드 알림은 [#2207](https://github.com/litzio/litzio/pull/2207)의 Host 검사·production HTTP 브라우저 시나리오, 폴더 배포처 게시 취소는 [#2246](https://github.com/litzio/litzio/pull/2246)의 Host·CLI·production HTTP 브라우저 검사, 파일별 화면 탭은 [#2244](https://github.com/litzio/litzio/pull/2244)의 production HTTP 브라우저 검사에서 확인됐으며 각 PR의 CI 집계가 통과했다.
 
 ## 현재 범위
 
@@ -196,7 +196,7 @@ Host는 폴더의 생성과 제거를 맡는다. 사용 중 파일 형식·크�
 
 Host는 실행 인스턴스마다 메모리에 최대 20개를 둔다. 같은 ID는 등록 순서와 알림의 동일성을 유지하며, 한도를 넘기면 가장 먼저 등록된 항목을 지운다. 후보의 알림은 활성화가 성공한 뒤 창에 전달한다. 실행 중 죽거나 비활성화·제거·교체되거나 Host가 종료되면 해당 인스턴스의 알림을 정리한다. reload 후보가 실패하면 실행 중이던 인스턴스의 알림을 유지한다. 타이머를 쓰는 플러그인은 `dispose`에서 정리한다.
 
-창은 기존 코드 없는 화면 목록 관찰에서 알림을 함께 읽으므로 탭이 없어도 받고, 새 창을 열거나 같은 Host에 다시 연결하면 남은 알림을 읽는다. `plugins notifications --host <origin> --json`은 같은 Host의 현재 알림을 읽기 전용으로 조회한다. 결과는 `notifications: [{plugin,name,id,message,severity,occurrence}]`와 `plugins.notifications`의 Host 범위 receipt다. `occurrence`는 동일 ID의 갱신과 삭제 후 재등록을 구분하는 값이다. 창별 닫기와 화면 열기는 [화면 알림 계약](plugin-screens-v1.md#처리-코드-알림으로-열기-2205)을 따른다.
+처리 코드 알림 카드는 주 창에만 표시한다. 주 창은 화면 목록을 관찰하면서 알림을 함께 읽으므로 화면 탭이 없어도 받고, 새 주 창을 열거나 같은 Host에 다시 연결하면 남은 알림을 읽는다. `plugins notifications --host <origin> --json`은 같은 Host의 현재 알림을 읽기 전용으로 조회한다. 결과는 `notifications: [{plugin,name,id,message,severity,occurrence}]`와 `plugins.notifications`의 Host 범위 receipt다. `occurrence`는 동일 ID의 갱신과 삭제 후 재등록을 구분하는 값이다. 창별 닫기와 화면 열기는 [화면 알림 계약](plugin-screens-v1.md#처리-코드-알림으로-열기-2205)을 따른다.
 
 이 API를 사용하면 플러그인 신분증의 `description`과 배포 안내에 SDK 0.33.0 이상을 포함한 Litzio가 필요하다고 명시한다. 배포처 꾸러미를 게시할 때는 `--min-sdk 0.33.0` 또는 플러그인이 요구하는 더 높은 SDK 버전을 사용한다.
 
@@ -317,11 +317,11 @@ HTTP·CLI JSON·비서 도구는 기존 `{errorKind,error,receipt}`를 유지하
 
 입력 schema 거부는 handler 실행 전에 `{errorKind:"invalid_input",error,inputIssues:[{path,reason}],receipt}`를 반환한다. receipt는 요청 ID·operation·version·scope와 outcome refused를 담는다. 진단은 처음 8개이며 JSON Pointer 경로와 필수 누락·타입·허용 값·형식 등 이유를 제공한다. 입력 값·Ajv params·schema literal은 반환하지 않는다. 유효한 타입·값·형식은 공개 operation schema에서 확인한다. 동적 객체 키는 `*`로 가리고 경로도 secret 마스킹·문자 정리를 적용한다.
 
-### 변경 전 경로와 유지되는 보호
+### 일반 실패와 공개 오류의 보호
 
-ADR-0020의 secret 절은 argv·로그·비서 결과·뷰에 PAT를 남기지 않고 외부 API 오류 응답을 Host에서 정리하도록 한다. 변경 전 child catch는 자격 증명 유출을 막기 위해 예외 문구·스택을 버리고 허용된 kind만 IPC로 보냈다. Host publicOperationError가 kind를 고정 문구로 바꿨고 HTTP는 결과를 그대로 전달했다. CLI는 두 모드 모두 JSON, 화면 invoke는 error 문자열만 가진 Error, 비서 도구는 공통 실패 결과를 받았다. 입력 schema 거부는 상세 없이 `Invalid operation input` 예외였고 HTTP 400으로 전달됐다. 비서는 이 예외를 다시 일반 실패로 가렸다.
+[ADR-0020](../adr/0020-plugin-architecture.md)의 secret 보호에 따라 argv·로그·비서 결과·화면에 PAT를 남기지 않으며, 외부 API 오류 응답은 Host에서 정리한다. 명시적 공개 오류만 정리된 예외 문구를 전달한다.
 
-이제 명시적 공개 오류만 위 예외 경로를 추가한다. 표식 없는 예외와 출력 schema 불일치는 계속 `Plugin operation failed. Check plugin settings and the target.`다. 프로세스 종료도 같은 일반 실패이며 RPC timeout은 `Operation timed out. Check the service connection.`다. write는 기존처럼 `Check the target before retrying a write.` 안내가 붙는다. 기존 PluginOperationError(kind)의 auth/forbidden/not_found/unavailable 등 Host 고정 문구는 유지한다. 비활성·미등록은 `Operation unavailable or plugin disabled`, 불러올 때 확인한 artifact 변경·미신뢰는 `Artifact changed; reload the plugin`으로 거부하며 전용 비서 도구의 admission 거부는 기존 unavailable/forbidden 안내를 유지한다. timeout·crash·출력 실패의 receipt와 종료 코드는 바꾸지 않는다. 비서의 최종 publication adapter는 기존대로 failed를 unavailable, refused outcome을 failure로 정규화하고 code/message/inputIssues는 보존한다.
+표식 없는 예외·출력 schema 불일치·프로세스 종료에는 Host가 `Plugin operation failed. Check plugin settings and the target.`를, RPC timeout에는 `Operation timed out. Check the service connection.`를 반환한다. 일반 write 실패 안내에는 `Check the target before retrying a write.`를 덧붙인다. `PluginOperationError(kind)`에는 auth/forbidden/not_found/unavailable 등 kind에 따라 Host 고정 문구를 사용한다. 비활성·미등록은 `Operation unavailable or plugin disabled`, 불러올 때 확인한 artifact 변경·미신뢰는 `Artifact changed; reload the plugin`으로 거부한다. 전용 비서 도구는 admission 거부 시 unavailable/forbidden을 안내한다. 비서 결과는 failed를 unavailable로, refused outcome을 failure로 정규화하며 code/message/inputIssues를 보존한다.
 
 ## 제작과 설치
 

@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [실행·제작 계약](plugin-stage1-v1.md).
-- Last verified: 2026-11-26 — 한 줄 [머리 구역](#머리-구역과-작업-흐름)(#2016)을 ui-gallery·production HTTP Host의 plugin-screen-code 시나리오(Windows persistent Chrome)와 합성 화면 캡처로 확인했다. [고친 결과 먼저 보이기](#고친-결과-먼저-보이기)(#1995)를 Editor 단위 검사(구조 잠금·읽기 전용 경계·입력 보류의 우회 경계, 기준 교체 뒤 내용 편집 수집)와 production HTTP Host의 document-view-editing 시나리오(Windows persistent Chrome, 적용·저장 확정·실패 되돌림·거절·입력기 조합, 2,000블록 수동 측정)로, 내용 편집 저장의 `onSave` `blocks`를 HTTP Host 단위 검사와 같은 시나리오로 확인했다. 실제 문서 가져오기 플러그인·실제 PDF 표본·packaged Desktop·소유자 시각 승인은 포함하지 않는다.
+- Last verified: 2026-12-08 — 처리 코드 알림의 창별 표시를 코드와 정적으로 대조했다. 알림을 통한 화면 열기는 [#2207](https://github.com/litzio/litzio/pull/2207)의 production HTTP 브라우저 검사, 떼어낸 화면의 이동·복귀는 [#2226](https://github.com/litzio/litzio/pull/2226)의 브라우저 검사, 파일별 화면 탭·복원과 다른 이름으로 저장한 사본 탭은 [#2244](https://github.com/litzio/litzio/pull/2244)·[#2243](https://github.com/litzio/litzio/pull/2243)의 production HTTP 브라우저 검사에서 확인됐으며 각 PR의 CI 집계가 통과했다.
 
 ## 연결 수명
 
@@ -82,7 +82,7 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 ### 처리 코드 알림으로 열기 (#2205)
 
-[처리 코드 알림](plugin-stage1-v1.md#처리-코드-알림-2205)은 화면을 열기 전에도 공용 알림 센터에 있고 카드에 플러그인 이름을 표시한다. 항목을 닫으면 같은 창에서 현재 알림이 지워질 때까지 숨긴다. 같은 ID를 갱신해도 숨김을 유지하고, 지웠다가 다시 등록하면 새 알림으로 표시한다.
+[처리 코드 알림](plugin-stage1-v1.md#처리-코드-알림-2205) 카드는 주 창의 공용 알림 센터에만 표시한다. 화면을 열기 전에도 카드에 플러그인 이름을 표시한다. 항목을 닫으면 같은 창에서 현재 알림이 지워질 때까지 숨긴다. 같은 ID를 갱신해도 숨김을 유지하고, 지웠다가 다시 등록하면 새 알림으로 표시한다.
 
 카드의 [플러그인 화면 열기]를 선택하면 해당 플러그인의 파일 없는 화면 탭을 열거나 활성화한다. 화면은 `notificationOpen?: {id: string, request: number}`를 받는다. `id`는 처리 코드의 알림 ID이고 `request`는 같은 알림을 다시 선택한 경우도 구분한다. 화면 선택에는 `notificationOpen?.request` 변경을 사용한다. 열 수 있는 화면이 없는 알림에는 열기 동작이 없다. 이 열기 인자는 재시작용 탭 기록에 쓰지 않는다.
 
