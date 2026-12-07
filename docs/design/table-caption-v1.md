@@ -298,76 +298,13 @@ Generated traces and logs stay under ignored `tmp/`.
 
 ## All-table numbering verification (#584)
 
-Second review reproduced two remaining paths on `f76e027`: inherited option names
-were absent from the map but present in VFile diagnostics, and CSV/list-table source
-was accepted after its directive name was lifted away. Before this fix, 24 added Core
-cases and 48 CLI command cases failed their refusal assertion. The revised source
-admission passes Core 295/295 and CLI 129/129 (including subtests), workspace typecheck,
-docs and whitespace. Refused CLI files keep their BOM, CRLF and exact bytes. Supported
-Label spellings, optionless directives and GFM remain accepted and preserve their grids.
-The existing internal CSV semantic round-trip and security-probe tests pass unchanged;
-they are not public native admission tests. No local browser run was needed for this
-Core-only fix; the complete PR CI remains required.
+Refused CLI writes preserve the original file byte for byte, including BOM and CRLF.
+Headerless CSV containers use the upstream writer and stay outside native GFM admission.
 
-Independent review reproduced silent source-option loss on `f45ae18`. Before the fix,
-all eight public Core refusal cases and all twelve CLI check/format cases failed:
-captioned and captionless tables accepted `align`, `widths` and unknown options; Core
-also accepted the YAML option spelling. MyST retains these in `mystDirective.options`,
-so the parse boundary now carries unsupported options to the container before lifting.
-Existing native field admission rejects that evidence; no source grammar is duplicated.
-Both Label spellings and GFM column alignment retain their canonical round-trip.
-Review-fix checks: Core 270/270, CLI 81/81 (including subtests), workspace typecheck,
-docs and whitespace pass. CLI refusal preserves exact original file bytes.
-
-Before implementation, the installed `myst-parser` 1.7.4 and `myst-transforms` 1.3.51
-parsed and enumerated argumentless, nameless `{table}` directives without diagnostics.
-Empty-cell, header-only and aligned rich grids retained their full semantic fingerprints.
-Raw mixed GFM/directive input only numbers its directives in MyST; after Core canonical
-writing all four tables are directives, and MyST and Core both report 1, 2, 3, 4.
-MyST's visible-caption behavior is distinguished from official enumeration in
-[Caption number labels](heading-numbering-v1.md#caption-number-labels-462).
-
-The new Core regression failed before implementation at native admission of the empty
-directive. It now checks input admission, numbering, rich grid preservation, idempotent
-canonical output and caption/Label edits. Existing fingerprint tests additionally reject
-changed content, row/column shape, alignment, caption, Label and unknown wrapper fields.
-Existing CLI file-write/refusal and Editor schema/Save tests retain their exact data
-assertions with the canonical directive spelling. Headerless CSV security-probe containers
-retain the upstream writer; they are not admitted as native GFM grids.
-
-Local checks: Core 261/261, CLI 68/68, Editor 297/297, workspace typecheck, Editor build,
-docs/whitespace, and `table-caption`, `table-authoring`, `cross-reference`, `layout-rules`,
-`quiet-document`. The first table-authoring run looked for its old `Table 1` reference;
-failure state showed the correct `Table 2` after counting the preceding uncaptioned table.
-Updated expectations retain exact source/grid assertions. The added caption-clear/Undo
-checks read the official caption and reference number immediately, without polling.
-After integrating master `0e1e30d` (PR #589 / #588), the Editor's new-empty-table Save
-permission is retained. The merged table-authoring checks also verify that a completely
-empty inserted table is saved as a directive, retains its grid on Reload and receives
-`Table 1`, while the following table remains `Table 2`. Repeated Save is byte-identical.
-The removal of Editor/Host empty-table refusals belongs to #588; this work adds only the
-canonical-format and number assertions to that coverage.
-Post-merge checks: Editor targets 110/110, `table-authoring` and `table-caption` browser
-scenarios, workspace typecheck, Editor build and docs/whitespace all passed.
-
-The first PR CI's external-HTML paste artifact showed a successful Save with the new
-directive; its two expected Markdown strings still assumed plain GFM. They now include
-the canonical wrapper. The exact Source/disk comparison and Reload structure equality
-remain unchanged. Local `external-html-paste` passes after this expectation correction;
-no timeout, retry or state-wait change was needed.
-The next CI's table-cell-editing artifact passed editing, formatting, grid preservation
-and Save/Reload; only its old GFM-to-following-paragraph regex failed. It now explicitly
-requires the directive opener and closer around the same exact grid. Local
-`table-cell-editing` passes; all other product CI jobs on that head had passed.
-
-Manual captures compare baseline `586a9b61ac1d06dd0708466faead6717396bb74e` with this
-change through `pnpm browser:test table-caption --screenshots`. Both use the same scratch
-document, open tabs, preferences, scroll, loaded fonts, DPR 1 and 100% zoom on the same
-checkout-owned Windows Chrome profile and Vite origin `http://127.0.0.1:5384`.
-The narrow surface retains the number and input hint without horizontal overflow.
-BadPasswordAttempts was 1 before the first browser launch and 3 during the initial checks;
-the later post-merge browser checks started and ended at 0.
-No local Edge or packaged Desktop run; platform coverage belongs to CI.
+A newly inserted empty table without directive metadata saves as a bare GFM grid, retains
+its grid on Reload and receives its number in document order. For example, an empty table
+inserted before the only existing automatically numbered table receives Table 1, and the
+following table receives Table 2. Saving the same table again writes identical bytes.
 
 | Viewport | Before | After |
 | --- | --- | --- |
