@@ -83,7 +83,7 @@ description: Orchestrate several Litzio GitHub issues end to end by planning wav
 
 ### 브라우저 규칙 (Windows)
 
-브라우저는 checkout마다 하나인 persistent profile만 쓴다. Edge 채널, 패키지된 Desktop 검사, 새 profile probe는 로컬에서 실행하지 않는다. 상세 근거는 [Windows browser automation](../../../docs/contributing/windows-browser-automation.md)에 있다.
+브라우저는 checkout마다 하나인 persistent profile만 쓴다. Edge 채널과 새 profile probe는 로컬에서 실행하지 않는다. 패키지된 Desktop 검사는 [Verification matrix](../../../CONTRIBUTING.md#verification-matrix)를 따른다. 상세 근거는 [Windows browser automation](../../../docs/contributing/windows-browser-automation.md)에 있다.
 
 계정 잠금 카운터 대기는 그 PC에 계정 잠금 임계값이 켜져 있을 때만 적용한다. `net accounts`의 잠금 임계값이 `Never`(0)이면 이 대기와 카운터 보고를 생략한다. 켜져 있으면 새 profile의 첫 실행마다 Windows 로그온 실패가 1회 기록된다. 그때는 다음을 따른다.
 

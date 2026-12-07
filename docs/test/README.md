@@ -314,13 +314,13 @@ HTTP boundary tests are included in `pnpm test`; targeted command: `pnpm --filte
 
 ## Windows Desktop regression
 
-Windows Desktop CI는 artifact 전달 없는 독립 Windows runner 5개로 실행한다: unit foundation·editor 두 묶음(`desktop`), Stable update(`desktop && fullLifecycle`), Beta update(`desktop && update`), package+verify+packaged+uninstall(`desktop`). 대표 제거(silent empty·user·foreign)는 package job에서 항상 실행한다. 전체 제거는 기존 설치 경로 분류의 `fullRemoval`로 선택하며 설치·업데이트 코드, 공유 빌드 입력과 unknown 변경에서 실행한다. Published 0.0.3 Stable은 릴리스 전 검사에만 남기고, 모든 release 모드에서 Published·Stable·Beta·전체 제거를 실행해 게시를 차단한다. PR·merge queue의 clean package·Save/Reload·crash recovery·reset과 Beta 대표 설치 보호는 유지한다. 필수 aggregate는 선택된 모든 job의 성공을 요구한다. 진단 artifact는 job별 고유 이름을 사용한다.
+Windows Desktop CI는 artifact 전달 없는 독립 Windows runner에서 unit foundation·editor 두 묶음, Stable update, Beta update, package+verify+packaged+uninstall을 실행한다. job 선택 조건과 실행 이벤트는 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다. Published 0.0.3 Stable은 릴리스 전 검사에만 남기고, 모든 release 모드에서 Published·Stable·Beta·전체 제거를 실행해 게시를 차단한다. 필수 aggregate는 선택된 모든 job의 성공을 요구한다. 진단 artifact는 job별 고유 이름을 사용한다.
 
 공개 0.0.3 Stable fixture는 `GH_TOKEN`이 있으면 GitHub Releases asset API에 인증하여 다운로드하고, 토큰이 없으면 공개 URL을 사용한다. 두 경로 모두 기존 크기·SHA-256·업데이트 SHA-512 검증과 HTTP 504 재시도 횟수를 유지한다. 인증 여부와 요청 URL은 Actions 로그에 남기며 토큰은 출력하지 않는다. 다운로드 캐시의 실제 경로·키·master 저장 정책은 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다.
 
 Packaged 테스트의 모든 직접 실행은 `--lang=en-US`로 Chromium UI 언어를 고정하여 OS 언어와 무관하게 영어 UI를 검증한다(#449). 이 인자는 `.md`가 아니므로 Desktop의 문서 인자 처리에서 무시된다. 업데이트 테스트는 설치기가 인자 없이 재실행해도 영어를 유지하도록 테스트 소유 profile의 `litzio.uiLanguage`도 `en`으로 저장한다. 공개 beta.4는 영어 전용이며, 해당 바이너리의 `Ready`와 현재 `ready` 상태 속성은 대소문자를 무시하여 기다린다.
 
-Windows x64에서 아래 명령 중 변경 영역의 tests/typecheck·browser 회귀를 선택한다. 패키징·설치/업데이트·배포 경계 변경 시 관련 `test:update`·`package`·release 자산 검증·`test:packaged`도 로컬 실행하며, 그 외에는 필수 Windows Desktop CI에 맡긴다. `package`와 아래 tests는 공개 Release를 만들지 않는다.
+Windows x64에서 아래 명령 중 변경 영역의 tests/typecheck·browser 회귀를 선택한다. 패키지된 Desktop 검사 명령의 실행 기준은 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다. `package`와 아래 tests는 공개 Release를 만들지 않는다.
 
 ```bash
 pnpm --filter @litzio/desktop test
@@ -339,8 +339,7 @@ clean package를 실제 설치하고 손상된 CLI owner, 외부 파일, helper 
 interactive/silent 제거에 주입한다. 앱·제거 등록 삭제, 불확실한 파일 보존, 실제 PATH 결과와 경고
 진단을 확인한다. 4,000자 이상의 한글·따옴표·`%VAR%` PATH 및 stale snapshot 거부도 실제 레지스트리에서
 검사한 뒤 원래 PATH로 돌린다. native dialog driver는 테스트가 시작한 uninstaller PID의 OK만 누른다.
-진단은 `tmp/desktop-uninstall/`에 수집한다. #604 작업에서는 실제 registry/install/update/packaged
-검증과 저장소 밖 npm 설치를 로컬에서 실행하지 않는다.
+진단은 `tmp/desktop-uninstall/`에 수집한다.
 
 기본 설치·업데이트 검증은 Stable `0.0.1 → 0.0.2`다. Beta 릴리즈 회귀에서는 아래 PowerShell 명령으로 `0.1.0-beta.1 → 0.1.0-beta.2`도 검증한다. Beta feed에는 Stable Release가 없으며 최초 기본 채널, `beta.yml` 검색과 Beta 설치/재실행, 저장된 preferences·채널·사용자 데이터·Markdown 보존을 확인한다. 이는 테스트 fixture의 보존 검사이며 beta.1의 모든 문서·복구 기록·설정에 대한 하위 호환성 보장은 아니다. 이후 환경 변수를 제거하고 normal `package`를 실행한다.
 
@@ -354,7 +353,7 @@ finally { Remove-Item Env:LITZIO_TEST_UPDATE_CHANNEL }
 
 직접 실행 계측은 실제 `ChildProcess`가 계측 전후 살아 있는지와 root PID의 실행 파일을 확인하고, 고정된 프로세스 목록에서 생성 순서가 맞는 부모 PID를 따라 자식 트리를 만든다(#491). 처음 관측한 자식의 부모 PID가 더 젊은 앱 소유 프로세스로 재사용되었다면, root보다 오래된 자식은 제외한다. root와 같거나 이후에 생성된 자식은 실행 파일이 앱 디렉터리 안에 있으면 포함하고, 외부 경로·경로 불명이면 PID·생성 시각·부모 PID가 포함된 `Ambiguous ownership` 오류로 계측을 실패시킨다. CI에서도 이 조건을 만나면 같은 오류가 발생하며 묵시적으로 제외하지 않는다. 이미 앱 소유로 확인한 자식은 PID와 생성 시각이 모두 같으면 부모 종료·부모 PID 재사용 뒤에도 소유로 유지한다. 초기·최종 계측과 각 계측의 전후 목록 사이에 이 정보를 전달하며, 두 계측 모두 Desktop이 시작한 고정 loopback daemon listener 하나를 확인한다(ADR-0016 PR3). 비동기 수집 중에도 Node가 원래 process handle의 종료를 관측하며, 서로 다른 시계의 launch 시각을 비교하지 않는다. TCP 조회 뒤에도 root와 해당 listener의 PID·정밀 생성 시각을 대조하며 종료·PID 재사용·계측 오류는 실패한다. 로그에는 소유 프로세스의 PID·부모 PID·생성 시각·실행 파일을 남긴다. 재현 가능한 PID 재사용·orphan listener·모호성 거부 회귀와 Windows collector 검사는 Desktop unit tests에 포함된다. 프로세스/TCP/프로세스 조회는 원자적이지 않고 관측 전 사라진 ancestry 전체를 복원하지 못하며, updater/installer 종료 후 잔류 프로세스 전체를 검증하는 assertion은 없다.
 
-CI의 Windows Desktop job이 선택되면 clean package·release 자산 검증·packaged regressions는 항상 실행하고 install/update 단계만 경로 규칙의 `update` 출력에 따라 실행한다. PR에서는 경로별로 job을 선택하며, master push와 미분류 경로 변경은 전체 검증한다. aggregate required job의 성공·skipped·취소 판정과 경로 요약은 [Verification matrix](../../CONTRIBUTING.md#verification-matrix), 실제 규칙은 [ci.yml](../../.github/workflows/ci.yml)을 따른다. 수동 release workflow는 기존 tag를 검증하고 최종 artifact를 검증/업로드한다. 서명/승인 절차는 [Contributing](../../CONTRIBUTING.md#windows-desktop-builds-and-releases), 현재 계약과 검증 결과는 [Desktop distribution](../design/desktop-distribution-v1.md)에 있다.
+수동 release workflow는 기존 tag를 검증하고 최종 artifact를 검증/업로드한다. 서명/승인 절차는 [Contributing](../../CONTRIBUTING.md#windows-desktop-builds-and-releases), 현재 계약과 검증 결과는 [Desktop distribution](../design/desktop-distribution-v1.md)에 있다.
 
 ## Real GitHub Beta update
 
@@ -509,7 +508,7 @@ Host·공급자는 finally에서 종료한다. 비정상 강제 종료 시 출�
 
 ### 플러그인 화면 코드 (#1592)
 
-`pnpm browser:test plugin-screen-code`는 production HTTP에서 blob 화면 렌더·공용 부품·작업 호출·오류 경계와 문서 탭의 생존을 확인한다. 플러그인 Host 단위 검사는 활성 코드 전달·로컬 JSX reload·변환 진단·임의 JSON·React 인스턴스 공유·의존성 없는 bundle 실행을 보호한다. 기존 CLI/Windows packaged 외부 SDK 회귀는 포함된 npm/네이티브 esbuild로 로컬 패키지를 설치·묶고, node_modules를 옮긴 뒤 실행하는 계약도 확인한다. Desktop 패키징은 CI에서만 실행한다.
+`pnpm browser:test plugin-screen-code`는 production HTTP에서 blob 화면 렌더·공용 부품·작업 호출·오류 경계와 문서 탭의 생존을 확인한다. 플러그인 Host 단위 검사는 활성 코드 전달·로컬 JSX reload·변환 진단·임의 JSON·React 인스턴스 공유·의존성 없는 bundle 실행을 보호한다. 기존 CLI/Windows packaged 외부 SDK 회귀는 포함된 npm/네이티브 esbuild로 로컬 패키지를 설치·묶고, node_modules를 옮긴 뒤 실행하는 계약도 확인한다.
 
 `pnpm browser:test plugin-screen-connection`은 production HTTP와 Desktop 브리지 대역을 사용한다. 인스턴스 검사를 지원하는 daemon에서 연결 확인이 5초 만에 만료돼도 진행 중인 화면 저장이 실제 영수증을 받고, 같은 주소의 다른 인스턴스가 관측되면 이전 화면이 내려가는지 확인한다. 인스턴스 검사를 지원하지 않는 daemon의 응답을 재현한 뒤에는 연결 확인 만료로 화면이 내려가 같은 주소의 교체 Host에 저장이 전송되지 않는지 확인한다. HTTP 경계 검사는 이전 인스턴스의 저장을 본문 처리 전에 거절하고 파일을 만들지 않는지 확인한다.
 
