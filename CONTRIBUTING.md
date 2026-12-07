@@ -113,7 +113,7 @@ Windows Desktop unit foundation·editor는 `windowsUnit` 경로 선택에 따라
 
 로컬에서는 변경의 고유한 위험에 맞는 관련 패키지 테스트·browser 시나리오를 지정해 실행한다. 영향 범위가 여러 계층에 걸치는 경우가 아니면 전체 `pnpm test`와 전체 `pnpm browser:test`는 로컬 필수가 아니다. 아래 표는 로컬 최소 검증이며, PR head의 PR용 필수 CI aggregate와 Windows를 포함한 queue용 aggregate가 각각 성공해야 한다.
 
-CLI/Desktop `package`, `test:packaged`, release/artifact 검증, 설치·업데이트 회귀와 다른 OS 검증은 해당 패키징·설치/업데이트·배포 경계를 변경한 경우가 아니면 필수 CI에 맡긴다. [CI](.github/workflows/ci.yml)는 항상 quality job의 정책·문서 검사를 실행한다. 문서·아래 정책 도구 allowlist만 바뀐 PR과 merge group은 문서 검사·checker 테스트, diff/whitespace, issue forms·등록 정책, AI provenance 회귀·event commit 검사와 CI 경로 분류 테스트만 실행한다. 나머지는 Linux unit 두 묶음·typecheck·Editor build를 실행하며 추가 job은 아래 경로 규칙과 이벤트 범위로 선택한다. master push는 같은 SHA의 성공한 `merge_group` CI가 확인되면 제품 검사를 생략하고 캐시만 갱신한다. 확인할 수 없으면 전체 실행한다. 실제 GitHub 업데이트·서명·수동 확인은 이 CI의 보장 범위가 아니므로 해당 변경·릴리즈의 별도 절차를 유지한다.
+CLI `package`·`test:packaged`와 Windows/Linux 검증은 아래 HTTP Host / CLI distribution 행을 따른다. 패키지된 Desktop 검사는 Desktop/update/release 행을 따른다. [CI](.github/workflows/ci.yml)는 항상 quality job의 정책·문서 검사를 실행한다. 문서·아래 정책 도구 allowlist만 바뀐 PR과 merge group은 문서 검사·checker 테스트, diff/whitespace, issue forms·등록 정책, AI provenance 회귀·event commit 검사와 CI 경로 분류 테스트만 실행한다. 나머지는 Linux unit 두 묶음·typecheck·Editor build를 실행하며 추가 job은 아래 경로 규칙과 이벤트 범위로 선택한다. master push는 같은 SHA의 성공한 `merge_group` CI가 확인되면 제품 검사를 생략하고 캐시만 갱신한다. 확인할 수 없으면 전체 실행한다. 실제 GitHub 업데이트·서명·수동 확인은 이 CI의 보장 범위가 아니므로 해당 변경·릴리즈의 별도 절차를 유지한다.
 
 | Change type | Required verification |
 | --- | --- |
@@ -127,10 +127,11 @@ CLI/Desktop `package`, `test:packaged`, release/artifact 검증, 설치·업데�
 | CLI | Core/CLI tests, `pnpm typecheck`, 실제 파일 write 및 실패 시 원본 보존 |
 | Editor logic | Editor tests, `pnpm typecheck`, `pnpm --filter @litzio/editor build` |
 | Host/save behavior | 관련 browser regression과 실제 파일 Save → Reload/충돌 검증 |
-| HTTP Host / CLI distribution | 관련 HTTP boundary tests와 production `pnpm browser:test http-host` (실제 Save → Reload/충돌). 공유 handler 변경은 관련 handler tests와 Vite browser 회귀도 로컬 실행하며 Desktop packaged 회귀는 CI에 맡김. CLI 배포 경계 변경 시 CLI package + offline `test:packaged`도 로컬 실행; Windows/Linux 검증은 CI |
+| HTTP Host / CLI distribution | 관련 HTTP boundary tests와 production `pnpm browser:test http-host` (실제 Save → Reload/충돌). 공유 handler 변경은 관련 handler tests와 Vite browser 회귀도 로컬 실행하며 Desktop packaged 회귀는 아래 Desktop/update/release 행을 따름. CLI 배포 경계 변경 시 CLI package + offline `test:packaged`도 로컬 실행; Windows/Linux 검증은 CI |
+| Plugin SDK | `pnpm --filter @litzio/plugin-sdk test`, `pnpm --filter @litzio/plugin-sdk typecheck`. Host 실행·화면·배포 경계를 바꾸면 [플러그인 실행 검증](docs/test/README.md#플러그인-실행-검증)에서 해당 검사도 확인한다. |
 | Visual change | `layout-rules` / `quiet-document` 검사와 같은 상태의 Before/After 근거 ([절차](docs/test/README.md#reviewing-a-visual-change)) |
 | Dependency change | frozen install, audit/reachability 검토, 영향받는 계층의 전체 관련 regression. MyST·markdown-it/patch/lockfile/parser 설정 변경은 `pnpm --filter @litzio/core test:smartquotes`도 실행 |
-| Desktop/update/release | 관련 Desktop tests/typecheck·browser 회귀. 패키징·배포 경계 변경 시 clean Windows package + artifact verification·`test:packaged`도 로컬 실행; updater/installer 변경 시 actual install/update regression도 실행. 해당 경계 변경이 없으면 패키징·설치/업데이트 회귀는 CI |
+| Desktop/update/release | 관련 Desktop tests/typecheck·browser 회귀를 로컬에서 실행한다. merge queue의 **Windows Desktop package and uninstall regressions** job은 `desktop` 선택 시 clean Windows package·artifact verification·`test:packaged`·제거 회귀를 실행한다. **Windows Desktop Stable update**와 **Windows Desktop Beta update**는 각각 `desktop && fullLifecycle`, `desktop && update` 조건에서 설치·업데이트 회귀를 실행한다. 패키지된 Desktop 검사의 로컬 실행은 해당 CI 실패를 재현·진단할 때 선택 사항이며, `test:uninstall`은 일회용 Windows CI에서만 실행한다. PR 본문에 로컬에서 실행하지 않은 패키지된 Desktop 검사를 적는다. |
 
 문서 checker를 바꾸면 `pnpm exec tsx --test scripts/check-docs.test.ts`도 실행한다. 검증 명령의 자세한 사용법은 [검증 안내](docs/test/README.md)에 있다.
 
