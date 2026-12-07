@@ -1,4 +1,4 @@
-async (page, { expect, pluginFixture, openFolderPicker, screenshots }) => {
+async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots }) => {
   const origin = await page.evaluate(() => location.origin);
   const headers = { Connection: "close", Origin: origin };
   const install = await page.request.post(`${origin}/api/plugins`, { headers, data: { action: "install", directory: pluginFixture.directory } });
@@ -143,7 +143,7 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots }) => {
   await setPlugin("enable");
   await expect(child.getByText("15 V", { exact: true })).toBeVisible();
   await childTab("파형").click({ button: "right" });
-  await child.getByRole("menuitem", { name: screenshots ? "주 창으로 돌려보내기" : "Return to main window", exact: true }).click();
+  await clickAndWaitForPageClose(child.getByRole("menuitem", { name: screenshots ? "주 창으로 돌려보내기" : "Return to main window", exact: true }));
   await expect(tab("파형")).toBeVisible();
   expect(child.isClosed()).toBe(true);
   await expect(page.getByText("15 V", { exact: true })).toBeVisible();

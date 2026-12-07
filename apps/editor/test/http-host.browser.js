@@ -1,5 +1,5 @@
 // Production bundle, real HTTP and two independent allowed roots. No mocked file API.
-async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, showNotifications, screenshots, expect, brand }) => {
+async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, showNotifications, screenshots, expect, brand, clickAndWaitForPageClose }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const ready = () => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -357,11 +357,9 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
       await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-1440-dark.png'});
       await configure('en', 'light');
     }
-    const close = child.waitForEvent('close');
     await childTab.click({button:'right'});
-    await child.getByRole('menuitem', {name:'Return to main window', exact:true}).click();
+    await clickAndWaitForPageClose(child.getByRole('menuitem', {name:'Return to main window', exact:true}));
     await expect(mainTab).toHaveAccessibleName(/Unsaved changes/);
-    await close;
     await expect(editor).toContainText('Returned unsaved.');
   } finally { if (!child.isClosed()) await child.close(); }
   const closeChild = await detach();
@@ -371,10 +369,8 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await expect(confirmation).toBeVisible();
     await confirmation.getByRole('button', {name:'Cancel', exact:true}).click();
     await expect(closeChild.getByRole('tab')).toHaveAccessibleName(/Unsaved changes/);
-    const close = closeChild.waitForEvent('close');
     await closeChild.getByRole('button', {name:'Close a.md', exact:true}).click();
-    await confirmation.getByRole('button', {name:"Don't save", exact:true}).click();
-    await close;
+    await clickAndWaitForPageClose(confirmation.getByRole('button', {name:"Don't save", exact:true}));
     await expect(mainTab).toHaveCount(0);
   } finally { if (!closeChild.isClosed()) await closeChild.close(); }
   await openPath(page, fileA);
