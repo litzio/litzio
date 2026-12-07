@@ -26,6 +26,7 @@ type ActivityBarProps = {
   onThemeChange(theme: ThemePreference): void;
   /** App Settings. Names the control focus returns to. */
   onSettings(returnFocus: HTMLElement): void;
+  settingsActive: boolean;
   settingsDisabled?: boolean;
   updateVersion?: string;
   /** Reserved place of the window notification button, which stays outside the shell history boundary. */
@@ -61,7 +62,7 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
  * Always-visible left bar: Explorer, screen entries, then Notifications, Settings, Color mode, Desktop menu and
  * connection status. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, itemsDisabled, theme, onThemeChange, onSettings, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const group = useRef<HTMLDivElement>(null);
@@ -120,7 +121,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, item
     <div className="activity-bar-group activity-bar-preferences">
       <span ref={notificationSlot} className="notification-slot" data-notification-slot="" aria-hidden="true" />
       <IconItem id="settings" label={settingsLabel} tooltip={updateVersion ? i18n.t("New version {{version}} available", { version: updateVersion }) : i18n.t("Settings")}
-        tabIndex={tabIndex("settings")} disabled={settingsDisabled} data-open-settings="" onClick={event => onSettings(event.currentTarget)}>
+        tabIndex={tabIndex("settings")} active={settingsActive} disabled={settingsDisabled} data-open-settings="" onClick={event => onSettings(event.currentTarget)}>
         <span className="settings-entry-icon"><Settings aria-hidden="true" />
           {updateVersion ? <span className="settings-update-dot" data-testid="settings-update-dot" aria-hidden="true" /> : null}</span>
       </IconItem>
@@ -157,10 +158,11 @@ function BarItem({ id, label, tooltip = label, ariaLabel = label, tabIndex, hidd
 }
 
 /** A compact icon-only bottom item. */
-function IconItem({ id, label, tooltip, tabIndex, disabled, children, onClick, ...rest }: { id: string; label: string; tooltip: string; tabIndex: number; disabled?: boolean; children: ReactNode;
+function IconItem({ id, label, tooltip, tabIndex, active, disabled, children, onClick, ...rest }: { id: string; label: string; tooltip: string; tabIndex: number; active?: boolean; disabled?: boolean; children: ReactNode;
   onClick(event: React.MouseEvent<HTMLButtonElement>): void; "data-open-settings"?: string }) {
   return <Tooltip>
-    <TooltipTrigger render={<Button variant="ghost" size="icon-sm" data-activity-id={id} aria-label={label} tabIndex={tabIndex} disabled={disabled} onClick={onClick} {...rest} />}>{children}</TooltipTrigger>
+    <TooltipTrigger render={<Button variant="ghost" size="icon-sm" data-activity-id={id} data-active={active ? "" : undefined}
+      aria-current={active ? "page" : undefined} aria-label={label} tabIndex={tabIndex} disabled={disabled} onClick={onClick} {...rest} />}>{children}</TooltipTrigger>
     <TooltipContent side="right">{tooltip}</TooltipContent>
   </Tooltip>;
 }

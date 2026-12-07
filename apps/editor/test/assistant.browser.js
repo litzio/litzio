@@ -1714,6 +1714,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   }
   await expect(panel.getByRole('button', { name: 'Reasoning effort settings', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Stop response', exact: true }).click();
+  await page.getByTestId('activity-bar').getByRole('button', { name: 'Expand Explorer', exact: true }).click();
   await referenceRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to chat', exact: true }).click();
   await message.fill('Prompt lost before provider record');

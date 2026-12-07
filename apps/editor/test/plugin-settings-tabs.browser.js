@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, pluginFixture }) => {
+async (page, { expect, screenshots, pluginFixture, openPath }) => {
   const manage = async body => {
     const result = await page.evaluate(async body => {
       const response = await fetch("/api/plugins", {
@@ -11,19 +11,25 @@ async (page, { expect, screenshots, pluginFixture }) => {
   };
   if (screenshots) {
     await page.setViewportSize({ width: 1440, height: 900 });
+    await openPath(page, pluginFixture.document);
     await page.evaluate(() => localStorage.setItem("litzio.uiLanguage", "ko"));
     await page.reload();
+    await expect(page.getByTestId("sidebar").getByTestId("folder")).toBeVisible();
     await page.getByRole("button", { name: "설정", exact: true }).click();
     await page.getByRole("button", { name: "플러그인", exact: true }).click();
     const capture = async name => {
       await page.mouse.move(0, 0);
       await page.screenshot({ path: `tmp/plugin-settings-2194/after-${name}.png`,
-        mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")] });
+        mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")],
+        maskColor: await page.getByTestId("activity-bar").evaluate(bar => getComputedStyle(bar).backgroundColor) });
     };
     await capture("installed-1440-light");
     await page.getByRole("tab", { name: "공식 배포처", exact: true }).click();
     await expect(page.getByRole("region", { name: "문서 가져오기", exact: true })).toBeVisible();
     await capture("official-1440-light");
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await capture("official-1920-light");
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
     await capture("official-1440-dark");
     await page.setViewportSize({ width: 1920, height: 1080 });

@@ -1,6 +1,6 @@
 // Run with pnpm exec playwright-cli run-code --filename=apps/editor/test/editor-shell.browser.js.
 // Exercises the shell and block interactions. Every POST is mocked; no file is written.
-async (page, { showNotifications }) => {
+async (page, { expect, showNotifications }) => {
   await page.unroute('**/api/document');
   await page.reload();
   await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -96,9 +96,18 @@ async (page, { showNotifications }) => {
     result.documentSettingsKeyboardEntry = await isFocused(page.getByRole('combobox', {name:'Status', exact:true}));
     await page.keyboard.press('Escape'); await settingsDialog.waitFor({state:'hidden'});
     result.documentSettingsEscapeReturnsFocus = await isFocused(settings);
+    const railSettings = bar.getByRole('button',{name:'Settings',exact:true});
+    const explorer = page.getByTestId('sidebar');
+    const documentTab = page.getByRole('tab',{name:'technical-document.md',exact:true});
+    await railSettings.click();
+    await expect(explorer).toBeHidden();
+    await expect(railSettings).toHaveAttribute('aria-current', 'page');
+    await documentTab.click();
+    await expect(explorer).toBeVisible();
+    await expect(railSettings).not.toHaveAttribute('aria-current', 'page');
+
     await page.getByRole('button',{name:'Collapse Explorer'}).click();
     const files = bar.getByRole('button',{name:'Expand Explorer',exact:true});
-    const railSettings = bar.getByRole('button',{name:'Settings',exact:true});
     const tooltip = async target => { await page.mouse.move(720, 500); await target.hover(); const tip = page.locator('[data-slot="tooltip-content"][data-open]'); await tip.waitFor(); const text = await tip.innerText(); await page.mouse.move(720, 500); await tip.waitFor({state:'detached'}); return text; };
     result.railActionsNamed = await tooltip(files) === 'Expand Explorer' && await tooltip(railSettings) === 'Settings' &&
       await files.getAttribute('aria-expanded') === 'false' && await files.getAttribute('aria-controls') === 'sidebar-files';
@@ -108,8 +117,16 @@ async (page, { showNotifications }) => {
     result.railSettingsKeyboardReachable = await isFocused(railSettings);
     await page.keyboard.press('Enter');
     await page.locator('[data-tab-id="settings"] .document-tab-close').waitFor();
+    await expect(explorer).toBeHidden();
+    await files.click();
+    await expect(explorer).toBeVisible();
+    await documentTab.click();
+    await expect(explorer).toBeHidden();
+    await railSettings.click();
+    await expect(explorer).toBeHidden();
     await page.keyboard.press('Escape');
     await page.getByTestId('settings-dialog').waitFor({state:'detached'});
+    await expect(explorer).toBeHidden();
     result.railSettingsReturnsFocus = await isFocused(railSettings);
     await page.keyboard.press('Home');
     result.railFilesKeyboardReachable = await isFocused(files);

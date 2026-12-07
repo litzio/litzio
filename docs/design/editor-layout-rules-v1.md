@@ -177,8 +177,9 @@ the viewport's top plus the target's scroll margin, preserving the existing phys
 clearance. Sidebar and Outline retain their independent scroll regions. See the
 [scroll contract](editor-ux-shell-v1.md#document-scroll-container-488).
 
-- The [Settings task tab](editor-ux-shell-v1.md#settings-task-tab-1032) retains the shell title strip,
-  Explorer and task tabs, with the existing 240px category navigation and a bounded
+- The [Settings task tab](editor-ux-shell-v1.md#settings-task-tab-1032) retains the shell title strip
+  and task tabs. The docked Explorer [temporarily collapses](editor-ux-shell-v1.md#dedicated-settings-screen-594)
+  while Settings is active in a single group. Settings has a 240px category navigation and a bounded
   680px content column (`--layout-settings-content-width`) inside its editor group.
   The task-tab frame follows [DESIGN.md — Layout](../../DESIGN.md#layout). Label/description and control columns share row axes; selectors use the adjustable
   `--layout-settings-control-width` (240px) and existing 32px control tokens. Content uses
