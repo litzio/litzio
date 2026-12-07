@@ -49,6 +49,11 @@ pnpm --filter @litzio/editor build
 - historical review의 당시 결과를 현재 계약처럼 고쳐 쓰지 않는다. 상태와 현재 authority를 링크한다.
 - 실패 원인을 숨기거나 테스트 기준을 약화해 통과시키지 않는다.
 
+### 공개 소개 페이지
+
+- 기능이 바뀌어 공개 소개가 현재 동작과 어긋나면 `site/`의 설명과 해당 화면 캡처도 함께 고친다.
+- [Pages 워크플로](.github/workflows/pages.yml)는 `site/**` 또는 워크플로 자체가 `master`에서 바뀌면 `site/`를 그대로 게시한다. 저장소 Pages 소스는 **GitHub Actions**로 설정한다. 첫 게시나 재게시가 필요하면 `master`에서 이 워크플로를 수동으로 실행한다.
+
 ### Review and sequential merge
 
 모든 PR은 다음 순서를 따른다. 구현은 독립 worktree에서 병렬로 진행할 수 있으며, 통합 담당자가 승인된 PR을 GitHub merge queue에 넣는다. Queue가 최신 master와 앞선 PR을 합친 결과를 검증하고 순서대로 병합한다. Queue는 2026-10-26부터 활성화되어 있다([#537 검증 기록](https://github.com/litzio/litzio/issues/537)).

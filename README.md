@@ -7,6 +7,8 @@
   <p>A visual editor for structured technical documents.</p>
 </div>
 
+[리치오 소개 페이지](https://litzio.github.io/litzio/)
+
 > Document first. Semantics in Core. Interfaces replaceable.
 
 제품이 향하는 곳은 [리치오의 목적](docs/purpose.md)에 있습니다. 아래 설명은 현재 제공하는 범위입니다.

@@ -1,0 +1,176 @@
+:root {
+  color-scheme: light dark;
+  /* Match the Editor's Quiet Document surface, text, and Plum roles. */
+  --canvas: #eceef2;
+  --surface: #fff;
+  --surface-subtle: #f6f7f9;
+  --text: #20242c;
+  --text-muted: #545c68;
+  --edge: #d9dde4;
+  --interaction: #8a3f85;
+  --interaction-hover: #6d2c69;
+  --on-interaction: #fff;
+  --paper-shadow: 0 2px 8px rgb(32 36 44 / 6%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #14171c;
+    --surface: #1e2229;
+    --surface-subtle: #191d24;
+    --text: #edf0f5;
+    --text-muted: #c3cad5;
+    --edge: #485363;
+    --interaction: #dda3d5;
+    --interaction-hover: #efc3e9;
+    --on-interaction: #14171c;
+    --paper-shadow: none;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 1rem/1.65 system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2, h3 { line-height: 1.2; }
+p { color: var(--text-muted); }
+p + p { margin-top: .75rem; }
+h1 + p, h2 + p, h3 + p { margin-top: .875rem; }
+
+a { color: inherit; text-underline-offset: .2em; }
+a:hover { color: var(--interaction); }
+a:focus-visible {
+  outline: 2px solid var(--interaction);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.frame {
+  width: min(100% - clamp(2.5rem, 8vw, 9rem), 82rem);
+  margin-inline: auto;
+}
+
+.masthead, .footer {
+  background: var(--surface-subtle);
+  border-block: 1px solid var(--edge);
+}
+
+.masthead { border-block-start: 0; }
+.footer { border-block-end: 0; }
+
+.masthead-inner, .footer-inner, nav, .brand, .actions {
+  display: flex;
+  align-items: center;
+  gap: .75rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.masthead-inner, .footer-inner {
+  justify-content: space-between;
+  padding-block: .875rem;
+}
+
+.brand {
+  gap: .5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.brand img { display: block; }
+nav a { font-size: .9375rem; text-decoration: none; }
+nav a:hover, nav a:focus-visible { text-decoration: underline; }
+
+.hero, .feature, .download {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: clamp(1.75rem, 4vw, 4rem);
+}
+
+.hero {
+  padding-block: clamp(2.75rem, 6vw, 6rem);
+}
+
+.hero h1 {
+  font-size: clamp(2.15rem, 3.6vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+
+.hero p { max-width: 32ch; font-size: clamp(1.0625rem, 1.4vw, 1.25rem); }
+.hero .actions { margin-top: 1.5rem; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .625rem 1rem;
+  min-height: 2.75rem;
+  border-radius: 6px;
+  background: var(--interaction);
+  color: var(--on-interaction);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.button:hover { background: var(--interaction-hover); color: var(--on-interaction); }
+
+.capture {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  box-shadow: var(--paper-shadow);
+}
+
+figcaption {
+  margin-top: .5rem;
+  color: var(--text-muted);
+  font-size: .875rem;
+}
+
+.feature-band {
+  background: var(--canvas);
+  border-block: 1px solid var(--edge);
+  padding-block: clamp(2rem, 5vw, 4.5rem);
+}
+
+h2 { font-size: clamp(1.65rem, 2.8vw, 2.5rem); letter-spacing: -.025em; }
+h3 { font-size: clamp(1.25rem, 2vw, 1.8rem); letter-spacing: -.02em; }
+
+.features { margin-top: 1.5rem; }
+
+.feature { padding-block: clamp(1.5rem, 4vw, 3.5rem); }
+.feature + .feature { border-top: 1px solid var(--edge); }
+.feature:last-child { padding-bottom: 0; }
+.feature p { max-width: 39ch; }
+
+.text-link {
+  display: inline-block;
+  margin-top: .75rem;
+  color: var(--interaction);
+}
+
+.download {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+
+.fine-print { font-size: .875rem; }
+.footer-inner > span { font-weight: 650; }
+
+@media (max-width: 58rem) {
+  .hero, .feature, .download { grid-template-columns: minmax(0, 1fr); }
+  .hero p, .feature p { max-width: 54ch; }
+}
