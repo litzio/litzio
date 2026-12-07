@@ -290,9 +290,10 @@ function EditorApp() {
       if (placement) placeTab(id, placement.group, placement);
       else if (group) activateTab(id);
       else placeTab(id);
+      if (restore) rememberDetachedScreen(target, false);
       if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     };
-    if (existingGroup && !fileOpen) admit();
+    if (existingGroup && !fileOpen && !restore) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
       void findDetachedScreen(key, !restore && !fileOpen).then(held => {
@@ -904,6 +905,7 @@ function EditorApp() {
           detachedTabs.current.delete(token);
           setViewTabs(previous => [...previous, { ...handoff.tab, client }]);
           placeTab(item.tabId);
+          rememberDetachedScreen(item.target, false);
           return true;
         }
         if (item.target.kind !== "document" || getHostClient().url("/") !== host ||

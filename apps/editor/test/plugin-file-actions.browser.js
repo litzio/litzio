@@ -1,4 +1,4 @@
-async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
+async (page, { brand, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
   const { folder, plugins: [converter, mail] } = pluginFixture.fileActions;
   const cli = pluginFixture.cli;
   const row = name => page.getByRole("treeitem", { name, exact: true });
@@ -190,8 +190,16 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
     await otherChild.getByRole("menuitem", { name: "Return to main window", exact: true }).click();
     await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toBeVisible();
     await otherMain.getByRole("button", { name: "Close Diagram.excalidraw.svg", exact: true }).click();
-    await otherMain.close();
     await closeTab("Proposal.DOCX", true);
+    // Returning or restoring a detached tab ends its startup restore entry.
+    const restoreKey = `${brand.storagePrefix}.detachedScreenTargets`;
+    expect(await otherMain.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), restoreKey)).toEqual([]);
+    await otherMain.reload();
+    await expect(otherDiagram).toBeVisible();
+    await expect(otherMain.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
+    await expect(screenTab("Diagram.excalidraw.svg", otherMain)).toHaveCount(0);
+    await expect(screenTab("Proposal.DOCX", otherMain)).toHaveCount(0);
+    await otherMain.close();
   }
 
   const docx = await proposal.getAttribute("data-path");
