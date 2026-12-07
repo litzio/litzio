@@ -3,112 +3,377 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="표·수식·참조가 있는 기술문서를 시각적으로 편집하고, 읽을 수 있는 Markdown 파일로 저장하세요.">
-  <title>Litzio | 구조화 기술문서 편집기</title>
+  <meta name="description" content="리치오(Litzio)는 표·수식·그림과 상호참조가 있는 기술 문서를 화면에서 보이는 그대로 편집하고, 사람이 읽을 수 있는 Markdown 파일로 저장하는 Windows용 오픈 소스 편집기입니다.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="Litzio — 쓰기는 화면에서, 문서는 텍스트로">
+  <meta property="og:description" content="표·수식·그림과 상호참조가 있는 기술 문서를 보이는 그대로 편집하고, 읽을 수 있는 Markdown 파일로 저장합니다.">
+  <meta property="og:url" content="https://litzio.github.io/litzio/">
+  <meta property="og:image" content="https://litzio.github.io/litzio/assets/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Litzio — 쓰기는 화면에서, 문서는 텍스트로</title>
+  <link rel="preload" href="fonts/litzio-site-sans-page.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="assets/litzio-E.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
   <link rel="icon" href="assets/litzio-E-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <script src="script.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
   <header class="masthead">
     <div class="frame masthead-inner">
-      <a class="brand" href="./" aria-label="Litzio 소개">
+      <a class="brand" href="./" aria-label="Litzio 소개 처음으로">
         <picture>
           <source srcset="assets/litzio-E-dark.svg" media="(prefers-color-scheme: dark)">
-          <img src="assets/litzio-E.svg" alt="" width="36" height="36">
+          <img src="assets/litzio-E.svg" alt="" width="30" height="30">
         </picture>
         Litzio
       </a>
-      <nav aria-label="사이트 메뉴">
-        <a href="#features">기능</a>
-        <a href="#download">내려받기</a>
+      <nav class="site-nav" aria-label="사이트 메뉴">
+        <a class="nav-section" href="#writing">편집</a>
+        <a class="nav-section" href="#plain-text">저장</a>
+        <a class="nav-section" href="#engine">CLI</a>
+        <a class="nav-section" href="#assistant">비서</a>
+        <a class="nav-section" href="#plugins">플러그인</a>
         <a href="https://github.com/litzio/litzio">GitHub</a>
+        <a class="button button-quiet" href="#download">내려받기</a>
       </nav>
     </div>
   </header>
 
-  <main>
-    <section class="frame hero" aria-labelledby="intro">
-      <div class="hero-copy">
-        <h1 id="intro">구조화 기술문서를<br>화면에서 직접 편집</h1>
-        <p>리치오(Litzio)에서 표·수식·그림을 넣고 본문에서 참조하세요. 저장한 문서는 사람이 읽을 수 있는 Markdown 파일입니다.</p>
+  <main id="main">
+    <section class="hero" aria-labelledby="intro">
+      <svg class="hero-strands" viewBox="0 0 1920 420" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="strand-ink" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1920" y2="0">
+            <stop offset="0" class="strand-from"/>
+            <stop offset="1" class="strand-to"/>
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#strand-ink)" stroke-linecap="round">
+          <path pathLength="1" d="M0 326Q30 280.5 45 259.4Q60 238.2 75 220.7Q90 203.2 105 190.2Q120 177.1 135 168.2Q150 159.3 165 154Q180 148.7 195 146.1Q210 143.6 225 143.3Q240 142.9 255 144.2Q270 145.6 285 148.2Q300 150.8 315 154.5Q330 158.2 345 162.8Q360 167.5 375 172.9Q390 178.4 405 184.5Q420 190.7 435 197.3Q450 203.8 465 210.5Q480 217.2 495 223.5Q510 229.8 525 235.1Q540 240.5 555 244.4Q570 248.3 585 250.1Q600 252 615 251.5Q630 251.1 645 248.4Q660 245.7 675 241Q690 236.4 705 230.6Q720 224.7 735 218.7Q750 212.7 765 207.4Q780 202.2 795 198.5Q810 194.9 825 193.3Q840 191.8 855 192.2Q870 192.7 885 194.8Q900 196.9 915 200Q930 203.1 945 206.6Q960 210 975 213.4Q990 216.9 1005 220Q1020 223.1 1035 225.2Q1050 227.3 1065 227.8Q1080 228.2 1095 226.7Q1110 225.1 1125 221.5Q1140 217.8 1155 212.6Q1170 207.3 1185 201.3Q1200 195.3 1215 189.4Q1230 183.6 1245 179Q1260 174.3 1275 171.6Q1290 168.9 1305 168.5Q1320 168 1335 169.9Q1350 171.7 1365 175.6Q1380 179.5 1395 184.9Q1410 190.2 1425 196.5Q1440 202.8 1455 209.5Q1470 216.2 1485 222.7Q1500 229.3 1515 235.5Q1530 241.6 1545 247.1Q1560 252.5 1575 257.2Q1590 261.8 1605 265.5Q1620 269.2 1635 271.8Q1650 274.4 1665 275.8Q1680 277.1 1695 276.7Q1710 276.4 1725 273.9Q1740 271.3 1755 266Q1770 260.7 1785 251.8Q1800 242.9 1815 229.8Q1830 216.8 1845 199.3Q1860 181.8 1875 160.6Q1890 139.5 1905 116.8L1920 94"/>
+          <path pathLength="1" d="M0 373Q30 363.3 45 352.7Q60 342.2 75 329.5Q90 316.8 105 304.4Q120 292 135 281.3Q150 270.5 165 262.2Q180 253.8 195 248Q210 242.1 225 238.6Q240 235 255 233.6Q270 232.1 285 232.3Q300 232.5 315 234.1Q330 235.7 345 238.2Q360 240.8 375 243.9Q390 247 405 250.3Q420 253.6 435 256.6Q450 259.5 465 261.6Q480 263.8 495 264.6Q510 265.5 525 264.7Q540 263.8 555 261.1Q570 258.4 585 253.9Q600 249.3 615 243.3Q630 237.3 645 230.5Q660 223.6 675 216.8Q690 210 705 204.3Q720 198.5 735 194.5Q750 190.5 765 188.8Q780 187.1 795 187.8Q810 188.4 825 190.9Q840 193.5 855 197.2Q870 200.9 885 204.8Q900 208.8 915 212.3Q930 215.8 945 218.4Q960 220.9 975 222.6Q990 224.3 1005 224.7Q1020 225.1 1035 223.7Q1050 222.4 1065 219.3Q1080 216.2 1095 211.7Q1110 207.2 1125 202.1Q1140 196.9 1155 192Q1170 187.2 1185 183.6Q1200 180.1 1215 178.6Q1230 177.1 1245 178.1Q1260 179.1 1275 182.6Q1290 186 1305 191.5Q1320 197 1335 203.8Q1350 210.7 1365 218.2Q1380 225.8 1395 233.3Q1410 240.8 1425 247.8Q1440 254.8 1455 261Q1470 267.2 1485 272.4Q1500 277.7 1515 282.1Q1530 286.4 1545 290.1Q1560 293.8 1575 297Q1590 300.3 1605 303.3Q1620 306.4 1635 309.4Q1650 312.4 1665 315.5Q1680 318.7 1695 321.8Q1710 324.9 1725 327.6Q1740 330.3 1755 332Q1770 333.7 1785 333.4Q1800 333 1815 329.1Q1830 325.2 1845 316.1Q1860 307 1875 291.2Q1890 275.3 1905 251.8L1920 228.4"/>
+          <path pathLength="1" d="M0 297.3Q30 330.6 45 338.6Q60 346.7 75 348.3Q90 349.9 105 347.5Q120 345.1 135 340.6Q150 336.2 165 331.1Q180 326 195 321.2Q210 316.4 225 312.3Q240 308.3 255 305.1Q270 302 285 299.6Q300 297.3 315 295.6Q330 293.8 345 292.4Q360 290.9 375 289.3Q390 287.8 405 285.7Q420 283.7 435 280.8Q450 277.9 465 273.9Q480 269.9 495 264.7Q510 259.4 525 253Q540 246.6 555 239.4Q570 232.1 585 224.6Q600 217.1 615 210Q630 202.9 645 197.1Q660 191.3 675 187.5Q690 183.7 705 182.3Q720 180.9 735 182Q750 183 765 186.2Q780 189.3 795 193.7Q810 198.2 825 202.9Q840 207.6 855 211.8Q870 215.9 885 218.7Q900 221.5 915 222.8Q930 224.1 945 223.9Q960 223.6 975 222.3Q990 221 1005 218.4Q1020 215.7 1035 212Q1050 208.2 1065 203.9Q1080 199.5 1095 195.5Q1110 191.4 1125 188.6Q1140 185.8 1155 185Q1170 184.2 1185 185.8Q1200 187.4 1215 191.4Q1230 195.4 1245 201.3Q1260 207.2 1275 214.2Q1290 221.2 1305 228.5Q1320 235.7 1335 242.4Q1350 249.1 1365 254.7Q1380 260.2 1395 264.2Q1410 268.2 1425 270.6Q1440 273.1 1455 274.1Q1470 275.2 1485 275.1Q1500 275.1 1515 274.4Q1530 273.7 1545 272.8Q1560 272 1575 271.4Q1590 270.8 1605 270.8Q1620 270.9 1635 272.1Q1650 273.3 1665 275.9Q1680 278.4 1695 282.7Q1710 286.9 1725 292.8Q1740 298.7 1755 306.2Q1770 313.6 1785 322Q1800 330.5 1815 338.7Q1830 346.9 1845 353.1Q1860 359.2 1875 360.6Q1890 362 1905 355.4L1920 348.9"/>
+          <path pathLength="1" d="M0 155.8Q30 207.1 45 227.7Q60 248.2 75 263Q90 277.7 105 287.1Q120 296.5 135 301.7Q150 306.8 165 308.8Q180 310.8 195 310.7Q210 310.6 225 309Q240 307.5 255 305.1Q270 302.6 285 299.5Q300 296.3 315 292.6Q330 288.9 345 284.5Q360 280.1 375 275Q390 270 405 264.1Q420 258.3 435 251.7Q450 245.2 465 238Q480 230.9 495 223.5Q510 216.1 525 209Q540 201.8 555 195.5Q570 189.2 585 184.3Q600 179.5 615 176.7Q630 173.9 645 173.5Q660 173.1 675 175.1Q690 177.1 705 181.2Q720 185.2 735 190.5Q750 195.9 765 201.5Q780 207.1 795 211.9Q810 216.8 825 220.2Q840 223.6 855 225Q870 226.5 885 226Q900 225.6 915 223.7Q930 221.8 945 218.9Q960 216.1 975 212.7Q990 209.4 1005 205.7Q1020 202.1 1035 198.7Q1050 195.3 1065 193Q1080 190.7 1095 190.2Q1110 189.6 1125 191.3Q1140 193 1155 196.8Q1170 200.7 1185 206.2Q1200 211.8 1215 218.2Q1230 224.7 1245 231Q1260 237.3 1275 242.7Q1290 248 1305 251.5Q1320 255.1 1335 256.6Q1350 258.1 1365 257.4Q1380 256.8 1395 254.3Q1410 251.8 1425 247.8Q1440 243.8 1455 238.9Q1470 234.1 1485 228.8Q1500 223.5 1515 218.2Q1530 213 1545 208.2Q1560 203.5 1575 199.5Q1590 195.5 1605 192.6Q1620 189.6 1635 188.1Q1650 186.5 1665 186.6Q1680 186.7 1695 188.8Q1710 191 1725 195.6Q1740 200.3 1755 207.9Q1770 215.5 1785 226.3Q1800 237.2 1815 251.4Q1830 265.5 1845 282.3Q1860 299 1875 316.6Q1890 334.2 1905 349.5L1920 364.8"/>
+          <path pathLength="1" d="M0 55.2Q30 85.8 45 103.4Q60 121 75 137.7Q90 154.5 105 168.6Q120 182.8 135 193.7Q150 204.5 165 212.1Q180 219.7 195 224.4Q210 229 225 231.2Q240 233.3 255 233.4Q270 233.5 285 231.9Q300 230.4 315 227.4Q330 224.5 345 220.5Q360 216.5 375 211.8Q390 207 405 201.8Q420 196.5 435 191.2Q450 185.9 465 181.1Q480 176.2 495 172.2Q510 168.2 525 165.7Q540 163.2 555 162.6Q570 161.9 585 163.4Q600 164.9 615 168.5Q630 172 645 177.3Q660 182.7 675 189Q690 195.3 705 201.8Q720 208.2 735 213.8Q750 219.3 765 223.2Q780 227 795 228.7Q810 230.4 825 229.8Q840 229.3 855 227Q870 224.7 885 221.3Q900 217.9 915 214.3Q930 210.6 945 207.3Q960 203.9 975 201.1Q990 198.2 1005 196.3Q1020 194.4 1035 194Q1050 193.5 1065 195Q1080 196.4 1095 199.8Q1110 203.2 1125 208.1Q1140 212.9 1155 218.5Q1170 224.1 1185 229.5Q1200 234.8 1215 238.8Q1230 242.9 1245 244.9Q1260 246.9 1275 246.5Q1290 246.1 1305 243.3Q1320 240.5 1335 235.7Q1350 230.8 1365 224.5Q1380 218.2 1395 211Q1410 203.9 1425 196.5Q1440 189.1 1455 182Q1470 174.8 1485 168.3Q1500 161.7 1515 155.9Q1530 150 1545 145Q1560 139.9 1575 135.5Q1590 131.1 1605 127.4Q1620 123.7 1635 120.5Q1650 117.4 1665 114.9Q1680 112.5 1695 111Q1710 109.4 1725 109.3Q1740 109.2 1755 111.2Q1770 113.2 1785 118.3Q1800 123.5 1815 132.9Q1830 142.3 1845 157Q1860 171.8 1875 192.3Q1890 212.9 1905 238.5L1920 264.2"/>
+          <path pathLength="1" d="M0 71.1Q30 58 45 59.4Q60 60.8 75 66.9Q90 73.1 105 81.3Q120 89.5 135 98Q150 106.4 165 113.8Q180 121.3 195 127.2Q210 133.1 225 137.3Q240 141.6 255 144.1Q270 146.7 285 147.9Q300 149.1 315 149.2Q330 149.2 345 148.6Q360 148 375 147.2Q390 146.3 405 145.6Q420 144.9 435 144.9Q450 144.8 465 145.9Q480 146.9 495 149.4Q510 151.8 525 155.8Q540 159.8 555 165.3Q570 170.9 585 177.6Q600 184.3 615 191.5Q630 198.8 645 205.8Q660 212.8 675 218.7Q690 224.6 705 228.6Q720 232.6 735 234.2Q750 235.8 765 235Q780 234.2 795 231.4Q810 228.6 825 224.5Q840 220.5 855 216.1Q870 211.8 885 208Q900 204.3 915 201.6Q930 199 945 197.7Q960 196.4 975 196.1Q990 195.9 1005 197.2Q1020 198.5 1035 201.3Q1050 204.1 1065 208.2Q1080 212.4 1095 217.1Q1110 221.8 1125 226.3Q1140 230.7 1155 233.8Q1170 237 1185 238Q1200 239.1 1215 237.7Q1230 236.3 1245 232.5Q1260 228.7 1275 222.9Q1290 217.1 1305 210Q1320 202.9 1335 195.4Q1350 187.9 1365 180.6Q1380 173.4 1395 167Q1410 160.6 1425 155.3Q1440 150.1 1455 146.1Q1470 142.1 1485 139.2Q1500 136.3 1515 134.3Q1530 132.2 1545 130.7Q1560 129.1 1575 127.6Q1590 126.2 1605 124.4Q1620 122.7 1635 120.4Q1650 118 1665 114.9Q1680 111.7 1695 107.7Q1710 103.6 1725 98.8Q1740 94 1755 88.9Q1770 83.8 1785 79.4Q1800 74.9 1815 72.5Q1830 70.1 1845 71.7Q1860 73.3 1875 81.4Q1890 89.4 1905 106.1L1920 122.7"/>
+          <path pathLength="1" d="M0 191.6Q30 144.7 45 128.8Q60 113 75 103.9Q90 94.8 105 90.9Q120 87 135 86.6Q150 86.3 165 88Q180 89.7 195 92.4Q210 95.1 225 98.2Q240 101.3 255 104.5Q270 107.6 285 110.6Q300 113.6 315 116.7Q330 119.7 345 123Q360 126.2 375 129.9Q390 133.6 405 137.9Q420 142.3 435 147.6Q450 152.8 465 159Q480 165.2 495 172.2Q510 179.2 525 186.7Q540 194.2 555 201.8Q570 209.3 585 216.2Q600 223 615 228.5Q630 234 645 237.4Q660 240.9 675 241.9Q690 242.9 705 241.4Q720 239.9 735 236.4Q750 232.8 765 228Q780 223.1 795 217.9Q810 212.8 825 208.3Q840 203.8 855 200.7Q870 197.6 885 196.3Q900 194.9 915 195.3Q930 195.7 945 197.4Q960 199.1 975 201.6Q990 204.2 1005 207.7Q1020 211.2 1035 215.2Q1050 219.1 1065 222.8Q1080 226.5 1095 229.1Q1110 231.6 1125 232.2Q1140 232.9 1155 231.2Q1170 229.5 1185 225.5Q1200 221.5 1215 215.7Q1230 210 1245 203.2Q1260 196.4 1275 189.5Q1290 182.7 1305 176.7Q1320 170.7 1335 166.1Q1350 161.6 1365 158.9Q1380 156.2 1395 155.3Q1410 154.5 1425 155.4Q1440 156.2 1455 158.4Q1470 160.5 1485 163.4Q1500 166.4 1515 169.7Q1530 173 1545 176.1Q1560 179.2 1575 181.8Q1590 184.3 1605 185.9Q1620 187.5 1635 187.7Q1650 187.9 1665 186.4Q1680 185 1695 181.4Q1710 177.9 1725 172Q1740 166.2 1755 157.8Q1770 149.5 1785 138.7Q1800 128 1815 115.6Q1830 103.2 1845 90.5Q1860 77.8 1875 67.3Q1890 56.7 1905 51.9L1920 47"/>
+        </g>
+      </svg>
+      <div class="frame hero-copy">
+        <p class="pill">오픈 소스 · Windows x64</p>
+        <h1 id="intro">쓰기는 화면에서,<br><span class="ink">문서는 텍스트로.</span></h1>
+        <p class="lede">리치오(Litzio)는 표·수식·그림과 상호참조가 있는 기술 문서를 보이는 그대로 편집하고, 사람이 읽을 수 있는 Markdown 파일로 저장합니다. 편집기와 CLI, AI 비서가 같은 문서 엔진으로 같은 파일을 다룹니다.</p>
         <div class="actions">
           <a class="button" href="#download">Windows용 내려받기</a>
+          <a class="button button-outline" href="https://github.com/litzio/litzio">GitHub에서 보기</a>
         </div>
       </div>
-      <figure>
-        <picture>
-          <source srcset="assets/editor-dark.webp" media="(prefers-color-scheme: dark)">
-          <img class="capture" src="assets/editor.webp" width="2124" height="1494" alt="리치오 편집 화면의 관측 장치 설계 노트와 오른쪽 개요. 번호가 매겨진 제목, 표, 수식과 본문의 상호참조가 함께 보입니다." fetchpriority="high">
-        </picture>
+      <figure class="hero-shot">
+        <div class="window">
+          <picture>
+            <source srcset="assets/window-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp">
+            <img src="assets/window-light.webp" width="2880" height="1800" fetchpriority="high" alt="리치오 창. 왼쪽 탐색기에서 고른 ‘관측 장치 설계’ 문서가 가운데에 열려 있고, 번호가 붙은 제목과 표, 수식이 보입니다. 오른쪽에는 문서 개요가 있습니다.">
+          </picture>
+        </div>
       </figure>
     </section>
 
-    <div class="feature-band">
-      <div class="frame">
-        <h2 class="section-title" id="features">리치오로 할 수 있는 일</h2>
-        <div class="features">
-          <section class="feature" aria-labelledby="source">
-            <div>
-              <h3 id="source">Markdown으로 저장하고 Git으로 관리</h3>
-              <p>리치오의 소스 화면에서 문서 원문을 확인하고, Git으로 변경 이력을 관리할 수 있습니다.</p>
-              <p>CLI에서도 편집기와 같은 문서 엔진으로 파일 구조를 확인하고, 문서를 검사하거나 수정할 수 있습니다.</p>
-              <a class="text-link" href="https://github.com/litzio/litzio#core-and-cli">CLI 사용법</a>
-            </div>
-            <figure>
-              <picture>
-                <source srcset="assets/source-dark.webp" media="(prefers-color-scheme: dark)">
-                <img class="capture" src="assets/source.webp" width="1148" height="930" alt="같은 설계 노트의 원문 화면. Markdown 제목, 표와 MyST 수식 구문이 텍스트로 보입니다." loading="lazy">
-              </picture>
-            </figure>
-          </section>
-          <section class="feature" aria-labelledby="assistant">
-            <div>
-              <h3 id="assistant">문서 옆에서 비서에게 요청</h3>
-              <p>문서를 보면서 비서에게 검토나 수정 작업을 요청할 수 있습니다. 요청에 문서를 참조로 붙이고 대화 패널에서 진행 상황과 응답을 확인합니다.</p>
-            </div>
-            <figure>
-              <picture>
-                <source srcset="assets/assistant-dark.webp" media="(prefers-color-scheme: dark)">
-                <img class="capture" src="assets/assistant.webp" width="1816" height="980" alt="설계 노트 옆 비서 패널에 파일을 첨부한 질문과 답변이 보입니다. 비서는 온도를 5초마다 읽고 1분마다 평균을 낸다고 답합니다." loading="lazy">
-              </picture>
-            </figure>
-          </section>
-          <section class="feature" aria-labelledby="plugins">
-            <div>
-              <h3 id="plugins">플러그인으로 작업 화면 확장</h3>
-              <p>설정의 공식 배포처에서 플러그인을 설치할 수 있습니다. ‘문서 가져오기’는 PDF나 Word 문서를 리치오 문서로 옮기고, 변환 결과를 원본과 나란히 보여 줍니다.</p>
-            </div>
-            <figure>
-              <picture>
-                <source srcset="assets/plugin-dark.webp" media="(prefers-color-scheme: dark)">
-                <img class="capture" src="assets/plugin.webp" width="2192" height="1272" alt="문서 가져오기 플러그인의 대조 화면. 왼쪽 PDF와 오른쪽 변환 문서에서 같은 제목이 강조되어 연결선으로 이어져 있습니다." loading="lazy">
-              </picture>
-            </figure>
-          </section>
+    <section id="writing" class="section section-tint" aria-labelledby="writing-title">
+      <div class="frame split split-anatomy">
+        <div class="split-copy sticky">
+          <p class="eyebrow">편집</p>
+          <h2 id="writing-title">번호와 참조는<br>리치오가 맞춥니다</h2>
+          <p class="section-lede">제목·표·수식·그림에 번호가 붙고, 본문은 그 번호를 따라갑니다. 문법을 외우지 않아도 화면에서 바로 고칩니다.</p>
+          <ol class="legend">
+            <li><h3>제목 번호</h3><p>제목을 쓰면 번호가 붙습니다. 절을 옮기면 번호도 다시 매겨집니다.</p></li>
+            <li><h3>표와 캡션</h3><p>표를 화면에서 고치고 열을 정렬합니다. 캡션에는 ‘표 1’ 같은 번호가 붙습니다.</p></li>
+            <li><h3>수식</h3><p>LaTeX로 쓴 수식을 바로 미리 보고, 번호를 붙여 본문에서 가리킵니다.</p></li>
+            <li><h3>그림과 다이어그램</h3><p>이미지를 넣거나 Mermaid로 다이어그램을 그리고 캡션을 답니다.</p></li>
+            <li><h3>상호참조</h3><p>본문의 ‘그림 1’, ‘식 (1)’, ‘표 1’은 가리키는 대상의 번호를 따라갑니다.</p></li>
+          </ol>
+          <p class="fine-print">미주, 인용과 참고문헌(BibTeX), 알림 상자, 코드 블록, 중첩 목록도 지원합니다.</p>
+        </div>
+        <figure class="anatomy reveal">
+          <div class="sheet">
+            <picture>
+              <source srcset="assets/document-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp">
+              <img src="assets/document-light.webp" width="1680" height="1765" loading="lazy" alt="편집 화면의 문서. ‘1.1 기록 조건’ 아래에 표 1과 캡션, ‘1.2 온도 평균’ 아래에 번호 (1)이 붙은 수식, ‘1.3 처리 흐름’ 아래에 Mermaid로 그린 그림 1이 있고, 본문이 그림 1, 식 (1), 표 1을 참조합니다.">
+            </picture>
+            <span class="pin" style="--x:3.4%;--y:5%" aria-hidden="true">1</span>
+            <span class="pin" style="--x:3.4%;--y:31.7%" aria-hidden="true">2</span>
+            <span class="pin" style="--x:3.4%;--y:58.3%" aria-hidden="true">3</span>
+            <span class="pin" style="--x:3.4%;--y:86.2%" aria-hidden="true">4</span>
+            <span class="pin" style="--x:3.4%;--y:96.9%" aria-hidden="true">5</span>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="plain-text" class="section" aria-labelledby="plain-text-title">
+      <div class="frame split split-source">
+        <figure class="file reveal">
+          <figcaption class="file-bar">
+            <span class="file-name">관측 장치 설계.md</span>
+            <span class="file-kind">저장된 원문</span>
+          </figcaption>
+          <pre class="code" tabindex="0" role="region" aria-label="관측 장치 설계.md의 원문 일부"><code><span class="l"><b>## 기록 조건</b></span>
+<span class="l"></span>
+<span class="l"><i>:::{table}</i> 관측 장치의 기록 설정</span>
+<span class="l"><i>:name:</i> tbl-inputs</span>
+<span class="l"></span>
+<span class="l">| 항목    |   설정 | 쓰임         |</span>
+<span class="l">| ----- | ---: | ---------- |</span>
+<span class="l">| 측정 간격 |   5초 | 온도와 습도 읽기  |</span>
+<span class="l">| 집계 주기 |   1분 | 평균값 한 건 저장 |</span>
+<span class="l">| 기록 기간 | 24시간 | 하루 단위로 검토  |</span>
+<span class="l"><i>:::</i></span>
+<span class="l"></span>
+<span class="l"><u>{numref}`tbl-inputs`</u>의 집계 주기마다 온도 측정값의 평균을 계산합니다.</span>
+<span class="l"></span>
+<span class="l"><b>## 온도 평균</b></span>
+<span class="l"></span>
+<span class="l">온도 측정값 $T_i$를 모아 <u>{eq}`eq-mean`</u>으로 집계합니다.</span>
+<span class="l"></span>
+<span class="l"><i>```{math}</i></span>
+<span class="l"><i>:label:</i> eq-mean</span>
+<span class="l"></span>
+<span class="l">\bar{T} = \frac{1}{n} \sum_{i=1}^{n} T_i</span>
+<span class="l"><i>```</i></span>
+</code></pre>
+        </figure>
+        <div class="split-copy">
+          <p class="eyebrow">저장</p>
+          <h2 id="plain-text-title">저장하면 읽을 수 있는<br>Markdown입니다</h2>
+          <p class="section-lede">위 화면의 문서는 이 텍스트로 저장됩니다. 전용 보관소도, 다른 도구가 읽지 못하는 파일 형식도 없습니다.</p>
+          <ul class="points">
+            <li><h3>Git으로 관리</h3><p>줄 단위로 비교되는 텍스트라 변경 이력과 검토를 Git에 맡길 수 있습니다.</p></li>
+            <li><h3>일정한 저장 형식</h3><p>의미를 검증한 Markdown·MyST를 UTF-8·LF의 정해진 모양으로 저장합니다.</p></li>
+            <li><h3>원문 그대로 확인</h3><p>소스 화면에서 문서의 원문을 읽기 전용으로 봅니다.</p></li>
+            <li><h3>그림은 문서 옆에</h3><p>붙여 넣은 이미지는 문서 옆 assets 폴더에 파일로 저장됩니다.</p></li>
+          </ul>
+          <p class="fine-print">리치오가 지원하는 범위를 벗어난 .md와 .txt 파일은 텍스트 모드로 엽니다.</p>
         </div>
       </div>
-    </div>
+    </section>
 
-    <section id="download" class="frame download">
-      <div>
-        <h2>Windows에서 시작하기</h2>
-        <p>Windows x64용입니다. Releases에서 Stable 또는 Beta의 <strong>Assets</strong>를 열고 설치 파일을 내려받으세요.</p>
-        <p class="fine-print">서명 없는 설치본을 실행하면 Windows에서 게시자 또는 SmartScreen 경고가 나타날 수 있습니다.</p>
-        <p>설치 후 샘플 문서를 열거나, 폴더를 열어 내 문서를 편집하세요.</p>
+    <section id="engine" class="section section-tint" aria-labelledby="engine-title">
+      <div class="frame">
+        <div class="split split-engine">
+          <div class="section-head">
+            <p class="eyebrow">Core와 CLI</p>
+            <h2 id="engine-title">어디서 고쳐도<br>같은 규칙, 같은 파일</h2>
+            <p class="section-lede">문서의 의미와 검증, 저장 형식은 화면에 묶이지 않은 Core가 맡습니다. 편집기에서 고치든 명령줄에서 고치든 같은 규칙을 거칩니다.</p>
+          </div>
+          <div class="flow reveal" role="img" aria-label="편집기와 CLI는 Core를 직접 쓰고, AI 비서는 Host 공용 작업을 거쳐 Core를 씁니다. Core는 plain-text 문서를 읽고 씁니다.">
+            <ul class="flow-inputs" aria-hidden="true">
+              <li>편집기</li>
+              <li>CLI</li>
+              <li>AI 비서<small>Host 공용 작업</small></li>
+            </ul>
+            <svg class="flow-strands" viewBox="0 0 300 240" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="braid-ink" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0">
+                  <stop offset="0" class="strand-from"/>
+                  <stop offset="1" class="strand-to"/>
+                </linearGradient>
+              </defs>
+              <g fill="none" stroke="url(#braid-ink)" stroke-linecap="round">
+                  <path pathLength="1" d="M0 40Q5 40.2 7.5 40.4Q10 40.7 12.5 41.1Q15 41.6 17.5 42.2Q20 42.7 22.5 43.5Q25 44.2 27.5 45.1Q30 45.9 32.5 46.9Q35 47.9 37.5 49Q40 50.1 42.5 51.3Q45 52.5 47.5 53.8Q50 55.1 52.5 56.5Q55 57.8 57.5 59.3Q60 60.7 62.5 62.3Q65 63.8 67.5 65.3Q70 66.8 72.5 68.4Q75 69.9 77.5 71.5Q80 73.1 82.5 74.8Q85 76.4 87.5 78.2Q90 80 92.5 81.9Q95 83.9 97.5 85.9Q100 88 102.5 90.2Q105 92.3 107.5 94.5Q110 96.7 112.5 98.9Q115 101 117.5 103Q120 105 122.5 106.7Q125 108.5 127.5 109.8Q130 111.2 132.5 112.2Q135 113.2 137.5 113.7Q140 114.2 142.5 114.4Q145 114.5 147.5 114.3Q150 114.1 152.5 113.6Q155 113.1 157.5 112.5Q160 111.9 162.5 111.3Q165 110.7 167.5 110.2Q170 109.8 172.5 109.5Q175 109.2 177.5 109.1Q180 109 182.5 109.2Q185 109.4 187.5 109.9Q190 110.5 192.5 111.3Q195 112.2 197.5 113.4Q200 114.5 202.5 115.8Q205 117.2 207.5 118.6Q210 120 212.5 121.4Q215 122.8 217.5 124.2Q220 125.5 222.5 126.6Q225 127.8 227.5 128.7Q230 129.5 232.5 130.1Q235 130.6 237.5 130.8Q240 131 242.5 130.8Q245 130.6 247.5 130.1Q250 129.5 252.5 128.7Q255 127.8 257.5 126.6Q260 125.5 262.5 124.2Q265 122.8 267.5 121.4Q270 120 272.5 118.7Q275 117.4 277.5 116.6Q280 115.9 282.5 116Q285 116.1 287.5 116.8Q290 117.5 292.5 118.4Q295 119.2 297.5 119.6L300 120"/>
+                  <path pathLength="1" d="M0 120Q5 120 7.5 120Q10 120 12.5 120Q15 120 17.5 120Q20 120 22.5 120Q25 120 27.5 120Q30 120 32.5 120Q35 120 37.5 120Q40 120 42.5 120Q45 120 47.5 120Q50 120 52.5 120Q55 120 57.5 120Q60 120 62.5 120Q65 120 67.5 120Q70 120 72.5 120.1Q75 120.2 77.5 120.4Q80 120.5 82.5 120.7Q85 120.9 87.5 121.1Q90 121.3 92.5 121.4Q95 121.5 97.5 121.4Q100 121.4 102.5 121.1Q105 120.9 107.5 120.4Q110 120 112.5 119.4Q115 118.7 117.5 117.9Q120 117.1 122.5 116.3Q125 115.4 127.5 114.5Q130 113.7 132.5 113Q135 112.3 137.5 111.8Q140 111.3 142.5 111.2Q145 111 147.5 111.2Q150 111.5 152.5 112.1Q155 112.7 157.5 113.7Q160 114.7 162.5 115.9Q165 117.2 167.5 118.6Q170 120 172.5 121.4Q175 122.8 177.5 124.2Q180 125.5 182.5 126.6Q185 127.8 187.5 128.7Q190 129.5 192.5 130.1Q195 130.6 197.5 130.8Q200 131 202.5 130.8Q205 130.6 207.5 130.1Q210 129.5 212.5 128.7Q215 127.8 217.5 126.6Q220 125.5 222.5 124.2Q225 122.8 227.5 121.4Q230 120 232.5 118.6Q235 117.2 237.5 115.8Q240 114.5 242.5 113.4Q245 112.2 247.5 111.3Q250 110.5 252.5 109.9Q255 109.4 257.5 109.2Q260 109 262.5 109.2Q265 109.4 267.5 109.9Q270 110.5 272.5 111.6Q275 112.8 277.5 114.4Q280 115.9 282.5 117.3Q285 118.6 287.5 119.3Q290 120 292.5 120.1Q295 120.2 297.5 120.1L300 120"/>
+                  <path pathLength="1" d="M0 200Q5 199.8 7.5 199.6Q10 199.3 12.5 198.9Q15 198.4 17.5 197.8Q20 197.3 22.5 196.5Q25 195.8 27.5 194.9Q30 194.1 32.5 193.1Q35 192.1 37.5 191Q40 189.9 42.5 188.7Q45 187.5 47.5 186.2Q50 184.9 52.5 183.5Q55 182.2 57.5 180.7Q60 179.3 62.5 177.7Q65 176.2 67.5 174.7Q70 173.1 72.5 171.5Q75 169.8 77.5 168.1Q80 166.4 82.5 164.5Q85 162.7 87.5 160.7Q90 158.7 92.5 156.7Q95 154.7 97.5 152.7Q100 150.6 102.5 148.7Q105 146.8 107.5 145Q110 143.3 112.5 141.8Q115 140.3 117.5 139.1Q120 137.9 122.5 137Q125 136.2 127.5 135.6Q130 135.1 132.5 134.8Q135 134.6 137.5 134.5Q140 134.4 142.5 134.5Q145 134.5 147.5 134.5Q150 134.5 152.5 134.3Q155 134.2 157.5 133.8Q160 133.4 162.5 132.8Q165 132.1 167.5 131.2Q170 130.2 172.5 129.1Q175 128 177.5 126.7Q180 125.5 182.5 124.2Q185 122.8 187.5 121.4Q190 120 192.5 118.6Q195 117.2 197.5 115.8Q200 114.5 202.5 113.4Q205 112.2 207.5 111.3Q210 110.5 212.5 109.9Q215 109.4 217.5 109.2Q220 109 222.5 109.2Q225 109.4 227.5 109.9Q230 110.5 232.5 111.3Q235 112.2 237.5 113.4Q240 114.5 242.5 115.8Q245 117.2 247.5 118.6Q250 120 252.5 121.4Q255 122.8 257.5 124.2Q260 125.5 262.5 126.6Q265 127.8 267.5 128.7Q270 129.5 272.5 129.7Q275 129.8 277.5 129Q280 128.1 282.5 126.7Q285 125.3 287.5 123.9Q290 122.5 292.5 121.5Q295 120.6 297.5 120.3L300 120"/>
+                </g>
+            </svg>
+            <div class="flow-core" aria-hidden="true">Core<small>의미 · 검증 · 저장 형식</small></div>
+            <svg class="flow-wire" viewBox="0 0 100 240" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <path d="M0 120H100" fill="none" pathLength="1"/>
+            </svg>
+            <div class="flow-doc" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+              .md 파일<small>plain-text 문서</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="split split-cli">
+          <figure class="terminal reveal">
+            <figcaption class="file-bar">
+              <span class="file-name">명령줄</span>
+              <span class="file-kind">표의 한 칸을 고치면 한 줄만 바뀝니다</span>
+            </figcaption>
+            <pre class="code" tabindex="0" role="region" aria-label="CLI로 표의 한 칸을 고치고 검사하는 예"><code><span class="cmd">litzio update-table-cell 설계.md --path 4,1,1 --text "10초"</span>
+<span class="cmd">git diff -U0 설계.md</span>
+<span class="dim">@@ -24 +24 @@</span>
+<span class="del">-| 측정 간격 |   5초 | 온도와 습도 읽기  |</span>
+<span class="add">+| 측정 간격 |  10초 | 온도와 습도 읽기  |</span>
+<span class="cmd">litzio check 설계.md</span>
+structure valid
+<span class="dim">…</span>
+numbering: automatic
+writeability ok
+</code></pre>
+          </figure>
+          <div class="split-copy">
+            <ul class="points">
+              <li><h3>살펴보기</h3><p><code>inspect</code>로 블록 구조와 고칠 위치, 현재 revision을 확인합니다.</p></li>
+              <li><h3>의미 단위로 고치기</h3><p>표의 칸, 제목, 수식, 절 이동처럼 문서의 의미를 다루는 명령으로 수정합니다.</p></li>
+              <li><h3>안전하게 쓰기</h3><p><code>--dry-run</code>으로 쓰기 전에 결과를 보고, <code>--if-revision</code>으로 그사이 바뀐 파일을 덮어쓰지 않습니다.</p></li>
+            </ul>
+            <a class="text-link" href="https://github.com/litzio/litzio#core-and-cli">CLI 사용법 보기<span aria-hidden="true"> →</span></a>
+          </div>
+        </div>
       </div>
-      <div class="actions">
-        <a class="button" href="https://github.com/litzio/litzio/releases">GitHub Releases 열기</a>
+    </section>
+
+    <section id="assistant" class="section" aria-labelledby="assistant-title">
+      <div class="frame split split-shot">
+        <div class="split-copy">
+          <p class="eyebrow">비서</p>
+          <h2 id="assistant-title">문서 옆에서<br>일을 맡깁니다</h2>
+          <p class="section-lede">문서를 보면서 비서에게 묻고, 검토나 수정을 요청합니다. 요청에 문서를 참조로 붙이면 비서가 그 문서를 읽고, 대화 패널에 진행 상황과 답을 보여 줍니다.</p>
+          <p class="fine-print">비서는 Codex, GitHub Copilot 또는 Ollama에 연결해 동작합니다.</p>
+        </div>
+        <figure class="reveal">
+          <div class="window">
+            <picture>
+              <source srcset="assets/assistant-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp">
+              <img src="assets/assistant.webp" width="1816" height="980" loading="lazy" alt="설계 노트 옆 비서 패널. 문서를 참조로 붙인 질문에 비서가 문서를 읽고, 온도는 5초마다 읽고 1분마다 평균을 낸다고 답합니다.">
+            </picture>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="plugins" class="section section-tint" aria-labelledby="plugins-title">
+      <div class="frame split split-shot split-flip">
+        <div class="split-copy">
+          <p class="eyebrow">플러그인</p>
+          <h2 id="plugins-title">일하는 방법을<br>플러그인으로 더합니다</h2>
+          <p class="section-lede">설정의 공식 배포처에서 플러그인을 골라 설치합니다. 플러그인은 자기 화면을 가지고 리치오 안에서 열립니다.</p>
+          <p class="section-lede">‘문서 가져오기’는 PDF나 Word 문서를 리치오 문서로 옮기고, 원본과 변환 결과의 같은 부분을 이어 나란히 보여 줍니다.</p>
+        </div>
+        <figure class="reveal">
+          <div class="window">
+            <picture>
+              <source srcset="assets/plugin-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp">
+              <img src="assets/plugin.webp" width="2192" height="1272" loading="lazy" alt="문서 가져오기 플러그인의 대조 화면. 왼쪽 PDF와 오른쪽 변환 문서에서 같은 제목이 강조되어 띠로 이어져 있습니다.">
+            </picture>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="workspace" class="section" aria-labelledby="workspace-title">
+      <div class="frame">
+        <div class="section-head">
+          <p class="eyebrow">작업 환경</p>
+          <h2 id="workspace-title">오래 봐도 편안한 창</h2>
+          <p class="section-lede">밝은 테마와 어두운 테마를 오가도 문서는 같은 자리에 있습니다. 가운데 선을 움직여 비교해 보세요.</p>
+        </div>
+        <div class="compare window reveal">
+          <img src="assets/window-light.webp" width="2880" height="1800" loading="lazy" alt="밝은 테마의 리치오 창.">
+          <img class="compare-over" src="assets/window-dark.webp" width="2880" height="1800" loading="lazy" alt="어두운 테마의 리치오 창. 같은 문서가 같은 배치로 보입니다.">
+          <span class="compare-tag compare-tag-start" aria-hidden="true">밝음</span>
+          <span class="compare-tag compare-tag-end" aria-hidden="true">어두움</span>
+          <span class="compare-handle" aria-hidden="true"></span>
+          <input class="compare-range" type="range" min="0" max="100" value="50" step="1" aria-label="밝은 테마와 어두운 테마를 나누는 선의 위치">
+        </div>
+        <ul class="grid">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M12 9v11"/></svg>
+            <h3>탭과 분할 보기</h3>
+            <p>여러 폴더의 문서를 탭으로 열고, 창을 나눠 두 문서를 나란히 봅니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"/></svg>
+            <h3>새 창으로 옮기기</h3>
+            <p>문서 탭을 별도 창으로 떼어 다른 화면에 둡니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M8 12h12M8 18h8"/><path d="M4 12h.01M4 18h.01"/></svg>
+            <h3>개요</h3>
+            <p>제목·표·그림 목록으로 긴 문서에서 원하는 곳으로 이동합니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+            <h3>문서·명령 찾기</h3>
+            <p><kbd>Ctrl</kbd>+<kbd>/</kbd>로 문서와 명령을 한곳에서 찾습니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></svg>
+            <h3>테마와 포인트 색</h3>
+            <p>밝음·어두움과 여섯 가지 포인트 색 가운데 고릅니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5s1.3-6.1 3.9-8.5z"/></svg>
+            <h3>한국어와 English</h3>
+            <p>화면 언어를 설정에서 바꿉니다.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="safety" class="section section-tint" aria-labelledby="safety-title">
+      <div class="frame">
+        <div class="section-head">
+          <p class="eyebrow">문서 보호</p>
+          <h2 id="safety-title">문서를 잃지 않게</h2>
+        </div>
+        <ul class="grid grid-cards">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>
+            <h3>저장은 직접</h3>
+            <p>편집한 내용은 저장을 누를 때 파일에 반영됩니다. 자동 저장은 하지 않습니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5M12 8v4.5l3 1.8"/></svg>
+            <h3>저장 전 작업도 복구</h3>
+            <p>저장하지 않은 작업은 원본과 분리된 복구 기록으로 PC에 남습니다.</p>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 4.5 6.5v5c0 4.6 3 7.9 7.5 9 4.5-1.1 7.5-4.4 7.5-9v-5z"/><path d="M12 8.5V13M12 16.2h.01"/></svg>
+            <h3>밖에서 바뀐 파일 확인</h3>
+            <p>다른 프로그램이 파일을 바꿨다면 덮어쓰기 전에 알려 줍니다.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="download" class="download" aria-labelledby="download-title">
+      <div class="frame download-inner">
+        <picture>
+          <source srcset="assets/litzio-E-dark.svg" media="(prefers-color-scheme: dark)">
+          <img src="assets/litzio-E.svg" alt="" width="72" height="72" loading="lazy">
+        </picture>
+        <h2 id="download-title">Windows에서 시작하기</h2>
+        <p class="section-lede">Windows x64용 설치 파일을 GitHub Releases에서 내려받습니다. 관리자 권한이나 다른 개발 도구는 필요하지 않습니다.</p>
+        <div class="actions">
+          <a class="button button-large" href="https://github.com/litzio/litzio/releases">GitHub Releases 열기</a>
+        </div>
+        <ol class="steps">
+          <li><h3>내려받기</h3><p>Releases에서 Stable 또는 Beta를 고르고 <strong>Assets</strong>의 설치 파일을 내려받습니다.</p></li>
+          <li><h3>설치</h3><p>설치 파일을 실행합니다. 서명 없는 설치본이라 Windows에서 게시자 또는 SmartScreen 경고가 나타날 수 있습니다.</p></li>
+          <li><h3>첫 문서</h3><p>시작 화면에서 샘플 문서를 열거나, 폴더를 열어 내 문서를 편집합니다.</p></li>
+        </ol>
+        <p class="fine-print">리치오는 MIT 라이선스의 오픈 소스이며 개발이 진행 중입니다. 문서 지원 범위와 공개 API는 바뀔 수 있습니다.</p>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="frame footer-inner">
-      <span>Litzio</span>
+      <p class="footer-brand"><strong>Litzio</strong> · Litz wire로 입출력(I/O)을 잇는다는 뜻입니다.</p>
       <nav aria-label="관련 링크">
         <a href="https://github.com/litzio/litzio">저장소</a>
         <a href="https://github.com/litzio/litzio/blob/master/docs/README.md">문서</a>
+        <a href="https://github.com/litzio/litzio/releases">Releases</a>
+        <a href="https://github.com/litzio/litzio/issues">이슈</a>
+        <a href="https://github.com/litzio/litzio/blob/master/LICENSE">MIT License</a>
       </nav>
     </div>
   </footer>
