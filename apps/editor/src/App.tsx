@@ -1030,8 +1030,10 @@ function EditorApp() {
     const owner = tab && sessions.current.get(tab.id);
     const client = formSession ? formSession.client : owner?.client ?? capturedClient ?? getHostClient();
     // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
+    // A reply applies to those tabs only while the captured instance is still the active one.
     const screenClient = hostConnection.getScreenClient();
-    const sameConnection = (tabClient: HostClient) => tabClient === client || tabClient === screenClient && screenClient.url("/") === client.url("/");
+    const sameConnection = (tabClient: HostClient) => tabClient === client ||
+      tabClient === screenClient && screenClient === hostConnection.getScreenClient() && screenClient.url("/") === client.url("/");
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
     owner?.suspendRecovery();

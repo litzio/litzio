@@ -114,7 +114,6 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   await expect(viewed).toHaveText("No file opened");
   expect(await sendViewed()).toBeUndefined();
   await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
-  for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
 
   let holdingSave = false;
   let saveInstance;
@@ -164,11 +163,37 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   await expect(hostStatus).toHaveAttribute("data-tone", "connected", { timeout: 10_000 });
 
   // The same address can report a new daemon instance between native reconnects.
+  // A rename reply held across that change must leave the ended screen's file alone (#2236).
+  await workspace.getByRole("button", { name: "Work on README", exact: true }).click();
+  await page.getByRole("button", { name: /^Assistant(?: — |$)/ }).click();
+  await expect(viewed).toHaveText("README");
+  const readme = await row("README").getAttribute("data-path");
+  let releaseRename;
+  const renameGate = new Promise(resolve => { releaseRename = resolve; });
+  const heldRename = async route => {
+    if (route.request().method() === "PATCH") await renameGate;
+    return route.fallback();
+  };
+  await page.route("**/api/file", heldRename);
+  await row("README").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
+  const renameDialog = page.getByRole("dialog");
+  await renameDialog.getByRole("textbox", { name: "File name", exact: true }).fill("README-2236");
+  await renameDialog.getByRole("button", { name: "Rename", exact: true }).click();
   await page.route("**/daemon/health", route => route.fulfill({ json: {
     protocolVersion: "4", productVersion, instanceId: "replacement-instance",
   } }), { times: 1 });
   await expect(workspace.getByText("Unavailable", { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(workspace.getByRole("button", { name: "Save sample" })).toHaveCount(0);
+  releaseRename();
+  await renameDialog.waitFor({ state: "hidden" });
+  await row("README-2236").waitFor();
+  await expect(viewed).toHaveText("README");
+  expect(await sendViewed()).toEqual({ path: readme });
+  await page.unroute("**/api/file", heldRename);
+  await renameFile("README-2236", "README");
+  await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
+  for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
 
   // Report a legacy daemon at this origin, then hold observations until the real
   // replacement Host would have received any write from the old screen.
