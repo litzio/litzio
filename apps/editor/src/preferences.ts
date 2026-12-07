@@ -266,7 +266,7 @@ export function writeTableWrapPreferences(defaultValue: boolean, documents: Reco
 }
 
 // Read the old profile's set definitions only when the user chooses to import them.
-export const HIGHLIGHT_SETS_KEY = `${brand.storagePrefix}.highlightSets.v1`;
+const HIGHLIGHT_SETS_KEY = `${brand.storagePrefix}.highlightSets.v1`;
 export function readHighlightSets(): unknown {
   try { return JSON.parse(globalThis.localStorage?.getItem(HIGHLIGHT_SETS_KEY) ?? "null"); }
   catch { return null; }

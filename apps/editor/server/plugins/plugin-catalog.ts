@@ -15,7 +15,7 @@ export const isWebSource = (locator: string) => /^https?:\/\//i.test(locator);
 export const pluginId = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 export const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 export const sourceName = z.string().trim().min(1).max(160).regex(/^[^\u0000-\u001f\u007f]+$/u);
-export const targetPlatform = z.string().regex(/^(?:any|[a-z0-9]+-[a-z0-9]+)$/);
+const targetPlatform = z.string().regex(/^(?:any|[a-z0-9]+-[a-z0-9]+)$/);
 const minimumVersion = z.string().regex(/^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/);
 export const bundleRequirements = { targetPlatform, minSdkVersion: minimumVersion.optional(), minHostVersion: minimumVersion.optional() };
 const metadataSchema = z.strictObject({ formatVersion: z.literal(1), ...bundleRequirements });
@@ -53,7 +53,7 @@ export async function catalogDeadline<T>(operation: Promise<T>, milliseconds = 1
   } finally { clearTimeout(timer); }
 }
 
-export function normalizeSourcePath(directory: string) {
+function normalizeSourcePath(directory: string) {
   if (!path.isAbsolute(directory) || directory.includes("\0") ||
       (process.platform === "win32" && !/^(?:[a-z]:[\\/]|\\\\[^?.\\/][^\\/]*\\[^\\/]+)/i.test(directory))) {
     throw new CatalogError("invalid_source_path", "Enter an absolute folder path or a Windows UNC share path.");
