@@ -202,8 +202,8 @@ button {
   line-height: var(--line-height-meta);
   color: var(--id-color-text-muted);
 }
-.activity-bar-item:is([data-selected], [data-active]) { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); }
-.activity-bar-item:is([data-selected], [data-active]):hover { background: var(--id-color-surface-selected-hover); }
+.activity-bar [data-activity-id]:is([data-selected], [data-active]) { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); }
+.activity-bar [data-activity-id]:is([data-selected], [data-active]):hover { background: var(--id-color-surface-selected-hover); }
 .activity-bar-item:is([data-selected], [data-active]) .activity-bar-label { color: inherit; }
 /* The open panel also carries the shared current-navigation marker at the bar's left edge. */
 .activity-bar-item[data-selected]::before {

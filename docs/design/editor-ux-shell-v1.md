@@ -561,6 +561,12 @@ on the start screen. Desktop channel, status, release notes and update actions k
 existing bridge and restart guards. Settings search remains outside the implemented scope;
 Wide document stays in the document tab-row actions (#695).
 
+When Settings is the active tab in a single group, the docked Explorer temporarily
+collapses without animation (#2240). Leaving or closing Settings restores the
+Explorer's prior open or collapsed state. Reopening Explorer from the Activity bar
+applies only to the current Settings visit. Focus inside Explorer returns to its
+Activity bar item on collapse.
+
 ## Sidebar and native title bar (#582 / #605)
 
 The approved explorer layout puts only **Explorer / 탐색기** in the header; the Activity bar owns collapse and expand.
@@ -1749,8 +1755,10 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   focused group's active tab uses the selected surface/text and `aria-current="page"`. Items are disabled
   during window-level operations like other task entries.
 - **Bottom group:** Notifications, Settings (with the update dot), Color mode, the Desktop menu (Desktop only)
-  and the connection status dot. The window notification button stays outside the shell history boundary
-  and is placed over its reserved slot here ([Activity bar notifications](editor-layout-rules-v1.md#activity-bar-notifications-1994)).
+  and the connection status dot. When Settings is active in the focused group, its button uses the
+  same selected surface/text and `aria-current="page"` as the middle group. The window notification
+  button stays outside the shell history boundary and is placed over its reserved slot here
+  ([Activity bar notifications](editor-layout-rules-v1.md#activity-bar-notifications-1994)).
 
 Top and middle items show a 20px icon with the name below in 12/16px muted text, up to two lines; a longer
 name ellipsizes. Each item's full name is its accessible name and right-side Tooltip. Bottom items are
@@ -1875,8 +1883,10 @@ verified independently in two groups at 1280px, without changing that rule.
 ## Settings task tab (#1032)
 
 Owner decision [#1026](https://github.com/litzio/litzio/issues/1026) replaces the
-Back to document screen with a single Host-owned Settings task tab. Explorer,
-title strip and ordinary document tabs remain accessible. The Activity bar and Command
+Back to document screen with a single Host-owned Settings task tab. Explorer
+remains available from the [Activity bar](#activity-bar-671--1817) while
+[temporarily collapsed](#dedicated-settings-screen-594). The title strip and ordinary
+document tabs remain accessible. The Activity bar and Command
 Center open it in the focused group; reopening selects its existing group without
 moving or duplicating it. The ordinary tab context menu moves it to the right or
 the other group. The same narrow-area merge rule applies. During window-level document loading,
@@ -1959,6 +1969,9 @@ absent, the version label and value are omitted.
 | 설치된 플러그인 | [보기](assets/plugin-settings-2194/after-installed-1440-light.png) | — |
 | 공식 배포처 | [보기](assets/plugin-settings-2194/after-official-1440-light.png) | [보기](assets/plugin-settings-2194/after-official-1440-dark.png) |
 | 기타 배포처 | [보기](assets/plugin-sources-2198/after-1440-light.png) | [보기](assets/plugin-sources-2198/after-1440-dark.png) |
+
+공식 배포처 화면은 시험용 폴더를 연 상태에서 설정 탭으로 이동한 모습이다.
+[1920×1080 한국어 밝음](assets/plugin-settings-2194/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-settings-2194/after-official-640-dark.png)
 
 [배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
 

@@ -138,12 +138,18 @@ function EditorApp() {
   const [fileMovePending, setFileMovePending] = useState(false);
   const [error, setError, errorCause] = useMessageState("");
   const [fullscreen, setTabFullscreen] = useState(false);
+  const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
+  const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
+  const focusedGroup = navigation.groups[focusedGroupIndex]!;
+  const activeId = focusedGroup.active;
+  const settingsFocused = activeId === "settings";
+  const split = navigation.groups.length === 2;
   const {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
-  } = useShellLayout({ fileOperationPending, fullscreen, detached });
+  } = useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly: settingsFocused && !split });
   const [assistantStatus, setAssistantStatus] = useState<AssistantButtonStatus>();
   const newFileButton = useRef<HTMLElement | null>(null);
   const newFolderButton = useRef<HTMLElement>(null);
@@ -208,7 +214,6 @@ function EditorApp() {
   const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
-  const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const rememberedScreens = useRef<Set<string> | null>(null);
@@ -324,15 +329,11 @@ function EditorApp() {
   reopenPluginFileRef.current = openPluginFile;
   const [fileOpenDialog, setFileOpenDialog] = useState<FileOpenDialog>();
 
-  const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
-  const focusedGroup = navigation.groups[focusedGroupIndex]!;
-  const activeId = focusedGroup.active;
   useEffect(() => {
     if (!activeId && fullscreen) setTabFullscreen(false);
   }, [activeId, fullscreen]);
   const settingsGroup = navigation.groups.find(group => group.tabs.includes("settings"));
   const settingsOpen = settingsGroup?.active === "settings";
-  const settingsFocused = activeId === "settings";
   const galleryGroup = navigation.groups.find(group => group.tabs.includes("templates"));
   const galleryOpen = galleryGroup?.active === "templates";
   const galleryFocused = activeId === "templates";
@@ -340,7 +341,6 @@ function EditorApp() {
   const activePreviewPath = activeViewTab?.pdf ?? activeViewTab?.html;
   const taskTabs = [...viewTabs.map(tab => ({ id: tab.id, path: tab.pdf ?? tab.html ?? tab.root, icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin} digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined} fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined, title: tab.label ?? tab.screen?.title ?? "" })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
   const allTabs = [...taskTabs, ...tabs];
-  const split = navigation.groups.length === 2;
   const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
   useEffect(() => {
     const query = matchMedia("(max-width: 64rem)");
@@ -2047,7 +2047,7 @@ function EditorApp() {
       {!detached && <><ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
-        settingsDisabled={settingsDisabled}
+        settingsActive={settingsFocused} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
         onSettings={(returnFocus) => {
