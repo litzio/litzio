@@ -257,14 +257,23 @@ async (page, { expect, pluginFixture, openFolderPicker, screenshots, waitForExpl
   await tab(converter.name).click();
   await expect(viewed).toHaveText("Preview.pdf");
   // Deleting the screen's file clears it rather than sending a path that no longer exists.
+  // The HTTP Host deletes through OS Trash, which tests never invoke (CI containers have none):
+  // this adapter returns the Host's success reply for the synthetic file only.
+  const scratch = await row("Scratch.DOCX").getAttribute("data-path");
+  const trashScratch = route => {
+    const input = route.request().postDataJSON();
+    return route.request().method() === "DELETE" && input?.path === scratch && !input.checkOnly ? route.fulfill({ json: { path: scratch } }) : route.fallback();
+  };
+  await page.route("**/api/file", trashScratch);
   await row("Scratch.DOCX").dblclick();
   await expect(viewed).toHaveText("Scratch.DOCX");
   await row("Scratch.DOCX").click({ button: "right" });
   await action("Delete file…").click();
-  await page.getByRole("dialog").getByRole("button", { name: /^(Delete file|Move to Trash)$/ }).click();
-  await expect(row("Scratch.DOCX")).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await expect(viewed).toHaveText("No file opened");
   expect(await sendViewed()).toBeUndefined();
+  await page.unroute("**/api/file", trashScratch);
   await panel.getByRole("button", { name: "Close assistant", exact: true }).click();
   for (const [url, handler] of Object.entries(assistantRoutes)) await page.unroute(url, handler);
 
