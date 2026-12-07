@@ -1287,9 +1287,33 @@ export function updateMediaReferences(document: MystDocument, replacements: { fr
 
 /** Apply the caller's URL mapping to ordinary inline links, preserving their content and title. */
 export function rewriteDocumentLinks(document: MystDocument, rewrite: (url: string) => string): MystDocument {
+  return rewriteReferenceUrls(document, (url, kind) => kind === "link" ? rewrite(url) : url);
+}
+
+function relativeReferencePath(url: string, kind: "link" | "image"): string | undefined {
+  const candidate = kind === "link" ? url.split(/[?#]/, 1)[0]! : url;
+  if (candidate && !/^[\\/]|^[a-z][a-z\d+.-]*:/i.test(candidate)) return candidate;
+}
+
+/** Prefix relative destinations without normalizing their authored spelling. */
+export function rebaseDocumentReferences(document: MystDocument, prefix: string,
+  check?: (path: string, kind: "link" | "image", original: string) => void): MystDocument {
+  const linkPrefix = prefix.split("/").map(encodeURIComponent).join("/");
+  return rewriteReferenceUrls(document, (url, kind) => {
+    const relative = relativeReferencePath(url, kind);
+    if (!relative) return url;
+    const base = kind === "link" ? linkPrefix : prefix;
+    const joined = base ? base + "/" + relative : relative;
+    const rebased = URL.canParse(joined) ? "./" + joined : joined;
+    check?.(rebased, kind, relative);
+    return rebased + url.slice(relative.length);
+  });
+}
+
+function rewriteReferenceUrls(document: MystDocument, rewrite: (url: string, kind: "link" | "image") => string): MystDocument {
   const next = cloneDocument(document);
   const visit = (node: MystNode) => {
-    if (node.type === "link" && typeof node.url === "string") node.url = rewrite(node.url);
+    if ((node.type === "link" || node.type === "image") && typeof node.url === "string") node.url = rewrite(node.url, node.type);
     node.children?.forEach(visit);
   };
   next.children.forEach(visit);

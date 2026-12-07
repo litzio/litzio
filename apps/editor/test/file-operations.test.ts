@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { executeFolderTrash, deleteFile, duplicateFile, renameFile, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
+import { executeFolderTrash, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { nativeSource } from "./helpers/document.ts";
 import { getEditableDocument, parse, serialize } from "@litzio/core";
@@ -328,6 +328,69 @@ test("duplicate copies saved bytes to the next free copy name without overwritin
   fs.mkdirSync(copy("folder"));
   await assert.rejects(duplicateFile({ root, path: copy("folder") }, access), /regular files/);
   assert.deepEqual(fs.readdirSync(base).sort(), ["outside.md", "root"]);
+});
+
+test("Save as publishes a new file only inside the chosen Roots and excludes bibliographies", async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-save-as-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const root = path.join(base, "folder");
+  const file = path.join(root, "original.md");
+  const target = path.join(root, "original (사본).md");
+  const bib = path.join(root, "references.bib");
+  const source = Buffer.from("# Saved\r\n\r\nBody.\r\n");
+  fs.mkdirSync(root);
+  fs.writeFileSync(file, source);
+  fs.writeFileSync(bib, "");
+  const access = new RootAccess([base]);
+  assert.deepEqual(suggestSaveAs({ root, path: file, extension: ".md" }, access), { name: "original (사본).md" });
+  const request = { root, path: file, target };
+  assert.equal((await saveFileAs(request, access)).path, target);
+  assert.deepEqual(fs.readFileSync(target), source);
+  assert.deepEqual(suggestSaveAs({ root, path: file, extension: ".md" }, access), { name: "original (사본 2).md" });
+  await assert.rejects(saveFileAs(request, access), /file already exists/);
+  await assert.rejects(saveFileAs({ ...request, target: path.join(base, "escape.md") }, access));
+  await assert.rejects(saveFileAs({ ...request, path: bib, target: path.join(root, "copy.bib"), bytes: true }, access), /Bibliography/);
+  assert.deepEqual(fs.readFileSync(file), source);
+  assert.deepEqual(fs.readFileSync(target), source);
+  assert.ok(!fs.existsSync(path.join(base, "escape.md")));
+});
+
+test("Save as accepts a separate destination Root and refuses references escaping it", async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-save-as-roots-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const root = path.join(base, "source"), targetRoot = path.join(base, "destination");
+  fs.mkdirSync(root);
+  fs.mkdirSync(targetRoot);
+  const file = path.join(root, "ref.md"), target = path.join(targetRoot, "copy.md");
+  const source = "![Local image](art.svg)\n";
+  fs.writeFileSync(file, source);
+  fs.writeFileSync(path.join(root, "art.svg"), "<svg/>");
+  const request = { root, path: file, target, targetRoot };
+  const access = new RootAccess([root, targetRoot]);
+  await assert.rejects(saveFileAs(request, access), /references outside the destination folder/);
+  assert.ok(!fs.existsSync(target));
+  assert.equal((await saveFileAs({ ...request, bytes: true }, access)).path, target);
+  assert.equal(fs.readFileSync(target, "utf8"), source);
+  const nativeTarget = path.join(targetRoot, "report.md");
+  fs.writeFileSync(file, "[Destination notes](../destination/notes.txt)\n");
+  assert.equal((await saveFileAs({ ...request, target: nativeTarget }, access)).path, nativeTarget);
+  assert.equal(fs.readFileSync(nativeTarget, "utf8"), "[Destination notes](../source/../destination/notes.txt)\n");
+});
+
+test("Save as for text Markdown is limited to a same-folder byte copy", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-save-as-text-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const directory = path.join(root, "reports");
+  fs.mkdirSync(directory);
+  const file = path.join(root, "plain.md"), target = path.join(directory, "copy.md");
+  const source = Buffer.from("<!-- ![Local](art.svg) -->\r\n\r\nInline ![Remote](https://example.invalid/image.svg).\r\n");
+  fs.writeFileSync(file, source);
+  const request = { root, path: file, target };
+  await assert.rejects(saveFileAs(request), /can only be saved in the same folder/);
+  assert.ok(!fs.existsSync(target));
+  const sameFolder = path.join(root, "copy.md");
+  await saveFileAs({ ...request, target: sameFolder });
+  assert.deepEqual(fs.readFileSync(sameFolder), source);
 });
 
 test("image rename checks admitted Figure read models recursively plus applied unsaved snapshots", t => {

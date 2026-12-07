@@ -1,17 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { assertUnicode, commitFile, createFileFromPath, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
-import { parse, serialize, updateMediaReferences } from "@litzio/core";
+import { assertUnicode, commitFile, createFileFromPath, decodeUtf8, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
+import { parse, rebaseDocumentReferences, serialize, updateMediaReferences } from "@litzio/core";
 import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
 import { accessPath, actualFolderMembership, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
-import { resolveMediaPath } from "./document-path.ts";
+import { mediaBoundary, resolveMediaPath } from "./document-path.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
-import type { FolderTrashRequest, FolderTrashResult } from "../shared/file-operations.ts";
+import type { FolderTrashRequest, FolderTrashResult, SaveAsRequest, SaveAsSuggestion } from "../shared/file-operations.ts";
 import { TrashPreservedError } from "./os-trash.ts";
 import { documentRelocation, relativeReference } from "./document-relocation.ts";
+import { createDocumentSourceFile } from "./document-create.ts";
 
 export class ReferencedImageError extends Error {
   constructor(readonly references: string[]) { super(`Save these documents before renaming the image: ${references.join(", ")}`); }
@@ -182,28 +183,110 @@ function duplicateName(stem: string, extension: string, number: number): string 
   return `${stem} (사본${number === 1 ? "" : ` ${number}`})${extension}`;
 }
 
+function* freeCopyNames(file: string, extension: string) {
+  const stem = path.basename(file, extension);
+  for (let number = 1; number <= DUPLICATE_NAMES; number++) {
+    const name = duplicateName(stem, extension, number);
+    if (!fs.lstatSync(path.join(path.dirname(file), name), { throwIfNoEntry: false })) yield name;
+  }
+}
+
+async function copySavedFile(file: string, destination: string, beforePublish: (target: string) => void, access: FileAccess): Promise<DuplicateFileResponse> {
+  const target = accessPath(destination, access, true);
+  if (Buffer.byteLength(path.basename(destination), "utf8") > 255) throw new Error("The file name is too long.");
+  prepareFileCreation(target);
+  const revision = await createFileFromPath(target, file, Number.MAX_SAFE_INTEGER, beforePublish);
+  return { path: destination, revision, identity: fileIdentity(fs.lstatSync(destination, { bigint: true })) };
+}
+
 /**
  * Copies the source's saved bytes, without document processing, to the next free copy name in
  * its folder. Publication is exclusive; a name taken in the meantime moves on to the next number.
  */
 export async function duplicateFile(request: DuplicateFileRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<DuplicateFileResponse> {
   const { file, owner } = scope(request, access);
-  const extension = path.extname(file), stem = path.basename(file, extension);
-  for (let number = 1, collisions = 0; number <= DUPLICATE_NAMES; number++) {
-    const destination = path.join(path.dirname(file), duplicateName(stem, extension, number));
-    if (fs.lstatSync(destination, { throwIfNoEntry: false })) continue;
-    const target = accessPath(destination, access, true);
-    if (Buffer.byteLength(path.basename(destination), "utf8") > 255) throw new Error("The file name is too long.");
-    prepareFileCreation(target);
+  let collisions = 0;
+  for (const name of freeCopyNames(file, path.extname(file))) {
+    const destination = path.join(path.dirname(file), name);
     try {
-      const revision = await createFileFromPath(target, file, Number.MAX_SAFE_INTEGER, () => { assertOwner(request, owner, access); });
-      return { path: destination, revision, identity: fileIdentity(fs.lstatSync(destination, { bigint: true })) };
+      return await copySavedFile(file, destination, () => { assertOwner(request, owner, access); }, access);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       if (++collisions >= DUPLICATE_COLLISIONS) throw new Error("A file with this name already exists.");
     }
   }
   throw new Error("Too many copies of this file already exist.");
+}
+
+export function suggestSaveAs(request: SaveAsSuggestion, access: FileAccess = LOCAL_FILE_ACCESS): { name: string } {
+  const { file } = scope(request, access);
+  if (path.extname(file).toLowerCase() === ".bib") throw new Error("Bibliography files do not support Save as.");
+  const { extension } = request;
+  if (typeof extension !== "string" || !path.basename(file).endsWith(extension) ||
+      (extension === "" ? path.extname(file) !== "" : !extension.startsWith("."))) throw new Error("The file extension must stay the same.");
+  const name = freeCopyNames(file, extension).next().value;
+  if (!name) throw new Error("Too many copies of this file already exist.");
+  return { name };
+}
+
+/** Create a separate saved file within the chosen destination Root. */
+export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<DuplicateFileResponse> {
+  const { root, file, owner } = scope(request, access);
+  const extension = path.extname(file);
+  if (extension.toLowerCase() === ".bib") throw new Error("Bibliography files do not support Save as.");
+  if (request.bytes !== undefined && typeof request.bytes !== "boolean") throw new Error("Invalid file copy mode.");
+  if (request.targetRoot !== undefined && (typeof request.targetRoot !== "string" || !request.targetRoot.trim())) throw new FileAccessError();
+  if (typeof request.target !== "string" || !request.target.trim()) throw new Error("A destination file path is required.");
+  const targetRoot = path.resolve(accessPath(request.targetRoot ?? root, access));
+  const target = path.resolve(accessPath(request.target, access, true));
+  if (!inside(targetRoot, target) || path.relative(targetRoot, target) === "") throw new FileAccessError();
+  if (path.extname(target) !== extension) throw new Error("The file extension must stay the same.");
+  const directory = path.dirname(target);
+  const checkDestination = () => {
+    if (path.relative(targetRoot, directory) !== "") scope({ root: targetRoot, path: directory }, access, true);
+    else {
+      if (fs.lstatSync(targetRoot).isSymbolicLink()) throw new FileAccessError("Symlinks cannot be changed.");
+      new RootAccess([targetRoot]).resolve(directory);
+    }
+    return path.join(canonicalFilePath(directory), path.basename(target));
+  };
+  const publication = checkDestination();
+  try {
+    if (request.bytes || extension.toLowerCase() !== ".md" || path.relative(path.dirname(file), directory) === "") {
+      return await copySavedFile(file, target, realTarget => {
+        assertOwner(request, owner, access);
+        if (checkDestination() !== publication || canonicalFilePath(path.dirname(realTarget)) !== path.dirname(publication)) throw new FileAccessError();
+      }, access);
+    }
+    const bytes = fs.readFileSync(file);
+    let document: ReturnType<typeof parse>;
+    try { document = parse(decodeUtf8(bytes)); }
+    catch { throw new Error("This document can only be saved in the same folder because its image and link paths cannot be rewritten."); }
+
+    const prefix = path.relative(directory, path.dirname(file)).split(path.sep).join("/");
+    const boundary = mediaBoundary(target, access, targetRoot, true);
+    const rebased = rebaseDocumentReferences(document, prefix, (relative, kind, original) => {
+      const refusal = () => new Error("Cannot save here because the document would contain references outside the destination folder.");
+      if (path.isAbsolute(prefix)) throw refusal();
+      try {
+        const decoded = kind === "image" ? relative : decodeURIComponent(relative);
+        if (kind === "link") {
+          const from = decodeURIComponent(original);
+          if (/^[\\/]|\0/.test(from) || process.platform === "win32" && /[\\:]/.test(from)) throw refusal();
+        }
+        const linked = path.resolve(directory, decoded);
+        if (!inside(targetRoot, linked) || !boundary.containsReal(linked, true)) throw refusal();
+      } catch { throw refusal(); }
+    });
+    const markdown = serialize(rebased);
+    assertOwner(request, owner, access);
+    if (checkDestination() !== publication) throw new FileAccessError();
+    const { source: _source, ...receipt } = createDocumentSourceFile(target, markdown, access);
+    return receipt;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw Object.assign(new Error("file already exists"), { errorKind: "conflict" });
+    throw error;
+  }
 }
 
 function imageReferences(root: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {

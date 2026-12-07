@@ -1,7 +1,7 @@
 import { snapshotSection, changeFor, serializeChange, parseCommandArgs, isEditCommand, flag, optionalFlag, machineNodes, applyDocumentBatch, replaceAllTextFor } from "../../../apps/editor/server/document-edit-commands.ts";
 import { executeCompareOperation } from "../../../apps/editor/server/document-compare.ts";
-import { duplicateFile, executeFolderTrash, ImageRenameError, renameFile } from "../../../apps/editor/server/file-operations.ts";
-import type { DuplicateFileRequest, MoveFileRequest } from "../../../apps/editor/shared/file-operations.ts";
+import { duplicateFile, executeFolderTrash, ImageRenameError, renameFile, saveFileAs } from "../../../apps/editor/server/file-operations.ts";
+import type { MoveFileRequest } from "../../../apps/editor/shared/file-operations.ts";
 import { osTrashAvailable, trashFile } from "../../../apps/editor/server/os-trash.ts";
 import { createDocumentSourceFile } from "../../../apps/editor/server/document-create.ts";
 import { executeTemplateOperation, templateLanguage } from "../../../apps/editor/server/document-templates.ts";
@@ -130,6 +130,7 @@ const COMMANDS: CommandSpec[] = [
     details: ["inspect lists deleted and retained data. apply requires the reviewed revision and confirmation; live Desktop/Host/CLI writers refuse reset. External browser profiles and provider accounts remain untouched."] },
   { name: "folder-trash", group: "Create and inspect", summary: "Move a child folder to OS Trash", usage: `${brand.cliCommand} folder-trash <path> --root <folder> [--host <origin>] [--check | --revision <sha256>] --json`, details: ["Only descendants of root are eligible. No permanent deletion. --check inspects file count and external image references without moving. Receipts distinguish refusal before mutation from uncertain OS results. Window drafts are not visible to CLI."] },
   { name: "duplicate", group: "Create and inspect", summary: "Copy a file beside itself", usage: `${brand.cliCommand} duplicate <path> --root <folder> [--host <origin>] --json`, details: ["Copies the saved bytes to \"<name> (사본).<ext>\", or the next free \"(사본 N)\", in the same folder. Never overwrites. Prints the new path, revision and identity. Window drafts are not visible to CLI."] },
+  { name: "save-as", group: "Create and inspect", summary: "Save a file under a new name", usage: `${brand.cliCommand} save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`, details: ["The target must be unused and keep the original extension. --target-root defaults to --root. When a Markdown copy changes folders, local references must stay within the destination Root. Text Markdown can only be copied to the same folder. Use --bytes for an opaque plugin file. Bibliography files are excluded. Prints the new path, revision and identity."] },
   { name: "move", group: "Create and inspect", summary: "Move a file within a folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`, details: ["Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
   { name: "templates", group: "Create and inspect", summary: "List, read or save document templates",
@@ -1419,35 +1420,41 @@ export async function runCliAsync(args: string[]): Promise<number> {
       return 0;
     } catch (error) { return reportError(args, error); }
   }
-  if (args[0] === "duplicate" && !isCommandHelpRequest(args.slice(1))) {
+  if ((args[0] === "duplicate" || args[0] === "save-as") && !isCommandHelpRequest(args.slice(1))) {
     try {
-      const [, target, ...tokens] = args;
+      const [command, source, ...tokens] = args;
+      const savingAs = command === "save-as";
+      const target = savingAs ? tokens.shift() : undefined;
       const options = new Map<string, string | undefined>();
       for (let index = 0; index < tokens.length; index++) {
         const option = tokens[index];
-        if (!["--root", "--host", "--json"].includes(option) || options.has(option)) throw new Error(commandHelp("duplicate"));
-        const value = option === "--json" ? undefined : tokens[++index];
-        if (option !== "--json" && (!value || value.startsWith("--"))) throw new Error(commandHelp("duplicate"));
+        const flag = option === "--json" || savingAs && option === "--bytes";
+        const valued = option === "--root" || option === "--host" || savingAs && option === "--target-root";
+        if ((!flag && !valued) || options.has(option)) throw new Error(commandHelp(command));
+        const value = flag ? undefined : tokens[++index];
+        if (!flag && (!value || value.startsWith("--"))) throw new Error(commandHelp(command));
         options.set(option, value);
       }
       const root = options.get("--root");
-      if (!target || target.startsWith("--") || !root || !options.has("--json")) throw new Error(commandHelp("duplicate"));
-      const input: DuplicateFileRequest = { root, path: target };
+      if (!source || source.startsWith("--") || savingAs && (!target || target.startsWith("--")) || !root || !options.has("--json")) throw new Error(commandHelp(command));
+      const input = { root, path: source };
+      const saveAs = target ? { ...input, target, targetRoot: options.get("--target-root"), bytes: options.has("--bytes") } : undefined;
       const host = options.get("--host");
       if (!host) {
-        process.stdout.write(JSON.stringify(await duplicateFile(input)) + "\n");
+        process.stdout.write(JSON.stringify(saveAs ? await saveFileAs(saveAs) : await duplicateFile(input)) + "\n");
         return 0;
       }
       const origin = new URL(host);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
       try {
-        const response = await fetch(new URL("/api/file-duplicate", origin), { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input), redirect: "error", signal: AbortSignal.timeout(30_000) });
+        const response = await fetch(new URL(saveAs ? "/api/file-save-as" : "/api/file-duplicate", origin), { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(saveAs ?? input), redirect: "error", signal: AbortSignal.timeout(30_000) });
         const result = await response.json();
         process.stdout.write(JSON.stringify(result) + "\n");
         return response.ok && typeof result?.path === "string" ? 0 : 1;
       } catch {
-        throw new Error("The duplicate response was interrupted. Check the folder before trying again.");
+        throw new Error(saveAs ? "The Save as response was interrupted. Check the folder before trying again."
+          : "The duplicate response was interrupted. Check the folder before trying again.");
       }
     } catch (error) { return reportError(args, error); }
   }

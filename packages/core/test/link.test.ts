@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parse as parseDocument, rewriteDocumentLinks, serialize as serializeDocument } from "../src/index.ts";
+import { parse as parseDocument, rebaseDocumentReferences, rewriteDocumentLinks, serialize as serializeDocument } from "../src/index.ts";
 import {
   getEditableDocument,
   getNode,
@@ -18,6 +18,31 @@ import {
 const text = (value: string): InlineContent => ({ kind: "text", text: value });
 const link = (url: string, children: InlineContent[], title?: string): InlineContent =>
   ({ kind: "link", url, ...(title !== undefined ? { title } : {}), children });
+
+test("rebasing a copy changes only relative image and file-link destinations", () => {
+  const source = [
+    "[child](assets%2Fa%20b.pdf?download#section) [parent](../manual.md) [absolute](/shared/note.md) " +
+      "[windows](C:/Shared/note.md) [remote](https://example.org/notes) [anchor](#section) [self](original.md#section)",
+    "![Diagram](pictures/diagram.svg)",
+    ":::{figure} ../original/near.svg\n\nSee [file](./note.md).\n:::",
+    ":::{figure} https://example.org/remote.svg\n\nRemote.\n:::",
+  ].join("\n\n") + "\n";
+  const original = parseDocument(source);
+  const next = rebaseDocumentReferences(original, "../original");
+  const output = serializeDocument(next);
+  for (const url of ["../original/assets%2Fa%20b.pdf?download#section", "../original/../manual.md", "/shared/note.md", "C:/Shared/note.md",
+    "https://example.org/notes", "#section", "../original/original.md#section", "../original/pictures/diagram.svg",
+    "../original/../original/near.svg", "../original/./note.md", "https://example.org/remote.svg"]) assert.ok(output.includes(url), url);
+  assert.equal(serializeDocument(parseDocument(output)), output);
+  assert.match(serializeDocument(original), /\[self\]\(original.md#section\)/);
+});
+
+test("rebasing preserves distinct spellings of adjacent relative links", () => {
+  const original = parseDocument("[First](api%2Fmanual.md)[Second](api/manual.md)\n");
+  const rebased = serializeDocument(rebaseDocumentReferences(original, ".."));
+  assert.equal(rebased, "[First](../api%2Fmanual.md)[Second](../api/manual.md)\n");
+  assert.equal(serializeDocument(parseDocument(rebased)), rebased);
+});
 
 function paragraph(document: MystDocument, index = 0) {
   const block = getEditableDocument(document).blocks[index];

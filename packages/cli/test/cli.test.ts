@@ -174,6 +174,20 @@ test("duplicate CLI prints the Host receipt and refuses a path outside the root"
   assert.equal(await runCliAsync(["duplicate", fixture, "--root", root, "--host", `http://127.0.0.1:${address.port}`, "--json"]), 1);
   assert.equal(typeof JSON.parse(stdout).error, "string");
   assert.deepEqual(readdirSync(root).sort(), ["circuit (사본).litzsim", "circuit.litzsim"]);
+
+  stdout = "";
+  const doc = path.join(root, "original.md");
+  const folder = path.join(root, "reports");
+  mkdirSync(folder);
+  writeFileSync(doc, "[Drawing](drawing.pdf#page)\n");
+  const target = path.join(folder, "copy.md");
+  assert.equal(await runCliAsync(["save-as", doc, target, "--root", root, "--host", `http://127.0.0.1:${address.port}`, "--json"]), 0);
+  const result = JSON.parse(stdout);
+  assert.equal(result.path, target);
+  const markdown = readFileSync(target, "utf8");
+  assert.equal(markdown, "[Drawing](../drawing.pdf#page)\n");
+  assert.equal(result.revision, textRevision(markdown));
+  assert.equal(await runCliAsync(["check", target, "--format", "json"]), 0);
 });
 
 test("folder-trash CLI shares Host receipts, inspection and unavailable-trash refusal", async t => {
@@ -821,7 +835,7 @@ test("litzio help exits successfully", () => {
     }
     const help = args.length === 0 ? result.stderr : result.stdout;
     const expectedGroups: Record<string, string[]> = {
-      "Create and inspect": ["compare", "create", "duplicate", "folder-trash", "inspect", "move", "templates"],
+      "Create and inspect": ["compare", "create", "duplicate", "folder-trash", "inspect", "move", "save-as", "templates"],
       "Check": ["check"],
       "Edit — batch": ["apply-batch"],
       "Edit — insert blocks": ["insert-block", "insert-heading", "insert-admonition", "insert-quote", "insert-divider", "insert-equation", "insert-figure", "insert-list", "insert-code-block"],
