@@ -7,7 +7,10 @@ import type { Transaction } from "@tiptap/pm/state";
 import { blockDropTarget, reorderBlock } from "./block-reorder.ts";
 import { endnoteLabel } from "./endnotes.ts";
 import { Button } from "@/components/ui/button.tsx";
-import { GripVertical, Plus } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
+import { changeHeadingFolds, foldingKey } from "./heading-folding.ts";
+import { FOLD_HEADING_SHORTCUT } from "./shortcuts.ts";
+import { ChevronDown, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { saveErrorBadge, type SaveErrorLocation } from "./save-error.ts";
 
 // Flow blocks have no boundary of their own; framed NodeViews and ruled quotes do.
@@ -228,9 +231,13 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
       publish(next, hostRect);
       return true;
     };
+    let lastFolds = foldingKey.getState(editor.state)?.folded;
     const transaction = (event?: EditorEvents["transaction"]) => {
+      const folds = foldingKey.getState(editor.state)?.folded;
+      const visibilityChanged = folds !== lastFolds && Boolean(folds?.length || lastFolds?.length);
+      lastFolds = folds;
       if (handlingKey && event?.transaction.docChanged) input();
-      if (!event || !updateChanged(event.transaction)) update();
+      if (!event || visibilityChanged || !updateChanged(event.transaction)) update();
       const selection = editor.state.selection;
       selectionBlocks = [selection.$from.index(0), selection.$to.index(0)];
       setActive(selection.$from.index(0));
@@ -359,19 +366,39 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
   const cursor = !readOnly && cursorFocused && !moving ? blocks[cursorBlock] : undefined;
   const linkTargetIndex = linkTargetPath === undefined ? -1 : blocks.findIndex(block => block.sourcePath === linkTargetPath);
   const linkTarget = blocks[linkTargetIndex];
+  const folding = foldingKey.getState(editor.state);
+  const folded = new Set(folding?.folded.map(fold => fold.heading));
+  const positions: number[] = [];
+  if (folding) editor.state.doc.forEach((_node, pos) => positions.push(pos));
   return <div className="block-gutter" ref={gutter}>
     {cursor && editingFlowBlocks.has(cursor.name) && <div className="editing-block-bar" data-testid="editing-block-bar"
       data-block-index={cursorBlock} aria-hidden="true" style={{ top: cursor.top, height: cursor.height }} />}
-    {(!readOnly || showHeadingLevels) && blocks.map((block, index) => {
-      if (block.name === "htmlcomment") return null;
+    {blocks.map((block, index) => {
+      if (!block.height || block.name === "htmlcomment") return null;
+      const pos = positions[index] ?? -1;
+      const canFold = block.heading && folding?.available.has(pos);
+      if (readOnly && !showHeadingLevels && !canFold) return null;
+      const collapsed = folded.has(pos);
+      const FoldIcon = collapsed ? ChevronRight : ChevronDown;
+      const action = i18n.t(collapsed ? "Expand section" : "Fold section");
       const blocked = block.endnote ? i18n.t(ENDNOTE_HINT)
         : moveBlockedHint?.(index);
-      return <div key={index} className="block-gutter-row">
+      return <div key={index} className="block-gutter-row" data-foldable={canFold || undefined}>
+        {canFold && <Tooltip><TooltipTrigger delay={500} render={<Button variant="ghost" size="icon-xs" className="heading-fold-toggle"
+          style={{ top: block.heading?.center }}
+          aria-expanded={!collapsed} aria-label={action} aria-keyshortcuts={FOLD_HEADING_SHORTCUT.aria}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => {
+            const tr = changeHeadingFolds(editor.state, { toggle: pos });
+            if (tr) editor.view.dispatch(tr);
+          }}><FoldIcon aria-hidden="true" /></Button>} />
+          <TooltipContent>{action} ({FOLD_HEADING_SHORTCUT.label})</TooltipContent>
+        </Tooltip>}
         {showHeadingLevels && block.heading ? <span className="heading-level" aria-hidden="true"
           title={i18n.t("Heading {{level}}", { level: block.heading.level })}
           style={{ top: block.heading.center }}>H{block.heading.level}</span> : null}
         {!readOnly ? <div className={`block-controls${active === index || menuIndex === index ? " visible" : ""}`}
-          data-menu-open={menuIndex === index} style={{top: block.top}}>
+          data-menu-open={menuIndex === index} style={{ top: canFold ? block.heading?.center : block.top }}>
           <HandleControls index={index} name={block.name} endnote={block.endnote}
             blocked={blocked} onInsert={insert} onOpenMenu={openMenu} onDragStart={startDrag} />
         </div> : null}
@@ -386,7 +413,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
         height: `calc(${linkTarget.height}px + 2 * var(--space-block-hover-block))`}} />}
     {saveLocations.map((location, index) => {
       const block = blocks[location.index];
-      if (!block) return null;
+      if (!block?.height) return null;
       return <div key={index}>
         <div className="block-save-error" data-testid="block-save-error" data-block-index={location.index}
           style={{top: `calc(${block.top}px - var(--space-block-hover-block))`,

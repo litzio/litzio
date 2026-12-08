@@ -15,6 +15,7 @@ export type OutlineItem = {
   level: number;
   /** Generated prefix only; text retains the full navigation/accessibility label. */
   number?: string;
+  folded?: boolean;
   text: string;
 };
 
@@ -89,6 +90,6 @@ export type OutlineStore = ReturnType<typeof createOutlineStore>;
 export function sameOutline(left: OutlineItem[], right: OutlineItem[]): boolean {
   return left.length === right.length && left.every((item, index) => {
     const other = right[index];
-    return item.kind === other.kind && item.index === other.index && item.pos === other.pos && item.level === other.level && item.number === other.number && item.text === other.text;
+    return item.kind === other.kind && item.index === other.index && item.pos === other.pos && item.level === other.level && item.folded === other.folded && item.number === other.number && item.text === other.text;
   });
 }

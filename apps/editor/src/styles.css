@@ -2246,6 +2246,48 @@ ul.list[data-type="taskList"] > li > label > input {
   visibility: hidden;
 }
 
+.document-editor > .heading-fold-hidden {
+  display: none !important;
+}
+
+.heading-fold-toggle[data-slot="tooltip-trigger"] {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  color: var(--id-color-text-muted);
+}
+
+.heading-fold-toggle[data-slot="tooltip-trigger"][aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+
+.block-gutter-row[data-foldable] > .block-controls {
+  left: var(--size-control-compact);
+  transform: translateY(-50%);
+  gap: 0;
+}
+
+.block-gutter-row[data-foldable] .block-controls > button {
+  width: calc(var(--size-control-compact) - var(--layout-gutter-gap));
+  min-width: calc(var(--size-control-compact) - var(--layout-gutter-gap));
+}
+
+.document-outline-item:has(.document-outline-folded) {
+  grid-template-columns: minmax(0, 1fr) var(--size-icon-slot);
+  column-gap: var(--space-1);
+}
+
+.document-outline-folded {
+  grid-area: 1 / 2;
+  align-self: center;
+}
+
+.document-outline-folded svg {
+  width: var(--size-icon-slot);
+  height: var(--size-icon-slot);
+}
+
 .block-controls {
   position: absolute;
   left: var(--space-2);
