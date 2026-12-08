@@ -378,6 +378,8 @@ active document in normal flow. Hidden tabs remain hidden.
 
 Open and closed folders use `FolderOpen` and `Folder` beside the disclosure chevron. Files use `NotebookText` for Litzio documents, `FileType` for PDF, `FileText` for word-processing files, `FileSpreadsheet` for spreadsheets, `FileChartColumn` for slides, `FileAudio` for audio, `Image` for images, `FileCode` for HTML and code, `FileArchive` for archives, and `File` for other files including `.txt`. Extension matching is case-insensitive. File icon colors follow the [visual language](editor-visual-language-v1.md#tokens-and-palette).
 
+[한국어 1440px 라이트](assets/explorer-file-cues-2296/after-light.png) · [다크](assets/explorer-file-cues-2296/after-dark.png)
+
 ## Explorer path copying (#1336)
 
 File, folder and opened-folder header context menus offer Copy path and Copy relative
