@@ -277,8 +277,9 @@ for (const name of scenarios) {
         </ui.ScreenLayout>;
       }`);
     }
-    if (name === "plugin-file-actions") {
-      for (const { id, name, label, extensions, directory } of fileActionPlugins) {
+    if (name === "plugin-file-actions" || name === "assistant-result") {
+      const plugins = name === "assistant-result" ? fileActionPlugins.slice(0, 1) : fileActionPlugins;
+      for (const { id, name, label, extensions, directory } of plugins) {
         mkdirSync(directory, { recursive: true });
         writeFileSync(path.join(directory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
         writeFileSync(path.join(directory, "screen.jsx"), `export default function Screen({ React, ui, fileOpen, setCurrentFile }) {

@@ -1,30 +1,20 @@
 import type { HostClient } from "../host-client.ts";
 import type { FileAction } from "./FileActionDialog.tsx";
-import type { DuplicateFileResponse, FileIdentity, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
+import type { DuplicateFileResponse, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
 import { i18n, type MessageKey } from "../i18n.ts";
 import { splitDocumentPath } from "./document-path.ts";
 
 /**
- * Host requests for Rename, Delete, Duplicate, folder Trash and creation Undo, and how their replies read.
+ * Host requests for Rename, Delete, Duplicate, and folder Trash, and how their replies read.
  * Every value is captured by the caller when the action starts (client, root, path, revision,
  * identity); nothing here reads tabs, sessions or the active tab, so a reply belongs to the
  * target the action started with.
  */
 
-/** Asks the Host for the current revision of a file an earlier creation receipt names, without deleting it. */
-export async function checkCreatedFile(client: HostClient, root: string, path: string, identity: FileIdentity): Promise<string> {
-  const check = await client.request(`/api/file`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, path, checkOnly: true, expectedIdentity: identity }) });
-  const state = await check.json();
-  if (!check.ok || typeof state.revision !== "string") throw new Error(state.error ?? "Could not check file.");
-  return state.revision;
-}
-
 export type FileActionRequest = {
   action: FileAction; root: string; path: string;
   /** Folder Trash: the confirmed folder state and this window's tabs inside it. */
   folder?: { confirmation?: FolderTrashConfirmation; openDocuments: string[]; cleanupPaths: string[] };
-  /** Creation Undo: the revision just checked and the receipt's identity. */
-  created?: { revision: string; identity?: FileIdentity };
   /** Rename or move: the new location and this window's dirty documents. */
   rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision"> & { name?: string; destinationFolder?: string };
   /** Image rename from a Figure form: that form's own document. */
@@ -38,7 +28,7 @@ export type FileActionReply = { ok: boolean; status: number; result: FileActionR
 
 /** Sends one file action. A lost folder Trash or image rename reply leaves files uncertain, so it says so. */
 export async function requestFileAction(client: HostClient, request: FileActionRequest): Promise<FileActionReply> {
-  const { action, root, path, folder, created, rename, figureDocument } = request;
+  const { action, root, path, folder, rename, figureDocument } = request;
   const interrupted = (cause: unknown): never => {
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
     if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
@@ -49,7 +39,6 @@ export async function requestFileAction(client: HostClient, request: FileActionR
     method: folder ? "POST" : action === "delete" ? "DELETE" : "PATCH", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ root, path,
       ...(folder ? { expectedIdentity: folder.confirmation?.identity, expectedRevision: folder.confirmation?.revision, openDocuments: folder.openDocuments, cleanupPaths: folder.cleanupPaths } : {}),
-      ...(created ? { expectedRevision: created.revision, expectedIdentity: created.identity } : {}),
       ...(action === "rename" && rename ? rename : {}),
       ...(figureDocument ? { figureDocument } : {}) }),
   }).catch(interrupted);

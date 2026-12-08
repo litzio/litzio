@@ -113,7 +113,6 @@ Pretendard `1.3.9` is bundled through its official variable dynamic-subset CSS; 
 | --- | --- | --- |
 | Settings — About & updates | [before](assets/type-roles-1684/settings-about-light-before.png) / [after](assets/type-roles-1684/settings-about-light-after.png) | [before](assets/type-roles-1684/settings-about-dark-before.png) / [after](assets/type-roles-1684/settings-about-dark-after.png) |
 | Settings — Assistant | [before](assets/type-roles-1684/settings-assistant-light-before.png) / [after](assets/type-roles-1684/settings-assistant-light-after.png) | [before](assets/type-roles-1684/settings-assistant-dark-before.png) / [after](assets/type-roles-1684/settings-assistant-dark-after.png) |
-| Assistant tools and result cards | [before](assets/type-roles-1684/assistant-light-before.png) / [after](assets/type-roles-1684/assistant-light-after.png) | [before](assets/type-roles-1684/assistant-dark-before.png) / [after](assets/type-roles-1684/assistant-dark-after.png) |
 | Window, Explorer and document | [before](assets/type-roles-1684/window-light-before.png) / [after](assets/type-roles-1684/window-light-after.png) | [before](assets/type-roles-1684/window-dark-before.png) / [after](assets/type-roles-1684/window-dark-after.png) |
 | Plugin screen | [before](assets/type-roles-1684/plugin-light-before.png) / [after](assets/type-roles-1684/plugin-light-after.png) | [before](assets/type-roles-1684/plugin-dark-before.png) / [after](assets/type-roles-1684/plugin-dark-after.png) |
 

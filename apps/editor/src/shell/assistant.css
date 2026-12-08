@@ -68,9 +68,6 @@
 
 body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibility: hidden; }
 
-.assistant-result { display: grid; gap: var(--space-2); margin-block: var(--space-3); padding: var(--space-3); border: var(--border-width) solid var(--id-color-border); border-radius: var(--id-radius-md); background: var(--id-color-surface); overflow-wrap: anywhere; word-break: keep-all; }
-.assistant-result small { }
-.assistant-result > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .assistant-answer { white-space: normal; min-width: 0; }
 .assistant-markdown { overflow-wrap: anywhere; word-break: keep-all; }

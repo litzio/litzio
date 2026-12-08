@@ -1,6 +1,6 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
 import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } from "./shell/folder-requests.ts";
-import { checkCreatedFile, fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
+import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
@@ -23,7 +23,7 @@ import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
-import { creationUndoNeedsConfirmation, type FolderTrashConfirmation, type FileIdentity } from "../shared/file-operations.ts";
+import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
@@ -223,7 +223,7 @@ function EditorApp() {
   const pendingScreenCopy = useRef<{ path: string; client: HostClient; file: ViewFileAction } | null>(null);
   const [newDirectory, setNewDirectory] = useState("");
   const [newFolderDialog, setNewFolderDialog] = useState(false);
-  const [undoConfirmation, setUndoConfirmation] = useState<{ edit?: boolean; name: string; resolve(value: boolean): void }>();
+  const [undoConfirmation, setUndoConfirmation] = useState<{ name: string; resolve(value: boolean): void }>();
   const undoFocus = useRef<HTMLElement | null>(null);
   const [figureRenamePending, setFigureRenamePending] = useState(false);
   const renameImageRef = useRef<ImageRenamer | undefined>(undefined);
@@ -762,7 +762,7 @@ function EditorApp() {
       if (tree) return tree.nodes.get(folder)?.entries.some(item => item.name === entry.name) ? "collision" : "allowed";
     },
     moveFile: (entry, root, folder) => {
-      void fileAction("rename", root, entry, undefined, undefined, undefined, getHostClient(), undefined, folder)
+      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder)
         .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
     },
   });
@@ -1083,7 +1083,7 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
-  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, creation?: { revision: string; identity?: FileIdentity }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
+  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
     if ([...detachedTabs.current.values()].some(item => {
@@ -1131,26 +1131,6 @@ function EditorApp() {
       affectedSessions.forEach(session => session.client.assertCurrent());
       if (figure && !formSession) throw new Error("Editor is not ready");
       const root = figure || destinationFolder ? chosenRoot : folders.rootOf(entry.path) ?? chosenRoot;
-      let expectedRevision: string | undefined;
-      let checkedRecovery: RecoveryRecord[] | undefined;
-      if (creation !== undefined) {
-        if (!creation.identity) throw new Error("This creation receipt has no file identity. Undo is unavailable.");
-        const revision = await checkCreatedFile(client, root, entry.path, creation.identity);
-        expectedRevision = revision;
-        const dirty = () => openSessions().some(current => current.openedPath === entry.path && current.editorRef.current?.hasUnsavedChanges());
-        const tabState = () => JSON.stringify(openSessions().filter(current => current.openedPath === entry.path).map(current => [current.getSnapshot(), current.editorRef.current?.hasUnsavedChanges()]));
-        const recoveryForPath = async () => (await recoveryStorage.list()).filter(record => record.path === entry.path).sort((a, b) => a.id.localeCompare(b.id));
-        checkedRecovery = await recoveryForPath();
-        const checkedTabState = tabState();
-        if (creationUndoNeedsConfirmation(creation.revision, revision, dirty() || checkedRecovery.length > 0)) {
-          const confirmed = await new Promise<boolean>(resolve => setUndoConfirmation({ name: entry.name, resolve }));
-          setUndoConfirmation(undefined);
-          if (!confirmed) return "";
-        }
-        const latestRecovery = await recoveryForPath();
-        if (JSON.stringify(latestRecovery) !== JSON.stringify(checkedRecovery) || tabState() !== checkedTabState) throw new Error(i18n.t("The file changed during the operation. Review it and try again."));
-        // Input stays inert through the check, modal and deletion; Host rechecks revision.
-      }
       const openDocuments = [];
       let folderRecovery: FolderRecoverySnapshot | undefined;
       let cleanupPaths: string[] = [], protectedPaths: string[] = [];
@@ -1195,7 +1175,6 @@ function EditorApp() {
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
         ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(expectedRevision !== undefined ? { created: { revision: expectedRevision, identity: creation!.identity } } : {}),
         ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
         ...(figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
           historicalSources: formSession.imageRenameSources(),
@@ -1223,7 +1202,7 @@ function EditorApp() {
       if (isFolder) affected = affected.filter(tab => confirmedPaths.includes(tab.path));
       try {
         if (isFolder && folderRecovery) await recoveryStorage.discardFolderSnapshot(folderRecovery, confirmedPaths);
-        else await recoveryStorage.changePath(entry.path, action === "rename" ? path : null, checkedRecovery);
+        else await recoveryStorage.changePath(entry.path, action === "rename" ? path : null);
       }
       catch { setError({ key: "The file changed, but local recovery could not be updated. Review local recovery in Settings." }); }
       if (action === "rename") {
@@ -1820,11 +1799,21 @@ function EditorApp() {
     return openAbsoluteFileLink(path, target, client);
   }
 
-  async function openAbsoluteFileLink(path: string, target: string, client: HostClient) {
+  async function openAbsoluteFileLink(path: string, target: string, client: HostClient, allowOutsideDocument = false) {
     const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     const root = folders.rootOf(path);
     const openedRoot = openedRoots.find(item => item.path === root);
-    if (!openedRoot) return setError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
+    if (!openedRoot) {
+      // Assistant answers can already open documents anywhere the Host allows.
+      if (allowOutsideDocument && /\.(md|txt)$/i.test(path)) {
+        try {
+          const message = await openFile(path, "", navigation.focused, client);
+          if (message) setError(message);
+        } catch (cause) { setError(messageOf(cause)); }
+        return;
+      }
+      return setError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
+    }
     const parent = folderChain(openedRoot.path, path).at(-1);
     try {
       const listing = await requestFolder(openedRoot.path, parent, false, client);
@@ -2300,7 +2289,7 @@ function EditorApp() {
       <Sidebar onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
-        onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
+        onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
         isFileDirty={path => { const tab = tabs.find(tab => tab.path === path); return !!(tab && sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()); }}
         onWidth={setSidebarSize}
         open={sidebarOpen}
@@ -2563,17 +2552,12 @@ function EditorApp() {
         />
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
         onOpenPluginFile={openPluginFile} onClose={() => setFileOpenDialog(undefined)} /> : null}
-      {undoConfirmation ? <DangerConfirmation title={i18n.t(undoConfirmation.edit ? "Undo change?" : "Undo document creation?")} description={i18n.t(undoConfirmation.edit ? "Restore “{{name}}” and discard unsaved changes and recovery records?" : "“{{name}}” has changed since creation. Delete it and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
-        action={i18n.t(undoConfirmation.edit ? "Restore and discard changes" : "Delete and discard changes")} pending={false} error="" returnFocus={undoFocus}
+      {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
+        action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
       {assistantAvailable ? <AssistantPanel key="local" onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
-        onOpen={async (path, client) => {
-          try {
-            const message = await openFile(path, "", navigation.focused, client);
-            if (message) setError(message);
-          } catch (cause) { setError(messageOf(cause)); }
-        }}
+        onOpen={(path, client) => openAbsoluteFileLink(path, path, client, true)}
         onUndoChange={async (path, undo) => {
           if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
           const affected = tabs.filter(tab => tab.path === path);
@@ -2587,7 +2571,7 @@ function EditorApp() {
             const before = snapshots(), records = await recovery();
             if (affected.some(tab => sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()) || records.length) {
               undoFocus.current = globalThis.document.activeElement as HTMLElement;
-              const confirmed = await new Promise<boolean>(resolve => setUndoConfirmation({ edit: true, name: splitDocumentPath(path).name, resolve }));
+              const confirmed = await new Promise<boolean>(resolve => setUndoConfirmation({ name: splitDocumentPath(path).name, resolve }));
               setUndoConfirmation(undefined);
               if (!confirmed) return false;
             }
@@ -2597,11 +2581,6 @@ function EditorApp() {
             await Promise.all(affected.map(tab => sessions.current.get(tab.id)?.reloadFromDisk()));
             return true;
           } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
-        }}
-        onUndo={async (result, client) => {
-          const root = folders.rootOf(result.path);
-          if (!root) throw new Error(i18n.t("The created file is outside the opened folders."));
-          return await fileAction("delete", root, { path: result.path, name: splitDocumentPath(result.path).name, kind: "document" }, undefined, undefined, result, client) !== "";
         }}
         documentPath={(activeViewTab?.screen ? screenFileInFolders(activeViewTab.currentFile) : session?.openedPath) ?? ""} folders={openedFolderPaths}
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
