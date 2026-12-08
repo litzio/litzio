@@ -44,7 +44,7 @@ litzio operation invoke local.requirements.find-candidates \\
 ---
 <span class="k">name</span>: 요구사항 제안
 <span class="k">description</span>: 고객 사양 같은 리치오 문서에서 요구사항을
-  도출해 달라는 부탁을 받으면 쓴다. …
+  도출해 달라는 부탁을 받으면 쓴다. ...
 ---
 판단은 네가 하고, 후보 찾기·저장·점검은
 \`local.requirements\` 플러그인의 연산이 한다.

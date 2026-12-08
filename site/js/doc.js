@@ -172,18 +172,30 @@ export function init(root) {
   let baseline = serialize(blocks);
   let numbers = numberBlocks(blocks);
 
+  const box = source.closest('pre');
+  const markCuts = () => {
+    box.classList.toggle('cut-top', box.scrollTop > 1);
+    box.classList.toggle('cut-bottom', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+  };
+  box.addEventListener('scroll', markCuts, { passive: true });
+  window.addEventListener('resize', markCuts);
+
   function renderSource(scroll) {
     const lines = serialize(blocks);
     const changed = changedLines(baseline, lines);
     const frontMatterEnd = lines.indexOf('---', 1);
-    source.innerHTML = lines.map((line, index) => `<span class="ln${changed.has(index) ? ' add' : ''}">${highlight(line, index, frontMatterEnd)}</span>`).join('');
+    source.innerHTML = lines.map((line, index) => `<span class="ln${line.startsWith('|') ? ' is-table' : ''}${changed.has(index) ? ' add' : ''}">${highlight(line, index, frontMatterEnd)}</span>`).join('');
     stat.textContent = changed.size ? `Markdown · ${lines.length}줄 · 바뀐 줄 ${changed.size}` : `Markdown · ${lines.length}줄`;
     if (scroll && changed.size) {
-      const first = source.querySelector('.ln.add');
-      const box = source.closest('pre');
-      const top = first.offsetTop - box.offsetTop - box.clientHeight * 0.3;
-      box.scrollTo({ top: Math.max(0, top), behavior: reduceQuery.matches ? 'auto' : 'smooth' });
+      // Stop on a line boundary, one fade height below the top edge, so no line is cut in half.
+      const lineTop = line => line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      const aim = lineTop(source.querySelector('.ln.add')) - box.clientHeight * 0.3;
+      const tops = [...source.children].map(lineTop);
+      const start = tops.filter(top => top <= aim).pop() ?? 0;
+      const fade = 2.2 * parseFloat(getComputedStyle(box).fontSize);
+      box.scrollTo({ top: Math.max(0, start - fade), behavior: reduceQuery.matches ? 'auto' : 'smooth' });
     }
+    markCuts();
     return changed.size;
   }
 
@@ -230,7 +242,7 @@ export function init(root) {
       numbers = numberBlocks(blocks);
       renderView();
       renderSource(false);
-      source.closest('pre').scrollTo({ top: 0 });
+      box.scrollTo({ top: 0 });
       insight.textContent = firstInsight;
       setButtons();
       return;

@@ -276,9 +276,13 @@ pre code, .paper pre code, .ledger pre code { padding: 0; border-radius: 0; back
 .file-name { font-family: var(--font-mono); color: #e9e1e5; }
 .source pre, .terminal pre, .anatomy-body pre { margin: 0; padding: 1rem 1.1rem; overflow: auto; font-size: .8rem; line-height: 1.72; tab-size: 2; }
 .source { display: flex; flex-direction: column; }
-.source pre { flex: 1 1 auto; height: 0; min-height: 26rem; }
-.source code { display: block; min-width: max-content; }
-.source .ln { display: block; padding: 0 .5rem; margin: 0 -.5rem; border-radius: 4px; white-space: pre; }
+.source pre { flex: 1 1 auto; height: 0; min-height: 26rem; --cut-top: 0em; --cut-bottom: 0em; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--cut-top), #000 calc(100% - var(--cut-bottom)), transparent); mask-image: linear-gradient(to bottom, transparent, #000 var(--cut-top), #000 calc(100% - var(--cut-bottom)), transparent); }
+/* Lines hidden above or below fade out instead of ending in half a line; doc.js sets the classes. */
+.source pre.cut-top { --cut-top: 2.2em; }
+.source pre.cut-bottom { --cut-bottom: 2.2em; }
+.source code { display: block; }
+.source .ln { display: block; padding: 0 .5rem; margin: 0 -.5rem; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.source .ln.is-table { white-space: pre; }
 .source .ln.add { background: rgb(123 224 173 / 14%); color: #b9f3d6; box-shadow: inset 3px 0 0 var(--add); }
 .source .ln.del { background: rgb(255 154 165 / 12%); color: #ffc5cb; text-decoration: line-through; text-decoration-color: rgb(255 154 165 / 60%); box-shadow: inset 3px 0 0 var(--del); }
 .source .ln.same-hit { background: rgb(143 184 255 / 14%); box-shadow: inset 3px 0 0 var(--s-ai); }

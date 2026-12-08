@@ -10,14 +10,14 @@ const STEPS = [
   { kind: 'ai', html: '표의 구조와 고칠 칸의 위치를 먼저 확인합니다.' },
   {
     kind: 'tool',
-    html: '<b>$ litzio inspect 설계노트.md</b>\n<span class="dim">…</span>\n6 table numbers=table:1\n<span class="dim">…</span>\n  6,5,0 cell header=false textEditable=true text="목표 대역폭"\n  6,5,2 cell header=false textEditable=true text="500 Hz"',
+    html: '<b>$ litzio inspect 설계노트.md</b>\n<span class="dim">...</span>\n6 table numbers=table:1\n<span class="dim">...</span>\n  6,5,0 cell header=false textEditable=true text="목표 대역폭"\n  6,5,2 cell header=false textEditable=true text="500 Hz"',
   },
   {
     kind: 'tool',
     html: '<b>$ litzio update-table-cell 설계노트.md --path 6,5,2 --text "800 Hz"</b>\n<b>$ git diff -U0 설계노트.md</b>\n<span class="del">-| 목표 대역폭   | $f_c$             | 500 Hz |</span>\n<span class="add">+| 목표 대역폭   | $f_c$             | 800 Hz |</span>',
     effect: 'edit',
   },
-  { kind: 'tool', html: '<b>$ litzio check 설계노트.md</b>\nstructure valid\n<span class="dim">…</span>\nnumbering: automatic\nwriteability ok' },
+  { kind: 'tool', html: '<b>$ litzio check 설계노트.md</b>\nstructure valid\n<span class="dim">...</span>\nnumbering: automatic\nwriteability ok' },
   { kind: 'ai', html: '목표 대역폭을 800 Hz로 고쳤습니다. 표에서 그 한 칸만 바뀌었고, 문서 검사를 통과했습니다.' },
   { kind: 'receipt', html: '<span>바뀐 파일 1개</span><code>설계노트.md</code><span>· 표 1의 칸 1곳</span>', effect: 'done' },
 ];
