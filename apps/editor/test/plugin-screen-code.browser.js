@@ -25,6 +25,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
     const [error,setError] = React.useState('');
     const errorId = React.useId();
     const dialogErrorId = React.useId();
+    const netErrorId = React.useId();
     const [dialog,setDialog] = React.useState(false);
     const [popover,setPopover] = React.useState(false);
     const [anchor,setAnchor] = React.useState(null);
@@ -47,14 +48,18 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
       h('p',null,'측정값은 그룹별로 표시됩니다.'),
       h(ui.Button,{onClick:()=>setDialog(true)},'Edit measurement'),
       h(ui.Dialog,{open:dialog,onOpenChange:setDialog,title:'Edit measurement',size:'wide',
-        actions:h(ui.Button,{onClick:()=>setDialog(false)},'Cancel')},
+        actions:h(React.Fragment,null,
+          h(ui.Button,{onClick:()=>setDialog(false)},'Cancel'),
+          h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(probeDocumentPath)}})},'Open reference document'))},
+        h('label',null,'Measurement name',h(ui.Input,{defaultValue:'Sample'})),
         h('label',null,'Measurement limit',h(ui.Input,{'aria-invalid':true,'aria-describedby':dialogErrorId,defaultValue:'-1'})),
         h(ui.FieldError,{id:dialogErrorId},'Enter a positive limit.')),
       h(ui.Button,{'aria-expanded':popover,onClick:()=>setPopover(true)},'Edit net label'),
       h('svg',{width:100,height:32,role:'img','aria-label':'Schematic'},
         h('text',{ref:setAnchor,x:8,y:22,fill:'currentColor'},'NET 1')),
       h(ui.Popover,{anchor,open:popover,onOpenChange:setPopover,label:'Net label'},
-        h('label',null,'Name',h(ui.Input,{defaultValue:'NET 1'})),
+        h('label',null,'Name',h(ui.Input,{defaultValue:'NET 1','aria-invalid':true,'aria-describedby':netErrorId})),
+        h(ui.FieldError,{id:netErrorId,side:'top'},'Choose a unique net name.'),
         h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(probeDocumentPath)}})},'Open reference document')));
   }}`;
   const code = () => probeMode ? probeCode() : sharedMode ? sharedCode() : frameMode ? frameCode() : emptyMode ? `export default function(React){return function Screen({ui}){return React.createElement(ui.ScreenLayout,null,React.createElement('section',null,React.createElement('h3',null,'Selected measurement'),React.createElement('p',null,'Details of the selected measurement.')),React.createElement(ui.DataTable,{title:'Empty measurements',columns:['Value'],rows:[]}));}}` : documentMode ? `export default function(React){return function Screen({ui}) { const [fillHeight,setFillHeight]=React.useState(false); const [scale,setScale]=React.useState(1),[key,setKey]=React.useState(0),[target,setTarget]=React.useState({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(complexPath)}}),[state,setState]=React.useState(),[shown,setShown]=React.useState(true),[narrow,setNarrow]=React.useState(false),[,setSeen]=React.useState(),[requestedPath,setPath]=React.useState(${JSON.stringify(documentPath)});return React.createElement(ui.ScreenLayout,{description:"Synthetic document comparison",fillHeight,actions:React.createElement(ui.Button,{onClick:()=>setFillHeight(value=>!value)},"Toggle fill height")},React.createElement(ui.Toolbar,null,React.createElement(ui.Button,{onClick:()=>setScale(value=>value===1?0.5:1)},"Toggle preview scale"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(tableCell)}})},"Go to table cell"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(lastPath)}})},"Go to last block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)}})},"Go to complex equation"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:120})},"Place complex equation at 120"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:240})},"Place complex equation at 240"),React.createElement(ui.Button,{onClick:()=>setTarget(value=>({...value,highlight:false}))},"Hide target highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(definitionPath)}})},"Go to endnote definition"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)}})},"Go to endnote call"),React.createElement(ui.Button,{onClick:()=>setNarrow(value=>!value)},"Toggle narrow preview"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)},highlight:false})},"Follow call without highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:[9999]})},"Unknown target"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:"old",path:${JSON.stringify(tableCell)}})},"Use stale target"),React.createElement(ui.Button,{onClick:()=>setKey(k=>k+1)},"Read again"),React.createElement(ui.Button,{onClick:()=>setShown(s=>!s)},"Toggle preview"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)}+".missing.md")},"Missing document"),React.createElement(ui.Button,{onClick:()=>setPath("/outside/not-open.md")},"Outside folder"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)})},"Original document"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstPath)}})},"Go to first block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstCell)}})},"Go to first cell"),React.createElement("output",null,({loading:"Loading",ready:"Ready",error:"Failed","stale-target":"Saved document changed","target-not-found":"Target not found"})[state?.state]??"Ready")),React.createElement("div",{style:{display:"flex",flexWrap:fillHeight?"nowrap":"wrap",flex:fillHeight?1:undefined,minHeight:0,gap:"var(--space-4)"}},React.createElement("section",{style:{flex:"1 1 320px",minWidth:0,overflow:"auto"}},React.createElement("h2",null,"Source material"),React.createElement("p",null,"Synthetic source for comparison. Source display is owned by the plugin.")),shown&&React.createElement("div",{style:{flex:narrow?"0 1 260px":"1 1 320px",minWidth:0}},React.createElement(ui.DocumentView,{path:requestedPath,scale,reloadKey:key,target:target&&{...target},onStateChange:setState,height:fillHeight?"fill":480,onVisibleBlockLayoutChange:value=>(globalThis.__viewLayouts??=[]).push(value),onVisibleBlockChange:value=>{setSeen(value.path);(globalThis.__viewScroll??=[]).push({...value,time:performance.now()});},onBlockClick:value=>(globalThis.__viewClicks??=[]).push(value)}))));}}` : !interactions ? baselineCode() : `export default function(React){return function Screen({ui,pickPath,openDocument,saveDocument}) {
@@ -168,9 +173,24 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(previewSlot.getByText('측정 건수')).toBeVisible();
   const editMeasurement = workspace.getByRole('button',{name:'Edit measurement'});
   const measurementDialog = page.getByRole('dialog',{name:'Edit measurement'});
+  const measurementName = measurementDialog.getByRole('textbox',{name:'Measurement name'});
+  const measurementLimit = measurementDialog.getByRole('textbox',{name:'Measurement limit'});
+  const documentTab = page.getByRole('tab',{name:/a\.md/});
   await editMeasurement.click();
-  await expect(measurementDialog.getByRole('textbox',{name:'Measurement limit'})).toBeFocused();
-  await expect(page.getByRole('alert').filter({hasText:'Enter a positive limit.'})).toBeVisible();
+  await expect(measurementName).toBeFocused();
+  await expect(measurementDialog.getByRole('alert')).toBeVisible();
+  await expect(measurementLimit).toHaveAccessibleDescription('Enter a positive limit.');
+  await page.keyboard.press('Tab');
+  await expect(measurementLimit).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(measurementDialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
+  await measurementLimit.fill('12345');
+  await measurementDialog.getByRole('button',{name:'Open reference document'}).click();
+  await expect(documentTab).toHaveAttribute('aria-selected','true');
+  await expect(measurementDialog).toBeHidden();
+  await barEntry.click();
+  await expect(measurementName).toBeFocused();
+  await expect(measurementLimit).toHaveValue('12345');
   await page.keyboard.press('Escape');
   await expect(measurementDialog).toBeHidden();
   await expect(editMeasurement).toBeFocused();
@@ -188,12 +208,23 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
 
   await editNet.click();
   await expect(netPopover).toBeVisible();
-  const documentTab = page.getByRole('tab',{name:/a\.md/});
   const retainedTrigger = page.getByRole('button',{name:'Edit net label',includeHidden:true});
+  const netName = netPopover.getByRole('textbox',{name:'Name'});
+  await netName.fill('DRAFT NET');
   await netPopover.getByRole('button',{name:'Open reference document'}).click();
   await expect(documentTab).toHaveAttribute('aria-selected','true');
   await expect(netPopover).toBeHidden();
   await expect(retainedTrigger).toHaveAttribute('aria-expanded','true');
+  await barEntry.click();
+  await expect(netName).toBeFocused();
+  await expect(netName).toHaveValue('DRAFT NET');
+  await expect(netPopover.getByRole('alert')).toBeVisible();
+  await expect(netName).toHaveAccessibleDescription('Choose a unique net name.');
+  await page.keyboard.press('Escape');
+  await expect(netPopover).toBeHidden();
+  await editNet.click();
+  await netPopover.getByRole('button',{name:'Open reference document'}).click();
+  await expect(netPopover).toBeHidden();
   probeMode = false; revision++;
   // Exercise new parts through actual plugin screen module loading and binding.
   sharedMode=true; revision++;
@@ -1053,7 +1084,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await dialog.getByTestId('folder-open').click();await expect(output).toContainText('"kind":"document"');
   await field.fill(actionPath);
   await workspace.getByRole('button',{name:'Open existing',exact:true}).click();
-  await page.getByRole('tab',{name:'a.md, Unsaved changes',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'a.md, Unsaved changes',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(page.locator('.tiptap:visible')).toContainText('unsaved-screen-fixture');
   await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   await expect(output).toContainText('"status":"opened"');

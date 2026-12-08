@@ -186,7 +186,7 @@ export const SCREEN_UI = {
 } as const;
 
 export const SCREEN_UI_GUIDANCE = Object.entries(SCREEN_UI).map(([name, props]) => `ui.${name}: ${props}`).join('\n') + `
-- Use ui.Dialog for a separate form and ui.Popover for a short edit beside its target. Both support ui.FieldError without a portalContainer, hide with the screen tab and are removed on reload or unmount. The screen owns open state. Require SDK 0.37.0 or later in the manifest description and release instructions and publish with --min-sdk 0.37.0 or higher.
+- Use ui.Dialog for a separate form and ui.Popover for a short edit beside its target. Both support ui.FieldError without a portalContainer. When the screen tab is hidden, the surface stops receiving input and retains its draft for the return to the tab. Reload or unmount removes the surface. The screen owns open state. Require SDK 0.37.0 or later in the manifest description and release instructions and publish with --min-sdk 0.37.0 or higher.
 Design rules:
 - Start with one screen. Split screens only when users need both visible side by side and independently placed. Otherwise divide the work inside one screen.
 - Keep the main entry in screen. With SDK 0.34.0 or later, add optional screens such as [{id:"waveform",title:"Waveform",icon:"ChartColumn",entry:"waveform.jsx"}]. Only main appears in the activity bar. From a screen, openScreen("waveform", {beside: true}) uses another document group when space permits and returns whether it opened or activated the tab.

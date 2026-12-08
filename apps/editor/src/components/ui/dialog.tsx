@@ -44,10 +44,12 @@ function DialogContent({
   children,
   ref,
   finalFocus,
+  keepMounted,
   preserveOutsideFocus,
   showCloseButton = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
+  keepMounted?: boolean
   showCloseButton?: boolean
   /** Guard a return target. A predicate can let an operation's focus handoff take precedence. */
   preserveOutsideFocus?: boolean | (() => boolean)
@@ -67,7 +69,7 @@ function DialogContent({
     }
   }, [ref])
   return (
-    <DialogPortal>
+    <DialogPortal keepMounted={keepMounted}>
       {/* Nested dialogs need their own backdrop above the parent popup for outside dismissal. */}
       <DialogOverlay forceRender />
       <DialogPrimitive.Popup
