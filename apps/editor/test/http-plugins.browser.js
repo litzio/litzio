@@ -82,7 +82,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.mouse.move(0, 0);
     const viewport = page.viewportSize();
     const original = await page.evaluate(() => document.documentElement.dataset.theme);
-    const pathLabel = state === "empty-catalog" ? await panel.getByLabel("Source address").evaluate(select => {
+    const pathLabel = state === "empty-catalog" ? await panel.getByLabel("Source address", { exact: true }).evaluate(select => {
       const option = select.selectedOptions[0];
       const label = option.text;
       option.text = "\\\\server\\share\\plugins";
@@ -101,7 +101,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     } finally {
       await page.setViewportSize(viewport);
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, original);
-      if (pathLabel) await panel.getByLabel("Source address").evaluate((select, label) => {
+      if (pathLabel) await panel.getByLabel("Source address", { exact: true }).evaluate((select, label) => {
         select.selectedOptions[0].text = label;
       }, pathLabel);
     }
@@ -164,10 +164,20 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await captureSource("empty");
   await addSource(sourceFixture.empty, true);
   await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  const emptySourcePath = await panel.getByLabel("Source address", { exact: true }).getAttribute("title");
+  const emptySourceId = await panel.getByLabel("Source address", { exact: true }).inputValue();
+  const emptyAddress = panel.getByText(emptySourcePath, { exact: true }).filter({ visible: true });
+  await expect(emptyAddress).toBeVisible();
   await captureSource("empty-catalog");
   await addSource(sourceFixture.source);
   const teamSourcePath = cli("sources", "list").sources.find(source => source.name === "Team plugins").path;
-  await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", teamSourcePath);
+  await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);
+  await expect(panel.getByText(teamSourcePath, { exact: true })).toBeVisible();
+  await expect(emptyAddress).toBeHidden();
+  await panel.getByLabel("Source address", { exact: true }).selectOption(emptySourceId);
+  await expect(emptyAddress).toBeVisible();
+  await panel.getByLabel("Source address", { exact: true }).selectOption({ label: "Team plugins" });
+  await expect(panel.getByText(teamSourcePath, { exact: true })).toBeVisible();
   const filter = panel.getByLabel("Filter plugins");
   await filter.fill("No matching fixture");
   await expect(panel.getByText("No plugins match the filter")).toBeVisible();
@@ -194,13 +204,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.getByRole("button", { name: "Close Settings", exact: true }).click();
     await openSettings();
     await sourceTab.click();
-    await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", teamSourcePath);
+    await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
     await expect(row().getByRole("button", { name: "Install Catalog screen fixture" })).toBeDisabled();
     await captureSource("applying");
   } finally { sourceFixture.releaseActivation(); }
   await expect(progress).toBeHidden();
-  await expect(panel.getByLabel("Source address")).toHaveJSProperty("title", teamSourcePath);
+  await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);
   await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   if (screenshots) {
     await confirmInstall("Notes export");
@@ -217,7 +227,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
 
   await openSettings();
   await sourceTab.click();
-  await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
+  await panel.getByLabel("Source address", { exact: true }).selectOption({ label: "Team plugins" });
   await panel.getByRole("button", { name: "Refresh", exact: true }).click();
   const update = row().getByRole("button", { name: "Update Catalog screen fixture", exact: true });
   await expect(update).toBeVisible();
@@ -241,7 +251,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.getByRole("button", { name: "Close Catalog screen fixture", exact: true }).click();
   await openSettings();
   await sourceTab.click();
-  const sourceSelect = panel.getByLabel("Source address");
+  const sourceSelect = panel.getByLabel("Source address", { exact: true });
   await sourceSelect.selectOption({ label: "Team plugins" });
   const removeButton = panel.getByRole("button", { name: "Remove…", exact: true });
   await removeButton.click();
@@ -275,7 +285,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const createSource = page.getByRole("dialog", { name: "Create a new plugin source?" });
   await createSource.getByLabel("Source name").fill("New team source");
   await createSource.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(panel.getByLabel("Source address").locator("option:checked")).toHaveText("New team source");
+  await expect(panel.getByLabel("Source address", { exact: true }).locator("option:checked")).toHaveText("New team source");
   const publishButton = row().getByRole("button", { name: "Publish Catalog screen fixture", exact: true });
   await publishButton.click();
   await expect(row().getByText("Published", { exact: true })).toBeVisible();
@@ -310,7 +320,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.setViewportSize({ width: 640, height: 900 });
     await setCaptureLanguage("ko");
     await page.getByRole("tab", { name: "기타 배포처", exact: true }).click();
-    await page.getByLabel("배포처 주소").selectOption({ label: "Team plugins" });
+    await page.getByLabel("배포처 주소", { exact: true }).selectOption({ label: "Team plugins" });
     const unpublishKorean = page.getByRole("button", { name: "Catalog screen fixture 배포에서 빼기…", exact: true });
     await expect(unpublishKorean).toBeVisible();
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
@@ -323,7 +333,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await page.setViewportSize({ width: 1440, height: 900 });
     await setCaptureLanguage("en");
     await sourceTab.click();
-    await panel.getByLabel("Source address").selectOption({ label: "Team plugins" });
+    await panel.getByLabel("Source address", { exact: true }).selectOption({ label: "Team plugins" });
   }
   await receive.click();
   const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
@@ -367,6 +377,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await webDialog.getByRole("textbox", { name: /^(Folder path or web address|폴더 경로 또는 웹 주소)$/ }).fill(web.address);
     await webDialog.getByRole("button", { name: /^(Add|추가)$/ }).click();
     await expect(webPanel.getByRole("combobox", { name: /^(Source address|배포처 주소)$/ }).locator("option:checked")).toHaveText("Team web source");
+    await expect(webPanel.getByText(web.address + "/", { exact: true })).toBeVisible();
+    await expect(webPanel.getByText(/^(Read-only|읽기 전용)$/)).toBeVisible();
     await expect(webRow.getByRole("button", { name: /^(Install Catalog screen fixture|Catalog screen fixture 설치)$/ })).toBeVisible();
     await expect(webPanel.getByRole("button", { name: /Publish|올리기/ })).toHaveCount(0);
     if (screenshots) {

@@ -73,6 +73,9 @@
 .plugin-source-add-dialog[data-slot="dialog-content"] { max-width: min(var(--layout-settings-content-width), calc(100vw - 2rem)); }
 .plugin-sources, .plugin-source-form { display: grid; gap: var(--space-3); min-width: 0; }
 .plugin-source-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
+.plugin-source-info { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.plugin-source-location { display: flex; align-items: center; min-width: 0; gap: var(--space-1); }
+.plugin-source-address { min-width: 0; overflow-wrap: anywhere; }
 .plugin-source-official { align-items: center; }
 .plugin-source-official > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .plugin-direct-actions { margin-bottom: var(--space-4); }
