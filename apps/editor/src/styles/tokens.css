@@ -272,6 +272,19 @@
   --id-color-surface-warning: #fff8ed;
   --id-color-text: #20242c;
   --id-color-text-muted: #545c68;
+
+  /* Adjustable Explorer file icon colors. */
+  --id-color-explorer-file-document: #47586b;
+  --id-color-explorer-file-pdf: #a44753;
+  --id-color-explorer-file-word: #41689e;
+  --id-color-explorer-file-spreadsheet: #407652;
+  --id-color-explorer-file-slides: #a05231;
+  --id-color-explorer-file-audio: #785699;
+  --id-color-explorer-file-image: #387478;
+  --id-color-explorer-file-code: #59679b;
+  --id-color-explorer-file-archive: #81662f;
+  --id-color-explorer-file-other: var(--id-color-text-muted);
+
   /* A data-URL SVG cannot inherit color; its stroke matches text-muted in each theme. */
   --id-image-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23545c68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --id-color-text-subtle: #606874;
@@ -426,6 +439,18 @@
   --id-color-surface-warning: #3e3323;
   --id-color-text: #edf0f5;
   --id-color-text-muted: #c3cad5;
+
+  --id-color-explorer-file-document: #bac9da;
+  --id-color-explorer-file-pdf: #eb9ca3;
+  --id-color-explorer-file-word: #91b6ee;
+  --id-color-explorer-file-spreadsheet: #95c49f;
+  --id-color-explorer-file-slides: #e4ad8b;
+  --id-color-explorer-file-audio: #c3a6e7;
+  --id-color-explorer-file-image: #8bc4c8;
+  --id-color-explorer-file-code: #a6afdf;
+  --id-color-explorer-file-archive: #ceba8e;
+  --id-color-explorer-file-other: var(--id-color-text-muted);
+
   --id-image-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c3cad5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --id-color-text-subtle: #b7c0ce;
   --id-color-text-on-accent: #14171c;

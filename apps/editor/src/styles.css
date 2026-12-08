@@ -364,7 +364,7 @@ button {
   list-style: none;
 }
 
-/* Folder chevron or file icon, then name. One 12px step per level, at most five, so deep names keep some width;
+/* One 12px step per level, at most five, so deep names keep some width;
  * a name that still does not fit ellipsizes and the full path stays in `title`. */
 .sidebar-folder-name,
 .sidebar-tree-item {
@@ -402,6 +402,31 @@ button {
 .sidebar-tree-item[aria-expanded="true"] .sidebar-tree-chevron svg,
 .sidebar-folder-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
+}
+
+.sidebar-folder-name,
+.sidebar-tree > .sidebar-tree-item {
+  grid-template-columns: var(--size-icon-slot) var(--size-icon-slot) minmax(0, 1fr);
+}
+
+:is(.sidebar-folder-name, .sidebar-tree) .sidebar-tree-icon {
+  grid-column: 2;
+  color: var(--tree-file-color, var(--id-color-text-muted));
+}
+
+.sidebar-tree-item[aria-current="page"] > .sidebar-tree-icon { color: inherit; }
+
+.sidebar-tree-guides {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--space-3);
+  width: calc(min(var(--tree-depth), 5) * var(--space-sidebar-tree-indent));
+  background: linear-gradient(to right,
+    transparent var(--space-2),
+    var(--id-color-border) var(--space-2) calc(var(--space-2) + var(--border-width)),
+    transparent calc(var(--space-2) + var(--border-width)))
+    0 0 / var(--space-sidebar-tree-indent) 100% repeat-x;
+  pointer-events: none;
 }
 
 /* The icon and its name keep the sidebar's 8px label gap. */

@@ -208,10 +208,16 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
             sameTypography:['fontSize', 'fontWeight', 'lineHeight', 'color'].every(key => rootStyle[key] === childStyle[key]),
             sameHeight:root.getBoundingClientRect().height === child.getBoundingClientRect().height,
             childIndent:child.querySelector('.sidebar-tree-chevron').getBoundingClientRect().left - root.querySelector('.sidebar-tree-chevron').getBoundingClientRect().left === indent,
-            folderIconsAbsent:!root.querySelector('.sidebar-tree-icon') && sections.every(section => !section.querySelector('.sidebar-tree-item[aria-expanded] .sidebar-tree-icon')),
+            folderIconsAligned:[root, child].every(row => {
+              const disclosure = row.querySelector('.sidebar-tree-chevron').getBoundingClientRect();
+              const icon = row.querySelector('.sidebar-tree-icon')?.getBoundingClientRect();
+              const name = row.querySelector('.sidebar-tree-name').getBoundingClientRect();
+              return icon && icon.left >= disclosure.right && name.left >= icon.right &&
+                Math.abs(icon.top + icon.height / 2 - name.top - name.height / 2) < 1;
+            }),
             sameIconSize:root.querySelector('.sidebar-tree-chevron svg').getBoundingClientRect().width === child.querySelector('.sidebar-tree-chevron svg').getBoundingClientRect().width};
         }));
-        assert(headings.every(heading => heading.sameRow && heading.rightAligned && heading.noHeadingGap && heading.noSectionGap && heading.sameTypography && heading.sameHeight && heading.childIndent && heading.folderIconsAbsent && heading.sameIconSize),
+        assert(headings.every(heading => heading.sameRow && heading.rightAligned && heading.noHeadingGap && heading.noSectionGap && heading.sameTypography && heading.sameHeight && heading.childIndent && heading.folderIconsAligned && heading.sameIconSize),
           `Folder identity and actions must share the first row: ${state}/${width}px ${JSON.stringify(headings)}`);
         if (state === 'one' && width !== 1024) {
           const header = section.first().locator('.sidebar-folder-header');
@@ -1182,7 +1188,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
             toggle.getBoundingClientRect().height === parseFloat(rootStyle.getPropertyValue('--size-control-compact')) * parseFloat(rootStyle.fontSize),
           toggleNeutral: getComputedStyle(toggle).backgroundColor === 'rgba(0, 0, 0, 0)',
           compact: Math.abs(bounds.height - actions.height) < 0.5 && Math.abs(icon.top + icon.height / 2 - actions.top - actions.height / 2) < 0.5,
-          labelGap: labelBounds.left - icon.right,
+          labelGap: labelBounds.left - required('.sidebar-tree-icon').getBoundingClientRect().right,
           expectedGap: parseFloat(rootStyle.getPropertyValue('--space-2')) * parseFloat(rootStyle.fontSize),
         };
       }, name);

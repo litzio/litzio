@@ -7,7 +7,7 @@ import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from ".
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, Image as ImageIcon, FileText, FileCode, FolderOpen, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
+import { Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, FileArchive, FileAudio, FileChartColumn, FileCode, FileSpreadsheet, FileText, FileType, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
@@ -49,6 +49,35 @@ type FolderTreeProps = {
   onClose(): void;
 };
 
+const fileIcons = {
+  document: NotebookText,
+  pdf: FileType,
+  word: FileText,
+  spreadsheet: FileSpreadsheet,
+  slides: FileChartColumn,
+  audio: FileAudio,
+  image: ImageIcon,
+  code: FileCode,
+  archive: FileArchive,
+  other: File,
+};
+
+function fileIconKind(entry: TreeItem["entry"], html: boolean): keyof typeof fileIcons {
+  if (entry.kind === "image") return "image";
+  if (html) return "code";
+  const extension = entry.name.slice(entry.name.lastIndexOf(".") + 1).toLowerCase();
+  if (entry.kind === "document") return /\.txt$/i.test(entry.name) ? "other" : "document";
+  if (entry.kind !== "file" || !entry.name.includes(".")) return "other";
+  if (extension === "pdf") return "pdf";
+  if (/^(docx?|odt|rtf)$/.test(extension)) return "word";
+  if (/^(xlsx?|ods|csv|tsv)$/.test(extension)) return "spreadsheet";
+  if (/^(pptx?|odp)$/.test(extension)) return "slides";
+  if (/^(mp3|m4a|wav|ogg|flac|aac|opus)$/.test(extension)) return "audio";
+  if (/^(css|scss|m?[jt]sx?|json|ya?ml|xml|py|rs|sh|ps1|sql)$/.test(extension)) return "code";
+  if (/^(zip|7z|rar|tar|gz|bz2|xz)$/.test(extension)) return "archive";
+  return "other";
+}
+
 /** Shared folder actions; child rows select only operations supported for their path. */
 export function folderActions(props: Pick<FolderTreeProps, "onCopyPath" | "onNew" | "onNewFolder" | "onOpenFolder" | "onRevealFolder" | "onRefresh" | "onClose">,
   root: string, button: () => HTMLElement | null): ContextMenuAction[] {
@@ -86,6 +115,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   // Host paths are resolved, so only a filesystem root ends in a separator; it shows as itself.
   const name = (path: string) => splitDocumentPath(path).name || path;
   const folderName = name(tree.root);
+  const RootIcon = tree.sectionExpanded ? FolderOpen : Folder;
   const toggleName = i18n.t(tree.sectionExpanded ? "Collapse folder {{name}}" : "Expand folder {{name}}", { name: folderName });
   const items = visibleTreeItems(tree);
   const rows = useRef(new Map<string, HTMLLIElement>());
@@ -154,6 +184,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               aria-label={toggleName} title={toggleName} aria-expanded={tree.sectionExpanded} aria-controls={treeId}
               onClick={onToggleSection}><ChevronRight aria-hidden="true" /></Button>
           </span>
+          <RootIcon className="sidebar-tree-icon" aria-hidden="true" />
           <span className="sidebar-tree-name" onClick={event => {
             // A double-click must not immediately undo its first toggle.
             if (event.detail <= 1) onToggleSection();
@@ -200,7 +231,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
           const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder);
           const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
           const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
-          const Icon = html ? FileCode : entry.kind === "image" ? ImageIcon : entry.kind === "file" ? File : FileText;
+          const iconKind = folder ? undefined : fileIconKind(entry, html);
+          const Icon = iconKind ? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
           const row = (
             <li
               key={entry.path}
@@ -226,8 +258,10 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               onFocus={() => setFocused(entry.path)}
               onClick={event => { if (folder || event.detail <= 1) activate(item); }}
             >
-              {folder ? <span className="sidebar-tree-chevron" aria-hidden="true"><ChevronRight /></span>
-                : <Icon className="sidebar-tree-icon" aria-hidden="true" />}
+              <span className="sidebar-tree-guides" aria-hidden="true" />
+              {folder && <span className="sidebar-tree-chevron" aria-hidden="true"><ChevronRight /></span>}
+              <Icon className="sidebar-tree-icon" aria-hidden="true"
+                style={iconKind ? { "--tree-file-color": `var(--id-color-explorer-file-${iconKind})` } as CSSProperties : undefined} />
               <span className="sidebar-tree-name">{entry.name}</span>
               {folder ? <DropdownMenu>
                 <DropdownMenuTrigger tabIndex={-1} render={<Button variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: entry.name })} />}
