@@ -452,8 +452,23 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
 
   // One Settings dot acknowledges the viewed version, with Explorer expanded or collapsed and across reloads.
   const dot = page.getByTestId('settings-update-dot');
+  const bell = page.getByRole('button', {name:'Notifications', exact:true});
+  const updateNotification = message => page.getByRole('status').filter({hasText: message});
+  const expectUpdateCount = count =>
+    expect(bell).toHaveAttribute('aria-description', count ? `Notifications: Information, ${count}` : 'Notifications: none');
+  await push({phase:'available', version:'0.3.0-beta.0', prerelease:true});
+  await expectUpdateCount(1);
+  await expect(bell).toHaveAttribute('aria-expanded', 'false');
+  await bell.click();
+  await updateNotification('New version 0.3.0-beta.0 available').waitFor();
+  await page.getByRole('button', {name:'Dismiss notification', exact:true}).click();
+  await expectUpdateCount(0);
+  await expect(dot).toBeVisible();
+
   await push({phase:'available', version:'0.3.0-beta.1', prerelease:true});
   await dot.waitFor();
+  await expectUpdateCount(1);
+  await expect(bell).toHaveAttribute('aria-expanded', 'false');
   check(await notice.count() === 0, 'Top update banner remains');
   check(await settings.getAttribute('aria-label') === 'Settings, new version available', 'Update cue has no accessible name');
   await tooltipOf(settings, 'New version 0.3.0-beta.1 available');
@@ -495,8 +510,18 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
   await push({phase:'available', version:'0.3.0-beta.2', prerelease:true});
   await dot.waitFor();
-  await settings.click(); await dialog.waitFor();
+  await expectUpdateCount(1);
+  await expect(bell).toHaveAttribute('aria-expanded', 'false');
+  await bell.click();
+  const nextOffer = updateNotification('New version 0.3.0-beta.2 available');
+  await nextOffer.getByRole('button', {name:'About & updates', exact:true}).click();
+  await dialog.waitFor();
   await waitForStatus('Litzio 0.3.0-beta.2 (Beta) is available. You have 0.2.0.');
+  await expect(dialog.getByRole('button', {name:'About & updates', exact:true})).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('settings-update-section')).toHaveClass(/settings-update-highlight/);
+  await expect(dot).toHaveCount(0);
+  await expectUpdateCount(0);
+  await expect(bell).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', {name:'Download update'}).click();
   await push({phase:'downloading', version:'0.3.0-beta.2', prerelease:true, percent:42.5, transferred:425, total:1000});
   await page.getByRole('progressbar', {name:'Update download'}).and(page.locator('[value="42.5"]')).waitFor({state:'attached', timeout:5000});

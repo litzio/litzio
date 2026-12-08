@@ -1978,6 +1978,15 @@ function EditorApp() {
     ? offeredUpdate.version : undefined;
   const [highlightUpdate, setHighlightUpdate] = useState(false);
 
+  function openSettingsFromActivityBar(returnFocus: HTMLElement | null): void {
+    if (operationRef.current || settingsDisabled) return;
+    settingsReturnFocus.current = returnFocus;
+    setSettingsCategory(unseenUpdate ? "about" : "appearance");
+    setHighlightUpdate(!!unseenUpdate);
+    openSettingsTab();
+    void refreshRecovery();
+  }
+
   // Viewing the offered version acknowledges it, including an offer arriving while About is open.
   useEffect(() => {
     if (!desktop || !settingsOpen || settingsCategory !== "about" || !unseenUpdate) return;
@@ -2283,13 +2292,7 @@ function EditorApp() {
         settingsActive={settingsFocused} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
-        onSettings={(returnFocus) => {
-          settingsReturnFocus.current = returnFocus;
-          setSettingsCategory(unseenUpdate ? "about" : "appearance");
-          setHighlightUpdate(!!unseenUpdate);
-          openSettingsTab();
-          void refreshRecovery();
-        }} />
+        onSettings={openSettingsFromActivityBar} />
       <Sidebar onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
@@ -2600,6 +2603,14 @@ function EditorApp() {
         documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
+      <NotificationSource items={!detached && unseenUpdate ? [{
+        id: `desktop-update:${unseenUpdate}`,
+        severity: "info",
+        message: i18n.t("New version {{version}} available", { version: unseenUpdate }),
+        actionLabel: i18n.t("About & updates"),
+        autoExpand: false,
+        reveal: () => openSettingsFromActivityBar(notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null),
+      }] : []} />
       <PluginNotificationSource items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
         if (screenCatalog?.client && hostConnection.getScreenClient() === screenCatalog.client &&
             hostConnection.get().state === "connected") {
