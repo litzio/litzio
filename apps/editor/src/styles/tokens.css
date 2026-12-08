@@ -1,5 +1,14 @@
 /* Product values: one source, consumed by CSS and mapped into Tailwind in index.css. */
 :root {
+  --spike-file-pdf: #a44753;
+  --spike-file-word: #41689e;
+  --spike-file-spreadsheet: #407652;
+  --spike-file-slides: #a05231;
+  --spike-file-audio: #785699;
+  --spike-file-document: #89567f;
+  --spike-file-image: #387478;
+  --spike-file-code: #59679b;
+  --spike-file-archive: #81662f;
   /* Source categories; status also has distinct border styles. */
   color-scheme: light;
 
@@ -410,6 +419,15 @@
 /* Dark role values, not a second palette layer. Images retain their original pixels;
  * KaTeX inherits text. The brighter paper and thin edge remain visible without elevation. */
 :root[data-theme="dark"] {
+  --spike-file-pdf: #eb9ca3;
+  --spike-file-word: #91b6ee;
+  --spike-file-spreadsheet: #95c49f;
+  --spike-file-slides: #e4ad8b;
+  --spike-file-audio: #c3a6e7;
+  --spike-file-document: #d8a7cc;
+  --spike-file-image: #8bc4c8;
+  --spike-file-code: #a6afdf;
+  --spike-file-archive: #ceba8e;
   color-scheme: dark;
   --id-color-canvas: #14171c;
   --id-color-paper: #1e2229;

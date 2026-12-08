@@ -413,6 +413,43 @@ button {
   white-space: nowrap;
 }
 
+/* #2296: hold the icon and name columns steady across the three proposals. */
+[data-explorer-cues] :is(.sidebar-folder-name, .sidebar-tree-item) {
+  grid-template-columns: var(--size-icon-slot) var(--size-icon-slot) minmax(0, 1fr);
+}
+
+[data-explorer-cues] .sidebar-tree-icon { grid-column: 2; }
+[data-explorer-cues] .sidebar-tree-name { grid-column: 3; }
+
+[data-explorer-cues] .sidebar-tree-item::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--space-3);
+  width: calc(min(var(--tree-depth), 5) * var(--space-sidebar-tree-indent));
+  background: linear-gradient(to right, transparent var(--space-2), var(--id-color-border) var(--space-2) calc(var(--space-2) + 1px), transparent calc(var(--space-2) + 1px))
+    0 0 / var(--space-sidebar-tree-indent) 100% repeat-x;
+  pointer-events: none;
+}
+
+[data-explorer-cues="b"] [data-file-cue] { color: var(--spike-file-cue, inherit); }
+[data-file-cue="pdf"] { --spike-file-cue: var(--spike-file-pdf); }
+[data-file-cue="word"] { --spike-file-cue: var(--spike-file-word); }
+[data-file-cue="spreadsheet"] { --spike-file-cue: var(--spike-file-spreadsheet); }
+[data-file-cue="slides"] { --spike-file-cue: var(--spike-file-slides); }
+[data-file-cue="audio"] { --spike-file-cue: var(--spike-file-audio); }
+[data-file-cue="document"] { --spike-file-cue: var(--spike-file-document); }
+[data-file-cue="image"] { --spike-file-cue: var(--spike-file-image); }
+[data-file-cue="code"] { --spike-file-cue: var(--spike-file-code); }
+[data-file-cue="archive"] { --spike-file-cue: var(--spike-file-archive); }
+
+[data-explorer-cues="c"] .sidebar-folder-name > .sidebar-tree-name,
+[data-explorer-cues="c"] .sidebar-tree-item:not([aria-current="page"], [aria-selected="true"]) > .sidebar-tree-name {
+  color: var(--id-color-text);
+}
+
+.sidebar-tree-extension { color: var(--id-color-text-muted); }
+
 /* A native select drawn like the other fields: the same box with a 16px chevron at its end. */
 .form-select {
   appearance: none;
