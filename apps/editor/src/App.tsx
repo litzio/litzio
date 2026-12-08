@@ -177,10 +177,10 @@ function EditorApp() {
     setThemeProblem(!writeTheme(choice));
   };
   useLayoutEffect(() => {
-    const sync = (key: string | null) => {
+    const sync = (key: string | null, animateTheme: boolean) => {
       if (key === null || key === THEME_KEY) {
         const choice = readTheme();
-        if (currentTheme() !== choice) void applyTheme(choice, false);
+        if (currentTheme() !== choice) void applyTheme(choice, animateTheme);
         setTheme(choice);
         setThemeProblem(false);
       }
@@ -191,10 +191,10 @@ function EditorApp() {
       }
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.storageArea === window.localStorage) sync(event.key);
+      if (event.storageArea === window.localStorage) sync(event.key, true);
     };
     window.addEventListener("storage", onStorage);
-    sync(null);
+    sync(null, false);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
   const [commandQuery, setCommandQuery] = useState<string | null>(null);
