@@ -992,7 +992,7 @@ test("HTTP document worker preserves save order, external changes, and uncommitt
   const killedDispatch = observeSave();
   const killed = submit("Worker lost.");
   const lost = await killedDispatch;
-  lost.release();
+  // Keep the save dispatch paused until the worker exits.
   await lost.worker.terminate();
   const failed = await killed;
   assert.equal(failed.status, 503);
