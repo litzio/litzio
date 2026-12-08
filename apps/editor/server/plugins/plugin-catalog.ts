@@ -339,37 +339,40 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const { formatVersion: _, ...compatibility } = metadata;
   const entry = catalogEntry.parse({ ...plugin, ...compatibility, file: fileName(plugin.id, digest), sha256: digest });
   const archives = await listArchives(directory);
-  const target = path.join(directory, entry.file);
-  const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
   const changed = previous?.sha256 !== digest;
   const nextName = name ?? catalog.name;
   const sourceNameChanged = nextName !== catalog.name;
   onCopy?.(0, bytes);
+  await writePublishedBundle(directory, entry, archives, temporary => transfer(archive, temporary, received => onCopy?.(received, bytes)));
+  if (changed || sourceNameChanged) {
+    const next: Catalog = { formatVersion: 1, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins };
+    await replaceCatalog(directory, next);
+  }
+  return {
+    entry, changed, sourceName: nextName, sourceNameChanged, bytes, contents,
+    unreferencedBundles: await pruneBundles(directory, entry.id, entry.file, archives),
+    warnings: contents.bytes >= 300 * 1024 ** 2 ? ["The expanded bundle exceeds 300 MiB. Review the largest files before distributing."] : [],
+  };
+}
+
+async function writePublishedBundle(directory: string, entry: CatalogEntry, archives: Awaited<ReturnType<typeof listArchives>>, copy: (temporary: string) => Promise<unknown>) {
+  const target = path.join(directory, entry.file);
+  const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
   try {
     if (archives.some(item => item.name === entry.file)) {
       await bundleFile(directory, entry);
-      if ((await transfer(target)).sha256 !== digest) throw new CatalogError("bundle_hash_mismatch", "An existing bundle has the wrong SHA-256. Check the published file.");
+      if ((await transfer(target)).sha256 !== entry.sha256) throw new CatalogError("bundle_hash_mismatch", "An existing bundle has the wrong SHA-256. Check the published file.");
     } else {
-      await transfer(archive, temporary, received => onCopy?.(received, bytes));
+      await copy(temporary);
       await catalogDeadline(rename(temporary, target));
     }
-    if (changed || sourceNameChanged) {
-      const next: Catalog = { formatVersion: 1, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins };
-      await replaceCatalog(directory, next);
-    }
-    return {
-      entry, changed, sourceName: nextName, sourceNameChanged, bytes, contents,
-      unreferencedBundles: await pruneBundles(directory, entry.id, entry.file, archives),
-      warnings: contents.bytes >= 300 * 1024 ** 2 ? ["The expanded bundle exceeds 300 MiB. Review the largest files before distributing."] : [],
-    };
   } finally {
     // Cleanup is best effort on a disconnected share, including an OS operation that settles late.
     void unlink(temporary).catch(() => {});
   }
 }
 
-export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total?: number) => void) {
-  const archive = path.join(stage, "bundle.tgz");
+async function copySourceBundle(directory: string, entry: CatalogEntry, archive: string, onCopy?: (bytes: number, total?: number) => void) {
   let total: number | undefined;
   let input: string | ((signal: AbortSignal) => Promise<Readable>);
   if (isWebSource(directory)) {
@@ -393,6 +396,11 @@ export async function stageBundle(directory: string, entry: CatalogEntry, stage:
   if ((await transfer(input, archive, received => onCopy?.(received, total))).sha256 !== entry.sha256) {
     throw new CatalogError("bundle_hash_mismatch", "The plugin bundle SHA-256 differs from plugins.json.");
   }
+}
+
+export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total?: number) => void) {
+  const archive = path.join(stage, "bundle.tgz");
+  await copySourceBundle(directory, entry, archive, onCopy);
   const directories = new Set<string>();
   const files = new Set<string>();
   let invalid = false;
