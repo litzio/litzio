@@ -3123,6 +3123,31 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(readFileSync(teamIndex, "utf8"), JSON.stringify(teamCatalog));
   assert.ok(existsSync(path.join(mirrorTarget, first.file)));
   writeFileSync(path.join(source, second.file), officialBytes);
+  const missing = { ...unrelated, id: "fixture.missing", file: unrelated.file.replace(unrelated.id, "fixture.missing") };
+  const importedFile = path.join(mirrorTarget, second.file);
+  writeFileSync(path.join(source, "plugins.json"), JSON.stringify({ ...listed, plugins: [...listed.plugins, missing] }));
+  const batchFailure = await mirror(mirrorTarget, "all");
+  assert.equal(batchFailure.code, "bundle_missing");
+  assert.equal(batchFailure.receipt.outcome, "failure");
+  assert.equal(readFileSync(teamIndex, "utf8"), JSON.stringify(teamCatalog));
+  assert.equal(existsSync(importedFile), false, "the failed batch must remove its newly copied bundle");
+  assert.deepEqual(readFileSync(path.join(mirrorTarget, first.file)), bytes);
+  assert.deepEqual(readFileSync(path.join(mirrorTarget, unrelated.file)), bytes);
+
+  writeFileSync(importedFile, officialBytes);
+  assert.equal((await mirror(mirrorTarget, "all")).code, "bundle_missing");
+  assert.deepEqual(readFileSync(importedFile), officialBytes, "a pre-existing unreferenced bundle must survive a failed batch");
+  fs.unlinkSync(importedFile);
+
+  const referencedIndex = JSON.stringify({ ...teamCatalog, plugins: [listed.plugins[0], unrelated] });
+  writeFileSync(teamIndex, referencedIndex);
+  assert.equal((await mirror(mirrorTarget, "all")).code, "bundle_missing");
+  assert.equal(readFileSync(teamIndex, "utf8"), referencedIndex);
+  assert.deepEqual(readFileSync(importedFile), officialBytes, "the existing catalog references the repaired bundle");
+  fs.unlinkSync(importedFile);
+  writeFileSync(teamIndex, JSON.stringify(teamCatalog));
+  writeFileSync(path.join(source, "plugins.json"), JSON.stringify(listed));
+
   const mirrored = await mirror(mirrorTarget, "all");
   assert.equal(mirrored.receipt.outcome, "success", JSON.stringify(mirrored));
   assert.deepEqual(mirrored.importedIds, [id]);

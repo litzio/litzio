@@ -234,7 +234,7 @@ UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,descrip
 
 `plugins unpublish <ID> --from <배포처 ID 또는 폴더>`는 기타 폴더 배포처의 항목을 게시와 같은 목록 교체 방식으로 뺀다. 화면은 확인한 항목의 해시를 보내며, 항목이 바뀌면 `source_changed`, 항목이 없으면 `plugin_not_listed`, 공식 배포처 ID를 지정하면 `source_official`로 거절한다. 결과는 빠진 `entry`, `unreferencedBundles`, receipt다.
 
-`plugins mirror <ID...> --to <배포처 ID 또는 폴더>` 또는 `plugins mirror --all --to <배포처 ID 또는 폴더>`는 빌드의 공식 배포처에서 고른 꾸러미를 기타 폴더 배포처로 가져온다. 공용 작업 `plugins.mirror`의 입력은 `{to,ids}`이며, `ids`는 ID 목록 또는 `"all"`이다. 공식 배포처를 대상으로 지정하면 `source_official`을 반환한다. 적용 시점의 공식 목록을 사용하고, 새 파일은 기존 꾸러미 다운로드·SHA-256 확인 경로로 바이트 그대로 복사한다. 같은 해시의 정상 파일은 재사용한다. 플랫폼과 최소 버전 조건은 항목에 그대로 보존한다. 설치와 재포장은 수행하지 않는다. 선택한 꾸러미를 모두 준비한 뒤 공식 목록의 항목 값으로 대상 목록을 한 번 교체하며, 대상 이름과 선택하지 않은 항목을 보존한다. 결과는 `entries`, `importedIds`, 선택적인 `sourceName`, `unreferencedBundles`와 receipt다.
+`plugins mirror <ID...> --to <배포처 ID 또는 폴더>` 또는 `plugins mirror --all --to <배포처 ID 또는 폴더>`는 빌드의 공식 배포처에서 고른 꾸러미를 기타 폴더 배포처로 가져온다. 공용 작업 `plugins.mirror`의 입력은 `{to,ids}`이며, `ids`는 ID 목록 또는 `"all"`이다. 공식 배포처를 대상으로 지정하면 `source_official`을 반환한다. 적용 시점의 공식 목록을 사용하고, 새 파일은 기존 꾸러미 다운로드·SHA-256 확인 경로로 바이트 그대로 복사한다. 같은 해시의 정상 파일은 재사용한다. 플랫폼과 최소 버전 조건은 항목에 그대로 보존한다. 설치와 재포장은 수행하지 않는다. 선택한 꾸러미를 모두 준비한 뒤 공식 목록의 항목 값으로 대상 목록을 한 번 교체하며, 대상 이름과 선택하지 않은 항목을 보존한다. 목록 교체를 시도하기 전에 실패하면 이번 요청에서 새로 배치했고 기존 목록이 참조하지 않는 파일만 정리한다. 목록 교체를 확인할 수 없으면 새 파일을 보존한다. 결과는 `entries`, `importedIds`, 선택적인 `sourceName`, `unreferencedBundles`와 receipt다.
 
 목록이 갱신되면 게시와 공식 꾸러미 가져오기에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미를 정리하고, 배포 제거에서는 그 ID의 꾸러미를 모두 정리한다. 같은 ID의 꾸러미 이름과 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
 

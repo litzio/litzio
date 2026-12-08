@@ -195,7 +195,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   useEffect(() => {
     if (!active || official || !sourceId || !officialId) return;
     const controller = new AbortController();
-    if (mirrorOpen) setOfficialCatalog({});
+    setOfficialCatalog({});
     void manage<{ plugins: Entry[] }>("source-show", officialId, controller.signal).then(({ plugins }) => {
       if (!controller.signal.aborted) setOfficialCatalog({ entries: plugins });
     }).catch(error => {

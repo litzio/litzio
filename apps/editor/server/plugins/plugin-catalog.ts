@@ -275,6 +275,8 @@ async function inspectFiles(directory: string) {
   return { entries, native, fileCount: files.length, bytes, largest: files.sort((a, b) => b.bytes - a.bytes).slice(0, 5) };
 }
 
+class CatalogReplacementUnconfirmedError extends CatalogError {}
+
 async function replaceCatalog(directory: string, next: Catalog) {
   const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp.json");
   try {
@@ -282,7 +284,7 @@ async function replaceCatalog(directory: string, next: Catalog) {
     try { await catalogDeadline(rename(temporary, path.join(directory, indexName))); }
     catch (error) {
       const issue = catalogError(error);
-      throw new CatalogError(issue.code, "Unable to confirm that plugins.json was replaced. Check the source list before retrying. " + issue.message);
+      throw new CatalogReplacementUnconfirmedError(issue.code, "Unable to confirm that plugins.json was replaced. Check the source list before retrying. " + issue.message);
     }
   } finally {
     // Cleanup is best effort on a disconnected share, including an OS operation that settles late.
@@ -343,7 +345,7 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const nextName = name ?? catalog.name;
   const sourceNameChanged = nextName !== catalog.name;
   onCopy?.(0, bytes);
-  await writePublishedBundle(directory, entry, archives, temporary => transfer(archive, temporary, received => onCopy?.(received, bytes)));
+  await writePublishedBundle(directory, entry, temporary => transfer(archive, temporary, received => onCopy?.(received, bytes)));
   if (changed || sourceNameChanged) {
     const next: Catalog = { formatVersion: 1, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins };
     await replaceCatalog(directory, next);
@@ -355,17 +357,21 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   };
 }
 
-async function writePublishedBundle(directory: string, entry: CatalogEntry, archives: Awaited<ReturnType<typeof listArchives>>, copy: (temporary: string) => Promise<unknown>) {
+async function writePublishedBundle(directory: string, entry: CatalogEntry, copy: (temporary: string) => Promise<unknown>) {
   const target = path.join(directory, entry.file);
   const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp");
   try {
-    if (archives.some(item => item.name === entry.file)) {
-      await bundleFile(directory, entry);
+    const existing = await bundleFile(directory, entry).catch(error => {
+      if (error instanceof CatalogError && error.code === "bundle_missing") return undefined;
+      throw error;
+    });
+    if (existing) {
       if ((await transfer(target)).sha256 !== entry.sha256) throw new CatalogError("bundle_hash_mismatch", "An existing bundle has the wrong SHA-256. Check the published file.");
-    } else {
-      await copy(temporary);
-      await catalogDeadline(rename(temporary, target));
+      return false;
     }
+    await copy(temporary);
+    await catalogDeadline(rename(temporary, target));
+    return true;
   } finally {
     // Cleanup is best effort on a disconnected share, including an OS operation that settles late.
     void unlink(temporary).catch(() => {});
@@ -410,9 +416,7 @@ export async function mirrorBundles(origin: string, directory: string, ids: stri
   if (!entries.length) return { entries, importedIds: [], sourceName: catalog.name, unreferencedBundles: 0 };
 
   const archives = await listArchives(directory);
-  for (const entry of entries) {
-    await writePublishedBundle(directory, entry, archives, temporary => copySourceBundle(origin, entry, temporary));
-  }
+  const referenced = new Set(catalog.plugins.map(entry => entry.file));
   const remaining = new Map(entries.map(entry => [entry.id, entry]));
   const plugins = catalog.plugins.map(entry => {
     const replacement = remaining.get(entry.id);
@@ -420,7 +424,21 @@ export async function mirrorBundles(origin: string, directory: string, ids: stri
     return replacement ?? entry;
   });
   plugins.push(...remaining.values());
-  await replaceCatalog(directory, { ...catalog, plugins });
+
+  const newUnreferencedFiles: string[] = [];
+  try {
+    for (const entry of entries) {
+      const created = await writePublishedBundle(directory, entry, temporary => copySourceBundle(origin, entry, temporary));
+      if (created && !referenced.has(entry.file)) newUnreferencedFiles.push(entry.file);
+    }
+    await replaceCatalog(directory, { ...catalog, plugins });
+  } catch (error) {
+    // An unconfirmed rename may already have made these files part of the catalog.
+    if (!(error instanceof CatalogReplacementUnconfirmedError)) {
+      await Promise.allSettled(newUnreferencedFiles.map(file => catalogDeadline(unlink(path.join(directory, file)))));
+    }
+    throw error;
+  }
 
   let unreferencedBundles = 0;
   for (const entry of entries) {
