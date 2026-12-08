@@ -258,6 +258,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               onFocus={() => setFocused(entry.path)}
               onClick={event => { if (folder || event.detail <= 1) activate(item); }}
             >
+              <span className="sidebar-tree-guides" aria-hidden="true" />
               {folder && <span className="sidebar-tree-chevron" aria-hidden="true"><ChevronRight /></span>}
               <Icon className="sidebar-tree-icon" aria-hidden="true"
                 style={iconKind ? { "--tree-file-color": `var(--id-color-explorer-file-${iconKind})` } as CSSProperties : undefined} />
