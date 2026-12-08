@@ -3,6 +3,11 @@ import { readTableWrapDefault, readTableWrapDocuments, writeTableWrapPreferences
 import { setTableWrap, setTableWrapDefault, relocateTableWrap } from "../src/table-wrap.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { registerHooks } from "node:module";
+import { DOMImplementation } from "@xmldom/xmldom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { getHostClient } from "../src/host-client.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,6 +39,53 @@ import { labelPropertyError } from "../src/label-rename.ts";
 import { labelError, targetLabelError } from "@litzio/core/label";
 import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
+
+test("an open plugin screen receives the window language and keeps its draft when it changes", async t => {
+  const hooks = registerHooks({
+    load: (url, context, nextLoad) => url.endsWith(".css")
+      ? { format: "module", source: "", shortCircuit: true }
+      : nextLoad(url, context),
+  });
+  t.after(() => hooks.deregister());
+  const { PluginScreenCode } = await import("../src/views/PluginScreenCode.tsx");
+  const document = new DOMImplementation().createDocument("http://www.w3.org/1999/xhtml", "html");
+  const container = document.documentElement!;
+  // React DOM needs event registration and focus lookup even for this text-only screen.
+  Object.assign(document, { addEventListener() {} });
+  Object.assign(container, { addEventListener() {} });
+  const globals = { document, window: { HTMLIFrameElement: class {} }, IS_REACT_ACT_ENVIRONMENT: true };
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  t.after(() => {
+    for (const name of Object.keys(globals)) Reflect.deleteProperty(globalThis, name);
+  });
+  const code = `
+    let nextDraft = 0;
+    export default React => function Screen({ language }) {
+      const [draft] = React.useState(() => ++nextDraft);
+      return language + ":" + draft;
+    };
+  `;
+  const moduleUrl = `data:text/javascript,${encodeURIComponent(code)}`;
+  t.mock.method(URL, "createObjectURL", () => moduleUrl);
+  const root = createRoot(container as unknown as HTMLElement);
+  const previousLanguage = i18n.language;
+  try {
+    await i18n.changeLanguage("ko");
+    await act(async () => {
+      root.render(<PluginScreenCode code={code} owner="fixture.language"
+        client={getHostClient()} roots={[]} onOpenScreen={() => false} />);
+    });
+    await act(async () => { await import(moduleUrl); });
+    assert.equal(container.textContent, "ko:1");
+    await act(async () => { await i18n.changeLanguage("en"); });
+    assert.equal(container.textContent, "en:1");
+  } finally {
+    await act(async () => root.unmount());
+    await i18n.changeLanguage(previousLanguage);
+  }
+});
 
 test("assistant account and quota use readable localized units, login labels and compact reset times", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 10, 12, 0).getTime() });

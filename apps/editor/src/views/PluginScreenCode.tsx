@@ -11,8 +11,9 @@ import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-p
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
 import { isScreenPath, screenPathSpelling } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
-import type { ScreenChannel, ScreenOpenScreen, ScreenSetCurrentFile } from "@litzio/plugin-sdk";
+import type { ScreenChannel, ScreenLanguage, ScreenOpenScreen, ScreenSetCurrentFile } from "@litzio/plugin-sdk";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
+  language: ScreenLanguage;
   storage: PluginStorage;
   channel: ScreenChannel;
   openScreen: ScreenOpenScreen;
@@ -23,6 +24,15 @@ type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: strin
   pickPath<Kind extends ScreenPickPathInput["kind"]>(input: ScreenPickPathInput & { kind: Kind }): Promise<ScreenPickedPath<Kind> | null>;
   openDocument(input: {path: string}): Promise<ScreenOpenDocumentResult>;
   saveDocument(input: ScreenDocumentInput): Promise<Awaited<ReturnType<typeof saveScreenDocument>> & {opening?: ScreenOpenDocumentResult}> };
+
+function subscribeScreenLanguage(onChange: () => void) {
+  i18n.on("languageChanged", onChange);
+  return () => i18n.off("languageChanged", onChange);
+}
+
+function screenLanguage(): ScreenLanguage {
+  return i18n.resolvedLanguage === "ko" ? "ko" : "en";
+}
 
 async function requestPlugin(client: HostClient, body: Record<string, unknown>, signal?: AbortSignal) {
   signal?.throwIfAborted(); client.assertCurrent();
@@ -46,6 +56,7 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
   code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
 }) {
+  const language = React.useSyncExternalStore(subscribeScreenLanguage, screenLanguage, screenLanguage);
   const lifetime = React.useRef<AbortController | null>(null);
   const latestOpenScreen = React.useRef(onOpenScreen); latestOpenScreen.current = onOpenScreen;
   const latestCurrentFile = React.useRef(onCurrentFile); latestCurrentFile.current = onCurrentFile;
@@ -115,7 +126,7 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
     return {...receipt, opening};
   }, [client, openDocument]);
   return error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></InPlaceStatus> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}>
-    <loaded.Screen React={React} ui={ui} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
+    <loaded.Screen React={React} ui={ui} language={language} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
       openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} openScreen={loaded.openScreen} setCurrentFile={loaded.setCurrentFile} />
     {dialog}{confirmation}
   </DocumentViewScope.Provider> : <InPlaceStatus>{i18n.t("Loading")}</InPlaceStatus>;

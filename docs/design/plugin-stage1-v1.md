@@ -31,6 +31,7 @@
 | 여러 화면과 화면 사이 신호 | 0.34.0 | 선택 `screens`, 화면 prop `openScreen`·`channel`, SDK 타입 `ScreenOpenScreen`·`ScreenChannel`. [화면 계약](plugin-screens-v1.md#화면을-나란히-열기-2208)을 따른다. |
 | 화면 입력 오류·제자리 상태 | 0.35.0 | `ui.FieldError`·`ui.InPlaceStatus`. [피드백의 세 자리](plugin-screens-v1.md#피드백의-세-자리-2206)를 따른다. |
 | 화면이 다루는 파일 | 0.36.0 | 화면 prop `setCurrentFile`, SDK 타입 `ScreenSetCurrentFile`. [화면이 다루는 파일](plugin-screens-v1.md#화면이-다루는-파일-2236)을 따른다. |
+| 화면 언어 | 0.38.0 | 화면 prop `language`, SDK 타입 `ScreenLanguage`. [화면 언어](plugin-screens-v1.md#화면-언어-2299)를 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
