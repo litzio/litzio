@@ -68,6 +68,26 @@ Nano는 `cohere_v2`, verbatim, greedy, 단어 시각을 위한 `-ojf`를 사용�
 
 영어 WER은 Nano 두 조건이 17.74%p 낮았다. 한국어 CER은 같은 값이었다. HiKE 자동 감지에서 q8_0 MER은 turbo보다 2.32%p 낮고 q4_k는 1.16%p 높았다. 영어 고정 HiKE에서 turbo가 가장 낮은 MER을 보였다. 초기 혼용 회차 중 계측 프로세스 목록 조회가 자식 종료와 겹쳐 중단됐다. 종료 처리를 수정하고 누락됐던 q8_0과 turbo의 혼용 조건을 다시 실행했다.
 
+### 한국어 띄어쓰기 후속 확인
+
+공개 KCSC·HiKE 앞 90초를 한국어 고정으로 비교했다. HiKE의 90초 이내 정답 12개 클립은 모두 한국어와 영어가 섞여 있었다. 양쪽 텍스트를 NFKC·casefold 처리하고 구두점을 제거한 후 연속 공백을 한 칸으로 줄였다. 공백을 편집 거리에 포함하고 SRT 큐 사이에는 공백 하나를 넣었다. HiKE 한글 열은 한글 외 문자를 구분자로 바꾼 투영에 같은 방식으로 공백 포함 CER을 계산한 값이다.
+
+| 엔진·출력 | KCSC CER | HiKE 전체 CER | HiKE 한글 CER |
+| --- | ---: | ---: | ---: |
+| Nano q4_k JSON | 7.97% | 17.65% | 25.98% |
+| Nano q4_k 분할 SRT | 34.29% | 26.93% | 38.19% |
+| Nano q8_0 JSON | 7.97% | 17.65% | 25.98% |
+| Nano q8_0 분할 SRT | 34.29% | 26.68% | 37.80% |
+| turbo Q5_0 + Silero JSON | 8.93% | 20.49% | 31.50% |
+
+Nano 두 양자화의 KCSC JSON에는 내부 공백 180개가 있었고 `-osrt --split-on-punct -ml 110` 자막의 각 큐 안에는 공백이 0개였다. HiKE에서도 한글 사이 공백은 JSON에서 60개, 분할 SRT에서 0개였다. 비공개 실제 표본에서도 같은 현상이 관찰됐다.
+
+같은 호출의 `-ojf`에 기록된 토큰 조각을 [공식 Nano tokenizer.json](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/blob/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/tokenizer.json)의 ID로 변환해 디코드했다. 공개 입력·양자화 네 조합 모두 미매핑 조각 0개였고 디코드한 문자열은 JSON `transcription[].text`와 일치했다. q8_0 KCSC에서 `-osrt`만 켜고 분할 옵션을 생략하면 SRT도 공백 180개와 CER 7.97%를 유지했다.
+
+재현은 공개 `ko-90.wav`와 `mixed-90.wav`에 `--backend cohere_v2 -m <GGUF> -t 4 -ng -l ko --transcript-mode verbatim -bs 1 -ojf -osrt --split-on-punct -ml 110 -of <출력 경로> -f <WAV>`를 실행하면 된다. 원인은 CrispASR v0.8.57의 `crispasr_make_disp_segments()`다. 이 함수는 단어를 다시 붙일 때 3바이트 이상 UTF-8 문자를 기준으로 한글도 무공백 문자처럼 취급한다. `cohere_v2` 정렬 단어의 `pieces_to_string()`은 앞 공백을 떼므로 생성 토큰에 있던 경계가 자막에서 빠진다. [자막 재조립](https://github.com/CrispStrobe/CrispASR/blob/328e046a018610c4ac0354b1cc0d6fe2a9694f8e/examples/cli/crispasr_output.cpp#L481-L502), [Cohere 단어 정렬](https://github.com/CrispStrobe/CrispASR/blob/328e046a018610c4ac0354b1cc0d6fe2a9694f8e/src/cohere_v2.cpp#L2041-L2123).
+
+우회는 JSON `text`의 공백을 보존하고 `words[].offsets`로 시각을 붙이는 것이다. 이 공개 표본에서는 정렬 단어를 한 칸씩 이어도 정규화한 JSON과 CER이 같았다. 런타임을 고칠 경우 Cohere의 표시용 정렬 단어에 원문의 단어 경계를 넘기고, 자막 재조립에서 그 경계를 보존하는 경로를 검증한다. [상류 #465](https://github.com/CrispStrobe/CrispASR/issues/465)는 유사한 외부 강제 정렬 경로의 수정 기록이다. 상류 `main` `4ea2cfa`의 Cohere 정렬·자막 소스에도 이번 경로의 공백 제거 조건이 있었다.
+
 ### GPU 보조 확인
 
 | Nano q4_k, RTX 3070 Ti | 60초 입력 경과 (초) | 프로세스 최대 working set (MiB) | 시각이 있는 단어 수 |
@@ -112,4 +132,4 @@ Nano는 `cohere_v2`, verbatim, greedy, 단어 시각을 위한 `-ojf`를 사용�
 
 ## 추천
 
-결론은 미정이다. 파일 전사의 다음 평가 후보로 Nano q4_k CPU를 추천한다. AMI와 KCSC에서 본 정확도, 4스레드 속도와 크기가 근거다. 자연 한영 혼용 회의에서 자동 감지 품질을 확인하고, q8_0의 오류 감소가 메모리·용량 증가를 감수할 만큼 재현되는지 비교한다. 그램급 장치에서 장시간 처리 후 제품 채택을 판단한다.
+결론은 미정이다. Nano q4_k CPU는 JSON 기반 출력으로 한국어 띄어쓰기와 단어 시각을 함께 보존할 때 다음 평가 후보로 둔다. 자연 한영 혼용 회의에서 자동 감지 품질을 확인하고, q8_0의 오류 감소가 메모리·용량 증가를 감수할 만큼 재현되는지 비교한다. 그램급 장치에서 장시간 처리 후 제품 채택을 판단한다.
