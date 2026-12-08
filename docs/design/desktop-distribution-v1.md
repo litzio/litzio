@@ -488,15 +488,14 @@ Windows Explorer opening or native Desktop crash behavior. Packaged Windows chec
 
 ## Appearance (#595)
 
-Settings uses the same System / Light / Dark preference as the browser Editor, stored only
-in the app profile's localStorage. The trusted main-frame bridge sets Electron
-[`nativeTheme.themeSource`](https://www.electronjs.org/docs/latest/api/native-theme) and
-returns `shouldUseDarkColors`; this controls native title bars and dialogs as well as the
-renderer media query. Returning from an explicit theme to System resolves the native
-answer before applying the final renderer theme. Live OS changes update System immediately.
+Settings uses the same Light / Dark preference as the browser Editor, stored in the app
+profile's localStorage. The OS theme supplies the initial choice when there is no saved value.
+The trusted main-frame bridge sets Electron's process-wide
+[`nativeTheme.themeSource`](https://www.electronjs.org/docs/latest/api/native-theme), which
+drives the detached windows' native title bars.
 The renderer passes resolved `canvas`, `surface-subtle` and `text` CSS roles to
-`setWindowBackground`; main applies the canvas and titleBarOverlay background/symbol colors,
-validates all three colors as strict `#rrggbb` and stores no theme or color preference.
+`setWindowBackground`. Main validates all three colors as strict `#rrggbb`, applies the canvas
+to the calling window, and applies the overlay background and symbol colors to the primary window.
 The renderer uses a one-pixel browser canvas to interpret each opaque CSS role and read its
 sRGB bytes as six-digit hex. This handles production minification (`#ffffff` → `#fff`)
 without a second CSS color parser or changing tokens/design. Both bridge calls

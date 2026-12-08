@@ -236,6 +236,34 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   const childEditor = child.locator('.document-editor');
   const childTab = child.getByRole('tab', {name:/^a\.md(?:,|$)/});
   try {
+    const initialTheme = await child.locator('html').getAttribute('data-theme');
+    const nextTheme = initialTheme === 'dark' ? 'light' : 'dark';
+    const mode = page.getByRole('button', {name:/^Color mode:/});
+    const secondMain = await page.context().newPage();
+    try {
+      await secondMain.goto(origin);
+      await secondMain.getByTestId('activity-bar').locator('[data-open-settings]').click();
+      const themeSelect = secondMain.getByTestId('theme');
+      await expect(themeSelect).toHaveValue(initialTheme);
+      if (screenshots) {
+        await child.setViewportSize({width:1440, height:900});
+        await child.screenshot({path:'tmp/http-host-capture/2264-before-theme-change-1440.png'});
+      }
+      await mode.click();
+      await expect(child.locator('html')).toHaveAttribute('data-theme', nextTheme);
+      await expect(themeSelect).toHaveValue(nextTheme);
+      if (screenshots) await child.screenshot({path:'tmp/http-host-capture/2264-after-theme-change-1440.png'});
+      await themeSelect.selectOption(initialTheme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', initialTheme);
+      await expect(child.locator('html')).toHaveAttribute('data-theme', initialTheme);
+
+      const language = secondMain.getByTestId('ui-language');
+      await language.selectOption('ko');
+      await expect(child.locator('html')).toHaveAttribute('lang', 'ko');
+      await language.selectOption('en');
+      await expect(child.locator('html')).toHaveAttribute('lang', 'en');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    } finally { await secondMain.close(); }
     await expect(child.getByTestId('sidebar')).toHaveCount(0);
     await expect(child.locator('.notification-center button').first()).toBeVisible();
     await child.setViewportSize({width:1440, height:900});

@@ -155,6 +155,8 @@ Motion evidence (#1681): the gallery capture pauses real CSS transitions at 15%,
 
 External blocking [theme-init.js](../../apps/editor/public/theme-init.js) resolves theme/page before styles/app bundle; it temporarily sets native `color-scheme` without duplicating colors. Runtime applies theme/accent before React UI. [Desktop appearance](desktop-distribution-v1.md#appearance-595) owns native resolution/bridge and first-window background; no Host theme persistence is added.
 
+Changes to theme, page style, accent color, Activity bar labels, display language, and document width apply immediately in all open Editor windows that share the same browser storage, including detached document and plugin screen windows.
+
 Page style / 페이지 모양 offers Paper / 종이 (default) and Flat / 평면. `:root[data-page="flat"]`, after theme scopes, changes only canvas to paper, paper edge width/radius to zero and paper shadow to `0 0 0 transparent`. A transparent zero shadow stays valid when composed with the inset edge. Geometry and floating surfaces remain unchanged in either theme.
 
 ## Shared controls

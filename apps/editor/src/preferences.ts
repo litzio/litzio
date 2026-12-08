@@ -7,7 +7,7 @@ export type DocumentWidth = "standard" | "wide";
 
 export const PAGE_BACKGROUNDS = ["paper", "flat"] as const;
 export type PageBackground = typeof PAGE_BACKGROUNDS[number];
-const PAGE_BACKGROUND_KEY = `${brand.storagePrefix}.pageBackground`;
+export const PAGE_BACKGROUND_KEY = `${brand.storagePrefix}.pageBackground`;
 
 export function readPageBackground(): PageBackground {
   try {
@@ -26,7 +26,7 @@ export function writePageBackground(page: PageBackground): boolean {
 export const THEME_LABELS = { light: "Light", dark: "Dark" } as const;
 export const THEMES = ["light", "dark"] as const;
 export type ThemePreference = typeof THEMES[number];
-const THEME_KEY = `${brand.storagePrefix}.theme`;
+export const THEME_KEY = `${brand.storagePrefix}.theme`;
 
 export function readTheme(): ThemePreference {
   try {
@@ -69,7 +69,7 @@ export function writeAccentColor(color: AccentColor): boolean {
 /** Names under the Activity bar icons; hidden leaves icons whose names stay in tooltips and accessible names. */
 export const ACTIVITY_LABELS = ["shown", "hidden"] as const;
 export type ActivityLabels = typeof ACTIVITY_LABELS[number];
-const ACTIVITY_LABELS_KEY = `${brand.storagePrefix}.activityLabels`;
+export const ACTIVITY_LABELS_KEY = `${brand.storagePrefix}.activityLabels`;
 
 export function readActivityLabels(): ActivityLabels {
   try { return globalThis.localStorage?.getItem(ACTIVITY_LABELS_KEY) === "hidden" ? "hidden" : "shown"; }
@@ -106,7 +106,7 @@ export function writeUiLanguage(language: UiLanguage): boolean {
   } catch { return false; }
 }
 
-const DOCUMENT_WIDTH_KEY = `${brand.storagePrefix}.documentWidth`;
+export const DOCUMENT_WIDTH_KEY = `${brand.storagePrefix}.documentWidth`;
 
 export function readDocumentWidth(): DocumentWidth {
   try {

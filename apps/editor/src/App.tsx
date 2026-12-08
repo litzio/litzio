@@ -55,7 +55,7 @@ import { DocumentTabs } from "./shell/DocumentTabs.tsx";
 import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
 import { useEditorTabDrag } from "./shell/useEditorTabDrag.ts";
 import { messageOf, NativeOpenError, createDocumentRequests } from "./document-session.ts";
-import { THEME_LABELS, THEMES, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
+import { DOCUMENT_WIDTH_KEY, THEME_KEY, UI_LANGUAGE_KEY, THEME_LABELS, THEMES, readTheme, readUiLanguage, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
 import { applyTheme, currentTheme } from "./theme.ts";
 import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
@@ -176,6 +176,27 @@ function EditorApp() {
     setTheme(choice);
     setThemeProblem(!writeTheme(choice));
   };
+  useLayoutEffect(() => {
+    const sync = (key: string | null) => {
+      if (key === null || key === THEME_KEY) {
+        const choice = readTheme();
+        if (currentTheme() !== choice) void applyTheme(choice, false);
+        setTheme(choice);
+        setThemeProblem(false);
+      }
+      if (key === null || key === DOCUMENT_WIDTH_KEY) setDocumentWidth(readDocumentWidth());
+      if (key === null || key === UI_LANGUAGE_KEY) {
+        const language = readUiLanguage();
+        if (i18n.resolvedLanguage !== language) void i18n.changeLanguage(language);
+      }
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea === window.localStorage) sync(event.key);
+    };
+    window.addEventListener("storage", onStorage);
+    sync(null);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const [commandQuery, setCommandQuery] = useState<string | null>(null);
   const commandReturnFocus = useRef<HTMLElement | null>(null);
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
