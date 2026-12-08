@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import { sectionRange } from "@litzio/core/section";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { AllSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { sectionMarkers } from "./editor-section-markers.ts";
 import { documentViewBaseline, isDocumentViewChange } from "./document-view-change.ts";
 import { brand } from "../../../brand.ts";
@@ -49,22 +49,23 @@ function decorate(doc: PmNode, available: Map<number, Fold>, folded: readonly Fo
   return { available, folded, decorations: DecorationSet.create(doc, decorations) };
 }
 
-/** Heading text, level and occurrence survive a reread that shifts block offsets. */
+/** A remembered fold requires a unique heading name and matching position. */
 function headingKeys(doc: PmNode) {
-  const seen = new Map<string, number>();
-  const keys = new Map<number, string>();
+  const headings = new Map<string, { pos: number; level: number } | undefined>();
   doc.forEach((node, pos) => {
     if (node.type.name !== "heading") return;
-    const name = JSON.stringify([node.attrs.level, node.textContent]);
-    const occurrence = seen.get(name) ?? 0;
-    seen.set(name, occurrence + 1);
-    keys.set(pos, JSON.stringify([name, occurrence]));
+    const title = node.textContent;
+    headings.set(title, headings.has(title) ? undefined : { pos, level: Number(node.attrs.level) });
   });
+  const keys = new Map<number, string>();
+  for (const [title, heading] of headings) {
+    if (heading) keys.set(heading.pos, JSON.stringify([heading.level, title, heading.pos]));
+  }
   return keys;
 }
 
 function storageKey(path: string) {
-  return `${brand.storagePrefix}.headingFolding.v1:${path}`;
+  return `${brand.storagePrefix}.headingFolding.v2:${path}`;
 }
 
 function readFolds(path: string): Set<string> {
@@ -143,16 +144,7 @@ export function headingFoldingPlugin(getPath = () => ""): Plugin<Folding> {
             event.preventDefault();
             return true;
           }
-          // Native arrow navigation uses layout and skips display:none. Reveal the next
-          // block at the edge, then let the existing browser/engine key handler run.
-          const arrows = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right" } as const;
-          const direction = arrows[event.key as keyof typeof arrows];
-          const { $head } = view.state.selection;
-          if (!direction || !$head.depth || !view.endOfTextblock(direction)) return false;
-          const backward = direction === "up" || direction === "left";
-          const edge = backward ? $head.before(1) - 1 : $head.after(1);
-          const reveal = folding.folded.filter(fold => intersects(fold, edge, edge));
-          if (reveal.length) view.dispatch(changeHeadingFolds(view.state, { reveal })!);
+          if (view.editable) revealBeforeArrowNavigation(view, event);
           return false;
         },
       },
@@ -168,17 +160,35 @@ export function headingFoldingPlugin(getPath = () => ""): Plugin<Folding> {
           path = nextPath;
           if (!path || !state || (!relocated && state === foldingKey.getState(previous))) return;
           const keys = state.folded.length ? headingKeys(view.state.doc) : new Map();
-          const value = JSON.stringify(state.folded.map(fold => keys.get(fold.heading)));
+          const remembered = state.folded.flatMap(fold => {
+            const key = keys.get(fold.heading);
+            return key === undefined ? [] : [key];
+          });
+          const value = JSON.stringify(remembered);
           if (!relocated && value === saved) return;
           saved = value;
           try {
-            if (state.folded.length) localStorage.setItem(storageKey(path), value);
+            if (remembered.length) localStorage.setItem(storageKey(path), value);
             else localStorage.removeItem(storageKey(path));
           } catch { /* Storage is optional. */ }
         },
       };
     },
   });
+}
+
+/** Layout-based arrow movement skips display:none blocks. Reveal before either view moves. */
+export function revealBeforeArrowNavigation(view: EditorView, event: KeyboardEvent): void {
+  const arrows = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right" } as const;
+  const direction = arrows[event.key as keyof typeof arrows];
+  const folded = foldingKey.getState(view.state)?.folded;
+  const { $head } = view.state.selection;
+  if (!direction || !folded?.length || !$head.depth || event.isComposing || view.composing ||
+      event.target !== view.dom || !view.endOfTextblock(direction)) return;
+  const backward = direction === "up" || direction === "left";
+  const edge = backward ? $head.before(1) - 1 : $head.after(1);
+  const reveal = folded.filter(fold => intersects(fold, edge, edge));
+  if (reveal.length) view.dispatch(changeHeadingFolds(view.state, { reveal })!);
 }
 
 /** Reveal hidden blocks for a visual target that keeps the existing caret. */

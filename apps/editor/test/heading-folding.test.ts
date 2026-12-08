@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getSchema } from "@tiptap/core";
 import { history, undo } from "@tiptap/pm/history";
+import type { EditorView } from "@tiptap/pm/view";
 import { AllSelection, EditorState, TextSelection } from "@tiptap/pm/state";
 import { changeHeadingFolds, foldingKey, headingFoldingPlugin } from "../src/heading-folding.ts";
 import { editorExtensions } from "../src/editor-schema.tsx";
@@ -47,4 +48,44 @@ test("folds map through edits and Undo, and disappear with the heading", () => {
   assert.equal(foldingKey.getState(state)!.folded[0]?.heading, 0);
   state = state.apply(state.tr.delete(0, state.doc.firstChild!.nodeSize));
   assert.deepEqual(hidden(state), []);
+});
+
+test("rereading does not transfer a remembered fold to a different heading", t => {
+  const storage = new Map<string, string>();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value); },
+    removeItem: (key: string) => { storage.delete(key); },
+  } });
+  const schema = getSchema(editorExtensions());
+  const path = "sections.md";
+  const open = (source: string) => {
+    const plugin = headingFoldingPlugin(() => path);
+    const doc = schema.nodeFromJSON(toTiptapDocument(loadEditableDocument(nativeSource(source))));
+    return { plugin, state: EditorState.create({ schema, doc, plugins: [plugin] }) };
+  };
+  const rememberFirstNotes = (source: string) => {
+    const { plugin, state } = open(source);
+    const view = { state } as EditorView;
+    const persistence = plugin.spec.view!(view);
+    const heading = [...foldingKey.getState(state)!.available.values()].find(fold => state.doc.nodeAt(fold.heading)?.textContent === "Notes")!;
+    view.state = state.apply(changeHeadingFolds(state, { toggle: heading.heading })!);
+    persistence.update!(view, state);
+    assert.deepEqual(hidden(view.state), ["First body."]);
+  };
+  const intro = "# Introduction\n\nOverview.\n\n";
+  const first = "## Notes\n\nFirst body.\n\n";
+  const second = "## Notes\n\nSecond body.\n";
+  rememberFirstNotes(intro + first + second);
+  assert.deepEqual(hidden(open(intro + second).state), []);
+  storage.clear();
+  rememberFirstNotes(intro + first);
+  assert.deepEqual(hidden(open(intro + first).state), ["First body."]);
+  assert.deepEqual(hidden(open(intro + "Added externally.\n\n" + first).state), []);
+  assert.deepEqual(hidden(open(intro + first + second).state), []);
 });

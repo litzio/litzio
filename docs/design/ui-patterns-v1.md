@@ -159,7 +159,7 @@ Enter/Space·클릭 펼치기/접기를 제공하고 `aria-expanded`/`aria-contr
 
 편집 모드 제목 깊이 H1–H6은 왼쪽 여백에 상시 표시하고 같은 줄 블록 핸들이 보일 때만 숨긴다. 읽기·소스·텍스트 모드에서는 숨긴다. 표현은 [Visual Language 상태 규칙](editor-visual-language-v1.md#state-rules)이 소유한다. 글 흐름의 focus 막대 범위도 해당 계약을 따른다.
 
-[제목 절 접기](editor-ux-shell-v1.md#heading-folding-521)는 읽기·편집에서 기존 블록 여백에 공용 ghost 아이콘 Button과 Tooltip을 둔다. 헤딩 첫 줄과 조작의 세로 중심을 맞추고, 접힘은 본문과 개요의 오른쪽 화살표로 표시한다. 이미 접힌 절과 접을 수 있는 제목은 여백에서 바로 조작할 수 있다. `heading-folding` 브라우저 시나리오가 읽기·편집 상태 공유와 자동 펼침을 검증한다.
+[제목 절 접기](editor-ux-shell-v1.md#heading-folding-521)는 읽기·편집에서 기존 블록 여백의 바깥쪽에 공용 ghost 아이콘 Button과 Tooltip을 두며 삽입·이동 열은 문단과 공유한다. 헤딩 첫 줄과 조작의 세로 중심을 맞추고, 접힘은 본문과 개요의 오른쪽 화살표로 표시한다. 이미 접힌 절과 접을 수 있는 제목은 여백에서 바로 조작할 수 있다. `heading-folding` 브라우저 시나리오가 읽기·편집 상태 공유와 자동 펼침을 검증한다.
 
 Mermaid 종류 배지는 metadata 서체·text 대비·muted 표면을 사용하며 선택 상태에는 interaction-soft fill·interaction border를 더한다. 상단 공간을 확보해 앞 블록 선택 테두리와 겹치지 않는다.
 

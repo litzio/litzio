@@ -36,6 +36,15 @@ async (page, { openPath, expect, screenshots }) => {
   const expand = panel.getByRole('button', { name: 'Expand section', exact: true }).first();
 
   await heading.click();
+  for (const [headingAction, paragraphAction] of [
+    [/^Insert block after heading block/, /^Insert block after paragraph block/],
+    [/^Move heading block/, /^Move paragraph block/],
+  ]) {
+    const headingBox = await panel.getByRole('button', { name: headingAction }).first().boundingBox();
+    const paragraphBox = await panel.getByRole('button', { name: paragraphAction }).first().boundingBox();
+    expect(headingBox.x).toBe(paragraphBox.x);
+    expect(headingBox.width).toBe(paragraphBox.width);
+  }
   await shot('before-1440-light');
   await fold.click();
   await expect(body).toBeHidden();
@@ -85,6 +94,16 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(body).toBeHidden();
   await page.getByTestId('view-read').click();
   await expect(body).toBeHidden();
+  await heading.click();
+  await page.keyboard.press('End');
+  await expect.poll(() => editor.evaluate(el => {
+    const { $head } = el.editor.state.selection;
+    return $head.parent.textContent === 'Converter notes' && $head.parentOffset === $head.parent.content.size;
+  })).toBe(true);
+  await page.keyboard.press('ArrowDown');
+  await expect(body).toBeVisible();
+  await expect.poll(() => editor.evaluate(el => el.editor.state.selection.$head.parent.textContent)).toBe('The converter regulates voltage.');
+  await fold.click();
   await expand.click();
   await expect(body).toBeVisible();
   await fold.click();
@@ -107,8 +126,11 @@ async (page, { openPath, expect, screenshots }) => {
     await shot('folded-1440-dark');
     await page.setViewportSize({ width: 640, height: 900 });
     await configure('dark', 'ko');
-    await expect(panel.getByRole('button', { name: '절 펼치기' }).first()).toBeVisible();
+    const narrowExpand = panel.getByRole('button', { name: '절 펼치기' }).first();
+    await expect(narrowExpand).toBeVisible();
     await shot('folded-640-dark-ko');
+    await narrowExpand.click();
+    await expect(body).toBeVisible();
   }
   return { selectionExpanded: selected.includes('current sensor') };
 }

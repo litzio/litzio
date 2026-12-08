@@ -1757,7 +1757,9 @@ The heading stays visible. The fold hides the blocks that follow it within the
 including descendant headings. The next section's heading and labels and the
 document's trailing endnotes remain visible. Read and Edit share folding state.
 It is remembered by document path in the editor's local preferences and follows
-the heading through editor position changes. Folding leaves Markdown, save state
+the heading through editor position changes.
+On reopening, a section stays visible whenever its heading name is ambiguous or its level or position differs from the remembered fold.
+Folding leaves Markdown, save state
 and undo history untouched.
 
 Selection or navigation into hidden content expands the affected folds first.
