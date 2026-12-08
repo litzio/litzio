@@ -3,6 +3,7 @@ import { usePanelWidthBounds } from "./panel-width.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
+import { ChevronRight } from "lucide-react";
 import { createOutlineStore, type NavigationList, type OutlineItem, type OutlineStore } from "../outline.ts";
 import { applyNumberColumns, numberColumnsKey, numberFont, onFontsLoaded, type NumberedHeading } from "../heading-number-columns.ts";
 import { Button } from "@/components/ui/button.tsx";
@@ -172,6 +173,9 @@ function Outline({ kind, active, outline, onSelect }: { kind: ListKind; active: 
                   onSelect(item);
                 }}
               >
+                {item.folded && <span className="document-outline-folded" title={i18n.t("Section folded")}>
+                  <ChevronRight aria-hidden="true" /><span className="sr-only">{i18n.t("Section folded")}</span>
+                </span>}
                 <span className="document-outline-copy">
                   {item.number && kind === "outline" ? <><span className="document-outline-number">{`${item.number} `}</span>{item.text.slice(item.number.length + 1)}</>
                     : item.number ? <><span className="document-outline-number">{item.number}</span>{item.text.slice(item.number.length)}</>

@@ -1,5 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { revealBeforeArrowNavigation } from "./heading-folding.ts";
 import { isDocumentViewChange } from "./document-view-change.ts";
 
 const holdKey = new PluginKey<boolean>("inputHold");
@@ -65,6 +66,7 @@ export const ReadOnlyBoundary = Extension.create({
             view.dispatch(view.state.tr.setSelection(next).scrollIntoView());
             event.preventDefault(); return true;
           }
+          revealBeforeArrowNavigation(view, event);
           if (view.someProp("handleKeyDown", handler => handler(view, event))) {
             event.preventDefault(); return true;
           }

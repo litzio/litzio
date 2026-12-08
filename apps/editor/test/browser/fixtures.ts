@@ -63,6 +63,12 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
         "(placement-section)=\n\n## Section\n\n" + context + "\n");
     } }], scenarios: ["metadata-popover"],
   },
+  "heading-folding": {
+    files: [{ name: "sections.md", create: () => nativeSource(
+      "# Converter notes\n\nThe converter regulates voltage.\n\n## Current limit\n\nThe current sensor reports a fault.\n\n# Verification\n\nConfirm the output voltage.\n",
+    ) }],
+    scenarios: ["heading-folding"],
+  },
   "document-find": { files: [
     { name: "find.md", create: () => {
       const filler = (from: number) => Array.from({ length: 30 }, (_, i) => `Filler paragraph ${from + i} keeps the document long.`).join("\n\n");

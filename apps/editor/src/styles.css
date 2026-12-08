@@ -2246,6 +2246,44 @@ ul.list[data-type="taskList"] > li > label > input {
   visibility: hidden;
 }
 
+.document-editor > .heading-fold-hidden {
+  display: none !important;
+}
+
+/* The fold button spans the canvas inset and the leading gap of the paper.
+ * Insert and drag keep the same columns and size on every block. */
+.heading-fold-toggle[data-slot="tooltip-trigger"] {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--layout-content-gutter));
+  width: calc(var(--layout-content-gutter) + var(--space-2));
+  transform: translateY(-50%);
+  pointer-events: auto;
+  color: var(--id-color-text-muted);
+}
+
+.heading-fold-toggle[data-slot="tooltip-trigger"][aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+
+.block-gutter-row[data-foldable] > .block-controls {
+  transform: translateY(-50%);
+}
+
+.document-outline-item:has(.document-outline-folded) {
+  grid-template-columns: minmax(0, 1fr) var(--size-icon-slot);
+  column-gap: var(--space-1);
+}
+
+.document-outline-folded {
+  grid-area: 1 / 2;
+  align-self: center;
+}
+
+.document-outline-folded svg {
+  width: var(--size-icon-slot);
+  height: var(--size-icon-slot);
+}
+
 .block-controls {
   position: absolute;
   left: var(--space-2);

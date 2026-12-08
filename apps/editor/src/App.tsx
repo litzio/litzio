@@ -82,7 +82,7 @@ import darkIcon from "@brand-dark-icon";
 import { CommandCenter } from "./shell/CommandCenter.tsx";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
-import { CaseSensitive, MessageSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, X } from "lucide-react";
+import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, X } from "lucide-react";
 import type {
   EditorFileResponse,
   DocumentStartResponse,
@@ -2211,6 +2211,10 @@ function EditorApp() {
       keywords: ["visual view", "비주얼 보기"], run: () => { globalThis.document.querySelector<HTMLElement>(`[data-editor-group="${navigation.focused}"] [data-testid="view-visual"]`)?.focus(); setView("visual"); } },
     { id: "source", kind: "command" as const, label: i18n.t("View: Source"), icon: SquareCode, disabled: !document || busy, takesFocus: true,
       keywords: ["source markdown", "소스 보기"], run: () => { globalThis.document.querySelector<HTMLElement>(`[data-editor-group="${navigation.focused}"] [data-testid="view-source"]`)?.focus(); void showSource(); } }]),
+    { id: "fold-all", kind: "command", label: i18n.t("Fold all sections"), icon: ChevronsUp,
+      disabled: !document || view === "source" || busy, run: () => editorRef.current?.foldHeadings(true) },
+    { id: "expand-all", kind: "command", label: i18n.t("Expand all sections"), icon: ChevronsDown,
+      disabled: !document || view === "source" || busy, run: () => editorRef.current?.foldHeadings(false) },
     { id: "outline", kind: "command", label: i18n.t(panelOpen && !assistantOpen ? "Hide outline" : "Show outline"), icon: PanelRight, takesFocus: true, disabled: fullscreen || session?.kind === "text",
       keywords: ["outline", "개요"], run: () => { outlineToggle.current?.focus(); toggleOutline(); } },
     { id: "sidebar", kind: "command", label: i18n.t(sidebarOpen ? "Collapse Explorer" : "Expand Explorer"), icon: PanelLeft,

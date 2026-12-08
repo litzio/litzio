@@ -1744,6 +1744,36 @@ returns focus to the toggle. Command Center offers Show/Hide outline commands.
 This is Editor interaction only;
 Core/CLI operations are not applicable.
 
+## Heading folding (#521)
+
+In Read and Edit, the heading gutter button toggles the section. Ctrl+Alt+L
+(Cmd+Option+L on macOS) toggles the heading at the caret. Command Center offers
+Fold all sections and Expand all sections. A right chevron marks folded headings
+in the gutter and Outline. Clicking an Outline heading navigates to it, including
+a descendant inside a folded section.
+
+The heading stays visible. The fold hides the blocks that follow it within the
+[Core section range](../adr/0003-document-addressing-identity-boundary.md),
+including descendant headings. The next section's heading and labels and the
+document's trailing endnotes remain visible. Read and Edit share folding state.
+It is remembered by document path in the editor's local preferences and follows
+the heading through editor position changes.
+On reopening, a fold is restored only when exactly one heading matches its saved title and level.
+Folding leaves Markdown, save state
+and undo history untouched.
+
+Selection or navigation into hidden content expands the affected folds first.
+This includes Find, references, save error highlights and selection across a
+section, including Select All when it reaches document scope. A direct edit targeting hidden blocks expands
+those blocks and asks the user to repeat the edit. Folding while the selection
+touches the body moves the caret to the fold's heading.
+
+Screen examples at 1440px show the [expanded section](assets/heading-folding-521/expanded-1440-light.png)
+and the fold indicator in [light](assets/heading-folding-521/folded-1440-light.png)
+and [dark](assets/heading-folding-521/folded-1440-dark.png) themes.
+The [640px layout](assets/heading-folding-521/folded-640-dark-ko.png) keeps the
+heading gutter control available.
+
 ## Figure image filename (#652)
 
 The Figure properties popover places File name (without extension) in collapsed Advanced, using

@@ -13,6 +13,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
 import { X } from "lucide-react";
+import { changeHeadingFolds, foldingKey, headingFolding, revealFoldedBlocks } from "./heading-folding.ts";
 import { highlightExtension, highlightRedraw, highlightWordAt } from "./highlight-decorations.ts";
 import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightSnapshot, highlightWordIn, observeHighlightPath, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
 import { DocumentFindBar, type DocumentFindHandle } from "./DocumentFindBar.tsx";
@@ -126,6 +127,7 @@ export type DocumentEditorHandle = {
   rebaseView(document: EditableDocument): void;
   /** Reveal a heading, table or figure in the Visual document view. */
   revealItem(item: OutlineItem): void;
+  foldHeadings(all: boolean): void;
   /** A click below the document places the caret at its end; returns whether it did. */
   focusEnd(clientY: number): boolean;
   /** Open Find in document, as Ctrl/Cmd+F does inside the document area. */
@@ -210,6 +212,11 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   const saveLocationsChanged = useRef(onSaveLocationsChange);
   saveLocationsChanged.current = onSaveLocationsChange;
   function updateSaveLocations(locations: readonly SaveErrorLocation[]): void {
+    const view = draftEditor.current?.view;
+    if (view) {
+      const reveal = revealFoldedBlocks(view.state, locations.map(location => location.index));
+      if (reveal) view.dispatch(reveal);
+    }
     saveLocationsRef.current = locations;
     setSaveLocations(locations);
     saveLocationsChanged.current?.(locations);
@@ -309,6 +316,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       extensions: [
         ...extensions,
         ...(comparison ? [comparisonLayout(comparison)] : [DocumentFind]),
+        ...(!preview && !comparison ? [headingFolding(() => documentPathRef.current ?? "", () => onNotice?.(i18n.t("Sections expanded. Repeat the edit to apply it.")))] : []),
         highlightExtension(() => highlightsRef.current ? activeHighlightSet(documentPathRef.current ?? "")?.set.words ?? null : null),
         // editable:false stops native input. Explicit keymaps, commands and async form
         // completions also dispatch transactions, so reject every content change here.
@@ -425,6 +433,13 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     };
   });
   const editor = useEditor(editorOptions);
+  useEffect(() => {
+    if (editor && foldingKey.getState(editor.state)) {
+      // A file move can change the preference path while keeping the same editor.
+      editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
+    }
+  }, [editor, documentPath]);
+
   // A gallery owns one disposable reading state, with no drafts, saving or history to retain.
   // Replace state directly rather than authoring a transaction through the document write guard.
   useEffect(() => { if (editor && comparison) editor.view.dispatch(editor.state.tr.setMeta(comparisonLayoutKey, comparison)); }, [editor, comparison]);
@@ -677,6 +692,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     const node = view.state.doc.child(index);
     let pos = 0;
     for (let i = 0; i < index; i++) pos += view.state.doc.child(i).nodeSize;
+    const reveal = revealFoldedBlocks(view.state, [index]);
+    if (reveal) view.dispatch(reveal);
     const element = view.nodeDOM(pos);
     if (!(element instanceof HTMLElement)) return;
     element.scrollIntoView({ block: "center", inline: "nearest" });
@@ -778,6 +795,11 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         saved.current = renameSnapshot(saved.current, replacements);
         editor.view.dispatch(editor.state.tr.setMeta(imageRenameKey, replacements).setMeta("addToHistory", false));
       },
+      foldHeadings(all) {
+        if (!editor) return;
+        const tr = changeHeadingFolds(editor.state, { all });
+        if (tr) editor.view.dispatch(tr);
+      },
       revealItem(item) {
         revealBlock(item.index, item.kind ?? "heading");
       },
@@ -867,7 +889,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       const track = (items: OutlineItem[]): NavigationList => {
         const tops = items.map(item => {
           const element = editor.view.nodeDOM(item.pos);
-          return element instanceof HTMLElement ? element.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+          return element instanceof HTMLElement && !element.classList.contains("heading-fold-hidden")
+            ? element.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
         });
         const pinned = revealed.current && items.findIndex(item => item.index === revealed.current!.index);
         // Retain the existing physical reading line while excluding chrome from scrolling.
@@ -875,7 +898,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
           viewport.scrollTop > 0 && viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 1 ? bounds.bottom : undefined);
         return { items, current };
       };
-      const next = { ...track(documentOutline(editor.state.doc)),
+      const folded = new Set(foldingKey.getState(editor.state)?.folded.map(fold => fold.heading));
+      const next = { ...track(documentOutline(editor.state.doc).map(item => ({ ...item, folded: folded.has(item.pos) }))),
         tables: track(documentTargets(editor.state.doc, "table")), figures: track(documentTargets(editor.state.doc, "figure")) };
       const same = (left: NavigationList, right: NavigationList) => left.current === right.current && sameOutline(left.items, right.items);
       if (reported && same(reported, next) && same(reported.tables, next.tables) && same(reported.figures, next.figures)) return;
@@ -888,6 +912,13 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     scheduleOutline.current = schedule;
     report();
     editor.on("update", edited);
+    let lastFolds = foldingKey.getState(editor.state)?.folded;
+    const updateFolds = () => {
+      const folds = foldingKey.getState(editor.state)?.folded;
+      if (folds !== lastFolds) schedule();
+      lastFolds = folds;
+    };
+    editor.on("transaction", updateFolds);
     viewport.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     // A settings disclosure can move headings across the reading line without a scroll/edit.
@@ -898,6 +929,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       resize.disconnect();
       if (frame) cancelAnimationFrame(frame);
       editor.off("update", edited);
+      editor.off("transaction", updateFolds);
       viewport.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };

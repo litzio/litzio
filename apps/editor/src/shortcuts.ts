@@ -41,6 +41,7 @@ export const LINK_SHORTCUT = shortcut("Quote", "'", 222);
 export const CLOSE_TAB_SHORTCUT = shortcut("KeyW", "W", 87);
 export const REOPEN_TAB_SHORTCUT = shortcut("KeyT", "T", 84, true);
 export const SAVE_SHORTCUT = shortcut("KeyS", "S", 83);
+export const FOLD_HEADING_SHORTCUT = editorShortcut("Mod-Alt-l");
 /** Find in document while a document view has focus; elsewhere the browser keeps its own Find. */
 export const FIND_SHORTCUT = shortcut("KeyF", "F", 70);
 export const REPLACE_SHORTCUT = shortcut("KeyH", "H", 72);
