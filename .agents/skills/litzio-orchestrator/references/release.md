@@ -1,6 +1,6 @@
 # Desktop Beta 게시 순서
 
-소유자가 게시를 명시적으로 지시했을 때만 한다. 절차의 원본은 CONTRIBUTING의 "다음 Stable/Beta 발행 순서"다. 이 문서는 오케스트레이터와 작업자가 나누는 일만 적는다. 버전 번호는 `0.0.4-beta.N` 꼴로 쓴다.
+소유자가 게시를 명시적으로 지시했을 때만 한다. 절차의 원본은 CONTRIBUTING의 "다음 Stable/Beta 발행 순서"다. 이 문서는 오케스트레이터와 작업자가 나누는 일만 적는다. 다음 Stable이 `X.Y.Z`라면 Beta 버전은 `X.Y.Z-beta.N` 꼴로 쓴다.
 
 1. **준비 PR (작업자).** 지시문은 [worker-prompt.md](worker-prompt.md)의 공통 규칙에 아래를 붙인다.
    - 직전 준비 커밋(`git log --grep "Prepare Desktop" -1`)을 그대로 본뜬다.
