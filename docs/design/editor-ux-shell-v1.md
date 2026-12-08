@@ -1758,7 +1758,7 @@ including descendant headings. The next section's heading and labels and the
 document's trailing endnotes remain visible. Read and Edit share folding state.
 It is remembered by document path in the editor's local preferences and follows
 the heading through editor position changes.
-On reopening, a section stays visible whenever its heading name is ambiguous or its level or position differs from the remembered fold.
+On reopening, a fold is restored only when exactly one heading matches its saved title and level.
 Folding leaves Markdown, save state
 and undo history untouched.
 

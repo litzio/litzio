@@ -49,23 +49,23 @@ function decorate(doc: PmNode, available: Map<number, Fold>, folded: readonly Fo
   return { available, folded, decorations: DecorationSet.create(doc, decorations) };
 }
 
-/** A remembered fold requires a unique heading name and matching position. */
+/** Persistence matches the title and level only when the pair is unique. */
 function headingKeys(doc: PmNode) {
-  const headings = new Map<string, { pos: number; level: number } | undefined>();
+  const positions = new Map<string, number | undefined>();
   doc.forEach((node, pos) => {
     if (node.type.name !== "heading") return;
-    const title = node.textContent;
-    headings.set(title, headings.has(title) ? undefined : { pos, level: Number(node.attrs.level) });
+    const key = JSON.stringify([Number(node.attrs.level), node.textContent]);
+    positions.set(key, positions.has(key) ? undefined : pos);
   });
   const keys = new Map<number, string>();
-  for (const [title, heading] of headings) {
-    if (heading) keys.set(heading.pos, JSON.stringify([heading.level, title, heading.pos]));
+  for (const [key, pos] of positions) {
+    if (pos !== undefined) keys.set(pos, key);
   }
   return keys;
 }
 
 function storageKey(path: string) {
-  return `${brand.storagePrefix}.headingFolding.v2:${path}`;
+  return `${brand.storagePrefix}.headingFolding.v3:${path}`;
 }
 
 function readFolds(path: string): Set<string> {

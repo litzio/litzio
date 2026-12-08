@@ -50,7 +50,7 @@ test("folds map through edits and Undo, and disappear with the heading", () => {
   assert.deepEqual(hidden(state), []);
 });
 
-test("rereading does not transfer a remembered fold to a different heading", t => {
+test("rereading restores a remembered fold only for a unique title and level", t => {
   const storage = new Map<string, string>();
   const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   t.after(() => {
@@ -86,6 +86,8 @@ test("rereading does not transfer a remembered fold to a different heading", t =
   storage.clear();
   rememberFirstNotes(intro + first);
   assert.deepEqual(hidden(open(intro + first).state), ["First body."]);
-  assert.deepEqual(hidden(open(intro + "Added externally.\n\n" + first).state), []);
+  const longerIntro = intro.replace("Overview.", "Overview with more detail.");
+  assert.deepEqual(hidden(open(longerIntro + first).state), ["First body."]);
   assert.deepEqual(hidden(open(intro + first + second).state), []);
+  assert.deepEqual(hidden(open(intro + first + second.replace("## Notes", "# Notes")).state), ["First body."]);
 });
