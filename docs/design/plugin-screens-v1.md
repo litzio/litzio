@@ -18,7 +18,7 @@
 
 ## 화면 실행
 
-플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`을 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
+플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`, `language`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
@@ -101,6 +101,12 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 탭 이름은 진입 파일 이름이며 플러그인 아이콘을 붙인다. 이름이 겹치는 서로 다른 파일에는 구분할 상위 폴더도 표시한다. 탐색기에서 진입 파일의 이름을 바꾸거나 옮기면 탭은 유지하면서 진입 경로·이름·남아 있는 `fileOpen.path`를 갱신한다. 진입 파일이 삭제되면 문서 탭과 같은 경로로 탭을 닫는다.
 
 준비 전에 화면이나 일치하는 동작이 사라지면 전달 값을 폐기한다. 같은 탭에 새 코드 revision을 읽을 때 동작이 여전히 있으면 동일한 `request`를 가진 선택 문맥을 전달한다. 값의 수명은 탭과 고정 client를 따르며 탭을 닫거나 연결을 교체하면 폐기한다.
+
+## 화면 언어 (#2299)
+
+SDK 0.38.0 이상에서 화면은 현재 창의 리치오 표시 언어를 `language` prop으로 받는다. SDK의 `ScreenLanguage` 타입은 `"ko" | "en"`이다. 언어 설정을 바꾸면 떼어낸 창을 포함해 각 창의 열린 화면이 해당 창의 새 값을 받는다. 언어 변경 시 화면 인스턴스와 입력 중인 값은 유지된다.
+
+번역 문구는 플러그인이 관리한다. 이전 리치오에서 값이 없거나 이후 버전에서 모르는 값이 오면 영어로 표시한다. 예를 들어 한국어와 영어를 지원하는 화면은 `language === "ko" ? koreanText : englishText`를 쓴다.
 
 ## 화면이 다루는 파일 (#2236)
 

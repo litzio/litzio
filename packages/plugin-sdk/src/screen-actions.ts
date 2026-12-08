@@ -1,5 +1,7 @@
 import type { JsonValue } from "./plugin-storage.ts";
 
+/** The current Litzio display language of the window rendering the screen. */
+export type ScreenLanguage = "ko" | "en";
 export type ScreenConfirmInput = { title: string; message?: string; confirmLabel: string };
 export type ScreenOpenScreen = (id: string, options?: { beside?: boolean }) => boolean;
 /** Reports the one file this screen works on; null clears it. Accepts an absolute path inside the opened folders. */
