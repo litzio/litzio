@@ -870,6 +870,10 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
 
   // A large Host listing stays fully searchable without mounting every match. Keep timing out
   // of regression assertions; protect bounded rows, live counts, narrowing and keyboard access.
+  // Returning focus to the browser window refreshes opened folders. Activate it before
+  // setting up the listing so the keyboard search cannot trigger that unrelated refresh.
+  await page.bringToFront();
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
   await page.setViewportSize({width:1280,height:720});
   await waitForExplorerLayout(page);
   const bulk = Array.from({length:2000},(_,i) => {
