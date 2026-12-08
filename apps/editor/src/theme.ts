@@ -1,4 +1,4 @@
-import { readAccentColor, readActivityLabels, readPageBackground, readTheme, type PageBackground, type ThemePreference } from "./preferences.ts";
+import { ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, PAGE_BACKGROUND_KEY, readAccentColor, readActivityLabels, readPageBackground, readTheme, type PageBackground, type ThemePreference } from "./preferences.ts";
 import "./styles/tokens.css";
 
 // Runtime counterpart of theme-init.js: keep roles and native appearance in sync before UI mounts.
@@ -63,3 +63,10 @@ root.dataset.page = readPageBackground();
 root.dataset.accent = readAccentColor();
 root.dataset.activityLabels = readActivityLabels();
 export const themeReady = applyTheme(preference, false);
+
+window.addEventListener("storage", event => {
+  if (event.storageArea !== window.localStorage) return;
+  if (event.key === null || event.key === PAGE_BACKGROUND_KEY) applyPageBackground(readPageBackground());
+  if (event.key === null || event.key === ACCENT_COLOR_KEY) root.dataset.accent = readAccentColor();
+  if (event.key === null || event.key === ACTIVITY_LABELS_KEY) root.dataset.activityLabels = readActivityLabels();
+});

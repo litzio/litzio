@@ -20,7 +20,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import type { CliIntegrationState, DesktopBridge, DesktopInfo, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { useNotifications } from "../components/ui/notification-center.tsx";
-import { PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
+import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
 import { hostConnection } from "../host-client.ts";
 import { applyPageBackground } from "../theme.ts";
 import { FieldError } from "../ui/primitives.tsx";
@@ -166,6 +166,26 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
   const [pageProblem, setPageProblem] = useState(false);
   const [activityLabels, setActivityLabels] = useState(() => ACTIVITY_LABELS.find(labels => labels === document.documentElement.dataset.activityLabels) ?? readActivityLabels());
   const [activityLabelsProblem, setActivityLabelsProblem] = useState(false);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== window.localStorage) return;
+      if (event.key === null || event.key === PAGE_BACKGROUND_KEY) {
+        setPage(readPageBackground());
+        setPageProblem(false);
+      }
+      if (event.key === null || event.key === ACCENT_COLOR_KEY) {
+        setAccent(readAccentColor());
+        setAccentProblem(false);
+      }
+      if (event.key === null || event.key === ACTIVITY_LABELS_KEY) {
+        setActivityLabels(readActivityLabels());
+        setActivityLabelsProblem(false);
+      }
+      if (event.key === null || event.key === UI_LANGUAGE_KEY) setLanguageProblem(false);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const tableWrapDefault = useTableWrapDefault();
   const [tableWrapProblem, setTableWrapProblem] = useState(false);
   const [logBusy, setLogBusy] = useState(false);
