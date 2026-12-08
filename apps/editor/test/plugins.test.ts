@@ -2141,10 +2141,12 @@ test("plugin service shutdown confirms both ready and loading children exit", { 
   const root = testDirectory(t, "litzio-start-close-");
   const file = path.join(root, "state.json");
   const holding = path.join(root, "hold"), childPid = path.join(root, "pid");
-  const directory = lifecycleFixture(root, "fixture.start", `import {existsSync, writeFileSync} from "node:fs";
+  const directory = lifecycleFixture(root, "fixture.start", `import {existsSync, renameSync, writeFileSync} from "node:fs";
+    const pidFile = ${JSON.stringify(childPid)};
     export async function activate() {
       if (existsSync(${JSON.stringify(holding)})) {
-        writeFileSync(${JSON.stringify(childPid)}, String(process.pid));
+        writeFileSync(pidFile + ".tmp", String(process.pid));
+        renameSync(pidFile + ".tmp", pidFile);
         await new Promise(() => {});
       }
       return {operations:{},status:()=>({available:true,message:String(process.pid)}),dispose(){}};
