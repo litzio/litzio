@@ -793,8 +793,11 @@ button {
   flex: 1;
   min-width: 0;
   height: var(--layout-document-tab-height);
+  background: var(--id-color-surface);
   padding-inline: var(--space-1);
 }
+
+.app-shell--split [data-focused="true"] .document-tabs { background: transparent; }
 
 .document-tab {
   display: flex;
