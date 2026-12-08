@@ -144,7 +144,7 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 - `ui.Dialog`는 독립 입력에 쓰는 본체 모달이다. `open: boolean`, `onOpenChange(open: boolean)`, `title: string`, `description?: string`, `children: ReactNode`, `actions: ReactNode`, `size?: "default" | "wide"`를 받는다. `actions`는 하단 동작 줄에 놓인다. Esc·바깥 클릭·닫기 단추는 모두 `onOpenChange(false)`를 호출한다. 초기 초점과 닫은 뒤 연 요소로의 복귀는 본체 Dialog 동작을 따른다.
 - `ui.Popover`는 대상 옆의 짧은 작업에 쓴다. `anchor: Element | null`, `open: boolean`, `onOpenChange(open: boolean)`, `children: ReactNode`, `side?: "top" | "right" | "bottom" | "left"`, `label: string`을 받는다. SVG 요소도 기준으로 쓸 수 있으며 `anchor`가 `null`이면 표시를 기다린다. `label`은 접근성 이름이다. 기본 방향은 아래이며 배치와 충돌 보정은 본체 Popover가 맡는다.
 
-두 부품의 열림 상태는 화면 코드가 관리한다. 내부의 `ui.FieldError`는 `portalContainer` 없이 표시되며, 대화상자의 키보드 초점 순서를 바꾸지 않는다. 화면 탭을 숨기면 열린 표면과 그 초점 경계가 함께 비활성화되고, 화면 탭으로 돌아오면 편집 중이던 입력값이 유지된다. 화면을 다시 불러오거나 마운트 해제하면 열린 층도 정리된다.
+두 부품의 열림 상태는 화면 코드가 관리한다. 내부의 `ui.FieldError`는 `portalContainer` 없이 표시되며, 대화상자의 키보드 초점 순서를 바꾸지 않는다. 화면 탭을 숨기면 열린 표면과 그 초점 경계가 함께 비활성화되고, 활성 문서에서 저장 단축키를 쓸 수 있다. 화면 탭으로 돌아오면 편집 중이던 입력값이 유지된다. 화면을 다시 불러오거나 마운트 해제하면 열린 층도 정리된다.
 
 두 부품을 쓰려면 SDK 0.37.0 이상을 포함한 Litzio가 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 `--min-sdk 0.37.0` 또는 더 높은 요구 버전을 표시한다. 개발 갤러리의 Screen parts에서 예제를 확인할 수 있다.
 

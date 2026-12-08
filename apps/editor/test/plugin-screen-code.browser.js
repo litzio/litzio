@@ -18,6 +18,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   const frameCode = () => `export default function(React){return function Screen({ui}) {const [step,setStep]=React.useState(0);return React.createElement(ui.ScreenLayout,{width:'narrow',description:'Convert source PDFs into readable results.',status:React.createElement(ui.Status,{tone:step===1?'progress':'ok',label:step===1?'Converting':'Service connected'}),actions:step>0&&React.createElement(ui.Button,{variant:step===2?'default':'outline',onClick:()=>setStep(step===1?2:0)},step===1?'Finish conversion':'Convert another PDF')},React.createElement(ui.Steps,{steps:['Choose files','Convert','Result'],current:step}),step===0?React.createElement(ui.EmptyState,{title:'Choose PDFs to convert',description:'Choose a source inside the opened folder.',action:React.createElement(ui.Button,{variant:'default',onClick:()=>setStep(1)},'Choose PDF')}):step===1?React.createElement(ui.Progress,{value:0.65,label:'Converting source.pdf — 27 of 42 pages'}):React.createElement(ui.SummaryCard,{label:'Converted documents',value:2,description:'Results are ready to inspect.'}),React.createElement('details',null,React.createElement('summary',null,'Source details'),...Array.from({length:60},(_,i)=>React.createElement('p',{key:i},'Source details '+(i+1)))));}}`;
   let probeMode = true;
   let probeDocumentPath;
+  let shortcutDocumentPath;
   const probeCode = () => `export default function(React){return function Screen({ui,openDocument}) {
     const h = React.createElement;
     const [value,setValue] = React.useState('Ready');
@@ -50,7 +51,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
       h(ui.Dialog,{open:dialog,onOpenChange:setDialog,title:'Edit measurement',size:'wide',
         actions:h(React.Fragment,null,
           h(ui.Button,{onClick:()=>setDialog(false)},'Cancel'),
-          h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(probeDocumentPath)}})},'Open reference document'))},
+          h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(shortcutDocumentPath)}})},'Open reference document'))},
         h('label',null,'Measurement name',h(ui.Input,{defaultValue:'Sample'})),
         h('label',null,'Measurement limit',h(ui.Input,{'aria-invalid':true,'aria-describedby':dialogErrorId,defaultValue:'-1'})),
         h(ui.FieldError,{id:dialogErrorId},'Enter a positive limit.')),
@@ -81,8 +82,10 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
     if(operationFailure)return route.fulfill({json:{error:'Use a group ID. <b>Plain text</b>',code:'invalid_group',message:'Use a group ID. <b>Plain text</b>',errorKind:'failed',receipt:{outcome:'failure'}}});
     return route.fulfill({json:{result:{points:[10,18,24]},receipt:{outcome:'success'}}});
   });
-  const initial=await (await page.request.get(page.url().split('/').slice(0,3).join('/')+'/api/document',{headers:{Connection:'close'}})).json();const root=initial.allowedRoots[0];
+  const probeOrigin = page.url().split('/').slice(0,3).join('/');
+  const initial=await (await page.request.get(probeOrigin+'/api/document',{headers:{Connection:'close'}})).json();const root=initial.allowedRoots[0];
   probeDocumentPath = [root,'fixture','a.md'].join(root.includes('\\')?'\\':'/');
+  shortcutDocumentPath = [root,'fixture','figure-reference.md'].join(root.includes('\\')?'\\':'/');
   await page.reload();await page.setViewportSize({width:1440,height:1000});
   await openPath(page,probeDocumentPath);
   await page.locator('.tiptap:visible').click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' unsaved-screen-fixture');
@@ -186,14 +189,27 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(measurementDialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
   await measurementLimit.fill('12345');
   await measurementDialog.getByRole('button',{name:'Open reference document'}).click();
-  await expect(documentTab).toHaveAttribute('aria-selected','true');
+  const shortcutDocumentTab = page.getByRole('tab',{name:/figure-reference\.md/});
+  await expect(shortcutDocumentTab).toHaveAttribute('aria-selected','true');
   await expect(measurementDialog).toBeHidden();
+  await page.locator('.tiptap:visible').getByText('Saved figure',{exact:true}).click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' saved-with-hidden-dialog');
+  await expect(shortcutDocumentTab).toHaveAccessibleName('figure-reference.md, Unsaved changes');
+  await page.keyboard.press('Control+s');
+  await expect(shortcutDocumentTab).toHaveAccessibleName('figure-reference.md');
+  const referenceSource = await (await page.request.get(
+    probeOrigin+'/api/document?path='+encodeURIComponent(shortcutDocumentPath),
+    {headers:{Connection:'close'}},
+  )).json();
+  expect(referenceSource.source).toContain('saved-with-hidden-dialog');
   await barEntry.click();
   await expect(measurementName).toBeFocused();
   await expect(measurementLimit).toHaveValue('12345');
   await page.keyboard.press('Escape');
   await expect(measurementDialog).toBeHidden();
   await expect(editMeasurement).toBeFocused();
+  await page.getByRole('button',{name:'Close figure-reference.md',exact:true}).click();
 
   const editNet = workspace.getByRole('button',{name:'Edit net label'});
   const netPopover = page.getByRole('dialog',{name:'Net label'});

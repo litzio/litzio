@@ -10,6 +10,9 @@ import { XIcon } from "lucide-react"
 
 const ModalContext = React.createContext(true)
 
+// Base UI marks kept-mounted content hidden after it finishes closing.
+export const DIALOG_SHORTCUT_BLOCKER = '[data-slot="dialog-content"]:not([hidden])'
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <ModalContext.Provider value={props.modal !== false}>
     <DialogPrimitive.Root data-slot="dialog" {...props} />

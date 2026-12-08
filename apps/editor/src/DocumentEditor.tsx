@@ -19,6 +19,7 @@ import { DocumentFindBar, type DocumentFindHandle } from "./DocumentFindBar.tsx"
 import { ImageRenameContext, imageRenameKey, renameSnapshot, type ImageRenamer } from "./image-rename.ts";
 import type { MediaReplacement } from "../shared/file-operations.ts";
 import { EDITOR_SHORTCUTS, LINK_SHORTCUT } from "./shortcuts.ts";
+import { DIALOG_SHORTCUT_BLOCKER } from "./components/ui/dialog.tsx";
 import { BibliographyContent, useBibliographyEntries, type BibliographyHandle } from "./Bibliography.tsx";
 import { CITATION_COMMAND, CitationForm, citationCommandItems, citationKeyOfCommand, insertCitation } from "./citation.tsx";
 import type { DocumentFileResponse } from "../shared/document-protocol.ts";
@@ -1082,7 +1083,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   };
   linkKey.current = (event) => {
     if (!LINK_SHORTCUT.matches(event) || !editor.isEditable || !formattableSelection(editor.state) ||
-        globalThis.document.querySelector('[data-slot="dialog-content"]')) return false;
+        globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER)) return false;
     editLink();
     return true;
   };

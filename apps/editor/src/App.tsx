@@ -91,7 +91,7 @@ import type {
 } from "../shared/document-protocol.ts";
 import type { DesktopInfo, RestartCheck } from "../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
+import { DIALOG_SHORTCUT_BLOCKER, Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 
 import { SaveTemplateDialog } from "./shell/SaveTemplateDialog.tsx";
 import type { TemplateSummary } from "../shared/template-protocol.ts";
@@ -1850,7 +1850,7 @@ function EditorApp() {
     // Interactive child surfaces get Escape first. Field errors leave Settings' shortcut available.
     if (event.key === "Escape" && !event.isComposing && activeId === "settings" &&
         !(event.target instanceof Element && event.target.closest('.assistant-panel, .notification-center')) &&
-        !globalThis.document.querySelector('[data-slot="dialog-content"], [role="menu"], [data-slot="popover-content"][data-open]:not(.field-error-popover)')) {
+        !globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [role="menu"], [data-slot="popover-content"][data-open]:not(.field-error-popover)`)) {
       event.preventDefault(); event.stopPropagation(); closeSettingsTab(); return;
     }
     if (!detached && event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
@@ -1874,12 +1874,12 @@ function EditorApp() {
       return;
     }
     if (ASSISTANT_SHORTCUT.matches(event) && event.key !== "Process" && event.keyCode !== 229 && assistantAvailable) {
-      if (globalThis.document.querySelector('[data-slot="dialog-content"]')) return;
+      if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER)) return;
       event.preventDefault(); toggleAssistant(); return;
     }
     if (!detached && COMMAND_CENTER_SHORTCUT.matches(event)) {
       event.preventDefault();
-      if (globalThis.document.querySelector('[data-slot="dialog-content"]:not(.command-center-dialog)') ||
+      if (globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}:not(.command-center-dialog)`) ||
           folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
       openCommandCenter("");
       return;
@@ -1889,7 +1889,7 @@ function EditorApp() {
     if (!closeShortcut && !reopenShortcut && (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
         (event.key.toLowerCase() !== "s" && event.code !== "KeyS"))) return;
     event.preventDefault();
-    if (globalThis.document.querySelector('[data-slot="dialog-content"]') || folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
+    if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER) || folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
     if (closeShortcut) {
       if (activeId && !event.repeat) closeTab(activeId);
     } else if (reopenShortcut) {
@@ -1911,7 +1911,7 @@ function EditorApp() {
     const target = event.target;
     if (!(target instanceof HTMLElement) || (target !== globalThis.document.body && !shell.current?.contains(target) && !target.closest('.notification-center')) ||
         target.closest('input, textarea, select, .document-editor, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"]') ||
-        target.closest('.settings-screen') || globalThis.document.querySelector('[data-slot="dialog-content"], [aria-modal="true"], dialog[open]')) return;
+        target.closest('.settings-screen') || globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [aria-modal="true"], dialog[open]`)) return;
     const action = EDITOR_SHORTCUTS.undo.matches(event) ? "undo"
       : EDITOR_SHORTCUTS.redo.matches(event) || EDITOR_SHORTCUTS.redoAlternative.matches(event) ? "redo" : undefined;
     const editor = editorRef.current;
