@@ -128,7 +128,9 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
       try {
         const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
         expect(processInfo.find(entry => entry.type === "browser")?.id).toBe(pid);
-        ownedProcesses = processInfo;
+        // This startup service gathers machine metrics through WMI and owns no profile storage.
+        // A pending WMI call can outlive the browser, so it cannot gate profile reuse.
+        ownedProcesses = processInfo.filter(({ type }) => type !== "chrome.mojom.ProcessorMetrics");
       } finally {
         await cdp.detach();
       }
