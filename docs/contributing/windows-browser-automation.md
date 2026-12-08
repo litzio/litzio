@@ -49,8 +49,11 @@ The production HTTP recovery test deliberately terminates its own browser proces
 new PID with the **same** checkout-owned profile and exact origin. It obtains that PID from its
 own browser CDP session. On Windows, it also captures the browser's current renderer and service
 PIDs through CDP before killing the browser PID. Killing the browser first prevents it from
-restarting a service during termination. The restart waits for the context to close and for the
-captured processes to exit. If the Windows exit check fails, it reports the PIDs and CDP types
+restarting a service during termination. The restart waits for the context to close, the browser
+PID to exit, and the captured renderer and service PIDs to exit, with one exception.
+[`chrome.mojom.ProcessorMetrics`](https://chromium.googlesource.com/chromium/src/+/14f93129e89c47b17fca4cf17f1d31b7dd60de14/chrome/services/util_win/processor_metrics.cc)
+collects machine metrics with blocking WMI calls and holds no profile storage. It can finish
+independently of profile reuse. If the Windows exit check fails, it reports the PIDs and CDP types
 from the last poll. A best-effort Windows lookup adds the parent PID and Chrome role switches
 for processes still available. The summary omits executable paths, profile paths and other arguments.
 It does not clear storage
