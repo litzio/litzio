@@ -17,12 +17,17 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   let frameMode = false;
   const frameCode = () => `export default function(React){return function Screen({ui}) {const [step,setStep]=React.useState(0);return React.createElement(ui.ScreenLayout,{width:'narrow',description:'Convert source PDFs into readable results.',status:React.createElement(ui.Status,{tone:step===1?'progress':'ok',label:step===1?'Converting':'Service connected'}),actions:step>0&&React.createElement(ui.Button,{variant:step===2?'default':'outline',onClick:()=>setStep(step===1?2:0)},step===1?'Finish conversion':'Convert another PDF')},React.createElement(ui.Steps,{steps:['Choose files','Convert','Result'],current:step}),step===0?React.createElement(ui.EmptyState,{title:'Choose PDFs to convert',description:'Choose a source inside the opened folder.',action:React.createElement(ui.Button,{variant:'default',onClick:()=>setStep(1)},'Choose PDF')}):step===1?React.createElement(ui.Progress,{value:0.65,label:'Converting source.pdf — 27 of 42 pages'}):React.createElement(ui.SummaryCard,{label:'Converted documents',value:2,description:'Results are ready to inspect.'}),React.createElement('details',null,React.createElement('summary',null,'Source details'),...Array.from({length:60},(_,i)=>React.createElement('p',{key:i},'Source details '+(i+1)))));}}`;
   let probeMode = true;
-  const probeCode = () => `export default function(React){return function Screen({ui}) {
+  let probeDocumentPath;
+  const probeCode = () => `export default function(React){return function Screen({ui,openDocument}) {
     const h = React.createElement;
     const [value,setValue] = React.useState('Ready');
     const [query,setQuery] = React.useState('측정 그룹');
     const [error,setError] = React.useState('');
     const errorId = React.useId();
+    const dialogErrorId = React.useId();
+    const [dialog,setDialog] = React.useState(false);
+    const [popover,setPopover] = React.useState(false);
+    const [anchor,setAnchor] = React.useState(null);
     return h(ui.ScreenLayout, {width:'narrow'},
       h(ui.ContextMenu,{trigger:h(ui.Button,null,'Menu target'),actions:[
         {id:'blocked',label:'Unavailable action',icon:null,disabled:true,disabledReason:'Not available yet',run:()=>setValue('Unexpected')},
@@ -39,7 +44,18 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
       h('section',{'aria-label':'측정 미리보기',style:{height:160,paddingBlockStart:32}},
         error ? h(ui.InPlaceStatus,{tone:'error'},'측정 그룹의 미리보기를 열 수 없습니다.')
           : h(ui.SummaryCard,{label:'측정 건수',value:3})),
-      h('p',null,'측정값은 그룹별로 표시됩니다.'));
+      h('p',null,'측정값은 그룹별로 표시됩니다.'),
+      h(ui.Button,{onClick:()=>setDialog(true)},'Edit measurement'),
+      h(ui.Dialog,{open:dialog,onOpenChange:setDialog,title:'Edit measurement',size:'wide',
+        actions:h(ui.Button,{onClick:()=>setDialog(false)},'Cancel')},
+        h('label',null,'Measurement limit',h(ui.Input,{'aria-invalid':true,'aria-describedby':dialogErrorId,defaultValue:'-1'})),
+        h(ui.FieldError,{id:dialogErrorId},'Enter a positive limit.')),
+      h(ui.Button,{'aria-expanded':popover,onClick:()=>setPopover(true)},'Edit net label'),
+      h('svg',{width:100,height:32,role:'img','aria-label':'Schematic'},
+        h('text',{ref:setAnchor,x:8,y:22,fill:'currentColor'},'NET 1')),
+      h(ui.Popover,{anchor,open:popover,onOpenChange:setPopover,label:'Net label'},
+        h('label',null,'Name',h(ui.Input,{defaultValue:'NET 1'})),
+        h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(probeDocumentPath)}})},'Open reference document')));
   }}`;
   const code = () => probeMode ? probeCode() : sharedMode ? sharedCode() : frameMode ? frameCode() : emptyMode ? `export default function(React){return function Screen({ui}){return React.createElement(ui.ScreenLayout,null,React.createElement('section',null,React.createElement('h3',null,'Selected measurement'),React.createElement('p',null,'Details of the selected measurement.')),React.createElement(ui.DataTable,{title:'Empty measurements',columns:['Value'],rows:[]}));}}` : documentMode ? `export default function(React){return function Screen({ui}) { const [fillHeight,setFillHeight]=React.useState(false); const [scale,setScale]=React.useState(1),[key,setKey]=React.useState(0),[target,setTarget]=React.useState({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(complexPath)}}),[state,setState]=React.useState(),[shown,setShown]=React.useState(true),[narrow,setNarrow]=React.useState(false),[,setSeen]=React.useState(),[requestedPath,setPath]=React.useState(${JSON.stringify(documentPath)});return React.createElement(ui.ScreenLayout,{description:"Synthetic document comparison",fillHeight,actions:React.createElement(ui.Button,{onClick:()=>setFillHeight(value=>!value)},"Toggle fill height")},React.createElement(ui.Toolbar,null,React.createElement(ui.Button,{onClick:()=>setScale(value=>value===1?0.5:1)},"Toggle preview scale"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(tableCell)}})},"Go to table cell"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(lastPath)}})},"Go to last block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)}})},"Go to complex equation"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:120})},"Place complex equation at 120"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:240})},"Place complex equation at 240"),React.createElement(ui.Button,{onClick:()=>setTarget(value=>({...value,highlight:false}))},"Hide target highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(definitionPath)}})},"Go to endnote definition"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)}})},"Go to endnote call"),React.createElement(ui.Button,{onClick:()=>setNarrow(value=>!value)},"Toggle narrow preview"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)},highlight:false})},"Follow call without highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:[9999]})},"Unknown target"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:"old",path:${JSON.stringify(tableCell)}})},"Use stale target"),React.createElement(ui.Button,{onClick:()=>setKey(k=>k+1)},"Read again"),React.createElement(ui.Button,{onClick:()=>setShown(s=>!s)},"Toggle preview"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)}+".missing.md")},"Missing document"),React.createElement(ui.Button,{onClick:()=>setPath("/outside/not-open.md")},"Outside folder"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)})},"Original document"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstPath)}})},"Go to first block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstCell)}})},"Go to first cell"),React.createElement("output",null,({loading:"Loading",ready:"Ready",error:"Failed","stale-target":"Saved document changed","target-not-found":"Target not found"})[state?.state]??"Ready")),React.createElement("div",{style:{display:"flex",flexWrap:fillHeight?"nowrap":"wrap",flex:fillHeight?1:undefined,minHeight:0,gap:"var(--space-4)"}},React.createElement("section",{style:{flex:"1 1 320px",minWidth:0,overflow:"auto"}},React.createElement("h2",null,"Source material"),React.createElement("p",null,"Synthetic source for comparison. Source display is owned by the plugin.")),shown&&React.createElement("div",{style:{flex:narrow?"0 1 260px":"1 1 320px",minWidth:0}},React.createElement(ui.DocumentView,{path:requestedPath,scale,reloadKey:key,target:target&&{...target},onStateChange:setState,height:fillHeight?"fill":480,onVisibleBlockLayoutChange:value=>(globalThis.__viewLayouts??=[]).push(value),onVisibleBlockChange:value=>{setSeen(value.path);(globalThis.__viewScroll??=[]).push({...value,time:performance.now()});},onBlockClick:value=>(globalThis.__viewClicks??=[]).push(value)}))));}}` : !interactions ? baselineCode() : `export default function(React){return function Screen({ui,pickPath,openDocument,saveDocument}) {
     const [path,setPath]=React.useState(${JSON.stringify(actionPath)}),[result,setResult]=React.useState('Ready');
@@ -60,9 +76,10 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
     if(operationFailure)return route.fulfill({json:{error:'Use a group ID. <b>Plain text</b>',code:'invalid_group',message:'Use a group ID. <b>Plain text</b>',errorKind:'failed',receipt:{outcome:'failure'}}});
     return route.fulfill({json:{result:{points:[10,18,24]},receipt:{outcome:'success'}}});
   });
-  await page.reload();await page.setViewportSize({width:1440,height:1000});
   const initial=await (await page.request.get(page.url().split('/').slice(0,3).join('/')+'/api/document',{headers:{Connection:'close'}})).json();const root=initial.allowedRoots[0];
-  await openPath(page,[root,'fixture','a.md'].join(root.includes('\\')?'\\':'/'));
+  probeDocumentPath = [root,'fixture','a.md'].join(root.includes('\\')?'\\':'/');
+  await page.reload();await page.setViewportSize({width:1440,height:1000});
+  await openPath(page,probeDocumentPath);
   await page.locator('.tiptap:visible').click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' unsaved-screen-fixture');
   const barEntry=page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true});
   await expect(barEntry).not.toHaveAttribute('aria-current','page');
@@ -149,10 +166,40 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(groupName).not.toHaveAttribute('aria-invalid','true');
   await expect(groupName).toHaveAccessibleDescription('');
   await expect(previewSlot.getByText('측정 건수')).toBeVisible();
+  const editMeasurement = workspace.getByRole('button',{name:'Edit measurement'});
+  const measurementDialog = page.getByRole('dialog',{name:'Edit measurement'});
+  await editMeasurement.click();
+  await expect(measurementDialog.getByRole('textbox',{name:'Measurement limit'})).toBeFocused();
+  await expect(page.getByRole('alert').filter({hasText:'Enter a positive limit.'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(measurementDialog).toBeHidden();
+  await expect(editMeasurement).toBeFocused();
+
+  const editNet = workspace.getByRole('button',{name:'Edit net label'});
+  const netPopover = page.getByRole('dialog',{name:'Net label'});
+  await editNet.click();
+  await expect(netPopover).toBeVisible();
+  const svgLabel = workspace.getByText('NET 1',{exact:true});
+  const labelBox = await svgLabel.boundingBox();
+  const popoverBox = await netPopover.boundingBox();
+  expect(Math.abs(labelBox.x + labelBox.width / 2 - popoverBox.x - popoverBox.width / 2)).toBeLessThan(8);
+  await workspace.getByText('측정값은 그룹별로 표시됩니다.').click();
+  await expect(netPopover).toBeHidden();
+
+  await editNet.click();
+  await expect(netPopover).toBeVisible();
+  const documentTab = page.getByRole('tab',{name:/a\.md/});
+  const retainedTrigger = page.getByRole('button',{name:'Edit net label',includeHidden:true});
+  await netPopover.getByRole('button',{name:'Open reference document'}).click();
+  await expect(documentTab).toHaveAttribute('aria-selected','true');
+  await expect(netPopover).toBeHidden();
+  await expect(retainedTrigger).toHaveAttribute('aria-expanded','true');
   probeMode = false; revision++;
   // Exercise new parts through actual plugin screen module loading and binding.
   sharedMode=true; revision++;
+  await barEntry.click();
   await expect(workspace.getByRole('region',{name:'측정 정보',exact:true})).toBeVisible();
+  await expect(netPopover).toBeHidden();
   expect(await workspace.locator('dl.shared-row').count()).toBe(2);
   if(screenshots) for(const [width,theme] of [[1440,'light'],[1440,'dark'],[640,'light']]) {
     await page.setViewportSize({width,height:1100});

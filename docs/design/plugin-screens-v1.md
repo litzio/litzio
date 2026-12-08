@@ -139,6 +139,17 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 
 플러그인 부품 갤러리 1440px 수동 비교: Select [밝음 전](assets/plugin-screen-controls-1717/before-select-light.png)·[후](assets/plugin-screen-controls-1717/after-select-light.png), [어두움 전](assets/plugin-screen-controls-1717/before-select-dark.png)·[후](assets/plugin-screen-controls-1717/after-select-dark.png). ContextMenu [밝음](assets/plugin-screen-controls-1717/menu-light.png)·[어두움](assets/plugin-screen-controls-1717/menu-dark.png). 소유자 시각 승인은 포함하지 않는다.
 
+### 대화상자와 팝오버
+
+- `ui.Dialog`는 독립 입력에 쓰는 본체 모달이다. `open: boolean`, `onOpenChange(open: boolean)`, `title: string`, `description?: string`, `children: ReactNode`, `actions: ReactNode`, `size?: "default" | "wide"`를 받는다. `actions`는 하단 동작 줄에 놓인다. Esc·바깥 클릭·닫기 단추는 모두 `onOpenChange(false)`를 호출한다. 초기 초점과 닫은 뒤 연 요소로의 복귀는 본체 Dialog 동작을 따른다.
+- `ui.Popover`는 대상 옆의 짧은 작업에 쓴다. `anchor: Element | null`, `open: boolean`, `onOpenChange(open: boolean)`, `children: ReactNode`, `side?: "top" | "right" | "bottom" | "left"`, `label: string`을 받는다. SVG 요소도 기준으로 쓸 수 있으며 `anchor`가 `null`이면 표시를 기다린다. `label`은 접근성 이름이다. 기본 방향은 아래이며 배치와 충돌 보정은 본체 Popover가 맡는다.
+
+두 부품의 열림 상태는 화면 코드가 관리한다. 내부의 `ui.FieldError`는 `portalContainer` 없이 표시된다. 화면 탭을 숨기면 함께 숨고, 화면을 다시 불러오거나 마운트 해제하면 열린 층도 정리된다.
+
+두 부품을 쓰려면 SDK 0.37.0 이상을 포함한 Litzio가 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 `--min-sdk 0.37.0` 또는 더 높은 요구 버전을 표시한다. 개발 갤러리의 Screen parts에서 예제를 확인할 수 있다.
+
+갤러리 1440px 캡처는 [닫힌 화면 밝음](assets/plugin-screen-surfaces-2283/screen-surfaces-before-1440-light.png), [닫힌 화면 어두움](assets/plugin-screen-surfaces-2283/screen-surfaces-before-1440-dark.png), 대화상자 [밝음](assets/plugin-screen-surfaces-2283/screen-dialog-1440-light.png)·[어두움](assets/plugin-screen-surfaces-2283/screen-dialog-1440-dark.png), 팝오버 [밝음](assets/plugin-screen-surfaces-2283/screen-popover-1440-light.png)·[어두움](assets/plugin-screen-surfaces-2283/screen-popover-1440-dark.png)이다. 640px 한국어 어두움은 [대화상자](assets/plugin-screen-surfaces-2283/screen-dialog-640-dark.png)와 [팝오버](assets/plugin-screen-surfaces-2283/screen-popover-640-dark.png), 1920×1080 밝음은 [대화상자](assets/plugin-screen-surfaces-2283/screen-dialog-1920-light.png)와 [팝오버](assets/plugin-screen-surfaces-2283/screen-popover-1920-light.png)를 참고한다.
+
 대표 시각 비교(합성 플러그인, Windows persistent Chrome):
 
 | 화면 | 변경 전 | 현재 |
