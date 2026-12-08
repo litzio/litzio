@@ -76,7 +76,9 @@ def face(file: str, unicode_range: str) -> str:
 
 
 def main() -> None:
-    text = "".join(path.read_text(encoding="utf-8") for path in (SITE / "index.html", SITE / "style.css"))
+    # The demos write their copy from script, so the page's characters are in site/js too.
+    sources = [SITE / "index.html", SITE / "style.css", *sorted((SITE / "js").glob("*.js"))]
+    text = "".join(path.read_text(encoding="utf-8") for path in sources)
     latin = set(range(0x20, 0x7F)) | set(range(0xA0, 0x100))
     page = latin | {ord(character) for character in text if ord(character) > 0x7F}
     hangul = {code for code in range(0xAC00, 0xD7A4) if len(chr(code).encode("euc_kr")) == 2}
