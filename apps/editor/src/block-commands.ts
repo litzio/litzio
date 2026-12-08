@@ -4,7 +4,8 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Fragment } from "@tiptap/pm/model";
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { type AdmonitionVariant, type FigureContent, type ListStyle, type ListDelimiter } from "@litzio/core";
-import { sectionMarker, sectionRange, type SectionMarker } from "@litzio/core/section";
+import { sectionRange, type SectionMarker } from "@litzio/core/section";
+import { sectionMarkers } from "./editor-section-markers.ts";
 import { isNewBlockPath } from "./tiptap-document.ts";
 import { referenceNumberText, NUMBERED_KINDS, type ReferenceTemplates } from "@litzio/core/numbering";
 import { addSectionLabel, hasSectionLabel } from "./cross-reference.tsx";
@@ -834,20 +835,6 @@ export function alignTableColumn(state: EditorState, index: number, align: strin
     tr.setNodeMarkup(cells[caret.column], undefined, { ...node.attrs, align });
   }
   return tr.scrollIntoView();
-}
-
-/** Section markers of the engine document's top-level blocks, as Core classifies read-model blocks. */
-function sectionMarkers(doc: EditorState["doc"]): SectionMarker[] {
-  const markers: SectionMarker[] = [];
-  doc.forEach(node => {
-    const heading = node.type.name === "heading";
-    markers.push(sectionMarker({
-      block: heading ? "heading" : endnoteLabel(node) !== undefined ? "footnote"
-        : node.type.name === "labelTarget" ? "target" : node.type.name,
-      level: Number(node.attrs.level),
-    }));
-  });
-  return markers;
 }
 
 /**
