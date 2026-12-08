@@ -593,8 +593,8 @@ function EditorApp() {
   const emptyEditorRef = useRef<DocumentEditorHandle>(null);
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
-  // Hiding task tabs must not change the user's document navigation preference.
-  const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind !== "text";
+  // Show Outline only beside a native document while retaining the user's docking choice.
+  const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind === "native";
   const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });

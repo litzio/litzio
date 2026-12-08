@@ -797,6 +797,8 @@ button {
   padding-inline: var(--space-1);
 }
 
+.app-shell--split [data-focused="true"] .document-tabs { background: transparent; }
+
 .document-tab {
   display: flex;
   flex: 0 0 auto;

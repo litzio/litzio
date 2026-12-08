@@ -16,10 +16,10 @@ export function OpenRefusalDialog({ openRefusal, setOpenRefusal, openRefusalRetu
             <DialogTitle>{i18n.t("Cannot open document")}</DialogTitle>
             <DialogDescription render={<div />} className="grid gap-4 [overflow-wrap:anywhere]">
               <p>{i18n.t("“{{name}}” is not a supported {{product}} document.", { name: openRefusal ? splitDocumentPath(openRefusal.path).name : "" })}</p>
+              <p>{openRefusal?.action}</p>
               <div className="open-refusal-details">
                 <p>{i18n.t("Technical details")}</p>
                 <p>{openRefusal?.reason}</p>
-                <p>{openRefusal?.action}</p>
               </div>
               <p>{document ? i18n.t("Your current document has not changed.") : i18n.t("No document was opened.")}</p>
             </DialogDescription>

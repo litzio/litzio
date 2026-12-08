@@ -776,8 +776,8 @@ Closing a dirty tab or one with unapplied drafts uses **Save / Don't save / Canc
 [ADR-0007 section 4](../adr/0007-editing-session-lifetime.md#4-미저장-작업-처리는-하나의-확인-대화상자를-재사용한다).
 Save uses that tab's existing Save path. Failure/conflict keeps it open; a failed Save while closing an inactive tab also shows a named shell error without changing the active tab. Cancel/Escape/outside dismissal
 changes nothing and restores the invoking control. Don't save closes without writing and deletes that session's recovery record. The dialog
-explains that Save and Don't save both discard unapplied property drafts, and Save includes applied
-content only. Pending Save disables its actions/dismissal and shortcuts cannot bypass it.
+warns that closing the tab discards unapplied property drafts. When drafts exist, the Save button
+is labeled **Save applied changes only**. Pending Save disables its actions/dismissal and shortcuts cannot bypass it.
 
 After Save succeeds, the live applied-document comparison is checked again. Newer applied edits
 keep the tab open with **Unsaved changes**; no retry or discard is automatic. Drafts alone do not

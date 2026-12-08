@@ -236,6 +236,11 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   // Command Center and Outline use focus, including a move from the other visible editor.
   const panel = page.getByTestId('document-panel');
   const expectDockedOutlineIn = async (side, rightId = aid) => {
+    const focusedRow = (side === 'left' ? left : right).locator('.document-tab-row');
+    const otherRow = (side === 'left' ? right : left).locator('.document-tab-row');
+    const background = row => row.evaluate(node => getComputedStyle(node).backgroundColor);
+    await expect.poll(() => background(focusedRow)).not.toBe(await background(otherRow));
+    await expect(focusedRow.getByRole('tablist', {name:'Documents'})).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(panel).toBeVisible();
     await expect(panel).not.toHaveClass(/document-panel--overlay/);
     const boxes = await page.evaluate(({ leftId, rightId }) => {
