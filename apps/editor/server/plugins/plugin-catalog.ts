@@ -398,6 +398,37 @@ async function copySourceBundle(directory: string, entry: CatalogEntry, archive:
   }
 }
 
+export async function mirrorBundles(origin: string, directory: string, ids: string[] | "all") {
+  const catalog = await readCatalog(directory);
+  const official = await readCatalog(origin);
+  const officialEntries = new Map(official.plugins.map(entry => [entry.id, entry]));
+  const entries = ids === "all" ? official.plugins : [...new Set(ids)].map(id => {
+    const entry = officialEntries.get(id);
+    if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by the official source.");
+    return entry;
+  });
+  if (!entries.length) return { entries, importedIds: [], sourceName: catalog.name, unreferencedBundles: 0 };
+
+  const archives = await listArchives(directory);
+  for (const entry of entries) {
+    await writePublishedBundle(directory, entry, archives, temporary => copySourceBundle(origin, entry, temporary));
+  }
+  const remaining = new Map(entries.map(entry => [entry.id, entry]));
+  const plugins = catalog.plugins.map(entry => {
+    const replacement = remaining.get(entry.id);
+    remaining.delete(entry.id);
+    return replacement ?? entry;
+  });
+  plugins.push(...remaining.values());
+  await replaceCatalog(directory, { ...catalog, plugins });
+
+  let unreferencedBundles = 0;
+  for (const entry of entries) {
+    unreferencedBundles += await pruneBundles(directory, entry.id, entry.file, archives);
+  }
+  return { entries, importedIds: entries.map(entry => entry.id), sourceName: catalog.name, unreferencedBundles };
+}
+
 export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total?: number) => void) {
   const archive = path.join(stage, "bundle.tgz");
   await copySourceBundle(directory, entry, archive, onCopy);

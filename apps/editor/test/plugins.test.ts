@@ -3103,6 +3103,36 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(officialInstall.receipt.outcome, "success", JSON.stringify(officialInstall));
 
   const second = await publish("2.0.0");
+  const mirrorTarget = path.join(root, "mirror");
+  mkdirSync(mirrorTarget);
+  const unrelated = { ...JSON.parse(JSON.stringify(first)), id: "fixture.unrelated", file: first.file.replace(id, "fixture.unrelated") };
+  const teamCatalog = { formatVersion: 1, name: "Team mirror", plugins: [first, unrelated] };
+  const teamIndex = path.join(mirrorTarget, "plugins.json");
+  writeFileSync(teamIndex, JSON.stringify(teamCatalog));
+  writeFileSync(path.join(mirrorTarget, first.file), bytes);
+  writeFileSync(path.join(mirrorTarget, unrelated.file), bytes);
+  const mirror = async (to: string, ids: string[] | "all") => await officialHost!.invoke("mirror", { to, ids }) as any;
+  assert.equal((await mirror("https://example.invalid/team", "all")).code, "source_read_only");
+  assert.equal((await mirror(officialShow.sourceId, "all")).code, "source_official");
+  const listed = JSON.parse(readFileSync(path.join(source, "plugins.json"), "utf8"));
+  listed.plugins[0] = { ...listed.plugins[0], name: "Official name", targetPlatform: "other-arch", icon: "File" };
+  writeFileSync(path.join(source, "plugins.json"), JSON.stringify(listed));
+  const officialBytes = readFileSync(path.join(source, second.file));
+  writeFileSync(path.join(source, second.file), Buffer.concat([officialBytes, Buffer.from("damaged")]));
+  assert.equal((await mirror(mirrorTarget, [id])).code, "bundle_hash_mismatch");
+  assert.equal(readFileSync(teamIndex, "utf8"), JSON.stringify(teamCatalog));
+  assert.ok(existsSync(path.join(mirrorTarget, first.file)));
+  writeFileSync(path.join(source, second.file), officialBytes);
+  const mirrored = await mirror(mirrorTarget, "all");
+  assert.equal(mirrored.receipt.outcome, "success", JSON.stringify(mirrored));
+  assert.deepEqual(mirrored.importedIds, [id]);
+  assert.equal(mirrored.unreferencedBundles, 0);
+  assert.deepEqual(readFileSync(path.join(mirrorTarget, second.file)), officialBytes);
+  assert.deepEqual(JSON.parse(readFileSync(teamIndex, "utf8")), { ...teamCatalog, plugins: [listed.plugins[0], unrelated] });
+  assert.ok(!existsSync(path.join(mirrorTarget, first.file)));
+  assert.deepEqual(readFileSync(path.join(mirrorTarget, unrelated.file)), bytes);
+  writeFileSync(path.join(source, "plugins.json"), JSON.stringify({ ...listed, plugins: [second] }));
+
   const check = (await invoke("check-updates", { id })).updates[0];
   assert.equal(check.available, true);
   assert.equal(check.sourceSha256, second.sha256);

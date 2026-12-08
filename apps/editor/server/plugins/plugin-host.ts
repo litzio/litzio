@@ -11,7 +11,7 @@ import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginP
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
-import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, mirrorBundles, normalizeSourceAddress, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
@@ -47,6 +47,7 @@ const publishInput = z.union([
 const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional(), replace: z.boolean().optional() });
 const sourceLocatorInput = z.strictObject({ source: z.string().min(1) });
 const unpublishInput = sourceLocatorInput.extend({ id: pluginId, sha256: sha256.optional() });
+const mirrorInput = z.strictObject({ to: z.string().min(1), ids: z.union([z.literal("all"), z.array(pluginId).min(1)]) });
 const sourceCreateInput = sourceLocatorInput.extend({ name: sourceName });
 
 
@@ -1171,18 +1172,19 @@ export class PluginHost {
 
   applyProgress() { return structuredClone([...this.applyAttempts.values()].reverse()); }
 
-  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; sourceName?: string; track?: GitHubTrack; to?: string; installed?: string; confirmEnv?: string[]; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string; sha256?: string; replace?: boolean } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
+  invoke(action: string, args: StorageInput & { template?: "greet" | "screen" | "chart"; directory?: string; digest?: string; registrationId?: string; trust?: boolean; settings?: Record<string, unknown>; operation?: string; version?: number; input?: unknown; name?: string; job?: string; root?: string; file?: string; files?: string[]; requestIds?: string[]; output?: string; requestId?: string; source?: string; sourceName?: string; track?: GitHubTrack; to?: string; installed?: string; confirmEnv?: string[]; targetPlatform?: string; minSdkVersion?: string; minHostVersion?: string; sha256?: string; replace?: boolean; ids?: string[] | "all" } = {}, creationScope: FileAccess = LOCAL_FILE_ACCESS, observationId?: string): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error("Plugin Host is closing"));
     if (action === "screen-invoke") return this.invokeOperation(args.operation!, args.input, undefined, args.plugin);
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
     if (action === "screen-storage" || action === "storage-show" || action === "storage-clear") return this.invokeStorage(action, args);
     const publishing = action === "publish" ? publishInput.parse(args) : undefined;
+    const mirroring = action === "mirror" ? mirrorInput.parse(args) : undefined;
     const unpublishing = action === "unpublish" ? unpublishInput.parse(args) : undefined;
     const catalogInstall = action === "install" && args.id !== undefined && args.source !== undefined ? catalogInstallInput.parse(args) : undefined;
     const creatingSource = action === "source-create" ? sourceCreateInput.parse(args) : undefined;
     const sourceLocator = ["source-add", "source-remove", "source-show", "source-writable", "source-publications"].includes(action) ? sourceLocatorInput.parse(args).source : creatingSource?.source;
     if (action === "source-list") z.strictObject({}).parse(args);
-    else if (!publishing && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
+    else if (!publishing && !mirroring && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
     if (action === "list") return this.list().then(plugins => ({ plugins, pluginSdkVersion: SDK_VERSION }));
     const github = this.github.forOperation();
     if (action === "source-plugins") return github.find(args.source!).then(found => ({ ...found,
@@ -1272,6 +1274,25 @@ export class PluginHost {
           "installed" in publishing && sha256.safeParse(publishing.to).success ? publishing.to : undefined);
         try { return { ...await this.publish(publishing, github, creationScope, progress), receipt: receipt("success") }; }
         catch (error) { return catalogFailure(error, "Unable to prepare and publish the plugin. Check the build output, dependencies, and source folder."); }
+      }
+      if (mirroring) {
+        try {
+          const official = (await this.sources.list()).find(source => source.official);
+          if (!official) throw new CatalogError("source_unavailable", "This build has no official plugin source.");
+          const officialTarget = new CatalogError("source_official", "Plugins cannot be imported into the official source.");
+          if (mirroring.to === official.sourceId ||
+              (isWebSource(mirroring.to) || path.isAbsolute(mirroring.to)) && normalizeSourceAddress(mirroring.to) === official.path) {
+            throw officialTarget;
+          }
+          assertWritableSource(mirroring.to);
+          const target = await this.sources.open(mirroring.to, true);
+          if (target.official) throw officialTarget;
+          assertWritableSource(target.directory);
+          if (creationScope) await catalogDirectory(target.directory, creationScope);
+          const origin = await this.sources.open(official.sourceId);
+          if (origin.directory === target.directory) throw officialTarget;
+          return { ...await mirrorBundles(origin.directory, target.directory, mirroring.ids), receipt: receipt("success") };
+        } catch (error) { return catalogFailure(error); }
       }
       if (unpublishing) {
         try {

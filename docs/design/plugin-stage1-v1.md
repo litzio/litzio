@@ -220,7 +220,7 @@ Host는 원본 폴더의 실제 경로, 설치 식별자, 번들 전 출처 dige
 
 ### 플러그인 배포처 (Plugin sources)
 
-Host는 폴더(Windows UNC 포함) 또는 HTTP(S) 폴더 주소의 `plugins.json`과 꾸러미를 읽는다. 웹 주소 끝에 `/`가 없으면 붙이고, 파일 다운로드 시 HTTP 리디렉트를 따른다. 웹 배포처는 읽기 전용이며 쓰기 확인, [올리기], [배포 제거…]를 제공하지 않는다. 웹 주소에 대한 `plugins publish --to`, `plugins unpublish --from`, `plugins sources create`는 `source_read_only`를 반환한다.
+Host는 폴더(Windows UNC 포함) 또는 HTTP(S) 폴더 주소의 `plugins.json`과 꾸러미를 읽는다. 웹 주소 끝에 `/`가 없으면 붙이고, 파일 다운로드 시 HTTP 리디렉트를 따른다. 웹 배포처는 읽기 전용이며 쓰기 확인, [올리기], [배포 제거…]를 제공하지 않는다. 웹 주소에 대한 `plugins publish --to`, `plugins unpublish --from`, `plugins mirror --to`, `plugins sources create`는 `source_read_only`를 반환한다.
 
 `plugins publish <폴더 또는 GitHub 주소> --to <폴더>`는 스냅샷을 준비하고 정적으로 검증한 뒤 `<id>--<sha256>.litzio-plugin.tgz`를 게시한다. 실행 폴더의 실제 파일과 디렉터리를 그대로 포함하고 `.git`은 제외한다. 실행에 필요한 `node_modules`, 자산·스킬·미리 빌드한 실행 파일·네이티브 모듈·WASM을 원래 상대 경로에 둔다. 배포자는 `target/` 같은 빌드 중간 폴더와 작성용 비밀값을 입력 폴더 밖에 둔다. 배포처 이름은 `--source-name "<이름>"`으로 지정한다. 이름만 바꿔도 목록을 교체한다. 이후 게시에서 옵션을 생략하면 저장한 이름을 유지한다. 게시 Host는 기존 잠금 파일 기반 의존성 준비와 화면 번들을 사용한다. 화면 원본이 있으면 staging에서 다시 번들하고, 미리 번들한 화면만 제출하면 해당 번들을 검증해 담는다. 플러그인별 빌드와 기동은 수행하지 않는다. GitHub 게시에는 기존 커밋·폴더 선택을 사용하며 커밋된 빌드 산출물도 폴더 게시와 같은 규칙으로 담는다. 필요한 빌드 산출물이 빠진 경우에는 빌드한 실행 폴더를 게시한다.
 
@@ -228,13 +228,15 @@ tar.gz의 루트에는 UTF-8 JSON `litzio-bundle.json`과 실행 폴더 `plugin/
 
 CLI에서 최소 버전을 낮추려면 값을 명시한다. 기존 최소 버전 필드를 없애는 CLI 옵션은 없으며, 네이티브 파일이 없는 꾸러미의 플랫폼 제한은 `--platform any`로 풀 수 있다.
 
-UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. 최상위 `name`은 공백을 제외한 1~160자 표시 이름이며 제어 문자를 허용하지 않는다. 이름이 없는 목록도 형식 버전 1이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체한다. 같은 Host에서 게시와 배포 제거는 순서대로 처리한다. 여러 Host에서 같은 폴더의 목록을 동시에 쓰는 것은 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
+UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. 최상위 `name`은 공백을 제외한 1~160자 표시 이름이며 제어 문자를 허용하지 않는다. 이름이 없는 목록도 형식 버전 1이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체한다. 같은 Host에서 게시·공식 꾸러미 가져오기·배포 제거는 순서대로 처리한다. 여러 Host에서 같은 폴더의 목록을 동시에 쓰는 것은 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
 
 게시 결과는 `entry`, 꾸러미의 `changed`, 선택적인 `sourceName`, 이름 변경 여부 `sourceNameChanged`, 압축 `bytes`, `contents: {fileCount,bytes,largest:[{path,bytes}]}`, `unreferencedBundles`, `warnings`와 receipt를 돌려준다. 큰 항목은 최대 5개이며 경로는 꾸러미 내부 상대 경로다. 펼친 크기가 300 MiB 이상이면 경고한다.
 
 `plugins unpublish <ID> --from <배포처 ID 또는 폴더>`는 기타 폴더 배포처의 항목을 게시와 같은 목록 교체 방식으로 뺀다. 화면은 확인한 항목의 해시를 보내며, 항목이 바뀌면 `source_changed`, 항목이 없으면 `plugin_not_listed`, 공식 배포처 ID를 지정하면 `source_official`로 거절한다. 결과는 빠진 `entry`, `unreferencedBundles`, receipt다.
 
-목록이 갱신되면 게시에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미를 정리하고, 배포 제거에서는 그 ID의 꾸러미를 모두 정리한다. 같은 ID의 꾸러미 이름과 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
+`plugins mirror <ID...> --to <배포처 ID 또는 폴더>` 또는 `plugins mirror --all --to <배포처 ID 또는 폴더>`는 빌드의 공식 배포처에서 고른 꾸러미를 기타 폴더 배포처로 가져온다. 공용 작업 `plugins.mirror`의 입력은 `{to,ids}`이며, `ids`는 ID 목록 또는 `"all"`이다. 공식 배포처를 대상으로 지정하면 `source_official`을 반환한다. 적용 시점의 공식 목록을 사용하고, 새 파일은 기존 꾸러미 다운로드·SHA-256 확인 경로로 바이트 그대로 복사한다. 같은 해시의 정상 파일은 재사용한다. 플랫폼과 최소 버전 조건은 항목에 그대로 보존한다. 설치와 재포장은 수행하지 않는다. 선택한 꾸러미를 모두 준비한 뒤 공식 목록의 항목 값으로 대상 목록을 한 번 교체하며, 대상 이름과 선택하지 않은 항목을 보존한다. 결과는 `entries`, `importedIds`, 선택적인 `sourceName`, `unreferencedBundles`와 receipt다.
+
+목록이 갱신되면 게시와 공식 꾸러미 가져오기에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미를 정리하고, 배포 제거에서는 그 ID의 꾸러미를 모두 정리한다. 같은 ID의 꾸러미 이름과 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
 
 `plugins sources add <폴더 또는 웹 주소>`는 목록을 확인하고 주소와 `sourceId`를 Host 설정에 저장한다. 설정의 기타 배포처 탭에서 [배포처 추가…]로도 두 주소를 입력할 수 있다. `sources list`는 `sources: [{sourceId,path,name?,official?}]`를 반환한다. `sources show <ID 또는 주소>`는 `{sourceId,name?,official?,formatVersion,plugins}`를 반환하며 각 항목에 `compatible`, 호환되지 않으면 `code`·`error`를 더한다. `sources remove <ID 또는 주소>`는 저장한 주소를 제거하고 설치본은 계속 작동한다. 같은 주소를 다시 추가하면 같은 ID가 할당된다. 웹 배포처는 정규화한 폴더 URL을 저장한다. 폴더 배포처는 Host가 해석한 실제 경로를 저장하므로, Windows의 연결된 네트워크 드라이브 문자 경로와 UNC 경로는 한 배포처가 된다. 드라이브 문자는 Host 프로세스의 사용자 세션에 연결돼 있어야 보인다. 추가·제거는 `{source:{sourceId,path,name?}}`를 반환한다. 등록 때 읽은 이름은 주소와 함께 저장하고, 조회에서는 현재 목록의 이름을 반환한다. 등록 목록과 카탈로그를 읽는 동안 적용 작업의 종료를 기다리지 않는다. 모든 작업 결과에 receipt가 있다.
 
@@ -246,7 +248,7 @@ UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,descrip
 
 공유 I/O는 목록·파일 접근 15초, 복사·다운로드 무진행 30초에 오류를 반환한다. 폴더 밖·권한 거부, 목록 손상·없음, 꾸러미 없음·해시 불일치, 플랫폼이나 최소 버전 불일치는 `code`와 `error`로 구별한다. 게시·설치·갱신·다시 읽기는 기존 `applyProgress`에 확인·다운로드/게시 바이트·설치본 교체·필요한 기동을 기록한다. 배포처 적용의 `sourceId`와 플러그인 ID로 설정을 다시 열어도 같은 행에 단계를 표시한다. 알려진 적용 실패는 `code`로 안내 문구를 선택한다. CLI는 사람이 실행할 때 stderr로 진행을 관찰하며 `--json`은 최종 결과만 반환한다.
 
-`plugins publish --installed <ID> --to <배포처 ID 또는 폴더>`는 등록이 가리키는 출처를 기존 staging과 게시 절차로 준비한다. GitHub에서 적용한 등록은 기록된 커밋과 플러그인 폴더를 사용한다. 로컬 등록은 현재 원본 폴더를 사용하며 같은 ID를 확인한다. 설치본에서 파일을 읽어 게시하지 않는다. 배포처에서 받은 등록에는 이 게시 작업을 제공하지 않는다.
+`plugins publish --installed <ID> --to <배포처 ID 또는 폴더>`는 등록이 가리키는 출처를 기존 staging과 게시 절차로 준비한다. GitHub에서 적용한 등록은 기록된 커밋과 플러그인 폴더를 사용한다. 로컬 등록은 현재 원본 폴더를 사용하며 같은 ID를 확인한다. 설치본에서 파일을 읽어 게시하지 않는다. 배포처에서 받은 등록에는 이 게시 작업을 제공하지 않는다. 공식 꾸러미 가져오기는 공식 목록을 원본으로 하는 별도 작업이다.
 
 설정의 기타 배포처 탭은 현재 목록과 설치된 플러그인의 합집합을 표시한다. 폴더 배포처를 선택하면 Host가 임시 형제 파일을 생성·삭제해 쓰기 가능을 비동기로 확인한다. 쓰기가 가능한 배포처에서 출처가 있는 행을 하나씩 올리거나, 바뀐 행을 순서대로 올릴 수 있다. 현재 목록에 있는 행은 확인을 거쳐 배포에서 뺄 수 있다. 로컬 원본의 최상위 `.env*` 파일은 이름을 보여 주고 계속할지 묻는다. Host는 실제 staging의 파일 이름이 확인한 것과 달라지면 게시를 거절한다. 기존 CLI의 원본 폴더 게시와 마찬가지로 작성용 비밀값은 원본 밖에 둔다.
 
@@ -325,7 +327,7 @@ HTTP·CLI JSON·비서 도구는 기존 `{errorKind,error,receipt}`를 유지하
 
 ## 제작과 설치
 
-CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `trust`, `enable`, `disable`, `reload`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. scope:folder 작업은 아직 지원하지 않는다. 비서용 제작 안내는 플러그인 기능이 있는 Host가 비서 작업 폴더에 두는 스킬 `.agents/skills/litzio-authoring/SKILL.md`이며(내용은 Host 배포물에 포함된 안내 하나에서 만든다), 메시지마다 붙이지 않고 플러그인을 만들거나 고치기 전에 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
+CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. scope:folder 작업은 아직 지원하지 않는다. 비서용 제작 안내는 플러그인 기능이 있는 Host가 비서 작업 폴더에 두는 스킬 `.agents/skills/litzio-authoring/SKILL.md`이며(내용은 Host 배포물에 포함된 안내 하나에서 만든다), 메시지마다 붙이지 않고 플러그인을 만들거나 고치기 전에 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
 
 loopback(127.* 또는 ::1) HTTP Host는 listen 완료 후 해당 listener의 정규화된 origin을 비서 child의 `LITZIO_HOST_ORIGIN`으로 전달한다. 비서는 이를 `--host`에 명시한다. CLI의 필수 주소 검증·실패 시 재실행 금지는 유지한다. origin이 없는 환경에서는 부모의 값을 상속하지 않으며 주소가 없다고 보고하고 중단한다. 연결 수명은 [비서 계약](main-agent-v1.md)을 따른다.
 

@@ -329,13 +329,14 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       mkdirSync(catalogSource, { recursive: true });
       mkdirSync(catalogEmpty, { recursive: true });
       mkdirSync(catalogNew, { recursive: true });
+      mkdirSync(path.join(catalogRoot, "official"), { recursive: true });
       writeFileSync(path.join(catalogEmpty, "plugins.json"), '{"formatVersion":1,"plugins":[]}');
       writeCodePluginManifest(catalogPlugin, { id: "fixture.catalog-screen", name: "Catalog screen fixture", version: "1.0.0", entry: "host.mjs",
         description: "Review the document and its source side by side.", screen: "screen.jsx" });
       const simpleHost = "return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}";
       writeFileSync(path.join(catalogPlugin, "host.mjs"), "import { existsSync } from 'node:fs'; import { setTimeout } from 'node:timers/promises';\nexport async function activate(){" +
         "const deadline=Date.now()+90000; while(!existsSync(" + JSON.stringify(activationGate) + ")){if(Date.now()>deadline)throw new Error('Activation gate expired'); await setTimeout(50);}" + simpleHost + "}");
-      if (screenshots) for (const plugin of otherCatalogPlugins) {
+      for (const plugin of screenshots ? otherCatalogPlugins : otherCatalogPlugins.slice(0, 2)) {
         const directory = path.join(catalogRoot, plugin.id);
         mkdirSync(directory, { recursive: true });
         writeCodePluginManifest(directory, { ...plugin, entry: "host.mjs", version: "1.0.0", screen: "screen.jsx" });
@@ -427,6 +428,7 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])];
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       catalog: {
+        official: path.join(catalogAccess, "official"),
         directory: path.join(catalogAccess, "author"), source: path.join(catalogAccess, "source"), empty: path.join(catalogAccess, "empty"), newSource: path.join(catalogAccess, "new"),
         async web() {
           const catalog = JSON.parse(readFileSync(path.join(catalogSource, "plugins.json"), "utf8"));
