@@ -220,7 +220,7 @@ Host는 원본 폴더의 실제 경로, 설치 식별자, 번들 전 출처 dige
 
 ### 플러그인 배포처 (Plugin sources)
 
-Host는 폴더(Windows UNC 포함) 또는 HTTP(S) 폴더 주소의 `plugins.json`과 꾸러미를 읽는다. 웹 주소 끝에 `/`가 없으면 붙이고, 파일 다운로드 시 HTTP 리디렉트를 따른다. 웹 배포처는 읽기 전용이며 쓰기 확인, [올리기], [배포에서 빼기…]를 제공하지 않는다. 웹 주소에 대한 `plugins publish --to`, `plugins unpublish --from`, `plugins sources create`는 `source_read_only`를 반환한다.
+Host는 폴더(Windows UNC 포함) 또는 HTTP(S) 폴더 주소의 `plugins.json`과 꾸러미를 읽는다. 웹 주소 끝에 `/`가 없으면 붙이고, 파일 다운로드 시 HTTP 리디렉트를 따른다. 웹 배포처는 읽기 전용이며 쓰기 확인, [올리기], [배포 제거…]를 제공하지 않는다. 웹 주소에 대한 `plugins publish --to`, `plugins unpublish --from`, `plugins sources create`는 `source_read_only`를 반환한다.
 
 `plugins publish <폴더 또는 GitHub 주소> --to <폴더>`는 스냅샷을 준비하고 정적으로 검증한 뒤 `<id>--<sha256>.litzio-plugin.tgz`를 게시한다. 실행 폴더의 실제 파일과 디렉터리를 그대로 포함하고 `.git`은 제외한다. 실행에 필요한 `node_modules`, 자산·스킬·미리 빌드한 실행 파일·네이티브 모듈·WASM을 원래 상대 경로에 둔다. 배포자는 `target/` 같은 빌드 중간 폴더와 작성용 비밀값을 입력 폴더 밖에 둔다. 배포처 이름은 `--source-name "<이름>"`으로 지정한다. 이름만 바꿔도 목록을 교체한다. 이후 게시에서 옵션을 생략하면 저장한 이름을 유지한다. 게시 Host는 기존 잠금 파일 기반 의존성 준비와 화면 번들을 사용한다. 화면 원본이 있으면 staging에서 다시 번들하고, 미리 번들한 화면만 제출하면 해당 번들을 검증해 담는다. 플러그인별 빌드와 기동은 수행하지 않는다. GitHub 게시에는 기존 커밋·폴더 선택을 사용하며 커밋된 빌드 산출물도 폴더 게시와 같은 규칙으로 담는다. 필요한 빌드 산출물이 빠진 경우에는 빌드한 실행 폴더를 게시한다.
 
@@ -228,13 +228,13 @@ tar.gz의 루트에는 UTF-8 JSON `litzio-bundle.json`과 실행 폴더 `plugin/
 
 CLI에서 최소 버전을 낮추려면 값을 명시한다. 기존 최소 버전 필드를 없애는 CLI 옵션은 없으며, 네이티브 파일이 없는 꾸러미의 플랫폼 제한은 `--platform any`로 풀 수 있다.
 
-UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. 최상위 `name`은 공백을 제외한 1~160자 표시 이름이며 제어 문자를 허용하지 않는다. 이름이 없는 목록도 형식 버전 1이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체한다. 같은 Host에서 게시와 배포에서 빼기는 순서대로 처리한다. 여러 Host에서 같은 폴더의 목록을 동시에 쓰는 것은 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
+UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. 최상위 `name`은 공백을 제외한 1~160자 표시 이름이며 제어 문자를 허용하지 않는다. 이름이 없는 목록도 형식 버전 1이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체한다. 같은 Host에서 게시와 배포 제거는 순서대로 처리한다. 여러 Host에서 같은 폴더의 목록을 동시에 쓰는 것은 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
 
 게시 결과는 `entry`, 꾸러미의 `changed`, 선택적인 `sourceName`, 이름 변경 여부 `sourceNameChanged`, 압축 `bytes`, `contents: {fileCount,bytes,largest:[{path,bytes}]}`, `unreferencedBundles`, `warnings`와 receipt를 돌려준다. 큰 항목은 최대 5개이며 경로는 꾸러미 내부 상대 경로다. 펼친 크기가 300 MiB 이상이면 경고한다.
 
 `plugins unpublish <ID> --from <배포처 ID 또는 폴더>`는 기타 폴더 배포처의 항목을 게시와 같은 목록 교체 방식으로 뺀다. 화면은 확인한 항목의 해시를 보내며, 항목이 바뀌면 `source_changed`, 항목이 없으면 `plugin_not_listed`, 공식 배포처 ID를 지정하면 `source_official`로 거절한다. 결과는 빠진 `entry`, `unreferencedBundles`, receipt다.
 
-목록이 갱신되면 게시에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미를 정리하고, 배포에서 뺄 때는 그 ID의 꾸러미를 모두 정리한다. 같은 ID의 꾸러미 이름과 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
+목록이 갱신되면 게시에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미를 정리하고, 배포 제거에서는 그 ID의 꾸러미를 모두 정리한다. 같은 ID의 꾸러미 이름과 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
 
 `plugins sources add <폴더 또는 웹 주소>`는 목록을 확인하고 주소와 `sourceId`를 Host 설정에 저장한다. 설정의 기타 배포처 탭에서 [배포처 추가…]로도 두 주소를 입력할 수 있다. `sources list`는 `sources: [{sourceId,path,name?,official?}]`를 반환한다. `sources show <ID 또는 주소>`는 `{sourceId,name?,official?,formatVersion,plugins}`를 반환하며 각 항목에 `compatible`, 호환되지 않으면 `code`·`error`를 더한다. `sources remove <ID 또는 주소>`는 저장한 주소를 제거하고 설치본은 계속 작동한다. 같은 주소를 다시 추가하면 같은 ID가 할당된다. 웹 배포처는 정규화한 폴더 URL을 저장한다. 폴더 배포처는 Host가 해석한 실제 경로를 저장하므로, Windows의 연결된 네트워크 드라이브 문자 경로와 UNC 경로는 한 배포처가 된다. 드라이브 문자는 Host 프로세스의 사용자 세션에 연결돼 있어야 보인다. 추가·제거는 `{source:{sourceId,path,name?}}`를 반환한다. 등록 때 읽은 이름은 주소와 함께 저장하고, 조회에서는 현재 목록의 이름을 반환한다. 등록 목록과 카탈로그를 읽는 동안 적용 작업의 종료를 기다리지 않는다. 모든 작업 결과에 receipt가 있다.
 

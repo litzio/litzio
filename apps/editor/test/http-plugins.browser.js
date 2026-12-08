@@ -311,13 +311,15 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await setCaptureLanguage("ko");
     await page.getByRole("tab", { name: "기타 배포처", exact: true }).click();
     await page.getByLabel("배포처 주소").selectOption({ label: "Team plugins" });
-    const unpublishKorean = page.getByRole("button", { name: "Catalog screen fixture 배포에서 빼기…", exact: true });
+    const unpublishKorean = page.getByRole("button", { name: "Catalog screen fixture 배포 제거…", exact: true });
     await expect(unpublishKorean).toBeVisible();
+    await expect(unpublishKorean).toHaveText("배포 제거…");
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
     await page.mouse.move(0, 0);
     await captureUnpublish("row", "640-dark-ko");
     await unpublishKorean.click();
-    const koreanDialog = page.getByRole("dialog", { name: "플러그인을 배포에서 뺄까요?", exact: true });
+    const koreanDialog = page.getByRole("dialog", { name: "플러그인 배포를 제거할까요?", exact: true });
+    await expect(koreanDialog.getByRole("button", { name: "배포 제거", exact: true })).toBeVisible();
     await captureUnpublish("confirm", "640-dark-ko");
     await koreanDialog.getByRole("button", { name: "취소", exact: true }).click();
     await page.setViewportSize({ width: 1440, height: 900 });
