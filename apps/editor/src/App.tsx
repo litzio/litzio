@@ -6,7 +6,7 @@ import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
-import { viewFileActions, type OpenPluginFile, type ViewFileAction } from "./views/view-file-actions.ts";
+import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
@@ -198,7 +198,8 @@ function EditorApp() {
   const [newDialog, setNewDialog] = useState(false);
   const [saveAsForm, setSaveAsForm] = useState<SaveAsForm>();
   const saveAsReturn = useRef<HTMLElement | null>(null);
-  const saveAsFocus = useRef<{ path: string; screenKey?: string } | null>(null);
+  const saveAsFocus = useRef<string | null>(null);
+  const pendingScreenCopy = useRef<{ path: string; client: HostClient; file: ViewFileAction } | null>(null);
   const [newDirectory, setNewDirectory] = useState("");
   const [newFolderDialog, setNewFolderDialog] = useState(false);
   const [undoConfirmation, setUndoConfirmation] = useState<{ edit?: boolean; name: string; resolve(value: boolean): void }>();
@@ -302,7 +303,7 @@ function EditorApp() {
       else if (group) activateTab(id);
       else placeTab(id);
       if (restore) rememberDetachedScreen(target, false);
-      if (targeted || group) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+      if (!focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     };
     if (existingGroup && !fileOpen && !restore) admit();
     else {
@@ -340,13 +341,13 @@ function EditorApp() {
     return openScreen(screen, { placement: { group }, focusTab: targetId !== activeId });
   }
 
-  const openPluginFile: OpenPluginFile = (entry, path, placement) => {
+  const openPluginFile = (entry: ViewFileAction, path: string, placement?: TabPlacement, focusTab?: boolean) => {
     if (busy || operationRef.current || continuation || !screenCatalog ||
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
     if (!current || (placement && !acceptsTabDrop(placement))) return false;
     return openScreen(current.screen, {
-      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement,
+      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement, focusTab,
     });
   };
 
@@ -962,7 +963,7 @@ function EditorApp() {
         const result = await openViewDocument(path, client, new AbortController().signal);
         if (result.status === "opened") {
           folders.reveal(path);
-          requestAnimationFrame(() => savedTabElement({ path })?.focus({ preventScroll: true }));
+          requestAnimationFrame(() => savedTabElement(path)?.focus({ preventScroll: true }));
           window.focus();
         }
         return result.status === "opened" ? "" : result.message;
@@ -1345,10 +1346,8 @@ function EditorApp() {
     } finally { operationRef.current = false; setFileOperationPending(false); }
   }
 
-  function savedTabElement(target: typeof saveAsFocus.current) {
-    const id = target && (target.screenKey
-      ? viewTabs.find(tab => tab.screen && tab.fileTarget && screenTargetKey(screenTarget(tab.screen, tab.fileTarget)) === target.screenKey)?.id
-      : openedTab(latestTabs.current, target.path)?.id);
+  function savedTabElement(path: string | null) {
+    const id = path && openedTab(latestTabs.current, path)?.id;
     return id ? globalThis.document.getElementById(`tab-${id}`) : null;
   }
 
@@ -1375,17 +1374,19 @@ function EditorApp() {
       form.client.assertCurrent();
       const group = navigation.groups.find(group => group.tabs.includes(form.id));
       if (pluginFile) {
-        const opened = detachedToken
-          ? mainWindow()?.litzioMainWindow?.openSavedScreenCopy(detachedToken, window, hostConnection.screenScope(form.client), pluginFile.action.id, path)
-          : openPluginFile(pluginFile, path);
-        if (!opened) throw new Error(i18n.t("Unavailable"));
-        saveAsFocus.current = { path, screenKey: screenTargetKey(screenTarget(pluginFile.screen, { path, actionId: pluginFile.action.id })) };
+        if (detachedToken) {
+          if (!mainWindow()?.litzioMainWindow?.openSavedScreenCopy(detachedToken, window, hostConnection.screenScope(form.client), pluginFile.action.id, path)) {
+            throw new Error(i18n.t("Unavailable"));
+          }
+        } else {
+          pendingScreenCopy.current = { path, client: form.client, file: pluginFile };
+        }
         return "";
       }
       const problem = detachedToken ? await mainWindow()?.litzioMainWindow?.openSavedCopy(detachedToken, window, form.client.url("/"), path)
         : await openFile(path, "", group?.id, form.client, undefined, false, undefined, true);
       if (problem !== "") throw new Error(problem || i18n.t("Unavailable"));
-      saveAsFocus.current = { path };
+      saveAsFocus.current = path;
     } catch (cause) {
       setError(i18n.t("Saved {{name}}. Could not open it: {{reason}}", { name: splitDocumentPath(path).name, reason: messageOf(cause) }));
     }
@@ -2647,6 +2648,15 @@ function EditorApp() {
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}
+        onClosed={() => {
+          // The dialog restores focus during teardown. Open the copy afterward
+          // so the tab's commit owns the keyboard focus handoff.
+          const copy = pendingScreenCopy.current;
+          pendingScreenCopy.current = null;
+          if (copy && (copy.client !== hostConnection.getScreenClient() || !openPluginFile(copy.file, copy.path, undefined, true))) {
+            setError(i18n.t("Saved {{name}}. Could not open it: {{reason}}", { name: splitDocumentPath(copy.path).name, reason: i18n.t("Unavailable") }));
+          }
+        }}
         onClose={() => { if (!operationRef.current) setSaveAsForm(undefined); }} />
       <NewDialog
         open={newDialog}

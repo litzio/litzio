@@ -417,7 +417,7 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await page.evaluate(()=>{window.open=()=>null;});
   await secondRow.getByRole('link').click(); await expect(row).toHaveAttribute('aria-selected','true');
   // Hidden tooltips must not enlarge the work tab after a normal hover and window resize.
-  await workspace.getByRole('figure',{name:'Measurements',exact:true}).locator('.recharts-line-dot').last().hover();
+  await workspace.getByRole('figure',{name:'Measurements',exact:true}).locator('.recharts-wrapper').hover();
   await expect(workspace.locator('.recharts-tooltip-wrapper')).toBeVisible();
   await select.hover(); await page.setViewportSize({width:640,height:1000});
   await expect.poll(()=>workspace.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
