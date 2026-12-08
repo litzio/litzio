@@ -68,6 +68,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
   const gutter = useRef<HTMLDivElement>(null);
   const drag = useRef<{ index: number; doc: ProseMirrorNode } | null>(null);
   const [blocks, setBlocks] = useState<{ top: number; height: number; name: string; endnote: boolean; sourcePath: string;
+    hiddenByFold: boolean;
     heading?: { level: number; center: number };
     cell?: { top: number; left: number; width: number; height: number } }[]>([]);
   // Event handlers read the latest measured geometry, not the controls' last render.
@@ -163,6 +164,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
       const cell = cellRect && right > left ? { top: (cellRect.top - hostRect.top) / scale, left: (left - hostRect.left) / scale,
         width: (right - left) / scale, height: cellRect.height / scale } : undefined;
       return {top: top / scale, height: height / scale, endnote, heading,
+        hiddenByFold: element instanceof HTMLElement && element.classList.contains("heading-fold-hidden"),
         cell,
         sourcePath: String(node.attrs.sourcePath ?? ""),
         name: endnote ? "endnote" : node.type.name.replace(/Block$/, "").toLowerCase()};
@@ -173,6 +175,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
         const current = next[index];
         return block.top === current.top && block.height === current.height && block.name === current.name &&
           block.endnote === current.endnote && block.sourcePath === current.sourcePath &&
+          block.hiddenByFold === current.hiddenByFold &&
           block.heading?.level === current.heading?.level && block.heading?.center === current.heading?.center &&
           JSON.stringify(block.cell) === JSON.stringify(current.cell);
       }) ? previous : next);
@@ -374,7 +377,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
     {cursor && editingFlowBlocks.has(cursor.name) && <div className="editing-block-bar" data-testid="editing-block-bar"
       data-block-index={cursorBlock} aria-hidden="true" style={{ top: cursor.top, height: cursor.height }} />}
     {blocks.map((block, index) => {
-      if (!block.height || block.name === "htmlcomment") return null;
+      if (block.hiddenByFold || block.name === "htmlcomment") return null;
       const pos = positions[index] ?? -1;
       const canFold = block.heading && folding?.available.has(pos);
       if (readOnly && !showHeadingLevels && !canFold) return null;
@@ -413,7 +416,7 @@ export const BlockHandles = memo(function BlockHandles({ readOnly = false, showH
         height: `calc(${linkTarget.height}px + 2 * var(--space-block-hover-block))`}} />}
     {saveLocations.map((location, index) => {
       const block = blocks[location.index];
-      if (!block?.height) return null;
+      if (!block || block.hiddenByFold) return null;
       return <div key={index}>
         <div className="block-save-error" data-testid="block-save-error" data-block-index={location.index}
           style={{top: `calc(${block.top}px - var(--space-block-hover-block))`,
