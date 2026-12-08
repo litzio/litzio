@@ -6,10 +6,11 @@
 
 .plugin-github-address { display: flex; gap: var(--space-2); align-items: center; }
 .plugin-github-address > input { flex: 1; min-width: 0; }
-.plugin-github-choices { display: grid; gap: var(--space-1); border: 0; margin: 0; padding: 0; min-width: 0; }
-.plugin-github-choice { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-1); cursor: pointer; min-width: 0; }
-.plugin-github-choice input { flex-shrink: 0; }
-.plugin-github-choice:has(input:disabled) { cursor: default; }
+.plugin-github-choices, .plugin-mirror-choices { display: grid; gap: var(--space-1); border: 0; margin: 0; padding: 0; min-width: 0; }
+.plugin-github-choice, .plugin-mirror-choice { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-1); cursor: pointer; min-width: 0; }
+.plugin-github-choice input, .plugin-mirror-choice input { flex-shrink: 0; }
+.plugin-mirror-choices { max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
+.plugin-github-choice:has(input:disabled), .plugin-mirror-choice:has(input:disabled) { cursor: default; }
 .plugin-github-name { overflow-wrap: anywhere; }
 .plugin-github-choice .settings-description { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-github-choice .screen-status, .plugin-github-track-override { margin-inline-start: auto; white-space: nowrap; }
@@ -74,6 +75,7 @@
 .plugin-sources, .plugin-source-form { display: grid; gap: var(--space-3); min-width: 0; }
 .plugin-source-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
 .plugin-source-info { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.plugin-source-comparison { display: grid; justify-items: end; gap: var(--space-1); }
 .plugin-source-location { display: flex; align-items: center; min-width: 0; gap: var(--space-1); }
 .plugin-source-address { min-width: 0; overflow-wrap: anywhere; }
 .plugin-source-official { align-items: center; }

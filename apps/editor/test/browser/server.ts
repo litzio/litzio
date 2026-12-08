@@ -23,6 +23,8 @@ const scenarios: string[] = JSON.parse(process.env.LITZIO_BROWSER_SCENARIOS ?? "
 const rejectionFixture = scenarios.some(name => name === "save-session" || name === "document-view-editing")
   ? pathToFileURL(path.join(REPOSITORY_ROOT, "apps/editor/test/browser/local-write-rejection.mjs")).href : undefined;
 
+const officialCatalogFixture = pathToFileURL(path.join(REPOSITORY_ROOT, "apps/editor/test/browser/official-catalog.mjs")).href;
+
 if (process.env.LITZIO_BROWSER_HOST === "http") {
   // The public production CLI deliberately rejects port zero. Ask the OS for
   // an available ephemeral port, then let the CLI bind strictly. If another
@@ -36,11 +38,18 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
   await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
   const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR;
   const uncCatalog = catalogRoot && process.env.LITZIO_BROWSER_CATALOG_UNC === "1" ? catalogAccessPath(catalogRoot, true) : undefined;
+  const fixtures = rejectionFixture ? ["--import", rejectionFixture] : [];
+  if (scenarios.includes("http-plugins") && catalogRoot) {
+    const { brand } = await import("../../../../brand.ts");
+    process.env.LITZIO_BROWSER_OFFICIAL_URL = brand.defaultPluginSource;
+    process.env.LITZIO_BROWSER_OFFICIAL_CATALOG = path.join(catalogRoot, "official");
+    fixtures.push("--import", officialCatalogFixture);
+  }
   const child = fork(path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), [
     "daemon", "run", "--channel", "development", "--port", String(port),
     "--root", "tmp/http-host-a", "--root", "tmp/http-host-b",
     ...(uncCatalog ? ["--root", uncCatalog] : []),
-  ], { cwd: REPOSITORY_ROOT, execArgv: rejectionFixture ? ["--import", rejectionFixture] : [],
+  ], { cwd: REPOSITORY_ROOT, execArgv: fixtures,
     stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
   child.stdout!.on("data", chunk => process.stdout.write(chunk));
   child.stderr!.on("data", chunk => process.stderr.write(chunk));
@@ -76,24 +85,8 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
   process.env.LITZIO_GITHUB_API_URL = github.url;
   if (scenarios.includes("plugin-settings-tabs") && process.env.LITZIO_BROWSER_SCREENSHOTS !== "true") {
     const { brand } = await import("../../../../brand.ts");
-    const { readFile } = await import("node:fs/promises");
-    const fetch = globalThis.fetch;
-    const base = brand.defaultPluginSource;
-    const directory = path.join(process.env.LITZIO_BROWSER_RUN_DIR!, "plugin-catalog", "source");
-    // Serve fixture catalog bytes at the build's address inside the Vite Host.
-    globalThis.fetch = async (input, options) => {
-      const url = String(input);
-      if (!base || !url.startsWith(base)) return fetch(input, options);
-      const file = url.slice(base.length);
-      if (!/^(?:plugins\.json|[a-z0-9.-]+\.litzio-plugin\.tgz)$/.test(file)) return new Response(null, { status: 404 });
-      try {
-        const bytes = await readFile(path.join(directory, file), { signal: options?.signal ?? undefined });
-        return new Response(new Uint8Array(bytes), { headers: { "Content-Length": String(bytes.length) } });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Response(null, { status: 404 });
-        throw error;
-      }
-    };
+    const { serveOfficialCatalog } = await import(officialCatalogFixture);
+    serveOfficialCatalog(brand.defaultPluginSource, path.join(process.env.LITZIO_BROWSER_RUN_DIR!, "plugin-catalog", "source"));
   }
   const { createServer } = await import("vite");
   const server = await createServer({ root: path.join(REPOSITORY_ROOT, "apps/editor"), server: { host: "127.0.0.1", port: 0, strictPort: true } });

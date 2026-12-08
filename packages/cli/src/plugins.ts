@@ -7,7 +7,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -95,6 +95,13 @@ const pluginActions: Record<string, ActionParser> = {
   register: tokens => githubRequest(tokens) ?? directoryRequest(tokens),
   "source-plugins": tokens => tokens.length === 3 ? githubRequest(tokens) : undefined,
   publish: publishRequest,
+  mirror: tokens => {
+    const ids = tokens.slice(2, -2);
+    const to = tokens.at(-1);
+    if (tokens.at(-2) !== "--to" || !to || to.startsWith("--") || !ids.length) return undefined;
+    if (ids.length === 1 && ids[0] === "--all") return { action: "mirror", to, ids: "all" };
+    return ids.some(id => id.startsWith("--")) ? undefined : { action: "mirror", to, ids };
+  },
   unpublish: ([, action, id, from, source, ...rest]) =>
     id && !id.startsWith("--") && from === "--from" && source && !source.startsWith("--") && !rest.length
       ? { action, id, source } : undefined,
@@ -176,7 +183,7 @@ export async function pluginCli(args: string[]): Promise<number> {
     dispatched = true;
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
     const action = String(body.action);
-    const timeout = ["update", "reload", "publish", "unpublish", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
+    const timeout = ["update", "reload", "publish", "unpublish", "mirror", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
       ? 600_000 : action.startsWith("source-") ? 60_000 : 30_000;
     const endpoint = new URL(["file-actions", "notifications"].includes(action) ? "/api/plugin-screens" : "/api/plugins", origin);
     const observationId = !args.includes("--json") && (["publish", "update", "reload"].includes(String(body.action)) || body.action === "install" && body.source) ? randomUUID() : undefined;

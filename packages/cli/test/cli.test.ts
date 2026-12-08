@@ -3566,6 +3566,7 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
   const forwarded: [string[], unknown][] = [
     [["list"], { action: "list" }], [["register", "C:/host/example"], { action: "register", directory: "C:/host/example" }],
     [["notifications"], { action: "notifications" }],
+    [["mirror", "--all", "--to", "C:/host/team"], { action: "mirror", to: "C:/host/team", ids: "all" }],
     [["file-actions", "C:/sample/File.DOCX"], { action: "file-actions", path: "C:/sample/File.DOCX" }],
     [["bundle", "C:/host/example"], { action: "bundle", directory: "C:/host/example" }],
     [["dependencies", "C:/host/example"], { action: "dependencies", directory: "C:/host/example" }],

@@ -337,6 +337,70 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await sourceTab.click();
     await panel.getByLabel("Source address", { exact: true }).selectOption({ label: "Team plugins" });
   }
+  // Import a real archive through the Host. Keep two other rows to show the
+  // comparison with a differing archive and the reason a missing row cannot publish.
+  const [notes, layout] = sourceFixture.other;
+  cli("publish", sourceFixture.directory, "--to", sourceFixture.official);
+  cli("publish", notes.directory, "--to", sourceFixture.official);
+  cli("publish", layout.directory, "--to", sourceFixture.official);
+  cli("publish", layout.directory, "--to", sourceFixture.newSource, "--platform", "unsupported-cpu");
+  const officialId = cli("sources", "list").sources.find(source => source.official).sourceId;
+  cli("install", notes.id, "--source", officialId);
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await sourceSelect.selectOption({ label: "New team source" });
+  const importButton = panel.getByRole("button", { name: "Import from official source…", exact: true });
+  await importButton.click();
+  const importDialog = page.getByRole("dialog", { name: "Import from official source…", exact: true });
+  await expect(importDialog.getByRole("checkbox", { name: /Catalog screen fixture/ })).toBeVisible();
+  await importDialog.getByRole("checkbox", { name: "Select all plugins", exact: true }).check();
+  await expect(importDialog.getByRole("checkbox", { name: /Notes export/ })).toBeChecked();
+  await importDialog.getByRole("checkbox", { name: /Notes export/ }).uncheck();
+  await importDialog.getByRole("checkbox", { name: /Layout preview/ }).uncheck();
+  const captureMirror = name => page.screenshot({
+    path: `tmp/plugin-mirror-2279/${name}.png`,
+    style: ".plugin-source-location, .activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path, .document-tab-name { visibility: hidden !important; }",
+  });
+  if (screenshots) {
+    await page.mouse.move(0, 0);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await captureMirror("dialog-1440-" + theme);
+    }
+  }
+  await importDialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(importDialog).toBeHidden();
+  await expect(row().getByText("Matches official source", { exact: true })).toBeVisible();
+  await expect(row(layout.name).getByText("New version in official source", { exact: true })).toBeVisible();
+  await expect(row(notes.name).getByText("Not in this source", { exact: true })).toBeVisible();
+  await expect(row(notes.name).getByText("Installed from another source.", { exact: true })).toBeVisible();
+  if (screenshots) {
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await captureMirror("list-1440-" + theme);
+    }
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await captureMirror("list-1920-dark");
+    await page.setViewportSize({ width: 640, height: 900 });
+    await setCaptureLanguage("ko");
+    await page.getByRole("tab", { name: "기타 배포처", exact: true }).click();
+    await page.getByLabel("배포처 주소", { exact: true }).selectOption({ label: "New team source" });
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await expect(page.getByText("공식과 같음", { exact: true })).toBeVisible();
+    await expect(page.getByText("공식에 새 버전", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "기타 배포처", exact: true }).evaluate(tab => tab.scrollIntoView({ block: "start" }));
+    await captureMirror("list-640-dark-ko");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setCaptureLanguage("en");
+    await sourceTab.click();
+  }
+  await sourceSelect.selectOption({ label: "New team source" });
+  await row(layout.name).getByRole("button", { name: "Import official version", exact: true }).click();
+  await expect(importDialog.getByRole("checkbox", { name: /Layout preview/ })).toBeChecked();
+  await importDialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(row(layout.name).getByText("Matches official source", { exact: true })).toBeVisible();
+  cli("unregister", notes.id);
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await sourceSelect.selectOption({ label: "Team plugins" });
   await receive.click();
   const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
   await expect(replaceDialog.getByText(/Settings and data are kept/)).toBeVisible();
