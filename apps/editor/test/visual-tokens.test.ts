@@ -151,6 +151,9 @@ test("every accent preset meets text, primary-action, focus and control contrast
       for (const fg of ["text", "text-muted", "text-subtle"]) check(fg, bg, 4.5);
     for (const fg of ["info", "warning", "danger"]) check(fg, "surface-muted", 4.5);
     if (preset.startsWith("dark-")) for (const bg of ["paper", "surface-subtle"]) check("border", bg, 3);
+    for (const kind of ["document", "pdf", "word", "spreadsheet", "slides", "audio", "image", "code", "archive", "other"]) {
+      for (const bg of ["surface-subtle", "surface-hover"]) check(`explorer-file-${kind}`, bg, 3);
+    }
     // Highlight set words (#2020) are document text on paper, including Flat.
     const light = palettes.get(preset.replace(/^dark-/u, "light-"))!;
     for (const color of HIGHLIGHT_COLORS) {
