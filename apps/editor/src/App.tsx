@@ -1813,11 +1813,15 @@ function EditorApp() {
     void openRelativeFileLinkRef.current(href, documentPath, client);
   }, [setError]);
   async function openRelativeFileLink(href: string, documentPath: string, client: HostClient) {
-    const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     const target = relativeFileLink(href) ?? href;
     if (!documentPath) return setError({ key: "Save this document before opening a relative file link." });
     const path = resolveRelativeFileLink(href, documentPath);
     if (!path) return setError({ key: "The linked file could not be opened: {{path}}", values: { path: target } });
+    return openAbsoluteFileLink(path, target, client);
+  }
+
+  async function openAbsoluteFileLink(path: string, target: string, client: HostClient) {
+    const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     const root = folders.rootOf(path);
     const openedRoot = openedRoots.find(item => item.path === root);
     if (!openedRoot) return setError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
