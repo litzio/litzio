@@ -1,6 +1,7 @@
 import { useNotifications } from "./components/ui/notification-center.tsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Info, Plus } from "lucide-react";
+import { CopyButton } from "./components/CopyButton.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
@@ -137,7 +138,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const filterInput = useRef<HTMLInputElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const sourceId = source?.sourceId;
-  const canCheckWrite = !official && !/^https?:\/\//i.test(source?.path ?? "");
+  const webSource = /^https?:\/\//i.test(source?.path ?? "");
+  const canCheckWrite = !official && !webSource;
   const installRevision = JSON.stringify(plugins.map(plugin => [plugin.id, plugin.installationId]));
   const reload = () => setRevision(value => value + 1);
   useEffect(() => {
@@ -207,7 +209,13 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     } finally { setAttempt(undefined); }
   };
 
-  const writable = canCheckWrite && sourceWriteCheck?.id === sourceId && sourceWriteCheck?.writable;
+  const checkedWritable = sourceWriteCheck?.id === sourceId ? sourceWriteCheck?.writable : undefined;
+  const writable = canCheckWrite && checkedWritable;
+  const checkingWrite = canCheckWrite && checkedWritable === undefined;
+  const writeHint = webSource ? "Web plugin sources are read-only."
+    : checkingWrite ? "Checking whether this folder allows publishing and unpublishing."
+      : writable ? "You can publish and unpublish plugins in this folder."
+        : "You cannot publish or unpublish plugins in this folder.";
   const publications = publicationState?.id === sourceId ? publicationState?.rows : undefined;
   const rows = catalog.entries && [...new Set([
     ...catalog.entries.map(entry => entry.id), ...(official ? [] : plugins.map(plugin => plugin.id)),
@@ -314,6 +322,22 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           }}>{i18n.t("Remove…")}</Button>
         </div>
       </div>}
+      <div className="plugin-source-info">
+        <div className="plugin-source-location">
+          <span className="type-helper plugin-source-address">{source.path}</span>
+          <CopyButton key={source.sourceId} text={source.path} label={i18n.t("Copy source address")} iconOnly />
+        </div>
+        <span className="type-helper">{i18n.t(webSource ? "Web source" : "Folder source")}</span>
+        {!official ? <span className="plugin-status">
+          <Status variant="plain" tone={checkingWrite ? "progress" : writable ? "ok" : "neutral"}
+            label={i18n.t(checkingWrite ? "Checking…" : writable ? "Writable" : "Read-only")} />
+          <Tooltip>
+            <TooltipTrigger render={<Button size="icon-sm" variant="ghost"
+              aria-label={i18n.t("Source write status details")} aria-description={i18n.t(writeHint)} />}><Info /></TooltipTrigger>
+            <TooltipContent>{i18n.t(writeHint)}</TooltipContent>
+          </Tooltip>
+        </span> : null}
+      </div>
       {catalog.problem ? <InPlaceStatus tone="error">{catalog.problem}</InPlaceStatus> : null}
       {!catalog.entries && !catalog.problem ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
       {rows?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} /> : null}
