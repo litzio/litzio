@@ -84,7 +84,8 @@ export function CommandCenter({ open, initialQuery, items, returnFocus, onClose 
                   <Combobox.GroupLabel className="type-group-title command-center-group-label">{i18n.t(label)}</Combobox.GroupLabel>
                   {items.map(item => (
                     <Combobox.Item key={item.id} value={item} index={visible.indexOf(item)} disabled={item.disabled}
-                      className="command-center-result" aria-label={item.label}>
+                      className="command-center-result" aria-label={item.label}
+                      aria-description={(kind === "file" || kind === "document") && items.some(other => other !== item && other.label === item.label) ? item.detail : undefined}>
                       <item.icon aria-hidden="true" size={16} />
                       <span className="command-center-result-copy">
                         <span className="command-center-result-label">{item.label}</span>

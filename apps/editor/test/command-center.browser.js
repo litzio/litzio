@@ -1,6 +1,6 @@
 // The command center only dispatches existing shell actions. These checks protect its focus,
 // keyboard/modal handoff, active-tab targeting and real file Save/Reload integration.
-async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayout, screenshots = false }) => {
+async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayout, expect, screenshots = false }) => {
   page.setDefaultTimeout(10000);
   const check = (ok, message) => { if (!ok) throw Error(message); };
   const origin = page.url().split('/').slice(0,3).join('/');
@@ -382,7 +382,22 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   await page.keyboard.press('Escape'); await center().waitFor({state:'detached'});
 
   // Ensure settings search matches a Refresh folder path on every checkout and OS.
-  await openFolder([root, 'tmp', 'command-center-settings'].join(sep));
+  const secondFolder = [root, 'tmp', 'command-center-settings'].join(sep);
+  await openFolder(secondFolder);
+  await open('notes.txt');
+  const notesResults = center().getByRole('group', { name: 'File', exact: true }).getByRole('option', { name: 'notes.txt', exact: true });
+  check(await notesResults.count() === 2, 'Both notes.txt candidates must be available');
+  const secondNotes = [secondFolder, 'notes.txt'].join(sep);
+  for (const path of [file('notes.txt'), secondNotes]) {
+    await expect(notesResults.filter({ hasText: path })).toHaveAccessibleDescription('Explorer · ' + path);
+  }
+  const secondNotesId = await notesResults.filter({ hasText: secondNotes }).getAttribute('id');
+  if (await activeResult() !== secondNotesId) await page.keyboard.press('ArrowDown');
+  check(await activeResult() === secondNotesId, 'Keyboard selection did not reach the second folder');
+  await page.keyboard.press('Enter');
+  await center().waitFor({state:'detached'});
+  await waitForActivePath(page, secondNotes);
+  await page.getByRole('button', { name: 'Close notes.txt', exact: true }).click();
 
   if (screenshots) {
     await run('Settings');

@@ -95,6 +95,9 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await page.reload();
     const start = page.getByTestId('document-start');
     await start.waitFor();
+    await page.setViewportSize({width:1440, height:900});
+    const outlinePanel = page.getByTestId('document-panel');
+    await expect(outlinePanel).toBeHidden();
     // The start is the app's, not a document: no paper, and the product mark above its title (#298).
     if (await start.evaluate(n => n.closest('.document') !== null || getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
       getComputedStyle(n).boxShadow !== 'none') || !await start.locator('.document-start-mark:visible').isVisible()) {
@@ -131,6 +134,7 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
       return [...paper.querySelectorAll('h1, h2, p, button')].filter(node => node.getBoundingClientRect().right > edge + 0.5).map(node => node.textContent);
     });
     await page.setViewportSize({width:1280, height:720});
+    await page.setViewportSize({width:1440, height:900});
     if (overflow.length) throw new Error(`The start leaves the paper at 640px: ${JSON.stringify(overflow)}`);
     await start.getByRole('button', {name:/^open-files/}).click();
     await page.getByRole('region', {name:'open-files', exact:true}).waitFor();
@@ -138,6 +142,19 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await page.getByTestId('folder').getByRole('treeitem', {name:'litzio-a.md', exact:true}).click();
     await start.waitFor({state:'detached'});
     if (await page.getByTestId('current-file').getAttribute('title') !== pathA) throw new Error('Choosing a tree file did not leave the start');
+    await expect(outlinePanel).toBeVisible();
+    const outlineToggle = page.getByRole('button', {name:'Outline', exact:true});
+    for (const open of [false, true]) {
+      await outlineToggle.click();
+      await expect(outlinePanel).toBeVisible({visible:open});
+      await page.getByRole('button', {name:'Close litzio-a.md', exact:true}).click();
+      await start.waitFor();
+      await expect(outlinePanel).toBeHidden();
+      await page.getByTestId('folder').getByRole('treeitem', {name:'litzio-a.md', exact:true}).click();
+      await start.waitFor({state:'detached'});
+      await expect(outlinePanel).toBeVisible({visible:open});
+    }
+    await page.setViewportSize({width:1280, height:720});
     await page.reload();
     await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     if (await page.getByTestId('current-file').getAttribute('title') !== pathA) throw new Error('Reload did not restore the chosen document');
@@ -186,7 +203,9 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     const rejectLong = route => route.fulfill({status:400,json:{code:'native-metadata',error:'Not a native document',issue:{reason:`Invalid frontmatter: ${longPath}`,action:'Create a new document and paste the text.'}}});
     await page.route('**/api/document?*', rejectLong);
     await openDocument(page, longPath);
-    await measureLongDialog('refusal', page.getByRole('dialog', {name:'Cannot open document',exact:true}));
+    const refusal = page.getByRole('dialog', {name:'Cannot open document',exact:true});
+    await expect(refusal).toHaveAccessibleDescription(/is not a supported .* document\. Create a new document and paste the text\. Technical details Invalid frontmatter:/);
+    await measureLongDialog('refusal', refusal);
     await page.getByRole('button', {name:'OK',exact:true}).click();
     await page.getByRole('dialog').waitFor({state:'detached'});
     await page.unroute('**/api/document?*', rejectLong);
@@ -288,7 +307,8 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
     await page.getByTestId('equation-latex').fill('x + draftClose');
     await closeA();
-    await confirmation.getByText(/Unapplied property drafts will be lost with both Save and Don't save/).waitFor();
+    await confirmation.getByText('Unapplied property drafts will be lost if you close this tab. Cancel to keep editing.', {exact:true}).waitFor();
+    await expect.poll(() => confirmation.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
     await capture('drafts');
     await page.keyboard.press('Escape');
     await confirmation.waitFor({state:'detached'});
@@ -296,12 +316,12 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     failNext = true;
     const beforeFailure = await snapshot();
     await closeA();
-    await confirmation.getByRole('button',{name:'Save',exact:true}).click();
+    await confirmation.getByRole('button',{name:'Save applied changes only',exact:true}).click();
     await page.getByText('Save failed',{exact:true}).filter({visible:true}).waitFor();
     await confirmation.waitFor({state:'detached'});
     if (await snapshot() !== beforeFailure || await page.getByTestId('equation-latex').inputValue() !== 'x + draftClose') throw new Error('Failed Save lost a draft');
     await closeA();
-    await confirmation.getByRole('button',{name:'Save',exact:true}).click();
+    await confirmation.getByRole('button',{name:'Save applied changes only',exact:true}).click();
     await confirmation.waitFor({state:'detached'});
     if (await page.getByTestId('current-file').getAttribute('title') !== pathB || JSON.stringify(requests.at(-1)).includes('draftClose')) throw new Error('Close Save applied a draft');
 
@@ -317,7 +337,7 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     if (await page.getByTestId('current-file').getAttribute('title') !== pathB) throw new Error('Inactive close Cancel changed the active tab');
     failNext = true;
     await closeA();
-    await confirmation.getByRole('button',{name:'Save',exact:true}).click();
+    await confirmation.getByRole('button',{name:'Save applied changes only',exact:true}).click();
     await confirmation.waitFor({state:'detached'});
     await page.getByTestId('error').filter({hasText:'Could not save “litzio-a.md”'}).waitFor();
     if (await page.getByTestId('current-file').getAttribute('title') !== pathB || await page.getByRole('tab',{name:'litzio-a.md, Unsaved changes',exact:true}).count() !== 1) throw new Error('Inactive Save failure changed B or removed A');

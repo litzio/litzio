@@ -489,7 +489,7 @@ async (page, { openPath, expect, screenshots, recoveryRecords }) => {
   await right.getByRole('button', {name:'Close reading.md',exact:true}).click();
   const guard = page.getByRole('dialog', {name:'Save changes?',exact:true});
   await expect(guard).toBeVisible();
-  await expect(guard.getByRole('button',{name:'Save',exact:true})).toBeDisabled();
+  await expect(guard.getByRole('button',{name:'Save applied changes only',exact:true})).toBeDisabled();
   await guard.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(right.getByTestId('view-read')).toHaveAttribute('aria-pressed','true');
   await right.getByRole('button', {name:'Close reading.md',exact:true}).click();

@@ -224,7 +224,11 @@ ACP 연결(GitHub Copilot·Ollama)에서 기록을 다시 열면 사용자 텍�
 
 비서는 창·탭·설정 조회, 탭·폴더 조작, 표시 설정 변경·되돌리기를 제공하지 않는다. 사용자가 직접 조작한다. 대화 관찰·질문·문서 변경 보기와 되돌리기는 유지한다.
 
-사용자 메시지는 오른쪽 말풍선, 비서 답변은 왼쪽 본문으로 표시하고 턴 끝에서 전체 답변을 복사한다. 클립보드 실패 시 수동 복사 안내를 실행한 단추에 붙인다. 일부 스킬을 불러오지 못하면 입력창에 이유를 붙이고 불러온 후보는 계속 선택할 수 있다.
+사용자 메시지는 오른쪽 말풍선, 비서 답변은 왼쪽 본문으로 표시하고 턴 끝에서 전체 답변을 복사한다. 클립보드 실패 시 수동 복사 안내를 실행한 단추에 붙인다.
+
+새 대화의 빈 상태 제목은 ‘어떤 작업을 맡길까요?’다.
+
+Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 선택한다. 스킬 조회 실패 시 목록을 숨기고 방향키는 입력창의 기본 동작으로 두며, 슬래시 질의가 남아 있는 동안 Enter로 전송하지 않는다. Shift+Enter는 개행하고 한글 등 IME 조합 중 키는 입력기가 처리한다. 일부 스킬을 불러오지 못하면 입력창에 이유를 붙이고 불러온 후보는 계속 선택할 수 있다.
 글이 있는 사용자 메시지 아래에는 hover·keyboard focus 때 ‘메시지 복사’와 ‘다시 사용’ 아이콘이 보인다. ‘다시 사용’은 그 메시지의 글만 입력창에 넣는다. 입력창이 비어 있으면 채우고, 내용이 있으면 끝에 줄을 바꿔 덧붙인 뒤 입력창에 focus한다. 첨부는 다시 붙이지 않으며 보낸 메시지를 고치거나 대화를 되감지 않는다.
 
 입력창·머리 밝음 [전](assets/assistant-composer-1811/before-composer-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-composer-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-dark-ko.png) · 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)

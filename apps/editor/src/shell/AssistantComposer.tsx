@@ -99,11 +99,12 @@ export function AssistantComposer({ draft, previews, uploading, disabled, placeh
   onSend(): void; onPasteImages(images: File[]): void;
 }) {
   const { input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex, chooseReference } = draft;
+  const showSkillOptions = mention !== null && !skillProblem;
   const skillErrorId = useId();
   const skillError = mention && (skillProblem || skillCatalog?.errors.map(error => `${error.path}: ${error.message}`).join("; "));
   return <>
     <ReferenceChips composer uploading={uploading} previews={previews} references={references} remove={draft.removeReference} />
-    {mention && !skillProblem ? <div className="assistant-reference-options" role="listbox" id="assistant-reference-options" aria-label={i18n.t("Codex skills")}>
+    {showSkillOptions ? <div className="assistant-reference-options" role="listbox" id="assistant-reference-options" aria-label={i18n.t("Codex skills")}>
       {matches.map((file, index) => <Button variant="ghost" size="sm" type="button" role="option" id={`assistant-reference-${index}`}
         aria-selected={candidateIndex === index} key={file.path} title={file.path} onMouseDown={event => event.preventDefault()} onClick={() => chooseReference(file)}>
         {file.displayName ?? file.name}
@@ -118,22 +119,31 @@ export function AssistantComposer({ draft, previews, uploading, disabled, placeh
       if (!images.length) return;
       event.preventDefault();
       onPasteImages(images);
-    }} ref={input} aria-controls={mention && !skillProblem ? "assistant-reference-options" : undefined} aria-expanded={mention && !skillProblem ? true : undefined}
+    }} ref={input} aria-controls={showSkillOptions ? "assistant-reference-options" : undefined} aria-expanded={showSkillOptions ? true : undefined}
       aria-describedby={skillError ? skillErrorId : undefined}
-      aria-activedescendant={mention && matches[candidateIndex] ? `assistant-reference-${candidateIndex}` : undefined}
+      aria-activedescendant={showSkillOptions && matches[candidateIndex] ? `assistant-reference-${candidateIndex}` : undefined}
       aria-label={i18n.t("Message assistant")} placeholder={placeholder} value={message}
       onChange={event => draft.change(event.target.value, event.target.selectionStart)}
       disabled={disabled} onKeyDown={event => {
-        if (mention && !event.nativeEvent.isComposing) {
-          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); draft.closeMention(); return; }
-          if (["ArrowDown", "ArrowUp"].includes(event.key)) {
-            event.preventDefault();
-            setCandidateIndex(index => matches.length ? (index + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length : 0);
-            return;
-          }
-          if (event.key === "Enter") { event.preventDefault(); if (matches[candidateIndex]) chooseReference(matches[candidateIndex]); return; }
+        if (event.nativeEvent.isComposing) return;
+        if (mention && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          draft.closeMention();
+          return;
         }
-        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend(); } }} />
+        if (showSkillOptions && matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+          event.preventDefault();
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          setCandidateIndex(index => (index + step + matches.length) % matches.length);
+          return;
+        }
+        if (event.key !== "Enter" || event.shiftKey) return;
+        event.preventDefault();
+        // A pending slash query also blocks sending when loading the options fails.
+        if (showSkillOptions && matches[candidateIndex]) chooseReference(matches[candidateIndex]);
+        if (!mention) onSend();
+      }} />
     <FieldError id={skillErrorId} portalContainer={portalContainer}>{skillError ? `${i18n.t("Could not load some skills.")} ${skillError}` : null}</FieldError>
   </>;
 }
