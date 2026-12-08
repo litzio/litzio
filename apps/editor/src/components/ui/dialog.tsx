@@ -10,6 +10,9 @@ import { XIcon } from "lucide-react"
 
 const ModalContext = React.createContext(true)
 
+// Base UI marks kept-mounted content hidden after it finishes closing.
+export const DIALOG_SHORTCUT_BLOCKER = '[data-slot="dialog-content"]:not([hidden])'
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <ModalContext.Provider value={props.modal !== false}>
     <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -44,10 +47,12 @@ function DialogContent({
   children,
   ref,
   finalFocus,
+  keepMounted,
   preserveOutsideFocus,
   showCloseButton = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
+  keepMounted?: boolean
   showCloseButton?: boolean
   /** Guard a return target. A predicate can let an operation's focus handoff take precedence. */
   preserveOutsideFocus?: boolean | (() => boolean)
@@ -67,7 +72,7 @@ function DialogContent({
     }
   }, [ref])
   return (
-    <DialogPortal>
+    <DialogPortal keepMounted={keepMounted}>
       {/* Nested dialogs need their own backdrop above the parent popup for outside dismissal. */}
       <DialogOverlay forceRender />
       <DialogPrimitive.Popup

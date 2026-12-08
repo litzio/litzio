@@ -247,6 +247,38 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await page.setViewportSize({width:1440,height:1000});
   await navigation.getByRole('button',{name:'Screen parts',exact:true}).click();
   await expect(page.getByRole('combobox',{name:'Target measurement',exact:true})).toBeVisible();
+  if (screenshots) {
+    const setLanguage = language => page.evaluate(async language => {
+      const { i18n } = await import('/src/i18n.ts');
+      await i18n.changeLanguage(language);
+    }, language);
+    const states = page.getByRole('group',{name:'Example state',exact:true});
+    await states.getByRole('button',{name:'Error',exact:true}).click();
+    for (const [width, height, theme, language] of [
+      [1440, 900, 'light', 'en'], [1440, 900, 'dark', 'en'],
+      [640, 900, 'dark', 'ko'], [1920, 1080, 'light', 'en'],
+    ]) {
+      await setLanguage(language);
+      await page.setViewportSize({width,height});
+      await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+      const edit = page.getByRole('button',{name: language === 'ko' ? '측정 범위 편집' : 'Edit measurement range',exact:true});
+      const rename = page.getByRole('button',{name: language === 'ko' ? '측정 이름' : 'Measurement name',exact:true});
+      await edit.scrollIntoViewIfNeeded();
+      if (width === 1440) await page.screenshot({path:`tmp/screen-surfaces-before-${width}-${theme}.png`});
+      await edit.click();
+      await expect(page.getByRole('alert').filter({hasText: /at least as large|최솟값 이상/})).toBeVisible();
+      await page.screenshot({path:`tmp/screen-dialog-${width}-${theme}.png`});
+      await page.keyboard.press('Escape');
+      await expect(edit).toBeFocused();
+      await rename.click();
+      await expect(page.getByRole('dialog',{name: language === 'ko' ? '측정 이름' : 'Measurement name'})).toBeVisible();
+      await page.screenshot({path:`tmp/screen-popover-${width}-${theme}.png`});
+      await page.keyboard.press('Escape');
+    }
+    await states.getByRole('button',{name:'Default',exact:true}).click();
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+  }
   // Item list rows: name first with the hidden status still named, one column per details position,
   // outline-style arrows, Enter opens, and collapsing keeps focus on the group title.
   const itemList = page.locator('.task-surface').filter({has:page.getByRole('heading',{name:'Item list',exact:true})});

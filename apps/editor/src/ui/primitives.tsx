@@ -1,5 +1,6 @@
 import { useLayoutEffect, type HTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Tooltip } from "@base-ui/react/tooltip";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { i18n } from "../i18n.ts";
 import { cn } from "../lib/utils.ts";
@@ -9,8 +10,9 @@ export function fieldErrorText(message: string) {
 }
 
 /** The input or action names this message with aria-describedby. */
-export function FieldError({ id, side = "bottom", align = "start", anchor, portalContainer, children }: {
+export function FieldError({ id, side = "bottom", align = "start", anchor, portalContainer, passive, children }: {
   id: string; side?: "top" | "bottom"; align?: "start" | "end"; anchor?: HTMLElement | null; portalContainer?: HTMLElement | null; children: ReactNode;
+  passive?: boolean;
 }) {
   useTranslation();
   const shown = !!children;
@@ -27,11 +29,24 @@ export function FieldError({ id, side = "bottom", align = "start", anchor, porta
     };
   }, [anchor, id, shown]);
   if (!shown) return null;
+  const getAnchor = () => anchor ?? document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(id)}"]`);
+  const message = <div id={id} role="alert">{typeof children === "string" ? fieldErrorText(children) : children}</div>;
+  // A text-only hint inside a popup must not insert its own Tab guards.
+  if (passive) return <Tooltip.Root open onOpenChange={(_, event) => { event.cancel(); event.allowPropagation(); }}>
+    <Tooltip.Portal className="ui-portal contents" container={portalContainer}>
+      <Tooltip.Positioner anchor={getAnchor} side={side} align={align} sideOffset={4} className="field-error-positioner isolate z-50">
+        <Tooltip.Popup data-slot="popover-content" role="presentation"
+          className="field-error-popover max-h-[var(--available-height)] overflow-y-auto rounded-lg border text-sm shadow-[var(--shadow-overlay)] outline-hidden">
+          {message}
+        </Tooltip.Popup>
+      </Tooltip.Positioner>
+    </Tooltip.Portal>
+  </Tooltip.Root>;
   return <Popover open modal={false}>
-    <PopoverContent portalContainer={portalContainer} anchor={() => anchor ?? document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(id)}"]`)}
+    <PopoverContent portalContainer={portalContainer} anchor={getAnchor}
       side={side} align={align} initialFocus={false} finalFocus={false}
       className="field-error-popover" positionerClassName="field-error-positioner" role="presentation">
-      <div id={id} role="alert">{typeof children === "string" ? fieldErrorText(children) : children}</div>
+      {message}
     </PopoverContent>
   </Popover>;
 }

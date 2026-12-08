@@ -63,7 +63,7 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 ### 피드백의 세 자리 (#2206)
 
 1. 작업 결과와 백그라운드 소식은 [ui.Notifications](#화면-알림-2056)로 보낸다. 작업 시작 시 그 작업의 이전 오류를 해제하고, 새 실패는 새 ID를 사용한다.
-2. 입력 오류와 대화상자 안 실패는 본체의 `ui.FieldError`를 관련 입력이나 버튼에 붙인다. `React.useId()`로 얻은 `id`와 오류 문자열을 넘기고, 오류가 있는 동안 해당 컨트롤의 `aria-describedby`에 ID를 더한다. 잘못된 입력에는 `aria-invalid`도 설정한다. 선택 `side`는 `"bottom"`(기본) 또는 `"top"`이다. 자체 모달이 포털이나 네이티브 dialog를 사용하면 해당 컨테이너를 `portalContainer`로 넘긴다. 본체 Popover가 배치와 충돌 보정을 맡으며 탭을 숨기면 말풍선도 숨긴다.
+2. 입력 오류와 대화상자 안 실패는 본체의 `ui.FieldError`를 관련 입력이나 버튼에 붙인다. `React.useId()`로 얻은 `id`와 오류 문자열을 넘기고, 오류가 있는 동안 해당 컨트롤의 `aria-describedby`에 ID를 더한다. 잘못된 입력에는 `aria-invalid`도 설정한다. 선택 `side`는 `"bottom"`(기본) 또는 `"top"`이다. 자체 모달이 포털이나 네이티브 dialog를 사용하면 해당 컨테이너를 `portalContainer`로 넘긴다. 공용 배치와 충돌 보정을 사용하며 탭을 숨기면 말풍선도 숨긴다.
 3. 읽기 실패·로딩·빈 결과·연결 끊김은 기존 영역의 내용 대신 `ui.InPlaceStatus`를 그린다. 해당 영역의 높이와 폭은 화면이 유지한다. `tone`은 `"info"`(기본) 또는 `"error"`이며 메시지와 필요한 재시도 동작을 자식으로 둘 수 있다.
 
 `ui.FieldError`와 `ui.InPlaceStatus`에는 SDK 0.35.0 이상을 포함한 Litzio가 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 `--min-sdk 0.35.0` 또는 더 높은 요구 버전을 표시한다.
@@ -138,6 +138,17 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 제작자·비서에게 전달하는 디자인 안내의 단일 출처는 SDK의 SCREEN_UI_GUIDANCE다. authoring skill은 이 문자열을 그대로 포함한다. 제공 부품 사용을 강제하지 않으며 디자인 품질을 자동 보장하지 않는다. 저장된 문서를 보거나 블록 안의 내용을 고칠 때는 DocumentView를, 자료와 문서 블록을 대응해서 볼 때는 [LinkedDocumentView](#자료와-문서-블록의-연결-띠)를 사용한다.
 
 플러그인 부품 갤러리 1440px 수동 비교: Select [밝음 전](assets/plugin-screen-controls-1717/before-select-light.png)·[후](assets/plugin-screen-controls-1717/after-select-light.png), [어두움 전](assets/plugin-screen-controls-1717/before-select-dark.png)·[후](assets/plugin-screen-controls-1717/after-select-dark.png). ContextMenu [밝음](assets/plugin-screen-controls-1717/menu-light.png)·[어두움](assets/plugin-screen-controls-1717/menu-dark.png). 소유자 시각 승인은 포함하지 않는다.
+
+### 대화상자와 팝오버
+
+- `ui.Dialog`는 독립 입력에 쓰는 본체 모달이다. `open: boolean`, `onOpenChange(open: boolean)`, `title: string`, `description?: string`, `children: ReactNode`, `actions: ReactNode`, `size?: "default" | "wide"`를 받는다. `actions`는 하단 동작 줄에 놓인다. Esc·바깥 클릭·닫기 단추는 모두 `onOpenChange(false)`를 호출한다. 초기 초점과 닫은 뒤 연 요소로의 복귀는 본체 Dialog 동작을 따른다.
+- `ui.Popover`는 대상 옆의 짧은 작업에 쓴다. `anchor: Element | null`, `open: boolean`, `onOpenChange(open: boolean)`, `children: ReactNode`, `side?: "top" | "right" | "bottom" | "left"`, `label: string`을 받는다. SVG 요소도 기준으로 쓸 수 있으며 `anchor`가 `null`이면 표시를 기다린다. `label`은 접근성 이름이다. 기본 방향은 아래이며 배치와 충돌 보정은 본체 Popover가 맡는다.
+
+두 부품의 열림 상태는 화면 코드가 관리한다. 내부의 `ui.FieldError`는 `portalContainer` 없이 표시되며, 대화상자의 키보드 초점 순서를 바꾸지 않는다. 화면 탭을 숨기면 열린 표면과 그 초점 경계가 함께 비활성화되고, 활성 문서에서 저장 단축키를 쓸 수 있다. 화면 탭으로 돌아오면 편집 중이던 입력값이 유지된다. 화면을 다시 불러오거나 마운트 해제하면 열린 층도 정리된다.
+
+두 부품을 쓰려면 SDK 0.37.0 이상을 포함한 Litzio가 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 `--min-sdk 0.37.0` 또는 더 높은 요구 버전을 표시한다. 개발 갤러리의 Screen parts에서 예제를 확인할 수 있다.
+
+갤러리 1440px 캡처는 [닫힌 화면 밝음](assets/plugin-screen-surfaces-2283/screen-surfaces-before-1440-light.png), [닫힌 화면 어두움](assets/plugin-screen-surfaces-2283/screen-surfaces-before-1440-dark.png), 대화상자 [밝음](assets/plugin-screen-surfaces-2283/screen-dialog-1440-light.png)·[어두움](assets/plugin-screen-surfaces-2283/screen-dialog-1440-dark.png), 팝오버 [밝음](assets/plugin-screen-surfaces-2283/screen-popover-1440-light.png)·[어두움](assets/plugin-screen-surfaces-2283/screen-popover-1440-dark.png)이다. 640px 한국어 어두움은 [대화상자](assets/plugin-screen-surfaces-2283/screen-dialog-640-dark.png)와 [팝오버](assets/plugin-screen-surfaces-2283/screen-popover-640-dark.png), 1920×1080 밝음은 [대화상자](assets/plugin-screen-surfaces-2283/screen-dialog-1920-light.png)와 [팝오버](assets/plugin-screen-surfaces-2283/screen-popover-1920-light.png)를 참고한다.
 
 대표 시각 비교(합성 플러그인, Windows persistent Chrome):
 
