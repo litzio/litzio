@@ -12,7 +12,6 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
         turns: [{ id: 'turn', status: 'inProgress', items: [
           { id: 'user', kind: 'user', text: '문서를 검토해 주세요.', submissionId: body.submissionId },
           ...statuses.map((status, i) => ({ id: 'tool-' + i, kind: 'tool', text: '문서 검토 · report.md', status })),
-          { id: 'result', kind: 'tool', text: 'create_document', status: 'completed', toolResult: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ path: 'C:/Documents/report.md', revision: 'a'.repeat(64) }) }] } },
           { id: 'question', kind: 'question', text: '', question: { requestId: 'scope', turnId: 'turn', delivery: 'blocking', status: 'pending', questions: [{ id: 'scope', header: '검토 범위', question: '어떤 내용을 검토할까요?', isOther: true, isSecret: false, options: [{ label: '전체 문서', description: '근거와 결론을 함께 확인합니다.' }] }] } }
         ] }] };
       return r.fulfill({ json: { submission: { id: body.submissionId, status: 'accepted', conversationId: conversation.id }, conversation } });
@@ -78,8 +77,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
         await trigger.click();
       }
       if (state === 'history') { await panel.getByRole('button', { name: '대화 기록', exact: true }).click(); await expect(panel.locator('.assistant-history')).toBeVisible(); }
-      if (state === 'work') { await expect(panel.getByTestId('assistant-result')).toBeVisible(); await panel.locator('.assistant-transcript').evaluate(el => el.scrollTop = 0); }
-      if (state === 'cards') { await panel.getByTestId('assistant-question').scrollIntoViewIfNeeded(); }
+      if (state === 'work') { await expect(panel.locator('.assistant-steps').first()).toBeVisible(); await panel.locator('.assistant-transcript').evaluate(el => el.scrollTop = 0); }
       expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.screenshot({ path: `docs/design/assets/panel-headers-assistant-1686/after-${state}-${width}-${theme}-ko.png`, mask: [page.locator('.activity-bar-status'), page.locator('.document-location'), page.locator('.sidebar-folder-header')] });
       if (width === 640 && state === 'empty') {
@@ -95,7 +93,6 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   };
   await capture('empty');
   await panel.getByRole('textbox').fill('Review'); await panel.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(panel.getByTestId('assistant-result')).toBeVisible();
   {
     const labels = ['Completed', 'Completed', 'Failed', 'Declined', 'Stopped', 'In progress', 'In progress', 'In progress', 'Unknown status'];
     for (const [i, label] of labels.entries()) {
@@ -108,5 +105,5 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     const colors = await panel.locator('.assistant-steps').nth(2).locator('summary').evaluate(el => [getComputedStyle(el.querySelector('.type-helper')).color, getComputedStyle(el.querySelector('.screen-status')).color]);
     expect(colors[0]).not.toEqual(colors[1]);
   }
-  await capture('work'); await capture('cards'); await capture('history');
+  await capture('work'); await capture('history');
 }

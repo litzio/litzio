@@ -6,7 +6,6 @@ import { useHostClient } from "../host-context.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
-import type { FileIdentity } from "../../shared/file-operations.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, Paperclip, TextCursorInput, X, ArrowUp, ArrowDown, Square, Check, Brain, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
@@ -44,19 +43,18 @@ export type AssistantButtonStatus = "working" | "completed" | "attention" | unde
 type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
   providerReadRevision: number; onProviderRecheck(): void;
   onUndoChange(path: string, undo: () => Promise<unknown>): Promise<boolean>;
-  onOpen(path: string, client: HostClient): Promise<void>; onUndo(result: { path: string; revision: string; identity?: FileIdentity }, client: HostClient): Promise<boolean>;
+  onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string };
   onReferenceConsumed(request: { path: string }): void;
   documentPath: string; folders: string[]; documentDirty: boolean };
 
 /** A concrete shell surface; it does not introduce a plugin contribution API. */
-export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, documentPath, folders, documentDirty, onOpen, onUndo, referenceRequest, onReferenceConsumed }: Props) {
+export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
   useTranslation();
   const client = useHostClient();
   const request = createAssistantRequest(client);
   const changeFocus = useRef<HTMLElement | null>(null);
   const [changeComparison, setChangeComparison] = useState<{ path: string; load(signal: AbortSignal): Promise<Comparison> }>();
-  const [removed, setRemoved] = useState<string[]>([]);
   const [history, setHistory] = useState<AssistantConversationInfo[] | null>(null);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
@@ -156,13 +154,6 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       input.current?.focus();
     }
   }, [open, ready, enabled, setup]);
-  const resultFocus = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    if (!pending && resultFocus.current) {
-      const target = resultFocus.current; resultFocus.current = null;
-      if (target.isConnected && open) target.focus();
-    }
-  }, [pending, open]);
   const run = async (action: (isCurrent: () => boolean) => Promise<void>, control: HTMLElement | null = sendControl.current, fromHistory = false) => {
     if (busy.current) return;
     busy.current = true;
@@ -219,28 +210,6 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const effectiveEffort = provider === "ollama" && catalogModel && !efforts?.some(value => value.reasoningEffort === effort) ? catalogModel.defaultReasoningEffort : effort;
   useEffect(() => { if (effort !== effectiveEffort) setEffort(effectiveEffort); }, [effort, effectiveEffort, setEffort]);
   const effortLabel = (value: string) => i18n.t((provider === "ollama" && efforts?.find(option => option.reasoningEffort === value)?.description || value) as MessageKey);
-  const resultPaths = [...new Set(conversation?.turns.flatMap(turn => turn.items.flatMap(item => {
-    const result = createdDocument(item); return result ? [result.path] : [];
-  })) ?? [])];
-  const normalizedPath = (path: string) => path.replaceAll("\\", "/");
-  const relativePath = (path: string) => {
-    const normalized = normalizedPath(path);
-    const root = folders.map(folder => normalizedPath(folder).replace(/\/+$/, ""))
-      .sort((a, b) => b.length - a.length).find(folder => normalized.startsWith(folder + "/"));
-    return root ? normalized.slice(root.length + 1) : normalized;
-  };
-  const resultLabel = (path: string) => {
-    const relative = relativePath(path);
-    // Include the root name only when separate opened folders have the same relative path.
-    const sameRelative = resultPaths.some(other => other !== path && relativePath(other) === relative);
-    const candidate = sameRelative ? normalizedPath(path) : relative;
-    const parts = candidate.split("/");
-    for (let count = 1; count < parts.length; count++) {
-      const label = parts.slice(-count).join("/");
-      if (!resultPaths.some(other => other !== path && (sameRelative ? normalizedPath(other) : relativePath(other)).split("/").slice(-count).join("/") === label)) return label;
-    }
-    return candidate;
-  };
   // A provider failure reaches both the diagnostic and the model list; report that reason once.
   const providerNotice = setup || providerProblem;
   const errorNotice = resumeProblem?.message || problem;
@@ -381,27 +350,6 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
             </div>)} /> : null)}
           </div>
           {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
-          {turn.items.map(item => {
-            const result = createdDocument(item);
-            if (!result) return null;
-            const deleted = removed.includes(item.id);
-            return <div key={item.id} className="assistant-result" tabIndex={-1} data-testid="assistant-result">
-              <strong className="type-item-name">{i18n.t(deleted ? "Created file deleted" : "Document created")}</strong>
-              <Tooltip><TooltipTrigger render={<span className="type-body" tabIndex={0} aria-label={result.path} />}>
-                {resultLabel(result.path)}
-              </TooltipTrigger><TooltipContent className="break-all">{result.path}</TooltipContent></Tooltip>
-              <div><Button size="sm" variant="outline" disabled={pending || deleted} onClick={event => void run(() => onOpen(result.path, client), event.currentTarget)}>{i18n.t("Open")}</Button>
-              <Button size="sm" variant="destructive" disabled={pending || deleted} onClick={event => {
-                const trigger = event.currentTarget;
-                const card = trigger.closest<HTMLElement>(".assistant-result");
-                resultFocus.current = trigger;
-                void run(async isCurrent => {
-                  if (await onUndo(result, client) && isCurrent()) { setRemoved(previous => [...previous, item.id]); resultFocus.current = card; }
-                }, trigger);
-              }}>{i18n.t("Undo creation")}</Button></div>
-              {!deleted ? <small className="type-helper">{i18n.t("Undo deletes the created file.")}</small> : null}
-            </div>;
-          })}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
             composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
           {turn.status === "inProgress" ? <p className="assistant-progress type-helper" role="status">{i18n.t(conversation.userInput?.turnId === turn.id ? "Needs your attention" : turn.items.at(-1)?.kind === "assistant" ? "Writing answer…" : "Thinking…")}</p> : null}
@@ -502,15 +450,6 @@ function AssistantWorkStep({ item, active, running, onDisclosure, actions }: { a
 }
 function activityStatus(value: string) {
   return value === "interrupted" ? i18n.t("Stopped") : ["inProgress", "pending", "running"].includes(value) ? i18n.t("In progress") : ["completed", "success"].includes(value) ? i18n.t("Completed") : value === "failed" ? i18n.t("Failed") : value === "declined" ? i18n.t("Declined") : i18n.t("Unknown status");
-}
-
-function createdDocument(item: import("../../shared/assistant.ts").AssistantConversationItem): { path: string; revision: string; identity?: FileIdentity } | null {
-  if (item.kind !== "tool" || item.text !== "create_document" || item.toolResult?.success !== true) return null;
-  for (const part of item.toolResult.contentItems) {
-    if (part.type !== "inputText" || !part.text) continue;
-    try { const result = JSON.parse(part.text); if (typeof result.path === "string" && typeof result.revision === "string" && /^[a-f0-9]{64}$/.test(result.revision)) return result; } catch { /* Not a creation receipt. */ }
-  }
-  return null;
 }
 
 function isWorkDetail(item: AssistantConversation["turns"][number]["items"][number]) {

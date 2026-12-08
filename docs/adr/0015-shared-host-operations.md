@@ -4,6 +4,7 @@
 - Amended by: [ADR-0016](0016-shared-local-daemon-host.md) — 공유 로컬 HTTP daemon의 연결·Root·수명.
 - Partially superseded by: [ADR-0021](0021-general-agent-assistant.md) — 1절의 필요 시 비서 도구 생성 결정을 CLI·스킬 기본으로 대체하며, Host 공용 작업·CLI 필수는 유지한다.
 
+- Amended by: [#2301](https://github.com/litzio/litzio/issues/2301) — 비서 답변에서 생성 파일을 여는 동작.
 - Amended by: [ADR-0020](0020-plugin-architecture.md)
 - Decision date: 2026-11-04
 - Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
@@ -18,7 +19,7 @@
 
 ## Context
 
-문서 의미는 Core가 소유하지만 앱 기능은 화면·HTTP·CLI·비서 도구 중 일부에만 제공되어 왔다. 템플릿은 화면·HTTP·CLI에 있으나 비서는 셸 CLI 안내에 의존하고, CLI가 PATH에 없거나 템플릿 폴더에 셸 쓰기 권한이 없으면 작업을 이어 가지 못한다. CLI 생성 결과도 기존 비서의 결과 카드·되돌리기와 연결되지 않는다.
+문서 의미는 Core가 소유하지만 앱 기능은 화면·HTTP·CLI·비서 도구 중 일부에만 제공되어 왔다. 템플릿은 화면·HTTP·CLI에 있으나 비서는 셸 CLI 안내에 의존하고, CLI가 PATH에 없거나 템플릿 폴더에 셸 쓰기 권한이 없으면 작업을 이어 가지 못한다.
 
 두 독립 조사는 기존 Core, 파일 교체, 템플릿 저장 함수와 플러그인 작업을 재사용하는 단계적 공용 작업 계약을 추천했다. 같은 함수를 쓰는 것과 실행 중인 Host의 상태를 함께 쓰는 것은 다르다. 미저장 내용·Undo·표시 설정은 화면이 소유한다.
 
@@ -45,11 +46,9 @@ cursor, focus, selection, toolbar, hover 등 Editor 전용 interaction은 기존
 
 **Host 호출 실패나 timeout을 로컬 재실행으로 바꾸지 않는다.** 응답을 받지 못해도 Host에서 쓰기가 완료됐을 수 있으므로 실패 또는 결과 불확실로 반환한다. 실행 대상과 권한이 다른 로컬 경로로 전환해 중복 쓰기를 일으키지 않는다.
 
-### 3. 결과 카드와 되돌리기는 기존 보호를 재사용한다
+### 3. 생성 영수증과 창의 편집 상태는 분리한다
 
-비서의 새 문서 생성은 기존 `create_document` 결과 카드와 guarded 되돌리기에 연결한다. 파일 identity/revision과 현재 창의 미저장·복구 보호를 유지한다. 생성 취소를 위한 파일 삭제와 Editor의 문서 편집 Undo는 서로 다른 계약이다.
-
-CLI stdout에 같은 receipt가 있다는 것만으로 다른 창에 결과 카드가 생기거나 편집 history에 들어가지는 않는다. 공용 작업 계약은 화면 소유 상태를 공유하는 계약이 아니다.
+CLI와 비서 도구의 생성 영수증은 파일의 path/revision/identity를 반환한다. CLI stdout에 같은 영수증이 있어도 창의 편집 이력은 공유하지 않는다. 비서 답변에서 만든 파일을 여는 동작과 기존 문서 변경의 되돌리기는 [비서 계약](../design/main-agent-v1.md#대화와-표시)을 따른다.
 
 ### 4. 향후 동시 편집을 위한 경계를 유지한다
 

@@ -160,6 +160,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "trash-reference.md", create: () => nativeSource(":::{figure} ./trash-target/image.svg\n\nFolder image.\n:::\n") },
     { name: "a.md", create: () => nativeSource("# File actions\n\nAlpha.\n") },
     { name: "b.md", create: () => nativeSource("# Second\n\nBeta.\n") },
+    { name: "Proposal.DOCX", create: () => "Synthetic proposal" },
     { name: "race-delete.md", create: () => nativeSource("# Delete race\n\nPending.\n") },
     { name: "race-rename.md", create: () => nativeSource("# Rename race\n\nPending.\n") },
     { name: "notes.txt", create: () => "plain text" },

@@ -198,9 +198,7 @@ packaged run as HTTP; input cannot select a directory. Existing name, native,
 UTF-8, symlink, no-overwrite and Root checks remain in force.
 
 New Codex conversations acquire the added tools. Existing threads are not
-retrofitted. Template creation uses the existing result card/Open/guarded Undo;
-changed disk content, unsaved edits and recovery keep their existing protection.
-There is no new undo service or shared editor history.
+retrofitted. The assistant links to the created file in its answer.
 
 Before launching Codex, the Host prepends `<assistant cwd>/bin/<CLI identity>` to that child's
 PATH. A private launcher invokes this Host's CLI with its runtime: source CLI
@@ -241,7 +239,7 @@ Placeholder substitution and folder templates
 remain outside this contract. Phase 3 extends the existing generated-environment
 test with live catalog and CLI command guidance assertions. Existing CLI
 template tests verify list/read/save/create and refusal paths; no duplicate write
-harness or real model call was added for phase 3. #1128 extends the existing fake app-server test with tool registration, captured permissions, template save/create/read and receipt history. One real CLI read from that fake child proves PATH execution; the same test asserts parent PATH preservation. The existing assistant-result browser case uses an actual template creation receipt for Open/guarded Undo (12 seconds locally). Existing packaged Desktop CLI CI adds one template read through the private launcher while optional CLI integration is off; no new packaging run or local install/update/uninstall is added. Core preservation assertions also
+harness or real model call was added for phase 3. #1128 extends the existing fake app-server test with tool registration, captured permissions, template save/create/read and receipt history. One real CLI read from that fake child proves PATH execution; the same test asserts parent PATH preservation. Existing packaged Desktop CLI CI adds one template read through the private launcher while optional CLI integration is off; no new packaging run or local install/update/uninstall is added. Core preservation assertions also
 check the YAML marker comment before and after template creation.
 
 ## Gallery visual review

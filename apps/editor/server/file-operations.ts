@@ -162,18 +162,12 @@ function assertOwner(request: FileOperationRequest, owner: fs.BigIntStats, acces
 }
 
 /** The same validated file deletion for permanent development deletion and OS trash adapters. */
-export async function deleteFile(request: FileOperationRequest, access: FileAccess = LOCAL_FILE_ACCESS, remove: (file: string) => void | Promise<void> = fs.unlinkSync): Promise<{ path: string; revision?: string; identity?: FileIdentity }> {
-  const { file, owner } = scope(request, access);
-  if (request.expectedRevision !== undefined && typeof request.expectedRevision !== "string") throw new Error("Invalid expected revision.");
-  if (request.checkOnly !== undefined && typeof request.checkOnly !== "boolean") throw new Error("Invalid deletion check.");
-  const identity = fileIdentity(owner);
-  if (request.expectedIdentity !== undefined && (!request.expectedIdentity ||
-    Object.entries(identity).some(([key, value]) => request.expectedIdentity![key as keyof FileIdentity] !== value))) throw new Error("The created file was replaced. Undo cannot delete a different file.");
-  if (request.checkOnly) return { path: file, revision: textRevision(fs.readFileSync(file, "utf8")), identity };
+export async function deleteFile(request: FileOperationRequest, access: FileAccess = LOCAL_FILE_ACCESS, remove: (file: string) => void | Promise<void> = fs.unlinkSync): Promise<{ path: string }> {
+  if (Object.keys(request).some(key => key !== "root" && key !== "path")) throw new Error("File deletion accepts only root and path.");
+  const { owner } = scope(request, access);
   const target = assertOwner(request, owner, access);
-  if (request.expectedRevision !== undefined && textRevision(fs.readFileSync(target, "utf8")) !== request.expectedRevision) throw new Error("The file changed during the operation. Review it and try again.");
   await remove(target);
-  return { path: file };
+  return { path: target };
 }
 
 const DUPLICATE_NAMES = 1000, DUPLICATE_COLLISIONS = 5;
