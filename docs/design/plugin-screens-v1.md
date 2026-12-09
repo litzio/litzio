@@ -114,6 +114,8 @@ SDK 0.40.0 이상에서 화면은 `setUnsaved(unsaved: boolean): void`를 받는
 
 미저장 화면 탭은 문서 탭과 같은 점을 표시한다. 탭 닫기 버튼·단축키·명령과 여러 탭 닫기에서 공용 확인 대화상자가 **변경을 버리고 닫기**와 **취소**를 제공한다. 취소하면 해당 탭의 내용과 초점이 유지된다. 여러 탭을 닫을 때는 문서와 화면을 기존 순서대로 확인한다. 떼어낸 창을 닫거나 창·앱을 종료할 때는 기존 창 종료 확인에 포함한다. 저장과 초안 보존은 화면이 맡는다.
 
+1440px 한국어 화면에서 미저장 탭과 닫기 확인을 볼 수 있다. [밝은 테마 탭](assets/plugin-screen-unsaved-2316/screen-unsaved-tab-1440-ko-light.png) · [밝은 테마 확인](assets/plugin-screen-unsaved-2316/screen-unsaved-after-1440-ko-light.png) · [어두운 테마 탭](assets/plugin-screen-unsaved-2316/screen-unsaved-tab-1440-ko-dark.png) · [어두운 테마 확인](assets/plugin-screen-unsaved-2316/screen-unsaved-after-1440-ko-dark.png)
+
 플러그인 비활성화·제거·reload·업데이트, Host 연결 끊김 및 강제 종료로 화면이 내려갈 때 새 확인을 띄우지 않는다. 이 경로에 이미 있는 확인은 유지한다. 화면 이동은 [기존 재마운트 규칙](#화면을-다른-창으로-옮기기-2221)을 따른다. 이 prop을 사용하는 플러그인은 신분증 `description`과 배포 안내에 SDK 0.40.0 이상을 명시하고 배포처 꾸러미에 `--min-sdk 0.40.0` 이상을 표시한다.
 
 ## 화면이 다루는 파일 (#2236)
