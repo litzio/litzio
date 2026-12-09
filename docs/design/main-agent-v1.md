@@ -211,6 +211,8 @@ Host 목록은 사용자가 마지막으로 보낸 메시지의 접수 시각(`u
 
 실패와 끝났고 안 봄은 그 턴을 본 뒤 조용함이 된다. 패널이 열려 있고 대화록이 그 대화를 보이는 동안(기록 목록이 덮고 있을 때는 아님) 이 브라우저의 localStorage에 대화 ID별 마지막으로 본 턴 ID를 기록하며 Host에는 보내지 않는다. 목록에 없는 대화의 기록은 지우고, 같은 PC의 다른 창이 바꾼 기록을 따른다. 나를 기다림과 작업 중은 읽음과 무관하게 답하거나 끝날 때까지 표시한다. 저장소를 쓸 수 없으면 읽음은 그 페이지 동안만 유지한다.
 
+[상태 목록 밝음 전](assets/assistant-conversation-status-2337/before-list-1440-light-ko.png) / [후](assets/assistant-conversation-status-2337/after-list-1440-light-ko.png) · [어두움](assets/assistant-conversation-status-2337/after-list-1440-dark-ko.png)
+
 창은 열릴 때 목록을 한 번 읽고, 이 창에서 메시지를 보낸 직후에도 읽는다. 그 밖에는 패널이 열려 있거나 마지막으로 받은 목록에 나를 기다림·작업 중인 대화가 있는 동안만 다시 읽으며, 초당 1회를 넘지 않고 앞선 읽기가 끝나기 전에 다음 읽기를 보내지 않는다. 갱신은 검색어·스크롤 위치·열린 행 메뉴·키보드 focus를 바꾸지 않는다. 패널이 닫혀 있고 따라갈 대화가 없는 동안에는 읽지 않으므로 그사이 다른 창이나 CLI가 시작한 대화는 패널을 열거나 이 창에서 보낼 때까지 알지 못한다. 응답 중인 대화의 보관 비활성은 지금 보고 있는 대화와 목록의 `inProgress` 대화에 함께 적용한다.
 
 현재 Host가 메모리에 가지고 있는 대화에는 선택 필드 `activity`로 우선순위가 가장 높은 상태 하나를 싣는다. `waitingForUser`는 입력이나 승인을 기다리거나 답 전달이 불확실한 질문이며, 질문 문구의 첫 줄을 쓴다. `inProgress`는 진행 중인 턴이며, 최근 도구나 작업의 표시 이름 또는 최근 비서 답변의 마지막 줄을 쓴다. 마지막 턴이 `failed`이면 오류 사유의 첫 줄, `completed`이면 마지막 비서 답변의 첫 줄을 쓴다. 이 두 상태에만 `turnId`가 있고 읽음 여부는 화면이 관리한다. `summary`는 앞뒤 공백을 제거한 최대 160자의 한 줄이며, 해당 내용이 없으면 빈 문자열이다. 질문의 답, 도구 인자와 출력 원문은 근황에 쓰지 않는다.
@@ -250,6 +252,8 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 
 권한 이력의 결정은 결정 단추와 같은 UI 번역으로 표시한다.
 제목 줄 비서 버튼은 작업 중·읽지 않은 완료·답변 필요의 세 모양으로 모든 대화 중 가장 급한 상태 하나를 보인다. 우선순위는 나를 기다림과 읽지 않은 실패(답변 필요) > 작업 중 > 읽지 않은 완료이며, 보관한 대화는 합치지 않는다. 닫혀 있을 때는 보고 있던 대화의 상태(로컬 전송 상태 포함)와 다른 대화들의 상태를 합친다. 열려 있을 때는 지금 보고 있는 대화를 뺀 나머지 대화의 상태를 보이며, 기록 목록이 대화록을 덮고 있는 동안에는 목록이 상태를 보이므로 표시하지 않는다.
+
+닫힌 버튼 [답변 필요](assets/assistant-conversation-status-2337/button-attention-closed-1440-light-ko.png) · [작업 중](assets/assistant-conversation-status-2337/button-working-closed-1440-light-ko.png) · [읽지 않은 완료](assets/assistant-conversation-status-2337/button-completed-closed-1440-light-ko.png) · 열린 패널에서 다른 대화가 기다림 [전](assets/assistant-conversation-status-2337/before-open-other-waiting-1440-light-ko.png) / [후](assets/assistant-conversation-status-2337/after-open-other-waiting-1440-light-ko.png)
 전송 직후 메시지를 표시하고 공급자 관측과 접수 상태를 별도로 추적한다.
 활성 답변만 화면 출력을 완만하게 표시하며 완료·중단·실패 때는 수신한 원문 전체를 즉시 표시한다.
 답변의 Windows·POSIX 절대 경로와 `file://` 링크는 클릭하거나 Enter로 연다. 열린 폴더 안에서는 [문서 파일 링크](editor-ux-shell-v1.md#open-ordinary-links-725)와 같은 [탐색기 기본 열기](editor-ux-shell-v1.md#plugin-file-actions-2018)를 사용한다. 문서·텍스트는 편집 탭, 연결된 파일은 플러그인 화면, 나머지는 미리보기 또는 파일 정보로 연다. 기본 플러그인이 여럿이면 사용자가 고른다. 열린 폴더 밖의 Markdown·텍스트는 Host가 접근을 허용하면 편집 탭으로 열고, 그 외 파일에는 열린 폴더 밖이라고 알린다. 퍼센트 인코딩은 해제하고 줄·열 표시는 무시한다. 이미 열린 문서는 작업 내용을 보존한 채 해당 탭을 선택한다. 열기 실패는 [알림 센터](ui-patterns-v1.md#p07-입력-오류와-알림-센터)에 표시한다. 상대 경로는 기준 폴더가 없어 무시한다.
