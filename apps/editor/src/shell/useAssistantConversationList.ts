@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { createAssistantRequest } from "../assistant-api.ts";
+import { ASSISTANT, type AssistantConversationInfo, type AssistantConversationListEntry } from "../../shared/assistant.ts";
+import { brand } from "../../../../brand.ts";
+
+type Request = ReturnType<typeof createAssistantRequest>;
+/** What a conversation shows besides quiet (`undefined`): waiting for the user, failed or finished and not seen, working. */
+export type ConversationState = "waiting" | "failed" | "working" | "unread";
+/** The last finished turn this browser showed, by conversation ID. */
+export type SeenTurns = Readonly<Record<string, string>>;
+
+/** Most urgent first. */
+const PRIORITY: readonly ConversationState[] = ["waiting", "failed", "working", "unread"];
+const POLL_INTERVAL = 1000;
+const seenKey = `${brand.storagePrefix}.assistantConversationSeen.v1`;
+
+function readSeen(): SeenTurns {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(seenKey) ?? "{}");
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([, turn]) => typeof turn === "string"));
+  } catch { return {}; }
+}
+function writeSeen(value: SeenTurns) {
+  try { if (Object.keys(value).length) localStorage.setItem(seenKey, JSON.stringify(value)); else localStorage.removeItem(seenKey); }
+  catch { /* Read marks stay for this page. */ }
+}
+
+/** Waiting and working show until they end; a finished turn shows until this browser has shown it. */
+export function conversationState(entry: AssistantConversationListEntry, seen: SeenTurns): ConversationState | undefined {
+  const activity = entry.activity;
+  switch (activity?.status) {
+    case "waitingForUser": return "waiting";
+    case "inProgress": return "working";
+    case "failed": return seen[entry.id] === activity.turnId ? undefined : "failed";
+    case "completed": return seen[entry.id] === activity.turnId ? undefined : "unread";
+    default: return undefined;
+  }
+}
+
+export function mostUrgent(states: Iterable<ConversationState | undefined>): ConversationState | undefined {
+  let urgent: ConversationState | undefined;
+  for (const state of states) if (state && (!urgent || PRIORITY.indexOf(state) < PRIORITY.indexOf(urgent))) urgent = state;
+  return urgent;
+}
+
+/** The title-strip Assistant button's three shapes. */
+export type AssistantButtonStatus = "working" | "completed" | "attention" | undefined;
+/** Waiting and an unseen failure both ask for the user; the button keeps its three shapes. */
+export function buttonStatusOf(state: ConversationState | undefined): AssistantButtonStatus {
+  return state === "waiting" || state === "failed" ? "attention" : state === "working" ? "working" : state === "unread" ? "completed" : undefined;
+}
+const BUTTON_PRIORITY: readonly AssistantButtonStatus[] = ["attention", "working", "completed"];
+export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantButtonStatus {
+  return BUTTON_PRIORITY.find(status => values.includes(status));
+}
+
+/**
+ * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
+ * Reads repeat while the panel is open or a listed conversation waits or works; never more than once a second and
+ * never overlapping. Read marks are this browser's display state: they are not sent to the Host.
+ */
+export function useAssistantConversationList({ request, open, viewing }: {
+  request: Request; open: boolean;
+  /** The conversation whose transcript is on screen, and its newest turn as last observed. */
+  viewing?: { id: string; turn?: { id: string; status: string } };
+}) {
+  const [entries, setEntries] = useState<AssistantConversationListEntry[] | null>(null);
+  const [seen, setSeen] = useState(readSeen);
+  const seenNow = useRef(seen);
+  const latestRequest = useRef(request); latestRequest.current = request;
+  const loading = useRef<Promise<void>>(undefined), queued = useRef<Promise<void>>(undefined);
+  const lastStart = useRef(-Infinity), edits = useRef(0), failed = useRef(false);
+  const changeSeen = useCallback((change: (previous: SeenTurns) => SeenTurns) => {
+    const next = change(seenNow.current);
+    if (next === seenNow.current) return;
+    seenNow.current = next; writeSeen(next); setSeen(next);
+  }, []);
+  const fetchList = async () => {
+    const wait = lastStart.current + POLL_INTERVAL - performance.now();
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    lastStart.current = performance.now();
+    const edit = edits.current;
+    let next: AssistantConversationListEntry[];
+    try { next = await latestRequest.current<AssistantConversationListEntry[]>(ASSISTANT.conversationsRoute); }
+    catch (error) { failed.current = true; throw error; }
+    if (!Array.isArray(next)) { failed.current = true; throw new Error("Unavailable"); }
+    failed.current = false;
+    // A rename or archive answered during this read is newer than the read; the next read carries both.
+    if (edit !== edits.current) return;
+    setEntries(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+    const listed = new Set(next.map(entry => entry.id));
+    changeSeen(previous => Object.keys(previous).every(id => listed.has(id)) ? previous
+      : Object.fromEntries(Object.entries(previous).filter(([id]) => listed.has(id))));
+  };
+  /** Reads the list; a call during a read waits for it and reads once more, so the result is not older than the call. */
+  const load = useCallback((): Promise<void> => {
+    if (queued.current) return queued.current;
+    if (loading.current) {
+      const after = loading.current.catch(() => undefined).then(() => { queued.current = undefined; return load(); });
+      queued.current = after;
+      return after;
+    }
+    const current = fetchList().finally(() => { if (loading.current === current) loading.current = undefined; });
+    loading.current = current;
+    return current;
+  }, []);
+  /** Applies a Host reply for one conversation's metadata, keeping its last known activity. */
+  const update = useCallback((info: AssistantConversationInfo) => {
+    edits.current++;
+    setEntries(previous => previous?.map(entry => entry.id === info.id ? { ...info, ...(entry.activity ? { activity: entry.activity } : {}) } : entry) ?? null);
+  }, []);
+  const busy = entries?.some(entry => entry.activity?.status === "waitingForUser" || entry.activity?.status === "inProgress") ?? false;
+  // Once when the window opens; afterwards only while there is something to follow.
+  useEffect(() => { void load().catch(() => undefined); }, [load]);
+  useEffect(() => {
+    if (!open && !busy) return;
+    let alive = true, timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => { void load().catch(() => undefined).finally(() => { if (alive) timer = setTimeout(next); }); };
+    next();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [open, busy, load]);
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      if (event.key !== seenKey && event.key !== null) return;
+      const next = readSeen();
+      seenNow.current = next; setSeen(next);
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, []);
+  // The local snapshot is newer than the list for the shown conversation; the list covers a turn it has not observed yet.
+  const listed = viewing ? entries?.find(entry => entry.id === viewing.id)?.activity : undefined;
+  const shownTurn = viewing?.turn && ["completed", "failed"].includes(viewing.turn.status) ? viewing.turn.id
+    : listed?.status === "completed" || listed?.status === "failed" ? listed.turnId : undefined;
+  useEffect(() => {
+    if (!viewing || !shownTurn || seen[viewing.id] === shownTurn) return;
+    changeSeen(previous => ({ ...previous, [viewing.id]: shownTurn }));
+  }, [viewing?.id, shownTurn, seen, changeSeen]);
+  return { entries, seen, load, update, loadFailed: () => failed.current };
+}
