@@ -197,7 +197,7 @@ export async function pluginCli(args: string[]): Promise<number> {
     }, 1000);
     let response: Response;
     try {
-      response = await requestHostJson(endpoint, body, { method: "POST", headers: { Origin: origin.origin },
+      response = await requestHostJson(endpoint, body, { method: "POST",
         redirect: "error", signal: waitsForActivation ? undefined : AbortSignal.timeout(timeout) });
     } finally {
       if (observer) clearInterval(observer);
