@@ -158,7 +158,7 @@ Stable selection, selects Beta through Settings and verifies that choice is pers
 the candidate installation. A local candidate feed remains available for its automatic checks.
 The candidate uses the Beta daemon namespace determined by its build version, independently
 of the saved updater channel. For this release, the case builds the candidate source
-as the `0.1.0-beta.2` fixture to exercise the Beta daemon and `beta.yml`.
+as `0.0.5-beta.2` to exercise the Beta daemon and `beta.yml`.
 Both daemon namespaces must be absent after cleanup. This case proves public-installer-to-candidate
 updates and preservation, not the original helperless first update.
 The existing live uninstall case removes the installed helper and checks the embedded payload;
@@ -539,11 +539,11 @@ logging. No alternate userData location or speculative filesystem repair is intr
 
 ## Channels and versions
 
-The latest public Beta is [`0.0.5-beta.1`](../releases/v0.0.5-beta.1.md), the previous Beta is [`0.0.4-beta.10`](../releases/v0.0.4-beta.10.md), and the latest public Stable/Latest is [`0.0.4`](../releases/v0.0.4.md). Actual GitHub installation/update and SmartScreen behavior remain unverified.
+The current source is `0.0.5-beta.2`, [pending publication](../releases/v0.0.5-beta.2.md). The latest public Beta is [`0.0.5-beta.1`](../releases/v0.0.5-beta.1.md), the previous Beta is [`0.0.4-beta.10`](../releases/v0.0.4-beta.10.md), and the latest public Stable/Latest is [`0.0.4`](../releases/v0.0.4.md). Actual GitHub installation/update and SmartScreen behavior remain unverified.
 
 Earlier evidence is preserved in the [0.0.2-beta.10 record](../releases/v0.0.2-beta.10.md), [beta.9 record](../releases/v0.0.2-beta.9.md), [beta.8 record](../releases/v0.0.2-beta.8.md), [beta.7 record](../releases/v0.0.2-beta.7.md), [beta.6 record](../releases/v0.0.2-beta.6.md) and [beta.5 record](../releases/v0.0.2-beta.5.md). The public beta.4 was shipped as IeumDoc. The IeumDoc → Litzio rename changes app ID, installation and data paths: IeumDoc beta.4 cannot automatically update to Litzio. A fresh installation is required; old data, settings and recovery records are not migrated, per the [branding guide](../guides/branding.md).
 
-For the first Beta after Stable, the opt-in real GitHub harness starts from public Stable `0.0.4`, selects the Beta channel in Settings and updates to public Beta `0.0.5-beta.1`. Actual GitHub installation/update remains **not run and unverified**. CI local-feed results cover the fixture updates.
+The opt-in real GitHub harness targets `0.0.5-beta.1 → 0.0.5-beta.2` on the Beta channel. The candidate must be public before running it. Actual GitHub installation/update remains **not run and unverified**. CI local-feed results cover the fixture updates.
 
 An earlier public distribution was `0.0.2-beta.4`; Stable publication was deferred at that time. The 2026-11-12 owner decision permits unsigned Stable publication; version preparation, tagging and publication are separate work. See the [#758 release record](../releases/v0.0.2-beta.4.md) for the successful first release-workflow attempt, public assets and Korean Release body. Actual GitHub `0.0.2-beta.3 → 0.0.2-beta.4` installation/update is **not run and unverified** because this PC’s installed state must remain unchanged. Local-feed CI is separate evidence.
 
