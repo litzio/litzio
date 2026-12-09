@@ -200,6 +200,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   }
   comparisonFailure = true;
   await referenceCompare.click();
+  await expect(comparison).toHaveAccessibleName('View changes: ref.md — nested');
   await expect(comparison.getByRole('alert')).toBeVisible();
   const retry = comparison.getByRole('button', { name: 'Retry comparison' });
   await retry.click();
