@@ -108,11 +108,13 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
     const focusGroup = page.locator('[data-editor-group][data-focused="true"]');
     await expect(focusGroup.getByRole('tab', { name: 'a.md' })).toHaveAttribute('aria-selected', 'true');
     if (theme && width === 1440) await captureOpen('before-editing', width, theme);
+    await queueOpen('diagram.svg');
     await queueOpen(memoName);
     const memo = page.getByRole('tab', { name: memoName });
     await expect(memo).toHaveAttribute('aria-selected', width === 640 ? 'false' : 'true');
     if (width === 640) await expect(page.getByRole('tabpanel', { name: memoName })).toBeHidden();
     else await expect(page.getByRole('tabpanel', { name: memoName })).toContainText('두 시험 조건의 차이를 비교합니다.');
+    await expect(page.getByRole('dialog', { name: 'diagram.svg', exact: true })).toHaveCount(0);
     await expect(focusGroup.getByRole('tab', { name: 'a.md' })).toHaveAttribute('aria-selected', 'true');
     await expect(editor).toBeFocused();
     await expect(editor).toContainText('전압 점검 초안');

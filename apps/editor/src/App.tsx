@@ -1843,12 +1843,13 @@ function EditorApp() {
     return message === "";
   }
 
-  function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient) {
+  function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
     if (opensFileTab(entry)) {
       if (sidebarOverlay) closeSidebar();
       return openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
     }
     const candidates = defaultFilePluginActions(screens, entry);
+    if (tabsOnly && candidates.length !== 1) return;
     if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
     else if (busy || continuation || candidates.length === 1 && !openPluginFile(candidates[0]!, entry.path, placement)) {
       if (linkClient) setError({ key: "The linked file could not be opened: {{path}}", values: { path: entry.name } });
@@ -1925,7 +1926,7 @@ function EditorApp() {
     const placement = (beside || editing) && activeId && canSplit && !fullscreen
       ? { group: otherGroup, preserveFocus: editing }
       : editing ? { group: navigation.focused, preserveFocus: true, background: true } : undefined;
-    return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client);
+    return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client, editing);
   }
 
   // Startup tab restoration lists/reveals child folders but respects remembered section collapse.
