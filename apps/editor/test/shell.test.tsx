@@ -8,6 +8,7 @@ import { DOMImplementation } from "@xmldom/xmldom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
+import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -39,6 +40,14 @@ import { labelPropertyError } from "../src/label-rename.ts";
 import { labelError, targetLabelError } from "@litzio/core/label";
 import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
+
+test("screen popovers translate Base UI events into SDK reasons", () => {
+  assert.equal(screenPopoverReason(false, "escape-key"), "escape");
+  assert.equal(screenPopoverReason(false, "outside-press"), "outside");
+  assert.equal(screenPopoverReason(false, "focus-out"), "focus");
+  assert.equal(screenPopoverReason(false, "close-press"), "other");
+  assert.equal(screenPopoverReason(true, "trigger-press"), "other");
+});
 
 test("an open plugin screen receives the window language and keeps its draft when it changes", async t => {
   const hooks = registerHooks({

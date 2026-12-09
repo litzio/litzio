@@ -148,13 +148,17 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 ### 대화상자와 팝오버
 
 - `ui.Dialog`는 독립 입력에 쓰는 본체 모달이다. `open: boolean`, `onOpenChange(open: boolean)`, `title: string`, `description?: string`, `children: ReactNode`, `actions: ReactNode`, `size?: "default" | "wide"`를 받는다. `actions`는 하단 동작 줄에 놓인다. Esc·바깥 클릭·닫기 단추는 모두 `onOpenChange(false)`를 호출한다. 초기 초점과 닫은 뒤 연 요소로의 복귀는 본체 Dialog 동작을 따른다.
-- `ui.Popover`는 대상 옆의 짧은 작업에 쓴다. `anchor: Element | null`, `open: boolean`, `onOpenChange(open: boolean)`, `children: ReactNode`, `side?: "top" | "right" | "bottom" | "left"`, `label: string`을 받는다. SVG 요소도 기준으로 쓸 수 있으며 `anchor`가 `null`이면 표시를 기다린다. `label`은 접근성 이름이다. 기본 방향은 아래이며 배치와 충돌 보정은 본체 Popover가 맡는다.
+- `ui.Popover`는 대상 옆의 짧은 작업에 쓴다. `anchor: Element | null`, `open: boolean`, `onOpenChange(open: boolean, reason: ScreenPopoverCloseReason)`, `children: ReactNode`, `side?: "top" | "right" | "bottom" | "left"`, `label: string`을 받는다. SVG 요소도 기준으로 쓸 수 있으며 `anchor`가 `null`이면 표시를 기다린다. `label`은 접근성 이름이다. 기본 방향은 아래이며 배치와 충돌 보정은 본체 Popover가 맡는다.
+- `align?: "start" | "center" | "end"`의 기본값은 `"center"`다. `compact?: boolean`을 켜면 폭을 내용에 맞추고 안쪽 여백과 내용 간격에 `--space-1`을 쓴다. 기본값은 폭 20rem, 안쪽 여백과 간격 1rem이다. 화면 폭 상한, 사용 가능 높이 상한과 스크롤은 두 경우에 적용된다.
+- `ScreenPopoverCloseReason`은 Esc의 `"escape"`, 바깥 누름의 `"outside"`, 초점 이탈의 `"focus"`, 그 밖의 요청(열림 포함)의 `"other"`다. Tab이나 `focus()`로 초점이 팝오버 내용과 기준 요소를 모두 벗어나면 `onOpenChange(false, "focus")`를 한 번 호출한다. 닫기 요청을 받아도 `open`을 `true`로 유지하면 열린 채로 남는다. 바깥 클릭 중 초점 이탈이 먼저 보고될 수 있으므로, 바깥 누름에만 적용하려면 `"focus"` 요청에서 `open`을 유지한다.
 
 두 부품의 열림 상태는 화면 코드가 관리한다. 내부의 `ui.FieldError`는 `portalContainer` 없이 표시되며, 대화상자의 키보드 초점 순서를 바꾸지 않는다. 화면 탭을 숨기면 열린 표면과 그 초점 경계가 함께 비활성화되고, 활성 문서에서 저장 단축키를 쓸 수 있다. 화면 탭으로 돌아오면 편집 중이던 입력값이 유지된다. 화면을 다시 불러오거나 마운트 해제하면 열린 층도 정리된다.
 
-두 부품을 쓰려면 SDK 0.37.0 이상을 포함한 Litzio가 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 `--min-sdk 0.37.0` 또는 더 높은 요구 버전을 표시한다. 개발 갤러리의 Screen parts에서 예제를 확인할 수 있다.
+두 부품을 쓰려면 SDK 0.37.0 이상을 포함한 Litzio가 필요하다. 팝오버 `compact`·`align`·닫힘 사유와 촘촘한 입력에는 SDK 0.39.0 이상이 필요하다. 신분증 `description`과 배포 안내에 명시하고 배포처 꾸러미에는 필요한 `--min-sdk` 버전을 표시한다. 개발 갤러리의 Screen parts에서 예제를 확인할 수 있다.
 
 갤러리 1440px 캡처는 [닫힌 화면 밝음](assets/plugin-screen-surfaces-2283/screen-surfaces-before-1440-light.png), [닫힌 화면 어두움](assets/plugin-screen-surfaces-2283/screen-surfaces-before-1440-dark.png), 대화상자 [밝음](assets/plugin-screen-surfaces-2283/screen-dialog-1440-light.png)·[어두움](assets/plugin-screen-surfaces-2283/screen-dialog-1440-dark.png), 팝오버 [밝음](assets/plugin-screen-surfaces-2283/screen-popover-1440-light.png)·[어두움](assets/plugin-screen-surfaces-2283/screen-popover-1440-dark.png)이다. 640px 한국어 어두움은 [대화상자](assets/plugin-screen-surfaces-2283/screen-dialog-640-dark.png)와 [팝오버](assets/plugin-screen-surfaces-2283/screen-popover-640-dark.png), 1920×1080 밝음은 [대화상자](assets/plugin-screen-surfaces-2283/screen-dialog-1920-light.png)와 [팝오버](assets/plugin-screen-surfaces-2283/screen-popover-1920-light.png)를 참고한다.
+
+1440px 한국어 갤러리에서 기본 팝오버와 촘촘한 입력·선택·오류 말풍선을 비교할 수 있다. 밝은 테마 [기본](assets/plugin-compact-popover-2305/screen-default-popover-1440-ko-light.png)·[나란히 비교](assets/plugin-compact-popover-2305/screen-compact-popover-1440-light.png), 어두운 테마 [기본](assets/plugin-compact-popover-2305/screen-default-popover-1440-ko-dark.png)·[나란히 비교](assets/plugin-compact-popover-2305/screen-compact-popover-1440-dark.png).
 
 대표 시각 비교(합성 플러그인, Windows persistent Chrome):
 
@@ -167,7 +171,9 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 
 같은 조건의 템플릿 갤러리: [Before](assets/plugin-screen-consistency-1663/before-consistency-gallery.png), [After](assets/plugin-screen-consistency-1663/after-consistency-gallery.png). 캡처는 수동 비교 근거이며 실제 AI 제작·소유자 시각 승인은 포함하지 않는다.
 
-ui.Select는 label/value/onValueChange/options({value,label}[])와 선택적인 disabled/placeholder를 받는 단일 선택이다. SettingsSelect와 같은 SelectControl·스타일을 쓰고 이름표는 기본적으로 입력칸처럼 위에 둔다. hideLabel?:boolean은 필수 label을 접근성 이름으로 유지하면서 시각적으로만 숨긴다. 버튼과 나란한 도구 줄(Toolbar·ScreenLayout actions)에서만 쓰며 설정·폼에서는 이름을 보인다. 값이 없으면 placeholder로 무엇을 고르는지 알린다.
+`ui.Input`과 `ui.Select`의 `compact?: boolean`을 켜면 공용 `--size-control-compact` 높이와 촘촘한 단추의 글자 크기·가로 여백을 쓴다. `ui.Input`의 HTML `size` 속성은 그대로 쓸 수 있다.
+
+ui.Select는 label/value/onValueChange/options({value,label}[])와 선택적인 disabled/placeholder를 받는 단일 선택이다. SettingsSelect와 같은 SelectControl·스타일을 쓰고 이름표는 기본적으로 입력칸처럼 위에 둔다. hideLabel?:boolean은 필수 label을 접근성 이름으로 유지하면서 시각적으로만 숨긴다. 버튼과 나란한 도구 줄(Toolbar·ScreenLayout actions)에서만 쓰며 설정·폼에서는 이름을 보인다. `compact`와 `hideLabel`을 함께 쓸 수 있다. 값이 없으면 placeholder로 무엇을 고르는지 알린다.
 
 ui.DataTable의 rowKey는 행 식별 field다. onSelectRow(row)가 있을 때만 행을 클릭하거나 focus 후 Enter/Space로 선택한다. selectedKey(string|number)는 호출자가 소유하며 정렬·필터·페이지가 바꾸지 않는다. 선택 행은 aria-selected와 기존 선택 표면 토큰, hover는 hover 표면 토큰으로 표시한다. 셀 링크는 행 선택을 일으키지 않는다.
 

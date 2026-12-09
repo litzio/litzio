@@ -1,5 +1,5 @@
 import { Row, Section } from "../components/ui/row.tsx";
-import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, createElement, useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { SCREEN_UI, ScreenDialogProps, ScreenNotification, ScreenPopoverProps } from "@litzio/plugin-sdk";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -13,6 +13,7 @@ import { ItemList } from "../components/ui/item-list.tsx";
 import { NotificationSource } from "../components/ui/notification-center.tsx";
 import { DocumentView } from "./screen-document-view.tsx";
 import { LinkedDocumentView } from "./screen-linked-document-view.tsx";
+import { screenPopoverReason } from "./screen-popover-reason.ts";
 
 export const ScreenVisibility = createContext(true);
 // Undefined means there is no enclosing surface. Null means its popup ref is pending.
@@ -47,11 +48,41 @@ function ScreenDialog({ open, onOpenChange, title, description, children, action
         createElement(DialogFooter, null, actions))));
 }
 
-function ScreenPopover({ anchor, open, onOpenChange, children, side, label }: ScreenPopoverProps<ReactNode>) {
+function ScreenPopover({ anchor, open, onOpenChange, children, side, align, compact, label }: ScreenPopoverProps<ReactNode>) {
   const visible = useContext(ScreenVisibility);
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
-  return createElement(Popover, { open: visible && open && !!anchor, onOpenChange: next => { if (visible) onOpenChange(next); } },
-    createElement(PopoverContent, { ref: setPopup, keepMounted: open, anchor, side, "aria-label": label, finalFocus: visible ? undefined : false },
+  const shown = visible && open && !!anchor;
+  const reportFocusExit = useEffectEvent(() => onOpenChange(false, "focus"));
+  useLayoutEffect(() => {
+    if (!shown || !anchor || !popup) return;
+    const document = popup.ownerDocument;
+    const contains = (node: Node | null) => popup.contains(node) || anchor.contains(node);
+    let active = true;
+    let pending = false;
+    function handleFocusOut(event: Event) {
+      const next = (event as FocusEvent).relatedTarget;
+      if (pending || (next instanceof Node && contains(next))) return;
+      pending = true;
+      // Let the portal's focus guards finish redirecting Tab before checking the destination.
+      queueMicrotask(() => {
+        pending = false;
+        if (active && (next || document.hasFocus()) && !contains(document.activeElement)) reportFocusExit();
+      });
+    }
+    for (const element of [popup, anchor]) element.addEventListener("focusout", handleFocusOut, true);
+    return () => {
+      active = false;
+      for (const element of [popup, anchor]) element.removeEventListener("focusout", handleFocusOut, true);
+    };
+  }, [shown, anchor, popup]);
+  return createElement(Popover, { open: shown, onOpenChange: (next, details) => {
+    const reason = screenPopoverReason(next, details.reason);
+    // Base UI can miss exits from a standalone anchor. The listeners above own
+    // focus requests and leave Base UI's pointer-down record intact for outside clicks.
+    if (reason === "focus") details.cancel();
+    else if (visible) onOpenChange(next, reason);
+  } },
+    createElement(PopoverContent, { ref: setPopup, keepMounted: open, anchor, side, align, compact, "aria-label": label, finalFocus: visible ? undefined : false },
       createElement(FieldErrorContainer.Provider, { value: popup }, children)));
 }
 

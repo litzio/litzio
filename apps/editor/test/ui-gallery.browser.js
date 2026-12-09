@@ -276,6 +276,32 @@ async (page, { expect, screenshots, withBlockHover }) => {
       await page.keyboard.press('Escape');
     }
     await states.getByRole('button',{name:'Default',exact:true}).click();
+    await setLanguage('ko');
+    await page.setViewportSize({width:1440,height:900});
+    const rename = page.getByRole('button',{name:'측정 이름',exact:true});
+    const compare = page.getByRole('button',{name:'팝오버 크기 비교',exact:true});
+    const regular = page.getByRole('dialog',{name:'측정 이름',exact:true});
+    const compact = page.getByRole('dialog',{name:'촘촘한 측정 속성',exact:true});
+    for (const theme of ['light','dark']) {
+      await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+      await rename.click();
+      await expect(regular.getByRole('textbox')).toBeFocused();
+      await page.screenshot({path:`tmp/screen-default-popover-1440-ko-${theme}.png`});
+      await page.keyboard.press('Escape');
+      await expect(regular).toBeHidden();
+      await compare.click();
+      await expect(regular).toBeVisible();
+      await expect(compact.getByRole('alert')).toBeVisible();
+      await compact.getByRole('spinbutton',{name:'측정값'}).focus();
+      await page.keyboard.press('Tab');
+      if (theme === 'light') await page.keyboard.press('Tab');
+      const control = theme === 'light' ? compact.getByRole('spinbutton',{name:'상한'}) : compact.getByRole('combobox',{name:'단위'});
+      await expect(control).toBeFocused();
+      await page.screenshot({path:`tmp/screen-compact-popover-1440-${theme}.png`});
+      await page.keyboard.press('Escape');
+      await expect(compact).toBeHidden();
+    }
+    await setLanguage('en');
     await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(() => document.documentElement.dataset.theme = 'light');
   }
