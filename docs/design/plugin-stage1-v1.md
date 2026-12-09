@@ -14,10 +14,17 @@
 
 | 기능 | 최소 SDK | 사용 범위 |
 | --- | --- | --- |
+| Node 문서 읽기·쓰기 | 0.6.0 | `@litzio/plugin-sdk/node`의 `readDocument`·`writeDocument`. [Node 처리 코드](#node-처리-코드의-공식-cli)를 따른다. |
+| 화면 메뉴와 도구 줄 선택 | 0.8.0 | `ui.ContextMenu`와 `ui.Select`의 `hideLabel`. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
+| 문서 보기의 블록 배치와 축소 | 0.9.0 | `onVisibleBlockLayoutChange`, `ScreenDocumentViewLayout`, `scale`. [문서 보기](plugin-screens-v1.md#문서-보기)를 따른다. |
 | 문서 검토 상태 | 0.10.0 | `updateDocumentStatus`, `DocumentStatus`, `DOCUMENT_STATUSES`, 선택 `DocumentAuthoringInput.status`. [문서 검토 상태](document-support-v1.md#문서-검토-상태)를 따른다. |
 | 문서 제목과 안내문 | 0.13.0 | `updateDocumentTitle`, `insertAdmonition`, `updateAdmonitionVariant`, `updateAdmonitionInlineContent`, `ADMONITION_VARIANTS`, `AdmonitionVariant`. |
+| Node 문서 쓰기 결과의 문서 | 0.15.0 | `writeDocument` 결과의 `document`. [Node 처리 코드](#node-처리-코드의-공식-cli)를 따른다. |
 | 표 주석 | 0.16.0 | `insertTableNote`, `updateTableNote`, `removeTableNote`, `moveTableNote`. [표 주석 계약](table-caption-v1.md#cell-breaks-and-table-notes-1973)을 따른다. |
+| 파일 동작 | 0.19.0 | 신분증의 `fileActions`와 화면 prop `fileOpen`. [파일 동작](#파일-동작-2018)을 따른다. |
 | 복잡한 표 | 0.21.0 | [복잡한 표](table-caption-v1.md#complex-tables-2015)의 `grid: "complex"` 읽기·공식 작성·`insertTable` 입력, `updateTableCellBlocks`, `tableCellAtPath`, 타입 `TableCellBlock`, `ComplexTableInput`, `ComplexTableCellInput`, `EditableComplexTableCell`. |
+| 플러그인 저장소 | 0.22.0 | 처리 코드와 화면이 공유하는 `storage`, 타입 `PluginStorage`·`JsonValue`. [플러그인 저장소](#플러그인-저장소)를 따른다. |
+| 화면 알림 | 0.23.0 | `ui.Notifications`와 타입 `ScreenNotification`. [화면 알림](plugin-screens-v1.md#화면-알림-2056)을 따른다. |
 | 목록 간격 | 0.24.0 | 문서 작성 입력과 `machineNodes` 출력의 선택 필드 `loose`. 새 목록과 체크리스트는 생략한다. [목록 간격 계약](document-support-v1.md#loose-and-tight-lists-2064)을 따른다. |
 | 코드 펜스 정보 | 0.25.0 | 문서 작성 입력의 코드 블록과 `machineNodes` 출력의 선택 필드 `meta`. 읽은 블록을 다시 쓸 때 언어와 본문에 이 값을 함께 전달한다. [코드 펜스 정보 계약](document-support-v1.md#code-fence-info-2071)을 따른다. |
 | 독립 HTML 주석 | 0.26.0 | `machineNodes` 출력의 `{type: "htmlComment", source}`와 작성 입력의 `{kind: "htmlComment", source}`. [HTML 주석 블록 계약](document-support-v1.md#standalone-html-comments-2078)을 따른다. |
@@ -31,6 +38,7 @@
 | 여러 화면과 화면 사이 신호 | 0.34.0 | 선택 `screens`, 화면 prop `openScreen`·`channel`, SDK 타입 `ScreenOpenScreen`·`ScreenChannel`. [화면 계약](plugin-screens-v1.md#화면을-나란히-열기-2208)을 따른다. |
 | 화면 입력 오류·제자리 상태 | 0.35.0 | `ui.FieldError`·`ui.InPlaceStatus`. [피드백의 세 자리](plugin-screens-v1.md#피드백의-세-자리-2206)를 따른다. |
 | 화면이 다루는 파일 | 0.36.0 | 화면 prop `setCurrentFile`, SDK 타입 `ScreenSetCurrentFile`. [화면이 다루는 파일](plugin-screens-v1.md#화면이-다루는-파일-2236)을 따른다. |
+| 대화상자와 팝오버 | 0.37.0 | `ui.Dialog`·`ui.Popover`. [대화상자와 팝오버](plugin-screens-v1.md#대화상자와-팝오버)를 따른다. |
 | 화면 언어 | 0.38.0 | 화면 prop `language`, SDK 타입 `ScreenLanguage`. [화면 언어](plugin-screens-v1.md#화면-언어-2299)를 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
