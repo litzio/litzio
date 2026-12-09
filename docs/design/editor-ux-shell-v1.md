@@ -166,7 +166,7 @@ wrap or scroll within the group. It observes that viewport as well as the overla
 window resize, group resize/movement and document scrolling refit the same controls.
 Single-group mode retains the previous window/header bounds and CSS size limits.
 
-The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
+The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Unsaved document and plugin screen tabs share the same unsaved indicator and are reviewed in order, with the remaining review count. Document tabs offer Save, Don’t save and Cancel. [Plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316) offer Discard changes and close and Cancel in the same dialog. Cancelling keeps the tab and its state and returns focus to the close action's origin. Unsaved screen tabs also take part in the existing detached-window and window/app exit protection. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
 ### Save as (#775)
 
@@ -195,7 +195,7 @@ The original screen tab stays open.
 
 **Move to new window** in the Markdown/text tab context menu and File actions moves that document to a separate single-tab window. The window uses the shared document toolbar, tab and notification center. The Activity bar, Explorer and Assistant stay in the main window. Native document tabs use the same Outline, Tables and Figures panel in either window. The panel starts closed in each detached window and remembers its open state and width changes locally for that window's lifetime. **Return to main window** appears in the same menus in the detached window.
 
-Plugin screen tabs, including additional screens, use the same context menu actions. The new window contains the screen tab and notification center. Opening an already detached screen brings its window forward. The screen mounts again after moving in either direction. Screen-initiated navigation uses the main window and its opened folders. See the [plugin screen contract](plugin-screens-v1.md#화면을-다른-창으로-옮기기-2221).
+Plugin screen tabs, including additional screens, use the same context menu actions. A screen with unsaved changes disables the move action in both directions. Hover or keyboard focus explains that the user can save or discard changes first. The new window contains the screen tab and notification center. Opening an already detached screen brings its window forward. The screen mounts again after moving in either direction. Screen-initiated navigation uses the main window and its opened folders. See the [plugin screen contract](plugin-screens-v1.md#화면을-다른-창으로-옮기기-2221).
 
 When both Web Locks and SharedWorker are unavailable, **Move to new window** is disabled. The tab context menu explains why on hover or keyboard focus. [Disabled menu item at 1440px](assets/detached-document-windows-2221/2222-move-unavailable-1440.png)
 
@@ -453,8 +453,10 @@ incomplete count. Native documents under the chosen Root but outside the target 
 its images are named as a warning, without blocking. Unreadable/non-native documents and
 inspection limits produce an explicit incomplete-reference warning.
 
-Unsaved opened documents in this window refuse deletion with their names and save-first
-guidance. After saving, confirmation moves the entire folder once through the Host OS adapter.
+Unsaved document tabs and file-action screen tabs in this window protect their files from folder deletion.
+The dialog names the affected files. It asks users to save documents or to save or discard
+changes when the folder contains a file opened in an unsaved screen.
+Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
 and asks the user to close and confirm again. Incomplete bounded state inspection disables the
 move rather than authorizing an unchecked folder. Success closes its saved tabs, removes matching local recovery records and refreshes loaded
@@ -488,8 +490,8 @@ include saved and applied unsaved work; [session behavior](editing-session-save-
 defines the same-window boundary and other-window Save conflicts.
 
 Deletion names the file and distinguishes permanent deletion in Vite from OS Trash on
-the HTTP daemon and Desktop. An open dirty document additionally says its unsaved changes will be discarded and
-uses Delete and discard changes. Cancel has initial focus. The shared danger confirmation blocks
+the HTTP daemon and Desktop. A dirty document or file-action screen for the file adds a warning
+about unsaved changes and uses Delete and discard changes. Cancel has initial focus. The shared danger confirmation blocks
 dismissal while pending and keeps failures visible. Success closes the deleted document's tab,
 removes all local recovery records for that path and focuses the adjacent visible tree item (next,
 then previous; the folder disclosure if empty). An inactive deletion leaves the active tab intact.

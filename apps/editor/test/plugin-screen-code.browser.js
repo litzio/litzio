@@ -1,4 +1,4 @@
-async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, withBlockHover}) => {
+async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixture, withBlockHover, enableFolderTrash, clickAndWaitForPageClose}) => {
   const images = [{key:'chart',mime:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAABkAAAAEsCAIAAAAU/+hfAAAIVElEQVR4nO3YMREAIBDAsJeIMOQgEAesdMhdBHTurH0AAAAAIGu+FwAAAADAg4EFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQNoFRm1br2cB3d0AAAAASUVORK5CYII='},{key:'tall',mime:'image/png',base64:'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'}];
   const complexLatex = String.raw`\begin{aligned}\frac{\sum_{i=1}^{n} i^2}{\sqrt{1+x^2}} &= \left(\frac{x+1}{x-1}\right)^2 \\ \int_0^1 \frac{t^2}{1+t^4}\,dt &= \frac{\pi}{4} \\ A &= \begin{pmatrix}1&2\\3&4\end{pmatrix}\end{aligned}`;
   let crash = false, cleanup = false, enabled = true, revision = 1, calls = 0;
@@ -17,6 +17,15 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   let frameMode = false;
   const frameCode = () => `export default function(React){return function Screen({ui}) {const [step,setStep]=React.useState(0);return React.createElement(ui.ScreenLayout,{width:'narrow',description:'Convert source PDFs into readable results.',status:React.createElement(ui.Status,{tone:step===1?'progress':'ok',label:step===1?'Converting':'Service connected'}),actions:step>0&&React.createElement(ui.Button,{variant:step===2?'default':'outline',onClick:()=>setStep(step===1?2:0)},step===1?'Finish conversion':'Convert another PDF')},React.createElement(ui.Steps,{steps:['Choose files','Convert','Result'],current:step}),step===0?React.createElement(ui.EmptyState,{title:'Choose PDFs to convert',description:'Choose a source inside the opened folder.',action:React.createElement(ui.Button,{variant:'default',onClick:()=>setStep(1)},'Choose PDF')}):step===1?React.createElement(ui.Progress,{value:0.65,label:'Converting source.pdf — 27 of 42 pages'}):React.createElement(ui.SummaryCard,{label:'Converted documents',value:2,description:'Results are ready to inspect.'}),React.createElement('details',null,React.createElement('summary',null,'Source details'),...Array.from({length:60},(_,i)=>React.createElement('p',{key:i},'Source details '+(i+1)))));}}`;
   let probeMode = true;
+  let unsavedMode = true;
+  const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved}) {
+    const h = React.createElement;
+    const [label,setLabel] = React.useState('');
+    const fieldName = language === 'ko' ? '측정 이름' : 'Measurement name';
+    return h(ui.ScreenLayout,null,
+      h('label',null,fieldName,h(ui.Input,{value:label,'data-reports-unsaved':typeof setUnsaved === 'function',onChange:event=>{setLabel(event.target.value);setUnsaved?.(true);}})),
+      h(ui.Button,{onClick:()=>setUnsaved?.(false)},language === 'ko' ? '변경 표시 지우기' : 'Clear unsaved state'));
+  }}`;
   let probeDocumentPath;
   let shortcutDocumentPath;
   const probeCode = () => `export default function(React){return function Screen({ui,openDocument}) {
@@ -93,7 +102,12 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
         React.createElement(ui.Button,{onClick:()=>run(openDocument({path}))},'Open existing'),
         React.createElement(ui.Button,{onClick:()=>run(firstSave.current({name:'screen-child.md',folder:path,authoring:{title:'Child result',inputs:[{key:'child',blocks:[{kind:'paragraph',text:'Created in a selected subfolder.'}]}]},open:true}))},'Save child')),
       React.createElement('details',null,React.createElement('summary',null,'Details'),React.createElement('output',null,result)));}}`;
-  await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:enabled ? [{plugin:'fixture.code',id:'main',entry:'screen.jsx',title:'Measurements',icon:'ChartColumn',primary:true,code:code(),codeRevision:String(revision)}] : [],receipt:{outcome:'success'}}}));
+  const screenCatalogRoute = route => route.fulfill({json:{screens:enabled ? [{
+    plugin:'fixture.code',id:'main',entry:'screen.jsx',title:'Measurements',icon:'ChartColumn',primary:true,
+    code:unsavedMode ? unsavedCode : code(),codeRevision:String(revision),
+    ...(unsavedMode ? {fileActions:[{id:'review',label:'Review measurement',screenId:'main',extensions:['.csv'],openByDefault:true}]} : {}),
+  }] : [],receipt:{outcome:'success'}}});
+  await page.route('**/api/plugin-screens', screenCatalogRoute);
   await page.route('**/api/plugins', route => {
     if(route.request().method()!=='POST')return route.continue();
     const body=route.request().postDataJSON(); expect(body.action).toBe('screen-invoke');expect(body.plugin).toBe('fixture.code');expect(body.operation).toBe('fixture.code.measurements');calls++;
@@ -105,6 +119,196 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   probeDocumentPath = [root,'fixture','a.md'].join(root.includes('\\')?'\\':'/');
   shortcutDocumentPath = [root,'fixture','figure-reference.md'].join(root.includes('\\')?'\\':'/');
   await page.reload();await page.setViewportSize({width:1440,height:1000});
+  {
+    const openMeasurements = page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true});
+    const closeMeasurements = page.getByRole('button',{name:'Close Measurements',exact:true});
+    const measurementName = page.getByRole('textbox',{name:'Measurement name'});
+    const dirtyScreen = page.getByRole('tab',{name:'Measurements, Unsaved changes',exact:true});
+    const closeConfirmation = page.getByRole('dialog');
+    const discardScreen = closeConfirmation.getByRole('button',{name:'Discard changes and close',exact:true});
+    const unloadProtected = () => page.evaluate(() => {
+      const event = new Event('beforeunload',{cancelable:true});
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    const preference = (key,value) => page.evaluate(({key,value}) => {
+      localStorage.setItem(key,value);
+      window.dispatchEvent(new StorageEvent('storage',{key,storageArea:localStorage}));
+    }, {key:`${brand.storagePrefix}.${key}`,value});
+    const captureReview = async (action, protectedAction, ready) => {
+      await preference('uiLanguage','ko');
+      for (const theme of ['light','dark']) {
+        await preference('theme',theme);
+        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+        await ready();
+        const phase = protectedAction ? 'after' : 'before';
+        await page.screenshot({path:`tmp/screen-unsaved-${action}-${phase}-1440-ko-${theme}.png`,
+          animations:'disabled',mask:[page.locator('.activity-bar-status')]});
+      }
+      await preference('theme','light');
+      await preference('uiLanguage','en');
+    };
+    if (screenshots) {
+      await preference('uiLanguage','ko');
+      await openMeasurements.click();
+      const field = page.getByRole('textbox',{name:'측정 이름'});
+      await field.fill('전압 스윕');
+      const supported = await field.getAttribute('data-reports-unsaved') === 'true';
+      for (const theme of ['light','dark']) {
+        await preference('theme',theme);
+        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+        const capture = async state => {
+          await page.mouse.move(1050,350);
+          await page.screenshot({path:`tmp/screen-unsaved-${state}-1440-ko-${theme}.png`,animations:'disabled',mask:[page.locator('.activity-bar-status')]});
+        };
+        await capture(supported ? 'tab' : 'before');
+        if (supported) {
+          await expect(page.getByRole('tab',{name:'Measurements, 저장하지 않은 변경 사항',exact:true})).toBeVisible();
+          await page.getByRole('button',{name:'Measurements 닫기',exact:true}).click();
+          await expect(closeConfirmation.getByRole('button',{name:'변경을 버리고 닫기',exact:true})).toBeVisible();
+          await capture('after');
+          await closeConfirmation.getByRole('button',{name:'취소',exact:true}).click();
+          await expect(closeConfirmation).toHaveCount(0);
+        }
+      }
+      await preference('theme','light');
+      await preference('uiLanguage','en');
+      if (supported) await page.getByRole('button',{name:'Clear unsaved state',exact:true}).click();
+      await closeMeasurements.click();
+    }
+    await openMeasurements.click();
+    await measurementName.fill('Voltage sweep');
+    await closeMeasurements.click();
+    await expect(discardScreen).toBeVisible();
+    await expect(closeConfirmation.getByRole('button')).toHaveCount(2);
+    await closeConfirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+    await expect(closeMeasurements).toBeFocused();
+    await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
+    await expect(measurementName).toHaveValue('Voltage sweep');
+    expect(await unloadProtected()).toBe(true);
+    const moveAction = (windowPage, name) => windowPage.getByRole('menuitem',{name,exact:true});
+    const clearEdits = windowPage => windowPage.getByRole('button',{name:'Clear unsaved state',exact:true});
+    const guardMove = async (windowPage, actionName) => {
+      await windowPage.getByRole('tab',{name:'Measurements, Unsaved changes',exact:true}).click({button:'right'});
+      const action = moveAction(windowPage, actionName);
+      await expect(action).toBeVisible();
+      await expect.soft(action).toHaveAttribute('aria-disabled','true',{timeout:1200});
+      await action.hover();
+      await expect.soft(windowPage.getByText('Save or discard changes before moving.',{exact:true})).toBeVisible({timeout:1500});
+      if (screenshots && windowPage === page) {
+        const blocked = await action.getAttribute('aria-disabled') === 'true';
+        await captureReview('move', blocked, async () => {
+          await moveAction(page,'새 창으로 옮기기').hover();
+          if (blocked) await expect(page.getByText('변경을 저장하거나 버린 뒤 옮길 수 있습니다',{exact:true})).toBeVisible();
+        });
+      }
+      await windowPage.keyboard.press('Escape');
+      await windowPage.keyboard.press('Escape');
+      await expect(action).toHaveCount(0);
+    };
+    await guardMove(page, 'Move to new window');
+    await closeMeasurements.click();
+    await discardScreen.click();
+    await expect(closeMeasurements).toHaveCount(0);
+    expect(await unloadProtected()).toBe(false);
+
+    await openMeasurements.click();
+    await measurementName.fill('Saved sweep');
+    await clearEdits(page).click();
+    await expect(dirtyScreen).toHaveCount(0);
+    // The child reads the same synthetic screen catalog through the browser context.
+    await page.context().route('**/api/plugin-screens', screenCatalogRoute);
+    try {
+      await page.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
+      const popup = page.waitForEvent('popup');
+      await moveAction(page,'Move to new window').click();
+      const child = await popup;
+      const childField = child.getByRole('textbox',{name:'Measurement name'});
+      await childField.fill('Detached sweep');
+      await guardMove(child, 'Return to main window');
+      await expect(childField).toHaveValue('Detached sweep');
+      await clearEdits(child).click();
+      await child.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
+      await clickAndWaitForPageClose(moveAction(child,'Return to main window'));
+      await expect(measurementName).toBeVisible();
+    } finally {
+      await page.context().unroute('**/api/plugin-screens', screenCatalogRoute);
+    }
+    await closeMeasurements.click();
+    await expect(closeMeasurements).toHaveCount(0);
+    await expect(closeConfirmation).toHaveCount(0);
+
+    await openMeasurements.click();
+    await measurementName.fill('Previous revision');
+    await expect(dirtyScreen).toBeVisible();
+    await closeMeasurements.click();
+    await expect(discardScreen).toBeVisible();
+    revision++;
+    await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+    await expect(closeConfirmation).toHaveCount(0);
+    await expect(measurementName).toHaveValue('');
+    await expect(dirtyScreen).toHaveCount(0);
+
+    await measurementName.fill('Review together');
+    await openPath(page,probeDocumentPath);
+    await page.locator('.tiptap:visible').click();
+    await page.keyboard.insertText(' mixed close draft');
+    await openPath(page,shortcutDocumentPath);
+    await page.getByRole('tab',{name:'figure-reference.md',exact:true}).click({button:'right'});
+    await page.getByRole('menuitem',{name:'Close Others',exact:true}).click();
+    await expect(discardScreen).toBeVisible();
+    await expect(closeConfirmation).toContainText('Additional tabs to review: 1');
+    await discardScreen.click();
+    await expect(closeConfirmation).toContainText('a.md');
+    await expect(closeConfirmation.getByRole('button',{name:'Save',exact:true})).toBeVisible();
+    await closeConfirmation.getByRole('button',{name:"Don't save",exact:true}).click();
+    await expect(closeConfirmation).toHaveCount(0);
+    await expect(page.getByRole('tab',{name:/^a\.md/})).toHaveCount(0);
+    await page.getByRole('button',{name:'Close figure-reference.md',exact:true}).click();
+
+    await enableFolderTrash();
+    const reviewFolder = page.getByRole('treeitem',{name:'unsaved-review',exact:true});
+    await reviewFolder.press('ArrowRight');
+    const reviewFile = page.getByRole('treeitem',{name:'review.csv',exact:true});
+    await reviewFile.dblclick();
+    await measurementName.fill('Keep the review');
+    const dirtyReview = page.getByRole('tab',{name:'review.csv, Unsaved changes',exact:true});
+    await expect(dirtyReview).toBeVisible();
+    const deleteFromExplorer = async (row, action) => {
+      await row.click({button:'right'});
+      await page.getByRole('menuitem',{name:action,exact:true}).click();
+    };
+    const cancelDelete = async () => {
+      await closeConfirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+      await expect(closeConfirmation).toHaveCount(0);
+    };
+    await deleteFromExplorer(reviewFile,'Delete file…');
+    const discardFile = closeConfirmation.getByRole('button',{name:'Delete and discard changes',exact:true});
+    await expect.soft(discardFile).toBeVisible({timeout:1200});
+    await expect.soft(closeConfirmation).toContainText('Unsaved changes will be discarded.',{timeout:1200});
+    if (screenshots) {
+      const warned = await discardFile.isVisible();
+      await captureReview('delete', warned, () => expect(closeConfirmation.getByRole('button',{
+        name: warned ? '삭제하고 변경 버리기' : '휴지통으로 이동',exact:true,
+      })).toBeVisible());
+    }
+    await cancelDelete();
+    await deleteFromExplorer(reviewFolder,'Delete folder…');
+    const trashFolder = closeConfirmation.getByRole('button',{name:'Move to Trash',exact:true});
+    await trashFolder.click();
+    await expect.soft(trashFolder).toHaveAccessibleDescription(/Save or discard changes in these tabs.*review\.csv/,{timeout:1500});
+    await cancelDelete();
+    await expect(dirtyReview).toBeVisible();
+    await expect(measurementName).toHaveValue('Keep the review');
+    await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
+    await discardScreen.click();
+    await expect(dirtyReview).toHaveCount(0);
+    await page.unroute('**/api/folder-trash');
+    await page.unroute('**/api/host-capabilities');
+  }
+  unsavedMode = false;
+  revision++;
+  await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
   await openPath(page,probeDocumentPath);
   await page.locator('.tiptap:visible').click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' unsaved-screen-fixture');
   const barEntry=page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true});

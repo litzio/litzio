@@ -72,9 +72,14 @@ export async function requestSaveAs(client: HostClient, request: import("../../s
   return result.path;
 }
 
-/** The Host refused because these documents must be saved first. */
-export function saveFirstRefusal(result: FileActionResult, folder: boolean): Error | undefined {
-  if (folder && result.unsavedDocuments?.length) return new Error(i18n.t("Save these documents before moving the folder to Trash: {{documents}}", { documents: result.unsavedDocuments.map(path => splitDocumentPath(path).name).join(", ") }));
+/** The Host refused because open work needs attention first. */
+export function saveFirstRefusal(result: FileActionResult, folder: boolean, unsavedScreenPaths: readonly string[]): Error | undefined {
+  if (folder && result.unsavedDocuments?.length) {
+    const names = result.unsavedDocuments.map(path => splitDocumentPath(path).name).join(", ");
+    return result.unsavedDocuments.some(path => unsavedScreenPaths.includes(path))
+      ? new Error(i18n.t("Save or discard changes in these tabs before moving the folder to Trash: {{names}}", { names }))
+      : new Error(i18n.t("Save these documents before moving the folder to Trash: {{documents}}", { documents: names }));
+  }
   if (Array.isArray(result.references)) return new Error(i18n.t("Save these documents before renaming the image: {{documents}}", { documents: result.references.join(", ") }));
   return undefined;
 }

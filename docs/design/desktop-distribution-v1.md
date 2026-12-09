@@ -571,9 +571,9 @@ Before the first public release, local development versions can be reset. A prev
 ## Window close
 
 Ordinary close preserves the live window in the [tray](#close-to-tray-1448). Actual exit retains
-Electron's native **Close without saving / Keep editing** dialog. All-tab protection,
-the distinction from single-tab Close and recovery retention follow the
-[session protection contract](editing-session-save-v1.md#switching-and-recovery).
+Electron's native **Close without saving / Keep editing** dialog for pending work in
+document tabs and [plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316).
+Document recovery retention follows the [session protection contract](editing-session-save-v1.md#switching-and-recovery).
 
 Client recovery uses IndexedDB at the bundled `litzio://app` origin in Electron's persistent
 default session, under the app profile. The packaged regression checks identical `userData` and

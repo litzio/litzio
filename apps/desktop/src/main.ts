@@ -500,7 +500,8 @@ function registerIpc(): void {
 function confirmWindowUnload(target: BrowserWindow): boolean {
   return dialog.showMessageBoxSync(target, {
     type: "warning", buttons: ["Close without saving", "Keep editing"], defaultId: 1, cancelId: 1, noLink: true,
-    title: brand.name.en, message: "Open documents have unsaved changes or work in progress.", detail: "Close without saving the original files. Local recovery keeps only the last successfully recorded applied edits; unapplied drafts and later changes may be lost. Keep editing to finish and save each document first.",
+    title: brand.name.en, message: "Open tabs have unsaved changes or work in progress.",
+    detail: "Closing can discard unsaved changes. Local document recovery keeps only the last successfully recorded applied edits. Keep editing to finish and save your work.",
   }) === 0;
 }
 
