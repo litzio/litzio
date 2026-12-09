@@ -208,7 +208,7 @@ for (const name of scenarios) {
     if (name === "http-plugins") test.setTimeout(180_000);
     if (name === "desktop-updates") await verifyBuiltAppearance(page);
     const source = readFileSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`), "utf8");
-    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
+    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
     const bibliographyPath = path.join(REPOSITORY_ROOT, "tmp", name === "http-host" ? "http-host-a" : "bibliography", "refs.bib");
     const initialBibliography = ["bibliography", "http-host"].includes(name) ? readFileSync(bibliographyPath, "utf8") : "";
     const bibliographyFixture = {
@@ -434,8 +434,31 @@ export async function activate(context){
     }
     const cliArgs = (args: string[]) => [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args,
       ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])];
+    const cli = (args: string[]) => JSON.parse(execFileSync(process.execPath, cliArgs(args), { encoding: "utf8", windowsHide: true }));
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       measurementPath: path.join(pluginFolder, "measurements.CSV"),
+      installMeasurementScreen(code: string) {
+        mkdirSync(pluginDirectory, { recursive: true });
+        writeFileSync(path.join(pluginDirectory, "screen.jsx"), code);
+        writeCodePluginManifest(pluginDirectory, {
+          id: "fixture.code", name: "Measurements", icon: "ChartColumn", entry: "host.mjs", screen: "screen.jsx",
+          fileActions: [{ id: "review", label: "Review measurement", extensions: [".csv"], openByDefault: true }],
+          operations: [{ id: "update-view", effect: "write", inputSchema: { type: "object", required: ["range"], properties: { range: { type: "number" } } } }],
+        });
+        writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate(context) {
+          return { operations: { async "update-view"({range}) {
+            await context.storage.set("view-range", range);
+            await context.postScreenSignal?.({ type: "view-changed" });
+            return range;
+          } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
+        }`);
+        return cli(["plugins", "install", pluginDirectory]);
+      },
+      updateMeasurementView(range: number) {
+        const input = path.join(runDirectory, "measurement-view.json");
+        writeFileSync(input, JSON.stringify({ range }));
+        return cli(["operation", "invoke", "fixture.code.update-view", "--input", input]);
+      },
       measurementRevision(file: string, source?: string) {
         if (file !== path.join(pluginFolder, "measurements.CSV") && file !== path.join(pluginFolder, "unsaved-review", "review.csv")) {
           throw new Error("Unexpected measurement fixture path");
@@ -518,7 +541,7 @@ export async function activate(context){
       if (!owned) throw new Error("Secret corruption requires a runner-owned isolated Host");
       const hash = (value: string) => createHash("sha256").update(value).digest("hex");
       writeFileSync(path.join(process.env.LITZIO_PLUGINS_SETTINGS_FILE! + ".secrets", hash("fixture.drive"), hash("pat")), "invalid DPAPI ciphertext");
-    }, cli: (args: string[]) => JSON.parse(execFileSync(process.execPath, cliArgs(args), { encoding: "utf8", windowsHide: true })) };
+    }, cli };
     let result;
     const folderAliasRoot = path.join(fileActionsRoot, "trash-alias");
     const enableFolderTrash = async () => {

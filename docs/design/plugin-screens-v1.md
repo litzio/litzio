@@ -54,6 +54,10 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 메시지는 직렬화된 JSON의 UTF-8 크기로 최대 4 KiB다. 상한을 넘으면 `post`가 `screen_channel_limit`, JSON 값이 아니면 `screen_channel_invalid_message` 공개 오류를 던진다. 데이터는 한 곳(Node 처리 코드·저장소·파일)에 두고 화면 사이 통로로는 바뀜 신호만 보낸 뒤 각 화면이 다시 읽는다. 늦게 열린 화면도 같은 곳에서 현재 상태를 읽는다.
 
+Host SDK 0.42.0 이상에서는 처리 코드가 상태를 저장한 뒤 `await context.postScreenSignal?.({type:"view-changed"})`로 같은 신호를 보낼 수 있다. 기존 `channel.subscribe`가 같은 플러그인·설치본 digest의 열린 구독자에게 전달한다. 숨긴 화면 탭, 파일별 탭, 떼어낸 창도 구독을 유지하는 동안 받는다. 각 창은 기존 폴더·파일 변경 확인 때 신호를 함께 읽으며 비서 턴이 끝나면 즉시 한 번 확인한다. 창의 폴링이 멈추거나 지연되면 신호를 놓칠 수 있다. 구독을 시작할 때 저장된 현재 상태를 읽고 이후 신호를 받을 때 다시 읽는다.
+
+Host 신호도 같은 4 KiB JSON 규칙과 공개 오류 코드를 적용한다. Host는 활성화별로 최근 8개를 순서대로 조회할 수 있게 두며 각 신호는 15초 후 조회에서 빠진다. 조회 위치는 창별로 관리하고 저장소나 화면 응답에 의존하지 않는다. 비밀값은 Host의 공개 출력 규칙대로 처리한다.
+
 ### 화면 저장소
 
 `storage.get(key)`, `storage.set(key, value)`, `storage.delete(key)`는 비동기이며 고정 HostClient와 자기 플러그인 ID에 묶인다. 화면과 handler는 [같은 저장소](plugin-stage1-v1.md#플러그인-저장소)를 사용한다. 예를 들어 `await storage.set("view", {order: "latest"})`로 저장한 뒤 `await storage.get("view")`로 복원한다. 실패는 `Error`의 message와 code로 확인하고, Host 응답에는 기존 errorKind와 receipt도 따른다.

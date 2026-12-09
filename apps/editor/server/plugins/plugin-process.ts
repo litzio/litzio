@@ -27,7 +27,7 @@ import { statSync, realpathSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
-let instance, PublicError, validateStorageKey, prepareStorageValue;
+let instance, PublicError, validateStorageKey, prepareStorageValue, serializeScreenSignal;
 let contextSequence = 0;
 const contextCalls = new Map();
 async function contextRequest(resource, action, key, value) {
@@ -37,8 +37,8 @@ async function contextRequest(resource, action, key, value) {
     process.send({contextRequest: resource, id, action, key, value}, error => {
       if (!error) return;
       contextCalls.delete(id);
-      reject(new PublicError(resource + "_unavailable", resource === "storage"
-        ? "Plugin storage connection is unavailable." : "Plugin notification connection is unavailable."));
+      const label = {storage:"storage", notification:"notification", screen_channel:"screen channel"}[resource];
+      reject(new PublicError(resource + "_unavailable", "Plugin " + label + " connection is unavailable."));
     });
   });
 }
@@ -52,6 +52,7 @@ const notify = async notification => contextRequest("notification", "notify", te
   message: textual(notification?.message), severity: textual(notification?.severity),
 });
 const clearNotification = id => contextRequest("notification", "clear", textual(id));
+const postScreenSignal = async message => contextRequest("screen_channel", "post", undefined, serializeScreenSignal(message));
 const storage = Object.freeze({
   get: key => storageRequest("get", key),
   set: (key, value) => storageRequest("set", key, value),
@@ -98,8 +99,9 @@ process.on('message', async ({id, method, args, contextReply, result: contextRes
       PublicError = sdk.PluginPublicError;
       validateStorageKey = sdk.validatePluginStorageKey;
       prepareStorageValue = sdk.preparePluginStorageValue;
+      serializeScreenSignal = sdk.serializeScreenChannelMessage;
       const module = await import(pathToFileURL(args.entry).href);
-      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, notify, clearNotification, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
+      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, notify, clearNotification, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
       if (!instance || typeof instance.status !== 'function' || typeof instance.dispose !== 'function' || !instance.operations || args.operations.some(key => typeof instance.operations[key] !== 'function' || !Object.hasOwn(instance.operations, key)) || Object.keys(instance.operations).some(key => typeof instance.operations[key] !== 'function' || !args.codeScreen && !args.operations.includes(key))) throw new Error('Invalid handlers');
       result = Object.keys(instance.operations);
     } else if (method === 'status') result = await instance.status();
@@ -122,7 +124,12 @@ type PluginProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 export type PluginProcessActivationFailure = { kind: "processExit" } & PluginProcessExit;
 
 type ContextRequest = (action: unknown, key: unknown, value: unknown) => unknown;
-type ContextRequests = Record<"storage" | "notification", ContextRequest>;
+type ContextRequests = Record<"storage" | "notification" | "screen_channel", ContextRequest>;
+const contextFailures = {
+  storage: { code: "storage_io", message: "Plugin storage could not be accessed." },
+  notification: { code: "notification_unavailable", message: "Plugin notifications are unavailable." },
+  screen_channel: { code: "screen_channel_unavailable", message: "Plugin screen signals are unavailable." },
+};
 
 export async function startPluginProcess(entry: string, manifest: PluginManifest, dataDirectory: string, settings: Record<string, unknown>, secrets: Readonly<Record<string, string>>, contextRequests: ContextRequests, failed: (exited: Promise<PluginProcessExit | undefined>) => void, artifactDirectory = path.dirname(entry), cli?: PluginCli, activation: { signal: AbortSignal; onFailure(failure: PluginProcessActivationFailure): void } | undefined = undefined): Promise<PluginInstance> {
   const runtimeUrl = await hostSdkUrl();
@@ -153,7 +160,7 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
   });
   child.on("message", (message: any) => {
     const resource: unknown = message?.contextRequest;
-    if (resource === "storage" || resource === "notification") {
+    if (resource === "storage" || resource === "notification" || resource === "screen_channel") {
       if (dead || stopped || !Number.isSafeInteger(message.id)) return;
       const handler = contextRequests[resource];
       const reply = (data: { result?: unknown; error?: { code: string; message: string } }) => {
@@ -166,8 +173,7 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
       void Promise.resolve().then(() => handler(message.action, message.key, message.value)).then(
         result => reply({ result }),
         error => reply({ error: error instanceof PluginPublicError ? { code: error.code, message: error.message }
-          : resource === "storage" ? { code: "storage_io", message: "Plugin storage could not be accessed." }
-          : { code: "notification_unavailable", message: "Plugin notifications are unavailable." } }),
+          : contextFailures[resource] }),
       );
       return;
     }
