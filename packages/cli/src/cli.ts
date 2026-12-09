@@ -45,7 +45,7 @@ import { commitFile, decodeUtf8, preflightFileCommit, textRevision } from "@litz
 import { resolveMediaPath } from "../../../apps/editor/server/document-path.ts";
 import { figureMediaPath } from "../../../apps/editor/shared/figure-media-path.ts";
 import { createAssistantHost } from "../../../apps/editor/server/assistant-host.ts";
-import { PROVIDER_CLIS, isAiProvider, type ProviderCli } from "../../../apps/editor/shared/assistant.ts";
+import { ASSISTANT, PROVIDER_CLIS, isAiProvider, type ProviderCli } from "../../../apps/editor/shared/assistant.ts";
 
 const HELP_GROUPS = [
   "Create and inspect",
@@ -157,7 +157,7 @@ const COMMANDS: CommandSpec[] = [
       "Update file: {name?, words?: [{text, color}]}. Use color:null to remove the entry. All writes accept --if-revision.",
       "Uses absolute Host paths and only the named Host. Re-read after uncertainty. No dry run or automatic retry."] },
   { name: "assistant", group: "Serve", summary: "Read or configure official Assistant settings",
-    usage: `${brand.cliCommand} assistant import-image <document> --source <absolute-image-path> | assistant delete <id> --host <origin> | assistant rename <id> --title <text> --host <origin> | assistant archive <id> --host <origin> | assistant unarchive <id> --host <origin> | assistant settings | assistant configure --file <json-file> | assistant provider-log <id> <codex|copilot|ollama> --host <origin> | assistant provider-update <codex|copilot> [--check] --host <origin> | assistant conversation <id> --host <origin> | assistant answer <id> --file <json-file> --host <origin>`, details: ["configure takes the complete Assistant settings snapshot; validation errors name the field and allowed values or reason. Uses the same Host operation as HTTP; failures exit nonzero.", "rename, archive and unarchive change only the history entry; archive keeps everything and hides the conversation from the default history, and sending a message unarchives it. conversation explicitly reopens the target Host snapshot without starting a turn. answer takes { turnId, requestId, answers } and uses the same question validation and provider delivery as the chat. No local fallback or automatic retry.", "provider-update takes the executable (copilot also runs the Ollama provider) and runs its own update command on the target Host, waits for it and prints the run (status, exitCode, output) with the re-read version; it fails when the update fails or another update of that CLI is running. --check only prints the installed version, the latest public release status (current, available or unknown) and the last run."] },
+    usage: `${brand.cliCommand} assistant import-image <document> --source <absolute-image-path> | assistant delete <id> --host <origin> | assistant rename <id> --title <text> --host <origin> | assistant archive <id> --host <origin> | assistant unarchive <id> --host <origin> | assistant settings | assistant configure --file <json-file> | assistant provider-log <id> <codex|copilot|ollama> --host <origin> | assistant provider-update <codex|copilot> [--check] --host <origin> | assistant conversations --host <origin> | assistant conversation <id> --host <origin> | assistant answer <id> --file <json-file> --host <origin>`, details: ["configure takes the complete Assistant settings snapshot; validation errors name the field and allowed values or reason. Uses the same Host operation as HTTP; failures exit nonzero.", "rename, archive and unarchive change only the history entry; archive keeps everything and hides the conversation from the default history, and sending a message unarchives it. conversations lists the target Host history and known activity in last-send order. conversation explicitly reopens the target Host snapshot without starting a turn. answer takes { turnId, requestId, answers } and uses the same question validation and provider delivery as the chat. No local fallback or automatic retry.", "provider-update takes the executable (copilot also runs the Ollama provider) and runs its own update command on the target Host, waits for it and prints the run (status, exitCode, output) with the re-read version; it fails when the update fails or another update of that CLI is running. --check only prints the installed version, the latest public release status (current, available or unknown) and the last run."] },
   {
     name: "apply-batch",
     group: "Edit — batch",
@@ -1574,17 +1574,20 @@ export async function runCliAsync(args: string[]): Promise<number> {
       process.stdout.write(JSON.stringify(result) + "\n");
       return "error" in result ? 1 : 0;
     }
-    if (["conversation", "answer", "delete", "rename", "archive", "unarchive"].includes(operation)) {
+    if (["conversations", "conversation", "answer", "delete", "rename", "archive", "unarchive"].includes(operation)) {
       const option = operation === "answer" ? "--file" : operation === "rename" ? "--title" : undefined;
-      if (option ? args.length !== 7 || args[3] !== option || args[5] !== "--host" : args.length !== 5 || args[3] !== "--host") throw new Error(commandHelp("assistant"));
-      const origin = new URL(args[option ? 6 : 4]);
+      const list = operation === "conversations";
+      const hostFlag = list ? 2 : option ? 5 : 3;
+      if (args.length !== hostFlag + 2 || args[hostFlag] !== "--host" || (option && args[3] !== option)) throw new Error(commandHelp("assistant"));
+      const origin = new URL(args[hostFlag + 1]);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const url = new URL(ASSISTANT.conversationsRoute, origin);
       const body = operation === "answer" ? { ...JSON.parse(readFileSync(args[4], "utf8")), action: "answer", id: args[2] }
         : operation === "rename" ? { action: "rename", id: args[2], title: args[4] }
         : { action: operation === "conversation" ? "resume" : operation, id: args[2] };
-      const response = await requestHostJson(new URL("/api/assistant/conversations", origin), body, {
-        method: "POST", headers: { "X-Litzio-Protocol": "4", Connection: "close" }, signal: AbortSignal.timeout(30_000),
-      });
+      const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
+      const signal = AbortSignal.timeout(30_000);
+      const response = list ? await fetch(url, { headers, signal }) : await requestHostJson(url, body, { method: "POST", headers, signal });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Assistant conversation request failed.");
       process.stdout.write(JSON.stringify(result) + "\n"); return 0;

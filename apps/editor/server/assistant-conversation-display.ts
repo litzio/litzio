@@ -1,5 +1,53 @@
 import { existsSync } from "node:fs";
-import type { AssistantConversation, AssistantConversationItem } from "../shared/assistant.ts";
+import type { AssistantConversation, AssistantConversationActivity, AssistantConversationItem } from "../shared/assistant.ts";
+
+const ACTIVITY_SUMMARY_LIMIT = 160;
+
+function activityLine(text: string | undefined, line: "first" | "last" = "first"): string {
+  if (typeof text !== "string") return "";
+  const lines = text.trim().split(/[\r\n\u2028\u2029]+/);
+  const value = lines.at(line === "first" ? 0 : -1)?.trim() ?? "";
+  return value.length <= ACTIVITY_SUMMARY_LIMIT ? value
+    : value.slice(0, ACTIVITY_SUMMARY_LIMIT - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
+function activityWorkName(item: AssistantConversationItem): string {
+  if (item.kind === "plan") return "Plan";
+  // Transcript text for these items can contain a command, search query or file operands.
+  switch (item.work?.kind) {
+    case "execute": return "Run command";
+    case "edit": return "Edit files";
+    case "search": return "Search";
+    case undefined: return item.toolResult ? item.text : "Tool";
+    default: return item.text;
+  }
+}
+
+export function conversationActivity(conversation: AssistantConversation): AssistantConversationActivity | undefined {
+  if (conversation.userInput) {
+    return { status: "waitingForUser", summary: activityLine(conversation.userInput.questions[0]?.question) };
+  }
+  const newestFirst = [...conversation.turns].reverse();
+  for (const turn of newestFirst) {
+    const question = [...turn.items].reverse().find(item => item.question?.status === "unknown")?.question;
+    if (question) return { status: "waitingForUser", summary: activityLine(question.questions?.[0]?.question) };
+  }
+
+  const running = newestFirst.find(turn => turn.status === "inProgress");
+  if (running) {
+    const items = [...running.items].reverse();
+    const work = items.find(item => item.kind === "tool" || item.kind === "plan");
+    const reply = items.find(item => item.kind === "assistant");
+    return { status: "inProgress", summary: (work && activityLine(activityWorkName(work))) || activityLine(reply?.text, "last") };
+  }
+
+  const last = newestFirst[0];
+  if (last?.status === "failed") return { status: "failed", turnId: last.id, summary: activityLine(last.error) };
+  if (last?.status === "completed") {
+    const reply = [...last.items].reverse().find(item => item.kind === "assistant");
+    return { status: "completed", turnId: last.id, summary: activityLine(reply?.text) };
+  }
+}
 
 /** UI history never needs large model-facing tool payloads. Apply again at the transport boundary
  * for already-loaded conversations; provider-owned history and model results remain intact. */

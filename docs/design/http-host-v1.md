@@ -5,12 +5,18 @@
 AI는 daemon 공식 기능이며 현재 계약은 [비서 계약](main-agent-v1.md)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
+- Last verified: 2026-12-10 — #2336 대화 목록 HTTP 응답과 CLI 출력을 합성 공급자를 연결한 Host에서 대조했다.
 - Daemon verification: 2026-11-04 (#1142 PR2: Windows CLI concurrent start/stop, Host/Origin boundaries and production browser Save/Reload/conflict; Linux remains required CI).
 - CI artifact policy verification: 2026-10-30 (#808; tarball upload removed, screen evidence retained on failure; workflow policy regressions and docs check, no local HTTP/browser execution).
 - Documentation verification: 2026-10-26 (pathless Host response versus Editor startup/restoration compared with document-api.ts, App.tsx and the session contract; no new HTTP/browser execution).
 - Authority: [ADR-0005](../adr/0005-http-host.md), [Filesystem Host boundary](filesystem-host-boundary-v1.md), [Editing session and Save](editing-session-save-v1.md).
 - Scope: local daemon and manual remote single-operator HTTP Editor with optional Root limits ([#186](https://github.com/litzio/litzio/issues/186)).
+
+## Assistant conversation list (#2336)
+
+`GET /api/assistant/conversations` returns a JSON array of conversation history entries, including archived entries, in descending `updatedAt` order (last admitted user message). The existing `provider` query filter is available on HTTP. `assistant conversations --host <origin>` prints the same unfiltered array as JSON and exits nonzero on request failure.
+
+An entry may include `activity: { status, summary, turnId? }`. The values of `status` are `waitingForUser`, `inProgress`, `failed`, and `completed`. Only `failed` and `completed` include the last turn's `turnId`. `summary` is a single line of up to 160 characters. The Host computes activity from its live conversations and omits the field when activity is unknown or inapplicable. Activity applies to the list response. See [Main agent](main-agent-v1.md#대화와-표시) for status priority and summary sources.
 
 ## Assistant provider approvals (#1536)
 

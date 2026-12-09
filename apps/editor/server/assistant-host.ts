@@ -6,7 +6,7 @@ import { type FileAccess, LOCAL_FILE_ACCESS } from "./file-access.ts";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProvider, type ProviderCli } from "../shared/assistant.ts";
 import { createAssistantSettings, checkedAssistantSettings } from "./assistant-settings.ts";
 import { ProviderConnections } from "./provider-connections.ts";
-import { AI_PROVIDERS, conversationProvider, providerCli, providerEngine } from "./provider-engine.ts";
+import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { AssistantConversations, AssistantModelUnavailable, conversationForDisplay } from "./assistant-conversations.ts";
 import { conversationField, errorFields } from "./provider-daemon-log.ts";
 
@@ -139,9 +139,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args.submissionId) return history().submission(args.submissionId);
       if (!args.id) {
         const selected = args.provider === undefined ? undefined : provider(args);
-        return history().list()
-          .filter(info => !selected || conversationProvider(info) === selected)
-          .map(({ attachments: _attachments, ...info }) => info);
+        return history().listWithActivity(selected);
       }
       const conversation = history().current(args.id);
       return conversation;

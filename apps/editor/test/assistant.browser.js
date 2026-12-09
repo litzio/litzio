@@ -299,6 +299,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
         }
         let turn = selected.turns.find(turn => turn.status === 'inProgress');
         if (!turn) { turn = { id: 'turn-' + sent.length, status: 'inProgress', items: [] }; selected.turns.push(turn); }
+        selected.updatedAt = Math.max(...Array.from(conversations.values(), entry => entry.updatedAt)) + 1;
         turn.items.push({ id: 'user-' + sent.length, kind: 'user', userMessageSource: body.message === 'Prompt lost before provider record' && promptReject ? 'host' : 'provider-history', submissionId: body.submissionId, text: body.message, references: [...(body.references ?? []).map(path => ({ path, name: path.split(/[\\/]/).pop(), kind: 'file', ...(pastedPaths.includes(path) ? { pastedImage: true } : {}) })), ...(body.skills ?? []).map(skill => ({ ...skill, kind: 'skill' }))] });
         if (turn.items.length === 1) turn.items.push({ id: 'summary-' + sent.length, kind: 'reasoning', text: 'Checking the document and opened folders.' },
           { id: 'tool-' + sent.length, kind: 'tool', text: 'create_document', status: 'completed', toolResult: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ path: assistantFixture.document, revision: 'fixture-created-revision' }) }] } },
@@ -333,7 +334,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     const id = decodeURIComponent((route.request().url().split('?id=')[1] ?? '').split('&')[0]);
     if (id) { snapshots++; if (snapshotGate) { snapshotGateEntered++; await snapshotGate; } }
     const provider = /[?&]provider=([^&]+)/.exec(route.request().url())?.[1];
-    const history = [...conversations.values()].reverse().filter(entry => !provider || (entry.provider ?? 'codex') === provider);
+    const history = [...conversations.values()].filter(entry => !provider || (entry.provider ?? 'codex') === provider)
+      .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
     return route.fulfill({ json: id ? conversations.get(id) : history.map(({ turns, tokenUsage, ...info }) => info) });
   });
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/closed-1440-light-en.png' });
@@ -1534,6 +1536,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   expect(conversations.get('history-weekly').archivedAt).toBeUndefined();
   await panel.getByRole('button', { name: '대화 기록' }).click();
   await expect(archivedToggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(rows.first()).toContainText('주간 보고 최종');
   await rowMenu('주간 보고 최종').click();
   await expect(page.getByRole('menuitem', { name: '보관', exact: true }), 'A responding conversation cannot be archived').toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');

@@ -42,6 +42,11 @@ export const ASSISTANT = {
 export type AssistantConversationInfo = { id: string; provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"]; permissionFallback?: boolean; title: string; folders: string[]; createdAt: number; updatedAt: number;
   /** Set while archived; history hides the conversation by default. Sending a message clears it. */
   archivedAt?: number };
+export type AssistantConversationActivity = { summary: string } & (
+  | { status: "waitingForUser" | "inProgress"; turnId?: never }
+  | { status: "failed" | "completed"; turnId: string }
+);
+export type AssistantConversationListEntry = AssistantConversationInfo & { activity?: AssistantConversationActivity };
 type AssistantSkill = { displayName?: string; name: string; path: string; description: string };
 export type AssistantSkills = { skills: AssistantSkill[]; errors: { path: string; message: string }[] };
 export type AssistantFileReference = { path: string; name: string; kind: string; pastedImage?: boolean; unavailable?: boolean };
