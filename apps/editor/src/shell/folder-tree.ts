@@ -324,13 +324,20 @@ export function useFolderTrees(request: (root: string, path?: string, background
       try {
         const checks = revisionChecksRef.current?.() ?? [];
         const screenChecks = checks.filter(check => check.client);
-        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient) => {
+        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient): Promise<void> => {
           try {
             const query = new URLSearchParams();
+            const paths = [...new Set(relevant.map(check => check.path))];
             if (root) query.set("root", root);
-            if (relevant.length) query.set("paths", JSON.stringify([...new Set(relevant.map(check => check.path))]));
+            if (paths.length) query.set("paths", JSON.stringify(paths));
             const response = await client.request(`/api/folder-version?${query}`, { signal: controller.signal });
-            if (!response.ok) return;
+            if (!response.ok) {
+              // A Host policy refusal covers the entire screen batch. Retry each distinct path once.
+              if (!root && response.status === 403 && paths.length > 1 && !cancelled) {
+                await Promise.all(paths.map(path => observe(undefined, relevant.filter(check => check.path === path), client)));
+              }
+              return;
+            }
             const { version, revisions } = await response.json() as { version?: string; revisions?: { path: string; revision: string | null }[] };
             if (cancelled || (root && !version)) return;
             for (const check of relevant) {

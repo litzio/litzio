@@ -18,7 +18,7 @@ import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import { screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
-import { childPendingWork, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
+import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
@@ -248,6 +248,8 @@ function EditorApp() {
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
+  const detachedScreenFile = useRef<string>(undefined);
+  detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
   const { screenCatalog, pluginNotifications } = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
@@ -1124,9 +1126,9 @@ function EditorApp() {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
     if ([...detachedTabs.current.values()].some(item => {
-      const path = item.target.kind === "document" ? item.target.path : item.target.file?.path;
-      return item.moved && !item.child.closed && path &&
-        (path === entry.path || isFolder && folderChain(entry.path, path).length > 0);
+      if (!item.moved || item.child.closed) return false;
+      const paths = item.target.kind === "document" ? [item.target.path] : [item.target.file?.path, childScreenFile(item.child)];
+      return paths.some(path => path && (path === entry.path || isFolder && folderChain(entry.path, path).length > 0));
     })) {
       throw new UiError({ key: "Return the document to the main window before moving or deleting it." });
     }
@@ -2090,6 +2092,7 @@ function EditorApp() {
   useLayoutEffect(() => {
     editorWindow.litzioChildWindow = detached ? {
       pendingWork: localPendingWork,
+      currentScreenFile: () => detachedScreenFile.current,
       updateScreen: (tab, scope) => {
         const client = hostConnection.getScreenClient();
         if (client && hostConnection.screenScope(client) === scope) {

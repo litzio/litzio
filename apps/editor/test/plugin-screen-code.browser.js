@@ -24,25 +24,25 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     const [file,setFile] = React.useState(fileOpen?.path);
     const [loaded,setLoaded] = React.useState();
     const [saving,setSaving] = React.useState(false);
-    const [observationBeforeSave,setObservationBeforeSave] = React.useState();
+    const [revisionBeforeSave,setRevisionBeforeSave] = React.useState();
     React.useEffect(() => {
       if (!file) return;
       let active = true;
       invoke('read-measurement',{file}).then(revision => { if (active) setLoaded(revision); });
       return () => { active = false; };
     }, [file]);
-    React.useEffect(() => {
-      if (observationBeforeSave !== currentFileRevision) setObservationBeforeSave(undefined);
-    }, [currentFileRevision, observationBeforeSave]);
     const observed = currentFileRevision?.path === file ? currentFileRevision?.revision : undefined;
+    React.useEffect(() => {
+      if (observed !== undefined && observed !== revisionBeforeSave) setRevisionBeforeSave(undefined);
+    }, [observed, revisionBeforeSave]);
     const status = saving ? 'Saving' : !loaded || observed === undefined ? 'Waiting'
-      : observed === loaded || currentFileRevision === observationBeforeSave ? 'Current' : 'Changed';
+      : observed === loaded || observed === revisionBeforeSave ? 'Current' : 'Changed';
     const save = async () => {
       setSaving(true);
       try {
         const revision = await invoke('save-measurement',{file});
+        setRevisionBeforeSave(loaded);
         setLoaded(revision);
-        setObservationBeforeSave(currentFileRevision);
       }
       finally { setSaving(false); }
     };
@@ -372,11 +372,23 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(visibleStatus(page)).toHaveText('Current');
       await row('review.csv').dblclick();
       await expect(visibleStatus(page)).toHaveText('Current');
-      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,24\n');
-      await expect(status(page).filter({visible:false})).toHaveText('Changed');
+      const reviewPath = await row('review.csv').getAttribute('data-path');
+      const refuseReview = route => {
+        const paths = route.request().url().match(/[?&]paths=([^&]+)/)?.[1];
+        return paths && JSON.parse(decodeURIComponent(paths.replaceAll('+',' '))).includes(reviewPath)
+          ? route.fulfill({status:403,json:{error:'Path is outside the allowed folders.'}})
+          : route.fallback();
+      };
+      await page.route('**/api/folder-version?**', refuseReview);
+      try {
+        await page.waitForResponse(response => response.url().includes('/api/folder-version?') && response.status() === 403);
+        const changed = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,24\n');
+        await expect.soft(status(page).filter({visible:false}), 'A refused screen path must leave other screens observable').toHaveAttribute('data-revision',changed);
+      } finally {
+        await page.unroute('**/api/folder-version?**', refuseReview);
+      }
       await expect(visibleStatus(page)).toHaveText('Current');
 
-      const reviewPath = await row('review.csv').getAttribute('data-path');
       const beforeSave = pluginFixture.measurementRevision(reviewPath);
       await page.getByRole('button',{name:'Save measurement'}).click();
       await expect.poll(() => pluginFixture.measurementRevision(reviewPath)).not.toBe(beforeSave);
@@ -398,16 +410,27 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
 
       await page.context().route('**/api/plugin-screens', screenCatalogRoute);
       await page.context().route('**/api/plugins', measurementOperations);
-      await page.getByRole('tab',{name:'measurements.CSV',exact:true}).click({button:'right'});
+      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
+      await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
+      await page.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
       const popup = page.waitForEvent('popup');
       await page.getByRole('menuitem',{name:'Move to new window',exact:true}).click();
       const child = await popup;
+      await child.getByRole('button',{name:'Watch measurement'}).click();
       await expect(visibleStatus(child)).toHaveText('Current');
       pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
       await expect(visibleStatus(child)).toHaveText('Changed');
-      await child.getByRole('tab',{name:'measurements.CSV',exact:true}).click({button:'right'});
+      await row('measurements.CSV').click({button:'right'});
+      await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
+      const rename = page.getByRole('dialog',{name:'Rename file'});
+      const name = rename.getByRole('textbox',{name:'File name'});
+      await name.fill('review-renamed');
+      await rename.getByRole('button',{name:'Rename',exact:true}).click();
+      await expect(name).toHaveAccessibleDescription('Return the document to the main window before moving or deleting it.');
+      await rename.getByRole('button',{name:'Cancel',exact:true}).click();
+      await child.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
       await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
-      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
+      await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
       await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
     } finally {
       finishSave();
