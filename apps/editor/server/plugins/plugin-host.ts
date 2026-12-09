@@ -116,6 +116,7 @@ function assertStoredSettings(manifest: PluginManifest, settings: Record<string,
   if (!compileSchema(manifest.settingsSchema)(settings)) throw new Error("Stored settings do not satisfy this artifact schema");
 }
 type Artifact = { manifest: PluginManifest; digest: string; entry: string; icon?: ReturnType<typeof readPluginIcon> };
+type PreparedArtifact = Artifact & { screenCode?: ReadonlyMap<string, string> };
 type PublishOrigin = { location: GitHubLocation; commit: string } | { directory: string };
 const publishOriginKey = (origin: PublishOrigin, digest?: string) => createHash("sha256")
   .update(JSON.stringify("commit" in origin ? [origin.location.owner, origin.location.repo, origin.location.path, origin.commit] : [origin.directory, digest]))
@@ -365,7 +366,7 @@ export class PluginHost {
     this.copies.remove(record.installationId);
   }
   /** Loading reads the whole artifact, including node_modules, without holding the event loop. */
-  private async artifact(directory: string, inspecting: (file: string) => void = () => {}, registered?: { id: string; record: PluginRegistration }) {
+  private async artifact(directory: string, inspecting: (file: string) => void = () => {}, registered?: { id: string; record: PluginRegistration }): Promise<PreparedArtifact> {
     directory = realpathSync(directory);
     const digest = await artifactDigestAsync(directory);
     if (this.log && registered && this.installed[registered.id] === registered.record && digest !== registered.record.digest) {
@@ -387,7 +388,11 @@ export class PluginHost {
     validateAssistantSkills(directory, manifest);
     let icon: Artifact["icon"];
     if (manifest.icon) { inspecting(manifest.icon); icon = readPluginIcon(directory, manifest.icon); }
-    for (const entry of screenEntries(manifest.contributes.screens)) { inspecting(entry); compileScreen(directory, entry); }
+    const screenCode = new Map<string, string>();
+    for (const entry of screenEntries(manifest.contributes.screens)) {
+      inspecting(entry);
+      screenCode.set(entry, compileScreen(directory, entry));
+    }
     inspecting("package.json");
     inspecting("host entry");
     const entry = realpathSync(path.join(directory, manifest.entry));
@@ -395,7 +400,8 @@ export class PluginHost {
     compileSchema(manifest.settingsSchema);
     for (const op of manifest.contributes.operations) { compileSchema(op.inputSchema); compileSchema(op.outputSchema); }
     this.artifacts.set(directory, { manifest, digest, entry, icon });
-    return copyArtifact({ manifest, digest, entry, icon });
+    // The compiled screens belong to this load so the artifact cache stays small.
+    return { ...copyArtifact({ manifest, digest, entry, icon }), screenCode };
   }
   /** Only the Host writes installed copies, so calls reuse the digest checked when the copy was loaded. */
   private async installedArtifact(id: string, record: PluginRegistration, inspecting: (file: string) => void = () => {}) {
@@ -535,7 +541,7 @@ export class PluginHost {
       throw error;
     }
   }
-  private async activate(record: InstalledPlugin, directory: string, artifact: Artifact, previous?: PluginRegistration, checkCandidate = false, attempt?: ManagementAttempt, activation?: Activation): Promise<void> {
+  private async activate(record: InstalledPlugin, directory: string, artifact: PreparedArtifact, previous?: PluginRegistration, checkCandidate = false, attempt?: ManagementAttempt, activation?: Activation): Promise<void> {
     if (!activation) return this.trackActivation(artifact.manifest.id, current => this.activate(record, directory, artifact, previous, checkCandidate, attempt, current));
     const signal = activation.controller.signal;
     signal.throwIfAborted();
@@ -544,7 +550,9 @@ export class PluginHost {
     if (attempt) attempt.stage = "settings";
     assertStoredSettings(manifest, record.settings);
     if (attempt) attempt.stage = "screen";
-    const screens = Object.fromEntries(manifest.contributes.screens.filter(s => s.entry).map(s => [s.id, compileScreen(directory, s.entry!)]));
+    const screens = Object.fromEntries(manifest.contributes.screens.filter(s => s.entry).map(s => [
+      s.id, artifact.screenCode?.get(s.entry!) ?? compileScreen(directory, s.entry!),
+    ]));
     if (attempt) attempt.stage = "secrets";
     const secrets = await this.runtimeSecrets(id, manifest);
     let candidate: PluginInstance | undefined;

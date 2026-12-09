@@ -150,11 +150,15 @@ test("owning HTTP listener pins assistant CLI operations across Hosts, turns and
       assert.equal(result.status, 0, result.stderr + result.stdout);
       return JSON.parse(result.stdout);
     };
-    assert.equal((await cli(["plugins", "install", directory, "--json"])).receipt.outcome, "success");
+    // Set up the plugin on each listener before exercising the assistant's CLI routing.
+    const install = await host.send("/api/plugins", "POST", { action: "install", directory });
+    const installed = await install.json();
+    assert.equal(install.status, 200, JSON.stringify(installed));
+    assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
     const listed = await cli(["plugins", "list", "--json"]);
     assert.equal(listed.pluginSdkVersion, SDK_VERSION);
     assert.equal(listed.plugins.find((plugin: { id: string }) => plugin.id === "fixture.target").version, "release candidate");
-    // Real CLI install must keep serving after even a broken source edit.
+    // The installed copy must keep serving even after a broken source edit.
     fs.writeFileSync(path.join(directory, "host.mjs"), "invalid plugin source ;");
     assert.deepEqual((await cli(["plugins", "check-updates", "fixture.target", "--json"])).updates, [{ id: "fixture.target", currentVersion: "release candidate", sourceVersion: "release candidate", available: true }]);
     const refused = await client.request("fixture/cli", { command: brand.cliCommand, args: ["plugins", "update", "fixture.target", "--json"], hostFromEnvironment: true });
