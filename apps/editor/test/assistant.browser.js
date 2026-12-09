@@ -1033,8 +1033,9 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }));
   try {
     const revisionCheck = page.waitForRequest(request => {
-      const url = new URL(request.url());
-      return url.pathname === '/api/folder-version' && JSON.parse(url.searchParams.get('paths') ?? '[]').includes(assistantFixture.document);
+      if (!request.url().startsWith(origin + '/api/folder-version?')) return false;
+      const paths = request.url().match(/[?&]paths=([^&]+)/)?.[1];
+      return paths && JSON.parse(decodeURIComponent(paths.replaceAll('+', ' '))).includes(assistantFixture.document);
     }, { timeout: 5000 });
     selected.turns[0].status = 'completed';
     await Promise.all([revisionCheck, expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)')]);
