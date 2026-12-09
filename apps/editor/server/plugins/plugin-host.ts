@@ -56,7 +56,7 @@ type ValidationDiagnostic = { file: string; line: number | null; column: number 
 class MissingPluginManifestError extends Error {
   constructor() { super(PLUGIN_MANIFEST_MISSING); }
 }
-function validationDiagnostics(error: unknown, file: string): ValidationDiagnostic[] {
+function validationDiagnostics(error: unknown, file: string, syntaxKind = "JSON syntax error"): ValidationDiagnostic[] {
   if (error instanceof PluginPublicError && error.code === "screen_bundle_collision") return [{ file, line: null, column: null, kind: "Manifest schema violation", message: error.message, code: error.code }];
   if (error instanceof CatalogError) return [{ file: "Plugin source", line: null, column: null, kind: "Plugin source operation failed", path: "source", message: error.message, code: error.code }];
   if (error instanceof MissingPluginManifestError) return [{ file, line: null, column: null, kind: "Artifact or SDK/schema validation failed", message: error.message }];
@@ -83,7 +83,17 @@ function validationDiagnostics(error: unknown, file: string): ValidationDiagnost
     return expand(value.issues);
   }
   const location = /line (\d+) column (\d+)/.exec(value?.message ?? "");
-  return [{ file, line: value?.jsonLocation?.line ?? value?.loc?.line ?? (location ? Number(location[1]) : null), column: value?.jsonLocation?.column ?? (value?.loc ? value.loc.column + 1 : location ? Number(location[2]) : null), kind: error instanceof SyntaxError ? file === "host entry" ? "JavaScript syntax error" : "JSON syntax error" : "Artifact or SDK/schema validation failed", ...(error instanceof SyntaxError ? { path: "$", message: "Invalid syntax; correct the indicated location.", code: "invalid_syntax" } : {}) }];
+  return [{ file, line: value?.jsonLocation?.line ?? value?.loc?.line ?? (location ? Number(location[1]) : null), column: value?.jsonLocation?.column ?? (value?.loc ? value.loc.column + 1 : location ? Number(location[2]) : null), kind: error instanceof SyntaxError ? syntaxKind : "Artifact or SDK/schema validation failed", ...(error instanceof SyntaxError ? { path: "$", message: "Invalid syntax; correct the indicated location.", code: "invalid_syntax" } : {}) }];
+}
+function validateHostEntry(artifact: Artifact): ValidationDiagnostic[] {
+  const file = artifact.manifest.entry;
+  const source = readFileSync(artifact.entry, "utf8");
+  try {
+    return validatePluginSource(source, artifact.manifest).map(issue => ({ file, ...issue }));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return validationDiagnostics(error, file, "JavaScript syntax error");
+  }
 }
 function readArtifactJson(file: string): unknown {
   const source = readFileSync(file, "utf8");
@@ -453,6 +463,7 @@ export class PluginHost {
         const activation = current ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
+          operations: m.contributes.operations.map(op => ({ id: `${id}.${op.id}`, effect: op.effect, assistant: op.assistant, inputSchema: op.inputSchema })),
           iconDigest: m.icon && !!r.trusted ? digest : undefined, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
@@ -1005,7 +1016,7 @@ export class PluginHost {
       const artifact = await this.artifact(copy.directory, inspecting);
       inspecting(artifact.manifest.entry);
       if (action === "install" || origin?.catalog) {
-        const errors = validatePluginSource(readFileSync(artifact.entry, "utf8"), artifact.manifest).map(issue => ({ file: artifact.manifest.entry, ...issue }));
+        const errors = validateHostEntry(artifact);
         if (errors.length) return { id, errors };
       }
       const operationNames = manifest.contributes.operations.map(op => `${id}.${op.id}`);
@@ -1365,7 +1376,8 @@ export class PluginHost {
         try {
           const directory = this.artifactDirectory(args.directory!);
           const a = await this.artifact(directory, current => { file = current; }); manifestId = a.manifest.id;
-          errors.push(...validatePluginSource(readFileSync(a.entry, "utf8"), a.manifest).map(issue => ({ file: "host entry", ...issue })));
+          file = a.manifest.entry;
+          errors.push(...validateHostEntry(a));
         } catch (error) {
           errors.push(...validationDiagnostics(error, file));
         }
