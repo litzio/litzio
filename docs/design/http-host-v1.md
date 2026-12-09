@@ -304,7 +304,7 @@ If choosing an authenticated proxy, configure it to authenticate **every path** 
 
 The listener accepts only configured Host authorities and exact origins. Writes require Origin; cross-site API/media requests are rejected except for the exact bundled Desktop origin above. It emits no wildcard CORS headers and does not infer trust from `Forwarded`/`X-Forwarded-*`. JSON routes require `application/json`. Malformed/duplicated query parameters and malformed encoded paths are rejected. GET/HEAD with bodies are rejected; unknown routes fail without SPA fallback.
 
-When given `--host`, CLI file writes (`move`, `duplicate`, and `save-as`) and Assistant conversation actions (`conversation`, `answer`, `delete`, `rename`, `archive`, and `unarchive`) send the target Host's exact origin in the `Origin` header, as plugin commands do.
+For HTTP POST requests and file moves made with `--host`, the CLI sends the target Host's exact origin in the `Origin` header. This covers file operations, Assistant conversation and provider operations, highlight sets, and plugins.
 
 | Limit | Value |
 | --- | --- |

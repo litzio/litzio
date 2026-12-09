@@ -1519,7 +1519,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
         if (!origin) return executeFolderTrash(request, { remove: await osTrashAvailable() ? trashFile : undefined });
         const url = new URL("/api/folder-trash", origin);
         try {
-          return await (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) })).json();
+          return await (await requestHostJson(url, request, { method: "POST" })).json();
         } catch {
           return { error: "The Host response was interrupted. Check the source folder and OS Trash before trying again.",
             receipt: { operation: "folder.trash", outcome: request.checkOnly ? "refused" : "uncertain", source: request.checkOnly ? "unchanged" : "unknown", checkOnly: request.checkOnly === true } };
@@ -1585,7 +1585,9 @@ export async function runCliAsync(args: string[]): Promise<number> {
       if (args.length !== 6 || args[4] !== "--host" || !isAiProvider(args[3])) throw new Error(commandHelp("assistant"));
       const origin = new URL(args[5]);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
-      const response = await fetch(`${origin.origin}/api/assistant/conversations`, { method: "POST", headers: { "Content-Type": "application/json", "X-Litzio-Protocol": "4" }, body: JSON.stringify({ action: "provider-log", id: args[2], provider: args[3] }), signal: AbortSignal.timeout(30000) });
+      const response = await requestHostJson(new URL("/api/assistant/conversations", origin),
+        { action: "provider-log", id: args[2], provider: args[3] },
+        { method: "POST", headers: { "X-Litzio-Protocol": "4" }, signal: AbortSignal.timeout(30_000) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Provider log lookup failed.");
       process.stdout.write(JSON.stringify(result) + "\n"); return result.available === false ? 1 : 0;
@@ -1595,9 +1597,14 @@ export async function runCliAsync(args: string[]): Promise<number> {
       if (args.length !== (check ? 6 : 5) || args[args.length - 2] !== "--host" || !PROVIDER_CLIS.includes(args[2] as ProviderCli)) throw new Error(commandHelp("assistant"));
       const origin = new URL(args[args.length - 1]);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
-      const call = async (route: string, method = "GET") => {
-        const response = await fetch(`${origin.origin}${route}${method === "GET" ? `?provider=${args[2]}` : ""}`, { method, headers: { "Content-Type": "application/json", "X-Litzio-Protocol": "4", Connection: "close" },
-          ...(method === "POST" ? { body: JSON.stringify({ provider: args[2] }) } : {}), signal: AbortSignal.timeout(60000) });
+      const call = async (route: string, method: "GET" | "POST" = "GET") => {
+        const url = new URL(route, origin);
+        if (method === "GET") url.searchParams.set("provider", args[2]);
+        const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
+        const signal = AbortSignal.timeout(60_000);
+        const response = method === "POST"
+          ? await requestHostJson(url, { provider: args[2] }, { method, headers, signal })
+          : await fetch(url, { method, headers: { "Content-Type": "application/json", ...headers }, signal });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Provider update request failed.");
         return result;

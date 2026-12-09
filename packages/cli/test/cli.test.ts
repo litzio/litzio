@@ -3,6 +3,7 @@ import type { Document } from "@litzio/core";
 import { readDocument, writeDocument, FileChangedError } from "@litzio/plugin-sdk/node";
 import { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, removeBlock, insertParagraph, machineNodes } from "@litzio/plugin-sdk";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/server/daemon-protocol.ts";
+import { requestOriginAllowed } from "../../../apps/editor/server/host-request-policy.ts";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -197,12 +198,20 @@ test("folder-trash CLI shares Host receipts, inspection and unavailable-trash re
   let available = false;
   let disconnect = false;
   let calls = 0;
-  const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), null, Infinity,
-    available ? target => { calls++; fs.renameSync(target, target + ".moved"); if (disconnect) req.socket.destroy(); } : undefined));
+  const server = createServer((req, res) => {
+    if (!requestOriginAllowed(req, allowedOrigins, false)) {
+      res.writeHead(403).end(JSON.stringify({ error: "Request origin is not allowed." }));
+      return;
+    }
+    void handleDocumentRequest(req, res, () => res.end(), null, Infinity,
+      available ? target => { calls++; fs.renameSync(target, target + ".moved"); if (disconnect) req.socket.destroy(); } : undefined);
+  });
   await listenForFetch(server);
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   const address = server.address() as { port: number };
-  const args = ["folder-trash", child, "--root", root, "--host", `http://127.0.0.1:${address.port}`, "--json"];
+  const origin = `http://127.0.0.1:${address.port}`;
+  const allowedOrigins = new Set([origin]);
+  const args = ["folder-trash", child, "--root", root, "--host", origin, "--json"];
   let stdout = "";
   const originalWrite = process.stdout.write.bind(process.stdout);
   t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
