@@ -889,8 +889,9 @@ recovery records. Explicit Open may still open the disk version and offer recove
 replaces a clean matching tab rather than adding a duplicate and refuses to replace dirty/busy work.
 The separate record's revision and existing Save conflict checks remain authoritative.
 
-`document-tabs` checks actual Reload order/active identity, empty memory, exclusions, held startup
-responses, aliases, cross-tab preference writes, URL/Desktop launch precedence and disabled storage.
+`document-tab-memory` checks actual Reload order and active identity. `document-tab-startup` checks
+empty memory, exclusions, held startup responses, aliases, cross-tab preference writes,
+URL/Desktop launch precedence and disabled storage.
 `recovery` checks clean-tab restoration alongside an unchanged dirty record and one explicit restored
 tab; `recovery-structure` retains generated structured-record Restore/Save/Reload coverage.
 These browser Desktop checks use the bridge/first-response contract; actual Electron restart and

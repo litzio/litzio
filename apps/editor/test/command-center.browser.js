@@ -288,6 +288,9 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     await returnTarget.dispose();
   }
 
+  // Install the clock before Explorer starts observing roots. Intervals registered
+  // beforehand keep running on real time even when the Playwright clock is paused.
+  await page.clock.install();
   await openPath(page, file('technical-1.md'));
   // Search only listings already held by the sidebar, including collapsed cached children.
   const openFolder = async path => {
@@ -306,8 +309,11 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   await folder.getByRole('treeitem',{name:'technical-8.md',exact:true}).waitFor();
   const sectionToggle = folder.getByRole('button', {name:/^(Collapse|Expand) folder /, includeHidden:true});
   await sectionToggle.click();
-  let searchRequests = 0;
-  const countSearchRequests = request => { if (/\/api\/(folder|document)(\?|$)/.test(request.url())) searchRequests++; };
+  const searchRequests = [];
+  const countSearchRequests = request => {
+    const endpoint = request.url().match(/\/api\/(?:folder|document)(?=\?|$)/)?.[0];
+    if (endpoint) searchRequests.push(`${request.method()} ${endpoint}`);
+  };
   page.on('request', countSearchRequests);
   await open('technical');
   if (screenshots) await page.screenshot({path:'tmp/command-center/sidebar-search-384.png'});
@@ -336,7 +342,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   await input().fill('notes.txt');
   check(await center().getByRole('group',{name:'File',exact:true}).getByRole('option',{name:'notes.txt',exact:true}).count() === 1,
     'Listed text file is missing from the file group');
-  check(searchRequests === 0, 'Searching made a Host listing or document request');
+  check(searchRequests.length === 0, `Searching made Host requests: ${searchRequests.join(', ')}`);
   check(await sectionToggle.getAttribute('aria-expanded') === 'false', 'Search expanded a collapsed section');
   page.off('request', countSearchRequests);
   await page.keyboard.press('Escape'); await center().waitFor({state:'detached'});
@@ -520,8 +526,8 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   // Delay the next animation frame while sending real keys: opening must accept typing
   // before the Dialog's deferred initial-focus pass, without changing the old document.
   const failures = [];
-  await page.clock.install({time:new Date('2026-10-24T00:00:00Z')});
-  // install starts a running clock; pause in its future even when the runner is under load.
+  await page.clock.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+  // Pause in the clock's future even when the runner is under load.
   await page.clock.pauseAt(new Date('2026-10-24T00:01:00Z'));
   try {
     for (const expected of ['technical','>technical']) {
@@ -900,7 +906,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     // Measure requests caused by search and resume the observer before opening a result.
     await page.clock.setSystemTime(new Date('2026-10-24T01:00:00Z'));
     await page.clock.pauseAt(new Date('2026-10-24T01:01:00Z'));
-    searchRequests = 0;
+    searchRequests.length = 0;
     page.on('request', countSearchRequests);
     await page.keyboard.press('Control+Slash');
     await page.clock.runFor(50);
@@ -933,7 +939,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     check(await center().getByRole('option').count() === 1 && await count.innerText() === 'Results: 1', 'Narrowing searched only the first 50 matches');
     check(await count.evaluate(n => n === window.commandCenterCount), 'Query changes remounted the live count status');
     await page.clock.runFor(1000);
-    check(searchRequests === 0, 'Searching made Host requests');
+    check(searchRequests.length === 0, `Searching made Host requests: ${searchRequests.join(', ')}`);
     page.off('request', countSearchRequests);
     await page.clock.resume();
     await page.keyboard.press('Enter'); await center().waitFor({state:'detached'});
