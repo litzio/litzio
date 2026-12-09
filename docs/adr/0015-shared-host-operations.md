@@ -48,7 +48,7 @@ cursor, focus, selection, toolbar, hover 등 Editor 전용 interaction은 기존
 
 ### 3. 생성 영수증과 창의 편집 상태는 분리한다
 
-CLI와 비서 도구의 생성 영수증은 파일의 path/revision/identity를 반환한다. CLI stdout에 같은 영수증이 있어도 창의 편집 이력은 공유하지 않는다. 비서 답변에서 만든 파일을 여는 동작과 기존 문서 변경의 되돌리기는 [비서 계약](../design/main-agent-v1.md#대화와-표시)을 따른다.
+CLI와 비서 도구의 생성 영수증은 파일의 path/revision/identity를 반환한다. CLI stdout에 같은 영수증이 있어도 창의 편집 이력은 공유하지 않는다. 파일 열기의 [Host 작업과 접수 영수증](../design/http-host-v1.md#file-open-2327)은 결과물 경로를 창으로 전달한다. 비서 답변에서 만든 파일을 여는 동작과 기존 문서 변경의 되돌리기는 [비서 계약](../design/main-agent-v1.md#대화와-표시)을 따른다.
 
 ### 4. 향후 동시 편집을 위한 경계를 유지한다
 

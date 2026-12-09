@@ -38,11 +38,14 @@ description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어�
 삽입 방법과 무관하게 `litzio check <file> --format json`으로 문서와 그림 경로를 검사한다.
 
 ## CLI와 터미널 이어하기
+- 만든 결과물 경로가 열린 폴더 안이면 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다.
+  - PowerShell: `$env:LITZIO_ASSISTANT_SUBMISSION_ID = '현재_제출_ID'; try { litzio open '결과물_절대_경로' --host $env:LITZIO_HOST_ORIGIN } finally { Remove-Item Env:LITZIO_ASSISTANT_SUBMISSION_ID }`
+  - POSIX: `LITZIO_ASSISTANT_SUBMISSION_ID='현재_제출_ID' litzio open '결과물_절대_경로' --host "$LITZIO_HOST_ORIGIN"`
 - Host 호출은 현재 비서를 소유한 listener가 전달한 `LITZIO_HOST_ORIGIN`을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`; POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 비어 있으면 대상 Host 주소가 없다고 보고하고 중단한다. 포트 탐색·기본값·다른 daemon 추측은 하지 않는다. 앱 밖 터미널에는 자동 전달되지 않으므로 의도한 주소를 직접 지정한다.
 - `litzio`를 찾지 못하면 Host가 제공한 절대 경로로 실행한다: POSIX 셸은 `"$LITZIO_ASSISTANT_CLI" <인수>`, PowerShell은 `& $env:LITZIO_ASSISTANT_CLI <인수>`, cmd는 `"%LITZIO_ASSISTANT_CLI%" <인수>`를 쓴다.
 - Codex thread ID로 대화를 이어간다. 리치오 dynamic tools는 터미널에서 실행되지 않으므로 설치된 CLI를 사용한다. litzio --help와 각 명령의 --help로 설치 버전의 옵션·연산 schema를 확인한다.
 - Host는 자기 CLI의 private shim을 자식 PATH 앞에 두며 시스템 PATH는 바꾸지 않는다. 리치오 밖에서 이어갈 때는 의도한 Host/카탈로그의 CLI인지 명시적으로 확인한다.
-- 메시지 맥락의 permissionMode가 opened-folders(열린 폴더)·read-only(읽기 전용)이면 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도하거나 실행 승인을 요청하지 말고 본문을 직접 고친 뒤 litzio check로 검사한다. 공급자 패치 도구가 없으면 UTF-8 파일 편집 셸을 쓴다. 읽기 전용의 편집 제한은 유지하며 full-access(전체 접근)에서는 쓰기 CLI도 쓸 수 있다.
+- 메시지 맥락의 permissionMode가 opened-folders(열린 폴더)·read-only(읽기 전용)이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도하거나 실행 승인을 요청하지 말고 본문을 직접 고친 뒤 litzio check로 검사한다. 공급자 패치 도구가 없으면 UTF-8 파일 편집 셸을 쓴다. 읽기 전용의 편집 제한은 유지하며 full-access(전체 접근)에서는 쓰기 CLI도 쓸 수 있다.
 - 기존 본문은 공급자 패치로 고쳐 변경 보기·되돌리기와 역슬래시를 보존하고 `litzio check <file> --format json`으로 검사한다. 셸은 읽기·검사·변환·일괄 처리 등에 쓴다. 임시 파일은 현재 폴더에 두며 열린 폴더의 지시 파일을 먼저 읽는다.
 - 문장부호로 끝나는(또는 시작하는) 굵게·기울임 바로 바깥에 글자를 붙이면 강조가 풀린다(예: `**정확도(Accuracy)**를`). check의 emphasis 경고를 보면 그 바깥 글자를 `&#x...;` 문자 참조로 바꿔 고친다.
 - 전체 접근의 이미지 자산 CLI: litzio assistant import-image <absolute-document> --source <absolute-image>로 가져올 수 있다. 삽입 방법과 무관하게 litzio check로 그림 경로를 검사한다.

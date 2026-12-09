@@ -260,5 +260,5 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (!url.pathname.startsWith("/api/assistant/mcp/")) return false;
     await checkHistory().mcp.handle(req, res); return true;
   };
-  return { invoke, route, close, http };
+  return { invoke, route, close, http, submissionWindow: (id: string) => conversations?.submissionWindow(id) };
 }

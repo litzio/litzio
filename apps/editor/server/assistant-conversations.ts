@@ -59,7 +59,11 @@ export class AssistantConversations {
   private conversations = new Map<string, AssistantConversation>();
   /** Send key → its provider. */
   private pending = new Map<string, AiProvider>();
-  private submissions = new Map<string, { receipt: AssistantSubmission; result: Promise<AssistantSubmissionResult>; dispatched: boolean }>();
+  private submissions = new Map<string, { receipt: AssistantSubmission; result: Promise<AssistantSubmissionResult>; dispatched: boolean; windowId?: string }>();
+  submissionWindow(id: string): string | undefined {
+    const entry = this.submissions.get(id);
+    return entry?.dispatched ? entry.windowId : undefined;
+  }
   submission(id: string): AssistantSubmissionResult {
     const receipt = this.submissions.get(id)?.receipt ?? { id, status: "unknown" as const };
     // Reconcile even when the provider event arrived after a failed/lost RPC response.
@@ -88,7 +92,7 @@ export class AssistantConversations {
       if (receipt.status !== "accepted") receipt.status = this.submissions.get(id)?.dispatched ? "unknown" : "rejected";
       receipt.error = (error as Error).message;
     }).then(() => this.submission(id));
-    this.submissions.set(id, { receipt, result, dispatched: false });
+    this.submissions.set(id, { receipt, result, dispatched: false, windowId: typeof input.windowId === "string" ? input.windowId : undefined });
     return result;
   }
   private dispatch(input: AssistantConversationInput, conversation: AssistantConversation) {

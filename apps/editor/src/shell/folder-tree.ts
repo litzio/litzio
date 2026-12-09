@@ -1,6 +1,7 @@
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
+import type { OpenFileIntent } from "../../shared/open-file.ts";
 import { readCollapsedFolderSections, readOpenFolders, writeCollapsedFolderSections, writeOpenFolders } from "../preferences.ts";
 import { sortExplorerEntries, type ExplorerSort } from "./explorer-sort.ts";
 
@@ -201,7 +202,8 @@ type RevisionCheck = { path: string; client?: HostClient; accept(revision: strin
 
 /** Opened folders with their Host requests. `request` lists one level of a folder inside an opened one. */
 export function useFolderTrees(request: (root: string, path?: string, background?: boolean) => Promise<FolderResponse>, onError: (message: string) => void,
-  revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false) {
+  revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false,
+  openWindow?: { id: string; receive(files: OpenFileIntent[], client: HostClient): void }) {
 
   const [trees, reduce] = useReducer(folderTreesReducer, []);
   const latest = useRef(trees);
@@ -209,6 +211,8 @@ export function useFolderTrees(request: (root: string, path?: string, background
   const revisionChecksRef = useRef(revisionChecks);
   revisionChecksRef.current = revisionChecks;
   const checkRevisions = useRef<() => void>(undefined);
+  const receiveOpenFiles = useRef(openWindow?.receive);
+  receiveOpenFiles.current = openWindow?.receive;
   // Async Open completions can share a render. Resolve their containment against every prior action.
   const dispatch = (input: FolderTreesAction) => {
     const action = input;
@@ -315,21 +319,29 @@ export function useFolderTrees(request: (root: string, path?: string, background
       if (document.visibilityState === "visible") for (const root of roots) refreshRoot(root, true);
     };
     const check = async (immediate = false) => {
-      if (cancelled || (!immediate && document.visibilityState !== "visible")) return;
+      const visible = document.visibilityState === "visible";
+      if (cancelled || !immediate && !visible && !openWindow) return;
       if (checking) {
         requested ||= immediate;
         return;
       }
       checking = true;
       try {
-        const checks = revisionChecksRef.current?.() ?? [];
-        const screenChecks = checks.filter(check => check.client);
-        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient): Promise<void> => {
+        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient, pollOpenFiles = false): Promise<void> => {
           try {
             const query = new URLSearchParams();
             const paths = [...new Set(relevant.map(check => check.path))];
             if (root) query.set("root", root);
             if (paths.length) query.set("paths", JSON.stringify(paths));
+            if (pollOpenFiles && openWindow) {
+              const opened = latest.current.flatMap(tree => {
+                const id = tree.nodes.get(tree.root)?.rootId;
+                return id ? [{ path: tree.root, id }] : [];
+              });
+              query.set("openWindow", openWindow.id);
+              query.set("openRoots", JSON.stringify(opened));
+              if (visible) query.set("openTake", "1");
+            }
             const response = await client.request(`/api/folder-version?${query}`, { signal: controller.signal });
             if (!response.ok) {
               // A Host policy refusal covers the entire screen batch. Retry each distinct path once.
@@ -338,8 +350,12 @@ export function useFolderTrees(request: (root: string, path?: string, background
               }
               return;
             }
-            const { version, revisions } = await response.json() as { version?: string; revisions?: { path: string; revision: string | null }[] };
-            if (cancelled || (root && !version)) return;
+            const { version, revisions, openFiles } = await response.json() as {
+              version?: string; revisions?: { path: string; revision: string | null }[]; openFiles?: OpenFileIntent[];
+            };
+            if (cancelled || (root || pollOpenFiles) && client !== getHostClient()) return;
+            if (pollOpenFiles && openFiles?.length) receiveOpenFiles.current?.(openFiles, client);
+            if (root && !version) return;
             for (const check of relevant) {
               const result = revisions?.find(item => item.path === check.path);
               if (result) check.accept(result.revision);
@@ -351,12 +367,23 @@ export function useFolderTrees(request: (root: string, path?: string, background
             }
           } catch { /* Failed checks leave the periodic/focus safety net active. */ }
         };
-        const listings = roots.map(root => observe(root,
-          checks.filter(check => !check.client && containingRoot(roots, check.path) === root), getHostClient()));
-        // Use the verified screen connection, including for windows with inherited folders only.
-        // A refused screen path must not interrupt Explorer and document observations.
-        const screenClient = screenChecks[0]?.client;
-        if (screenClient) listings.push(observe(undefined, screenChecks, screenClient));
+        const client = getHostClient();
+        if (!visible && !immediate) {
+          if (openWindow && roots.length) await observe(undefined, [], client, true);
+          return;
+        }
+        const checks = revisionChecksRef.current?.() ?? [];
+        const listings = roots.map((root, index) => observe(root,
+          checks.filter(check => !check.client && containingRoot(roots, check.path) === root), client, index === 0 && !!openWindow));
+        // Each screen uses its own verified connection, including with inherited folders only.
+        const screensByClient = new Map<HostClient, RevisionCheck[]>();
+        for (const check of checks) {
+          if (!check.client) continue;
+          const batch = screensByClient.get(check.client);
+          if (batch) batch.push(check);
+          else screensByClient.set(check.client, [check]);
+        }
+        for (const [screenClient, batch] of screensByClient) listings.push(observe(undefined, batch, screenClient));
         await Promise.all(listings);
       } finally {
         checking = false;
@@ -379,7 +406,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [serializedRoots, checkInheritedScreenFiles]);
+  }, [serializedRoots, checkInheritedScreenFiles, openWindow?.id]);
 
   return {
     trees,

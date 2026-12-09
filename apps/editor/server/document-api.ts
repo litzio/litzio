@@ -14,6 +14,7 @@ import { createDocumentSourceFile } from "./document-create.ts";
 import { createAuthoredDocumentFile } from "./document-authoring.ts";
 import { hostPaths } from "./host-paths.ts";
 import { folderVersion } from "./folder-watch.ts";
+import { OPEN_FILE_ROUTE } from "../shared/open-file.ts";
 import { documentRevisions } from "./document-revisions.ts";
 import { readBibliographySources } from "./bibliography.ts";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
@@ -495,18 +496,37 @@ export async function handleDocumentRequest(
     }
     return;
   }
+  if (url === OPEN_FILE_ROUTE && services?.openFile) {
+    if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+    try {
+      const input: unknown = JSON.parse(decodeUtf8(await readRequestBody(req, bodyLimit)));
+      sendJson(res, 202, services.openFile.enqueue(input, id => services.assistant?.submissionWindow(id)));
+    } catch (error) { failure(error); }
+    return;
+  }
   if (url === "/api/folder-version") {
     if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
+    const window = query.get("openWindow");
+    if (window) res.setHeader("Cache-Control", "no-store");
+    const openFiles = () => window && services?.openFile
+      ? { openFiles: services.openFile.poll(window, JSON.parse(query.get("openRoots") ?? "[]"), query.get("openTake") === "1") }
+      : {};
     try {
       const paths: unknown = query.has("paths") ? JSON.parse(query.get("paths")!) : [];
       if (!Array.isArray(paths) || paths.some(path => typeof path !== "string" || !path.trim())) throw new Error("paths must be an array of file paths");
       const root = query.get("root");
-      sendJson(res, 200, { ...(root || !paths.length ? folderVersion(root ?? undefined, access) : {}),
-        ...(paths.length ? { revisions: documentRevisions(paths, access) } : {}) });
+      let changes;
+      try {
+        changes = { ...(root || !paths.length && !window ? folderVersion(root ?? undefined, access) : {}),
+          ...(paths.length ? { revisions: documentRevisions(paths, access) } : {}) };
+      } catch (error) {
+        if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        changes = { unavailable: true };
+      }
+      sendJson(res, 200, { ...changes, ...openFiles() });
     }
     catch (error) {
-      if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) sendJson(res, 200, { unavailable: true });
-      else failure(error);
+      failure(error);
     }
     return;
   }
