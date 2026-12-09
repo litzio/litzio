@@ -38,14 +38,21 @@ function SurfaceExamples({ invalid }: { invalid: boolean }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compactAnchor, setCompactAnchor] = useState<HTMLButtonElement | null>(null);
+  const [unit, setUnit] = useState("V");
   const [minimum, setMinimum] = useState("10");
   const [maximum, setMaximum] = useState(invalid ? "5" : "24");
-  const [nameValue, setNameValue] = useState(korean ? "측정 1" : "Measurement 1");
-  const [draftName, setDraftName] = useState(nameValue);
+  const [savedName, setNameValue] = useState<string>();
+  const nameValue = savedName ?? (korean ? "측정 1" : "Measurement 1");
+  const [draftName, setDraftName] = useState("");
   const errorId = useId();
+  const compactErrorId = useId();
   const invalidRange = !maximum || Number(maximum) < Number(minimum);
   const title = korean ? "측정 범위 편집" : "Edit measurement range";
   const name = korean ? "측정 이름" : "Measurement name";
+  const compactName = korean ? "촘촘한 측정 속성" : "Compact measurement properties";
+  const closePopovers = () => { setPopoverOpen(false); setCompareOpen(false); };
   return <ui.Toolbar>
     <ui.Button onClick={() => { setMaximum(invalid ? "5" : "24"); setDialogOpen(true); }}>{title}</ui.Button>
     <ui.Dialog open={dialogOpen} onOpenChange={setDialogOpen} title={title} size="wide"
@@ -60,13 +67,24 @@ function SurfaceExamples({ invalid }: { invalid: boolean }) {
     </ui.Dialog>
     <ui.Button ref={setAnchor} aria-label={name}
       onClick={() => { setDraftName(nameValue); setPopoverOpen(true); }}>{nameValue}</ui.Button>
-    <ui.Popover anchor={anchor} open={popoverOpen} onOpenChange={setPopoverOpen} label={name}>
+    <ui.Popover anchor={anchor} open={popoverOpen || compareOpen} label={name} onOpenChange={(open, reason) => {
+      if (compareOpen && reason === "focus") return;
+      if (!open) closePopovers();
+    }}>
       <label>{name}<ui.Input value={draftName} onChange={event => setDraftName(event.target.value)} /></label>
       <ui.Toolbar>
-        <ui.Button onClick={() => setPopoverOpen(false)}>{t("Cancel")}</ui.Button>
+        <ui.Button onClick={closePopovers}>{t("Cancel")}</ui.Button>
         <ui.Button variant="default" disabled={!draftName.trim()}
-          onClick={() => { setNameValue(draftName.trim()); setPopoverOpen(false); }}>{t("Apply")}</ui.Button>
+          onClick={() => { setNameValue(draftName.trim()); closePopovers(); }}>{t("Apply")}</ui.Button>
       </ui.Toolbar>
+    </ui.Popover>
+    <ui.Button ref={setCompactAnchor} onClick={() => { setDraftName(nameValue); setCompareOpen(true); }}>{korean ? "팝오버 크기 비교" : "Compare popover sizes"}</ui.Button>
+    <ui.Popover compact anchor={compactAnchor} open={compareOpen} side="right" align="start" label={compactName}
+      onOpenChange={(open, reason) => { if (!open && reason !== "focus") closePopovers(); }}>
+      <label>{korean ? "측정값" : "Reading"}<ui.Input compact type="number" defaultValue="18" /></label>
+      <ui.Select compact label={korean ? "단위" : "Unit"} value={unit} onValueChange={setUnit} options={[{ value: "V", label: "V" }, { value: "mV", label: "mV" }]} />
+      <label>{korean ? "상한" : "Upper limit"}<ui.Input compact type="number" defaultValue="12" aria-invalid="true" aria-describedby={compactErrorId} /></label>
+      <ui.FieldError id={compactErrorId}>{korean ? "측정값 이상의 상한을 입력하세요." : "Enter a limit at least as large as the reading."}</ui.FieldError>
     </ui.Popover>
   </ui.Toolbar>;
 }

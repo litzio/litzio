@@ -18,10 +18,10 @@ export function SettingsSwitch({ checked, onChange, disabled, invalid, described
 }
 
 /** Shared control; callers own label placement. */
-export function SelectControl({ options, placeholder, onValueChange, ...props }: Omit<ComponentProps<"select">, "onChange"> & {
-  options: SettingsSelectProps["options"]; placeholder?: string; onValueChange(value: string): void;
+export function SelectControl({ options, placeholder, compact, onValueChange, ...props }: Omit<ComponentProps<"select">, "onChange"> & {
+  options: SettingsSelectProps["options"]; placeholder?: string; compact?: boolean; onValueChange(value: string): void;
 }) {
-  return <select {...props} className="form-select settings-select" onChange={event => onValueChange(event.target.value)}>
+  return <select {...props} data-compact={compact || undefined} className="form-select settings-select" onChange={event => onValueChange(event.target.value)}>
     {placeholder !== undefined && <option value="" disabled>{placeholder}</option>}
     {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled} lang={option.lang}>{option.label}</option>)}
   </select>;

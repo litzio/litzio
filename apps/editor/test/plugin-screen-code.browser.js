@@ -29,6 +29,8 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
     const netErrorId = React.useId();
     const [dialog,setDialog] = React.useState(false);
     const [popover,setPopover] = React.useState(false);
+    const [compactOpen,setCompactOpen] = React.useState(false);
+    const [showMore,setShowMore] = React.useState(false);
     const [anchor,setAnchor] = React.useState(null);
     return h(ui.ScreenLayout, {width:'narrow'},
       h(ui.ContextMenu,{trigger:h(ui.Button,null,'Menu target'),actions:[
@@ -58,10 +60,17 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
       h(ui.Button,{'aria-expanded':popover,onClick:()=>setPopover(true)},'Edit net label'),
       h('svg',{width:100,height:32,role:'img','aria-label':'Schematic'},
         h('text',{ref:setAnchor,x:8,y:22,fill:'currentColor'},'NET 1')),
-      h(ui.Popover,{anchor,open:popover,onOpenChange:setPopover,label:'Net label'},
+      h(ui.Popover,{anchor,open:popover,onOpenChange:(open,reason)=>{setValue(reason);setPopover(open);},label:'Net label'},
         h('label',null,'Name',h(ui.Input,{defaultValue:'NET 1','aria-invalid':true,'aria-describedby':netErrorId})),
         h(ui.FieldError,{id:netErrorId,side:'top'},'Choose a unique net name.'),
-        h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(probeDocumentPath)}})},'Open reference document')));
+        h(ui.Button,{onClick:()=>openDocument({path:${JSON.stringify(probeDocumentPath)}})},'Open reference document')),
+      h(ui.Button,{onClick:()=>setCompactOpen(true)},'Edit compact properties'),
+      h(ui.Popover,{anchor,open:compactOpen,compact:true,side:'right',align:'start',label:'Compact properties',
+        onOpenChange:(open,reason)=>{setValue(reason);if(reason==='escape')setCompactOpen(open);}},
+        h('label',null,'Value',h(ui.Input,{compact:true,defaultValue:'10'})),
+        h(ui.Select,{compact:true,hideLabel:true,label:'Unit',value:'V',options:[{value:'V',label:'V'}],onValueChange:()=>{}}),
+        h(ui.Button,{size:'sm',onClick:()=>setShowMore(true)},'Show details'),
+        showMore && h('p',null,'Additional settings')));
   }}`;
   const code = () => probeMode ? probeCode() : sharedMode ? sharedCode() : frameMode ? frameCode() : emptyMode ? `export default function(React){return function Screen({ui}){return React.createElement(ui.ScreenLayout,null,React.createElement('section',null,React.createElement('h3',null,'Selected measurement'),React.createElement('p',null,'Details of the selected measurement.')),React.createElement(ui.DataTable,{title:'Empty measurements',columns:['Value'],rows:[]}));}}` : documentMode ? `export default function(React){return function Screen({ui}) { const [fillHeight,setFillHeight]=React.useState(false); const [scale,setScale]=React.useState(1),[key,setKey]=React.useState(0),[target,setTarget]=React.useState({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(complexPath)}}),[state,setState]=React.useState(),[shown,setShown]=React.useState(true),[narrow,setNarrow]=React.useState(false),[,setSeen]=React.useState(),[requestedPath,setPath]=React.useState(${JSON.stringify(documentPath)});return React.createElement(ui.ScreenLayout,{description:"Synthetic document comparison",fillHeight,actions:React.createElement(ui.Button,{onClick:()=>setFillHeight(value=>!value)},"Toggle fill height")},React.createElement(ui.Toolbar,null,React.createElement(ui.Button,{onClick:()=>setScale(value=>value===1?0.5:1)},"Toggle preview scale"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(tableCell)}})},"Go to table cell"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(lastPath)}})},"Go to last block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)}})},"Go to complex equation"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:120})},"Place complex equation at 120"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:240})},"Place complex equation at 240"),React.createElement(ui.Button,{onClick:()=>setTarget(value=>({...value,highlight:false}))},"Hide target highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(definitionPath)}})},"Go to endnote definition"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)}})},"Go to endnote call"),React.createElement(ui.Button,{onClick:()=>setNarrow(value=>!value)},"Toggle narrow preview"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)},highlight:false})},"Follow call without highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:[9999]})},"Unknown target"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:"old",path:${JSON.stringify(tableCell)}})},"Use stale target"),React.createElement(ui.Button,{onClick:()=>setKey(k=>k+1)},"Read again"),React.createElement(ui.Button,{onClick:()=>setShown(s=>!s)},"Toggle preview"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)}+".missing.md")},"Missing document"),React.createElement(ui.Button,{onClick:()=>setPath("/outside/not-open.md")},"Outside folder"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)})},"Original document"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstPath)}})},"Go to first block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstCell)}})},"Go to first cell"),React.createElement("output",null,({loading:"Loading",ready:"Ready",error:"Failed","stale-target":"Saved document changed","target-not-found":"Target not found"})[state?.state]??"Ready")),React.createElement("div",{style:{display:"flex",flexWrap:fillHeight?"nowrap":"wrap",flex:fillHeight?1:undefined,minHeight:0,gap:"var(--space-4)"}},React.createElement("section",{style:{flex:"1 1 320px",minWidth:0,overflow:"auto"}},React.createElement("h2",null,"Source material"),React.createElement("p",null,"Synthetic source for comparison. Source display is owned by the plugin.")),shown&&React.createElement("div",{style:{flex:narrow?"0 1 260px":"1 1 320px",minWidth:0}},React.createElement(ui.DocumentView,{path:requestedPath,scale,reloadKey:key,target:target&&{...target},onStateChange:setState,height:fillHeight?"fill":480,onVisibleBlockLayoutChange:value=>(globalThis.__viewLayouts??=[]).push(value),onVisibleBlockChange:value=>{setSeen(value.path);(globalThis.__viewScroll??=[]).push({...value,time:performance.now()});},onBlockClick:value=>(globalThis.__viewClicks??=[]).push(value)}))));}}` : !interactions ? baselineCode() : `export default function(React){return function Screen({ui,pickPath,openDocument,saveDocument}) {
     const [path,setPath]=React.useState(${JSON.stringify(actionPath)}),[result,setResult]=React.useState('Ready');
@@ -238,9 +247,35 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(netName).toHaveAccessibleDescription('Choose a unique net name.');
   await page.keyboard.press('Escape');
   await expect(netPopover).toBeHidden();
+  await expect(workspace.getByRole('status').filter({hasText:/^escape$/})).toBeVisible();
   await editNet.click();
   await netPopover.getByRole('button',{name:'Open reference document'}).click();
   await expect(netPopover).toBeHidden();
+  await barEntry.click();
+  await workspace.getByRole('button',{name:'Edit compact properties'}).click();
+  const compactPopover = page.getByRole('dialog',{name:'Compact properties'});
+  const compactInput = compactPopover.getByRole('textbox',{name:'Value'});
+  const showDetails = compactPopover.getByRole('button',{name:'Show details'});
+  const compactHeight = await showDetails.evaluate(el => getComputedStyle(el).height);
+  await expect(compactInput).toHaveCSS('height',compactHeight);
+  await expect(compactPopover.getByRole('combobox',{name:'Unit'})).toHaveCSS('height',compactHeight);
+  const firstFieldPosition = () => compactInput.evaluate(el => {
+    const {x,y} = el.getBoundingClientRect();
+    return {x,y};
+  });
+  const heightBeforeDetails = await compactPopover.evaluate(el => el.getBoundingClientRect().height);
+  const positionBeforeDetails = await firstFieldPosition();
+  await showDetails.click();
+  await expect(compactPopover.getByText('Additional settings')).toBeVisible();
+  // Allow the positioner's resize observer to apply the new popup dimensions.
+  await compactPopover.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await compactPopover.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(heightBeforeDetails);
+  expect(await firstFieldPosition()).toEqual(positionBeforeDetails);
+  await workspace.getByText('측정값은 그룹별로 표시됩니다.').click();
+  await expect(workspace.getByRole('status').filter({hasText:/^outside$/})).toBeVisible();
+  await expect(compactPopover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(compactPopover).toBeHidden();
   probeMode = false; revision++;
   // Exercise new parts through actual plugin screen module loading and binding.
   sharedMode=true; revision++;

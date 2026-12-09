@@ -13,6 +13,7 @@ import { ItemList } from "../components/ui/item-list.tsx";
 import { NotificationSource } from "../components/ui/notification-center.tsx";
 import { DocumentView } from "./screen-document-view.tsx";
 import { LinkedDocumentView } from "./screen-linked-document-view.tsx";
+import { screenPopoverReason } from "./screen-popover-reason.ts";
 
 export const ScreenVisibility = createContext(true);
 // Undefined means there is no enclosing surface. Null means its popup ref is pending.
@@ -47,11 +48,16 @@ function ScreenDialog({ open, onOpenChange, title, description, children, action
         createElement(DialogFooter, null, actions))));
 }
 
-function ScreenPopover({ anchor, open, onOpenChange, children, side, label }: ScreenPopoverProps<ReactNode>) {
+function ScreenPopover({ anchor, open, onOpenChange, children, side, align, compact, label }: ScreenPopoverProps<ReactNode>) {
   const visible = useContext(ScreenVisibility);
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
-  return createElement(Popover, { open: visible && open && !!anchor, onOpenChange: next => { if (visible) onOpenChange(next); } },
-    createElement(PopoverContent, { ref: setPopup, keepMounted: open, anchor, side, "aria-label": label, finalFocus: visible ? undefined : false },
+  return createElement(Popover, { open: visible && open && !!anchor, onOpenChange: (next, details) => {
+    // Let the controlled prop close after focus-out. Base UI's internal close
+    // clears the pointer-down record before the same outside click can finish.
+    if (!next && details.reason === "focus-out") details.cancel();
+    if (visible) onOpenChange(next, screenPopoverReason(next, details.reason));
+  } },
+    createElement(PopoverContent, { ref: setPopup, keepMounted: open, anchor, side, align, compact, "aria-label": label, finalFocus: visible ? undefined : false },
       createElement(FieldErrorContainer.Provider, { value: popup }, children)));
 }
 

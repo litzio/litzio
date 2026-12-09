@@ -9,6 +9,7 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
 
 function PopoverContent({
   className,
+  compact = false,
   align = "center",
   alignOffset = 0,
   side = "bottom",
@@ -21,7 +22,7 @@ function PopoverContent({
   portalContainer,
   collisionAvoidance,
   ...props
-}: PopoverPrimitive.Popup.Props & { keepMounted?: boolean; portalContainer?: HTMLElement | null; positionerClassName?: string } &
+}: PopoverPrimitive.Popup.Props & { compact?: boolean; keepMounted?: boolean; portalContainer?: HTMLElement | null; positionerClassName?: string } &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor" | "collisionBoundary" | "sticky" | "collisionAvoidance"
@@ -42,7 +43,8 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "z-50 flex w-80 max-w-[calc(100vw-1rem)] max-h-[var(--available-height)] overflow-y-auto flex-col gap-4 rounded-lg bg-popover p-4 text-sm text-popover-foreground border border-border shadow-[var(--shadow-overlay)] outline-hidden",
+            "z-50 flex max-w-[calc(100vw-1rem)] max-h-[var(--available-height)] overflow-y-auto flex-col rounded-lg bg-popover text-sm text-popover-foreground border border-border shadow-[var(--shadow-overlay)] outline-hidden",
+            compact ? "w-fit gap-[var(--space-1)] p-[var(--space-1)]" : "w-80 gap-4 p-4",
             className
           )}
           {...props}
