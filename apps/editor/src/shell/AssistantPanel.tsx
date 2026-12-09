@@ -2,6 +2,7 @@ import type { HostClient } from "../host-client.ts";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
+import { tabNames } from "../document-tabs.ts";
 import { useHostClient } from "../host-context.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
@@ -54,7 +55,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const client = useHostClient();
   const request = createAssistantRequest(client);
   const changeFocus = useRef<HTMLElement | null>(null);
-  const [changeComparison, setChangeComparison] = useState<{ path: string; load(signal: AbortSignal): Promise<Comparison> }>();
+  const [changeComparison, setChangeComparison] = useState<{ path: string; label: string; load(signal: AbortSignal): Promise<Comparison> }>();
   const [history, setHistory] = useState<AssistantConversationInfo[] | null>(null);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
@@ -92,6 +93,8 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const composerAction = i18n.t(showStop ? "Stop response" : active ? "Steer conversation" : "Send message");
   // Read acknowledgement is local presentation state; conversation/submission owners stay unchanged.
   const lastTurn = conversation?.turns.at(-1);
+  const changePaths = [...new Set(conversation?.turns.flatMap(turn => turn.items.flatMap(item => item.fileChanges ?? [])))];
+  const changeLabels = new Map(tabNames(changePaths.map(path => ({ path }))).map((label, index) => [changePaths[index]!, label]));
   const completion = lastTurn?.status === "completed" ? `${conversation!.id}:${lastTurn.id}` : undefined;
   const [seenCompletion, setSeenCompletion] = useState<string>();
   useEffect(() => { if (open) setSeenCompletion(completion); }, [open, completion]);
@@ -320,7 +323,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
         </TooltipTrigger><TooltipContent><span><span className="break-all">{documentPath}</span><br />{i18n.t("The assistant reads the saved file. Unsaved changes are not included.")}</span></TooltipContent></Tooltip> : null}</span><span>{i18n.t("Opened folders: {{count}}", { count: folders.length })}</span>
     </div>
     {changeComparison ? <Dialog open onOpenChange={value => { if (!value) setChangeComparison(undefined); }}>
-      <DialogContent className="recovery-prompt-comparing" finalFocus={changeFocus}><DialogHeader><DialogTitle>{i18n.t("View changes")}: {pathName(changeComparison.path)}</DialogTitle></DialogHeader>
+      <DialogContent className="recovery-prompt-comparing" finalFocus={changeFocus}><DialogHeader><DialogTitle>{i18n.t("View changes")}: {changeComparison.label}</DialogTitle></DialogHeader>
         <SourceCompare load={changeComparison.load} assistant visual={{ client, path: changeComparison.path }} />
       </DialogContent>
     </Dialog> : null}
@@ -337,17 +340,22 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
           </div>)}
           <div role="group" aria-label={i18n.t("Assistant response")}>
             {turn.items.map(item => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
-              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
-              <span className="min-w-0 break-all flex-1" title={path}>{pathName(path)}</span>
-              <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" disabled={pending || turn.status === "inProgress"} />} onClick={event => {
-                changeFocus.current = event.currentTarget;
-                const body = { action: "file-change-compare", id: conversation.id, turnId: turn.id, path, folders };
-                setChangeComparison({ path, load: signal => request<Comparison>(ASSISTANT.conversationsRoute, body, signal) });
-              }}>{i18n.t("View changes")}</TooltipTrigger><TooltipContent>{i18n.t("Compare the content before this turn with the current disk file.")}</TooltipContent></Tooltip>
-              <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" disabled={pending || turn.status === "inProgress"} />} onClick={event => void run(async () => {
-                await onUndoChange(path, () => request(ASSISTANT.conversationsRoute, { action: "file-change-undo", id: conversation.id, turnId: turn.id, path, folders }));
-              }, event.currentTarget)}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
-            </div>)} /> : null)}
+              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => {
+              const name = pathName(path);
+              const label = changeLabels.get(path) ?? name;
+              const target = label === name ? "" : `: ${label}`;
+              return <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
+                <span className="min-w-0 break-all flex-1" title={path}>{label}</span>
+                <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" aria-label={target ? i18n.t("View changes") + target : undefined} disabled={pending || turn.status === "inProgress"} />} onClick={event => {
+                  changeFocus.current = event.currentTarget;
+                  const body = { action: "file-change-compare", id: conversation.id, turnId: turn.id, path, folders };
+                  setChangeComparison({ path, label, load: signal => request<Comparison>(ASSISTANT.conversationsRoute, body, signal) });
+                }}>{i18n.t("View changes")}</TooltipTrigger><TooltipContent>{i18n.t("Compare the content before this turn with the current disk file.")}</TooltipContent></Tooltip>
+                <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" aria-label={target ? i18n.t("Undo change") + target : undefined} disabled={pending || turn.status === "inProgress"} />} onClick={event => void run(async () => {
+                  await onUndoChange(path, () => request(ASSISTANT.conversationsRoute, { action: "file-change-undo", id: conversation.id, turnId: turn.id, path, folders }));
+                }, event.currentTarget)}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
+              </div>;
+            })} /> : null)}
           </div>
           {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}

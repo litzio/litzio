@@ -4,6 +4,11 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { i18n } from "../i18n.ts";
 
+function approvalLabel(value: string) {
+  const label = value.replace(/^\d+\. /, "");
+  return i18n.t(label === "Allow once" ? "Allow" : label, { defaultValue: label });
+}
+
 export function AssistantQuestion({ question, disabled, composer, submit }: {
   question: AssistantUserInput;
   disabled?: boolean;
@@ -42,12 +47,11 @@ export function AssistantQuestion({ question, disabled, composer, submit }: {
     {question.questions.map(q => <fieldset key={q.id} disabled={disabled || sending}>
       <legend className="type-item-name">{q.header ? i18n.t(q.header, { defaultValue: q.header }) : q.question}</legend>{q.header ? <p>{q.question}</p> : null}
 
-      {!waiting ? record?.answers?.[q.id] && <p className="assistant-question-answer">{record.answers[q.id].answers.join(" · ")}</p> : approval ? <div className="assistant-approval-actions">
+      {!waiting ? record?.answers?.[q.id] && <p className="assistant-question-answer">{record.answers[q.id].answers.map(value => approval ? approvalLabel(value) : value).join(" · ")}</p> : approval ? <div className="assistant-approval-actions">
         {q.options?.map((option, index) => {
-          const label = option.label.replace(/^\d+\. /, "");
           return <Button key={index} type="button" size="sm" variant={index === 0 ? "default" : "outline"} disabled={disabled || sending}
             title={option.description || undefined} onClick={event => send({ [q.id]: { answers: [option.label] } }, event.currentTarget)}>
-            {i18n.t(label === "Allow once" ? "Allow" : label, { defaultValue: label })}
+            {approvalLabel(option.label)}
           </Button>;
         })}
       </div> : <>
