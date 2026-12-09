@@ -5,18 +5,20 @@ import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-men
 import { FileActionDialog, type DuplicateFileHandler, type FileAction, type FileActionHandler } from "./FileActionDialog.tsx";
 import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import { useTranslation } from "react-i18next";
+import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, FileArchive, FileAudio, FileChartColumn, FileCode, FileSpreadsheet, FileText, FileType, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, FileArchive, FileAudio, FileChartColumn, FileCode, FileSpreadsheet, FileText, FileType, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import { fileDeletion } from "../host-capabilities.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, MENU_ITEM_CLASS } from "@/components/ui/dropdown-menu.tsx";
 import { splitDocumentPath } from "./document-path.ts";
 import { treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
+import { EXPLORER_SORTS, type ExplorerSort } from "./explorer-sort.ts";
 import type { TabPlacement } from "../document-tabs.ts";
 import type { StartFileDrag } from "./useEditorTabDrag.ts";
 
@@ -30,6 +32,8 @@ type FolderTreeProps = {
   fileActionsDisabled: boolean;
   isFileDirty(path: string): boolean;
   tree: FolderTreeState;
+  sort: ExplorerSort;
+  onSortChange(sort: ExplorerSort): void;
   focusFolder?: string | null;
   onFolderFocused?(): void;
   documentPath: string;
@@ -61,6 +65,8 @@ const fileIcons = {
   archive: FileArchive,
   other: File,
 };
+
+const sortLabels = { name: "Name", type: "Type", modifiedAt: "Date modified" } as const;
 
 function fileIconKind(entry: TreeItem["entry"], html: boolean): keyof typeof fileIcons {
   if (entry.kind === "image") return "image";
@@ -103,7 +109,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -117,7 +123,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   const folderName = name(tree.root);
   const RootIcon = tree.sectionExpanded ? FolderOpen : Folder;
   const toggleName = i18n.t(tree.sectionExpanded ? "Collapse folder {{name}}" : "Expand folder {{name}}", { name: folderName });
-  const items = visibleTreeItems(tree);
+  const locale = i18n.language;
+  const items = useMemo(() => visibleTreeItems(tree, sort, locale), [tree, sort, locale]);
   const rows = useRef(new Map<string, HTMLLIElement>());
   useLayoutEffect(() => {
     const target = focusFolder && tree.sectionExpanded ? rows.current.get(focusFolder) : undefined;
@@ -147,7 +154,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   // One tab stop: the item last focused, else the open document, else the first item.
   const tabStop = [focused, documentPath].find(path => items.some(item => item.entry.path === path)) ?? items[0]?.entry.path;
 
-  /** The copy appears beside its source, then opens in Rename. */
+  /** Focus the copy at its sorted position and open Rename. */
   async function duplicate(item: TreeItem) {
     const client = getHostClient();
     const path = await onDuplicateFile?.(tree.root, item.entry, client);
@@ -201,6 +208,15 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
             <DropdownMenuContent align="end">
               {actions.filter(action => action.id !== "new" && action.visible !== false).map(action =>
                 <DropdownMenuItem key={action.id} onClick={action.run}>{action.icon}{action.label}</DropdownMenuItem>)}
+              <DropdownMenuSeparator />
+              <Menu.RadioGroup value={sort} onValueChange={onSortChange} aria-label={i18n.t("Sort by")}>
+                <div className="type-group-title px-[var(--space-3)] py-[var(--space-1)]">{i18n.t("Sort by")}</div>
+                {EXPLORER_SORTS.map(value =>
+                  <Menu.RadioItem key={value} value={value} className={MENU_ITEM_CLASS} closeOnClick>
+                    <Check aria-hidden="true" style={{ visibility: sort === value ? "visible" : "hidden" }} />
+                    {i18n.t(sortLabels[value])}
+                  </Menu.RadioItem>)}
+              </Menu.RadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

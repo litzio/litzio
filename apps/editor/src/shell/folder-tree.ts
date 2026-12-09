@@ -2,6 +2,7 @@ import { getHostClient } from "../host-client.ts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
 import { readCollapsedFolderSections, readOpenFolders, writeCollapsedFolderSections, writeOpenFolders } from "../preferences.ts";
+import { sortExplorerEntries, type ExplorerSort } from "./explorer-sort.ts";
 
 // The sidebar's view of the folders the user opened: one tree of one-level Host listings per
 // folder, loaded when a folder is expanded. Opened roots and collapsed sections are remembered
@@ -127,11 +128,13 @@ export type TreeItem = {
 };
 
 /** Entries in display order: each expanded, loaded folder is followed by its own entries. */
-export function visibleTreeItems(state: FolderTreeState): TreeItem[] {
+export function visibleTreeItems(state: FolderTreeState, sort: ExplorerSort = "name", locale?: string): TreeItem[] {
   const items: TreeItem[] = [];
+  const names = new Intl.Collator(locale, { numeric: true });
   const visit = (path: string, depth: number) => {
     const listing = state.nodes.get(path);
-    listing?.entries.forEach((entry, index) => {
+    if (!listing) return;
+    sortExplorerEntries(listing.entries, sort, names).forEach((entry, index) => {
       items.push({ entry, depth, parent: path, position: index + 1, size: listing.entries.length });
       if (entry.kind === "folder" && state.expanded.has(entry.path)) visit(entry.path, depth + 1);
     });

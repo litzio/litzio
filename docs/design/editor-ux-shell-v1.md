@@ -410,6 +410,19 @@ is introduced; this is the existing U20/P10 action-menu surface without exceptio
 
 ## Folder Explorer menu (#487)
 
+Each opened folder's More actions menu offers **Sort by** / **정렬 기준**.
+**Name** is the default and uses natural name order. **Type** groups files by
+extension in alphabetical order, ignoring extension case and placing files
+without an extension last. **Date modified** puts the most recent files first
+and files without a date last. Files within an extension group or sharing a date
+use name order. In every mode, folders appear first in name order. The app
+remembers one choice for all Explorer folders across reloads. Sorting preserves
+the current selection, subfolder expansion, and scroll position.
+
+Korean 1440px examples show the sort menu in [light](assets/explorer-sort-2297/after-menu-light.png)
+and [dark](assets/explorer-sort-2297/after-menu-dark.png), and the type order in
+[light](assets/explorer-sort-2297/after-list-light.png) and [dark](assets/explorer-sort-2297/after-list-dark.png).
+
 When the Host exposes `openFolderInExplorer`, every opened root's More actions menu adds
 **Open in File Explorer** / **파일 탐색기에서 열기** between Open folder and Refresh.
 Each child-folder row also offers More actions with this command. It uses the shared compact

@@ -2,11 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { containsFolder, containingRoot, folderChain, folderTreeReducer, folderTreesReducer, knownFolders, treeKey, visibleTreeItems, type FolderTreeState } from "../src/shell/folder-tree.ts";
+import { sortExplorerEntries } from "../src/shell/explorer-sort.ts";
 
 const ROOT = "/r";
 const folder = (path: string): FolderEntry => ({ name: path.split("/").pop()!, kind: "folder", path });
 const doc = (path: string): FolderEntry => ({ name: path.split("/").pop()!, kind: "document", path });
 const listing = (path: string, entries: FolderEntry[]): FolderResponse => ({ root: ROOT, path, entries });
+
+test("Explorer sorts folders by natural name and files by extension or descending modification date", () => {
+  const older = "2026-12-01T00:00:00.000Z";
+  const newer = "2026-12-09T00:00:00.000Z";
+  const entries = [
+    { ...doc("/r/scan10.PDF"), modifiedAt: newer },
+    { ...folder("/r/folder10"), modifiedAt: newer },
+    doc("/r/README"),
+    { ...doc("/r/report.docx"), modifiedAt: older },
+    { ...doc("/r/report.final.doc"), modifiedAt: newer },
+    { ...doc("/r/scan2.pdf"), modifiedAt: older },
+    folder("/r/folder2"),
+    doc("/r/appendix."),
+  ];
+  const compare = new Intl.Collator("en", { numeric: true });
+  assert.deepEqual(sortExplorerEntries(entries, "type", compare).map(entry => entry.name),
+    ["folder2", "folder10", "report.final.doc", "report.docx", "scan2.pdf", "scan10.PDF", "appendix.", "README"]);
+  assert.deepEqual(sortExplorerEntries(entries, "modifiedAt", compare).map(entry => entry.name),
+    ["folder2", "folder10", "report.final.doc", "scan10.PDF", "report.docx", "scan2.pdf", "appendix.", "README"]);
+  assert.equal(entries[0]?.name, "scan10.PDF");
+});
 
 function opened(): FolderTreeState {
   return folderTreeReducer(null, { type: "openRoot", listing: listing(ROOT, [folder("/r/a"), folder("/r/b"), doc("/r/z.md")]) })!;

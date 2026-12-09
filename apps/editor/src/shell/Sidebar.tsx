@@ -6,10 +6,12 @@ import { usePanelWidthBounds } from "./panel-width.ts";
 import type { DuplicateFileHandler, FileActionHandler } from "./FileActionDialog.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Folder, FolderOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
+import { readExplorerSort, writeExplorerSort } from "../preferences.ts";
+import type { ExplorerSort } from "./explorer-sort.ts";
 
 import type { FolderTreeState } from "./folder-tree.ts";
 import type { ViewScreen } from "../views/view-api.ts";
@@ -67,6 +69,19 @@ export function Sidebar({
   useTranslation();
   const bounds = usePanelWidthBounds("sidebar");
   const content = useRef<HTMLDivElement>(null);
+  const [sort, setSort] = useState(readExplorerSort);
+  const scrollBeforeSort = useRef<{ element: HTMLElement; top: number }[]>([]);
+  const chooseSort = (next: ExplorerSort) => {
+    if (next === sort) return;
+    scrollBeforeSort.current = Array.from(content.current?.querySelectorAll<HTMLElement>(".sidebar-host, .sidebar-tree") ?? [],
+      element => ({ element, top: element.scrollTop }));
+    setSort(next);
+    writeExplorerSort(next);
+  };
+  useLayoutEffect(() => {
+    for (const { element, top } of scrollBeforeSort.current) element.scrollTop = top;
+    scrollBeforeSort.current = [];
+  }, [sort]);
   const blankTrigger = useRef<HTMLDivElement>(null);
   const only = folders.length === 1 ? folders[0] : undefined;
   const blankActions = only ? folderActions({
@@ -102,6 +117,8 @@ export function Sidebar({
             onFileAction={onFileAction} onDuplicateFile={onDuplicateFile} fileActionsDisabled={fileActionsDisabled} isFileDirty={isFileDirty}
             pluginScreens={pluginScreens} onOpenPluginFile={onOpenPluginFile}
             tree={tree}
+            sort={sort}
+            onSortChange={chooseSort}
             focusFolder={focusFolder}
             onFolderFocused={onFolderFocused}
             documentPath={documentPath}
