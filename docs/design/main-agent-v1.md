@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-09 — 답변 파일 링크(#2301)는 합성 대화에서 문서·플러그인 열기와 Host 거절 알림을 확인했다.
+- Last verified: 2026-12-10 — #2336 대화 목록의 상태·근황·접수 순서를 합성 공급자로 확인했다. 비서 브라우저 시나리오에서 기존 대화로 다시 보낸 뒤 기록 순서를 확인했다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
