@@ -164,6 +164,11 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     assert.notEqual(presetCopyId, presetList[0].id);
     assert.deepEqual(presetCopy, preset);
     assert.equal(fs.readFileSync(document, "utf8"), "# Requirements\n\nThe controller SHALL NOT trip.\n");
+    const duplicate = JSON.parse(execFileSync(process.execPath,
+      [entry, "duplicate", document, "--root", base, "--host", first.url, "--json"],
+      { env, encoding: "utf8", windowsHide: true, timeout: 15_000 }));
+    assert.notEqual(duplicate.path, document);
+    assert.deepEqual(fs.readFileSync(duplicate.path), fs.readFileSync(document));
     const sourceFolderRoute = first.url + "/daemon/plugin-source-folder";
     const protocolHeaders = { "X-Litzio-Protocol": DAEMON_PROTOCOL };
     const sourceFolder = await fetch(sourceFolderRoute, { headers: protocolHeaders });

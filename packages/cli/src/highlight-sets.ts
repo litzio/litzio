@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { createFile, decodeUtf8 } from "@litzio/file-commit";
 import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { HIGHLIGHT_API } from "../../../apps/editor/shared/highlight-sets.ts";
+import { requestHostJson } from "./host-json-request.ts";
 
 function input(args: string[]) {
   const { positionals: [command, ...targets], values } = parseArgs({ args, allowPositionals: true, options: {
@@ -57,9 +58,9 @@ export async function highlightSetsCli(args: string[]): Promise<number> {
     const status = health.ok ? await health.json() : null;
     if (status?.protocolVersion !== DAEMON_PROTOCOL || typeof status.instanceId !== "string") throw new Error("Host protocol check failed.");
     dispatchedWrite = !reading;
-    const response = await fetch(new URL(HIGHLIGHT_API, origin), { method: "POST",
-      headers: { ...headers, Origin: target, "Content-Type": "application/json", [DAEMON_INSTANCE_HEADER]: status.instanceId },
-      body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(30000) });
+    const response = await requestHostJson(new URL(HIGHLIGHT_API, origin), body, { method: "POST",
+      headers: { ...headers, [DAEMON_INSTANCE_HEADER]: status.instanceId },
+      redirect: "error", signal: AbortSignal.timeout(30_000) });
     const value = await response.json();
     if (response.ok && exchangeRead) {
       const json = JSON.stringify(value, null, 2) + "\n";

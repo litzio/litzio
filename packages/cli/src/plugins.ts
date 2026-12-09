@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { PLUGIN_APPLY_LABELS, type PluginApplyProgress, type PluginApplyStage } from "../../../apps/editor/shared/plugin-apply-progress.ts";
+import { requestHostJson } from "./host-json-request.ts";
 
 type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
@@ -196,7 +197,8 @@ export async function pluginCli(args: string[]): Promise<number> {
     }, 1000);
     let response: Response;
     try {
-      response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin.origin }, body: JSON.stringify(body), redirect: "error", signal: waitsForActivation ? undefined : AbortSignal.timeout(timeout) });
+      response = await requestHostJson(endpoint, body, { method: "POST",
+        redirect: "error", signal: waitsForActivation ? undefined : AbortSignal.timeout(timeout) });
     } finally {
       if (observer) clearInterval(observer);
       await observation;
