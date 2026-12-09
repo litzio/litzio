@@ -8,6 +8,7 @@ async (page, { activeDocument, expect, fileActionsRoot, openFolderPicker, screen
   await page.getByTestId("folder-open").click();
 
   await row("a.md").click();
+  await expect(tab("a.md")).toHaveAttribute("aria-selected", "true");
   await page.getByTestId("view-visual").click();
   const editor = activeDocument(page).locator(".tiptap[contenteditable='true']");
   await editor.press("Control+End");
@@ -18,10 +19,20 @@ async (page, { activeDocument, expect, fileActionsRoot, openFolderPicker, screen
   const disabled = page.getByRole("menuitem", { name: "Save as…", exact: true });
   await expect(disabled).toHaveAttribute("aria-disabled", "true");
   await disabled.hover();
-  await expect(page.getByText("Save your changes before using Save as.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Save your changes before using Save as. To preserve the original, make a copy before editing.", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await disabled.waitFor({ state: "hidden" });
+
+  const dialog = page.getByRole("dialog", { name: "Save as…", exact: true });
+  const location = dialog.getByTestId("new-file-directory");
+  await row("foreign.md").click();
+  await tab("foreign.md").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Save as…", exact: true }).click();
+  await expect(location).toHaveValue(root);
+  await expect(location).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
 
   const original = tab("ref.md");
   await row("ref.md").click();
@@ -56,8 +67,6 @@ async (page, { activeDocument, expect, fileActionsRoot, openFolderPicker, screen
   await page.keyboard.press("Control+Slash");
   await page.getByRole("combobox").fill("> Save as");
   await page.getByRole("option", { name: "Save as…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Save as…", exact: true });
-  const location = dialog.getByTestId("new-file-directory");
   await expect(location).toHaveValue(root);
   await location.selectOption(root + separator + "nested");
   await dialog.getByTestId("new-file-name").fill("reference-copy");

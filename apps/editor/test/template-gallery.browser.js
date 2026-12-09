@@ -62,7 +62,8 @@ async (page, { expect, waitForEditorFocus }) => {
     await expect(preview).toBeVisible();
     expect(await preview.locator('.document-editor').evaluate(node => node.editor === window.galleryPreviewEditor)).toBe(true);
     // Creation stays on the card, outside the preview.
-    await gallery.getByRole('button', { name: '이 템플릿으로 새 문서', exact: true }).first().click();
+    await expect(gallery.getByRole('button', { name: '이 템플릿으로 새 문서 (기술 문서)', exact: true })).toBeVisible();
+    await gallery.getByRole('button', { name: '이 템플릿으로 새 문서 (AI 작업 보고서)', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', {name:'경로 입력',exact:true}).click();
     await page.getByTestId('folder-path').fill(folder);
     await page.getByTestId('folder-open').click();
@@ -154,7 +155,7 @@ async (page, { expect, waitForEditorFocus }) => {
     page.on('request', countCreates);
     await page.evaluate(async target => (await import('/src/host-client.ts')).setDesktopHost(target), reconnectOrigin);
     try {
-      await gallery.getByRole('button', { name: '이 템플릿으로 새 문서', exact: true }).first().click();
+      await gallery.getByRole('button', { name: '이 템플릿으로 새 문서 (AI 작업 보고서)', exact: true }).click();
       const newDocument = page.getByRole('dialog', { name: '새 문서', exact: true });
       const newName = newDocument.getByTestId('new-file-name');
       await newName.fill('stale-template');

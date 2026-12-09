@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import type { TabPlacement } from "../document-tabs.ts";
 import { i18n } from "../i18n.ts";
+import { usePluginSources } from "../PluginSources.tsx";
 import type { ViewScreen } from "../views/view-api.ts";
-import { defaultViewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
+import { defaultViewFileActions, viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { useRef } from "react";
 import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
@@ -26,17 +27,22 @@ export type FileOpenDialog = {
   returnFocus: HTMLElement | null;
 } & ({ kind: "preview" } | { kind: "plugin"; placement?: TabPlacement });
 
-export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, onClose }: {
+export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, onBrowseOfficialPlugins, onClose }: {
   dialog: FileOpenDialog;
   screens: readonly ViewScreen[];
   disabled: boolean;
   onOpenPluginFile: OpenPluginFile;
+  onBrowseOfficialPlugins(): void;
   onClose(): void;
 }) {
   const { entry, root, returnFocus } = dialog;
   const focus = useRef(returnFocus);
+  const unsupported = dialog.kind === "preview" && entry.kind !== "image" && !viewFileActions(screens, entry.path).length;
+  const { sources } = usePluginSources(unsupported);
+  const canBrowse = unsupported && sources?.some(source => source.official);
   if (dialog.kind === "preview") return <FilePreviewDialog key={entry.path} entry={entry} root={root}
-    returnFocus={focus} onClose={onClose} />;
+    returnFocus={focus} onClose={onClose} browseDisabled={disabled}
+    onBrowseOfficialPlugins={canBrowse ? onBrowseOfficialPlugins : undefined} />;
 
   const choices = defaultFilePluginActions(screens, entry);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>

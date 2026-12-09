@@ -38,6 +38,7 @@ type NewDialogProps = {
   destinations: NewDestination[];
   /** The destination selected when the dialog opens. */
   directory: string;
+  fixedDirectory?: boolean;
   /** Resolves to an error message, or "" once the item is created (and a document open). */
   onCreate(directory: string, name: string): Promise<string>;
   /** Successful creation hands focus to the new document after the modal closes. */
@@ -48,7 +49,7 @@ type NewDialogProps = {
   onClosed?(): void;
 };
 
-export function NewDialog({ kind = "file", newFile, open, busy, destinations, directory, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
+export function NewDialog({ kind = "file", newFile, open, busy, destinations, directory, fixedDirectory, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
   useTranslation();
   const errorId = useId();
   const defaultName = newFile?.defaultName ?? "";
@@ -94,7 +95,7 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
               : hasExtension ? newFile && extension ? trimmed.slice(0, -extension.length) + extension : trimmed
               : trimmed + extension;
             setPending(true);
-            const message = await onCreate(destination, leaf);
+            const message = await onCreate(fixedDirectory ? directory : destination, leaf);
             setPending(false);
             setError(message);
             if (message && newFile) nameField.current?.focus();
@@ -110,19 +111,19 @@ export function NewDialog({ kind = "file", newFile, open, busy, destinations, di
           </DialogHeader>
           <label className="form-field">
             <span>{i18n.t("Location")}</span>
-            {/* The destination is always shown and chosen here, never inferred from the tree. */}
             <select
               className="form-select h-[var(--size-control)] w-full min-w-0 rounded-md border border-input bg-background pl-[var(--space-3)] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               data-testid={`new-${kind}-directory`}
               title={destination}
-              value={destination}
+              value={fixedDirectory ? directory : destination}
               onChange={(event) => {
                 setDestination(event.target.value);
                 setError("");
               }}
-              disabled={disabled}
+              disabled={disabled || fixedDirectory}
             >
-              {destinations.map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
+              {destinations.filter(option => !fixedDirectory || option.path === directory)
+                .map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
             </select>
           </label>
           <label className="form-field">

@@ -36,7 +36,11 @@ const ACTIVATION_HINTS = {
 } as const satisfies Record<NonNullable<Plugin["activationFailure"]>, string>;
 type RowAction = "enable" | "disable" | "reload" | "update" | "restart";
 
-export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
+export function PluginSettings({ desktop, browseOfficialPlugins, onOfficialPluginsOpened }: {
+  desktop?: DesktopBridge;
+  browseOfficialPlugins?: boolean;
+  onOfficialPluginsOpened?(): void;
+}) {
   const { plugins, error, change, applyProgress } = usePlugins(true, true), [choosing, setChoosing] = useState(false), [problem, setProblem] = useState(""), [pending, setBusy] = useState(false), [selected, setSelected] = useState<string>(), [trust, setTrust] = useState<Plugin>();
   const [removing, setRemoving] = useState(false), [checking, setChecking] = useState<string | true>(), [fromGitHub, setFromGitHub] = useState(false);
   const [addingFromGitHub, setAddingFromGitHub] = useState(false);
@@ -50,6 +54,11 @@ export function PluginSettings({ desktop }: { desktop?: DesktopBridge }) {
   const official = registry.sources?.find(source => source.official);
   const installedTab = useRef<HTMLButtonElement>(null);
   const officialTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!browseOfficialPlugins) return;
+    setTab("official");
+    onOfficialPluginsOpened?.();
+  }, [browseOfficialPlugins, onOfficialPluginsOpened]);
   const removeButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();

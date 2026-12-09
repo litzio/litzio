@@ -173,11 +173,12 @@ The tab context menu groups Open to the right and Move to other group separately
 **Save as…** uses the clicked document tab or the active tab in Command Center.
 The document must have a saved file and an opened folder containing it. Unsaved edits
 and unapplied drafts disable the action with guidance on hover and keyboard focus.
+To preserve the original, the guidance directs users to make a copy before editing.
 The [location and name form](plugin-screens-v1.md#새-파일-위치와-이름-2098) starts in
 the source folder with the first available copy name and the original extension.
 The destination can be under any opened folder. The form reports name conflicts
 and refuses locations where relative references would leave the destination Root.
-For text Markdown, the form keeps the location choices and refuses a different folder on Save.
+For Markdown opened in text mode, the form shows the source folder as a fixed location.
 The copy opens and receives focus in a new tab in
 the source group, or in the main window if the source is detached. The source tab
 and file stay in place. Bibliography files are excluded. Explorer retains its
@@ -187,6 +188,8 @@ The original screen tab stays open.
 
 1440px 한국어 밝은 테마의 [탭 메뉴](assets/save-as-775/menu-1440-ko-light.png)와
 [위치·이름 양식](assets/save-as-775/form-1440-ko-light.png).
+일반 Markdown의 [고정된 위치](assets/ux-2315/after-02-save-location.png)와
+미저장 탭의 [원본 보존 안내](assets/ux-2315/after-01-save-guidance.png).
 
 ### Move a document to another window (#2221)
 
@@ -410,7 +413,7 @@ is introduced; this is the existing U20/P10 action-menu surface without exceptio
 
 ## Folder Explorer menu (#487)
 
-Each opened folder's More actions menu offers **Sort by** / **정렬 기준**.
+Each opened folder's More actions menu offers **Sort all folders by** / **모든 폴더 정렬 기준**.
 **Name** is the default and uses natural name order. **Type** groups files by
 extension in alphabetical order, ignoring extension case and placing files
 without an extension last. **Date modified** puts the most recent files first
@@ -419,8 +422,7 @@ use name order. In every mode, folders appear first in name order. The app
 remembers one choice for all Explorer folders across reloads. Sorting preserves
 the current selection, subfolder expansion, and scroll position.
 
-Korean 1440px examples show the sort menu in [light](assets/explorer-sort-2297/after-menu-light.png)
-and [dark](assets/explorer-sort-2297/after-menu-dark.png), and the type order in
+Korean 1440px examples show the [sort menu](assets/ux-2315/after-06-sort-menu.png) and the type order in
 [light](assets/explorer-sort-2297/after-list-light.png) and [dark](assets/explorer-sort-2297/after-list-dark.png).
 
 When the Host exposes `openFolderInExplorer`, every opened root's More actions menu adds
@@ -591,8 +593,9 @@ Current document settings examples:
 
 ## Dedicated Settings screen (#594)
 
-Settings opens at Appearance; an update notice's View opens About; the tab row's Manage sets… opens
-[Highlight sets](#highlight-sets-2020). Theme, page style, language,
+The Settings button normally opens Appearance. An update notice's View opens About,
+the tab row's Manage sets… opens [Highlight sets](#highlight-sets-2020), and Browse
+official plugins opens [Official source](#plugin-settings-2125). Theme, page style, language,
 accent and [Activity bar labels](#activity-bar-671--1817) changes apply immediately, with profile-local preference storage and failure notices.
 Theme/page roles, startup choice and display transitions follow [Visual Language](editor-visual-language-v1.md#surfaces-and-themes); preference storage and failure behavior follow [Adjustable values and preferences](editor-visual-language-v1.md#adjustable-values-and-preferences).
 Recovery retains its explanation, count and confirmed Clear all; individual records stay
@@ -973,6 +976,11 @@ plugin, **Read-only image preview** (for image files) or **File information** (f
 double-click never delivers the action again. The dialog lists the file name and the plugin/action
 buttons. Escape or Cancel returns focus to the Explorer row.
 
+If no plugin action supports the file and the Host has an official source, **File information**
+offers **Browse official plugins**, which opens Settings → Plugins → Official source.
+[Light theme](assets/ux-2315/after-05-file-information-light.png) and
+[dark theme](assets/ux-2315/after-05-file-information-dark.png).
+
 See the [screen handoff contract](plugin-screens-v1.md#파일-동작으로-열기-2018).
 
 The same plugin can open [two file tabs at 1440px](assets/plugin-file-tabs-2242/tabs-1440-light.png)
@@ -997,6 +1005,7 @@ still block opening the center and Save behind them.
 The input searches opened tab names/paths, Markdown documents already listed in the sidebar and
 existing shell command names, including their Korean/English aliases. It does not search document
 contents. The bounded listing scope is defined below (#384); #363's no-index/no-scan boundary remains.
+In command mode, searching for **나란히** finds **오른쪽에 열기**.
 The placeholder explicitly names open tabs, loaded documents and commands in both languages (#556).
 No-match guidance explains that unread subfolders contribute no documents until expanded, and
 Refresh updates already loaded listings; it does not claim that Refresh recursively reads unopened folders.

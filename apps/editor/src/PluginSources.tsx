@@ -58,7 +58,7 @@ export function pluginSourceError(code?: string, reason?: MissingPluginBundleRea
 }
 const sourceError = (error: unknown) => error instanceof PluginSourceError ? pluginSourceError(error.code, error.reason) : pluginSourceError();
 
-export function usePluginSources() {
+export function usePluginSources(enabled = true) {
   const client = useHostClient();
   const [state, setState] = useState<{ sources?: Source[]; error?: string }>({});
   const manage = useCallback(async <T,>(action: string, source?: string, signal?: AbortSignal, name?: string): Promise<T> => {
@@ -80,10 +80,11 @@ export function usePluginSources() {
     }
   }, [manage]);
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     void refresh(controller.signal);
     return () => controller.abort();
-  }, [refresh]);
+  }, [enabled, refresh]);
   const rememberName = useCallback((id: string, name?: string) => {
     setState(previous => {
       if (!previous.sources?.some(source => source.sourceId === id && source.name !== name)) return previous;

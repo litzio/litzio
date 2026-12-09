@@ -612,6 +612,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await resizeViewport({width:640, height:812});
   await editPath();
   await field.fill(folder + sep + 'long-folder-name-'.repeat(12));
+  await expect(page.getByTestId('folder-picker-meta')).toHaveText('No matches');
   const bounds = await dialog.boundingBox();
   const buttonBounds = await open.boundingBox();
   assert(bounds.x >= 0 && bounds.x + bounds.width <= 640 && bounds.y >= 0 && bounds.y + bounds.height <= 812, 'Dialog fits the viewport');

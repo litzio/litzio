@@ -3,7 +3,8 @@ import { useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 
 /** Shared bounded Host preview. Key by entry path to retire both the image and its load state. */
 export function FileImagePreview({ entry, root, quiet = false }: { entry: FolderEntry; root: string; quiet?: boolean }) {
@@ -20,11 +21,13 @@ export function FileImagePreview({ entry, root, quiet = false }: { entry: Folder
 }
 
 /** A transient view only: never enters document/tab, save, draft or image-choice state. */
-export function FilePreviewDialog({ entry, root, returnFocus, onClose }: {
+export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseOfficialPlugins, browseDisabled }: {
   entry: FolderEntry;
   root: string;
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
+  onBrowseOfficialPlugins?(): void;
+  browseDisabled: boolean;
 }) {
   useTranslation();
   const image = entry.kind === "image";
@@ -37,6 +40,11 @@ export function FilePreviewDialog({ entry, root, returnFocus, onClose }: {
         </DialogHeader>
         <p className="[overflow-wrap:anywhere] text-muted-foreground">{entry.path}</p>
         {image ? <FileImagePreview key={entry.path} entry={entry} root={root} /> : <p>{i18n.t("This file cannot be edited in {{product}}.")}</p>}
+        {onBrowseOfficialPlugins ? <DialogFooter>
+          <Button size="sm" variant="outline" disabled={browseDisabled} onClick={onBrowseOfficialPlugins}>
+            {i18n.t("Browse official plugins")}
+          </Button>
+        </DialogFooter> : null}
       </DialogContent>
     </Dialog>
   );
