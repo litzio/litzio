@@ -12,6 +12,12 @@ AI는 daemon 공식 기능이며 현재 계약은 [비서 계약](main-agent-v1.
 - Authority: [ADR-0005](../adr/0005-http-host.md), [Filesystem Host boundary](filesystem-host-boundary-v1.md), [Editing session and Save](editing-session-save-v1.md).
 - Scope: local daemon and manual remote single-operator HTTP Editor with optional Root limits ([#186](https://github.com/litzio/litzio/issues/186)).
 
+## Assistant conversation list (#2336)
+
+`GET /api/assistant/conversations` returns a JSON array of conversation history entries, including archived entries, in descending `updatedAt` order (last admitted user message). The existing `provider` query filter is available on HTTP. `assistant conversations --host <origin>` prints the same unfiltered array as JSON and exits nonzero on request failure.
+
+An entry may include `activity: { status, summary, turnId? }`. The values of `status` are `waitingForUser`, `inProgress`, `failed`, and `completed`. Only `failed` and `completed` include the last turn's `turnId`. `summary` is a single line of up to 160 characters. The Host computes activity from its live conversations and omits the field when activity is unknown or inapplicable. Activity applies to the list response. See [Main agent](main-agent-v1.md#대화와-표시) for status priority and summary sources.
+
 ## Assistant provider approvals (#1536)
 
 The existing assistant conversations answer operation (HTTP and CLI) also responds

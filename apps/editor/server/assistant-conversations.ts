@@ -1,6 +1,7 @@
 import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 import { checkedReferences } from "./assistant-references.ts";
 import { CONTEXT, QUESTION_ANSWER_CONTEXT, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
+import { conversationActivity } from "./assistant-conversation-display.ts";
 export { conversationForDisplay } from "./assistant-conversation-display.ts";
 import { AssistantAttachments } from "./assistant-attachments.ts";
 import { AssistantFileChanges } from "./assistant-file-changes.ts";
@@ -16,7 +17,7 @@ import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, isAiProvider } from "../shared/assistant.ts";
-import type { AssistantConversationInfo, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AiProvider } from "../shared/assistant.ts";
+import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AiProvider } from "../shared/assistant.ts";
 import type { ProviderConnections } from "./provider-connections.ts";
 import { AI_PROVIDERS, conversationProvider, providerEngine } from "./provider-engine.ts";
 import { ollamaModels, ollamaModel } from "./provider-connections.ts";
@@ -217,6 +218,16 @@ export class AssistantConversations {
   list(): ConversationIndexEntry[] {
     this.connection.environment();
     return this.attachments.readIndex() ?? [];
+  }
+  listWithActivity(provider?: AiProvider): AssistantConversationListEntry[] {
+    return this.list()
+      .filter(info => !provider || conversationProvider(info) === provider)
+      .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+      .map(({ attachments: _attachments, ...info }) => {
+        const live = this.conversations.get(info.id);
+        const activity = live && conversationActivity(live);
+        return activity ? { ...info, activity } : info;
+      });
   }
   private save(conversation: AssistantConversation) { this.index.save(conversation, this.attachments.owned(conversation.id)); }
   private saveFromProviderEvent(conversation: AssistantConversation) {

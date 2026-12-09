@@ -43,7 +43,7 @@ test("the plugin authoring skill is in the assistant working folder only on a Ho
   }
 });
 
-test("assistant history lists both providers in index order and retains explicit filtering", async t => {
+test("assistant history orders both providers by last send and retains explicit filtering", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-assistant-history-"));
   const agent = new ProviderConnections(path.join(root, "assistant"));
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
@@ -54,7 +54,10 @@ test("assistant history lists both providers in index order and retains explicit
     { id: "older", title: "Report", provider: "codex", folders: [], createdAt: 1, updatedAt: 2 },
     { id: "legacy", title: "Outline", folders: [], createdAt: 1, updatedAt: 1 },
   ];
-  writeFileSync(path.join(agent.cwd, "conversations.json"), JSON.stringify(entries));
+  const asyncQuestion = { itemId: "question", text: "", question: { requestId: "question", turnId: "old-turn", delivery: "async", status: "pending",
+    questions: [{ id: "0", header: "", question: "Which outline?", isOther: true, isSecret: false, options: null }] } };
+  Object.assign(entries[2], { questions: [asyncQuestion] });
+  writeFileSync(path.join(agent.cwd, "conversations.json"), JSON.stringify([...entries].reverse()));
   assert.deepEqual(await host.invoke("assistantConversations", {}), entries);
   assert.deepEqual(await host.invoke("assistantConversations", { provider: "codex" }), entries.slice(1));
   assert.deepEqual(await host.invoke("assistantConversations", { provider: "copilot" }), entries.slice(0, 1));
@@ -435,7 +438,12 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const {ASSISTANT_TRANSPORT_LIMITS}=await import("../shared/assistant-limits.ts");
   const legacy={type:"dynamicToolCall",id:"legacy-tool",tool:"fixture_read",status:"completed",success:true,contentItems:[{type:"inputText",text:"x".repeat(ASSISTANT_TRANSPORT_LIMITS.responseBytes+1)}]};
   const request=agent.client.request.bind(agent.client);
-  t.mock.method(agent.client,"request",async(method:string,args:any)=>method==="thread/turns/list" ? {data:[{id:record.turnId,status:"completed",items:[legacy]}],nextCursor:null} : request(method,args));
+  let lostAnswer = false;
+  t.mock.method(agent.client, "request", async (method: string, args: any) => {
+    if (method === "thread/turns/list") return { data: [{ id: record.turnId, status: "completed", items: [legacy] }], nextCursor: null };
+    if (lostAnswer && method === "turn/steer") throw new Error("Fixture answer delivery disconnected");
+    return request(method, args);
+  });
   const resumed=await post({action:"resume",id:c.id});
   assert.equal(resumed.id,c.id);assert.ok(Buffer.byteLength(JSON.stringify(resumed))<ASSISTANT_TRANSPORT_LIMITS.responseBytes);
   assert.match(resumed.turns[0].items[0].toolResult.contentItems[0].text,/omitted/);
@@ -443,6 +451,11 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const loaded=await fetch(`${origin}/api/assistant/conversations?id=${c.id}`).then(r=>r.json());assert.equal(loaded.id,c.id);
   const continued=await post({action:"send",id:c.id,submissionId:"continue-large-review",message:"Continue review",folders:[],model:"gpt-6.1-sol",reasoningEffort:"medium"});
   assert.equal(continued.submission.status,"accepted");assert.equal(continued.conversation.id,c.id);
+  const followUpTurnId = continued.conversation.turns.at(-1).id;
+  await agent.client.request("fixture/async-question", { threadId: c.id, itemId: "uncertain-answer", questions });
+  lostAnswer = true;
+  assert.match((await post({ action: "answer", id: c.id, requestId: "uncertain-answer", turnId: followUpTurnId, answers: { "0": { answers: ["음식 탐방"] } } })).error, /disconnected/);
+  assert.deepEqual((await host.invoke("assistantConversations"))[0].activity, { status: "waitingForUser", summary: questions[0]!.title });
   const index = path.join(agent.cwd, "conversations.json");
   writeFileSync(index, "{");
   // The provider can still emit events for an admitted turn if the index later becomes unreadable.
@@ -470,10 +483,22 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   const listed = async () => (await fetch(`${origin}/api/assistant/conversations`, { headers: { Connection: "close" } })).json() as Promise<any[]>;
   const send = { folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const older = (await post({ action: "send", message: "Draft the report", ...send })).body;
-  await agent.client.request("fixture/finish", { threadId: older.id });
   const running = (await post({ action: "send", message: "Outline", ...send })).body;
+  assert.deepEqual((await listed()).map(entry => [entry.id, entry.activity]), [
+    [running.id, { status: "inProgress", summary: "Run command" }],
+    [older.id, { status: "inProgress", summary: "Run command" }],
+  ]);
+  const question = { id: "password", header: "Credentials", question: "Enter the password\nMore instructions", isOther: true, isSecret: true, options: null };
+  await agent.client.request("fixture/question", { threadId: older.id, requestId: "activity-question", questions: [question] });
+  assert.deepEqual((await listed()).find(entry => entry.id === older.id).activity, { status: "waitingForUser", summary: "Enter the password" });
+  assert.equal((await post({ action: "answer", id: older.id, turnId: older.turns[0].id, requestId: "activity-question", answers: { password: { answers: ["synthetic-password"] } } })).status, 200);
+  const firstLine = "Report drafted. " + "x".repeat(170);
+  await agent.client.request("fixture/finish", { threadId: older.id, finalText: firstLine + "\r\nSecond line." });
   const before = await listed();
-  assert.deepEqual(before.map(entry => entry.id), [running.id, older.id]);
+  assert.equal(JSON.parse(readFileSync(path.join(agent.cwd, "conversations.json"), "utf8"))[0].id, older.id, "provider output saved the older entry first on disk");
+  assert.deepEqual(before.map(entry => entry.id), [running.id, older.id], "provider output cannot reorder the list");
+  assert.deepEqual(before[1].activity, { status: "completed", turnId: older.turns[0].id, summary: firstLine.slice(0, 159) + "…" });
+  assert.doesNotMatch(JSON.stringify(before), /synthetic-password/);
 
   const busy = await post({ action: "archive", id: running.id });
   assert.equal(busy.status, 400); assert.match(busy.body.error, /Stop the Assistant response before archiving/);
@@ -487,6 +512,10 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
   const stderr = t.mock.method(process.stderr, "write", (() => true) as typeof process.stderr.write);
   try {
+    const httpList = await listed();
+    assert.equal(await runCliAsync(["assistant", "conversations", "--host", origin]), 0);
+    assert.deepEqual(JSON.parse(output.pop()!), httpList);
+    assert.notEqual(await runCliAsync(["assistant", "conversations", "--host", origin, "--provider", "codex"]), 0);
     assert.equal(await runCliAsync(["assistant", "rename", older.id, "--title", "Report", "--host", origin]), 0);
     assert.equal(JSON.parse(output.pop()!).title, "Report");
     assert.notEqual(await runCliAsync(["assistant", "rename", older.id, "--title", " ", "--host", origin]), 0);
@@ -499,13 +528,17 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
 
   assert.equal((await post({ action: "unarchive", id: older.id })).body.archivedAt, undefined);
   assert.equal((await post({ action: "archive", id: older.id })).status, 200);
-  await agent.client.request("fixture/finish", { threadId: running.id });
+  await agent.client.request("fixture/fail", { threadId: running.id });
+  assert.deepEqual((await listed())[0].activity, { status: "failed", turnId: running.turns[0].id, summary: "Fixture terminal failure" });
   await post({ action: "resume", id: older.id });
   const continued = await post({ action: "send", id: older.id, submissionId: "archived-continue", message: "Continue", ...send });
   assert.equal(continued.body.submission.status, "accepted");
-  const after = (await listed()).find(entry => entry.id === older.id);
+  const [after] = await listed();
+  assert.equal(after.id, older.id, "sending to an older conversation moves it to the front");
   assert.equal(after.archivedAt, undefined, "sending to an archived conversation unarchives it");
   assert.equal(after.title, "Report");
+  assert.equal((await post({ action: "interrupt", id: older.id })).status, 200);
+  assert.equal(Object.hasOwn((await listed())[0], "activity"), false, "interrupted turns have no activity");
 
   // A slow reopen that started before a rename must not restore the old title.
   const request = agent.client.request.bind(agent.client);
