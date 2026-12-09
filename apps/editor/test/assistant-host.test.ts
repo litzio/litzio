@@ -382,9 +382,9 @@ test("provider CLI update is one Host run shared by HTTP and the explicit-Host C
     assert.notEqual(await runCliAsync(["assistant", "provider-update", "ollama", "--check", "--host", origin]), 0);
     assert.equal(await runCliAsync(["assistant", "provider-update", "codex", "--check", "--host", origin]), 0, "--check reports a run without waiting for it");
     assert.equal(JSON.parse(output.pop()!).update.status, "running");
-    cli.write({ update: "fail" });
     assert.equal(await runCliAsync(["assistant", "provider-update", "codex", "--host", origin]), 1, "a refused start fails the command");
     while ((await (await fetch(`${origin}/api/assistant/provider-update?provider=codex`)).json() as any).status === "running") await new Promise(resolve => setTimeout(resolve, 100));
+    cli.write({ update: "fail" });
     assert.equal(await runCliAsync(["assistant", "provider-update", "codex", "--host", origin]), 1);
     assert.deepEqual((({ status, exitCode }) => [status, exitCode])(JSON.parse(output.pop()!).update), ["failed", 3]);
     cli.write({ update: "ok" });

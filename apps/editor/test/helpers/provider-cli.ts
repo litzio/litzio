@@ -15,15 +15,20 @@ export function fakeProviderCli(root: string, state: FakeCliState) {
   writeFileSync(bin, process.platform === "win32" ? `@"${process.execPath}" "${dispatcher}" "${file}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${dispatcher}" "${file}" "$@"\n`);
   if (process.platform !== "win32") chmodSync(bin, 0o755);
   let lastState = state;
+  const read = () => {
+    const json = readFileSync(file, "utf8");
+    // Use the last complete state if the fixture has truncated the file but not yet written it.
+    if (json !== "") lastState = JSON.parse(json) as FakeCliState;
+    return lastState;
+  };
   return {
     bin,
-    read: () => {
-      const json = readFileSync(file, "utf8");
-      // The fixture truncates the file before writing. Poll again if we read during that gap.
-      if (json !== "") lastState = JSON.parse(json) as FakeCliState;
-      return lastState;
+    read,
+    write: (next: Partial<FakeCliState>) => {
+      const updated = { ...read(), ...next };
+      writeFileSync(file, JSON.stringify(updated));
+      lastState = updated;
     },
-    write: (next: Partial<FakeCliState>) => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...next })),
   };
 }
 
