@@ -433,6 +433,11 @@ export function useFolderTrees(request: (root: string, path?: string, background
     close(root: string) {
       if (!restored) userChangedRoots.current.add(root);
       dispatch({ type: "closeRoot", root });
+      if (!latest.current.length && openWindow) {
+        // Clear the last advertised scope once. A window with no opened folders has no Explorer poll.
+        void getHostClient().request(`/api/folder-version?${new URLSearchParams({ openWindow: openWindow.id })}`)
+          .catch(() => { /* The previous scope will expire if the Host is unavailable. */ });
+      }
       rememberFolders();
       rememberSections();
     },

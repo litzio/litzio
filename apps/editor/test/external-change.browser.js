@@ -115,7 +115,10 @@ async (page, { openPath, activeDocument, removeTabFixture, screenshots, expect }
   await activeDocument(page).getByText('Second disk change.', { exact: true }).waitFor();
   // Close the folder, retaining the mounted document: no periodic checks may be added.
   await page.getByTestId('folder').first().getByRole('button', { name: 'More actions', exact: true }).click();
+  const clearedScope = page.waitForResponse(response => response.url().includes('/api/folder-version?openWindow=') &&
+    !response.url().includes('&openRoots=') && response.ok());
   await page.getByRole('menuitem', { name: 'Close folder', exact: true }).click();
+  await clearedScope;
   let checks = 0;
   page.on('request', request => { if (request.url().includes('/api/folder-version?')) checks++; });
   await page.clock.install();
