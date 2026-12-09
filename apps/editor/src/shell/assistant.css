@@ -132,3 +132,40 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-steps summary > .screen-status { flex: none; }
 
 .assistant-steps pre { font-family: var(--font-family-mono); background: var(--id-color-surface-muted); padding: var(--space-2); max-height: 24rem; overflow: auto; }
+
+/* Spike #2339 only: conversation switcher drafts (A list, B tabs). Existing tokens only. */
+.assistant-panel[data-switcher] > .panel-header > h2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.assistant-switch-mark { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--space-3); width: var(--space-3); height: var(--line-height-label); }
+.assistant-switch-mark .screen-status { gap: 0; }
+/* Waiting reuses the closed Assistant button's attention square; unread reuses its filled accent dot. */
+.assistant-switch-mark[data-state="waiting"] [data-status-indicator] { border-radius: 0; }
+.assistant-switch-mark[data-state="unread"] .screen-status { color: var(--id-color-accent); }
+
+.assistant-switch-list { flex-shrink: 0; border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
+.assistant-switch-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2); }
+.assistant-switch-toggle { flex-shrink: 1; min-width: 0; justify-content: flex-start; gap: var(--space-1); padding-inline: var(--space-1) var(--space-2); }
+/* A disclosure keeps the plain ghost face while open; the chevron already shows the state. */
+.assistant-switch-toggle[aria-expanded="true"]:not(:hover) { background-color: transparent; }
+.assistant-switch-toggle > svg { flex-shrink: 0; }
+.assistant-switch-toggle > span { white-space: nowrap; }
+.assistant-switch-toggle > .type-item-name { flex-shrink: 0; }
+.assistant-switch-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-inline-start: var(--space-1); }
+.assistant-switch-history { flex-shrink: 0; }
+.assistant-switch-rows { list-style: none; margin: 0; padding: 0 0 var(--space-1); max-height: calc(4 * (2 * var(--space-1) + var(--line-height-label) + var(--line-height-meta)) + var(--space-1)); overflow-y: auto; }
+.assistant-switch-row { display: grid; grid-template-columns: var(--space-3) minmax(0, 1fr); column-gap: var(--space-2); row-gap: 0; align-items: center; justify-items: start; width: 100%; height: auto; padding: var(--space-1) var(--space-4); border: 0; border-radius: 0; text-align: start; }
+.assistant-switch-row > .assistant-switch-mark { grid-row: 1; }
+.assistant-switch-title, .assistant-switch-gist { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-switch-title { grid-column: 2; line-height: var(--line-height-label); }
+.assistant-switch-gist { grid-column: 2; line-height: var(--line-height-meta); }
+.assistant-switch-row[aria-current="true"] { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); }
+.assistant-switch-row[aria-current="true"]:hover { background: var(--id-color-surface-selected-hover); }
+.assistant-switch-row:focus-visible { outline: none; box-shadow: var(--focus-ring-inset); }
+
+/* B keeps the document tab row's look, tab width limit and overflow menu. */
+.assistant-switch-tabs { flex-shrink: 0; padding-inline-end: var(--space-2); border-bottom-color: var(--id-color-border-subtle); }
+.assistant-switch-tabs .document-tabs { padding-inline: var(--space-2); }
+.assistant-switch-tabs .document-tab > [role="tab"] { padding-inline: var(--space-2); gap: var(--space-2); }
+.assistant-switch-tabs .document-tab-file { min-width: 0; }
+.assistant-switch-tabs .document-tab-row, .assistant-switch-tabs .document-tabs { background: var(--id-color-surface); }
+.assistant-switch-tip { display: grid; gap: var(--space-1); max-width: var(--layout-reading-preview-width); }
+[role="menuitem"] > .assistant-switch-mark { margin-inline-end: var(--space-1); }

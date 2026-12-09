@@ -33,6 +33,7 @@ import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } fr
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
+import { switcherSetup, SwitcherList, SwitcherTabs, SwitcherTranscript } from "./AssistantSwitcher.tsx";
 
 const widthKey = `${brand.storagePrefix}.assistantWidth`;
 export function assistantWidth() { try { const value = Number(localStorage.getItem(widthKey)); return value >= 340 && value <= 560 ? value : undefined; } catch { return undefined; } }
@@ -73,6 +74,10 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const imageUploads = useRef(Promise.resolve());
   const pendingImageUploads = useRef(0);
   const busy = useRef(false);
+  // Spike #2339: synthetic conversations for the switcher drafts.
+  const [spike] = useState(switcherSetup);
+  const [spikeSelected, setSpikeSelected] = useState<string | null>(spike ? spike.conversations[0]!.id : null);
+  const spikeConversation = spike?.conversations.find(value => value.id === spikeSelected);
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
   const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
@@ -273,7 +278,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     </div>;
   };
   return <aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
-    data-testid="assistant-panel"
+    data-testid="assistant-panel" data-switcher={spike?.draft}
     onKeyDown={event => {
       if (event.defaultPrevented) return;
       // Dialog owns these keys, including document-level Escape before its queued initial focus.
@@ -286,8 +291,8 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       }
     }}>
     {!overlay ? <PanelResize label={i18n.t("Assistant width")} onWidth={onWidth} /> : null}
-    <PanelHeader title={i18n.t("Assistant")} actions={<>
-      <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={event => { void run(async isCurrent => {
+    <PanelHeader title={spikeConversation?.title ?? i18n.t("Assistant")} actions={<>
+      <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={event => { setSpikeSelected(null); void run(async isCurrent => {
         if (!await startConversation(isCurrent)) return;
         setHistory(null); input.current?.focus();
       }, event.currentTarget); }}><Plus /></Button>
@@ -316,6 +321,8 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       })()}
       <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Close assistant")} onClick={onClose}><X /></Button>
     </>} />
+    {spike?.draft === "a" ? <SwitcherList conversations={spike.conversations} selected={spikeSelected} onSelect={id => { setSpikeSelected(id); setHistory(null); }} onHistory={() => historyControl.current?.click()} /> : null}
+    {spike?.draft === "b" ? <SwitcherTabs conversations={spike.conversations} selected={spikeSelected} onSelect={id => { setSpikeSelected(id); setHistory(null); }} /> : null}
     <div className="assistant-context type-helper" title={[documentPath, ...folders].filter(Boolean).join("\n")}>
 
       <span className="assistant-context-file"><span>{documentPath.split(/[\\/]/).at(-1) || i18n.t("No file opened")}</span>
@@ -332,6 +339,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
+      {!history && spikeConversation ? <SwitcherTranscript conversation={spikeConversation} /> : null}
       {history ? <AssistantHistory entries={history} pending={pending} onResume={(entry, control) => void resumeHistory(entry, control)}
         archiveUnavailable={entry => entry.id === conversation?.id && active ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined}
         onRename={renameHistory} onArchive={archiveHistory} />
@@ -373,7 +381,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
           <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           {submissionActions(value)}
         </div>)}
-      {!history && !conversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
+      {!history && !conversation && !spikeConversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>
