@@ -535,7 +535,7 @@ function EditorApp() {
     receive(files, client) {
       for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
     },
-  });
+  }, viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   // A screen's file reaches the assistant only while one of the opened folders contains it.

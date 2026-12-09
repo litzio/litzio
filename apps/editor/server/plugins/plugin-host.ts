@@ -7,7 +7,7 @@ import { PluginArtifactChangedError } from "../../shared/plugin-artifact-error.t
 import { PLUGIN_OPERATION_UNAVAILABLE, type PluginActivation, type PluginActivationFailure } from "../../shared/plugin-activation.ts";
 import type { PluginApplyProgress, PluginApplyStage } from "../../shared/plugin-apply-progress.ts";
 import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistantSkills } from "./assistant-skills.ts";
-import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginPublicError, screenBundlePath, screenEntries, type OperationReceipt } from "@litzio/plugin-sdk";
+import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginPublicError, screenBundlePath, screenEntries, serializeScreenChannelMessage, type OperationReceipt } from "@litzio/plugin-sdk";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
@@ -33,6 +33,8 @@ import { describeError } from "../daemon-log.ts";
 import { WindowsPluginSecretStore, type PluginSecretStore } from "./secret-store.ts";
 import { setPluginNotification, type ActiveNotification } from "./plugin-notifications.ts";
 import { PluginStorageStore } from "./plugin-storage.ts";
+import { createPluginScreenSignals } from "./plugin-screen-signals.ts";
+import type { ScreenSignalPoll } from "../../shared/screen-signals.ts";
 
 type StorageInput = { id?: string; plugin?: string; method?: unknown; key?: unknown; value?: unknown };
 const publishOptions = {
@@ -152,7 +154,7 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
   return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
-type Loaded = { manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification> };
+type Loaded = { manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
 
 type ManagementAttempt = {
@@ -559,6 +561,7 @@ export class PluginHost {
     let committed = false;
     // Candidate notifications become visible only when this activation is committed.
     const notifications = new Map<string, ActiveNotification>();
+    const screenSignals = createPluginScreenSignals(id, record.digest);
     const secretValues = Object.values(secrets);
     try {
       if (attempt) attempt.stage = "process";
@@ -574,8 +577,23 @@ export class PluginHost {
           }
           setPluginNotification(notifications, method, key, value, secretValues);
         },
+        screen_channel: (method, _key, value) => {
+          if (!committed || this.closed || signal.aborted || this.disabling.has(id) || this.loaded.get(id)?.instance !== candidate) {
+            throw new PluginPublicError("screen_channel_unavailable", "Screen signals require an active plugin.");
+          }
+          let message: unknown;
+          try {
+            if (method !== "post" || typeof value !== "string") throw new Error();
+            message = safePluginValue(JSON.parse(value), secretValues);
+            assertNoPluginSecrets(message, secretValues);
+          } catch {
+            throw new PluginPublicError("screen_channel_invalid_message", "Screen signals require a JSON value without secrets.");
+          }
+          screenSignals.post(serializeScreenChannelMessage(message));
+        },
       }, exited => {
         if (!candidate || this.processes.get(id) !== candidate) return;
+        screenSignals.clear();
         this.loaded.delete(id); this.errors.set(id, { error: "Plugin process failed; reload to recover" });
         if (this.log) void exited.then(exit => this.log?.(`plugin process ${exit ? "exited" : "failed"} plugin=${id}${exitDetails(exit)}`));
         try { this.assistantSkills.clear(id); } catch { this.errors.set(id, { error: "Plugin process failed; skill cleanup failed" }); }
@@ -594,7 +612,7 @@ export class PluginHost {
       });
       this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
       this.processes.set(id, candidate);
-      this.loaded.set(id, { manifest, instance: candidate, pending: new Set(), screens, notifications });
+      this.loaded.set(id, { manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
       committed = true;
       this.disabling.delete(id);
       this.errors.delete(id);
@@ -945,7 +963,10 @@ export class PluginHost {
     }
   }
   private async drainAndDispose(live?: Loaded, instance?: PluginInstance) {
-    if (live) await Promise.allSettled([...live.pending]);
+    if (live) {
+      live.screenSignals.clear();
+      await Promise.allSettled([...live.pending]);
+    }
     await instance?.dispose();
   }
   /** Configuration changes restart the installed copy and never read the source. */
@@ -1078,6 +1099,10 @@ export class PluginHost {
       [...notifications.values()].map(notification => ({
         ...notification, plugin: manifest.id, name: manifest.name,
       })));
+  }
+  readScreenSignals(polls: ScreenSignalPoll[]) {
+    if (this.closed) return [];
+    return polls.flatMap(({ plugin, after }) => this.disabling.has(plugin) ? [] : this.loaded.get(plugin)?.screenSignals.read(after) ?? []);
   }
   viewScreens(includeCode = true) {
     const ready = [...this.loaded.values()].flatMap(live => live.manifest.contributes.screens.map(screen => ({

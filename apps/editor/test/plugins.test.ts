@@ -909,6 +909,32 @@ function lifecycleFixture(root: string, id: string, code = "export function acti
   return directory;
 }
 
+test("screen signals retain only the newest eight for up to fifteen seconds per activation", async () => {
+  const { createPluginScreenSignals } = await import("../server/plugins/plugin-screen-signals.ts");
+  let time = 0;
+  const signals = createPluginScreenSignals("fixture.code", "current", () => time);
+  for (let seq = 1; seq <= 9; seq++) {
+    time++;
+    signals.post(JSON.stringify(seq));
+  }
+  const received = signals.read();
+  assert.deepEqual(received.map(({ json }) => JSON.parse(json)), [2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.ok(received.every(({ plugin, revision }) => plugin === "fixture.code" && revision === "current"));
+  const cursor = received.at(-2)!.cursor;
+  assert.deepEqual(signals.read(cursor), received.slice(-1));
+  assert.deepEqual(signals.read(cursor), received.slice(-1), "one window's reading leaves the signal available to other windows");
+  time = 15_002;
+  assert.deepEqual(signals.read(), received.slice(1));
+  time = 15_009;
+  assert.deepEqual(signals.read(), []);
+  const next = createPluginScreenSignals("fixture.code", "next", () => time);
+  next.post("null");
+  assert.deepEqual(next.read(cursor).map(({ json, revision }) => [json, revision]), [["null", "next"]]);
+  next.clear();
+  assert.deepEqual(next.read(), []);
+  signals.clear();
+});
+
 test("Node notifications retain their cause and follow the committed plugin activation", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-notifications-"));
   const id = "fixture.notifications", peer = "fixture.peer-notifications";
@@ -1390,7 +1416,7 @@ test("Host streams stay intact while synchronous and asynchronous plugin output 
     const directory = lifecycleFixture(root, "fixture.logs", `export async function activate(){console.log('private-log');process.stderr.write('private-log');await new Promise(r=>setTimeout(r,1));console.log('private-log');return {operations:{},status:()=>({}),dispose(){console.log('private-log')}}}`);
     const redaction = new URL("../server/plugins/secret-redaction.ts", import.meta.url).href;
     const transport = new URL("../server/plugins/plugin-process.ts", import.meta.url).href;
-    const script = `import assert from 'node:assert/strict'; const out=process.stdout.write, err=process.stderr.write; await import(${JSON.stringify(redaction)}); assert.equal(process.stdout.write,out); assert.equal(process.stderr.write,err); const {startPluginProcess}=await import(${JSON.stringify(transport)}); const plugin=await startPluginProcess(${JSON.stringify(path.join(directory, "host.js"))},{contributes:{operations:[]}}, ${JSON.stringify(root)}, {}, {}, {storage:async ()=>{}, notification:()=>{}}, ()=>{}); await plugin.dispose(); console.log('host-visible');`;
+    const script = `import assert from 'node:assert/strict'; const out=process.stdout.write, err=process.stderr.write; await import(${JSON.stringify(redaction)}); assert.equal(process.stdout.write,out); assert.equal(process.stderr.write,err); const {startPluginProcess}=await import(${JSON.stringify(transport)}); const plugin=await startPluginProcess(${JSON.stringify(path.join(directory, "host.js"))},{contributes:{operations:[]}}, ${JSON.stringify(root)}, {}, {}, {storage:async ()=>{}, notification:()=>{}, screen_channel:()=>{}}, ()=>{}); await plugin.dispose(); console.log('host-visible');`;
     const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8", windowsHide: true });
     assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout.trim(), "host-visible"); assert.equal(result.stderr, "");
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -1776,7 +1802,7 @@ test("Host SDK runtime is one self-contained JavaScript module with only Node bu
     }
   }
   const runtime = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles![0]!.contents).toString("base64")}`);
-  assert.equal(runtime.SDK_VERSION, "0.41.0");
+  assert.equal(runtime.SDK_VERSION, "0.42.0");
   assert.equal(typeof runtime.insertFootnote, "function");
   assert.equal(typeof runtime.removeFootnote, "function");
   assert.equal(typeof runtime.updateDocumentStatus, "function");

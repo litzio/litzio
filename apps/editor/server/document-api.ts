@@ -15,6 +15,7 @@ import { createAuthoredDocumentFile } from "./document-authoring.ts";
 import { hostPaths } from "./host-paths.ts";
 import { folderVersion } from "./folder-watch.ts";
 import { OPEN_FILE_ROUTE } from "../shared/open-file.ts";
+import type { ScreenSignalPoll } from "../shared/screen-signals.ts";
 import { documentRevisions } from "./document-revisions.ts";
 import { readBibliographySources } from "./bibliography.ts";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
@@ -507,23 +508,30 @@ export async function handleDocumentRequest(
   if (url === "/api/folder-version") {
     if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
     const window = query.get("openWindow");
-    if (window) res.setHeader("Cache-Control", "no-store");
+    const signalPoll = query.get("screenSignals");
+    if (window || signalPoll !== null) res.setHeader("Cache-Control", "no-store");
     const openFiles = () => window && services?.openFile
       ? { openFiles: services.openFile.poll(window, JSON.parse(query.get("openRoots") ?? "[]"), query.get("openTake") === "1") }
       : {};
     try {
       const paths: unknown = query.has("paths") ? JSON.parse(query.get("paths")!) : [];
       if (!Array.isArray(paths) || paths.some(path => typeof path !== "string" || !path.trim())) throw new Error("paths must be an array of file paths");
+      const polls: unknown = signalPoll === null ? [] : JSON.parse(signalPoll);
+      if (!Array.isArray(polls) || !polls.every((poll): poll is ScreenSignalPoll =>
+        isObject(poll) && typeof poll.plugin === "string" && (poll.after === undefined || typeof poll.after === "string"))) {
+        throw new Error("Invalid screen signal poll.");
+      }
       const root = query.get("root");
       let changes;
       try {
-        changes = { ...(root || !paths.length && !window ? folderVersion(root ?? undefined, access) : {}),
+        changes = { ...(root || !paths.length && !window && signalPoll === null ? folderVersion(root ?? undefined, access) : {}),
           ...(paths.length ? { revisions: documentRevisions(paths, access) } : {}) };
       } catch (error) {
         if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
         changes = { unavailable: true };
       }
-      sendJson(res, 200, { ...changes, ...openFiles() });
+      const screenSignals = signalPoll === null ? {} : { screenSignals: services?.plugins?.host?.readScreenSignals(polls) ?? [] };
+      sendJson(res, 200, { ...changes, ...openFiles(), ...screenSignals });
     }
     catch (error) {
       failure(error);

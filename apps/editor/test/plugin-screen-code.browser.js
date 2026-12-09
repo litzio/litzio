@@ -19,12 +19,25 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   let probeMode = true;
   let unsavedMode = true;
   let watchFiles = false;
-  const revisionCode = `export default function(React){return function Screen({ui,invoke,fileOpen,setCurrentFile,currentFileRevision}) {
+  const revisionCode = `export default function Screen({React,ui,invoke,storage,channel,fileOpen,setCurrentFile,currentFileRevision}) {
     const h = React.createElement;
     const [file,setFile] = React.useState(fileOpen?.path);
     const [loaded,setLoaded] = React.useState();
     const [saving,setSaving] = React.useState(false);
     const [revisionBeforeSave,setRevisionBeforeSave] = React.useState();
+    const [viewRange,setViewRange] = React.useState();
+    const [signals,setSignals] = React.useState(0);
+    React.useEffect(() => {
+      let active = true;
+      const read = () => storage.get('view-range').then(range => { if (active) setViewRange(range ?? 'Default'); });
+      const stop = channel.subscribe(message => {
+        if (message?.type !== 'view-changed') return;
+        setSignals(count => count + 1);
+        void read();
+      });
+      void read();
+      return () => { active = false; stop(); };
+    }, [storage,channel]);
     React.useEffect(() => {
       if (!file) return;
       let active = true;
@@ -49,8 +62,9 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     return h(ui.ScreenLayout,null,
       !file && h(ui.Button,{onClick:()=>{ const file = ${JSON.stringify(pluginFixture.measurementPath)}; setCurrentFile(file); setFile(file); }},'Watch measurement'),
       file && h(ui.Button,{onClick:save},'Save measurement'),
-      h('output',{'aria-label':'Measurement revision','data-revision':observed},status));
-  }}`;
+      h('output',{'aria-label':'Measurement revision','data-revision':observed},status),
+      h('output',{'aria-label':'View range','data-signals':signals},viewRange));
+  }`;
   const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved}) {
     const h = React.createElement;
     const [label,setLabel] = React.useState('');
@@ -135,9 +149,9 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         React.createElement(ui.Button,{onClick:()=>run(openDocument({path}))},'Open existing'),
         React.createElement(ui.Button,{onClick:()=>run(firstSave.current({name:'screen-child.md',folder:path,authoring:{title:'Child result',inputs:[{key:'child',blocks:[{kind:'paragraph',text:'Created in a selected subfolder.'}]}]},open:true}))},'Save child')),
       React.createElement('details',null,React.createElement('summary',null,'Details'),React.createElement('output',null,result)));}}`;
-  const screenCatalogRoute = route => route.fulfill({json:{screens:enabled ? [{
+  const screenCatalogRoute = route => watchFiles ? route.fallback() : route.fulfill({json:{screens:enabled ? [{
     plugin:'fixture.code',id:'main',entry:'screen.jsx',title:'Measurements',icon:'ChartColumn',primary:true,
-    code:watchFiles ? revisionCode : unsavedMode ? unsavedCode : code(),codeRevision:String(revision),
+    code:unsavedMode ? unsavedCode : code(),codeRevision:String(revision),
     ...(unsavedMode ? {fileActions:[{id:'review',label:'Review measurement',screenId:'main',extensions:['.csv'],openByDefault:true}]} : {}),
   }] : [],receipt:{outcome:'success'}}});
   await page.route('**/api/plugin-screens', screenCatalogRoute);
@@ -341,7 +355,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   }
   if (!screenshots) {
     watchFiles = true;
-    revision++;
+    expect(pluginFixture.installMeasurementScreen(revisionCode).receipt.outcome).toBe('success');
+    await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
     let finishSave;
     const saveReceipt = new Promise(resolve => { finishSave = resolve; });
     let resumeObservation;
@@ -350,6 +365,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     let saves = 0;
     const measurementOperations = async route => {
       const body = route.request().postDataJSON();
+      if (body?.action === 'screen-storage') return route.continue();
       if (body?.plugin !== 'fixture.code' || !['fixture.code.read-measurement','fixture.code.save-measurement'].includes(body.operation)) return route.fallback();
       const saving = body.operation === 'fixture.code.save-measurement';
       const result = pluginFixture.measurementRevision(body.input.file, saving ? 'time,value\n00:00,' + (41 + ++saves) + '\n' : undefined);
@@ -410,7 +426,6 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
 
       await page.context().route('**/api/plugin-screens', screenCatalogRoute);
       await page.context().route('**/api/plugins', measurementOperations);
-      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
       await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
       await page.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
       const popup = page.waitForEvent('popup');
@@ -418,6 +433,20 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       const child = await popup;
       await child.getByRole('button',{name:'Watch measurement'}).click();
       await expect(visibleStatus(child)).toHaveText('Current');
+      const ranges = windowPage => windowPage.getByLabel('View range', { exact: true });
+      const hiddenRange = ranges(page).filter({visible:false});
+      const activeRange = ranges(page).filter({visible:true});
+      await expect(hiddenRange).toHaveText('Default');
+      await expect(activeRange).toHaveText('Default');
+      await expect(ranges(child)).toHaveText('Default');
+      expect(pluginFixture.updateMeasurementView(32).receipt.outcome).toBe('success');
+      await expect(hiddenRange).toHaveText('32');
+      await expect(activeRange).toHaveText('32');
+      await expect(ranges(child)).toHaveText('32');
+      await expect(hiddenRange).toHaveAttribute('data-signals','1');
+      await expect(activeRange).toHaveAttribute('data-signals','1');
+      await expect(ranges(child)).toHaveAttribute('data-signals','1');
+      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
       pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
       await expect(visibleStatus(child)).toHaveText('Changed');
       await row('measurements.CSV').click({button:'right'});
@@ -430,6 +459,9 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await rename.getByRole('button',{name:'Cancel',exact:true}).click();
       await child.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
       await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
+      await expect(activeRange).toHaveText('32');
+      await page.waitForResponse(response => response.url().includes('screenSignals=') && response.ok());
+      await expect(activeRange).toHaveAttribute('data-signals','0');
       await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
       await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
     } finally {
@@ -439,6 +471,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await page.unroute('**/api/plugins', measurementOperations);
       await page.context().unroute('**/api/plugins', measurementOperations);
       await page.context().unroute('**/api/plugin-screens', screenCatalogRoute);
+      pluginFixture.cli(['plugins','unregister','fixture.code']);
       watchFiles = false;
     }
   }

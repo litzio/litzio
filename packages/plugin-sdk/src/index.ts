@@ -2,9 +2,10 @@ import { z } from "zod";
 import { compileSchema } from "./schema.ts";
 import { compileOperationInputSchema } from "@litzio/core/operation-input";
 import { documentAuthoringSchema } from "@litzio/core";
-import type { PluginStorage } from "./plugin-storage.ts";
+import type { JsonValue, PluginStorage } from "./plugin-storage.ts";
 import { PluginPublicError } from "./public-error.ts";
 export { PLUGIN_STORAGE_LIMITS, preparePluginStorageValue, validatePluginStorageKey, type PluginStorage, type JsonValue } from "./plugin-storage.ts";
+export { serializeScreenChannelMessage } from "./screen-channel-message.ts";
 export { PluginPublicError } from "./public-error.ts";
 export { compileSchema } from "./schema.ts";
 export { compileOperationInputSchema } from "@litzio/core/operation-input";
@@ -22,7 +23,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.41.0";
+export const SDK_VERSION = "0.42.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const operation = z.strictObject({ id, version: z.number().int().positive().default(1), effect: z.enum(["read","write"]).default("read"), scope: z.enum(["host","folder"]).default("host"), assistant: z.boolean().default(false), inputSchema: schema.default({}), outputSchema: schema.default({}) });
@@ -132,6 +133,8 @@ export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string
  /** Window notifications owned by this Host activation. Requires Host SDK 0.33.0+. */
  notify(notification: PluginNotification): Promise<void>;
  clearNotification(id: string): Promise<void>;
+ /** Signal open screen channel subscribers after saving shared state. Available on Host SDK 0.42.0+. */
+ postScreenSignal?(message: JsonValue): Promise<void>;
  /** Absolute path for replaceable plugin files. The Host deletes it on removal. Requires Host SDK 0.31.0+. */
  dataDirectory:string;
  platform:string;env:Readonly<Record<string,string|undefined>>;isDirectory(path:string):boolean};

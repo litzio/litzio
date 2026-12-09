@@ -365,6 +365,8 @@ The requested file must exist within the receiving window's opened folders and t
 
 The existing Explorer `GET /api/folder-version` poll carries the window ID (`openWindow`), opened root paths and identities (`openRoots`), and `openTake=1` when visible. It delivers `openFiles` to the requesting window alone and drops queued items for closed folders. Hidden windows with opened folders refresh their scope without taking requests. Closing the last folder sends one empty scope update and stops the Explorer poll. Window scopes expire after 90 seconds without a poll. Scope, submission-to-window association and pending requests live only in the running Host. See [Assistant presentation](main-agent-v1.md#결과물-자동-열기-2327) for tab placement.
 
+While a window has subscribed plugin screens, it can request `screenSignals` in the same check, including with an empty Explorer. Each entry identifies a subscribed plugin and the window's last observed cursor. The response is uncached and reading it does not consume the signals. See [plugin screen channels](plugin-screens-v1.md#화면-사이-신호-2208).
+
 ## Read-only document comparison (#1201)
 
 `POST /api/document-compare` accepts `{ before: string, after: string }` native source

@@ -43,6 +43,7 @@
 | 촘촘한 팝오버와 입력 | 0.39.0 | `ui.Popover`의 `compact`·`align`·닫힘 사유(`ScreenPopoverCloseReason`), `ui.Input`·`ui.Select`의 `compact`. [대화상자와 팝오버](plugin-screens-v1.md#대화상자와-팝오버)를 따른다. |
 | 화면의 미저장 변경 | 0.40.0 | 화면 prop `setUnsaved`, SDK 타입 `ScreenSetUnsaved`. [화면의 미저장 변경](plugin-screens-v1.md#화면의-미저장-변경-2316)을 따른다. |
 | 화면 파일 변경 관찰 | 0.41.0 | 선택 화면 prop `currentFileRevision`, SDK 타입 `ScreenFileRevision`. [화면 파일 변경 관찰](plugin-screens-v1.md#화면-파일-변경-관찰-2326)을 따른다. |
+| 처리 코드의 화면 신호 | 0.42.0 | 선택 `PluginContext.postScreenSignal(message)`. [화면 사이 신호](plugin-screens-v1.md#화면-사이-신호-2208)를 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
@@ -191,6 +192,10 @@ Host는 daemon 데이터 폴더의 `plugin-storage`에 ID별 UTF-8 JSON 파일�
 HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, effect, assistant, inputSchema }]`로 제공한다. `id`는 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`는 manifest 선언이다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
 
 `plugins storage-show <id>`는 ID와 저장 내용(`storage`)을 반환하고, `plugins storage-clear <id>`는 해당 ID의 내용을 지운다. 두 명령은 제거된 ID에도 적용되며, `storage-clear`로 손상된 파일을 명시적으로 지울 수 있다. 명시적 `--host`로 `POST /api/plugins`의 동명 action을 호출하며 Host 공용 receipt를 받는다.
+
+### 처리 코드의 화면 신호 (#2334)
+
+활성 Node 인스턴스는 operation에서 보기 상태를 저장한 뒤 `await context.postScreenSignal?.({type:"view-changed"})`를 호출한다. `PluginContext.postScreenSignal?(message: JsonValue): Promise<void>`는 Host의 메모리에 신호를 등록하면 완료된다. 대상 화면이 없어도 호출은 성공한다. 종료 중이거나 교체된 인스턴스의 요청은 `screen_channel_unavailable`로 거절한다. 설치본 revision·구독 수명·메시지 규칙은 [화면 사이 신호](plugin-screens-v1.md#화면-사이-신호-2208)를 따른다. Host SDK 0.41 이하에서는 메서드가 없으므로 선택 호출을 사용한다. 플러그인이 즉시 반영을 요구한다면 배포 안내에 SDK 0.42.0 이상을 적고 `--min-sdk 0.42.0` 이상으로 게시한다.
 
 ### 플러그인 데이터 폴더 (#2118)
 
