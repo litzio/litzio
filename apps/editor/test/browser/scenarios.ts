@@ -117,6 +117,9 @@ export const STABLE_SCENARIOS = [
   "file-move",
   "save-as",
   "localized-samples",
+  "document-tab-memory",
+  "document-tab-startup",
+  "folder-memory-restoration",
 ];
 
 /** These scenarios inspect notification content, actions, history or stacking.
@@ -141,7 +144,7 @@ export const NOTIFICATION_SCENARIOS = [
   "continuous-editing",
   "cross-reference",
   "link-authoring",
-  "document-tabs",
+  "document-tab-startup",
   "editor-shell",
   "equation-node-selection-typing",
   "external-change",

@@ -202,7 +202,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       { name: `${folder}/guide.md`, create: () => document("technical-document.md").create() },
       { name: `${folder}/diagram.svg`, create: () => document("diagram.svg").create() },
     ]),
-  ], scenarios: ["document-tabs", "editor-groups", "pre-save-diff", "external-change", "recovery", "command-center", "inline-document-settings"] },
+  ], scenarios: ["document-tabs", "document-tab-memory", "document-tab-startup", "editor-groups", "pre-save-diff", "external-change", "recovery", "command-center", "inline-document-settings"] },
   // Preserve the parent directories: the running HTTP Host pins their filesystem identities.
   "http-host-a/fixture": { files: [
     { name: "measurements.CSV", create: () => "time,value\n00:00,10\n" },
@@ -459,11 +459,11 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   },
   "folder-memory-b": {
     files: [{ name: "b.md", create: () => nativeSource("# B\n\nBody.\n") }],
-    scenarios: ["folder-memory", "folder-navigation"],
+    scenarios: ["folder-memory", "folder-memory-restoration", "folder-navigation"],
   },
   "folder-memory-c": {
     files: [{ name: "c.md", create: () => nativeSource("# C\n\nBody.\n") }],
-    scenarios: ["folder-memory"],
+    scenarios: ["folder-memory", "folder-memory-restoration"],
   },
   "folder-navigation": {
     files: [
@@ -472,7 +472,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       { name: "guides/install.md", create: () => nativeSource("# Install\n\nInstall body.\n") },
       { name: "자료/메모.md", create: () => nativeSource("# 메모\n\n내용.\n") },
     ],
-    scenarios: ["folder-navigation", "folder-memory", "reveal-folder"],
+    scenarios: ["folder-navigation", "folder-memory", "folder-memory-restoration", "reveal-folder"],
   },
   "explorer-sort": {
     files: ["Assets/note.md", "Audio.m4a", "Budget.pdf", "Checklist", "Design.docx", "Notes.md", "Plan.doc", "Report.PDF", "Voice.m4a"].map(name => ({
