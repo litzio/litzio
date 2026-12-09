@@ -29,6 +29,7 @@ type MainWindow = {
 };
 type ChildWindow = {
   pendingWork(): string | null;
+  checkRevisions(): void;
   updateScreen?(tab: ScreenHandoff["tab"], scope: string): void;
   syncConnection?(connection: HostConnection | undefined): void;
   setScreenFolders?(folders: ScreenFolderContext): void;

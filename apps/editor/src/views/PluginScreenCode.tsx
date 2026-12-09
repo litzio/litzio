@@ -11,13 +11,14 @@ import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-p
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
 import { isScreenPath, screenPathSpelling } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
-import type { ScreenChannel, ScreenLanguage, ScreenOpenScreen, ScreenSetCurrentFile, ScreenSetUnsaved } from "@litzio/plugin-sdk";
+import type { ScreenChannel, ScreenFileRevision, ScreenLanguage, ScreenOpenScreen, ScreenSetCurrentFile, ScreenSetUnsaved } from "@litzio/plugin-sdk";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
   language: ScreenLanguage;
   storage: PluginStorage;
   channel: ScreenChannel;
   openScreen: ScreenOpenScreen;
   setCurrentFile: ScreenSetCurrentFile;
+  currentFileRevision?: ScreenFileRevision;
   setUnsaved: ScreenSetUnsaved;
   fileOpen?: ScreenFileOpen;
   notificationOpen?: ScreenNotificationOpen;
@@ -53,10 +54,11 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
-export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation }: {
+export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation }: {
   code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
   onUnsaved?(unsaved: boolean, lifetime: AbortSignal): void;
+  currentFileRevision?: ScreenFileRevision;
 }) {
   const language = React.useSyncExternalStore(subscribeScreenLanguage, screenLanguage, screenLanguage);
   const lifetime = React.useRef<AbortController | null>(null);
@@ -139,7 +141,7 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
   }, [client, openDocument]);
   return error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></InPlaceStatus> : loaded ? <DocumentViewScope.Provider value={{ client, roots }}>
     <loaded.Screen React={React} ui={ui} language={language} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
-      openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel}
+      openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} currentFileRevision={currentFileRevision}
       openScreen={loaded.openScreen} setCurrentFile={loaded.setCurrentFile} setUnsaved={loaded.setUnsaved} />
     {dialog}{confirmation}
   </DocumentViewScope.Provider> : <InPlaceStatus>{i18n.t("Loading")}</InPlaceStatus>;

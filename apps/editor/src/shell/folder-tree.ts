@@ -1,4 +1,4 @@
-import { getHostClient } from "../host-client.ts";
+import { getHostClient, type HostClient } from "../host-client.ts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
 import { readCollapsedFolderSections, readOpenFolders, writeCollapsedFolderSections, writeOpenFolders } from "../preferences.ts";
@@ -197,15 +197,18 @@ export function treeKey(items: TreeItem[], index: number, key: string, expanded:
   }
 }
 
+type RevisionCheck = { path: string; client?: HostClient; accept(revision: string | null): void };
+
 /** Opened folders with their Host requests. `request` lists one level of a folder inside an opened one. */
 export function useFolderTrees(request: (root: string, path?: string, background?: boolean) => Promise<FolderResponse>, onError: (message: string) => void,
-  revisionChecks?: () => { path: string; accept(revision: string | null): void }[]) {
+  revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false) {
 
   const [trees, reduce] = useReducer(folderTreesReducer, []);
   const latest = useRef(trees);
   latest.current = trees;
   const revisionChecksRef = useRef(revisionChecks);
   revisionChecksRef.current = revisionChecks;
+  const checkRevisions = useRef<() => void>(undefined);
   // Async Open completions can share a render. Resolve their containment against every prior action.
   const dispatch = (input: FolderTreesAction) => {
     const action = input;
@@ -302,40 +305,59 @@ export function useFolderTrees(request: (root: string, path?: string, background
   };
 
   useEffect(() => {
-    if (!roots.length) return;
+    if (!roots.length && !checkInheritedScreenFiles) return;
     let cancelled = false;
     const controller = new AbortController();
     const versions = new Map<string, string>();
     let checking = false;
+    let requested = false;
     const refreshAll = () => {
       if (document.visibilityState === "visible") for (const root of roots) refreshRoot(root, true);
     };
-    const check = async () => {
-      if (checking || document.visibilityState !== "visible") return;
+    const check = async (immediate = false) => {
+      if (cancelled || (!immediate && document.visibilityState !== "visible")) return;
+      if (checking) {
+        requested ||= immediate;
+        return;
+      }
       checking = true;
       try {
-        await Promise.all(roots.map(async root => {
+        const checks = revisionChecksRef.current?.() ?? [];
+        const screenChecks = checks.filter(check => check.client);
+        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient) => {
           try {
-            const checks = (revisionChecksRef.current?.() ?? []).filter(check => containingRoot(roots, check.path) === root);
-            const query = new URLSearchParams({ root });
-            if (checks.length) query.set("paths", JSON.stringify(checks.map(check => check.path)));
-            const response = await getHostClient().request(`/api/folder-version?${query}`, { signal: controller.signal });
+            const query = new URLSearchParams();
+            if (root) query.set("root", root);
+            if (relevant.length) query.set("paths", JSON.stringify([...new Set(relevant.map(check => check.path))]));
+            const response = await client.request(`/api/folder-version?${query}`, { signal: controller.signal });
             if (!response.ok) return;
             const { version, revisions } = await response.json() as { version?: string; revisions?: { path: string; revision: string | null }[] };
-            if (!version) return;
-            if (cancelled) return;
-            for (const check of checks) {
+            if (cancelled || (root && !version)) return;
+            for (const check of relevant) {
               const result = revisions?.find(item => item.path === check.path);
               if (result) check.accept(result.revision);
             }
             // A busy listing may predate this change; keep the version pending for the next check.
-            if (versions.get(root) !== version && !refreshRoot(root, true)) return;
-            versions.set(root, version);
+            if (root && version) {
+              if (versions.get(root) !== version && !refreshRoot(root, true)) return;
+              versions.set(root, version);
+            }
           } catch { /* Failed checks leave the periodic/focus safety net active. */ }
-        }));
-      } finally { checking = false; }
+        };
+        const listings = roots.map(root => observe(root,
+          checks.filter(check => !check.client && containingRoot(roots, check.path) === root), getHostClient()));
+        // Use the verified screen connection, including for windows with inherited folders only.
+        // A refused screen path must not interrupt Explorer and document observations.
+        const screenClient = screenChecks[0]?.client;
+        if (screenClient) listings.push(observe(undefined, screenChecks, screenClient));
+        await Promise.all(listings);
+      } finally {
+        checking = false;
+        if (requested) { requested = false; void check(true); }
+      }
     };
     const resume = () => { refreshAll(); void check(); };
+    checkRevisions.current = () => { void check(true); };
     void check();
     const poll = window.setInterval(() => { void check(); }, FOLDER_REFRESH.pollMs);
     const fallback = window.setInterval(refreshAll, FOLDER_REFRESH.fallbackMs);
@@ -343,18 +365,20 @@ export function useFolderTrees(request: (root: string, path?: string, background
     document.addEventListener("visibilitychange", resume);
     return () => {
       cancelled = true;
+      checkRevisions.current = undefined;
       controller.abort();
       clearInterval(poll);
       clearInterval(fallback);
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [serializedRoots]);
+  }, [serializedRoots, checkInheritedScreenFiles]);
 
   return {
     trees,
     roots,
     restored,
+    checkRevisions: () => checkRevisions.current?.(),
     /** The outermost opened folder containing a path, if any. */
     rootOf: (itemPath: string) => containingRoot(roots, itemPath),
     /** Adds a folder (or relists one already open), opened down to the open document when it is inside. */

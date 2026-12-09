@@ -1029,8 +1029,18 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(message).toBeDisabled();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
   releaseSettings(); settingsGate = undefined;
-  selected.turns[0].status = 'completed';
-  await expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)');
+  // Disable the visibility-gated folder timer so only turn completion can request this revision.
+  await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }));
+  try {
+    const revisionCheck = page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return url.pathname === '/api/folder-version' && JSON.parse(url.searchParams.get('paths') ?? '[]').includes(assistantFixture.document);
+    }, { timeout: 5000 });
+    selected.turns[0].status = 'completed';
+    await Promise.all([revisionCheck, expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)')]);
+  } finally {
+    await page.evaluate(() => { delete document.visibilityState; });
+  }
   await statusTrigger.click();
   await expect(message).toBeEnabled();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();

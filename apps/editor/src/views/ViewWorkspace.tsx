@@ -8,15 +8,16 @@ import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import { ScreenVisibility } from "./screen-ui.ts";
 import { i18n } from "../i18n.ts";
-import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
+import type { ScreenFileOpen, ScreenFileRevision, ScreenNotificationOpen, ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible }: {
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
   fileOpen?: ScreenFileOpen;
+  currentFileRevision?: ScreenFileRevision;
   notificationOpen?: ScreenNotificationOpen;
   newFileLocation?: ScreenNewFileLocation;
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
@@ -78,7 +79,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
         {code ? <ScreenVisibility.Provider value={visible}>
           <NotificationScope value={{ name: tabTitle, reveal: action => action() }}>
             <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
-              client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument}
+              client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} currentFileRevision={currentFileRevision} onOpen={onOpenDocument}
               onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileLocation={newFileLocation} />
           </NotificationScope>
         </ScreenVisibility.Provider> :

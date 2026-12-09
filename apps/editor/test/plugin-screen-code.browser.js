@@ -18,6 +18,39 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   const frameCode = () => `export default function(React){return function Screen({ui}) {const [step,setStep]=React.useState(0);return React.createElement(ui.ScreenLayout,{width:'narrow',description:'Convert source PDFs into readable results.',status:React.createElement(ui.Status,{tone:step===1?'progress':'ok',label:step===1?'Converting':'Service connected'}),actions:step>0&&React.createElement(ui.Button,{variant:step===2?'default':'outline',onClick:()=>setStep(step===1?2:0)},step===1?'Finish conversion':'Convert another PDF')},React.createElement(ui.Steps,{steps:['Choose files','Convert','Result'],current:step}),step===0?React.createElement(ui.EmptyState,{title:'Choose PDFs to convert',description:'Choose a source inside the opened folder.',action:React.createElement(ui.Button,{variant:'default',onClick:()=>setStep(1)},'Choose PDF')}):step===1?React.createElement(ui.Progress,{value:0.65,label:'Converting source.pdf — 27 of 42 pages'}):React.createElement(ui.SummaryCard,{label:'Converted documents',value:2,description:'Results are ready to inspect.'}),React.createElement('details',null,React.createElement('summary',null,'Source details'),...Array.from({length:60},(_,i)=>React.createElement('p',{key:i},'Source details '+(i+1)))));}}`;
   let probeMode = true;
   let unsavedMode = true;
+  let watchFiles = false;
+  const revisionCode = `export default function(React){return function Screen({ui,invoke,fileOpen,setCurrentFile,currentFileRevision}) {
+    const h = React.createElement;
+    const [file,setFile] = React.useState(fileOpen?.path);
+    const [loaded,setLoaded] = React.useState();
+    const [saving,setSaving] = React.useState(false);
+    const [observationBeforeSave,setObservationBeforeSave] = React.useState();
+    React.useEffect(() => {
+      if (!file) return;
+      let active = true;
+      invoke('read-measurement',{file}).then(revision => { if (active) setLoaded(revision); });
+      return () => { active = false; };
+    }, [file]);
+    React.useEffect(() => {
+      if (observationBeforeSave !== currentFileRevision) setObservationBeforeSave(undefined);
+    }, [currentFileRevision, observationBeforeSave]);
+    const observed = currentFileRevision?.path === file ? currentFileRevision?.revision : undefined;
+    const status = saving ? 'Saving' : !loaded || observed === undefined ? 'Waiting'
+      : observed === loaded || currentFileRevision === observationBeforeSave ? 'Current' : 'Changed';
+    const save = async () => {
+      setSaving(true);
+      try {
+        const revision = await invoke('save-measurement',{file});
+        setLoaded(revision);
+        setObservationBeforeSave(currentFileRevision);
+      }
+      finally { setSaving(false); }
+    };
+    return h(ui.ScreenLayout,null,
+      !file && h(ui.Button,{onClick:()=>{ const file = ${JSON.stringify(pluginFixture.measurementPath)}; setCurrentFile(file); setFile(file); }},'Watch measurement'),
+      file && h(ui.Button,{onClick:save},'Save measurement'),
+      h('output',{'aria-label':'Measurement revision','data-revision':observed},status));
+  }}`;
   const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved}) {
     const h = React.createElement;
     const [label,setLabel] = React.useState('');
@@ -104,7 +137,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       React.createElement('details',null,React.createElement('summary',null,'Details'),React.createElement('output',null,result)));}}`;
   const screenCatalogRoute = route => route.fulfill({json:{screens:enabled ? [{
     plugin:'fixture.code',id:'main',entry:'screen.jsx',title:'Measurements',icon:'ChartColumn',primary:true,
-    code:unsavedMode ? unsavedCode : code(),codeRevision:String(revision),
+    code:watchFiles ? revisionCode : unsavedMode ? unsavedCode : code(),codeRevision:String(revision),
     ...(unsavedMode ? {fileActions:[{id:'review',label:'Review measurement',screenId:'main',extensions:['.csv'],openByDefault:true}]} : {}),
   }] : [],receipt:{outcome:'success'}}});
   await page.route('**/api/plugin-screens', screenCatalogRoute);
@@ -305,6 +338,86 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(dirtyReview).toHaveCount(0);
     await page.unroute('**/api/folder-trash');
     await page.unroute('**/api/host-capabilities');
+  }
+  if (!screenshots) {
+    watchFiles = true;
+    revision++;
+    let finishSave;
+    const saveReceipt = new Promise(resolve => { finishSave = resolve; });
+    let resumeObservation;
+    const observation = new Promise(resolve => { resumeObservation = resolve; });
+    const holdObservation = async route => { await observation; await route.fallback(); };
+    let saves = 0;
+    const measurementOperations = async route => {
+      const body = route.request().postDataJSON();
+      if (body?.plugin !== 'fixture.code' || !['fixture.code.read-measurement','fixture.code.save-measurement'].includes(body.operation)) return route.fallback();
+      const saving = body.operation === 'fixture.code.save-measurement';
+      const result = pluginFixture.measurementRevision(body.input.file, saving ? 'time,value\n00:00,' + (41 + ++saves) + '\n' : undefined);
+      if (saving) await saveReceipt;
+      await route.fulfill({json:{result,receipt:{outcome:'success'}}});
+    };
+    await page.route('**/api/plugins', measurementOperations);
+    const status = windowPage => windowPage.getByLabel('Measurement revision');
+    const visibleStatus = windowPage => status(windowPage).filter({visible:true});
+    const row = name => page.getByRole('treeitem',{name,exact:true});
+    try {
+      await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
+      await page.getByRole('button',{name:'Watch measurement'}).click();
+      await expect(visibleStatus(page)).toHaveText('Current');
+      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,18\n');
+      await expect(visibleStatus(page)).toHaveText('Changed');
+      await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
+
+      await row('measurements.CSV').dblclick();
+      await expect(visibleStatus(page)).toHaveText('Current');
+      await row('review.csv').dblclick();
+      await expect(visibleStatus(page)).toHaveText('Current');
+      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,24\n');
+      await expect(status(page).filter({visible:false})).toHaveText('Changed');
+      await expect(visibleStatus(page)).toHaveText('Current');
+
+      const reviewPath = await row('review.csv').getAttribute('data-path');
+      const beforeSave = pluginFixture.measurementRevision(reviewPath);
+      await page.getByRole('button',{name:'Save measurement'}).click();
+      await expect.poll(() => pluginFixture.measurementRevision(reviewPath)).not.toBe(beforeSave);
+      await expect(visibleStatus(page)).toHaveAttribute('data-revision',pluginFixture.measurementRevision(reviewPath));
+      await expect(visibleStatus(page)).toHaveText('Saving');
+      finishSave();
+      await expect(visibleStatus(page)).toHaveText('Current');
+
+      await page.route('**/api/folder-version?**', holdObservation);
+      const previous = pluginFixture.measurementRevision(reviewPath);
+      await page.getByRole('button',{name:'Save measurement'}).click();
+      await expect.poll(() => pluginFixture.measurementRevision(reviewPath)).not.toBe(previous);
+      await expect(visibleStatus(page)).toHaveText('Current');
+      await expect(visibleStatus(page)).toHaveAttribute('data-revision',previous);
+      resumeObservation();
+      await page.unroute('**/api/folder-version?**', holdObservation);
+      await expect(visibleStatus(page)).toHaveAttribute('data-revision',pluginFixture.measurementRevision(reviewPath));
+      await expect(visibleStatus(page)).toHaveText('Current');
+
+      await page.context().route('**/api/plugin-screens', screenCatalogRoute);
+      await page.context().route('**/api/plugins', measurementOperations);
+      await page.getByRole('tab',{name:'measurements.CSV',exact:true}).click({button:'right'});
+      const popup = page.waitForEvent('popup');
+      await page.getByRole('menuitem',{name:'Move to new window',exact:true}).click();
+      const child = await popup;
+      await expect(visibleStatus(child)).toHaveText('Current');
+      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
+      await expect(visibleStatus(child)).toHaveText('Changed');
+      await child.getByRole('tab',{name:'measurements.CSV',exact:true}).click({button:'right'});
+      await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
+      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
+      await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
+    } finally {
+      finishSave();
+      resumeObservation();
+      await page.unroute('**/api/folder-version?**', holdObservation);
+      await page.unroute('**/api/plugins', measurementOperations);
+      await page.context().unroute('**/api/plugins', measurementOperations);
+      await page.context().unroute('**/api/plugin-screens', screenCatalogRoute);
+      watchFiles = false;
+    }
   }
   unsavedMode = false;
   revision++;

@@ -47,10 +47,11 @@ const choicesFrom = {
  * attribution. App owns the local submission list; this hook only reads and updates it.
  * Hiding the panel keeps observation and the submission scope; leaving the conversation or provider ends the scope.
  */
-export function useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, setProblem, folders, documentPath, catalog, onChooseProvider }: {
+export function useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, documentPath, catalog, onChooseProvider }: {
   request: Request; open: boolean; settingsRevision: number;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>;
   onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; documentPath: string;
+  onTurnFinished(): void;
   /** The model list shown in the calling render; settings defaults take its agent mode. */
   catalog(): AiModels | undefined;
   onChooseProvider(selected: AiProvider, changed: boolean): void;
@@ -158,6 +159,7 @@ export function useAssistantConversation({ request, open, settingsRevision, subm
       clearTimeout(pluginRefreshTimer.current);
       pluginRefreshTimer.current = undefined;
       refresh();
+      onTurnFinished();
     } else if (pluginRefreshTimer.current === undefined && (turn.status === "inProgress" || sameTurn)) {
       const known = new Set(sameTurn ? previousTurn.items.filter(completedActivity).map(item => item.id) : []);
       if (turn.items.some(item => completedActivity(item) && !known.has(item.id))) {

@@ -442,7 +442,7 @@ Past local execution, required CI and proof artifacts: [Host recovery execution 
 ## 비서 자동 검증
 
 - `pnpm --filter @litzio/editor exec tsx --test test/assistant-host.test.ts test/provider-connections.test.ts test/http-host.test.ts`로 공유 HTTP/CLI 설정, 사용 불가 공급자 거부, 대화 보존, Host별 CLI 호출 고정과 공급자 종료를 확인한다. 공급자 대역을 사용한다.
-- `pnpm browser:test assistant assistant-result assistant-question`으로 설정·대화·답변 파일 링크의 기본 열기, 문서 변경의 되돌리기와 질문 응답·이력 보존을 확인한다.
+- `pnpm browser:test assistant assistant-result assistant-question`으로 설정·대화·답변 파일 링크의 기본 열기, 문서 변경의 되돌리기와 질문 응답·이력 보존을 확인한다. `assistant`는 주기 확인을 막은 상태에서도 턴이 끝나면 열린 문서의 revision을 즉시 요청하는지 검사한다.
 - Copilot CLI가 설치된 환경에서 `pnpm exec tsx --test scripts/assistant-acceptance/ollama-view.ts`로 도구 이미지 전달을 검사한다. 가짜 Ollama가 파일 보기를 요청하고 다음 모델 요청에서 원본 PNG 바이트를 비교한다. 실행 파일을 지정하려면 `LITZIO_TEST_COPILOT_BIN`을 사용한다.
 - `pnpm browser:test assistant-ollama`로 비서 설정의 공급자 세 줄, Ollama 진단의 정상·세 가지 사용 불가 이유·주소 변경, 입력창의 공급자 선택을 합성 Host 응답으로 확인한다. Ollama의 두 연결 분리·기록한 모델로 재개·CLI 업데이트 뒤 연결별 다시 띄우기는 위 단위 검사의 가짜 Copilot과 가짜 Ollama로 확인한다.
 - `pnpm browser:test assistant-cli-update`로 진단의 CLI 새 버전 상태와 업데이트 진행·성공·실패·업데이트할 수 없음 표시를 합성 Host 응답으로 확인한다. 실제 `codex update`·`copilot update`는 CI에서 실행하지 않는다. Host 쪽 실행·시간 제한·동시 실행 거절·진행 중인 턴 보존과 CLI는 위 단위 검사의 가짜 실행 파일로 확인한다.
@@ -502,7 +502,7 @@ Host·공급자는 finally에서 종료한다. 비정상 강제 종료 시 출�
 
 ### 플러그인 화면 코드 (#1592)
 
-`pnpm browser:test plugin-screen-code`는 production HTTP에서 blob 화면 렌더·공용 부품·작업 호출·오류 경계와 문서 탭의 생존을 확인한다. 화면 미저장 확인의 취소와 값·초점 복귀, 버리고 닫기, 표시 해제·reload, 문서와 화면이 섞인 순차 확인, 창 종료 이벤트 보호를 같은 화면 시나리오에서 검사한다. 양방향 창 이동은 미저장 항목의 비활성과 툴팁, 표시 해제 뒤 실제 이동을 확인한다. 탐색기는 파일 삭제 경고와 취소, 하위 파일이 열린 미저장 화면 때문에 폴더 삭제가 거절될 때의 입력 보존을 확인한다. `--screenshots`는 1440px 한국어 밝은·어두운 테마의 화면 탭과 닫기 확인을 `tmp/screen-unsaved-*.png`에 촬영한다. 플러그인 Host 단위 검사는 활성 코드 전달·로컬 JSX reload·변환 진단·임의 JSON·React 인스턴스 공유·의존성 없는 bundle 실행을 보호한다. 기존 CLI/Windows packaged 외부 SDK 회귀는 포함된 npm/네이티브 esbuild로 로컬 패키지를 설치·묶고, node_modules를 옮긴 뒤 실행하는 계약도 확인한다.
+`pnpm browser:test plugin-screen-code`는 production HTTP에서 blob 화면 렌더·공용 부품·작업 호출·오류 경계와 문서 탭의 생존을 확인한다. 화면 미저장 확인의 취소와 값·초점 복귀, 버리고 닫기, 표시 해제·reload, 문서와 화면이 섞인 순차 확인, 창 종료 이벤트 보호를 같은 화면 시나리오에서 검사한다. 양방향 창 이동은 미저장 항목의 비활성과 툴팁, 표시 해제 뒤 실제 이동을 확인한다. 파일 revision 검사는 Node에서 파일을 바꿔 `setCurrentFile`을 호출한 화면, 숨긴 파일별 탭, 떼어낸 창이 자기 파일의 관찰값을 받는지 확인한다. 자기 저장은 처리 코드 응답과 파일 관찰 순서가 달라도 외부 변경으로 표시되지 않는지 확인한다. 탐색기는 파일 삭제 경고와 취소, 하위 파일이 열린 미저장 화면 때문에 폴더 삭제가 거절될 때의 입력 보존을 확인한다. `--screenshots`는 1440px 한국어 밝은·어두운 테마의 화면 탭과 닫기 확인을 `tmp/screen-unsaved-*.png`에 촬영한다. 플러그인 Host 단위 검사는 활성 코드 전달·로컬 JSX reload·변환 진단·임의 JSON·React 인스턴스 공유·의존성 없는 bundle 실행을 보호한다. 기존 CLI/Windows packaged 외부 SDK 회귀는 포함된 npm/네이티브 esbuild로 로컬 패키지를 설치·묶고, node_modules를 옮긴 뒤 실행하는 계약도 확인한다.
 
 `pnpm browser:test plugin-screen-connection`은 production HTTP와 Desktop 브리지 대역을 사용한다. 인스턴스 검사를 지원하는 daemon에서 연결 확인이 5초 만에 만료돼도 진행 중인 화면 저장이 실제 영수증을 받고, 같은 주소의 다른 인스턴스가 관측되면 이전 화면이 내려가는지 확인한다. 인스턴스 검사를 지원하지 않는 daemon의 응답을 재현한 뒤에는 연결 확인 만료로 화면이 내려가 같은 주소의 교체 Host에 저장이 전송되지 않는지 확인한다. HTTP 경계 검사는 이전 인스턴스의 저장을 본문 처리 전에 거절하고 파일을 만들지 않는지 확인한다.
 
