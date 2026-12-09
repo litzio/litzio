@@ -8,6 +8,7 @@ import { executeTemplateOperation, templateLanguage } from "../../../apps/editor
 import { brand } from "../../../brand.ts";
 import { readBibliographySources } from "../../../apps/editor/server/bibliography.ts";
 import { versionText } from "./version.ts";
+import { requestHostJson } from "./host-json-request.ts";
 import fs, { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1447,8 +1448,9 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const origin = new URL(host);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
       try {
-        const response = await fetch(new URL(saveAs ? "/api/file-save-as" : "/api/file-duplicate", origin), { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(saveAs ?? input), redirect: "error", signal: AbortSignal.timeout(30_000) });
+        const response = await requestHostJson(new URL(saveAs ? "/api/file-save-as" : "/api/file-duplicate", origin), saveAs ?? input, {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
+        });
         const result = await response.json();
         process.stdout.write(JSON.stringify(result) + "\n");
         return response.ok && typeof result?.path === "string" ? 0 : 1;
@@ -1480,8 +1482,9 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const origin = new URL(host);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
       try {
-        const response = await fetch(new URL("/api/file", origin), { method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input), redirect: "error", signal: AbortSignal.timeout(30_000) });
+        const response = await requestHostJson(new URL("/api/file", origin), input, {
+          method: "PATCH", redirect: "error", signal: AbortSignal.timeout(30_000),
+        });
         const result = await response.json();
         process.stdout.write(JSON.stringify(result) + "\n");
         return response.ok && typeof result?.path === "string" ? 0 : 1;
@@ -1571,7 +1574,9 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const body = operation === "answer" ? { ...JSON.parse(readFileSync(args[4], "utf8")), action: "answer", id: args[2] }
         : operation === "rename" ? { action: "rename", id: args[2], title: args[4] }
         : { action: operation === "conversation" ? "resume" : operation, id: args[2] };
-      const response = await fetch(`${origin.origin}/api/assistant/conversations`, { method: "POST", headers: { "Content-Type": "application/json", "X-Litzio-Protocol": "4", Connection: "close" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      const response = await requestHostJson(new URL("/api/assistant/conversations", origin), body, {
+        method: "POST", headers: { "X-Litzio-Protocol": "4", Connection: "close" }, signal: AbortSignal.timeout(30_000),
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Assistant conversation request failed.");
       process.stdout.write(JSON.stringify(result) + "\n"); return 0;
