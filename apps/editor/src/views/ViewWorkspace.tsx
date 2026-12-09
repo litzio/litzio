@@ -13,7 +13,7 @@ import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, onCurrentFile, client, newFileLocation, visible }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible }: {
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
   fileOpen?: ScreenFileOpen;
@@ -22,6 +22,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   onOpenScreen: ScreenOpenScreen;
   onCurrentFile?(path: string | null): void;
+  onUnsaved(unsaved: boolean, lifetime: AbortSignal): void;
 }) {
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const current = hostConnection.getScreenClient() === client;
@@ -78,7 +79,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
           <NotificationScope value={{ name: tabTitle, reveal: action => action() }}>
             <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} onOpen={onOpenDocument}
-              onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} newFileLocation={newFileLocation} />
+              onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileLocation={newFileLocation} />
           </NotificationScope>
         </ScreenVisibility.Provider> :
           <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t(loading ? "Loading" : "Unavailable")}</InPlaceStatus>}

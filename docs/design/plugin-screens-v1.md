@@ -18,7 +18,7 @@
 
 ## 화면 실행
 
-플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`, `language`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
+플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`, `setUnsaved`, `language`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
@@ -107,6 +107,14 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 SDK 0.38.0 이상에서 화면은 현재 창의 리치오 표시 언어를 `language` prop으로 받는다. SDK의 `ScreenLanguage` 타입은 `"ko" | "en"`이다. 언어 설정을 바꾸면 떼어낸 창을 포함해 각 창의 열린 화면이 해당 창의 새 값을 받는다. 언어 변경 시 화면 인스턴스와 입력 중인 값은 유지된다.
 
 번역 문구는 플러그인이 관리한다. 이전 리치오에서 값이 없거나 이후 버전에서 모르는 값이 오면 영어로 표시한다. 예를 들어 한국어와 영어를 지원하는 화면은 `language === "ko" ? koreanText : englishText`를 쓴다.
+
+## 화면의 미저장 변경 (#2316)
+
+SDK 0.40.0 이상에서 화면은 `setUnsaved(unsaved: boolean): void`를 받는다(SDK 타입 `ScreenSetUnsaved`). 저장하지 않은 변경이 생기면 `setUnsaved(true)`, 저장을 마치거나 변경을 되돌리면 `setUnsaved(false)`를 호출한다. 마지막 값은 해당 화면 인스턴스에만 적용된다. 숨긴 탭과 같은 플러그인의 파일별 탭은 각자 값을 유지한다. 처음 열 때, unmount 또는 reload 뒤에는 `false`로 보고, 내려간 화면의 늦은 호출은 무시한다. 호출하지 않는 화면 탭은 바로 닫힌다.
+
+미저장 화면 탭은 문서 탭과 같은 점을 표시한다. 탭 닫기 버튼·단축키·명령과 여러 탭 닫기에서 공용 확인 대화상자가 **변경을 버리고 닫기**와 **취소**를 제공한다. 취소하면 해당 탭의 내용과 초점이 유지된다. 여러 탭을 닫을 때는 문서와 화면을 기존 순서대로 확인한다. 떼어낸 창을 닫거나 창·앱을 종료할 때는 기존 창 종료 확인에 포함한다. 저장과 초안 보존은 화면이 맡는다.
+
+플러그인 비활성화·제거·reload·업데이트, Host 연결 끊김 및 강제 종료로 화면이 내려갈 때 새 확인을 띄우지 않는다. 이 경로에 이미 있는 확인은 유지한다. 화면 이동은 [기존 재마운트 규칙](#화면을-다른-창으로-옮기기-2221)을 따른다. 이 prop을 사용하는 플러그인은 신분증 `description`과 배포 안내에 SDK 0.40.0 이상을 명시하고 배포처 꾸러미에 `--min-sdk 0.40.0` 이상을 표시한다.
 
 ## 화면이 다루는 파일 (#2236)
 

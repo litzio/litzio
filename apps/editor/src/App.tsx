@@ -127,6 +127,8 @@ type ScreenFolderRequest = {
 
 type SaveAsSource = { id: string; client: HostClient; path: string; extension: string; pluginFile?: ViewFileAction };
 type SaveAsForm = SaveAsSource & { root: string; directory: string; name: string };
+type CloseRequest = { id: string; kind: "document"; session: EditorSession }
+  | { id: string; kind: "screen"; title: string; lifetime: AbortSignal };
 
 export function App() {
   return <NotificationProvider><EditorApp /></NotificationProvider>;
@@ -586,10 +588,23 @@ function EditorApp() {
   const [notice, setNotice, noticeCause] = useMessageState("");
   const [openRefusal, setOpenRefusal] = useState<{ path: string; reason: string; action: string; code?: string } | null>(null);
   const openRefusalReturnFocus = useRef<HTMLElement | null>(null);
-  const [continuation, setContinuation] = useState<{ id: string; session: EditorSession } | null>(null);
+  const [continuation, setContinuation] = useState<CloseRequest | null>(null);
+  const documentClose = continuation?.kind === "document" ? continuation.session : undefined;
   const [continuationPending, setContinuationPending] = useState(false);
   const continuationRunning = useRef(false);
   const continuationReturnFocus = useRef<HTMLElement | null>(null);
+  const [screenUnsaved, setScreenUnsaved] = useState(() => new Map<string, AbortSignal>());
+  // Window-close handlers must see the latest report even before React commits the tab indicator.
+  const screenUnsavedRef = useRef(screenUnsaved);
+  function reportScreenUnsaved(id: string, unsaved: boolean, lifetime: AbortSignal): void {
+    const previous = screenUnsavedRef.current;
+    if (unsaved ? previous.get(id) === lifetime : previous.get(id) !== lifetime) return;
+    const next = new Map(previous);
+    if (unsaved) next.set(id, lifetime);
+    else next.delete(id);
+    screenUnsavedRef.current = next;
+    setScreenUnsaved(next);
+  }
   const emptyEditorRef = useRef<DocumentEditorHandle>(null);
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
@@ -1399,21 +1414,36 @@ function EditorApp() {
     const root = folders.rootOf(documentPath) ?? directory.replace(/[\\/]$/, "");
     return fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
   };
-  function closeTab(id: string, protectedTabs?: { id: string; session: EditorSession }[]): boolean {
+  function closeViewTab(tab: ViewTab): void {
+    if (detached) {
+      transferred.current = true;
+      window.close();
+      return;
+    }
+    const readOnlyPath = tab.pdf ?? tab.html;
+    if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
+    if (tab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(tab.screen, tab.fileTarget) });
+    setViewTabs(previous => previous.filter(current => current.id !== tab.id));
+    navigate({ type: "close", id: tab.id });
+    focusAfterClose.current = true;
+  }
+  function requestClose(request: CloseRequest, protectedTabs?: CloseRequest[]): false {
+    continuationReturnFocus.current = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
+    if (protectedTabs) protectedTabs.push(request);
+    else setContinuation(request);
+    return false;
+  }
+  function closeTab(id: string, protectedTabs?: CloseRequest[]): boolean {
     if (!navigation.groups.some(group => group.tabs.includes(id))) return false;
     const viewTab = viewTabs.find(tab => tab.id === id);
     if (viewTab) {
       if (busy || continuation) return false;
-      if (detached) {
-        transferred.current = true;
-        window.close();
-        return true;
+      const lifetime = screenUnsavedRef.current.get(id);
+      if (lifetime && viewTab.screen) {
+        return requestClose({ id, kind: "screen", title: taskTabs.find(tab => tab.id === id)?.title ?? viewTab.screen.title, lifetime }, protectedTabs);
       }
-      const readOnlyPath = viewTab.pdf ?? viewTab.html;
-      if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
-      if (viewTab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(viewTab.screen, viewTab.fileTarget) });
-      setViewTabs(previous => previous.filter(tab => tab.id !== id));
-      navigate({ type: "close", id }); focusAfterClose.current = true; return true;
+      closeViewTab(viewTab);
+      return true;
     }
     if (id === "settings" || id === "templates") {
       if (busy || continuation) return false;
@@ -1424,13 +1454,12 @@ function EditorApp() {
     const owner = sessions.current.get(id);
     if (!owner || busy || owner.busyRef.current || continuation) return false;
     if (owner.editorRef.current?.hasUnsavedChanges()) {
-      continuationReturnFocus.current = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
-      if (protectedTabs) protectedTabs.push({ id, session: owner });
-      else setContinuation({ id, session: owner });
-    } else { removeTab(id); return true; }
-    return false;
+      return requestClose({ id, kind: "document", session: owner }, protectedTabs);
+    }
+    removeTab(id);
+    return true;
   }
-  const remainingCloseRequests = useRef<{ id: string; session: EditorSession }[]>([]);
+  const remainingCloseRequests = useRef<CloseRequest[]>([]);
   function closeTabs(ids: string[]): void {
     const protectedTabs: typeof remainingCloseRequests.current = [];
     for (const id of ids) closeTab(id, protectedTabs);
@@ -1438,8 +1467,13 @@ function EditorApp() {
     advanceCloseRequest();
   }
   function advanceCloseRequest(): void {
+    remainingCloseRequests.current = remainingCloseRequests.current.filter(request =>
+      request.kind === "document" || screenUnsavedRef.current.get(request.id) === request.lifetime);
     setContinuation(remainingCloseRequests.current.shift() ?? null);
   }
+  useLayoutEffect(() => {
+    if (continuation?.kind === "screen" && screenUnsaved.get(continuation.id) !== continuation.lifetime) advanceCloseRequest();
+  }, [continuation, screenUnsaved]);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
   const settingsFocusRequested = useRef(false);
   const settingsReturnTab = useRef<string | null>(null);
@@ -1693,6 +1727,12 @@ function EditorApp() {
   }
   async function continueSession(shouldSave: boolean): Promise<void> {
     if (!continuation || continuationRunning.current || busy) return;
+    if (continuation.kind === "screen") {
+      const tab = viewTabs.find(tab => tab.id === continuation.id);
+      if (tab && screenUnsavedRef.current.get(tab.id) === continuation.lifetime) closeViewTab(tab);
+      advanceCloseRequest();
+      return;
+    }
     const owner = sessions.current.get(continuation.id);
     if (!owner || !owner.isCurrent()) return;
     continuationRunning.current = true;
@@ -1929,9 +1969,13 @@ function EditorApp() {
     return () => { active = false; stop?.(); };
   }, []);
   const restartCheck = useRef<() => RestartCheck>(() => ({ ok: false, reason: i18n.t("The editor is not ready.") }));
+  function localPendingWork(): string | null {
+    return allTabsPendingWork(sessions.current.values(), operationRef.current) ??
+      (screenUnsavedRef.current.size ? i18n.t("Save or discard changes in open plugin screens before continuing.") : null);
+  }
   restartCheck.current = () => {
     if (!tabsRestored) return { ok: false, reason: i18n.t("The editor is not ready.") };
-    const reason = allTabsPendingWork(sessions.current.values(), operationRef.current) ??
+    const reason = localPendingWork() ??
       [...detachedTabs.current.values()].map(item => childPendingWork(item.child)).find(Boolean);
     return reason ? { ok: false, reason } : { ok: true };
   };
@@ -2019,7 +2063,7 @@ function EditorApp() {
 
   useLayoutEffect(() => {
     editorWindow.litzioChildWindow = detached ? {
-      pendingWork: () => allTabsPendingWork(sessions.current.values(), operationRef.current),
+      pendingWork: localPendingWork,
       updateScreen: (tab, scope) => {
         const client = hostConnection.getScreenClient();
         if (client && hostConnection.screenScope(client) === scope) {
@@ -2034,7 +2078,7 @@ function EditorApp() {
     } : undefined;
     const protect = (event: BeforeUnloadEvent) => {
       if (transferred.current) return;
-      const work = allTabsPendingWork(sessions.current.values(), operationRef.current);
+      const work = localPendingWork();
       if (!work && ![...detachedTabs.current.values()].some(item => childPendingWork(item.child))) return;
       event.preventDefault();
       event.returnValue = "";
@@ -2364,7 +2408,7 @@ function EditorApp() {
               onFocusCapture={() => { if (group.active) activateTab(group.active, false); }}
               onPointerDownCapture={() => { if (group.active) activateTab(group.active, false); }}>
           <DocumentTabs allTabs={allTabs} tabs={group.tabs.flatMap(id => allTabs.filter(tab => tab.id === id)).map(tab => ({ ...tab,
-            dirty: Boolean(sessions.current.get(tab.id)?.documentDirty || sessions.current.get(tab.id)?.draftActive),
+            dirty: screenUnsaved.has(tab.id) || Boolean(sessions.current.get(tab.id)?.documentDirty || sessions.current.get(tab.id)?.draftActive),
           }))} active={group.active} disabled={groupBusy || Boolean(continuation)} onActivate={activateTab} onClose={closeTab} onCloseMany={closeTabs}
             onDragTab={detached ? undefined : tabDrag.startTab}
             saveAsAction={saveAsAction}
@@ -2504,6 +2548,7 @@ function EditorApp() {
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
                     : openViewDocument(path, tab.client, signal)}
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
+                  onUnsaved={(unsaved, lifetime) => reportScreenUnsaved(tab.id, unsaved, lifetime)}
                   onCurrentFile={path => setViewTabs(previous => previous.map(current =>
                     current.id === tab.id && current.client === tab.client ? { ...current, currentFile: path ?? undefined } : current))} /> : null}
 
@@ -2698,12 +2743,12 @@ function EditorApp() {
         open={continuation !== null}
         remaining={remainingCloseRequests.current.length}
         pending={continuationPending}
-        documentName={splitDocumentPath(continuation?.session.openedPath ?? "").name}
-        hasDrafts={continuation?.session.draftActive ?? false}
-        readOnly={continuation?.session.kind === "native" && continuation.session.view === "read"}
+        tabName={continuation?.kind === "screen" ? continuation.title : splitDocumentPath(documentClose?.openedPath ?? "").name}
+        hasDrafts={documentClose?.draftActive ?? false}
+        readOnly={documentClose?.kind === "native" && documentClose.view === "read"}
         finalFocus={() => continuationReturnFocus.current?.isConnected ? continuationReturnFocus.current
           : (activeId ? globalThis.document.getElementById(`tab-${activeId}`) : globalThis.document.querySelector<HTMLElement>('[data-testid="document-start"] button')) ?? true}
-        onSave={() => void continueSession(true)}
+        onSave={continuation?.kind === "screen" ? undefined : () => void continueSession(true)}
         onDiscard={() => void continueSession(false)}
         onCancel={() => { if (!continuationRunning.current) advanceCloseRequest(); }}
       />

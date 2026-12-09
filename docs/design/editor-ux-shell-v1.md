@@ -166,7 +166,7 @@ wrap or scroll within the group. It observes that viewport as well as the overla
 window resize, group resize/movement and document scrolling refit the same controls.
 Single-group mode retains the previous window/header bounds and CSS size limits.
 
-The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Each unsaved tab keeps its own Save, Don’t save and Cancel decision, with the remaining review count. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
+The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Unsaved document and plugin screen tabs share the same unsaved indicator and are reviewed in order, with the remaining review count. Document tabs offer Save, Don’t save and Cancel. [Plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316) offer Discard changes and close and Cancel in the same dialog. Cancelling keeps the tab and its state and returns focus to the close action's origin. Unsaved screen tabs also take part in the existing detached-window and window/app exit protection. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
 ### Save as (#775)
 
