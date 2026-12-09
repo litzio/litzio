@@ -63,4 +63,52 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await folder.getByRole('button', {name:'More actions', exact:true}).click();
   await page.getByRole('menuitem', {name:'Close folder', exact:true}).click();
   await expect.poll(() => page.evaluate(() => window.__explorer.roots)).toEqual([]);
+  await page.setViewportSize({width:1440, height:900});
+  await openFolderPicker(page);
+  await page.getByTestId('folder-path').fill(root.split(sep).slice(0, -1).concat('explorer-sort').join(sep) + sep);
+  const openSortFolder = page.getByTestId('folder-open');
+  await expect(openSortFolder).toBeEnabled();
+  await openSortFolder.click();
+  const sortRoot = page.getByRole('region', {name:'explorer-sort', exact:true});
+  const assets = sortRoot.getByRole('treeitem', {name:'Assets', exact:true});
+  await assets.click();
+  await expect(sortRoot.getByRole('treeitem', {name:'note.md', exact:true})).toBeVisible();
+  const sortMenu = sortRoot.getByRole('button', {name:'More actions', exact:true});
+  const typeSort = page.getByRole('menuitemradio', {name:'Type', exact:true});
+  const rootNames = sortRoot.locator('[role="treeitem"][aria-level="1"] .sidebar-tree-name');
+  const byType = ['Assets', 'Plan.doc', 'Design.docx', 'Audio.m4a', 'Voice.m4a', 'Notes.md', 'Budget.pdf', 'Report.PDF', 'Checklist'];
+  await sortMenu.click();
+  await expect(page.getByRole('menuitemradio', {name:'Name', exact:true})).toHaveAttribute('aria-checked', 'true');
+  await typeSort.click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(rootNames).toHaveText(byType);
+  await expect(assets).toHaveAttribute('aria-expanded', 'true');
+  await expect(assets).toHaveAttribute('aria-selected', 'true');
+  const plan = sortRoot.getByRole('treeitem', {name:'Plan.doc', exact:true});
+  await plan.focus();
+  await plan.press('ArrowDown');
+  await expect(sortRoot.getByRole('treeitem', {name:'Design.docx', exact:true})).toBeFocused();
+  await page.reload();
+  await expect(rootNames).toHaveText(byType);
+  await sortMenu.click();
+  await expect(typeSort).toHaveAttribute('aria-checked', 'true');
+  await closeMenu();
+  if (screenshots) {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(async theme => {
+        const { i18n } = await import('/src/i18n.ts');
+        const { applyTheme } = await import('/src/theme.ts');
+        await i18n.changeLanguage('ko');
+        await applyTheme(theme, false);
+        await document.fonts.ready;
+      }, theme);
+      await sortRoot.getByRole('button', {name:'더 많은 작업', exact:true}).click();
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      await menu.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+      await page.screenshot({path:`tmp/explorer-sort-captures/after-menu-${theme}.png`});
+      await closeMenu();
+      await page.screenshot({path:`tmp/explorer-sort-captures/after-list-${theme}.png`});
+    }
+  }
 }

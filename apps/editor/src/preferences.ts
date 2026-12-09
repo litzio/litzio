@@ -1,4 +1,5 @@
 import { brand } from "../../../brand.ts";
+import { EXPLORER_SORTS, type ExplorerSort } from "./shell/explorer-sort.ts";
 /**
  * User display and navigation preferences. They belong to this browser, never to a document: nothing here is
  * written to Markdown. Their visual values live in `styles/tokens.css`.
@@ -149,6 +150,19 @@ export function readRecentFolders(): string[] {
 }
 
 const OPEN_FOLDERS_KEY = `${brand.storagePrefix}.openFolders.v2`;
+export const EXPLORER_SORT_KEY = `${brand.storagePrefix}.explorerSort`;
+
+export function readExplorerSort(): ExplorerSort {
+  try {
+    const saved = globalThis.localStorage?.getItem(EXPLORER_SORT_KEY);
+    return EXPLORER_SORTS.find(sort => sort === saved) ?? "name";
+  } catch { return "name"; }
+}
+
+export function writeExplorerSort(sort: ExplorerSort): void {
+  try { globalThis.localStorage?.setItem(EXPLORER_SORT_KEY, sort); }
+  catch { /* The live choice still applies. */ }
+}
 
 /**
  * The sidebar's opened folders, in order, for this browser origin. The versioned key ignores older Host-scoped memory;

@@ -473,6 +473,12 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     ],
     scenarios: ["folder-navigation", "folder-memory", "reveal-folder"],
   },
+  "explorer-sort": {
+    files: ["Assets/note.md", "Audio.m4a", "Budget.pdf", "Checklist", "Design.docx", "Notes.md", "Plan.doc", "Report.PDF", "Voice.m4a"].map(name => ({
+      name, create: () => nativeSource("# Example\n\nExample file.\n"),
+    })),
+    scenarios: ["reveal-folder"],
+  },
 };
 
 /** Recreate every scratch directory under `tmpRoot` from its sources. Returns the directories. */

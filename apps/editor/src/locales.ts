@@ -32,6 +32,7 @@ export const en = {
   "This folder is empty.": "This folder is empty.",
   "No subfolders.": "No subfolders.",
   "Sort files": "Sort files",
+  "Sort by": "Sort by",
   "Date modified": "Date modified",
   "Size": "Size",
 
@@ -1618,6 +1619,7 @@ export const ko: Record<keyof typeof en, string> = {
   "This folder is empty.": "이 폴더는 비어 있습니다.",
   "No subfolders.": "하위 폴더가 없습니다.",
   "Sort files": "파일 정렬",
+  "Sort by": "정렬 기준",
   "Date modified": "수정한 날짜",
   "Size": "크기",
 
