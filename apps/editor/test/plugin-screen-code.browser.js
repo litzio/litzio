@@ -31,6 +31,9 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
     const [popover,setPopover] = React.useState(false);
     const [compactOpen,setCompactOpen] = React.useState(false);
     const [showMore,setShowMore] = React.useState(false);
+    const [focusOpen,setFocusOpen] = React.useState(false);
+    const [focusAnchor,setFocusAnchor] = React.useState(null);
+    const [dismissals,setDismissals] = React.useState([]);
     const [anchor,setAnchor] = React.useState(null);
     return h(ui.ScreenLayout, {width:'narrow'},
       h(ui.ContextMenu,{trigger:h(ui.Button,null,'Menu target'),actions:[
@@ -70,7 +73,13 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
         h('label',null,'Value',h(ui.Input,{compact:true,defaultValue:'10'})),
         h(ui.Select,{compact:true,hideLabel:true,label:'Unit',value:'V',options:[{value:'V',label:'V'}],onValueChange:()=>{}}),
         h(ui.Button,{size:'sm',onClick:()=>setShowMore(true)},'Show details'),
-        showMore && h('p',null,'Additional settings')));
+        showMore && h('p',null,'Additional settings')),
+      h(ui.Button,{ref:setFocusAnchor,onClick:()=>setFocusOpen(true)},'Edit short value'),
+      h(ui.Button,null,'Outside control'),
+      h('div',{role:'status','aria-label':'Dismissal requests'},dismissals.join(', ') || 'None'),
+      h(ui.Popover,{anchor:focusAnchor,open:focusOpen,compact:true,side:'right',align:'start',label:'Short value',
+        onOpenChange:(open,reason)=>{if(!open)setDismissals(previous=>[...previous,reason]);if(reason==='escape')setFocusOpen(open);}},
+        h('label',null,'Amount',h(ui.Input,{compact:true,defaultValue:'10'}))));
   }}`;
   const code = () => probeMode ? probeCode() : sharedMode ? sharedCode() : frameMode ? frameCode() : emptyMode ? `export default function(React){return function Screen({ui}){return React.createElement(ui.ScreenLayout,null,React.createElement('section',null,React.createElement('h3',null,'Selected measurement'),React.createElement('p',null,'Details of the selected measurement.')),React.createElement(ui.DataTable,{title:'Empty measurements',columns:['Value'],rows:[]}));}}` : documentMode ? `export default function(React){return function Screen({ui}) { const [fillHeight,setFillHeight]=React.useState(false); const [scale,setScale]=React.useState(1),[key,setKey]=React.useState(0),[target,setTarget]=React.useState({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(complexPath)}}),[state,setState]=React.useState(),[shown,setShown]=React.useState(true),[narrow,setNarrow]=React.useState(false),[,setSeen]=React.useState(),[requestedPath,setPath]=React.useState(${JSON.stringify(documentPath)});return React.createElement(ui.ScreenLayout,{description:"Synthetic document comparison",fillHeight,actions:React.createElement(ui.Button,{onClick:()=>setFillHeight(value=>!value)},"Toggle fill height")},React.createElement(ui.Toolbar,null,React.createElement(ui.Button,{onClick:()=>setScale(value=>value===1?0.5:1)},"Toggle preview scale"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(tableCell)}})},"Go to table cell"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(lastPath)}})},"Go to last block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)}})},"Go to complex equation"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:120})},"Place complex equation at 120"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:240})},"Place complex equation at 240"),React.createElement(ui.Button,{onClick:()=>setTarget(value=>({...value,highlight:false}))},"Hide target highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(definitionPath)}})},"Go to endnote definition"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)}})},"Go to endnote call"),React.createElement(ui.Button,{onClick:()=>setNarrow(value=>!value)},"Toggle narrow preview"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)},highlight:false})},"Follow call without highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:[9999]})},"Unknown target"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:"old",path:${JSON.stringify(tableCell)}})},"Use stale target"),React.createElement(ui.Button,{onClick:()=>setKey(k=>k+1)},"Read again"),React.createElement(ui.Button,{onClick:()=>setShown(s=>!s)},"Toggle preview"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)}+".missing.md")},"Missing document"),React.createElement(ui.Button,{onClick:()=>setPath("/outside/not-open.md")},"Outside folder"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)})},"Original document"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstPath)}})},"Go to first block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstCell)}})},"Go to first cell"),React.createElement("output",null,({loading:"Loading",ready:"Ready",error:"Failed","stale-target":"Saved document changed","target-not-found":"Target not found"})[state?.state]??"Ready")),React.createElement("div",{style:{display:"flex",flexWrap:fillHeight?"nowrap":"wrap",flex:fillHeight?1:undefined,minHeight:0,gap:"var(--space-4)"}},React.createElement("section",{style:{flex:"1 1 320px",minWidth:0,overflow:"auto"}},React.createElement("h2",null,"Source material"),React.createElement("p",null,"Synthetic source for comparison. Source display is owned by the plugin.")),shown&&React.createElement("div",{style:{flex:narrow?"0 1 260px":"1 1 320px",minWidth:0}},React.createElement(ui.DocumentView,{path:requestedPath,scale,reloadKey:key,target:target&&{...target},onStateChange:setState,height:fillHeight?"fill":480,onVisibleBlockLayoutChange:value=>(globalThis.__viewLayouts??=[]).push(value),onVisibleBlockChange:value=>{setSeen(value.path);(globalThis.__viewScroll??=[]).push({...value,time:performance.now()});},onBlockClick:value=>(globalThis.__viewClicks??=[]).push(value)}))));}}` : !interactions ? baselineCode() : `export default function(React){return function Screen({ui,pickPath,openDocument,saveDocument}) {
     const [path,setPath]=React.useState(${JSON.stringify(actionPath)}),[result,setResult]=React.useState('Ready');
@@ -276,6 +285,29 @@ async (page, {expect, screenshots, openFolderPicker, openPath, pluginFixture, wi
   await expect(compactPopover).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(compactPopover).toBeHidden();
+  const shortValueTrigger = workspace.getByRole('button',{name:'Edit short value'});
+  const shortValuePopover = page.getByRole('dialog',{name:'Short value'});
+  const amount = shortValuePopover.getByRole('textbox',{name:'Amount'});
+  const outsideControl = workspace.getByRole('button',{name:'Outside control'});
+  const dismissals = workspace.getByRole('status',{name:'Dismissal requests'});
+  await shortValueTrigger.click();
+  await expect(amount).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => shortValuePopover.evaluate(el => el.contains(el.ownerDocument.activeElement))).toBe(false);
+  await expect(shortValueTrigger).not.toBeFocused();
+  await expect(dismissals).toHaveText('focus');
+  await expect(shortValuePopover).toBeVisible();
+  await amount.focus();
+  await shortValueTrigger.focus();
+  await expect(dismissals).toHaveText('focus');
+  await amount.focus();
+  await outsideControl.focus();
+  await expect(outsideControl).toBeFocused();
+  await expect(dismissals).toHaveText('focus, focus');
+  await expect(shortValuePopover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortValuePopover).toBeHidden();
   probeMode = false; revision++;
   // Exercise new parts through actual plugin screen module loading and binding.
   sharedMode=true; revision++;

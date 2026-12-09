@@ -1,5 +1,5 @@
 import { Row, Section } from "../components/ui/row.tsx";
-import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, createElement, useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { SCREEN_UI, ScreenDialogProps, ScreenNotification, ScreenPopoverProps } from "@litzio/plugin-sdk";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -51,11 +51,36 @@ function ScreenDialog({ open, onOpenChange, title, description, children, action
 function ScreenPopover({ anchor, open, onOpenChange, children, side, align, compact, label }: ScreenPopoverProps<ReactNode>) {
   const visible = useContext(ScreenVisibility);
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
-  return createElement(Popover, { open: visible && open && !!anchor, onOpenChange: (next, details) => {
-    // Let the controlled prop close after focus-out. Base UI's internal close
-    // clears the pointer-down record before the same outside click can finish.
-    if (!next && details.reason === "focus-out") details.cancel();
-    if (visible) onOpenChange(next, screenPopoverReason(next, details.reason));
+  const shown = visible && open && !!anchor;
+  const reportFocusExit = useEffectEvent(() => onOpenChange(false, "focus"));
+  useLayoutEffect(() => {
+    if (!shown || !anchor || !popup) return;
+    const document = popup.ownerDocument;
+    const contains = (node: Node | null) => popup.contains(node) || anchor.contains(node);
+    let active = true;
+    let pending = false;
+    function handleFocusOut(event: Event) {
+      const next = (event as FocusEvent).relatedTarget;
+      if (pending || (next instanceof Node && contains(next))) return;
+      pending = true;
+      // Let the portal's focus guards finish redirecting Tab before checking the destination.
+      queueMicrotask(() => {
+        pending = false;
+        if (active && (next || document.hasFocus()) && !contains(document.activeElement)) reportFocusExit();
+      });
+    }
+    for (const element of [popup, anchor]) element.addEventListener("focusout", handleFocusOut, true);
+    return () => {
+      active = false;
+      for (const element of [popup, anchor]) element.removeEventListener("focusout", handleFocusOut, true);
+    };
+  }, [shown, anchor, popup]);
+  return createElement(Popover, { open: shown, onOpenChange: (next, details) => {
+    const reason = screenPopoverReason(next, details.reason);
+    // Base UI can miss exits from a standalone anchor. The listeners above own
+    // focus requests and leave Base UI's pointer-down record intact for outside clicks.
+    if (reason === "focus") details.cancel();
+    else if (visible) onOpenChange(next, reason);
   } },
     createElement(PopoverContent, { ref: setPopup, keepMounted: open, anchor, side, align, compact, "aria-label": label, finalFocus: visible ? undefined : false },
       createElement(FieldErrorContainer.Provider, { value: popup }, children)));

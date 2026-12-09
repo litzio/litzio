@@ -150,7 +150,7 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 - `ui.Dialog`는 독립 입력에 쓰는 본체 모달이다. `open: boolean`, `onOpenChange(open: boolean)`, `title: string`, `description?: string`, `children: ReactNode`, `actions: ReactNode`, `size?: "default" | "wide"`를 받는다. `actions`는 하단 동작 줄에 놓인다. Esc·바깥 클릭·닫기 단추는 모두 `onOpenChange(false)`를 호출한다. 초기 초점과 닫은 뒤 연 요소로의 복귀는 본체 Dialog 동작을 따른다.
 - `ui.Popover`는 대상 옆의 짧은 작업에 쓴다. `anchor: Element | null`, `open: boolean`, `onOpenChange(open: boolean, reason: ScreenPopoverCloseReason)`, `children: ReactNode`, `side?: "top" | "right" | "bottom" | "left"`, `label: string`을 받는다. SVG 요소도 기준으로 쓸 수 있으며 `anchor`가 `null`이면 표시를 기다린다. `label`은 접근성 이름이다. 기본 방향은 아래이며 배치와 충돌 보정은 본체 Popover가 맡는다.
 - `align?: "start" | "center" | "end"`의 기본값은 `"center"`다. `compact?: boolean`을 켜면 폭을 내용에 맞추고 안쪽 여백과 내용 간격에 `--space-1`을 쓴다. 기본값은 폭 20rem, 안쪽 여백과 간격 1rem이다. 화면 폭 상한, 사용 가능 높이 상한과 스크롤은 두 경우에 적용된다.
-- `ScreenPopoverCloseReason`은 Esc의 `"escape"`, 바깥 누름의 `"outside"`, 초점 이탈의 `"focus"`, 그 밖의 요청(열림 포함)의 `"other"`다. 닫기 요청을 받아도 `open`을 `true`로 유지하면 열린 채로 남는다. 바깥 클릭 중 초점 이탈이 먼저 보고될 수 있으므로, 바깥 누름에만 적용하려면 `"focus"` 요청에서 `open`을 유지한다.
+- `ScreenPopoverCloseReason`은 Esc의 `"escape"`, 바깥 누름의 `"outside"`, 초점 이탈의 `"focus"`, 그 밖의 요청(열림 포함)의 `"other"`다. Tab이나 `focus()`로 초점이 팝오버 내용과 기준 요소를 모두 벗어나면 `onOpenChange(false, "focus")`를 한 번 호출한다. 닫기 요청을 받아도 `open`을 `true`로 유지하면 열린 채로 남는다. 바깥 클릭 중 초점 이탈이 먼저 보고될 수 있으므로, 바깥 누름에만 적용하려면 `"focus"` 요청에서 `open`을 유지한다.
 
 두 부품의 열림 상태는 화면 코드가 관리한다. 내부의 `ui.FieldError`는 `portalContainer` 없이 표시되며, 대화상자의 키보드 초점 순서를 바꾸지 않는다. 화면 탭을 숨기면 열린 표면과 그 초점 경계가 함께 비활성화되고, 활성 문서에서 저장 단축키를 쓸 수 있다. 화면 탭으로 돌아오면 편집 중이던 입력값이 유지된다. 화면을 다시 불러오거나 마운트 해제하면 열린 층도 정리된다.
 
