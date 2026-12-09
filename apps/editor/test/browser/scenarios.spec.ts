@@ -504,7 +504,11 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
     let result;
     const folderAliasRoot = path.join(fileActionsRoot, "trash-alias");
     const enableFolderTrash = async () => {
-      symlinkSync(path.join(fileActionsRoot, "trash-target"), folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
+      const screenReview = name === "plugin-screen-code";
+      const root = screenReview ? pluginFolder : fileActionsRoot;
+      const folder = screenReview ? "unsaved-review" : "trash-target";
+      const target = path.join(root, folder);
+      if (!screenReview) symlinkSync(target, folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
       await page.route("**/api/host-capabilities", async route => {
         const response = await route.fetch({ headers: { Connection: "close" } });
         await route.fulfill({ response, json: { ...await response.json(), fileDeletion: "trash" } });
@@ -512,12 +516,15 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
       await page.route("**/api/folder-trash", async route => {
         const input = route.request().postDataJSON();
         // This test adapter owns only the designated fixture; never invokes OS trash.
-        if (input.root !== fileActionsRoot || input.path !== path.join(fileActionsRoot, "trash-target")) throw new Error("Folder trash fixture scope violation");
-        const result = await executeFolderTrash(input, { remove: target => renameSync(target, path.join(fileActionsRoot, ".trashed-folder")) });
+        if (input.root !== root || input.path !== target) throw new Error("Folder trash fixture scope violation");
+        const result = await executeFolderTrash(input, { remove: source => {
+          if (screenReview) throw new Error("The unsaved folder reached the trash adapter.");
+          renameSync(source, path.join(root, ".trashed-folder"));
+        } });
         await route.fulfill({ status: result.receipt.outcome === "success" ? 200 : 400, json: result });
       });
       await page.reload();
-      await page.getByTestId("folder").filter({ has: page.getByRole("treeitem", { name: "trash-target", exact: true }) }).waitFor();
+      await page.getByRole("treeitem", { name: folder, exact: true }).waitFor();
     };
     const githubFixture = name === "vite-plugins" && process.env.LITZIO_BROWSER_DAEMON_DIR
       ? readFileSync(path.join(process.env.LITZIO_BROWSER_DAEMON_DIR, "fixture-github-origin"), "utf8") : undefined;

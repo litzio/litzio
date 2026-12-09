@@ -112,11 +112,17 @@ SDK 0.38.0 이상에서 화면은 현재 창의 리치오 표시 언어를 `lang
 
 SDK 0.40.0 이상에서 화면은 `setUnsaved(unsaved: boolean): void`를 받는다(SDK 타입 `ScreenSetUnsaved`). 저장하지 않은 변경이 생기면 `setUnsaved(true)`, 저장을 마치거나 변경을 되돌리면 `setUnsaved(false)`를 호출한다. 마지막 값은 해당 화면 인스턴스에만 적용된다. 숨긴 탭과 같은 플러그인의 파일별 탭은 각자 값을 유지한다. 처음 열 때, unmount 또는 reload 뒤에는 `false`로 보고, 내려간 화면의 늦은 호출은 무시한다. 호출하지 않는 화면 탭은 바로 닫힌다.
 
+SDK 0.39 이하 Host와도 호환하려면 `setUnsaved?.(dirty)`로 호출한다.
+
 미저장 화면 탭은 문서 탭과 같은 점을 표시한다. 탭 닫기 버튼·단축키·명령과 여러 탭 닫기에서 공용 확인 대화상자가 **변경을 버리고 닫기**와 **취소**를 제공한다. 취소하면 해당 탭의 내용과 초점이 유지된다. 여러 탭을 닫을 때는 문서와 화면을 기존 순서대로 확인한다. 떼어낸 창을 닫거나 창·앱을 종료할 때는 기존 창 종료 확인에 포함한다. 저장과 초안 보존은 화면이 맡는다.
+
+미저장 화면은 변경을 저장하거나 버린 뒤 다른 창으로 옮길 수 있다. 대상 파일을 탐색기에서 삭제하면 기존 변경 버리기 경고를 표시한다. 대상 파일을 담은 폴더는 변경을 저장하거나 버리기 전까지 휴지통으로 이동할 수 없다.
 
 1440px 한국어 화면에서 미저장 탭과 닫기 확인을 볼 수 있다. [밝은 테마 탭](assets/plugin-screen-unsaved-2316/screen-unsaved-tab-1440-ko-light.png) · [밝은 테마 확인](assets/plugin-screen-unsaved-2316/screen-unsaved-after-1440-ko-light.png) · [어두운 테마 탭](assets/plugin-screen-unsaved-2316/screen-unsaved-tab-1440-ko-dark.png) · [어두운 테마 확인](assets/plugin-screen-unsaved-2316/screen-unsaved-after-1440-ko-dark.png)
 
-플러그인 비활성화·제거·reload·업데이트, Host 연결 끊김 및 강제 종료로 화면이 내려갈 때 새 확인을 띄우지 않는다. 이 경로에 이미 있는 확인은 유지한다. 화면 이동은 [기존 재마운트 규칙](#화면을-다른-창으로-옮기기-2221)을 따른다. 이 prop을 사용하는 플러그인은 신분증 `description`과 배포 안내에 SDK 0.40.0 이상을 명시하고 배포처 꾸러미에 `--min-sdk 0.40.0` 이상을 표시한다.
+탭 메뉴에서 이동 가능 조건을, 탐색기에서 파일 삭제 경고를 확인할 수 있다. [이동 안내](assets/plugin-screen-unsaved-2316/screen-unsaved-move-after-1440-ko-light.png) · [파일 삭제 경고](assets/plugin-screen-unsaved-2316/screen-unsaved-delete-after-1440-ko-dark.png)
+
+플러그인 비활성화·제거·reload·업데이트, Host 연결 끊김 및 강제 종료로 화면이 내려갈 때 새 확인을 띄우지 않는다. 이 경로에 이미 있는 확인은 유지한다. 화면 이동은 [기존 재마운트 규칙](#화면을-다른-창으로-옮기기-2221)을 따른다. 이 보호가 필수인 플러그인은 신분증 `description`과 배포 안내에 SDK 0.40.0 이상을 명시하고 배포처 꾸러미에 `--min-sdk 0.40.0` 이상을 표시한다.
 
 ## 화면이 다루는 파일 (#2236)
 

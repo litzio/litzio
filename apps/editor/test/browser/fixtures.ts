@@ -206,6 +206,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   // Preserve the parent directories: the running HTTP Host pins their filesystem identities.
   "http-host-a/fixture": { files: [
     { name: "measurements.CSV", create: () => "time,value\n00:00,10\n" },
+    { name: "unsaved-review/review.csv", create: () => "time,value\n00:00,10\n" },
     { name: "README", create: () => "Synthetic source" },
     { name: "reading.pdf", create: syntheticPdf },
     { name: "bibliography.md", create: () => fixture("bibliography.md").create() },

@@ -878,7 +878,7 @@ function EditorApp() {
   }
 
   function canMoveScreen(tab: ViewTab): boolean {
-    return !windowMoveUnavailable && !busy && !operationRef.current && !continuation &&
+    return !windowMoveUnavailable && !busy && !operationRef.current && !continuation && !screenUnsavedRef.current.has(tab.id) &&
       (detached || tab.client === hostConnection.getScreenClient());
   }
 
@@ -1149,6 +1149,7 @@ function EditorApp() {
       const openDocuments = [];
       let folderRecovery: FolderRecoverySnapshot | undefined;
       let cleanupPaths: string[] = [], protectedPaths: string[] = [];
+      let unsavedScreenPaths: string[] = [];
       if (isFolder) {
         folderRecovery = await recoveryStorage.folderTrashSnapshot();
         if (openSessions().some(session => session.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
@@ -1156,7 +1157,9 @@ function EditorApp() {
           const session = sessions.current.get(tab.id);
           return session?.editorRef.current?.hasUnsavedChanges() || tab.restored;
         });
-        protectedPaths = unsaved.map(tab => tab.path);
+        unsavedScreenPaths = affectedScreens.filter(tab => sameConnection(tab.client) && screenUnsavedRef.current.has(tab.id))
+          .map(tab => tab.fileTarget.path);
+        protectedPaths = [...new Set([...unsaved.map(tab => tab.path), ...unsavedScreenPaths])];
         cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path),
           ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
       }
@@ -1196,7 +1199,7 @@ function EditorApp() {
           revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {}) });
       const { result } = reply;
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
-      const refusal = saveFirstRefusal(result, isFolder);
+      const refusal = saveFirstRefusal(result, isFolder, unsavedScreenPaths);
       if (refusal) throw refusal;
       // The rename dialog remains modal throughout the request and reloads. No tab can
       // accept new input between the dirty check and installing the new disk checkpoint.
@@ -2334,7 +2337,12 @@ function EditorApp() {
         onAddToChat={assistantAvailable ? addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
         onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
-        isFileDirty={path => { const tab = tabs.find(tab => tab.path === path); return !!(tab && sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()); }}
+        isFileDirty={path => {
+          const tab = tabs.find(tab => tab.path === path);
+          const screenClient = hostConnection.getScreenClient();
+          return Boolean(tab && sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()) ||
+            viewTabs.some(tab => tab.client === screenClient && tab.fileTarget?.path === path && screenUnsavedRef.current.has(tab.id));
+        }}
         onWidth={setSidebarSize}
         open={sidebarOpen}
         overlay={sidebarOverlay}
@@ -2417,7 +2425,8 @@ function EditorApp() {
               if (!screen && !tabs.some(tab => tab.id === id)) return;
               return {
                 returning: detached, disabled: screen ? !canMoveScreen(screen) : !canHandoff(sessions.current.get(id)),
-                disabledReason: windowMoveUnavailable ? i18n.t("This browser does not support moving tabs to another window.") : undefined,
+                disabledReason: windowMoveUnavailable ? i18n.t("This browser does not support moving tabs to another window.")
+                  : screen && screenUnsaved.has(id) ? i18n.t("Save or discard changes before moving.") : undefined,
                 run: () => detached ? returnToMain(id) : moveToWindow(id),
               };
             }}
