@@ -125,7 +125,7 @@ type ScreenFolderRequest = {
   finish(): void;
 };
 
-type SaveAsSource = { id: string; client: HostClient; path: string; extension: string; pluginFile?: ViewFileAction };
+type SaveAsSource = { id: string; client: HostClient; path: string; extension: string; sameFolderOnly?: boolean; pluginFile?: ViewFileAction };
 type SaveAsForm = SaveAsSource & { root: string; directory: string; name: string };
 
 export function App() {
@@ -202,6 +202,7 @@ function EditorApp() {
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
+  const [browseOfficialPlugins, setBrowseOfficialPlugins] = useState(false);
   const shortcutsReturnFocus = useRef<HTMLElement | null>(null);
   const [commandFileFocus, setCommandFileFocus] = useState<string | null>(null);
   const [folderFocus, setFolderFocus] = useState<string | null>(null);
@@ -1301,7 +1302,8 @@ function EditorApp() {
     const owner = sessions.current.get(id);
     if (tab && owner?.openedPath) {
       const path = owner.openedPath;
-      return { id, client: tab.client, path, extension: splitDocumentPath(path).name.match(/\.[^.]+$/)?.[0] ?? "" };
+      const extension = splitDocumentPath(path).name.match(/\.[^.]+$/)?.[0] ?? "";
+      return { id, client: tab.client, path, extension, sameFolderOnly: owner.kind === "text" && extension.toLowerCase() === ".md" };
     }
     const tabScreen = viewTabs.find(tab => tab.id === id);
     const path = tabScreen?.currentFile;
@@ -2186,7 +2188,7 @@ function EditorApp() {
       run: () => newDocument(commandReturnFocus.current) },
     { id: "open-right", kind: "command", label: i18n.t("Open to the right"), icon: PanelRightOpen,
       disabled: fullscreen || !activeId || !canSplit || busy || Boolean(continuation), takesFocus: true,
-      keywords: ["split editor group", "오른쪽 그룹 분할"], run: () => { if (activeId) moveTab(activeId, true); } },
+      keywords: ["split editor group", "오른쪽 그룹 분할", "나란히"], run: () => { if (activeId) moveTab(activeId, true); } },
     { id: "move-group", kind: "command", label: i18n.t("Move to other group"), icon: ArrowLeftRight,
       disabled: fullscreen || !activeId || !split || busy || Boolean(continuation), takesFocus: true,
       keywords: ["move tab group", "탭 그룹 이동"], run: () => { if (activeId) moveTab(activeId); } },
@@ -2524,6 +2526,8 @@ function EditorApp() {
             <SettingsDialog onAssistantSaved={() => setAssistantSettingsRevision(value => value + 1)} assistantProviderRevision={assistantProviderRevision}
                 theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
                 category={settingsCategory}
+                browseOfficialPlugins={browseOfficialPlugins}
+                onOfficialPluginsOpened={() => setBrowseOfficialPlugins(false)}
                 highlightUpdate={highlightUpdate}
                 onCategoryChange={(category) => { setSettingsCategory(category); setHighlightUpdate(false); }}
                 recoveryCount={recoveryRecords.length}
@@ -2551,7 +2555,14 @@ function EditorApp() {
           }}
         />
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
-        onOpenPluginFile={openPluginFile} onClose={() => setFileOpenDialog(undefined)} /> : null}
+        onOpenPluginFile={openPluginFile} onBrowseOfficialPlugins={() => {
+          if (operationRef.current || settingsDisabled) return;
+          settingsReturnFocus.current = fileOpenDialog.returnFocus;
+          setFileOpenDialog(undefined);
+          setSettingsCategory("plugins");
+          setBrowseOfficialPlugins(true);
+          openSettingsTab();
+        }} onClose={() => setFileOpenDialog(undefined)} /> : null}
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
@@ -2664,6 +2675,7 @@ function EditorApp() {
             ? [{ path: saveAsForm.directory, label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") }] : []),
         ] : []}
         directory={saveAsForm?.directory ?? ""}
+        fixedDirectory={saveAsForm?.sameFolderOnly}
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}

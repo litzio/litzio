@@ -36,8 +36,10 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
       ? request.postDataJSON() : undefined;
     const screenCatalogRead = screenCatalog?.action === 'screens' && screenCatalog.screenCode === false
       && Object.keys(screenCatalog).length === 2;
+    const sourceList = method === 'POST' && route === origin + '/api/plugins'
+      && request.postDataJSON()?.action === 'source-list';
     if (connectionRead) check(request.postDataJSON().root === root, 'Preview connection discovery escaped its opened folder');
-    else if (!screenCatalogRead && ['PUT','POST','DELETE'].includes(method)) writes.push(`${method} ${route.startsWith(origin + '/') ? route.slice(origin.length) : '(another origin)'}`);
+    else if (!screenCatalogRead && !sourceList && ['PUT','POST','DELETE'].includes(method)) writes.push(`${method} ${route.startsWith(origin + '/') ? route.slice(origin.length) : '(another origin)'}`);
     if (request.url().includes('preview-leak') || request.url().includes('svg11.dtd')) leaks++;
   });
   for (const name of ['archive.zip', 'README']) {
@@ -71,6 +73,11 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
   }
   check(documentReads === 0 && writes.length === 0, `File preview must never open/save a document or choose/copy an image (document reads: ${documentReads}, mutations: ${writes.join(', ')})`);
   check(leaks === 0 && !(await page.evaluate(() => window.__previewExecuted)), 'SVG executed or requested an external resource');
+  await activateRow('archive.zip');
+  await dialog().getByRole('button', { name: 'Browse official plugins', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Official source', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveCount(0);
   const direct = await page.context().newPage();
   try {
     await direct.goto(`${page.url().split('/').slice(0,3).join('/')}/api/file-preview?root=${encodeURIComponent(root)}&path=${encodeURIComponent(root + sep + 'active.svg')}`);

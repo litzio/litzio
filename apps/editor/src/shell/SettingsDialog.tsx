@@ -137,6 +137,8 @@ type SettingsDialogProps = {
   onThemeChange(theme: ThemePreference): void;
   highlightUpdate?: boolean;
   category: SettingsCategory;
+  browseOfficialPlugins?: boolean;
+  onOfficialPluginsOpened?(): void;
   onCategoryChange(category: SettingsCategory): void;
   desktop?: DesktopBridge;
   recoveryCount?: number;
@@ -149,7 +151,7 @@ type SettingsDialogProps = {
 };
 
 /** Shared local recovery settings; About and update controls require the Desktop bridge. */
-export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps) {
+export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, onOfficialPluginsOpened, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps) {
   useTranslation();
   const [screen, setScreen] = useState<HTMLDivElement | null>(null);
   useNativeHistoryBoundary(screen);
@@ -236,7 +238,7 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
                 </div>
                 {category === "plugins" && pluginSdkVersion ? <p className="type-helper">{i18n.t("Plugin SDK {{version}}", { version: pluginSdkVersion })}</p> : null}
               </header>
-              {category === "plugins" ? <PluginSettings desktop={desktop} /> : null}
+              {category === "plugins" ? <PluginSettings desktop={desktop} browseOfficialPlugins={browseOfficialPlugins} onOfficialPluginsOpened={onOfficialPluginsOpened} /> : null}
               {category === "highlights" ? <HighlightSetSettings /> : null}
               {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} /> : null}
               {category === "appearance" ? <>

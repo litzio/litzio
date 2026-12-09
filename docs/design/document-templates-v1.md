@@ -130,6 +130,7 @@ The preview uses viewport collision placement and an internally scrollable regio
 640px prefers vertical placement. No essential action exists only inside it.
 
 **New document from template** on the card reuses the existing folder/name flow.
+Its accessible name includes the template name.
 When no folder is open it first opens the folder picker. Creation passes the
 stable template ID and current UI language to the existing document PUT, then
 opens/focuses the returned native document. Cancel never writes a destination.
