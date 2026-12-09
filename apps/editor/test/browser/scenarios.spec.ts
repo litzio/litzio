@@ -226,6 +226,7 @@ for (const name of scenarios) {
     const catalogEmpty = path.join(catalogRoot, "empty");
     const catalogNew = path.join(catalogRoot, "new");
     const activationGate = path.join(catalogRoot, "activate");
+    const settingsRestartGate = path.join(runDirectory, "vite-plugin-settings-restart");
     const otherCatalogPlugins = [
       { id: "fixture.catalog-notes", name: "Notes export", description: "Save a shareable copy of your review notes." },
       { id: "fixture.catalog-layout", name: "Layout preview", description: "Preview document styles on supported PCs." },
@@ -323,7 +324,12 @@ for (const name of scenarios) {
       }`);
       writeCodePluginManifest(pluginDirectory,{id: "fixture.vite",name: "Vite fixture",version: "0.1.0",entry: "host.mjs",description: "Connection settings fixture",settingsSchema: { type: "object", properties: { serverUrl: { type: "string", title: "Service URL", minLength: 1, description: "HTTP(S) service URL" }, failure: { type: "boolean", title: "Simulate failure", description: "Simulates service availability" } }, additionalProperties: false },secrets: [{ id: "api-key", title: "Access token", scope: "connection", required: false }],operations: [{ id: "connection", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", additionalProperties: false }, outputSchema: { type: "object" } }],healthCheck: "connection",screen:"screen.jsx"});
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `import { SDK_VERSION } from '@litzio/plugin-sdk';
-export function activate(context){return {operations:{connection:()=>({ok:context.settings.failure !== true,message:context.settings.failure !== true ? "Fixture connected" : "연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요."})},status:()=>({available:true,message:SDK_VERSION}),dispose(){}}}`);
+import { existsSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
+export async function activate(context){
+  while (existsSync(${JSON.stringify(settingsRestartGate)})) await setTimeout(20);
+  return {operations:{connection:()=>({ok:context.settings.failure !== true,message:context.settings.failure !== true ? "Fixture connected" : "연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요."})},status:()=>({available:true,message:SDK_VERSION}),dispose(){}};
+}`);
     }
     if (name === "http-plugins") {
       mkdirSync(pluginDirectory, { recursive: true });
@@ -436,6 +442,10 @@ export function activate(context){return {operations:{connection:()=>({ok:contex
         }
         if (source !== undefined) writeFileSync(file, source);
         return createHash("sha256").update(readFileSync(file)).digest("hex");
+      },
+      holdSettingsRestart() {
+        writeFileSync(settingsRestartGate, "");
+        return () => rmSync(settingsRestartGate, { force: true });
       },
       catalog: {
         official: path.join(catalogAccess, "official"),
