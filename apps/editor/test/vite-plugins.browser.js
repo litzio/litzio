@@ -540,7 +540,22 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await check.click();
   await expect(dialog.getByRole("status").filter({ hasText: /^Saving…$/ })).toBeVisible();
   expect(invokes).toBe(0);
-  release();
+  const resumeRestart = pluginFixture.holdSettingsRestart();
+  try {
+    const restarting = page.waitForResponse(async response => {
+      if (!response.url().endsWith("/api/plugins") || response.request().method() !== "GET" || !response.ok()) return false;
+      const { plugins } = await response.json();
+      return plugins.some(plugin => plugin.id === "fixture.vite" && plugin.settings?.serverUrl === "https://fixture.example.test/service" && !plugin.running);
+    });
+    release();
+    await restarting;
+    // Give React a render after the in-flight list response while activation remains paused.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(check).toBeEnabled();
+    expect(invokes).toBe(0);
+  } finally {
+    resumeRestart();
+  }
   await expect(dialog.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
   await expect(dialog.getByRole("status").filter({ hasText: /^Fixture connected$/ })).toBeVisible();
   await page.unroute("**/api/plugins");

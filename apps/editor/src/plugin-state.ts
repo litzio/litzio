@@ -21,16 +21,18 @@ export function usePlugins(active = true, observeApply = false) {
   const client = useHostClient(), [plugins, setPlugins] = useState<Plugin[]>([]), [error, setError] = useState("");
   const [applyProgress, setApplyProgress] = useState<PluginApplyProgress[]>([]);
   const latestRequest = useRef(0), refreshing = useRef(0);
+  const settingsWrites = useRef(0);
   const refresh = async () => {
     const request = ++latestRequest.current;
     refreshing.current = request;
     try {
       const response = await client.request("/api/plugins");
       const value = await response.json();
-      if (request !== latestRequest.current) return;
+      // The settings response includes the list after the Host finishes restarting the plugin.
+      if (request !== latestRequest.current || settingsWrites.current) return;
       if (!response.ok) throw new Error(value.error);
       setPlugins(value.plugins); setError("");
-    } catch (e) { if (request === latestRequest.current) setError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { if (request === latestRequest.current && !settingsWrites.current) setError(e instanceof Error ? e.message : String(e)); }
     finally { if (refreshing.current === request) refreshing.current = 0; }
   };
   useEffect(() => { if (!active) return; void refresh(); const listener = (event: Event) => {
@@ -67,18 +69,24 @@ export function usePlugins(active = true, observeApply = false) {
   }, [client, active, observeApply]);
   return { plugins, error, applyProgress, async change(action: string, args: Record<string, unknown>, observationId?: string) {
     ++latestRequest.current;
-    const response = await client.request(observationId ? `/api/plugins?observationId=${encodeURIComponent(observationId)}` : "/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
-    const value = await response.json();
-    if (!response.ok) {
-      if (["enable", "settings", "secret-delete", "update", "register"].includes(action)) window.dispatchEvent(new Event("plugins-changed"));
-      if (Array.isArray(value.settingsIssues)) throw new PluginSettingsError(value.error, value.settingsIssues);
-      if (value.artifactChanged === true) throw new PluginArtifactChangedError();
-      throw new Error(value.error ?? "Plugin operation failed");
+    const writingSettings = action === "settings" && args.settings !== undefined;
+    if (writingSettings) ++settingsWrites.current;
+    try {
+      const response = await client.request(observationId ? `/api/plugins?observationId=${encodeURIComponent(observationId)}` : "/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...args }) });
+      const value = await response.json();
+      if (!response.ok) {
+        if (["enable", "settings", "secret-delete", "update", "register"].includes(action)) window.dispatchEvent(new Event("plugins-changed"));
+        if (Array.isArray(value.settingsIssues)) throw new PluginSettingsError(value.error, value.settingsIssues);
+        if (value.artifactChanged === true) throw new PluginArtifactChangedError();
+        throw new Error(value.error ?? "Plugin operation failed");
+      }
+      if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
+      else window.dispatchEvent(new Event("plugins-changed"));
+      if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error, value.reason);
+      return value as { unreferencedBundles?: number };
+    } finally {
+      if (writingSettings) --settingsWrites.current;
     }
-    if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
-    else window.dispatchEvent(new Event("plugins-changed"));
-    if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error, value.reason);
-    return value as { unreferencedBundles?: number };
   } };
 }
 
