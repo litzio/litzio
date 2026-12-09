@@ -29,6 +29,8 @@ type MainWindow = {
 };
 type ChildWindow = {
   pendingWork(): string | null;
+  currentScreenFile?(): string | undefined;
+  checkRevisions(): void;
   updateScreen?(tab: ScreenHandoff["tab"], scope: string): void;
   syncConnection?(connection: HostConnection | undefined): void;
   setScreenFolders?(folders: ScreenFolderContext): void;
@@ -62,6 +64,11 @@ export function childPendingWork(child: EditorWindow): string | null {
   if (child.closed) return null;
   try { return child.litzioChildWindow?.pendingWork() ?? null; }
   catch { return null; }
+}
+
+export function childScreenFile(child: EditorWindow): string | undefined {
+  try { return child.litzioChildWindow?.currentScreenFile?.(); }
+  catch { return undefined; }
 }
 
 const lockPrefix = "litzio:detached-document:";

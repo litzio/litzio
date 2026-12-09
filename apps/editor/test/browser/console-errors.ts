@@ -57,6 +57,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     {status:409, pathname:"/api/document", minimum:1, description:"comparison preserves the acknowledged revision and Save still conflicts"},
   ],
   "plugin-screen-code": [
+      {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision scenario waits for the injected policy refusal"},
     {status:400,pathname:"/api/folder-trash",minimum:1,maximum:1,description:"a folder containing a dirty screen file is refused"},
     {status:403,pathname:"/api/folder",minimum:1,description:"opening refusal remains separate from a successful document creation"},
     {status:400,pathname:"/api/folder",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},

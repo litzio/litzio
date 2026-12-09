@@ -42,6 +42,7 @@
 | 화면 언어 | 0.38.0 | 화면 prop `language`, SDK 타입 `ScreenLanguage`. [화면 언어](plugin-screens-v1.md#화면-언어-2299)를 따른다. |
 | 촘촘한 팝오버와 입력 | 0.39.0 | `ui.Popover`의 `compact`·`align`·닫힘 사유(`ScreenPopoverCloseReason`), `ui.Input`·`ui.Select`의 `compact`. [대화상자와 팝오버](plugin-screens-v1.md#대화상자와-팝오버)를 따른다. |
 | 화면의 미저장 변경 | 0.40.0 | 화면 prop `setUnsaved`, SDK 타입 `ScreenSetUnsaved`. [화면의 미저장 변경](plugin-screens-v1.md#화면의-미저장-변경-2316)을 따른다. |
+| 화면 파일 변경 관찰 | 0.41.0 | 선택 화면 prop `currentFileRevision`, SDK 타입 `ScreenFileRevision`. [화면 파일 변경 관찰](plugin-screens-v1.md#화면-파일-변경-관찰-2326)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |

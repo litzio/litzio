@@ -18,7 +18,7 @@
 
 ## 화면 실행
 
-플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`, `setUnsaved`, `language`를 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
+플러그인의 유일한 화면 형식은 React JS/JSX 코드다. manifest의 `screen`과 `screens[].entry`는 artifact 내부 진입 파일이다. default export 컴포넌트는 `React`, `ui`, `invoke`, `storage`, `saveDocument`, `pickPath`, `openDocument`, `confirm`, `openScreen`, `channel`, `setCurrentFile`, `setUnsaved`, `language`와 선택 prop `currentFileRevision`을 받는다. Manifest의 `fileActions`로 화면을 열거나 활성화하면 선택 prop `fileOpen`으로 대상 파일을 받는다. [파일 동작으로 열기](#파일-동작으로-열기-2018)를 따른다. 처리 코드 알림으로 열면 선택 prop `notificationOpen`을 받는다. React는 앱 인스턴스를 공유하고 CSS 토큰·글꼴은 같은 화면 트리에서 상속한다.
 
 Host는 로컬 출처를 복사하고 설치본 안에서 필요한 esbuild 번들을 준비한다. 설치본 검증에서 컴파일한 화면 코드는 같은 작업의 활성화에 재사용한다. 실행 시 npm 설치나 원격 import 해석을 하지 않는다. 화면 번들은 압축하며 inline sourcemap을 붙이지 않고, 패키지 `exports`는 `module`·`production` 조건을 함께 해석한다. `.css` import는 CSS 본문을 기본 문자열 export로 번들하므로 화면이 `<style>`로 직접 넣으며, 별도 CSS·글꼴 자산 서빙 경로는 제공하지 않는다. 압축된 화면 번들은 최대 32 MiB까지 허용하며 한도를 넘으면 대상 파일과 크기를 오류로 알린다. 불러오는 중에도 검증한 manifest의 화면 이름과 아이콘을 목록에 제공한다. 이때 목록의 `activation`은 Host가 정한 `loading` 또는 `slow`이며, 작업 막대는 아이콘을 흐리게 표시하고 Tooltip에서 불러오는 중임을 알린다. 탭을 열면 불러오는 중을 표시하며, 준비되면 같은 탭에서 화면 코드와 설치본 digest revision을 읽어 연다. 목록에서 화면이 사라지면 사용할 수 없음을 표시한다. 1440px 기준 화면은 [작업 막대](assets/plugin-startup-1918/activity-1440-light.png)와 [열린 탭](assets/plugin-startup-1918/screen-1440-light.png)이다. 원본을 편집해도 화면 revision은 유지되며, 다시 읽기가 성공하면 새 설치본의 revision을 제공한다. 대상 Host의 `/api/plugin-screens`의 screens 작업은 화면 목록과 선택적 코드를 반환한다. 파일 동작 조회도 같은 경로를 사용한다. 클라이언트는 CSP script-src의 blob 모듈로 실행한다. 샌드박스·iframe·권한 모델·서명·버전 협상은 만들지 않는다.
 
@@ -42,7 +42,7 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 떼어낸 화면의 `openScreen`은 주 창의 현재 그룹을 기준으로 동작한다. `beside: true`이면 주 창에서 같은 분할 규칙을 적용하며, 이미 열린 대상은 그 자리에서 활성화한다. `openDocument`와 저장 후 열기는 주 창의 열린 폴더와 탭을 사용한다. 새 파일 위치를 고르기 위해 폴더를 열 때도 주 창에서 폴더를 연다.
 
-파일로 연 화면은 같은 화면 ID와 파일 경로를 함께 써서 떼어낸 창의 소유권을 확인한다. 같은 브라우저의 다른 주 창이 그 탭을 떼어냈다면, 파일 동작 요청을 거절하고 알림 센터에서 해당 주 창에서 파일을 열도록 안내한 뒤 떼어낸 창에 포커스를 요청한다. 떼어낸 파일 탭에 닿는 탐색기 이름 변경·이동·삭제는 문서 탭과 같은 주 창 복귀 안내를 사용한다. 떼어낸 탭의 시작 복원 기록에는 화면, 파일 동작 ID와 진입 파일 경로를 기억한다. 시작 때 살아 있는 소유 창이 없고 화면·파일 동작·파일을 사용할 수 있으면 주 창에 다시 연다. 주 창에 복귀하거나 시작 복원이 성공하면 그 창이 기록을 지운다. 사용자가 떼어낸 창만 닫으면 자식 창을 소유한 주 창이 기록을 지운다.
+파일로 연 화면은 같은 화면 ID와 파일 경로를 함께 써서 떼어낸 창의 소유권을 확인한다. 같은 브라우저의 다른 주 창이 그 탭을 떼어냈다면, 파일 동작 요청을 거절하고 알림 센터에서 해당 주 창에서 파일을 열도록 안내한 뒤 떼어낸 창에 포커스를 요청한다. 떼어낸 화면의 진입 파일이나 화면이 `setCurrentFile`로 알린 현재 파일의 이름 변경·이동·삭제에는 문서 탭과 같은 주 창 복귀 안내를 사용한다. 떼어낸 탭의 시작 복원 기록에는 화면, 파일 동작 ID와 진입 파일 경로를 기억한다. 시작 때 살아 있는 소유 창이 없고 화면·파일 동작·파일을 사용할 수 있으면 주 창에 다시 연다. 주 창에 복귀하거나 시작 복원이 성공하면 그 창이 기록을 지운다. 사용자가 떼어낸 창만 닫으면 자식 창을 소유한 주 창이 기록을 지운다.
 
 1440px 한국어 화면에서 회로를 실행한 [주 창](assets/plugin-windows-2221/plugin-windows-main-1440-light.png)과 결과를 받은 [떼어낸 파형 창](assets/plugin-windows-2221/plugin-windows-detached-1440-light.png)을 확인할 수 있다. 어두운 테마는 [주 창](assets/plugin-windows-2221/plugin-windows-main-1440-dark.png)과 [파형 창](assets/plugin-windows-2221/plugin-windows-detached-1440-dark.png)이다.
 
@@ -141,6 +141,14 @@ hover와 키보드 포커스에서 “저장된 내용으로 사본을 만들어
 떼어낸 화면에서 저장한 사본은 주 창에 연다.
 원본 화면 탭과 원본 파일은 유지된다.
 파일 내용의 상대 경로는 이어서 처리할 플러그인이 해석한다.
+
+### 화면 파일 변경 관찰 (#2326)
+
+SDK 0.41.0 이상 화면은 선택 prop `currentFileRevision`(타입 `ScreenFileRevision`)을 받는다. 값은 현재 파일의 `{ path, revision }`이다. `fileOpen.path`와 `setCurrentFile`이 정한 대상만 열린 폴더 범위에서 확인한다. 값이 `undefined`면 관찰 대상이 없거나 아직 확인하지 않은 상태다. `revision: null`은 파일을 읽을 수 없음을 뜻한다. 일반 파일의 revision은 바이트의 SHA-256이며, HTML 보기 대상 확장자는 기존 HTML 보기와 같은 파일 상태 revision을 쓴다.
+
+리치오는 열린 폴더의 2초 확인을 재사용하고 비서 턴이 끝나면 창과 그 창에서 떼어낸 창에 확인을 요청한다. 숨긴 탭, 떼어낸 창, 파일별 탭도 각자 현재 파일의 값을 받는다. 묶음 확인에서 Host의 파일 접근 정책이 경로를 거절하면 경로별로 다시 확인해 허용된 파일의 관찰값을 전달한다. 같은 경로와 revision이 이어지면 prop 값이 유지된다. 이 값은 최근에 관찰한 저장 상태이므로 첫 관찰과 화면 자신이 저장한 결과도 포함한다.
+
+화면은 새 관찰값을 같은 경로에서 읽거나 저장한 revision과 비교해 다시 읽을지를 결정한다. 저장을 시작할 때 이미 읽었거나 자신이 저장한 revision을 비교 기준으로 남긴다. 저장 중에 관찰값이 바뀌면 성공 응답을 기다렸다가 저장 전 기준값과 이번 저장 결과를 각각 대조한다. 첫 관찰이 저장 중에 도착해도 이 기준값으로 자기 저장과 관련된 관찰을 구분할 수 있다. `setUnsaved(true)`를 보고한 화면에 외부 변경이 오면 초안을 덮어쓰지 말고 변경이 있음을 알리는 것을 권한다. 이전 클라이언트에서는 prop이 생략될 수 있으므로 `currentFileRevision?.revision`처럼 선택적으로 읽는다.
 
 ## 화면 부품
 
