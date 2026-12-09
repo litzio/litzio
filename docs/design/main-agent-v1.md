@@ -232,6 +232,8 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 입력창·머리 밝음 [전](assets/assistant-composer-1811/before-composer-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-composer-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-dark-ko.png) · 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)
 
 작업 단계는 각각 기본 접힘이다. 답을 기다리거나 전달 중인 질문·확인은 턴 하단에 보인다. 답이 전달됐거나 더 이상 답할 수 없는 질문·확인은 물은 위치에 읽기 전용 기록으로 남으며 이후 작업 단계와 답변이 그 아래에 이어진다. 같은 턴의 여러 질문과 다시 연 대화에도 같은 순서를 적용한다. 위로 읽을 때 위치를 유지하고 새 내용과 하단 이동을 안내한다.
+
+권한 이력의 결정은 결정 단추와 같은 UI 번역으로 표시한다.
 닫힌 비서 버튼은 작업 중·읽지 않은 완료·답변 필요를 구분한다. 열린 동안 상태 표시는 숨긴다.
 전송 직후 메시지를 표시하고 공급자 관측과 접수 상태를 별도로 추적한다.
 활성 답변만 화면 출력을 완만하게 표시하며 완료·중단·실패 때는 수신한 원문 전체를 즉시 표시한다.
@@ -266,7 +268,9 @@ MCP endpoint는 세션과 활성 턴에 묶이며 daemon 인증을 뜻하지 않
 다음은 소유자가 정한 제약이 아니라 현재 구현의 한계다. 실제로 막히는 사례가 나오면 고친다.
 판단이 끝나지 않은 항목도 미래 의무나 새 결정으로 바꾸지 않고 현재 상태만 적는다.
 
-1. 파일 변경 보기·되돌리기는 공급자 편집 이벤트가 있는 기존 UTF-8 파일 중 1 MiB 이하만 제공한다. 셸 직접 쓰기·생성·삭제·이동·이진 파일·diff 불일치는 경로만 남긴다.
+1. 파일 변경 보기·되돌리기는 공급자 편집 이벤트가 있는 기존 UTF-8 파일 중 1 MiB 이하만 제공한다. 셸 직접 쓰기·생성·삭제·이동·이진 파일·diff 불일치는 경로만 남긴다. 같은 대화에서 서로 다른 파일의 이름이 겹치면 변경 행과 동작 단추의 접근 가능한 이름에 문서 탭과 같은 최단 상위 폴더 구별자를 붙인다. 원문 비교가 고정 크기·줄 수 한도를 넘으면 전체 비교 한도 안내를 표시한다. 일시적인 요청 실패에는 재시도를 제공한다.
+
+   1440px 한국어 화면에서 [변경 행 라이트](assets/assistant-rows-2313/after-rows-1440-ko-light.png)·[다크](assets/assistant-rows-2313/after-rows-1440-ko-dark.png)와 [한도 안내 라이트](assets/assistant-rows-2313/after-limit-1440-ko-light.png)·[다크](assets/assistant-rows-2313/after-limit-1440-ko-dark.png)를 확인할 수 있다.
 
 2. 해당 대화에서 답변이 진행 중이면 파일 변경 보기와 되돌리기를 모두 거절한다.
 

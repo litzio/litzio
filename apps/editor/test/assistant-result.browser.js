@@ -35,8 +35,14 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
       ...files.map((file, i) => ({ id: 'created-' + i, kind: 'tool', text: 'create_document', status: 'completed', toolResult: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ path: file.path, revision: file.revision }) }] } }))] }] };
   let resumes = 0, editUndos = 0;
   const editItem = { id: "edit-files", kind: "tool", text: "기존 문서 수정", status: "completed", work: { kind: "edit" }, fileChanges: paths.slice(0, 2) };
-  conversation.turns[0].items.unshift(editItem);
+  const sameNames = ['ref.md', 'nested' + sep + 'ref.md'].map(name => root + sep + name);
+  conversation.turns[0].items.unshift(editItem, { ...editItem, id: 'edit-references', text: '참조 문서 수정', fileChanges: sameNames });
+  let comparisonFailure;
   await page.route('**/api/assistant/conversations*', route => {
+    if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'file-change-compare' && sameNames.includes(route.request().postDataJSON().path)) {
+      if (comparisonFailure) { comparisonFailure = false; return route.fulfill({ status: 503, json: { error: 'Comparison temporarily unavailable.' } }); }
+      return route.fulfill({ json: { before: 'a\n'.repeat(5000), after: 'b\n'.repeat(5001), sourceOnly: true, changed: false, missing: false } });
+    }
     if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'file-change-compare') return route.fulfill({ json: route.request().postDataJSON().path === paths[1] ? { before: files[1].source.replace('Beta.', 'Before assistant edit.'), after: files[1].source, sourceOnly: false, changed: false, missing: false } : { before: 'Before assistant edit.\n', after: 'After assistant edit.\n', sourceOnly: true, changed: false, missing: false } });
     if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'file-change-undo') { editUndos++; return route.fulfill({ json: { path: route.request().postDataJSON().path } }); }
     if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'resume') resumes++;
@@ -105,9 +111,9 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await panel.getByRole('link', { name: '계획서 열기', exact: true }).click();
   await expect(activeDocument(page)).toContainText('Goal');
   const editRows = panel.getByTestId('assistant-file-change');
-  await expect(editRows).toHaveCount(2);
+  await expect(editRows).toHaveCount(4);
+  const comparison = page.getByRole('dialog', { name: /View changes|변경 보기/ });
   const firstChange = editRows.first().getByRole('button', { name: 'View changes', exact: true, includeHidden: true });
-  const comparison = page.getByRole('dialog', { name: /View changes/ });
   // CI recorded Escape 77ms after clicking, before the Dialog's queued initial focus.
   // Hold only that focus transfer to exercise the same human-reachable window deterministically.
   const resumeDialogFocus = await page.evaluateHandle(() => {
@@ -161,6 +167,46 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await editConfirm.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(editConfirm).toBeHidden(); expect(editUndos).toBe(1);
   await expect(editor).toContainText('unsaved change');
+  const references = editRows.filter({ hasText: 'ref.md' });
+  const referenceCompare = references.last().getByText('View changes', { exact: true });
+  if (screenshots) {
+    for (const theme of ['light', 'dark']) {
+      await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
+      await page.getByTestId('ui-language').selectOption('ko');
+      await page.getByTestId('theme').selectOption(theme);
+      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await references.last().scrollIntoViewIfNeeded();
+      const capture = state => page.screenshot({
+        path: 'tmp/2313/' + state + '-1440-ko-' + theme + '.png',
+        style: '.activity-bar-status, .document-location, .sidebar-folder-header { visibility: hidden; }'
+      });
+      await capture('rows');
+      await references.last().getByText('변경 보기', { exact: true }).click();
+      await expect(comparison.getByRole('alert')).toBeVisible();
+      await capture('limit');
+      await page.keyboard.press('Escape');
+      await expect(comparison).toBeHidden();
+    }
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await page.getByTestId('ui-language').selectOption('en');
+    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  }
+  for (const [index, folder] of ['file-actions', 'nested'].entries()) {
+    const row = references.nth(index);
+    await expect(row).toContainText('ref.md — ' + folder);
+    for (const action of ['View changes', 'Undo change']) {
+      await expect(row.getByText(action, { exact: true })).toHaveAccessibleName(action + ': ref.md — ' + folder);
+    }
+  }
+  comparisonFailure = true;
+  await referenceCompare.click();
+  await expect(comparison.getByRole('alert')).toBeVisible();
+  const retry = comparison.getByRole('button', { name: 'Retry comparison' });
+  await retry.click();
+  await expect(comparison.getByRole('alert')).toHaveText('This file exceeds the full comparison limit.');
+  await expect(retry).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(comparison).toBeHidden();
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko');

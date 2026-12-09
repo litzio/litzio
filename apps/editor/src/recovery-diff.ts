@@ -15,9 +15,10 @@ export type RecoveryDiff = {
   count: number;
   wordsOmitted: boolean;
 };
-export type RecoveryDiffReply = { diff: RecoveryDiff } | { error: "budget" | "failed" };
+export type RecoveryDiffReply = { diff: RecoveryDiff } | { error: "limit" | "budget" | "failed" };
 
 export class DiffBudgetError extends Error {}
+export class DiffSizeLimitError extends DiffBudgetError {}
 // Keep line endings significant, including CRLF and missing final LF.
 const lines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
@@ -26,7 +27,7 @@ export function recoveryDiff(before: string, after: string): RecoveryDiff {
   const deadline = performance.now() + DIFF_BUDGET_MS;
   const checkBudget = () => { if (performance.now() >= deadline) throw new DiffBudgetError(); };
   if (before.length + after.length > MAX_DIFF_CHARACTERS ||
-      lines(before).length + lines(after).length > MAX_DIFF_LINES) throw new DiffBudgetError();
+      lines(before).length + lines(after).length > MAX_DIFF_LINES) throw new DiffSizeLimitError();
   checkBudget();
   const parts = diffLines(before, after, { timeout: Math.max(1, deadline - performance.now()) });
   if (!parts) throw new DiffBudgetError();

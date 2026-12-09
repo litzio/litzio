@@ -150,29 +150,29 @@ async (page, { expect, brand, screenshots }) => {
       options: ['Allow once', 'Allow for this session', 'Reject'].map(label => ({ label, description: '' })) }] } });
   refreshInput();
   await expect(pending).toContainText('열린 폴더 밖의 문서');
-  if (screenshots) for (const theme of ['light', 'dark']) {
+  for (const theme of screenshots ? ['light', 'dark'] : ['light']) {
     await page.evaluate(({ prefix, theme }) => { localStorage.setItem(prefix + '.theme', theme); localStorage.setItem(prefix + '.uiLanguage', 'ko'); }, { prefix: brand.storagePrefix, theme });
     await page.reload();
     if (!await panel.isVisible()) await trigger.click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(pending).toBeVisible();
     expect(await pending.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.screenshot({ path: `tmp/1536-evidence/approval-1440-${theme}.png`, style: ".activity-bar-status { visibility: hidden; }" });
+    if (screenshots) await page.screenshot({ path: `tmp/1536-evidence/approval-1440-${theme}.png`, style: ".activity-bar-status { visibility: hidden; }" });
   }
   await expect(pending.getByRole('radio')).toHaveCount(0);
   await expect(pending.getByRole('button', { name: /Submit answers|답변 제출/ })).toHaveCount(0);
-  await pending.getByRole('button', { name: screenshots ? '허용' : 'Allow', exact: true }).click();
+  await pending.getByRole('button', { name: '허용', exact: true }).click();
   await expect.poll(() => approvalAnswers).toEqual([{ decision: { answers: ['Allow once'] } }]);
-  await expect(panel.locator('[data-question-status="answered"]').last()).toContainText('Allow once');
-  for (const [index, label] of ['Allow for this session', 'Reject'].entries()) {
+  await expect(panel.locator('[data-question-status="answered"]').last().getByText('허용', { exact: true })).toBeVisible();
+  for (const [index, [label, translated]] of [['Allow for this session', '이번 세션 동안 허용'], ['Reject', '거절']].entries()) {
     const item = JSON.parse(JSON.stringify(conversation.turns[0].items.find(i => i.id === 'permission-card')));
     item.id = 'permission-' + index; item.question.requestId = item.id;
     item.question.status = 'pending'; delete item.question.answers;
     conversation.turns[0].items.push(item); refreshInput();
     await expect(pending).toBeVisible();
-    const button = pending.getByRole('button', { name: screenshots ? (index === 0 ? '이번 세션 동안 허용' : '거절') : label, exact: true });
+    const button = pending.getByRole('button', { name: translated, exact: true });
     await button.focus(); await button.press('Enter');
-    await expect(panel.locator('[data-question-status="answered"]').last()).toContainText(label);
+    await expect(panel.locator('[data-question-status="answered"]').last().getByText(translated, { exact: true })).toBeVisible();
     expect(approvalAnswers.at(-1)).toEqual({ decision: { answers: [label] } });
   }
   expect(approvalAnswers).toHaveLength(3);

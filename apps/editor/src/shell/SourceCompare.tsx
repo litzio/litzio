@@ -18,6 +18,7 @@ export default function SourceCompare({ load, recovery = false, assistant = fals
   const [result, setResult] = useState<Comparison>();
   const [diff, setDiff] = useState<RecoveryDiff>();
   const [error, setError] = useState("");
+  const [sizeLimited, setSizeLimited] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [current, setCurrent] = useState(0);
   const region = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export default function SourceCompare({ load, recovery = false, assistant = fals
     let computationTimeout: ReturnType<typeof setTimeout> | undefined;
     const stopWorker = () => { worker?.terminate(); worker = undefined; clearTimeout(computationTimeout); };
     const budgetError = () => i18n.t(recovery ? "Comparison is too large. Use the plaintext recovery copy." : "Comparison is too large. Narrow the changes and try again.");
-    setVisualError(""); setResult(undefined); setDiff(undefined); setError(""); setCurrent(0);
+    setVisualError(""); setResult(undefined); setDiff(undefined); setError(""); setSizeLimited(false); setCurrent(0);
     const timeout = setTimeout(() => controller.abort(), 15000);
     void load(controller.signal).then(value => {
       clearTimeout(timeout);
@@ -43,14 +44,15 @@ export default function SourceCompare({ load, recovery = false, assistant = fals
         stopWorker();
         if (!live) return;
         if ("diff" in event.data) setDiff(event.data.diff);
-        else setError(event.data.error === "budget" ? budgetError() : i18n.t("Comparison calculation failed."));
+        else if (assistant && event.data.error === "limit") setSizeLimited(true);
+        else setError(event.data.error === "failed" ? i18n.t("Comparison calculation failed.") : budgetError());
       };
       worker.onerror = () => { stopWorker(); if (live) setError(i18n.t("Comparison calculation failed.")); };
       worker.postMessage({ before: value.before, after: value.after });
     }).catch(cause => { if (live) setError(controller.signal.aborted ? i18n.t("Comparison request timed out.") : String(cause.message ?? cause)); })
       .finally(() => clearTimeout(timeout));
     return () => { live = false; clearTimeout(timeout); controller.abort(); stopWorker(); };
-  }, [load, attempt]);
+  }, [load, attempt, assistant]);
   function move(direction: number) {
     if (!diff?.count) return;
     const next = current === 0 ? (direction > 0 ? 1 : diff.count) : (current - 1 + direction + diff.count) % diff.count + 1;
@@ -60,10 +62,11 @@ export default function SourceCompare({ load, recovery = false, assistant = fals
   }
   return <section className="recovery-comparison" aria-label={i18n.t(assistant ? "View changes" : recovery ? "Recovery comparison" : "Changes before saving")}>
     {!assistant && view === "source" ? <p>{i18n.t("Current disk file → content Save would write. Canonical formatting changes are included.")}</p> : null}
-    {(!result || view === "source" && !diff) && !error && !result?.failure ? <p role="status">{result ? i18n.t("Calculating differences…") : i18n.t("Loading comparison…")}</p> : null}
+    {(!result || view === "source" && !diff) && !error && !sizeLimited && !result?.failure ? <p role="status">{result ? i18n.t("Calculating differences…") : i18n.t("Loading comparison…")}</p> : null}
     {result?.failure ? <p role="alert">{i18n.t("Save preview unavailable: {{reason}}", { reason: result.failure.message })}</p> : null}
     {(view === "source" || !result) && error ? <p role="alert">{i18n.t("Comparison unavailable: {{reason}}", { reason: error })}</p> : null}
     {(view === "source" || !result) && error ? <Button size="sm" variant="outline" onClick={() => setAttempt(attempt + 1)}>{i18n.t("Retry comparison")}</Button> : null}
+    {view === "source" && sizeLimited ? <p role="alert">{i18n.t("This file exceeds the full comparison limit.")}</p> : null}
     {result?.changed ? <p role="status">{i18n.t(recovery ? "The file changed after this record. Comparing with the current disk file." : "The file changed outside {{product}}. Comparing with the current disk file; Save will still report a conflict.")}</p> : null}
     <MissingFileNotice result={result} diff={diff} recovery={recovery} />
     {result?.fallback ? <p role="status">{i18n.t("Plaintext comparison instead of Save preview: {{reason}}", { reason: result.fallback })}</p> : null}

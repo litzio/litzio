@@ -39,7 +39,8 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "clipboard-label-paste": [{ status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "the one places.md Save of a pasted Table label equal to a heading ID, which Save refuses as on master" }],
   "assistant-result": [{ status: 403, pathname: "/api/document", minimum: 1, maximum: 1,
     queryPath: path.join(REPOSITORY_ROOT, "tmp", "assistant", "document.md"),
-    description: "a denied assistant answer link reports the Host reason in the notification center" }],
+    description: "a denied assistant answer link reports the Host reason in the notification center" },
+    { status: 503, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a temporary comparison failure offers retry" }],
   "external-change": [{ status: 409, pathname: "/api/document", minimum: 1, description: "a real external write refuses Save and offers comparison and confirmed Reload" }],
   "document-view-editing": [
     { status: 409, pathname: "/api/document", minimum: 1, maximum: 1, description: "a content-editing view keeps its edits when another program changed the file" },
