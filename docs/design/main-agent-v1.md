@@ -254,6 +254,20 @@ Copilot은 보고된 컨텍스트·세션 사용량만 표시하며 계정 한�
 
 패널의 캡처는 [비서 패널 기준](ui-patterns-v1.md#비서-패널-시각-확인-1686)을 따른다.
 
+### 결과물 자동 열기 (#2327)
+
+비서가 만든 문서·보고서·그림은 `litzio open`으로 그 작업을 보낸 주 창에 보여 준다. 명령은 공급자에 공통으로 전달하는 메시지 맥락의 `submissionId`와 비서의 `LITZIO_HOST_ORIGIN`을 쓴다. 비서가 답변에 적은 파일 링크도 직접 열 수 있다. 자동 열기의 범위는 주 창에 열린 폴더다. [Host 작업과 CLI](http-host-v1.md#file-open-2327)
+
+비서 패널에 초점이 있으면 결과 탭을 바로 활성화한다. 문서 탭에 초점이 있으면 결과 탭을 옆 그룹에 표시하고 편집 중인 탭과 키보드 초점을 유지한다. 옆 그룹을 펼칠 수 없는 폭이나 문서 전체 화면에서는 결과 탭을 뒤에 추가한다. 파일 형식 적용은 답변 링크와 탐색기의 기본 열기와 같다. 이미지 미리보기, 파일 정보와 플러그인 선택은 기존 대화 상자를 사용한다.
+편집 중에는 탭에 배치할 수 있는 결과만 자동으로 열며, 대화 상자가 필요한 결과는 답변의 기존 파일 링크로 연다.
+
+| 1440px 한국어 | 밝은 테마 | 어두운 테마 |
+| --- | --- | --- |
+| 비서 패널에 초점 | [전](assets/assistant-open-2327/before-panel-1440-ko-light.png) / [후](assets/assistant-open-2327/after-panel-1440-ko-light.png) | [전](assets/assistant-open-2327/before-panel-1440-ko-dark.png) / [후](assets/assistant-open-2327/after-panel-1440-ko-dark.png) |
+| 문서 편집 중 | [전](assets/assistant-open-2327/before-editing-1440-ko-light.png) / [후](assets/assistant-open-2327/after-editing-1440-ko-light.png) | [전](assets/assistant-open-2327/before-editing-1440-ko-dark.png) / [후](assets/assistant-open-2327/after-editing-1440-ko-dark.png) |
+
+문서 편집 중 결과를 연 [640px](assets/assistant-open-2327/after-editing-640-ko-dark.png)과 [1920×1080](assets/assistant-open-2327/after-editing-1920-ko-dark.png) 화면도 위 규칙을 따른다.
+
 ### 문서 도구와 이미지
 
 Codex dynamic tools와 ACP 연결(GitHub Copilot·Ollama)의 HTTP MCP는 같은 Host 도구 정의와 실행을 사용한다.
@@ -261,7 +275,7 @@ Codex dynamic tools와 ACP 연결(GitHub Copilot·Ollama)의 HTTP MCP는 같은 
 문서 도구가 허용하지 않는 입력 필드를 거절할 때 해당 필드와 허용 필드를 알려 준다. 일반 문서 생성에 템플릿 전용 필드를 넣으면 필드를 빼거나 템플릿을 지정하도록 안내한다.
 MCP endpoint는 세션과 활성 턴에 묶이며 daemon 인증을 뜻하지 않는다.
 터미널에서 Codex 대화를 이어갈 때도 CLI와 제품 안내 스킬을 사용한다.
-비서가 만든 파일은 답변 본문의 링크와 탐색기에서 연다. CLI 생성은 경로와 검사 결과를 보고한다.
+비서 결과물은 자동으로 열거나 답변 본문의 링크와 탐색기에서 연다. CLI 생성은 경로와 검사 결과를 보고한다.
 이미지 가져오기는 자산을 즉시 복사하고 상대 경로를 반환하며 본문 삽입과는 별개다. 자산은 명시적으로 지울 때까지 남는다.
 삽입 방법과 무관하게 문서 검사로 그림 경로를 확인한다.
 

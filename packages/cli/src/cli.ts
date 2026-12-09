@@ -144,6 +144,7 @@ const COMMANDS: CommandSpec[] = [
     details: ["Temporary verify-local-write counters for #1986. Returns sums and unique document counts without paths or document contents."] },
   { name: "plugins", group: "Serve", summary: "Manage plugins on an explicit target Host", usage: `${brand.cliCommand} plugins start <pluginId> --input <json-file>|status|stop|result <requestId>|list|notifications|file-actions <path>|install <id-or-directory>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <folder-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id>|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|secret-status <id>|secret-delete <id> <name>|storage-show <id>|storage-clear <id>|settings <id> --file <json> --host <origin> --json`, details: ["plugins scaffold [directory] --id <id> [--template greet|screen|chart]", "plugins list includes each declared public operation ID, effect, assistant flag and input schema.", "plugins install <id-or-directory> validates, bundles if needed, registers, trusts, enables and reloads. ID resolves under the Host authoring directory; repeat after edits. Validation failures return file/location diagnostics. Manual registration never executes code. Community plugins require explicit registration trust before enable; enable --trust --registration <registrationId> records trust and enables only that inspected registration. Read registrationId from plugins list; a replaced registration requires fresh confirmation. Updates retain trust until registration is removed or replaced. All plugins start disabled."] },
 
+  { name: "open", readOnly: true, group: "Serve", summary: "Open a file in a Litzio window", usage: `${brand.cliCommand} open <path> [--beside] [--host <origin>]`, details: ["The file must exist in an opened folder of the receiving window. Prints a JSON receipt when the Host queues the request.", "Uses the local daemon by default. --beside requests the other editor group."] },
   { name: "operation", group: "Serve", summary: "Invoke a declared plugin operation", usage: `${brand.cliCommand} operation invoke <pluginId.operationId> --input <json-file> --host <origin> --json`, details: ["Uses only the named Host. Does not retry or fall back to local execution."] },
   { name: "highlight-sets", group: "Serve", summary: "Manage highlight sets on a target Host",
     usage: `${brand.cliCommand} highlight-sets <command> --host <origin> --json`,
@@ -1408,6 +1409,13 @@ export function runCli(args: string[]): number {
 
 /** Asynchronous command surface; synchronous commands keep the existing runCli API. */
 export async function runCliAsync(args: string[]): Promise<number> {
+  if (args[0] === "open" && !isCommandHelpRequest(args.slice(1))) {
+    try {
+      const { requestOpenFile } = await import("./open-file.ts");
+      process.stdout.write(JSON.stringify(await requestOpenFile(args.slice(1))) + "\n");
+      return 0;
+    } catch (error) { return reportError(args, error); }
+  }
   if (args[0] === "local-write-statistics" && !isCommandHelpRequest(args.slice(1))) {
     try {
       if (args.length !== 4 || args[1] !== "--host" || args[3] !== "--json") throw new Error(commandHelp(args[0]));

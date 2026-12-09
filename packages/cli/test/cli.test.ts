@@ -31,6 +31,7 @@ import {
 import { textRevision } from "@litzio/file-commit";
 import { runCli, runCliAsync } from "../src/cli.ts";
 import { handleDocumentRequest } from "../../../apps/editor/server/document-api.ts";
+import { OPEN_FILE_ROUTE, OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
 import { versionText } from "../src/version.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 
@@ -150,6 +151,53 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   assert.match(JSON.parse(stdout).error, /already exists/);
   assert.equal(readFileSync(destination, "utf8"), "original");
   assert.equal(readFileSync(source, "utf8"), "new");
+});
+
+test("open CLI forwards relative paths, placement and the active assistant submission to its Host", async t => {
+  const origin = "http://127.0.0.1:5180";
+  const original = { ...process.env };
+  t.after(() => { for (const key of ["LITZIO_HOST_ORIGIN", "LITZIO_ASSISTANT_CLI", OPEN_SUBMISSION_ENV]) {
+    if (original[key] === undefined) delete process.env[key]; else process.env[key] = original[key];
+  } });
+  delete process.env.LITZIO_ASSISTANT_CLI;
+  delete process.env[OPEN_SUBMISSION_ENV];
+  const requests: unknown[] = [];
+  let output = "", error = "", refused = false;
+  const writeStdout = process.stdout.write.bind(process.stdout), writeStderr = process.stderr.write.bind(process.stderr);
+  t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return writeStdout(text);
+    output += text; return true;
+  });
+  t.mock.method(process.stderr, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return writeStderr(text);
+    error += text; return true;
+  });
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.href, origin + OPEN_FILE_ROUTE);
+    assert.equal(init.method, "POST");
+    assert.equal(new Headers(init.headers).get("Origin"), origin);
+    const body = JSON.parse(init.body as string);
+    requests.push(body);
+    return refused ? Response.json({ error: "The file is missing." }, { status: 400 })
+      : Response.json({ status: "queued", id: "open-request", path: body.path, beside: body.beside }, { status: 202 });
+  });
+  const file = "합성 보고서.md";
+  assert.equal(await runCliAsync(["open", file, "--host", origin]), 0);
+  assert.deepEqual(JSON.parse(output), { status: "queued", id: "open-request", path: path.resolve(file), beside: false });
+  assert.deepEqual(requests.pop(), { path: path.resolve(file), beside: false });
+  process.env.LITZIO_HOST_ORIGIN = origin;
+  process.env.LITZIO_ASSISTANT_CLI = "litzio";
+  assert.equal(await runCliAsync(["open", file]), 1);
+  assert.match(error, /submission ID/);
+  assert.equal(requests.length, 0);
+  process.env[OPEN_SUBMISSION_ENV] = "current-submission";
+  assert.equal(await runCliAsync(["open", file, "--beside"]), 0);
+  assert.deepEqual(requests.pop(), { path: path.resolve(file), beside: true, submissionId: "current-submission" });
+  assert.equal(await runCliAsync(["open", file, "--host", "http://127.0.0.1:5181"]), 1);
+  assert.equal(requests.length, 0, "an explicit override cannot send the context to a different Host");
+  refused = true;
+  assert.equal(await runCliAsync(["open", file]), 1);
+  assert.match(error, /The file is missing/);
 });
 
 test("duplicate CLI prints the Host receipt and refuses a path outside the root", async t => {
@@ -853,7 +901,7 @@ test("litzio help exits successfully", () => {
       "Edit — tables": ["insert-table", "insert-table-row", "insert-table-column", "remove-table-row", "remove-table-column", "move-table-row", "move-table-column", "update-table-alignment", "update-table-caption", "insert-table-note", "update-table-note", "remove-table-note", "move-table-note", "update-table-cell"],
       "Edit — labels, footnotes and numbering": ["insert-citation", "insert-footnote", "insert-target", "remove-citation", "remove-footnote", "update-bibliography", "update-citation", "update-endnote-numbering", "update-enumerator", "update-footnote", "update-heading-numbering", "update-label", "update-numbering-mode", "update-reference-templates", "update-status", "update-title"],
       "Format": ["format"],
-      "Serve": ["app-reset", "assistant", "daemon", "highlight-sets", "local-write-statistics", "operation", "plugins"],
+      "Serve": ["app-reset", "assistant", "daemon", "highlight-sets", "local-write-statistics", "open", "operation", "plugins"],
     };
     const expectedCommands = Object.values(expectedGroups).flat();
     const listed: string[] = [];

@@ -66,6 +66,8 @@ export type AssistantConversation = AssistantConversationInfo & { turns: Assista
   copilotUsage?: { cost?: { amount: number; currency: string }; prompt?: { totalTokens: number; inputTokens: number; outputTokens: number; thoughtTokens?: number | null; cachedReadTokens?: number | null; cachedWriteTokens?: number | null } };
   tokenUsage?: { used: number; limit: number | null } };
 export type AssistantConversationInput = Pick<AssistantExecutionSettings, "model" | "reasoningEffort"> & { submissionId?: string; id?: string; message: string; references?: string[]; skills?: { name: string; path: string }[];
+  /** In-memory destination for file open requests from this submission. */
+  windowId?: string;
   /** Display identities only; checked against existing opened roots, never an access grant. */
   /** User-selected conversation overrides; never persisted as global defaults. */
   provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"];

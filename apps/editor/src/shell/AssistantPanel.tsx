@@ -48,10 +48,10 @@ type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string };
   onReferenceConsumed(request: { path: string }): void;
-  documentPath: string; folders: string[]; documentDirty: boolean };
+  windowId: string; documentPath: string; folders: string[]; documentDirty: boolean };
 
 /** A concrete shell surface; it does not introduce a plugin contribution API. */
-export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
+export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
   useTranslation();
   const client = useHostClient();
   const request = createAssistantRequest(client);
@@ -77,7 +77,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume } = useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
-    folders, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
+    folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
   const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);

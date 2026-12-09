@@ -8,6 +8,7 @@ import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
+import type { OpenFileIntent } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
@@ -136,6 +137,7 @@ export function App() {
 
 function EditorApp() {
   const detached = Boolean(detachedToken);
+  const [windowId] = useState(() => crypto.getRandomValues(new Uint32Array(4)).join("-"));
   const windowMoveUnavailable = !detached && !supportsDetachedDocuments();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   useEffect(observeHighlightSets, []);
@@ -307,7 +309,7 @@ function EditorApp() {
           rememberDetachedScreen(target, true);
         }
       }
-      child.child.focus();
+      if (!placement?.preserveFocus) child.child.focus();
       return true;
     }
     const existingGroup = navigation.groups.find(group => group.tabs.includes(id));
@@ -330,7 +332,7 @@ function EditorApp() {
       else if (group) activateTab(id);
       else placeTab(id);
       if (restore) rememberDetachedScreen(target, false);
-      if (!focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+      if (!placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     };
     if (existingGroup && !fileOpen && !restore) admit();
     else {
@@ -503,6 +505,9 @@ function EditorApp() {
 
   const { referenceRequest, addToChat, consumeReference } =
     useAssistantReferenceHandoff({ assistantReturn, setAssistantOpen });
+  const queuedOpens = useRef(Promise.resolve());
+  const openQueuedFileRef = useRef(openQueuedFile);
+  openQueuedFileRef.current = openQueuedFile;
   // Restore folder context before opening tabs, including their bibliography resources.
   const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current).map(owner => {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
@@ -525,7 +530,12 @@ function EditorApp() {
       } }];
     }),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })),
-  !!detachedScreenFolders?.roots.length);
+  !!detachedScreenFolders?.roots.length, detached ? undefined : {
+    id: windowId,
+    receive(files, client) {
+      for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
+    },
+  });
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   // A screen's file reaches the assistant only while one of the opened folders contains it.
@@ -769,7 +779,7 @@ function EditorApp() {
 
   function placeTab(id: string, group = navigation.focused, position?: TabPosition): void {
     cancelOpen(group);
-    navigate({ type: "open", id, group, before: position?.before, leading: position?.leading });
+    navigate({ ...position, type: "open", id, group });
     rememberTabs();
   }
   const rightGroup = navigation.groups[1]?.id ?? 1 - navigation.groups[0]!.id;
@@ -836,15 +846,15 @@ function EditorApp() {
     setError, operationRef, setOperation,
   });
 
-  function focusDetached(path: string): boolean {
+  function focusDetached(path: string, focus = true): boolean {
     const item = [...detachedTabs.current.values()].find(item => item.moved && item.target.kind === "document" && item.target.path === path && !item.child.closed);
     if (!item) return false;
-    item.child.focus();
+    if (focus) item.child.focus();
     return true;
   }
 
-  async function focusDetachedDocument(client: HostClient, path: string): Promise<boolean> {
-    return focusDetached(path) || await findDetachedDocument(client.url("/"), path, true);
+  async function focusDetachedDocument(client: HostClient, path: string, focus = true): Promise<boolean> {
+    return focusDetached(path, focus) || await findDetachedDocument(client.url("/"), path, focus);
   }
 
   function canHandoff(owner?: EditorSession): owner is EditorSession {
@@ -1544,7 +1554,7 @@ function EditorApp() {
     client.assertCurrent();
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
-    if (focusDetached(requestedPath)) return "";
+    if (focusDetached(requestedPath, !position?.preserveFocus)) return "";
     if (isHtmlPreviewFile(requestedPath)) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
       const root = folders.rootOf(requestedPath);
@@ -1601,7 +1611,7 @@ function EditorApp() {
       if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
       guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
-      if (await focusDetachedDocument(client, next.path)) return "";
+      if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) return "";
       if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
       guard?.check();
       preservedPaths.current.delete(next.path);
@@ -1833,13 +1843,13 @@ function EditorApp() {
     return message === "";
   }
 
-  function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient) {
+  function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
     if (opensFileTab(entry)) {
       if (sidebarOverlay) closeSidebar();
-      void openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
-      return;
+      return openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
     }
     const candidates = defaultFilePluginActions(screens, entry);
+    if (tabsOnly && candidates.length !== 1) return;
     if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
     else if (busy || continuation || candidates.length === 1 && !openPluginFile(candidates[0]!, entry.path, placement)) {
       if (linkClient) setError({ key: "The linked file could not be opened: {{path}}", values: { path: entry.name } });
@@ -1867,7 +1877,7 @@ function EditorApp() {
     return openAbsoluteFileLink(path, target, client);
   }
 
-  async function openAbsoluteFileLink(path: string, target: string, client: HostClient, allowOutsideDocument = false) {
+  async function openAbsoluteFileLink(path: string, target: string, client: HostClient, allowOutsideDocument = false, afterListing?: (entry: FolderEntry) => void | Promise<unknown>) {
     const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     const root = folders.rootOf(path);
     const openedRoot = openedRoots.find(item => item.path === root);
@@ -1892,10 +1902,31 @@ function EditorApp() {
       }
       const entry = listing.entries.find(entry => entry.path === path && entry.kind !== "folder");
       if (!entry) throw new UiError({ key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
-      openDefaultFileRef.current(entry, openedRoot.path, returnFocus, undefined, client);
+      if (afterListing) await afterListing(entry);
+      else await openDefaultFileRef.current(entry, openedRoot.path, returnFocus, undefined, client);
     } catch (cause) {
       setError(cause instanceof UiError ? cause.detail : { key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
     }
+  }
+
+  async function openQueuedFile(intent: OpenFileIntent, client: HostClient) {
+    if (client !== getHostClient()) return;
+    await openAbsoluteFileLink(intent.path, intent.path, client, false, entry => placeQueuedFileRef.current(entry, client, intent.beside));
+  }
+
+  const placeQueuedFileRef = useRef(placeQueuedFile);
+  placeQueuedFileRef.current = placeQueuedFile;
+  function placeQueuedFile(entry: FolderEntry, client: HostClient, beside: boolean) {
+    const root = folders.rootOf(entry.path);
+    if (!root || client !== getHostClient()) return;
+    const focus = globalThis.document.activeElement;
+    const editing = Boolean(activeId && focus?.closest("[data-document-tab], [data-editor-group]"));
+    if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
+    const otherGroup = navigation.groups.find(group => group.id !== navigation.focused)?.id ?? rightGroup;
+    const placement = (beside || editing) && activeId && canSplit && !fullscreen
+      ? { group: otherGroup, preserveFocus: editing }
+      : editing ? { group: navigation.focused, preserveFocus: true, background: true } : undefined;
+    return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client, editing);
   }
 
   // Startup tab restoration lists/reveals child folders but respects remembered section collapse.
@@ -2646,7 +2677,7 @@ function EditorApp() {
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
-      {assistantAvailable ? <AssistantPanel key="local" onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
+      {assistantAvailable ? <AssistantPanel key="local" windowId={windowId} onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
         onTurnFinished={onAssistantTurnFinished}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
         onOpen={(path, client) => openAbsoluteFileLink(path, path, client, true)}

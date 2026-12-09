@@ -31,12 +31,13 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
     startupOverrides.current.add(file.path);
     const existing = openedTab(latestTabs.current, file.path);
     const target = splitAvailable.current ? group : focused;
-    if (existing) placeTab(existing.id, target, position);
+    const placement = position?.preserveFocus && target !== group ? { ...position, background: true } : position;
+    if (existing) placeTab(existing.id, target, placement);
     else {
       const id = `document-${++nextId.current}`;
       const recoveryId = newRecoveryId();
       setTabs(previous => [...previous, { client, id, path: file.path, file, recoveryId }]);
-      placeTab(id, target, position);
+      placeTab(id, target, placement);
     }
   }
   async function restoreRecovery(record: RecoveryRecord): Promise<void> {

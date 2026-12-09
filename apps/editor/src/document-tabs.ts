@@ -20,13 +20,17 @@ export type TabPosition = {
   before?: string | null;
   /** A new group created at the left edge goes before the remaining group. */
   leading?: boolean;
+  /** Display the opened tab in its group while preserving the user's focused group. */
+  preserveFocus?: boolean;
+  /** Keep the group's current tab visible when opening in the background. */
+  background?: boolean;
 };
 export type TabPlacement = TabPosition & { group: number };
 export const initialEditorGroups: EditorGroups = { groups: [{ id: 0, tabs: [], active: null }], focused: 0 };
 export type GroupAction =
   | { type: "reset"; tabs: string[]; active: string | null }
   | { type: "select"; id: string }
-  | ({ type: "open"; id: string; group?: number; background?: boolean } & TabPosition)
+  | ({ type: "open"; id: string; group?: number } & TabPosition)
   | { type: "close"; id: string }
   | { type: "merge" };
 
@@ -44,7 +48,9 @@ export function editorGroups(state: EditorGroups, action: GroupAction): EditorGr
   }
   const target = action.type === "open" ? action.group ?? state.focused : undefined;
   if (action.type === "open" && owner?.id === target && (action.before === undefined || action.before === action.id)) {
-    return action.background ? state : editorGroups(state, { type: "select", id: action.id });
+    if (action.background) return state;
+    if (action.preserveFocus) return { ...state, groups: state.groups.map(group => group === owner ? { ...group, active: action.id } : group) };
+    return editorGroups(state, { type: "select", id: action.id });
   }
   let groups = state.groups.map(group => {
     if (group === owner) {
@@ -70,7 +76,7 @@ export function editorGroups(state: EditorGroups, action: GroupAction): EditorGr
   }
   groups = groups.filter(group => group.tabs.length);
   if (!groups.length) return initialEditorGroups;
-  const focused = target ?? state.focused;
+  const focused = action.type === "open" && !action.preserveFocus ? target! : state.focused;
   return { groups, focused: groups.some(group => group.id === focused) ? focused : groups[0]!.id };
 }
 

@@ -36,7 +36,7 @@
 | [ADR-0018: Desktop의 원격 Host 등록과 여러 Host 보기](adr/0018-desktop-remote-hosts.md) | Superseded | 리치오의 목적과 #1595의 단일 로컬 연결 결정으로 대체됐다. |
 | [ADR-0019: 공식 플러그인과 커뮤니티 플러그인](adr/0019-plugin-tiers.md) | Accepted | 플러그인의 공식 공급·유지 책임과 공통 SDK·신뢰·Host 실행·자격 증명 소유권을 정한다. 비서는 플러그인과 독립된 제품 기능이다. |
 | [ADR-0020: 플러그인 구조와 공통 UI](adr/0020-plugin-architecture.md) | Accepted | 공통 공개 SDK·패키지, Host 하위 프로세스·등록 단위 신뢰·reload·Windows secret과 비서 제작·관리의 공용 작업·CLI 경계를 정한다. |
-| [ADR-0021: 범용 에이전트 비서](adr/0021-general-agent-assistant.md) | Accepted | 범용 비서의 원본 직접 수정, CLI·스킬 기본, 공급자 권한과 앱 데이터 작업 폴더를 정한다. 활성 문서의 저장 경로는 메시지에 직접 전달한다. |
+| [ADR-0021: 범용 에이전트 비서](adr/0021-general-agent-assistant.md) | Accepted | 범용 비서의 원본 직접 수정, CLI·스킬 기본, 공급자 권한과 앱 데이터 작업 폴더를 정한다. 활성 문서의 저장 경로는 메시지에, 결과물 열기 의도는 창에 전달한다. |
 | [ADR-0022: 플러그인 화면 코드](adr/0022-plugin-screen-code.md) | Accepted | 플러그인이 React 화면 코드를 제공하고 공통 부품·Core 의미·공식 저장 경로를 사용하는 경계를 정한다. 적용 범위는 같은 PC/개발 Host다. |
 | [ADR-0023: 표 칸 줄바꿈과 표 주석](adr/0023-table-inline-breaks-and-notes.md) | Accepted | 직사각형 MyST 표의 인라인 줄바꿈과 표가 소유하는 주석 문단의 저장 형식을 정한다. |
 | [ADR-0024: 복잡한 표의 저장 형식과 편집기 전환](adr/0024-complex-tables.md) | Accepted | 복잡한 격자에만 쓰는 HTML 부분집합, Core와 인터페이스 계약, 편집기 전환 순서를 정한다. |
@@ -58,7 +58,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [Filesystem Host boundary](design/filesystem-host-boundary-v1.md) | Implemented | Vite·Desktop·HTTP Host가 공유하는 파일·asset·folder 작업과 revision·공식 쓰기 경계를 정의한다. |
 | [플러그인 실행·제작 계약](design/plugin-stage1-v1.md) | Implemented | 플러그인 manifest·공개 작업·오류, Node 실행·신뢰·설치·reload·설정·secret·스킬·처리 코드 알림과 CLI·비서 제작 절차를 정의한다. |
 | [플러그인 화면 코드](design/plugin-screens-v1.md) | Implemented | React 화면 코드·공통 부품·invoke·receipt, 화면 저장소·피드백의 세 자리, 공식 새 문서 저장·DocumentView(구조를 잠근 내용 편집 포함)·연결 띠·파일/폴더 선택·문서 탭 열기와 비서에게 전달하는 화면이 다루는 파일을 정의한다. 화면은 단일 연결의 고정 client와 열린 폴더 범위를 사용한다. |
-| [HTTP Host](design/http-host-v1.md) | Implemented | daemon CLI·탐색·수명·상태·버전·Root와 HTTP/Origin·프록시 경계, Desktop의 로컬 연결을 정의한다. |
+| [HTTP Host](design/http-host-v1.md) | Implemented | daemon CLI·탐색·수명·상태·버전·Root와 HTTP/Origin·프록시 경계, Desktop의 로컬 연결과 단방향 파일 열기를 정의한다. |
 | [Desktop distribution and updates](design/desktop-distribution-v1.md) | Implemented | Windows Electron/NSIS 패키징·Stable/Beta 업데이트·서명·게시와 로컬 daemon 연결·종료 보호를 정의한다. |
 | [Desktop app icon](design/app-icon-v1.md) | Implemented | 승인된 SVG 원본·크기별 ICO, 브랜드 통합·재생성과 픽셀 검사 및 Windows 검증 경계를 정의한다. |
 | [Folder picker](design/folder-picker-v1.md) | Implemented | Host 폴더·파일·이미지의 공통 목록 선택·정렬·경로 탐색, 열린 폴더 기억 및 새 문서·폴더 생성의 화면 동작을 정의한다. |

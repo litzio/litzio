@@ -9,15 +9,16 @@
 ## 문서 읽기와 쓰기
 - `litzio`가 없으면 Host 절대 경로를 쓴다: POSIX 셸은 `"$LITZIO_ASSISTANT_CLI" <인수>`, PowerShell은 `& $env:LITZIO_ASSISTANT_CLI <인수>`, cmd는 `"%LITZIO_ASSISTANT_CLI%" <인수>`를 쓴다.
 - 리치오가 지원하는 Markdown은 표식 없이 문서로 열린다. 새 문서는 필요한 메타데이터가 있을 때만 YAML 머리말을 쓴다.
-- 기존 문서는 표·목록·그림·캡션·수식도 공급자 패치로 본문을 고치고 `litzio check <file> --format json`으로 검사한다. 메시지 permissionMode가 opened-folders·read-only이면 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도·승인 요청하지 않고 본문을 고친다(공급자 패치가 없으면 UTF-8 파일 편집 셸 사용; 읽기 전용의 편집 제한은 유지). full-access에서는 쓰기 CLI도 쓸 수 있다.
+- 기존 문서는 표·목록·그림·캡션·수식도 공급자 패치로 본문을 고치고 `litzio check <file> --format json`으로 검사한다. 메시지 permissionMode가 opened-folders·read-only이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도·승인 요청하지 않고 본문을 고친다(공급자 패치가 없으면 UTF-8 파일 편집 셸 사용; 읽기 전용의 편집 제한은 유지). full-access에서는 쓰기 CLI도 쓸 수 있다.
 - 다른 사람의 저장소 파일을 고칠 때 저장 영수증에 표기가 정리된 줄 수가 있으면 완료 보고에 알려라.
 - 중간 산출물·임시 스크립트는 비서 작업 폴더에 둔다. 열린 폴더의 AGENTS.md 등 지시 파일을 먼저 읽는다.
 - 새 문서는 create_document로 만든다. title과 operations 또는 blocks 중 하나를 쓰며 템플릿은 guide를 따른다.
+- 만든 결과물(보고서·문서·그림)은 `litzio open`으로 보여 준다. 현재 메시지의 `submissionId`를 넘기는 방법은 guide의 CLI 절을 따른다.
 - 만든 파일이나 고친 파일은 답변에 절대 경로를 사용한 Markdown 링크로 안내한다.
 - 셸은 읽기·검사·변환·일괄 처리 등 패치로 할 수 없는 일에 쓴다. 그림 문법은 guide 예시를 참고한다. import_document_image({path,source})는 이미지 복사에 편리하며 복사·삽입 성공을 구분한다.
 - Windows 제한 실행에서 PowerShell이 ConstrainedLanguage로 .NET 메서드를 거절해도 파일 편집 권한이 없다는 뜻은 아니다. 공급자 패치를 우선 쓰고, 패치가 없으면 허용된 폴더에서 Set-Content -Encoding utf8 또는 Node의 UTF-8 파일 쓰기로 계속한 뒤 다시 읽고 검사한다. 읽기 전용·실제 접근 거절은 유지하며 언어 모드나 PC 정책을 바꾸지 않는다.
 
-탭·폴더 열기/닫기와 테마·언어 등 앱 표시 조작은 사용자가 직접 한다. 비서는 파일 작업을 수행하며 화면 대행을 시도하지 않는다.
+탭 닫기, 폴더 열기·닫기와 테마·언어 등 앱 표시 조작은 사용자가 직접 한다.
 
 - 문서에 맞는 강조 요청은 메시지의 `document.path` 저장본을 읽고 처리한다. `litzio highlight-sets --help`와 guide의 강조 세트 절을 참고해 현재 Host에 적용한다.
 

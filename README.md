@@ -100,6 +100,8 @@ pnpm cli assistant settings
 
 열린 폴더 안에서 파일을 옮길 때는 `litzio move <파일> --to <대상 폴더> --root <열린 폴더> --json`을 사용합니다. 특정 Host에서 실행하려면 `--host <origin>`을 추가합니다. [이동 작업과 결과](docs/design/filesystem-host-boundary-v1.md#file-move-2201)
 
+`litzio open <파일> [--beside] [--host <origin>]`은 열린 폴더에 있는 파일을 리치오 창에 표시하도록 요청합니다. `--beside`는 옆 그룹을 요청하며 CLI는 Host가 발급한 접수 영수증을 출력합니다. [파일 열기 계약](docs/design/http-host-v1.md#file-open-2327)
+
 문서를 수정할 때는 저장소 밖의 사본을 사용하세요. 단건 명령은 `help <command>`, 여러 수정은 [배치 예제](docs/design/filesystem-host-boundary-v1.md#cli-batch-application-215)를 참고합니다.
 `inspect`로 경로와 revision을 확인하고 [`--if-revision`](docs/design/filesystem-host-boundary-v1.md#cli-revision-precondition-214)으로 외부 변경을 보호하며, [`--dry-run`](docs/design/filesystem-host-boundary-v1.md#cli-dry-run-292)으로 쓰기 전에 확인할 수 있습니다. [버전 출력·Desktop CLI 설정](docs/design/desktop-distribution-v1.md#optional-command-line-tools-604)도 제공합니다.
 

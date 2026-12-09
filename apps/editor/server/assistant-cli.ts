@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync, lstatSync, readlinkSync, unlinkSync, symlinkS
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { brand } from "../../../brand.ts";
+import { OPEN_SUBMISSION_ENV } from "../shared/open-file.ts";
 
 export { hostCli } from "./host-cli.ts";
 import type { HostCli as AssistantCli } from "./host-cli.ts";
@@ -29,7 +30,7 @@ export function assistantCliEnvironment(cwd: string, cli: AssistantCli, inherite
   const env: NodeJS.ProcessEnv = { ...inherited, LITZIO_PLUGINS: hostPaths().plugins, LITZIO_ASSISTANT_CWD: cwd, LITZIO_ASSISTANT_CLI: path.resolve(directory, brand.cliCommand + (process.platform === "win32" ? ".cmd" : "")) };
   // Only the owning listener supplies this internal contract; never inherit a
   // parent assistant's target or discover another running Host.
-  for (const key of Object.keys(env)) if (key.toUpperCase() === "LITZIO_HOST_ORIGIN") delete env[key];
+  for (const key of Object.keys(env)) if (["LITZIO_HOST_ORIGIN", OPEN_SUBMISSION_ENV].includes(key.toUpperCase())) delete env[key];
   if (hostOrigin) env.LITZIO_HOST_ORIGIN = hostOrigin;
   const key = Object.keys(env).find(key => key.toUpperCase() === "PATH") ?? "PATH";
   env[key] = directory + path.delimiter + (env[key] ?? "");

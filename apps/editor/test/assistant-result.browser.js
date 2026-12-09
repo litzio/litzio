@@ -61,6 +61,69 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await expect(panel.getByRole('textbox')).toBeEnabled();
   await panel.getByRole('textbox').fill('문서 두 개를 만들어 주세요'); await panel.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(panel.getByRole('link', { name: '계획서 열기', exact: true })).toBeVisible();
+  const reportName = '검토 보고서.md', memoName = '비교 메모.md';
+  for (const [name, title, text] of [[reportName, '검토 보고서', '시제품의 전압과 온도 측정 결과를 정리했습니다.'],
+    [memoName, '비교 메모', '두 시험 조건의 차이를 비교합니다.']]) {
+    const response = await page.request.put(origin + '/api/document', { headers: { Origin: origin, Connection: 'close' },
+      data: { path: root + sep + name, authoring: { title, inputs: [{ key: 'summary', blocks: [{ kind: 'paragraph', text }] }] } } });
+    expect(response.ok()).toBe(true);
+  }
+  // The Host tests exercise assistant submission routing. Use the actual Host queue and Explorer
+  // poll here so the browser assertions cover the focus handoff, including a dirty editor.
+  await page.waitForResponse(response => response.url().startsWith(origin + '/api/folder-version?root=') &&
+    response.url().includes('&openTake=1') && response.ok());
+  const queueOpen = async name => {
+    const response = await page.request.post(origin + '/api/open-file', { headers: { Origin: origin, Connection: 'close' }, data: { path: root + sep + name } });
+    const receipt = await response.json();
+    expect(response.status(), receipt.error).toBe(202);
+    expect(receipt.status).toBe('queued');
+  };
+  const closeResult = name => page.locator('.document-tab').filter({ has: page.getByRole('tab', { name, exact: true }) }).locator('.document-tab-close').click();
+  const captureOpen = (state, width, theme) => page.screenshot({
+    path: `tmp/2327/${state}-${width}-ko-${theme}.png`, animations: 'disabled',
+    maskColor: theme === 'light' ? '#ececf0' : '#292c33',
+    mask: [page.locator('.activity-bar-status'), page.locator('.document-location'), page.locator('.sidebar-folder-header')],
+  });
+  const openWithPanelFocus = async theme => {
+    const composer = panel.getByRole('textbox');
+    await composer.focus();
+    await expect(composer).toBeFocused();
+    if (theme) await captureOpen('before-panel', 1440, theme);
+    await queueOpen(reportName);
+    await expect(activeDocument(page)).toContainText('시제품의 전압과 온도 측정 결과를 정리했습니다.');
+    await expect(composer).toBeFocused();
+    if (theme) await captureOpen('after-panel', 1440, theme);
+    await closeResult(reportName);
+  };
+  const openWhileEditing = async (width, theme) => {
+    const explorer = page.getByTestId('activity-bar').locator('[data-activity-id="explorer"]');
+    // At 1440px the docked Assistant and Explorer together leave less than two groups' minimum width.
+    const collapse = width === 1440 && await explorer.getAttribute('aria-expanded') === 'true';
+    if (collapse) await explorer.click();
+    const editor = activeDocument(page).locator('.tiptap');
+    await editor.locator('h2').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(' 전압 점검 초안');
+    await expect(editor).toBeFocused();
+    const focusGroup = page.locator('[data-editor-group][data-focused="true"]');
+    await expect(focusGroup.getByRole('tab', { name: 'a.md' })).toHaveAttribute('aria-selected', 'true');
+    if (theme && width === 1440) await captureOpen('before-editing', width, theme);
+    await queueOpen('diagram.svg');
+    await queueOpen(memoName);
+    const memo = page.getByRole('tab', { name: memoName });
+    await expect(memo).toHaveAttribute('aria-selected', width === 640 ? 'false' : 'true');
+    if (width === 640) await expect(page.getByRole('tabpanel', { name: memoName })).toBeHidden();
+    else await expect(page.getByRole('tabpanel', { name: memoName })).toContainText('두 시험 조건의 차이를 비교합니다.');
+    await expect(page.getByRole('dialog', { name: 'diagram.svg', exact: true })).toHaveCount(0);
+    await expect(focusGroup.getByRole('tab', { name: 'a.md' })).toHaveAttribute('aria-selected', 'true');
+    await expect(editor).toBeFocused();
+    await expect(editor).toContainText('전압 점검 초안');
+    if (theme) await captureOpen('after-editing', width, theme);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).not.toContainText('전압 점검 초안');
+    await closeResult(memoName);
+    if (collapse) await explorer.click();
+  };
   if (screenshots) {
     for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
@@ -72,10 +135,22 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
         maskColor: theme === 'light' ? '#ececf0' : '#292c33',
         mask: [page.locator('.activity-bar-status'), page.locator('.document-location'), page.locator('.sidebar-folder-header')]
       });
+      await openWithPanelFocus(theme);
+      await openWhileEditing(1440, theme);
     }
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openWhileEditing(1920, 'dark');
+    await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+    await page.setViewportSize({ width: 640, height: 1000 });
+    await openWhileEditing(640, 'dark');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await page.getByTestId('ui-language').selectOption('en');
     await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  } else {
+    await openWithPanelFocus();
+    await openWhileEditing(1440);
   }
   const reportLink = panel.getByRole('link', { name: '보고서 열기', exact: true });
   await reportLink.click();

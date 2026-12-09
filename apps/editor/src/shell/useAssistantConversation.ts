@@ -47,10 +47,10 @@ const choicesFrom = {
  * attribution. App owns the local submission list; this hook only reads and updates it.
  * Hiding the panel keeps observation and the submission scope; leaving the conversation or provider ends the scope.
  */
-export function useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, documentPath, catalog, onChooseProvider }: {
+export function useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
   request: Request; open: boolean; settingsRevision: number;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>;
-  onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; documentPath: string;
+  onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; windowId: string; documentPath: string;
   onTurnFinished(): void;
   /** The model list shown in the calling render; settings defaults take its agent mode. */
   catalog(): AiModels | undefined;
@@ -223,7 +223,7 @@ export function useAssistantConversation({ request, open, settingsRevision, subm
     schedule();
     return () => { alive = false; clearTimeout(timer); };
   }, [observe, conversation?.id, observationReady, enabled, setup, settingsRevision]);
-  const sendBody = (submissionId: string, id: string | undefined, message: string, sendProvider: AiProvider, files: AssistantFileReference[]) => ({ action: "send", submissionId, id, message,
+  const sendBody = (submissionId: string, id: string | undefined, message: string, sendProvider: AiProvider, files: AssistantFileReference[]) => ({ action: "send", submissionId, windowId, id, message,
     provider: sendProvider, permissionMode, model, reasoningEffort: effort, ...(providerEngine(provider) === "acp" && mode ? { mode } : {}), references: files.filter(file => file.kind !== "skill").map(file => file.path),
     skills: files.filter(file => file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document: documentPath ? { path: documentPath } : undefined });
   const markUnknown = (submissionId: string, error: unknown) => setSubmissions(previous => previous.map(item => item.receipt.id === submissionId && item.receipt.status !== "accepted"
