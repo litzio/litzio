@@ -186,6 +186,8 @@ Host는 daemon 데이터 폴더의 `plugin-storage`에 ID별 UTF-8 JSON 파일�
 
 `plugins list` 출력의 `pluginSdkVersion`은 `POST /api/plugins`의 `list` 응답에 포함된 대상 Host의 SDK 버전이다.
 
+HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, effect, assistant, inputSchema }]`로 제공한다. `id`는 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`는 manifest 선언이다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
+
 `plugins storage-show <id>`는 ID와 저장 내용(`storage`)을 반환하고, `plugins storage-clear <id>`는 해당 ID의 내용을 지운다. 두 명령은 제거된 ID에도 적용되며, `storage-clear`로 손상된 파일을 명시적으로 지울 수 있다. 명시적 `--host`로 `POST /api/plugins`의 동명 action을 호출하며 Host 공용 receipt를 받는다.
 
 ### 플러그인 데이터 폴더 (#2118)
@@ -344,6 +346,8 @@ loopback(127.* 또는 ::1) HTTP Host는 listen 완료 후 해당 listener의 정
 비서 CLI의 자동 주소 전달은 기존 HTTP 허용 목록을 바꾸지 않는다. non-loopback·wildcard·IPv4-mapped IPv6 bind에는 주소를 전달하지 않는다. 이 개발/검사용 구성에서는 자동 주소를 필요로 하는 비서의 Host 대상 CLI 호출만 주소 없음으로 분명히 실패하며, public-origin이나 다른 loopback 주소를 추측하지 않는다. 수동으로 명시한 CLI --host와 기존 HTTP 허용 판정은 유지한다.
 
 제작 폴더 안의 artifact는 설정된 경로와 scaffold가 반환한 canonical 경로 모두로 validate/install/dependencies/bundle할 수 있다. 경로가 허용된 제작 폴더 아래인지 확인한 뒤 Windows 8.3 이름·부모 alias를 canonical 경로로 해석하고, 고정 root 및 요청 쓰기 범위를 다시 검사한다. alias가 범위 밖을 가리키거나 root가 바뀌면 거부한다. validate/install의 디렉터리 단계 거부는 `file:"artifact directory"`, `path:"directory"`와 접근 범위·존재·권한·root/link 조건을 설명하는 안전한 진단을 반환하며 OS 오류의 절대 경로를 노출하지 않는다.
+
+Host 진입 파일의 문법 오류에는 manifest의 진입 파일 경로와 종류 `JavaScript syntax error`를 반환한다. JSON 파일의 문법 오류 종류는 `JSON syntax error`다.
 
 npm은 앱에 실은 압축 파일에서 필요할 때 준비한다. 의존성 설치는 lifecycle scripts/native build를 실행하지 않는다. esbuild와 공개 SDK를 배포물에 싣고 artifact 밖 Host runtime에서 SDK를 제공한다. 외부 plugin이 checkout/private 모듈을 import하지 못하게 한다. 출처 복사에서 `.git`은 제외하고 실제 파일로 준비된 `node_modules`는 로컬 번들과 Node 런타임 import를 위해 포함한다. 링크는 거부한다. 의존성이 준비되어 있으면 설치본에서 번들하며, 의존성 폴더 없이 배포한 패키지는 동봉한 번들을 사용한다. `plugins bundle`과 설치본·검증의 화면 컴파일은 압축(inline sourcemap 없음)·`module`/`production` 조건·`.css` 문자열 import와 32 MiB 상한을 사용한다([화면 실행](plugin-screens-v1.md#화면-실행)). 로컬 폴더의 설치·다시 읽기는 네트워크에서 패키지를 내려받지 않는다. GitHub 출처는 lockfile로 의존성을 준비한다([GitHub 출처](#github-출처)). 레지스트리·프록시는 제작 중 의존성 설치에서 기존 npm 설정을 사용한다. npm 캐시·로그는 명령줄 인자로 Host 데이터 폴더의 `plugin-npm` 아래에 두어 프로젝트·사용자 npmrc보다 우선한다.
 

@@ -396,6 +396,8 @@ export function changeFor(command: string, flags: string[], deferEndnotes = fals
   }
 }
 
+const PATH_FORMAT_ERROR = '--path must be comma-separated non-negative integers. Enter inspect path [2,0,1] as "2,0,1".';
+
 /** Adapt JSON options to the existing CLI flag parser, without interpreting document semantics. */
 function batchCommand(operation: unknown): { command: string; flags: string[] } {
   if (operation === null || typeof operation !== "object" || Array.isArray(operation)) {
@@ -414,7 +416,7 @@ function batchCommand(operation: unknown): { command: string; flags: string[] } 
       || (command === "insert-table" && key === "align");
     if (json ? value === null || !["object", "string"].includes(typeof value)
       : !["string", "number", "boolean"].includes(typeof value)) {
-      throw new Error(`${name} must be ${json ? "an object, array or string" : "a string, number or boolean"}`);
+      throw new Error(key === "path" ? PATH_FORMAT_ERROR : `${name} must be ${json ? "an object, array or string" : "a string, number or boolean"}`);
     }
     if (SWITCH_OPTIONS.has(name)) {
       if (value !== true) throw new Error(`${key} must be true`);
@@ -618,7 +620,7 @@ function pathFlag(args: string[]): NodePath {
   const raw = flag(args, "--path");
   const path = raw.split(",").map((part) => part.trim() === "" ? NaN : Number(part.trim()));
   if (path.length === 0 || path.some((index) => !Number.isInteger(index) || index < 0)) {
-    throw new Error("--path must be comma-separated non-negative integers");
+    throw new Error(PATH_FORMAT_ERROR);
   }
   return path;
 }

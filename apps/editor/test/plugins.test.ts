@@ -1736,6 +1736,12 @@ test("authoring: scaffold, nonexecuting validation, attach, invoke and fresh rel
     writeFileSync(manifestFile, manifest); writeFileSync(entry, source);
     await executePluginTool(host, { action: "register", directory }, e => activity.push(e));
     assert.deepEqual(activity.at(-1), { action: "register", id, outcome: "success" });
+    const listed = (await host.list())[0]!;
+    assert.equal(listed.enabled, false);
+    const [greet] = JSON.parse(manifest).operations;
+    assert.deepEqual(listed.operations, [{
+      id: `${id}.greet`, effect: "read", assistant: true, inputSchema: greet.inputSchema,
+    }]);
     const trust = async () => host.invoke("trust", { id, registrationId: (await host.list())[0]!.registrationId });
     await trust(); await host.invoke("enable", { id });
     assert.deepEqual((await host.invokeOperation(`${id}.greet`, { name: "World" })).result, { greeting: "Hello, World!" });
@@ -2049,9 +2055,10 @@ test("validation diagnostics never expose source values through Host, assistant,
     const manifest = readFileSync(path.join(directory, "litzio-plugin.json"), "utf8");
     const source = readFileSync(path.join(directory, "host.mjs"), "utf8");
     const activities: unknown[] = [];
-    const check = async (file: string) => {
+    const check = async (file: string, kind?: string) => {
       const result: any = await host.invoke("validate", { directory });
       assert.equal(result.valid, false); assert.ok(result.errors.length);
+      if (kind) assert.equal(result.errors[0].kind, kind);
       assert.equal(result.errors[0].file, file);
       assert.ok(Object.hasOwn(result.errors[0], "line")); assert.ok(Object.hasOwn(result.errors[0], "column"));
       assert.equal(JSON.stringify(result).includes(secret), false);
@@ -2075,15 +2082,20 @@ test("validation diagnostics never expose source values through Host, assistant,
     writeFileSync(path.join(directory, "litzio-plugin.json"), `{ "token": "${secret}", broken }`);
     await check("litzio-plugin.json");
     const syntax: any = await host.invoke("validate", { directory });
+    assert.equal(syntax.errors[0].kind, "JSON syntax error");
     assert.equal(syntax.errors[0].path, "$");
     assert.match(syntax.errors[0].message, /Invalid syntax/);
     assert.equal(syntax.errors[0].line, 1);
     assert.ok(syntax.errors[0].column > 1);
     writeFileSync(path.join(directory, "litzio-plugin.json"), manifest);
     writeFileSync(path.join(directory, "host.mjs"), `const ${secret} = ;`);
-    await check("host entry");
+    const installSyntax = await host.invoke("install", { directory }) as { errors: { kind: string }[] };
+    assert.equal(installSyntax.errors[0].kind, "JavaScript syntax error");
+    await check("host.mjs", "JavaScript syntax error");
+    const validateSyntax = await host.invoke("validate", { directory }) as { errors: unknown };
+    assert.deepEqual(installSyntax.errors, validateSyntax.errors);
     writeFileSync(path.join(directory, "host.mjs"), source.replace("greet:", `"${secret}":`));
-    await check("host entry");
+    await check("host.mjs");
   } finally { stdout.mock.restore(); stderr.mock.restore(); await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 

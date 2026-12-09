@@ -1963,7 +1963,7 @@ test("CLI rejects empty NodePath segments in single and batch writes while accep
     for (const locator of ["1,,0", "1, ,0", ",1,0", "1,0,", "", " "]) {
       const single = run(["update-table-cell", file, "--path", locator, "--text", "Changed"]);
       assert.equal(single.status, 1, locator);
-      assert.match(single.stderr, /--path must be comma-separated non-negative integers/);
+      assert.match(single.stderr, /--path must be comma-separated non-negative integers.*\[2,0,1\].*"2,0,1"/);
       assert.deepEqual(readFileSync(file), original, locator);
 
       writeFileSync(operations, JSON.stringify([
@@ -1972,9 +1972,15 @@ test("CLI rejects empty NodePath segments in single and batch writes while accep
       ]));
       const batch = run(["apply-batch", file, "--operations", operations]);
       assert.equal(batch.status, 1, locator);
-      assert.match(batch.stderr, /operation 2 \(update-table-cell\): --path must be comma-separated non-negative integers; nothing was written/);
+      assert.match(batch.stderr, /operation 2 \(update-table-cell\): --path must be comma-separated non-negative integers.*\[2,0,1\].*"2,0,1".*; nothing was written/);
       assert.deepEqual(readFileSync(file), original, locator);
     }
+
+    writeFileSync(operations, JSON.stringify([{ command: "update-table-cell", path: [1, 0, 0], text: "Changed" }]));
+    const arrayPath = run(["apply-batch", file, "--operations", operations]);
+    assert.equal(arrayPath.status, 1);
+    assert.match(arrayPath.stderr, /operation 1 \(update-table-cell\): .*\[2,0,1\].*"2,0,1".*; nothing was written/);
+    assert.deepEqual(readFileSync(file), original);
 
     const single = run(["update-table-cell", file, "--path", " 1 , 0 , 0 ", "--text", "Single"]);
     assert.equal(single.status, 0, single.stderr);
@@ -3423,6 +3429,9 @@ test("compare returns shared JSON receipts without changing either file; rejects
 });
 
 test("plugin CLI forwards authoring and registration consent without implicit approval", async t => {
+  const help = run(["plugins", "scaffold", "--help"]);
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--template greet\|screen\|chart/);
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
     if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL }));
