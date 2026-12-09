@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { createAssistantHost } from "../server/assistant-host.ts";
+import { assistantToolValue } from "../server/assistant-tool-results.ts";
 import { ProviderConnections } from "../server/provider-connections.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
@@ -832,6 +833,12 @@ test("image import shares add-only Host and CLI behavior with document tools and
   assert.equal(first.path, "./assets/image.png"); assert.equal(second.path, "./assets/image-2.png");
   assert.deepEqual(readFileSync(path.join(root, first.path)), png);
   assert.deepEqual(readFileSync(source), png);
+  const missing = { path: file, source: path.join(root, "missing.png") };
+  const unavailable = assistantToolValue(invoke(missing), { threadId: "", turnId: "", callId: "", tool: "import_document_image", arguments: missing });
+  assert.equal(unavailable.errorKind, "unavailable");
+  assert.equal(unavailable.recovery.tool, "list_documents");
+  assert.deepEqual(unavailable.recovery.arguments, { path: root });
+  assert.match(unavailable.recovery.instruction, /image source path/i);
   assert.equal(invoke({ path: file, source: external }).errorKind, "forbidden");
   assert.equal(invoke({ path: file, source: external }, { permissionMode: "full-access", folders: documentFolders([], "full-access", access) }).receipt.outcome, "success");
   assert.equal(invoke({ path: file, source: external }, { permissionMode: "full-access", access: new RootAccess([root]) }).errorKind, "forbidden");
@@ -881,6 +888,23 @@ test("structured creation reuse Core batches and report image readiness separate
   assert.equal(serialize(parse(created.source)), created.source);
   assert.deepEqual(getEditableDocument(parse(created.source)).blocks.map(block => block.block), ["table", "list", "figure", "figure", "figure", "equation"]);
   assert.equal(invoke("create_document", { path: file, title: "Conflict", operations }).errorKind, "conflict");
+  const invalidOperations = [...operations, { command: "remove-block", at: 99999 }];
+  for (const args of [
+    { path: file, title: "Conflict", operations: invalidOperations },
+    { path: file, template: "missing" },
+  ]) {
+    const conflict = assistantToolValue(invoke("create_document", args), { threadId: "", turnId: "", callId: "", tool: "create_document", arguments: args });
+    assert.equal(conflict.errorKind, "conflict");
+    assert.equal(conflict.receipt.outcome, "failure");
+    assert.match(conflict.recovery.instruction, /litzio apply-batch/);
+    assert.equal(readFileSync(file, "utf8"), created.source);
+  }
+  const missingFolder = path.join(root, "missing");
+  const args = { path: path.join(missingFolder, "new.md"), title: "New", blocks: [] };
+  const unavailable = assistantToolValue(invoke("create_document", args), { threadId: "", turnId: "", callId: "", tool: "create_document", arguments: args });
+  assert.equal(unavailable.errorKind, "unavailable");
+  assert.equal(unavailable.recovery.tool, "list_documents");
+  assert.deepEqual(unavailable.recovery.arguments, { path: missingFolder });
   const bad = path.join(root, "bad.md");
   for (const field of ["language", "unexpected"]) {
     const result = invoke("create_document", { path: bad, title: "Bad", blocks: [], [field]: "value" });
@@ -892,7 +916,7 @@ test("structured creation reuse Core batches and report image readiness separate
   }
   for (const input of [
     { path: bad, title: "Bad", operations, blocks: [] },
-    { path: bad, title: "Bad", operations: [...operations, { command: "remove-block", at: 99999 }] },
+    { path: bad, title: "Bad", operations: invalidOperations },
     { path: bad, title: "Bad", operations: [] },
   ]) assert.equal(invoke("create_document", input).errorKind, "invalid_input");
   assert.equal(existsSync(bad), false);
