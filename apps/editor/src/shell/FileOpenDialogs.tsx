@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import type { TabPlacement } from "../document-tabs.ts";
 import { i18n } from "../i18n.ts";
-import { usePluginSources } from "../PluginSources.tsx";
+import { usePluginSources } from "../plugin-source-registry.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import { defaultViewFileActions, viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
