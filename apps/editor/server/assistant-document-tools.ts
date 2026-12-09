@@ -1,5 +1,6 @@
 import { importDocumentImageAsset } from "./asset-api.ts";
 import { COMMAND_OPTIONS, isEditCommand, applyDocumentBatch } from "./document-edit-commands.ts";
+import { lstatSync } from "node:fs";
 import path from "node:path";
 import { createDocument, updateDocumentTitle, insertParagraph, insertHeading, bodyEndIndex, serialize, validateStructure, DocumentDiagnosticError } from "@litzio/core";
 import { createDocumentSourceFile } from "./document-create.ts";
@@ -14,7 +15,7 @@ const operations = { type: "array", minItems: 1, items: { type: "object", proper
 const structuredHelp = "Use existing apply-batch commands: insert-table {at:'end',cells:[['Name','Status'],['A','Done']],caption:'Summary'}, insert-list {at:'end',list:{ordered:false,items:[{content:[{kind:'text',text:'Item'}]}]}}, insert-figure {at:'end',image:'images/chart.png',caption:'Chart',alt:'Chart'}, update-figure {path:'2',caption:'Revised'}, update-table-caption {path:'1',text:'Summary'}, update-table-cell {path:'1,0,0',text:'Name'}. Table cells accept InlineContent break nodes. Use insert-table-note, update-table-note, move-table-note and remove-table-note for table-owned paragraphs. Also supports existing code, equation, quote, admonition and other CLI/Core commands. import_document_image is a convenient way to copy images and obtain relative paths. Regardless of insertion method, run litzio check to verify figure paths. Report asset readiness separately.";
 export const documentTools = [
   { type: "function", name: "import_document_image", description: "Copy an existing image file into the target document assets folder and return its relative path for insert-figure. Adds a file immediately without changing document text; the asset remains until explicitly removed. Never overwrites. Requires opened-folders or full-access; outside-folder sources require opening the containing folder or Full access.", inputSchema: { type: "object", properties: { path: string, source: string }, required: ["path", "source"], additionalProperties: false } },
-  { type: "function", name: "create_document", description: "Create a new Litzio .md document at an unused path. Use this tool for creation only. Restricted modes require an opened folder; full-access permits outside paths within Host Roots. Supply title and either operations (applied to an empty document before creation) or plain-text paragraph/heading blocks. Do not combine operations and blocks. Alternatively supply path, template and optional language for an authorized template (without title/blocks/operations). " + structuredHelp, inputSchema: { type: "object", properties: { ...templateOperations.create.inputSchema.properties, title: string, operations, blocks: { type: "array", items: { oneOf: [
+  { type: "function", name: "create_document", description: "Create a new Litzio .md document at an unused path. To edit an existing document, use a permitted file patch or litzio apply-batch in full-access. Restricted modes require an opened folder; full-access permits outside paths within Host Roots. Supply title and either operations (applied to an empty document before creation) or plain-text paragraph/heading blocks. Do not combine operations and blocks. Alternatively supply path, template and optional language for an authorized template (without title/blocks/operations). " + structuredHelp, inputSchema: { type: "object", properties: { ...templateOperations.create.inputSchema.properties, title: string, operations, blocks: { type: "array", items: { oneOf: [
     { type: "object", properties: { type: { const: "paragraph" }, text: string }, required: ["type", "text"], additionalProperties: false },
     { type: "object", properties: { type: { const: "heading" }, text: string, level: { type: "integer", minimum: 1, maximum: 6 } }, required: ["type", "text", "level"], additionalProperties: false },
   ] } } }, required: ["path"], additionalProperties: false } },
@@ -40,10 +41,17 @@ export function executeDocumentTool(name: string, input: unknown, scope: Documen
 
 function execute(name: string, input: unknown, scope: DocumentToolScope) {
   if (!documentTools.some(tool => tool.name === name)) throw new Error("Unknown document tool.");
-  if (name === "create_document" && input && typeof input === "object" && "template" in input) return executeTemplateOperation("create", input, scope);
   const value = input as { path: string; title: string; operations?: unknown; blocks: { type: string; text: string; level: number }[] };
   const invalid = (message: string): never => { throw new DocumentDiagnosticError("invalid-operation", message); };
   if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.path !== "string" || !path.isAbsolute(value.path)) invalid("An absolute path is required.");
+  let creationPath: string | undefined;
+  if (name === "create_document") {
+    if (!scope.folders) throw Object.assign(new Error("No opened folders for this turn."), { errorKind: "forbidden" });
+    if (scope.permissionMode !== "opened-folders" && scope.permissionMode !== "full-access") throw Object.assign(new Error("Document creation is read-only for this turn."), { errorKind: "forbidden" });
+    creationPath = scope.folders.resolve(accessPath(value.path, scope.access, true), true);
+    if (lstatSync(creationPath, { throwIfNoEntry: false })) throw Object.assign(new Error("file already exists"), { errorKind: "conflict" });
+    if ("template" in value) return executeTemplateOperation("create", value, scope);
+  }
   const keys = name === "import_document_image" ? ["path", "source"] : name === "create_document" ? ["path", "title", "blocks", "operations"] : ["path"];
   const unsupported = Object.keys(value).find(key => !keys.includes(key));
   if (unsupported) invalid(`Unsupported field: ${unsupported}. Allowed fields: ${keys.join(", ")}.${name === "create_document" && Object.keys(templateOperations.create.inputSchema.properties).includes(unsupported) ? ` ${unsupported} is only for template creation; remove it or supply template.` : ""}`);
@@ -56,9 +64,7 @@ function execute(name: string, input: unknown, scope: DocumentToolScope) {
     const file = scope.folders.resolve(accessPath(source, scope.access));
     return importDocumentImageAsset(target, file, scope.access);
   }
-  const create = name === "create_document";
-  if (create && scope.permissionMode !== "opened-folders" && scope.permissionMode !== "full-access") throw Object.assign(new Error("Document creation is read-only for this turn."),{errorKind:"forbidden"});
-  const file = scope.folders.resolve(accessPath(value.path, scope.access, create), create);
+  const file = creationPath ?? scope.folders.resolve(accessPath(value.path, scope.access));
   if (name === "read_document") {
     const { path, source, revision } = loadEditorFile(file, scope.access);
     return { path, source, revision };

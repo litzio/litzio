@@ -756,7 +756,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.match(generatedGuide, /templates save <name> --from <file> --description <text>/);
   assert.match(generatedGuide, /save_template.*name,from,description/);
   assert.match(generatedGuide, /미저장 편집 내용은 전달되지 않는다.*먼저 저장/);
-  assert.match(generatedGuide, /CLI 생성에는 리치오 결과 카드·카드 Undo가 없/);
+  assert.match(generatedGuide, /답변의 파일 링크.*변경 행에서 되돌릴 수 있다/);
   assert.match(instructions, /uncertain.*쓰기를 재실행하지 않는다.*기존 requestId.*먼저 조회/);
   assert.match(instructions, /상태 미발견은 쓰기가 없었다는 증거가 아니다/);
   assert.match(instructions, /accepted:true.*저장.*렌더 확인·답변 수신을 뜻하지 않는다/);

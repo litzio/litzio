@@ -6,7 +6,7 @@ import type { AssistantConversation, AssistantConversationItem } from "../shared
 export function displayToolResult(result:NonNullable<AssistantConversationItem["toolResult"]>) {
   const bytes=Buffer.byteLength(JSON.stringify(result.contentItems),"utf8");
   if(bytes<=16*1024)return result;
-  // Creation cards use the small receipt, never the returned source, for Open/Undo.
+  // Retain file identity and revision when omitting the returned document source.
   const receipts=result.contentItems.flatMap<any>(part=>{
     if(part.type!=="inputText" || !part.text)return [];
     try {const value=JSON.parse(part.text);

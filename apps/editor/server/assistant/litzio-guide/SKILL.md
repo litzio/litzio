@@ -10,7 +10,7 @@ description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어�
 - 설정에서 외관·언어·문서 환경·비서를 조정한다. 비서 설정은 공급자(Codex·GitHub Copilot·Ollama)·모델·추론 강도·기본 언어·권한 모드를 고른다. Ollama는 Host의 Ollama 모델을 Copilot CLI로 실행하며 Ollama 주소는 Ollama 진단에서 고친다. 기본 언어는 대화 없이 시작하는 작업에 사용된다.
 - Copilot CLI 추론 강도 변경은 새 대화가 필요하다. ACP thought-level과 Agent/Plan은 다음 메시지에 적용된다. Full access는 sandbox를 해제하고 도구·경로·네트워크 접근을 자동 승인한다. 진단은 연결·계정 상태, 공통 환경은 작업 폴더·지시문·로컬 스킬을 보여 준다.
 - Codex dynamic tools와 Copilot·Ollama HTTP MCP는 같은 Host 도구를 제공한다. 실제 제공된 도구를 사용한다. 앱의 탭·폴더 열기/닫기·표시 설정은 사용자가 직접 조작한다.
-- 새 문서 결과 카드에서 열기·생성 Undo를 할 수 있다. 디스크 변경·미저장 편집에 대한 기존 확인과 나중 변경 시 삭제 거부는 유지된다.
+- 새 문서는 답변의 파일 링크로 연다. 기존 문서 편집은 변경 행에서 되돌릴 수 있다.
 
 ## 강조 세트
 - 메시지의 `document.path`에 있는 저장본을 읽는다. 문서 종류와 실제 표현에 맞는 세트가 있는지 `litzio highlight-sets list`와 `presets`로 확인한다. `highlight-sets --help`를 참고하고 `--host`에는 `LITZIO_HOST_ORIGIN`을 쓴다.
@@ -51,7 +51,7 @@ description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어�
 - 전체 접근의 파일 복제 CLI: litzio duplicate <file> --root <열린-폴더> --json은 저장본을 같은 폴더의 `<이름> (사본).<확장자>`(있으면 `(사본 2)`…)로 복사하며 덮어쓰지 않는다.
 - 다른 이름으로 저장: litzio save-as <file> <target> --root <원본이-속한-열린-폴더> --json은 같은 확장자로 배타 생성한다. 다른 열린 Root는 --target-root로 지정한다. 다른 폴더에 저장하는 네이티브 Markdown의 그림과 상대 파일 링크는 기존 대상을 가리키며 대상 Root 안에 있어야 한다. 플러그인 파일은 --bytes로 저장본 바이트를 복사한다.
 - 전체 접근의 템플릿 CLI: litzio templates list --json --language <ko|en>, litzio templates read <id> --json --language <ko|en>, litzio create <new-file> --template <id> --language <ko|en>, litzio templates save <name> --from <file> --description <text>를 사용한다.
-- CLI 생성에는 리치오 결과 카드·카드 Undo가 없으므로 경로·검사 결과를 텍스트로 보고한다.
+- CLI 생성은 경로와 검사 결과를 보고한다.
 
 - 구조가 필요한 읽기는 `litzio inspect <file> --format json`의 Core `content`를 사용한다. `text`는 요약이다. 표 캡션은 `caption`, 목록은 `items[].content`와 `items[].list`이며 그림 캡션·셀·미주 정의에도 `content`가 있다. 체크리스트는 `checklist: true`와 항목별 `checked`다.
 - 취소선은 `~~문구~~`를 쓴다. 참고·팁·중요·경고·위험 알림의 첫 줄은 `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`이고, 본문은 `>`로 시작하는 한 문단이다. 캡션·라벨·번호 옵션이 없는 단독 그림은 `![대체 텍스트](./sample.png)`로 쓴다. 중첩 목록 앞 빈 줄은 하위 목록이 문단을 끊을 수 있는 경우 생략한다.
