@@ -1717,7 +1717,14 @@ function EditorApp() {
       } else if (tab.kind === "screen") {
         await reopenScreen(tab);
       } else if (tab.kind === "conversation") {
-        if (!assistant.tabs.openTab(tab.entry, false, tab.draft)) setError({ key: "Wait for the current operation to finish." });
+        // An open tab of the conversation is chosen; its composer takes the kept text only while empty. Text it could not
+        // take stays in the history below the next record, so it neither replaces typing nor blocks older records.
+        if (assistant.tabs.reveal(tab.entry.id)) {
+          if (tab.draft && !assistant.tabs.restoreDraft(tab.entry.id, tab.draft)) closedTabs.current.splice(Math.max(0, closedTabs.current.length - 1), 0, tab);
+        } else if (!assistant.tabs.openTab(tab.entry, false, tab.draft)) {
+          closedTabs.current.push(tab);
+          setError({ key: "Wait for the current operation to finish." });
+        }
       } else if (tab.kind === "settings") {
         focusAfterClose.current = true;
         openSettingsTab();

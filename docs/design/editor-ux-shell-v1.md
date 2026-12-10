@@ -2169,8 +2169,11 @@ after the name stays empty. Conversation tabs take part in the tab row like othe
 range Close commands, Ctrl+W, [Reopen closed tab](#reopen-closed-tab-2040), Open to the right, Move to other group,
 drag between groups and [full screen](#tab-full-screen-2037). They have no Move to new window. Closing one never
 asks: a turn in progress keeps going on the Host and stays in the roster. Reopen closed tab opens the conversation
-again as a tab of the focused group, with the unsent text the tab had; its attached files and images are not kept. Conversation tabs live for the page;
-Reload does not restore them.
+again as a tab of the focused group, with the unsent text the tab had; its attached files and images are not kept.
+When the conversation is open in a tab again, Reopen closed tab selects that tab and puts the text into its composer
+only while the composer is empty; otherwise the text stays in the history below the next record, so the next Reopen
+closed tab opens that record. When the panel shows the conversation, it moves to the reopened tab with the text.
+Conversation tabs live for the page; Reload does not restore them.
 
 The tab holds one conversation view, as the panel does: the panel's context line, transcript, composer and choices,
 questions and errors. The context line, transcript and composer keep to the document column width (`--layout-content-width`) in a wide group and use the

@@ -13,8 +13,11 @@ export const tabConversation = (tabId: string | null | undefined) => tabId?.star
  * `draft` is the unsent text a reopened tab starts with.
  */
 export type ConversationTab = { id: string; entry: AssistantConversationInfo; draft?: string };
-/** What a mounted tab view offers the window: show a reply delivered elsewhere, take the keyboard focus, its unsent text. */
-export type ConversationTabView = { show(conversation: AssistantConversation): void; focus(): void; draft(): string };
+/**
+ * What a mounted tab view offers the window: show a reply delivered elsewhere, take the keyboard focus, its unsent
+ * text, and put kept text into its composer while that is empty (false when it already has text).
+ */
+export type ConversationTabView = { show(conversation: AssistantConversation): void; focus(): void; draft(): string; restore(text: string): boolean };
 
 /**
  * Where the window's conversations are open. A conversation is open in one place only: the Assistant panel or one
@@ -84,6 +87,8 @@ export function useConversationTabs({ navigation, focusOnly, place, select }: {
     showAnswered: (conversation: AssistantConversation) => views.current.get(conversation.id)?.show(conversation),
     focus: (target: "panel" | string) => setLastFocused(target),
     focusView,
+    /** Puts a closed tab's kept text into the open tab of its conversation; false when that composer has text. */
+    restoreDraft: (conversationId: string, text: string) => views.current.get(conversationId)?.restore(text) ?? false,
   };
 }
 

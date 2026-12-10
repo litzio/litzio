@@ -184,16 +184,54 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await expect(row('주간 보고 정리').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');
 
   // Reopen closed tab brings the conversation back as a tab, with the turn that finished meanwhile.
-  await page.keyboard.press('Control+Slash');
   const commands = page.getByRole('dialog', { name: '커맨드 센터', exact: true });
-  await commands.getByRole('combobox').fill('> 닫은 탭 다시 열기');
-  await commands.getByRole('option', { name: '닫은 탭 다시 열기', exact: true }).click();
+  const reopenClosed = async () => {
+    await page.keyboard.press('Control+Slash');
+    await commands.getByRole('combobox').fill('> 닫은 탭 다시 열기');
+    await commands.getByRole('option', { name: '닫은 탭 다시 열기', exact: true }).click();
+    await expect(commands).toBeHidden();
+  };
+  await reopenClosed();
   await expect(tab('주간 보고 정리')).toHaveAttribute('aria-selected', 'true');
   await expect(view('report')).toContainText('주간 보고 정리: 새 답변을 마쳤습니다.');
   // The text typed before closing comes back with the tab; attached files and images do not.
   await expect(message('report')).toHaveValue('닫기 전에 쓰던 글');
   await message('report').fill('');
   await expect(row('주간 보고 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state', /./);
+  const closeReport = () => page.getByRole('button', { name: '주간 보고 정리 닫기', exact: true }).click();
+  // Opened again before Reopen closed tab, the conversation's tab takes the kept text into its empty composer.
+  await message('report').fill('다시 연 탭으로 갈 글');
+  await closeReport();
+  await rowMenu('주간 보고 정리', '탭으로 열기');
+  await expect(message('report')).toHaveValue('');
+  await reopenClosed();
+  await expect(message('report')).toHaveValue('다시 연 탭으로 갈 글');
+  // Text typed there meanwhile is not replaced; the kept record moves below the next one, which opens next.
+  const technical = page.locator('[data-editor-group="0"]').getByRole('tab', { name: /^technical-document\.md/ });
+  await page.getByRole('button', { name: 'technical-document.md 닫기', exact: true }).click();
+  await expect(technical).toHaveCount(0);
+  await closeReport();
+  await rowMenu('주간 보고 정리', '탭으로 열기');
+  await message('report').fill('새로 쓰는 글');
+  await reopenClosed();
+  await expect(message('report')).toBeFocused();
+  await expect(message('report')).toHaveValue('새로 쓰는 글');
+  await reopenClosed();
+  await expect(technical).toHaveAttribute('aria-selected', 'true');
+  // Once its composer is empty, the kept record restores there.
+  await tab('주간 보고 정리').click();
+  await message('report').fill('');
+  await reopenClosed();
+  await expect(message('report')).toHaveValue('다시 연 탭으로 갈 글');
+  // Shown in the panel, the conversation moves to the reopened tab with the kept text; the panel starts a new one.
+  await closeReport();
+  await open('주간 보고 정리').click();
+  await expect(panel).toContainText('주간 보고 정리: 새 답변을 마쳤습니다.');
+  await reopenClosed();
+  await expect(message('report')).toHaveValue('다시 연 탭으로 갈 글');
+  await expect(panel.getByText('어떤 작업을 맡길까요?')).toBeVisible();
+  await message('report').fill('');
+  await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
 
   // A roster answer reaches the tab that shows the conversation at once, without waiting for its next read.
   const question = { requestId: 'choice', turnId: 'notes-2', delivery: 'blocking', status: 'pending', questions: [{ id: 'format', header: '', isOther: false, isSecret: false,

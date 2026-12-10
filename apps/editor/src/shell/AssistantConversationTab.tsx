@@ -39,6 +39,7 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
   const view = useAssistantConversationView({ ...props, open: visible, conversationId, onViewing, container });
   const { conversation, setConversation, input, status, ready, resumeProblem, draft, message } = view;
   const unsent = useRef(message); unsent.current = message;
+  const composer = useRef(draft); composer.current = draft;
   // A reopened tab starts with the text it had when it was closed.
   useEffect(() => { if (tab.draft) draft.change(tab.draft, 0); }, []);
   useEffect(() => { report(tab.id, { shown: { id: conversationId, visible, status } }); }, [report, tab.id, conversationId, visible, status]);
@@ -47,6 +48,11 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
     show: next => setConversation(previous => previous?.id === next.id ? next : previous),
     focus: () => input.current?.focus(),
     draft: () => unsent.current,
+    restore: text => {
+      if (unsent.current.trim()) return false;
+      composer.current.change(text, 0);
+      return true;
+    },
   }), [register, conversationId, setConversation, input]);
   // A tab shows only its own conversation: when it cannot be resumed, the tab ends with the reason.
   useEffect(() => {
