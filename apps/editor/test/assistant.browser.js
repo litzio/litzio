@@ -1054,6 +1054,29 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await statusTrigger.click();
   selected.turns[0].status = 'inProgress';
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
+  // #2337: an answer that finishes below a reader scrolled up stays unread until the reader reaches the bottom.
+  selected.turns[0].status = 'completed';
+  const unseenTurn = { id: 'turn-unseen', status: 'inProgress', items: [{ id: 'unseen-answer', kind: 'assistant', text: 'An ending the reader has not reached.' }] };
+  selected.turns.push(unseenTurn);
+  await expect(panel.getByText('An ending the reader has not reached.', { exact: true })).toBeVisible();
+  const readerBox = await transcript.boundingBox();
+  await page.mouse.move(readerBox.x + 8, readerBox.y + readerBox.height / 2);
+  await page.mouse.wheel(0, -400);
+  await expect.poll(distanceFromEnd).toBeGreaterThan(30);
+  unseenTurn.status = 'completed';
+  const unseenEnd = panel.getByRole('button', { name: 'New content · Jump to bottom', exact: true });
+  await expect(unseenEnd).toBeVisible();
+  await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
+  await expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)');
+  await statusTrigger.click();
+  await unseenEnd.click();
+  await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
+  await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
+  await expect(statusTrigger).not.toHaveAttribute('data-status');
+  await statusTrigger.click();
+  selected.turns.pop();
+  selected.turns[0].status = 'inProgress';
+  await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
 
   const actionButton = panel.locator('.assistant-footer > button');
   const buttonNode = await actionButton.elementHandle();

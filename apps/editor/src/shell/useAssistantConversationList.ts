@@ -62,7 +62,7 @@ export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantB
  */
 export function useAssistantConversationList({ request, open, viewing }: {
   request: Request; open: boolean;
-  /** The conversation whose transcript is on screen, and its newest turn as last observed. */
+  /** The conversation whose transcript shows its end, and its newest turn as last observed there. */
   viewing?: { id: string; turn?: { id: string; status: string } };
 }) {
   const [entries, setEntries] = useState<AssistantConversationListEntry[] | null>(null);
@@ -129,10 +129,8 @@ export function useAssistantConversationList({ request, open, viewing }: {
     window.addEventListener("storage", follow);
     return () => window.removeEventListener("storage", follow);
   }, []);
-  // The local snapshot is newer than the list for the shown conversation; the list covers a turn it has not observed yet.
-  const listed = viewing ? entries?.find(entry => entry.id === viewing.id)?.activity : undefined;
-  const shownTurn = viewing?.turn && ["completed", "failed"].includes(viewing.turn.status) ? viewing.turn.id
-    : listed?.status === "completed" || listed?.status === "failed" ? listed.turnId : undefined;
+  // Only a finished turn the shown transcript has observed is read; the list alone never proves it was shown.
+  const shownTurn = viewing?.turn && ["completed", "failed"].includes(viewing.turn.status) ? viewing.turn.id : undefined;
   useEffect(() => {
     if (!viewing || !shownTurn || seen[viewing.id] === shownTurn) return;
     changeSeen(previous => ({ ...previous, [viewing.id]: shownTurn }));

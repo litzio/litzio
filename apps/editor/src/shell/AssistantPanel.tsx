@@ -96,7 +96,9 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const lastTurn = conversation?.turns.at(-1);
   const changePaths = [...new Set(conversation?.turns.flatMap(turn => turn.items.flatMap(item => item.fileChanges ?? [])))];
   const changeLabels = new Map(tabNames(changePaths.map(path => ({ path }))).map((label, index) => [changePaths[index]!, label]));
-  const list = useAssistantConversationList({ request, open, viewing: open && !historyOpen && conversation ? { id: conversation.id, turn: lastTurn } : undefined });
+  // A reader scrolled up has not seen what arrives below; reaching the bottom reads it. `unread` follows one commit
+  // after the content that sets it, so `away` alone keeps a turn that finishes below the reader from being read.
+  const list = useAssistantConversationList({ request, open, viewing: open && !historyOpen && conversation && !away ? { id: conversation.id, turn: lastTurn } : undefined });
   const unseenTurn = !!conversation && !!lastTurn && list.seen[conversation.id] !== lastTurn.id;
   const needsAttention = !!conversation?.userInput || conversation?.turns.some(turn => turn.items.some(item => item.question?.status === "unknown")) || lastTurn?.status === "failed" && unseenTurn || unresolved.some(value => ["rejected", "unknown"].includes(value.receipt.status));
   const working = active || unresolved.some(value => value.receipt.status === "pending");
