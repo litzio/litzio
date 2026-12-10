@@ -13,7 +13,7 @@ type PanelProps = ComponentProps<typeof AssistantPanel>;
 /**
  * The window's Assistant assembly: the conversation list and read marks, local submissions, settings revisions,
  * requests to open a conversation (roster, quick switch, notifications), "Add to chat", the active file the
- * Assistant reads and the Activity bar status. The window layout keeps the panel's opening, size and focus return.
+ * Assistant reads and the Activity bar status (the title-strip button's in full screen). The window layout keeps the panel's opening, size and focus return.
  */
 export function useAssistantWindow({ available, windowId, open, setOpen, returnFocus, toggle, commandOpen, sidebar, folders, activeScreen, session, notificationButton }: {
   available: boolean; windowId: string;
@@ -46,7 +46,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [providerRevision, setProviderRevision] = useState(0);
   const [panelShown, setPanelShown] = useState<{ view: ShownConversation; history: boolean }>();
-  /** The Activity bar Assistant item: what the window's placed views do not show. */
+  /** The Activity bar Assistant item, or the title-strip button in full screen: what the window's placed views do not show. */
   const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen, [panelShown.view], panelShown.history) : undefined;
   const { referenceRequest, addToChat, consumeReference } =
     useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });

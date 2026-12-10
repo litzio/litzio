@@ -578,7 +578,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(panel.getByRole('button', { name: 'Send message', exact: true })).toBeDisabled();
   await message.fill('New draft during send');
   // #1424: a hidden first send is recovered by the same receipt observer, never resent.
-  // The conversations' status is on the Activity bar Assistant item; the title-strip button only opens the panel.
+  // The conversations' status is on the Activity bar Assistant item; outside full screen the title-strip button only opens the panel.
   const statusTrigger = page.getByRole('button', { name: 'Assistant', exact: true });
   const statusItem = page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]');
   const beforeHiddenSend = snapshots;
@@ -839,7 +839,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(statusItem).toBeFocused();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Needs your attention');
   const titleAssistant = page.locator('.title-actions .assistant-trigger');
-  await expect(titleAssistant, 'The title-strip button carries no status').toHaveAccessibleName('Assistant');
+  await expect(titleAssistant, 'Outside full screen, the title-strip button carries no status').toHaveAccessibleName('Assistant');
   await expect(titleAssistant).not.toHaveAttribute('data-status');
   await expect(titleAssistant.locator('.assistant-status')).toHaveCount(0);
   await statusTrigger.click();

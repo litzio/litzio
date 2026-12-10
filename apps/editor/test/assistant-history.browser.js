@@ -223,6 +223,29 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
     await page.setViewportSize(viewport);
   }
   await page.keyboard.press('Control+z');
+  // #2367: tab full screen hides the Activity bar, so the title-strip button carries the status there, and only there.
+  const titleAssistant = page.locator('.title-actions .assistant-trigger');
+  await page.keyboard.press('F11');
+  await expect(bar).toBeHidden();
+  await expect(titleAssistant).toHaveAccessibleName('비서 — 확인·답변 필요');
+  await expect(titleAssistant).toHaveAttribute('data-status', 'attention');
+  await expect(titleAssistant.locator('.assistant-status')).toBeVisible();
+  if (screenshots) {
+    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    for (const theme of ['light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: `tmp/assistant-status-2367/fullscreen-attention-1920-${theme}.png` });
+    }
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
+    await page.setViewportSize(viewport);
+  }
+  await page.keyboard.press('F11');
+  await expect(bar).toBeVisible();
+  await expect(titleAssistant).toHaveAccessibleName('비서');
+  await expect(titleAssistant.locator('.assistant-status')).toHaveCount(0);
+  await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'attention');
   activities.delete('state-working');
   activities.delete('state-waiting');
   await expect(assistantItem.locator('.assistant-status')).toHaveCount(0);
