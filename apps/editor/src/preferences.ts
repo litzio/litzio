@@ -200,18 +200,6 @@ export function writeCollapsedFolderSections(roots: readonly string[]): void {
   catch { /* Disabled storage leaves section visibility usable for this page. */ }
 }
 
-export const ASSISTANT_ROSTER_COLLAPSED_KEY = `${brand.storagePrefix}.assistantRosterCollapsed`;
-
-export function readAssistantRosterExpanded(): boolean {
-  try { return globalThis.localStorage?.getItem(ASSISTANT_ROSTER_COLLAPSED_KEY) !== "true"; }
-  catch { return true; }
-}
-
-export function writeAssistantRosterExpanded(expanded: boolean): void {
-  try { globalThis.localStorage?.setItem(ASSISTANT_ROSTER_COLLAPSED_KEY, String(!expanded)); }
-  catch { /* The section remains usable for this page. */ }
-}
-
 const OPEN_TABS_KEY = `${brand.storagePrefix}.openTabs.v2`;
 type OpenTabsPreference = { paths: string[]; activePath: string | null };
 

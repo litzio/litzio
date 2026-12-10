@@ -37,8 +37,11 @@ async (page, { expect }) => {
     expect(layout).toMatchObject({beforeMore:true, aboveBottom:true, hiddenInert:true, labelsClamped:true});
     expect(layout.shown + layout.hidden).toBe(names.length + 1);
     expect(layout.hidden).toBeGreaterThan(0);
-    // Keyboard order skips hidden entries: More follows the last shown entry.
+    // Keyboard order skips hidden entries: More follows the last shown entry. Explorer and Assistant stay above every screen entry.
+    const assistant = bar.locator('[data-activity-id="assistant"]');
     await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(assistant).toBeFocused();
     for (let step = 0; step < layout.shown; step++) await page.keyboard.press('ArrowDown');
     await expect(more).not.toBeFocused();
     await page.keyboard.press('ArrowDown');
@@ -81,7 +84,7 @@ async (page, { expect }) => {
     for (const height of [220, 210]) {
       await page.setViewportSize({width:640, height});
       await expect(bar.locator('.activity-bar-screens > [data-activity-item]:not([data-overflow])')).toHaveCount(0);
-      await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
+      await assistant.focus();
       await page.keyboard.press('ArrowDown');
       await expect(more).toBeFocused();
       const reach = await more.evaluate(node => {
@@ -122,7 +125,7 @@ async (page, { expect }) => {
     await expect(tooltip).toHaveText('Template gallery');
     await page.mouse.move(720, 400);
     await expect(tooltip).toHaveCount(0);
-    await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
+    await assistant.focus();
     await page.keyboard.press('ArrowDown');
     await expect(gallery).toBeFocused();
     await expect(tooltip).toHaveText('Template gallery');

@@ -7,6 +7,8 @@ import { assistantWidth } from "./AssistantPanel.tsx";
 export const SPLIT_GROUP_MIN_WIDTH = 432;
 export const SPLIT_DIVIDER_WIDTH = 1;
 
+export type SidebarView = "explorer" | "assistant";
+
 const PANEL_OVERLAY_LAYOUT = "(width < 89rem)";
 // CSS custom properties cannot be used in media queries. Both navigation surfaces consume
 // this adjustable token through matchMedia and expose their layout as shell classes.
@@ -14,7 +16,7 @@ const navigationOverlayLayout = () => `(width < ${getComputedStyle(globalThis.do
 
 /**
  * The window's layout: media-query subscriptions, docked/overlay state and docked open memory of
- * the Sidebar, Document panel and Assistant, their widths and the layout DOM refs.
+ * the Sidebar (and the view it shows), Document panel and Assistant, their widths and the layout DOM refs.
  * `fileOperationPending` joins the overlaid Assistant in making the rest of the shell inert.
  */
 export function useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly }: {
@@ -47,7 +49,16 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached, set
     if (!sidebarOverlay) dockedSidebarOpen.current = open;
     setSidebarOpen(open);
   };
+  // Which view the open Sidebar shows; page memory like its open state, kept while it is closed.
+  const [sidebarView, setSidebarView] = useState<SidebarView>("explorer");
+  const showSidebarView = (view: SidebarView) => { setSidebarView(view); if (!sidebarOpen) chooseSidebarOpen(true); };
+  /** An Activity bar view item: shows its view, or closes the Sidebar when that view is already shown. */
+  const toggleSidebarView = (view: SidebarView) => {
+    if (sidebarOpen && sidebarView === view) chooseSidebarOpen(false);
+    else showSidebarView(view);
+  };
   const sidebarToggle = useRef<HTMLButtonElement>(null);
+  const assistantToggle = useRef<HTMLButtonElement>(null);
   const sidebarFocus = useRef<"sidebar" | null>(null);
   // Capture focus before the temporary collapse hides Explorer and removes its resize control.
   useLayoutEffect(() => {
@@ -84,7 +95,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached, set
     return () => window.removeEventListener("pointerdown", outside);
   }, [fullscreen, sidebarOverlay, sidebarOpen, assistantOpen]);
   useLayoutEffect(() => {
-    const target = sidebarFocus.current === "sidebar" ? sidebarToggle.current : null;
+    const target = sidebarFocus.current === "sidebar" ? (sidebarView === "assistant" ? assistantToggle.current : null) ?? sidebarToggle.current : null;
     sidebarFocus.current = null;
     // An Activity bar item that closed the overlay stays visible and keeps its focus.
     if (!globalThis.document.activeElement?.closest(".activity-bar")) target?.focus();
@@ -202,6 +213,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached, set
   return {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
+    sidebarView, showSidebarView, toggleSidebarView, assistantToggle,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio: splitRatio ?? 0.5, setSplitRatio,
     shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
