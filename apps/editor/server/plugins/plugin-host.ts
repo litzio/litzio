@@ -1092,6 +1092,16 @@ export class PluginHost {
       [...this.activating.keys()].find(id => this.activation(id) && (this.installed[id]?.operationNames.includes(operation) ||
         this.activation(id)?.manifest?.contributes.operations.some(op => `${id}.${op.id}` === operation)));
   }
+  /** The declaration of an enabled plugin's public operation, for callers that check its schemas before invoking it. */
+  async operationDeclaration(name: string) {
+    const id = this.viewOperationOwner(name);
+    if (!id) return undefined;
+    try { await this.waitForActivation(id); }
+    catch { return undefined; }
+    const manifest = this.loaded.get(id)?.manifest;
+    const op = manifest?.contributes.operations.find(op => `${manifest.id}.${op.id}` === name);
+    return manifest && op ? { pluginId: manifest.id, ...op } : undefined;
+  }
   private async waitForActivation(id: string) {
     const activation = this.activation(id);
     if (!activation || this.loaded.has(id)) return;
