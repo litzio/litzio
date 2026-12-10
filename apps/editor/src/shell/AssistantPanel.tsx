@@ -10,13 +10,13 @@ import { Plus, History, ExternalLink, FolderOpen, Ellipsis, X, AppWindow, PanelR
 import type { AssistantConversation, AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
-import { Status } from "@/components/ui/status.tsx";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { brand } from "../../../../brand.ts";
 import "./assistant.css";
 import { AssistantHistory } from "./AssistantHistory.tsx";
+import { AssistantContextLine } from "./AssistantContextLine.tsx";
 import { errorText, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
 import { conversationState, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus, type ShownConversation } from "./useAssistantConversationList.ts";
@@ -180,13 +180,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
       })()}
       <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Close assistant")} onClick={onClose}><X /></Button>
     </>} />
-    <div className="assistant-context type-helper" title={[documentPath, ...folders].filter(Boolean).join("\n")}>
-
-      <span className="assistant-context-file"><span>{documentPath.split(/[\\/]/).at(-1) || i18n.t("No file opened")}</span>
-        {documentPath && documentDirty ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" aria-label={`${i18n.t("Saved version")}: ${i18n.t("The assistant reads the saved file. Unsaved changes are not included.")}`} />}>
-          <Status variant="plain" tone="warning" label={i18n.t("Saved version")} />
-        </TooltipTrigger><TooltipContent><span><span className="break-all">{documentPath}</span><br />{i18n.t("The assistant reads the saved file. Unsaved changes are not included.")}</span></TooltipContent></Tooltip> : null}</span><span>{i18n.t("Opened folders: {{count}}", { count: folders.length })}</span>
-    </div>
+    <AssistantContextLine documentPath={documentPath} folders={folders} documentDirty={documentDirty} />
     <AssistantConversationView view={view} history={historyOpen && list.entries ? <AssistantHistory entries={list.entries} state={entry => conversationState(entry, list.seen)} pending={pending}
         onResume={(entry, control) => { if (tabs.reveal(entry.id)) setHistoryOpen(false); else void view.resumeHistory(entry, control); }}
         archiveUnavailable={view.archiveUnavailable}
