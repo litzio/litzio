@@ -59,6 +59,10 @@ async (page, { expect, brand, screenshots }) => {
   await expect(center).toHaveAttribute('data-presentation', 'automatic');
   await bell.click();
   await expect(center).toHaveAttribute('data-presentation', 'closed');
+  if (screenshots) {
+    await page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]').click();
+    await expect(page.getByTestId('assistant-roster')).toBeVisible();
+  }
   await bell.click();
   await expect(center).toHaveAttribute('data-presentation', 'manual');
   const firstCard = await cards.first().elementHandle();

@@ -673,7 +673,7 @@ The shell has three responsibilities: the Sidebar on the left browses opened fol
 
 | Area | Current behavior |
 | --- | --- |
-| Sidebar | Explorer in the header, followed by file navigation; no duplicate New document row with opened folders (#582). There is no Explorer / Display switch. The always-visible [Activity bar](#activity-bar-671--1817) to its left owns collapse/expand, screen entries and Settings; its Explorer item's accessible name and tooltip (Collapse Explorer / Expand Explorer) describe the action rather than only naming the panel. Settings Escape returns focus to its opening button. Explorer contains the opened folders (#112, [ADR-0009](../adr/0009-multiple-opened-folders.md)), each a non-overlapping root section in opening order (ancestor absorption takes the first absorbed position; [#702](#non-overlapping-opened-folders-702)), or, without any, guidance followed by the browser's recent folders (name, full path in `title`): one click lists that folder like Open folder, without opening a document. User-controlled collapse/expand through the Activity bar; collapsed Explorer takes no width. No workspace or placeholder navigation. Each folder heading names its folder (disclosure button and name, full path in `title`; [section visibility](#collapsible-folder-sections-425)) with `+` (New document…) and a `⋯` menu containing New folder…, Open folder…, Refresh and Close folder (removes only that folder; tabs stay open). Open folder… adds an unrelated folder; one already open is listed again in place. A descendant is revealed in its ancestor tree, and a new ancestor absorbs its descendant sections ([#702](#non-overlapping-opened-folders-702)). With no opened folder, the empty Explorer panel offers Open folder… and New document…. Below each heading is a folder tree; file listing and activation follow [Folder files and image preview](#folder-files-and-image-preview-217). The tree shows [folder state and file type icons](#explorer-file-type-icons). Markdown entries are classified when opened ([Folder listing](filesystem-host-boundary-v1.md#folder-listing-v1-112)). On explicit active-document path changes, the containing sections and folders above it expand in each opened folder containing it; a document elsewhere adds nothing to the trees. The opened folders' paths are browser preferences: on start they are listed again in order, and one the Host refuses or no longer has is left out quietly. Child-folder expansion is page state only. Root section collapse is an origin-specific preference restored on Reload/Desktop restart; startup document restoration respects it. Opening document settings or collapsing the sidebar retains the mounted tree, its expansion, scroll and keyboard stop, without listing again. The tree takes the remaining height and scrolls by itself; the open document uses the shared selected surface/text with 600 semibold as a non-color cue, without a left marker there and Close folder removes it. Keyboard: Up/Down, Home/End move through visible items; Right expands a folder or moves into it; Left collapses it or moves to the parent; Enter or Space opens a document or toggles a folder. Explorer does not list the open document separately: the tab row and TopBar name it. |
+| Sidebar | Explorer in the header, followed by file navigation; no duplicate New document row with opened folders (#582). There is no Explorer / Display switch. The always-visible [Activity bar](#activity-bar-671--1817) to its left owns collapse/expand, screen entries and Settings; its Explorer item's accessible name and tooltip (Collapse Explorer / Expand Explorer) describe the action rather than only naming the panel. In the main window its Assistant item shows the [Assistant roster](#assistant-roster-2344--2351) as the Sidebar's other view, in place of the Explorer header and files. Settings Escape returns focus to its opening button. Explorer contains the opened folders (#112, [ADR-0009](../adr/0009-multiple-opened-folders.md)), each a non-overlapping root section in opening order (ancestor absorption takes the first absorbed position; [#702](#non-overlapping-opened-folders-702)), or, without any, guidance followed by the browser's recent folders (name, full path in `title`): one click lists that folder like Open folder, without opening a document. User-controlled collapse/expand through the Activity bar; collapsed Explorer takes no width. No workspace or placeholder navigation. Each folder heading names its folder (disclosure button and name, full path in `title`; [section visibility](#collapsible-folder-sections-425)) with `+` (New document…) and a `⋯` menu containing New folder…, Open folder…, Refresh and Close folder (removes only that folder; tabs stay open). Open folder… adds an unrelated folder; one already open is listed again in place. A descendant is revealed in its ancestor tree, and a new ancestor absorbs its descendant sections ([#702](#non-overlapping-opened-folders-702)). With no opened folder, the empty Explorer panel offers Open folder… and New document…. Below each heading is a folder tree; file listing and activation follow [Folder files and image preview](#folder-files-and-image-preview-217). The tree shows [folder state and file type icons](#explorer-file-type-icons). Markdown entries are classified when opened ([Folder listing](filesystem-host-boundary-v1.md#folder-listing-v1-112)). On explicit active-document path changes, the containing sections and folders above it expand in each opened folder containing it; a document elsewhere adds nothing to the trees. The opened folders' paths are browser preferences: on start they are listed again in order, and one the Host refuses or no longer has is left out quietly. Child-folder expansion is page state only. Root section collapse is an origin-specific preference restored on Reload/Desktop restart; startup document restoration respects it. Opening document settings, collapsing the sidebar or showing the Assistant roster retains the mounted tree, its expansion, scroll and keyboard stop, without listing again. The tree takes the remaining height and scrolls by itself; the open document uses the shared selected surface/text with 600 semibold as a non-color cue, without a left marker there and Close folder removes it. Keyboard: Up/Down, Home/End move through visible items; Right expands a folder or moves into it; Left collapses it or moves to the parent; Enter or Space opens a document or toggles a folder. Explorer does not list the open document separately: the tab row and TopBar name it. |
 | Document settings | Collapsed value summary at the top of the paper, before the title and outside ProseMirror (#580). Expands into grouped field rows for Number headings (H1–H6), Reference style (Default, Concise, Formal, Korean; unmatched values show Custom) with notation previews, and Connect bibliography…. Reuses existing operations, history, dirty indication and Save under the [numbering](heading-numbering-v1.md) and [bibliography](citations-v1.md#connect-and-disconnect-bibliography-files-438) contracts. Command center reveals/expands/focuses it. Field controls disable during pending work; Source/start omit the block and read-only shows only summary. Escape inside collapses and focuses the disclosure; the style menu handles its own Escape first. Bibliography uses the existing connection dialog with return to the row’s Connect button. Expansion is per-tab session only. Opening/collapsing preserves editor instance, selection, history and unapplied drafts. App Settings remains separate and has no document-settings entry (#669). |
 | Document panel | Outline, Tables and Figures navigation (#613), with 600 semibold, themed surface and segment shadow for the selected tab, muted inactive labels and reserved semibold label width (#620), titled Outline, with no internal close button (#590). The tab-row Outline toggle opens and closes it. The outline is derived from the editor document, indents 12px per level below H1 up to three levels and wraps labels to two lines, marks the section being read with selected background/text and 600 semibold (no left marker, #515); a hidden semibold copy reserves its two-line text extent to prevent selection height jumps. The current item stays inside the list's visible area. The list scrolls by itself and is never written to the document. Table/Figure items reuse the body caption prefix and Core reference template (for example `Table 1. Caption`), including in Korean UI; a missing caption shows only the number. Outline appears only when the focused tab has a native document, including a document with no headings. On the start screen it takes no space. Reopening a document restores the current layout’s open/closed choice. At 1424px and wider the panel is docked and defaults to open; below 1424px it starts closed and, opened, overlays the document below the sticky header instead of narrowing it, so Save, File actions and the Outline toggle stay usable; Escape closes it and returns focus to the tab-row Outline toggle. In a split window, the panel (whether docked or overlaid) attaches to the right edge of the focused group beside its document rather than past the other group, without changing single-group placement or open/closed visibility rules. The docking width is independent of the 1024px narrow sidebar. Entering the overlay layout always closes it. Returning to docked restores the user's last explicit docked open/closed choice, or opens by default if none exists. Overlay interactions do not overwrite that choice. Open/closed is page memory only and resets on reload; no persistent preference is added. |
 | TopBar | Shared single-row brand/search/caption strip; document actions and compact status belong to their owning tab row. See [#695](#title-strip-and-tab-row-actions-695) for responsive search, menu guards and status. Save, Source, Compare, Reload/discard, Copy path and layout preferences retain their existing operations and shortcuts. |
@@ -1849,9 +1849,18 @@ The owner decisions are recorded in [#671](https://github.com/litzio/litzio/issu
 at the window's left edge, from below the title strip to the bottom, at `--layout-activity-bar-width`
 (72px; 48px with names hidden) in every window width and Explorer state. Explorer opens beside it.
 
-- **Top group:** Explorer. Choosing it expands a collapsed Explorer and collapses an open one
-  (`aria-expanded`, `aria-controls="sidebar-files"`); while open it uses the selected surface/text and the
-  shared current-navigation marker at the bar's left edge.
+- **Top group:** Explorer, then Assistant in the main window. Each names a Sidebar view: Explorer the folders
+  (`aria-controls="sidebar-files"`) and Assistant the [Assistant roster](#assistant-roster-2344--2351)
+  (`aria-controls="sidebar-assistant"`). Choosing an item opens a collapsed Sidebar on its view, switches an open
+  Sidebar to it, and collapses the Sidebar when its view is already shown. The item of the shown view has
+  `aria-expanded="true"` and uses the selected surface/text and the shared current-navigation marker at the
+  bar's left edge. The Sidebar remembers its last view as page memory beside its open state, so a layout change
+  or Settings reopens the same view. The Assistant item's accessible name and tooltip are **Expand Assistant
+  roster / 비서 명단 펼치기** or **Collapse Assistant roster / 비서 명단 접기**, followed by the conversations'
+  combined status when there is one. Its icon carries the title-strip Assistant button's status mark
+  (the same value and three shapes: waiting or failed, working, finished and unseen) at its top-right corner, with
+  no count; it follows the conversation list's reads even while the Sidebar is closed. Both items stay in the top
+  group, outside More.
 - **Middle group:** Template gallery, then each plugin's primary screen in the screen list's order.
   Choosing one opens or selects its task tab (the same handlers as Command Center); the item for the
   focused group's active tab uses the selected surface/text and `aria-current="page"`. Items are disabled
@@ -1894,7 +1903,8 @@ Tab stop (`role="toolbar"`, vertical): Up/Down move between items and wrap, Home
 last item, Enter/Space run the item, and the last focused item is the Tab stop. The connection status is
 not an item. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
-Command Center keeps its Explorer, screen, Template gallery and Settings commands. Captures (Korean,
+Command Center keeps its Explorer, screen, Template gallery and Settings commands, and has a matching
+Expand / Collapse Assistant roster command in the main window. Captures (Korean,
 synthetic documents and plugins): [1440 before](assets/activity-bar-1817/before-1440-light.png),
 [1440 light](assets/activity-bar-1817/after-1440-light.png), [1440 dark](assets/activity-bar-1817/after-1440-dark.png),
 [collapsed with a plugin screen](assets/activity-bar-1817/after-1440-collapsed-plugin.png),
@@ -2099,24 +2109,26 @@ retain their draft and scroll state. The command center also provides Save as
 template… for a saved native document. The [template contract](document-templates-v1.md#editor-gallery-phase-2)
 owns card preview, name errors, folder access and creation behavior.
 
-## Assistant roster (#2344)
+## Assistant roster (#2344 / #2351)
 
-In the main window, Explorer keeps a collapsible Assistant section below the file list, including
-when no folder is open. The disclosure follows the folder section pattern and remembers its
-setting in this browser. The roster uses its content height up to half the sidebar and scrolls
-independently of the file list. Its New conversation button remains available when folded.
-Detached windows omit the section.
+In the main window, the Sidebar has a second view, the Assistant roster, chosen with the Activity bar's
+[Assistant item](#activity-bar-671--1817). Detached windows have no Assistant item or roster. The view's
+PanelHeader names **Assistant / 비서** and holds New conversation, in the place and size of the Explorer header.
+Below it is one list of every conversation not archived, in the Host order of the conversation history, without
+group headings; each row's state mark and activity line tell the states apart. A long list scrolls inside the view.
+An empty list says **No conversations yet. / 아직 대화가 없습니다.**
 
-Click, Enter or Space on a roster row opens the conversation in the Assistant panel. The open
-conversation uses the same selection surface as the open file row. Each row is independently
-reachable by Tab. The file tree keeps its own arrow-key navigation. Activating a conversation or
-starting a new one dismisses the narrow Explorer overlay, as file activation does. Closing the
-overlaid Assistant returns focus to the Explorer toggle. [Conversation behavior](main-agent-v1.md#대화와-표시).
+Click, Enter or Space on a roster row opens the conversation in the Assistant panel. The conversation open in
+the panel uses the same selection surface as the open file row. Each row is independently reachable by Tab.
+Activating a conversation or starting a new one dismisses the narrow Sidebar overlay, as file activation does;
+Escape in the overlaid roster returns focus to the Assistant item, and closing the overlaid Assistant afterwards
+returns focus there too. [Conversation behavior](main-agent-v1.md#대화와-표시).
 
-Korean captures with sample conversations show [1920px light](assets/assistant-roster-2344/after-1920-light.png),
-[1440px light](assets/assistant-roster-2344/after-1440-light.png), [1440px dark](assets/assistant-roster-2344/after-1440-dark.png)
-and [640px dark overlay](assets/assistant-roster-2344/after-640-dark.png). The [empty section](assets/assistant-roster-2344/after-1440-empty.png)
-and [independent list scrolling](assets/assistant-roster-2344/after-1440-overflow.png) show the two height limits.
+Korean captures with sample conversations show [1920px light](assets/assistant-roster-2351/after-1920-light.png),
+[1440px light](assets/assistant-roster-2351/after-1440-light.png), [1440px dark](assets/assistant-roster-2351/after-1440-dark.png),
+the [Assistant item's mark with the Sidebar closed](assets/assistant-roster-2351/after-1440-closed.png),
+the [Explorer view](assets/assistant-roster-2351/after-1440-explorer.png) and the
+[640px dark overlay](assets/assistant-roster-2351/after-640-dark.png).
 
 ## Narrow Explorer overlay (#1455)
 
@@ -2131,8 +2143,8 @@ the minimum 640px window); Explorer expansion consumes no extra document width.
 
 File activation (including PDF), task navigation (Settings, Template
 gallery and plugin screens), outside pointer and Escape dismiss the
-overlay; Escape inside Explorer returns focus to the Activity bar Explorer item, and an
-Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
+overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
+to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
 control may take focus through its normal action. Portalled menus/dialogs keep their
 own dismissal boundary and do not collapse Explorer underneath their return target.
 The tree stays mounted; folder expansion and scroll state remain. Wide-window user

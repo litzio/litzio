@@ -141,7 +141,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
       const expand = bar.getByRole('button', {name:'Expand Explorer', exact:true});
       if (await expand.isVisible()) await expand.click();
       await bar.getByRole('button', {name:'Collapse Explorer', exact:true}).waitFor();
-      const header = sidebar.locator('.panel-header');
+      const header = sidebar.locator(':scope > .panel-header');
       assert(await header.getByRole('button').count() === 0 && await header.innerText() === 'Explorer',
         `Explorer header contains only its name; the Activity bar owns collapse: ${state}, ${width}px`);
       const entry = state === 'empty' ? openFolder : section.first().getByRole('button', {name:'More actions', exact:true});
@@ -642,8 +642,14 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await open.click();
   await page.getByRole('dialog').waitFor({state:'detached'});
   await section.waitFor();
-  const hostItems = (await (await page.request.get(`${origin}/api/folder?root=${encodeURIComponent(folder)}`, { headers: { Connection: "close" } })).json()).entries.map(entry => entry.name);
-  assert(JSON.stringify(await items()) === JSON.stringify(hostItems), 'The sidebar keeps the Host listing order: ' + JSON.stringify(await items()));
+  const hostEntries = (await (await page.request.get(`${origin}/api/folder?root=${encodeURIComponent(folder)}`, { headers: { Connection: "close" } })).json()).entries;
+  // The Host orders names in its own locale; the Explorer shows the same entries folders first, then by name in the UI language.
+  const hostItems = await page.evaluate(entries => {
+    const names = new Intl.Collator(document.documentElement.lang, { numeric: true });
+    return [...entries].sort((a, b) => a.kind === b.kind || (a.kind !== 'folder' && b.kind !== 'folder') ? names.compare(a.name, b.name) : a.kind === 'folder' ? -1 : 1)
+      .map(entry => entry.name);
+  }, hostEntries);
+  assert(JSON.stringify(await items()) === JSON.stringify(hostItems), 'The sidebar lists the Host entries in Explorer name order: ' + JSON.stringify(await items()));
   result.listsFolder = await current() === 'technical-document.md';
 
   await row('index.md').click();
