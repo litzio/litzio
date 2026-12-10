@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
+import { useCallback, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
@@ -43,7 +43,13 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const request = createAssistantRequest(client);
   const conversationTabs = useConversationTabs(tabPlaces);
   const [panelViewing, setPanelViewing] = useState<ViewedConversation>();
-  const viewing = panelViewing ? [panelViewing] : [];
+  const [tabReports, setTabReports] = useState<Readonly<Record<string, { viewing?: ViewedConversation; shown?: ShownConversation }>>>({});
+  const report = useCallback((tabId: string, change: { viewing?: ViewedConversation; shown?: ShownConversation }) =>
+    setTabReports(previous => ({ ...previous, [tabId]: { ...previous[tabId], ...change } })), []);
+  const forget = useCallback((tabId: string) => setTabReports(({ [tabId]: _, ...rest }) => rest), []);
+  const tabReported = conversationTabs.open.flatMap(tab => tabReports[tab.id] ? [tabReports[tab.id]!] : []);
+  // The transcripts this window shows to their end; read marks and notifications both use them.
+  const viewing = [...panelViewing ? [panelViewing] : [], ...tabReported.flatMap(tab => tab.viewing ? [tab.viewing] : [])];
   const [conversationRequest, setConversationRequest] = useState<PanelProps["conversationRequest"]>();
   const [rosterSlot, setRosterSlot] = useState<HTMLDivElement | null>(null);
   const rosterVisible = available && sidebar.rosterShown;
@@ -54,7 +60,8 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const [providerRevision, setProviderRevision] = useState(0);
   const [panelShown, setPanelShown] = useState<{ view: ShownConversation; history: boolean }>();
   /** The title-strip button and activity bar item: what the window's placed views do not show. */
-  const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen, [panelShown.view], panelShown.history) : undefined;
+  const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen,
+    [panelShown.view, ...tabReported.flatMap(tab => tab.shown ? [tab.shown] : [])], panelShown.history) : undefined;
   const handoff = useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
   // "Add to chat" goes to the conversation tab that last had the focus while it is visible, otherwise to the panel.
   const [tabReference, setTabReference] = useState<{ path: string; tab: string }>();
@@ -110,7 +117,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   /** The window's part of a conversation tab's props. */
   const tabProps = (tab: ConversationTab & { visible: boolean; groupIndex: number }) => ({
     ...shared, tab, visible: tab.visible, groupIndex: tab.groupIndex,
-    register: conversationTabs.register,
+    report, forget, register: conversationTabs.register,
     onFocus: () => conversationTabs.focus(tab.id),
     referenceRequest: tabReference?.tab === tab.id ? tabReference : undefined,
     onReferenceConsumed: (request: { path: string }) => setTabReference(previous => previous === request ? undefined : previous),

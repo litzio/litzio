@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageSquare } from "lucide-react";
 import type { HostClient } from "../host-client.ts";
 import type { createAssistantRequest } from "../assistant-api.ts";
 import type { AssistantLocalSubmission } from "./useAssistantConversation.ts";
-import type { useAssistantConversationList } from "./useAssistantConversationList.ts";
+import { conversationState, type useAssistantConversationList, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
+import { conversationStateLabel, StateMark } from "./AssistantHistory.tsx";
 import type { ConversationTab, ConversationTabView } from "./conversation-tabs.ts";
 import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
 import "./assistant.css";
@@ -13,9 +14,11 @@ import "./assistant.css";
  * One conversation as an editor-group tab: the tab panel and its own conversation view. The tab has no header, history
  * list or width of its own; the editor group's tab row names it and closes, moves or shows it in full screen.
  */
-export function AssistantConversationTab({ tab, visible, active, groupIndex, onFocus, register, onUnavailable, ...props }: {
+export function AssistantConversationTab({ tab, visible, active, groupIndex, onFocus, report, forget, register, onUnavailable, ...props }: {
   tab: ConversationTab; visible: boolean; active: boolean; groupIndex: number;
   onFocus(): void;
+  report(tabId: string, change: { viewing?: ViewedConversation; shown?: ShownConversation }): void;
+  forget(tabId: string): void;
   register(conversationId: string, view: ConversationTabView): () => void;
   /** The conversation could not be resumed; the window closes the tab and shows `message`. */
   onUnavailable(tabId: string, message: string): void;
@@ -31,8 +34,11 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
   useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const conversationId = tab.entry.id;
-  const view = useAssistantConversationView({ ...props, open: visible, conversationId, onViewing: () => {}, container });
-  const { conversation, setConversation, input, ready, resumeProblem } = view;
+  const onViewing = useCallback((viewing: ViewedConversation | undefined) => report(tab.id, { viewing }), [report, tab.id]);
+  const view = useAssistantConversationView({ ...props, open: visible, conversationId, onViewing, container });
+  const { conversation, setConversation, input, status, ready, resumeProblem } = view;
+  useEffect(() => { report(tab.id, { shown: { id: conversationId, visible, status } }); }, [report, tab.id, conversationId, visible, status]);
+  useEffect(() => () => forget(tab.id), [forget, tab.id]);
   useEffect(() => register(conversationId, {
     show: next => setConversation(previous => previous?.id === next.id ? next : previous),
     focus: () => input.current?.focus(),
@@ -57,10 +63,13 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
   </div>;
 }
 
-/** Tab-row items for conversation tabs: the conversation's current title. */
+/** Tab-row items for conversation tabs: the conversation's current title and, in the icon slot, its roster state. */
 export function conversationTabItems(tabs: readonly ConversationTab[], list: ReturnType<typeof useAssistantConversationList>) {
   return tabs.map(tab => {
-    const title = list.entries?.find(candidate => candidate.id === tab.entry.id)?.title ?? tab.entry.title;
-    return { id: tab.id, path: title, title, icon: <MessageSquare aria-hidden="true" /> };
+    const entry = list.entries?.find(candidate => candidate.id === tab.entry.id);
+    const state = entry ? conversationState(entry, list.seen) : undefined;
+    const title = entry?.title ?? tab.entry.title;
+    return { id: tab.id, path: title, title, state: state && conversationStateLabel(state),
+      icon: state ? <StateMark state={state} /> : <MessageSquare aria-hidden="true" /> };
   });
 }
