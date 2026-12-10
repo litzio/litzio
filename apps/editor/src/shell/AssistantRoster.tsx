@@ -63,15 +63,15 @@ export function AssistantRoster({ entries, seen, selected, expanded, pending, on
       }
     }}>
     <div className="sidebar-folder-header">
-      <div className="sidebar-folder-name assistant-roster-title">
+      <div className="assistant-roster-title">
         <span className="sidebar-tree-chevron">
           <Button ref={disclosure} variant="ghost" size="icon-xs" className="sidebar-folder-toggle"
             aria-label={toggleTitle} title={toggleTitle} aria-expanded={expanded} aria-controls={id}
             onClick={onToggle}><ChevronRight aria-hidden="true" /></Button>
         </span>
-        <h2 id={id + "-title"} className="sidebar-tree-name type-section-title" onClick={event => {
+        <h3 id={id + "-title"} className="sidebar-tree-name type-section-title" onClick={event => {
           if (event.detail <= 1) onToggle();
-        }}>{title}</h2>
+        }}>{title}</h3>
       </div>
       <Button variant="ghost" size="icon-xs" title={newTitle} aria-label={newTitle} disabled={pending}
         onClick={event => onNew(event.currentTarget)}><Plus aria-hidden="true" /></Button>
@@ -79,7 +79,7 @@ export function AssistantRoster({ entries, seen, selected, expanded, pending, on
     <div className="assistant-roster-list" id={id} hidden={!expanded}>
       {entries && !listed.length ? <p className="type-helper">{i18n.t("No conversations yet.")}</p> : null}
       {groups.flatMap(group => !group.entries.length ? [] : [
-        <h3 className="type-group-title assistant-roster-group" key={group.label}>{i18n.t(group.label)}</h3>,
+        <h4 className="type-group-title assistant-roster-group" key={group.label}>{i18n.t(group.label)}</h4>,
         ...group.entries.map(entry => {
           const state = conversationState(entry, seen);
           const activity = state && entry.activity ? activityLine(state, entry.activity.summary) : "";

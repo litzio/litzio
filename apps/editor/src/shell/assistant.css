@@ -36,8 +36,7 @@
 }
 .assistant-roster-slot[hidden] { display: none; }
 .assistant-roster { display: flex; flex-direction: column; min-height: 0; }
-.sidebar-folder-name.assistant-roster-title { grid-template-columns: var(--size-icon-slot) minmax(0, 1fr); }
-.assistant-roster-title h2 { margin: 0; cursor: pointer; }
+.assistant-roster-title h3 { margin: 0; cursor: pointer; }
 .assistant-roster-list { min-height: 0; overflow-y: auto; }
 .assistant-roster-list > p,
 .assistant-roster-group { margin: 0; padding: var(--space-1) var(--space-3); }
