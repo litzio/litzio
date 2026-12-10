@@ -23,11 +23,16 @@ type TopBarProps = {
   assistantStatus?: AssistantButtonStatus;
 };
 
+/** The name of the conversations' combined status, shared by the title-strip and Activity bar Assistant items. */
+export function assistantStatusLabel(status: AssistantButtonStatus): string | undefined {
+  return status ? i18n.t(status === "working" ? "Working…" : status === "completed" ? "Completed (unread)" : "Needs your attention") : undefined;
+}
+
 /** Shared title-strip search. Document actions belong to the owning tab row. */
 export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen, assistantStatus }: TopBarProps) {
   useTranslation();
   const { name } = splitDocumentPath(documentPath);
-  const statusLabel = assistantStatus ? i18n.t(assistantStatus === "working" ? "Working…" : assistantStatus === "completed" ? "Completed (unread)" : "Needs your attention") : undefined;
+  const statusLabel = assistantStatusLabel(assistantStatus);
   const assistantLabel = statusLabel ? `${i18n.t("Assistant")} — ${statusLabel}` : i18n.t("Assistant");
   const fullscreenLabel = i18n.t(fullscreen ? "Exit full screen" : "Full screen");
   const commandButton = useRef<HTMLButtonElement>(null);

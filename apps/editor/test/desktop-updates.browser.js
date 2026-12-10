@@ -421,8 +421,10 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   // Built-in task entries precede Settings in the Activity bar; retain the real keyboard route through the bar.
   await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
   await page.keyboard.press('ArrowDown');
+  check(await bar.locator('[data-activity-id="assistant"]').evaluate(node => node === document.activeElement), 'ArrowDown from Explorer did not reach Assistant');
+  await page.keyboard.press('ArrowDown');
   const gallery = bar.getByRole('button', {name:'Template gallery', exact:true});
-  check(await gallery.evaluate(node => node === document.activeElement), 'ArrowDown from Explorer did not reach Template gallery');
+  check(await gallery.evaluate(node => node === document.activeElement), 'ArrowDown from Assistant did not reach Template gallery');
   // Settings → About follows the screen entries.
   for (let step = 0; step < 20 && !await settings.evaluate(node => node === document.activeElement); step++) await page.keyboard.press('ArrowDown');
   check(await settings.evaluate(node => node === document.activeElement), 'ArrowDown from Template gallery did not reach Settings');

@@ -141,7 +141,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
       const expand = bar.getByRole('button', {name:'Expand Explorer', exact:true});
       if (await expand.isVisible()) await expand.click();
       await bar.getByRole('button', {name:'Collapse Explorer', exact:true}).waitFor();
-      const header = sidebar.locator('.panel-header');
+      const header = sidebar.locator(':scope > .panel-header');
       assert(await header.getByRole('button').count() === 0 && await header.innerText() === 'Explorer',
         `Explorer header contains only its name; the Activity bar owns collapse: ${state}, ${width}px`);
       const entry = state === 'empty' ? openFolder : section.first().getByRole('button', {name:'More actions', exact:true});

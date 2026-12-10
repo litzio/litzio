@@ -58,7 +58,7 @@ import { DocumentTabs } from "./shell/DocumentTabs.tsx";
 import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
 import { useEditorTabDrag } from "./shell/useEditorTabDrag.ts";
 import { messageOf, NativeOpenError, createDocumentRequests } from "./document-session.ts";
-import { DOCUMENT_WIDTH_KEY, THEME_KEY, UI_LANGUAGE_KEY, THEME_LABELS, THEMES, readTheme, readUiLanguage, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth, readAssistantRosterExpanded, writeAssistantRosterExpanded } from "./preferences.ts";
+import { DOCUMENT_WIDTH_KEY, THEME_KEY, UI_LANGUAGE_KEY, THEME_LABELS, THEMES, readTheme, readUiLanguage, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
 import { applyTheme, currentTheme } from "./theme.ts";
 import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
@@ -156,7 +156,8 @@ function EditorApp() {
   const split = navigation.groups.length === 2;
   const {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
-    sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
+    sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle,
+    sidebarView, showSidebarView, toggleSidebarView, assistantToggle,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
   } = useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly: settingsFocused && !split });
@@ -251,10 +252,9 @@ function EditorApp() {
   const assistantRequest = createAssistantRequest(assistantClient);
   const [viewingConversation, setViewingConversation] = useState<ViewedConversation>();
   const [assistantRosterSlot, setAssistantRosterSlot] = useState<HTMLDivElement | null>(null);
-  const [assistantRosterExpanded, setAssistantRosterExpanded] = useState(readAssistantRosterExpanded);
-  const assistantRosterVisible = assistantAvailable && !fullscreen && sidebarOpen;
+  const assistantRosterVisible = assistantAvailable && !fullscreen && sidebarOpen && sidebarView === "assistant";
   const assistantList = useAssistantConversationList({ request: assistantRequest, enabled: assistantAvailable,
-    open: assistantOpen || assistantRosterVisible && assistantRosterExpanded, viewing: viewingConversation });
+    open: assistantOpen || assistantRosterVisible, viewing: viewingConversation });
   const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
@@ -1816,7 +1816,7 @@ function EditorApp() {
       const parent = folders.open(listed, openedPath);
       if (screenRequest) screenRequest.root = listed.root;
       if (parent) {
-        chooseSidebarOpen(true);
+        showSidebarView("explorer");
         setNotice({ key: "Already inside the opened folder {{name}}.", values: { name: splitDocumentPath(parent).name || parent } });
         if (!createAfterOpen && !screenRequest) {
           if (folderDialog) pendingFolderFocus.current = listed.root;
@@ -2334,9 +2334,12 @@ function EditorApp() {
       disabled: !document || view === "source" || busy, run: () => editorRef.current?.foldHeadings(false) },
     { id: "outline", kind: "command", label: i18n.t(panelOpen && !assistantOpen ? "Hide outline" : "Show outline"), icon: PanelRight, takesFocus: true, disabled: fullscreen || session?.kind === "text",
       keywords: ["outline", "개요"], run: () => { outlineToggle.current?.focus(); toggleOutline(); } },
-    { id: "sidebar", kind: "command", label: i18n.t(sidebarOpen ? "Collapse Explorer" : "Expand Explorer"), icon: PanelLeft,
+    { id: "sidebar", kind: "command", label: i18n.t(sidebarOpen && sidebarView === "explorer" ? "Collapse Explorer" : "Expand Explorer"), icon: PanelLeft,
       keywords: ["sidebar", "사이드바"], takesFocus: true, disabled: fullscreen,
-      run: () => { sidebarFocus.current = "sidebar"; chooseSidebarOpen(!sidebarOpen); } },
+      run: () => { sidebarToggle.current?.focus(); toggleSidebarView("explorer"); } },
+    ...(assistantAvailable ? [{ id: "assistant-roster", kind: "command" as const, label: i18n.t(sidebarOpen && sidebarView === "assistant" ? "Collapse Assistant roster" : "Expand Assistant roster"), icon: MessageSquare,
+      keywords: ["sidebar", "사이드바", "assistant", "비서"], takesFocus: true, disabled: fullscreen,
+      run: () => { assistantToggle.current?.focus(); toggleSidebarView("assistant"); } }] : []),
     { id: "table-wrap", kind: "command", label: i18n.t("This document’s tables: wrap long text"), icon: FileText,
       detail: i18n.t(tableWrap ? "Current: wrap" : "Current: single line"), disabled: !tableWrapPath || busy,
       run: () => { setTableWrap(tableWrapPath, !tableWrap); } },
@@ -2394,14 +2397,15 @@ function EditorApp() {
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
       style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
-      {!detached && <><ActivityBar explorerOpen={sidebarOpen} explorerRef={sidebarToggle} onExplorer={() => chooseSidebarOpen(!sidebarOpen)}
+      {!detached && <><ActivityBar explorerOpen={sidebarOpen && sidebarView === "explorer"} explorerRef={sidebarToggle} onExplorer={() => toggleSidebarView("explorer")}
+        assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistantStatus, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
         settingsActive={settingsFocused} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
         onSettings={openSettingsFromActivityBar} />
-      <Sidebar assistantRosterSlot={setAssistantRosterSlot} onCopyPath={path => void copyPath(path)}
+      <Sidebar view={sidebarView} assistantRosterSlot={setAssistantRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
         onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
@@ -2688,16 +2692,12 @@ function EditorApp() {
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
       {assistantAvailable ? <AssistantPanel key="local" client={assistantClient} request={assistantRequest} list={assistantList} onViewing={setViewingConversation}
-        roster={assistantRosterSlot && { slot: assistantRosterSlot, visible: assistantRosterVisible, expanded: assistantRosterExpanded,
-          onToggle: () => {
-            setAssistantRosterExpanded(!assistantRosterExpanded);
-            writeAssistantRosterExpanded(!assistantRosterExpanded);
-          },
+        roster={assistantRosterSlot && { slot: assistantRosterSlot, visible: assistantRosterVisible,
           onDismiss: sidebarOverlay ? closeSidebar : undefined,
           onOpen: control => {
             if (sidebarOverlay) closeSidebar();
             if (!assistantOpen) {
-              assistantReturn.current = sidebarOverlay ? sidebarToggle.current : control;
+              assistantReturn.current = sidebarOverlay ? assistantToggle.current : control;
               setAssistantOpen(true);
             }
           },

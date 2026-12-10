@@ -27,19 +27,13 @@
 .assistant-provider-status > p { margin: 0 0 var(--space-2); }
 /* The action is not destructive; keep its label out of the error tone. */
 .assistant-provider-status > button { color: var(--id-color-text); }
-.assistant-roster-slot {
-  display: flex;
-  flex-direction: column;
-  max-height: 50%;
-  min-height: 0;
-  border-top: var(--border-width) solid var(--id-color-border-subtle);
-}
+/* The Sidebar's Assistant view: its header and the list take Explorer's places; the list scrolls by itself. */
+.assistant-roster-slot,
+.assistant-roster { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .assistant-roster-slot[hidden] { display: none; }
-.assistant-roster { display: flex; flex-direction: column; min-height: 0; }
-.assistant-roster-title h3 { margin: 0; cursor: pointer; }
-.assistant-roster-list { min-height: 0; overflow-y: auto; }
-.assistant-roster-list > p,
-.assistant-roster-group { margin: 0; padding: var(--space-1) var(--space-3); }
+.assistant-roster { gap: var(--space-4); }
+.assistant-roster-list { flex: 1; min-height: 0; overflow-y: auto; }
+.assistant-roster-list > p { margin: 0; padding: var(--space-1) var(--space-3); }
 .assistant-roster .assistant-roster-open {
   display: grid;
   grid-template-columns: var(--size-icon-slot) minmax(0, 1fr);
@@ -101,10 +95,15 @@
 .top-bar { position: relative; }
 .top-bar .command-center-trigger[data-slot="button"] { max-width: min(var(--layout-command-center-width), calc(100% - 2 * (var(--title-actions-width, 0px) + var(--space-2) * 2))); }
 .assistant-trigger { position: relative; }
-.assistant-trigger .assistant-status { position: absolute; top: var(--space-1); right: var(--space-1); background: var(--id-color-text-muted); box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-subtle); pointer-events: none; }
-.assistant-trigger[data-status="working"] .assistant-status { background: transparent; border: var(--border-width) solid var(--id-color-text-muted); }
-.assistant-trigger[data-status="completed"] .assistant-status { background: var(--id-color-accent); }
-.assistant-trigger[data-status="attention"] .assistant-status { border-radius: 0; background: var(--id-color-warning); }
+.assistant-trigger .assistant-status { position: absolute; top: var(--space-1); right: var(--space-1); }
+/* The Activity bar Assistant item carries the same mark at its icon's top-right corner. */
+.activity-bar-icon:has(> .assistant-status) { position: relative; }
+.activity-bar-icon > .assistant-status { position: absolute; top: 0; right: 0; }
+:is(.assistant-trigger, .activity-bar-icon) .assistant-status { background: var(--id-color-text-muted); box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-subtle); pointer-events: none; }
+.activity-bar-item[data-selected] .assistant-status { box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-selected); }
+:is(.assistant-trigger[data-status="working"] .assistant-status, .assistant-status[data-status="working"]) { background: transparent; border: var(--border-width) solid var(--id-color-text-muted); }
+:is(.assistant-trigger[data-status="completed"] .assistant-status, .assistant-status[data-status="completed"]) { background: var(--id-color-accent); }
+:is(.assistant-trigger[data-status="attention"] .assistant-status, .assistant-status[data-status="attention"]) { border-radius: 0; background: var(--id-color-warning); }
 .app-shell[data-assistant-compact="true"] .assistant-trigger-label { display: none; }
 
 body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibility: hidden; }

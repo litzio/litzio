@@ -47,8 +47,7 @@ export type { AssistantButtonStatus };
 type Props = {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   onViewing(viewing: ViewedConversation | undefined): void;
-  roster: { slot: HTMLDivElement; visible: boolean; expanded: boolean;
-    onToggle(): void; onDismiss?(): void; onOpen(control: HTMLButtonElement): void } | null;
+  roster: { slot: HTMLDivElement; visible: boolean; onDismiss?(): void; onOpen(control: HTMLButtonElement): void } | null;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
   providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
@@ -237,8 +236,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const rosterError = !!problemControl?.closest(".assistant-roster");
   const errorAnchor = problemControl?.isConnected ? problemControl
     : resumeProblem || historyAction ? historyControl.current : sendControl.current;
-  const visibleRosterAnchor = rosterError && problemControl?.isConnected && roster?.visible &&
-    (roster.expanded || !problemControl?.closest(".assistant-roster-list"));
+  const visibleRosterAnchor = rosterError && problemControl?.isConnected && roster?.visible;
   useNotifications(rosterError && !visibleRosterAnchor && errorNotice ? [{
     id: problemId, severity: "error", message: i18n.t(errorNotice, { defaultValue: errorNotice }),
   }] : []);
@@ -490,8 +488,8 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     </aside>
     {visibleRosterAnchor ? actionError : null}
     {roster ? createPortal(<AssistantRoster entries={list.entries} seen={list.seen} selected={open ? conversation?.id : undefined}
-      expanded={roster.expanded} pending={pending || !!rosterNavigation || open && !ready}
-      onToggle={roster.onToggle} onDismiss={roster.onDismiss} onNew={activateRoster}
+      pending={pending || !!rosterNavigation || open && !ready}
+      onDismiss={roster.onDismiss} onNew={activateRoster}
       onResume={(entry, control) => activateRoster(control, entry)}
       archiveUnavailable={archiveUnavailable} onRename={renameHistory} onArchive={archiveHistory} />, roster.slot) : null}
   </>;

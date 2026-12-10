@@ -1310,7 +1310,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: 'Find documents and commands', exact: true }).click();
   await page.getByRole('combobox').fill('> Assistant');
-  await page.getByRole('option', { name: /Assistant/ }).click(); await expect(panel).toBeVisible();
+  await page.getByRole('option', { name: 'Assistant', exact: true }).click(); await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   // A closed narrow-window assistant stays mounted to retain its conversation.
   // Reload must observe the real discard prompt, not that hidden dialog.
@@ -1514,19 +1514,59 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   const roster = page.getByTestId('assistant-roster');
   const rosterRow = title => roster.locator('.assistant-roster-open').filter({ hasText: title });
   const rosterMark = title => rosterRow(title).locator('.assistant-history-mark');
-  const collapseRoster = roster.getByRole('button', { name: '비서 명단 접기' });
-  const expandRoster = roster.getByRole('button', { name: '비서 명단 펼치기' });
+  const bar = page.getByTestId('activity-bar');
+  const assistantItem = bar.locator('[data-activity-id="assistant"]'), explorerItem = bar.locator('[data-activity-id="explorer"]');
+  const sidebar = page.getByTestId('sidebar'), files = page.locator('#sidebar-files');
   await shownTrigger.click();
   await expect(panel).toBeHidden();
+  // #2351: the Activity bar's Assistant item shows the roster as the Sidebar's view and Explorer brings the
+  // folders back; the item of the shown view closes the Sidebar, and a closed Sidebar opens on the chosen view.
+  await expect(assistantItem).toHaveAccessibleName('비서 명단 펼치기');
+  await assistantItem.click();
+  await expect(roster).toBeVisible();
+  await expect(files).toBeHidden();
+  await expect(assistantItem).toHaveAttribute('aria-expanded', 'true');
+  await expect(explorerItem).toHaveAttribute('aria-expanded', 'false');
+  await explorerItem.click();
+  await expect(files).toBeVisible();
+  await expect(roster).toBeHidden();
+  await explorerItem.click();
+  await expect(sidebar).toBeHidden();
+  await assistantItem.click();
+  await expect(roster).toBeVisible();
+  activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
+  await expect(rosterMark('용어 확인')).toHaveAttribute('data-state', 'working');
+  await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'working');
+  await assistantItem.click();
+  await expect(sidebar).toBeHidden();
+  // With the Sidebar and the panel closed, the item still follows the conversations, like the title-strip button,
+  // and a list read leaves the document focused.
   await page.getByTestId('view-visual').click();
   const editing = activeDocument(page).locator('.tiptap[contenteditable="true"]');
   await editing.press('End');
   await page.keyboard.insertText(' 임시 메모');
-  activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
-  await expect(rosterMark('용어 확인')).toHaveAttribute('data-state', 'working');
+  activities.set('state-waiting', { status: 'waitingForUser', summary: '어느 폴더를 먼저 볼까요?' });
+  await expect(assistantItem).toHaveAccessibleName('비서 명단 펼치기 — 확인·답변 필요');
+  await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'attention');
+  await expect(shownTrigger).toHaveAccessibleName('비서 — 확인·답변 필요');
   await expect(editing).toBeFocused();
   await page.keyboard.press('Control+z');
   activities.delete('state-working');
+  activities.delete('state-waiting');
+  await expect(assistantItem.locator('.assistant-status')).toHaveCount(0);
+  // The Sidebar remembers its view: leaving and re-entering the docked layout shows the roster again.
+  await assistantItem.click();
+  await page.setViewportSize({ width: 640, height: 1000 });
+  await expect(sidebar).toBeHidden();
+  // In the narrow overlay, Escape in the roster closes it and returns focus to the Assistant item.
+  await assistantItem.click();
+  await rosterRow('지난 메모').focus();
+  await page.keyboard.press('Escape');
+  await expect(sidebar).toBeHidden();
+  await expect(assistantItem).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(roster).toBeVisible();
+  await expect(assistantItem).toHaveAttribute('aria-expanded', 'true');
   await shownTrigger.click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   await expect(history).toBeHidden();
@@ -1556,6 +1596,12 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(stateRow('지난 메모').locator('.assistant-history-activity')).toHaveCount(0);
   const titleStart = async title => (await stateRow(title).locator('strong').boundingBox()).x;
   expect(await titleStart('지난 메모'), 'A quiet row keeps the title start of a marked row').toBe(await titleStart('자료 검토 요청'));
+  // The roster is one list of every conversation not archived, in the history's (Host) order whatever the states.
+  const historyTitles = await rows.locator('strong').allInnerTexts();
+  expect(historyTitles.length, 'More conversations than the roster once capped').toBeGreaterThan(5);
+  expect(historyTitles[0], 'A quiet conversation leads the Host order').toBe('실험 결과 표와 다음 작업 확인');
+  await expect(roster.locator('.assistant-roster-open .sidebar-tree-name')).toHaveText(historyTitles);
+  await expect(roster.getByRole('heading')).toHaveText(['비서']);
   if (screenshots) {
     const themeBefore = await page.locator('html').getAttribute('data-theme');
     for (const theme of ['light', 'dark']) {
@@ -1593,12 +1639,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await historyButton.click();
   await expect(stateRow('표 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
   await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveCount(0);
-  await collapseRoster.click();
   await page.reload();
-  await expect(expandRoster).toHaveAttribute('aria-expanded', 'false');
-  await expect(rosterRow('자료 검토 요청')).toBeHidden();
-  await expandRoster.press('Enter');
-  await expect(rosterRow('자료 검토 요청')).toBeVisible();
   await shownTrigger.click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   await historyButton.click();

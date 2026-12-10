@@ -18,8 +18,11 @@ import type { ViewScreen } from "../views/view-api.ts";
 import type { OpenPluginFile } from "../views/view-file-actions.ts";
 import type { OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import type { StartFileDrag } from "./useEditorTabDrag.ts";
+import type { SidebarView } from "./useShellLayout.ts";
 
 type SidebarProps = {
+  /** The shown view; the Assistant roster renders itself into its slot, which exists only where the Assistant is available. */
+  view?: SidebarView;
   assistantRosterSlot?(node: HTMLDivElement | null): void;
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
@@ -61,10 +64,10 @@ type SidebarProps = {
   onRevealFolder?(path: string): void;
 };
 
-/** Explorer panel beside the Activity bar, which owns its open/collapse toggle. File navigation
- * stays mounted when collapsed. Outline remains independent on the right. */
+/** Explorer or Assistant roster panel beside the Activity bar, which owns its open/collapse toggles. File navigation
+ * stays mounted when collapsed or showing the roster. Outline remains independent on the right. */
 export function Sidebar({
-  assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
+  view = "explorer", assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
   folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
@@ -101,9 +104,9 @@ export function Sidebar({
         }
       }}>
       {open && bounds ? <PanelResize label={i18n.t("Explorer width")} side="left" {...bounds} onWidth={onWidth} /> : null}
-      <PanelHeader title={i18n.t("Explorer")} />
-      {/* Keep the tree mounted: collapse retains scroll and keyboard position. */}
-      <div ref={content} id="sidebar-files" className="sidebar-content" hidden={!open} data-file-drop={fileDrop?.blank || undefined}
+      {view === "explorer" ? <PanelHeader title={i18n.t("Explorer")} /> : null}
+      {/* Keep the tree mounted: collapse and the roster view retain scroll and keyboard position. */}
+      <div ref={content} id="sidebar-files" className="sidebar-content" hidden={!open || view !== "explorer"} data-file-drop={fileDrop?.blank || undefined}
         onContextMenu={event => {
           if (!event.currentTarget.contains(event.target as Node) || (event.target as Element).closest(".sidebar-folder-header, .sidebar-tree-item")) return;
           event.preventDefault(); event.stopPropagation();
@@ -165,7 +168,7 @@ export function Sidebar({
         )}
         </section>
       </div>
-      {assistantRosterSlot ? <div className="assistant-roster-slot" ref={assistantRosterSlot} hidden={!open} /> : null}
+      {assistantRosterSlot ? <div className="assistant-roster-slot" id="sidebar-assistant" ref={assistantRosterSlot} hidden={!open || view !== "assistant"} /> : null}
       <ContextMenu actions={blankActions} trigger={<div ref={blankTrigger} className="contents" />} />
     </nav>
   );

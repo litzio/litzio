@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { Ellipsis, Files as FilesIcon, Moon, Settings, Sun } from "lucide-react";
+import { Ellipsis, Files as FilesIcon, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
@@ -11,6 +11,8 @@ import { hostConnection } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { THEME_LABELS, type ThemePreference } from "../preferences.ts";
 import { DesktopMenu } from "./DesktopDaemon.tsx";
+import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
+import { assistantStatusLabel } from "./TopBar.tsx";
 
 /** One screen entry of the middle group: the Template gallery or a plugin's primary screen. */
 export type ActivityItem = { id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
@@ -20,6 +22,8 @@ type ActivityBarProps = {
   onExplorer(): void;
   /** The Explorer item: the focus-return target when the Explorer overlay or a task closes. */
   explorerRef: RefObject<HTMLButtonElement | null>;
+  /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
+  assistant?: { open: boolean; status: AssistantButtonStatus; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
   items: ActivityItem[];
   itemsDisabled?: boolean;
   theme: ThemePreference;
@@ -59,10 +63,10 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
 }
 
 /**
- * Always-visible left bar: Explorer, screen entries, then Notifications, Settings, Color mode, Desktop menu and
+ * Always-visible left bar: Explorer and Assistant, screen entries, then Notifications, Settings, Color mode, Desktop menu and
  * connection status. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, items, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const group = useRef<HTMLDivElement>(null);
@@ -93,7 +97,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, item
   }, [itemKey, language.language, explorerRef]);
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
-  const stops = ["explorer", ...(itemsDisabled ? [] : items.slice(0, fit).map(item => item.id)), ...(overflow && !itemsDisabled ? [MORE] : []),
+  const stops = ["explorer", ...(assistant ? ["assistant"] : []), ...(itemsDisabled ? [] : items.slice(0, fit).map(item => item.id)), ...(overflow && !itemsDisabled ? [MORE] : []),
     ...(settingsDisabled ? [] : ["settings"]), "theme", ...(desktop ? ["desktop"] : [])];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
@@ -102,6 +106,8 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, item
   const settingsLabel = updateVersion ? i18n.t("Settings, new version available") : i18n.t("Settings");
   const themeLabel = `${i18n.t("Color mode")}: ${i18n.t(THEME_LABELS[theme])}`;
   const explorerLabel = i18n.t(explorerOpen ? "Collapse Explorer" : "Expand Explorer");
+  const assistantStatus = assistantStatusLabel(assistant?.status);
+  const assistantLabel = `${i18n.t(assistant?.open ? "Collapse Assistant roster" : "Expand Assistant roster")}${assistantStatus ? ` — ${assistantStatus}` : ""}`;
   const itemButton = (item: ActivityItem, hidden: boolean) => <BarItem key={item.id} id={item.id} label={item.label} tabIndex={hidden ? -1 : tabIndex(item.id)}
     hidden={hidden} disabled={itemsDisabled} active={item.active} loading={item.loading}
     tooltip={item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label} onClick={event => item.run(event.currentTarget)}>{item.icon}</BarItem>;
@@ -111,6 +117,11 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, items, item
     <div className="activity-bar-group">
       <BarItem id="explorer" buttonRef={explorerRef} label={i18n.t("Explorer")} tooltip={explorerLabel} ariaLabel={explorerLabel} tabIndex={tabIndex("explorer")}
         selected={explorerOpen} aria-expanded={explorerOpen} aria-controls="sidebar-files" onClick={onExplorer}><FilesIcon aria-hidden="true" /></BarItem>
+      {assistant ? <BarItem id="assistant" buttonRef={assistant.ref} label={i18n.t("Assistant")} tooltip={assistantLabel} ariaLabel={assistantLabel} tabIndex={tabIndex("assistant")}
+        selected={assistant.open} aria-expanded={assistant.open} aria-controls="sidebar-assistant" onClick={assistant.onToggle}>
+        <MessageSquare aria-hidden="true" />
+        {assistant.status ? <span className="assistant-status agent-dot" data-status={assistant.status} aria-hidden="true" /> : null}
+      </BarItem> : null}
     </div>
     <div className="activity-bar-separator" aria-hidden="true" />
     <div ref={group} className="activity-bar-group activity-bar-screens">
