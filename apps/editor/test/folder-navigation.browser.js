@@ -738,8 +738,10 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await page.route('**/api/folder?*', refreshRoute);
   folderRequests.length = 0;
   await folderMenu('Refresh');
-  await row('refresh-added.md').last().waitFor();
-  assert(await row('refresh-added.md').count() === 2 && await row('index.md').count() === 0, 'Refresh must update root and loaded child additions/removals');
+  await expect.poll(async () => ({
+    added: await row('refresh-added.md').count(),
+    previous: await row('index.md').count(),
+  }), { message: 'Refresh must update root and loaded child additions/removals' }).toEqual({ added: 2, previous: 0 });
   assert(JSON.stringify([...folderRequests].sort()) === JSON.stringify([folder, guidesPath].sort()), 'Refresh reads only loaded reachable folders');
   assert(await row('guides').getAttribute('aria-expanded') === 'true' && await row('install.md').getAttribute('aria-current') === 'page', 'Refresh retains expansion and active selection');
   assert(JSON.stringify(await page.getByRole('tab').allTextContents()) === JSON.stringify(tabsBeforeRefresh) && await current() === 'install.md', 'Refresh retains tabs including removed files');
