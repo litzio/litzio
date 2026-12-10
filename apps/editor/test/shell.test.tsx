@@ -26,6 +26,8 @@ import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
 import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
+import { droppedOutsideWindow } from "../src/shell/useEditorTabDrag.ts";
+import { detachedWindowPosition } from "../src/shell/detached-documents.ts";
 import { NotificationCenter } from "../src/components/ui/notification-center.tsx";
 import { SaveDisplayError } from "../src/save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
@@ -1137,4 +1139,23 @@ test("versioned single-connection memory ignores and preserves old navigation an
   } finally {
     if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor); else Reflect.deleteProperty(globalThis, "localStorage");
   }
+});
+
+test("a tab drag moves out only when nothing accepted it beyond the window frame", () => {
+  const frame = { screenX: 192, screenY: 120, outerWidth: 1116, outerHeight: 768 };
+  assert.equal(droppedOutsideWindow({ x: 1451, y: 420 }, "none", frame), true, "right of the window");
+  assert.equal(droppedOutsideWindow({ x: 500, y: 60 }, "none", frame), true, "above the title bar");
+  assert.equal(droppedOutsideWindow({ x: 1308, y: 420 }, "none", frame), true, "the frame's right edge is outside");
+  assert.equal(droppedOutsideWindow({ x: 192, y: 120 }, "none", frame), false, "the frame's corner is inside");
+  assert.equal(droppedOutsideWindow({ x: 601, y: 620 }, "none", frame), false, "cancelled or refused inside the window");
+  assert.equal(droppedOutsideWindow({ x: 1451, y: 420 }, "move", frame), false, "another target accepted the drop");
+});
+
+test("a window opened at a drop point fits the screen that point is on", () => {
+  const area = { availLeft: 0, availTop: 0, availWidth: 1920, availHeight: 1032 };
+  assert.deepEqual(detachedWindowPosition({ x: 100, y: 80 }, area), { x: 100, y: 80 });
+  assert.deepEqual(detachedWindowPosition({ x: 1700, y: 900 }, area), { x: 480, y: 132 });
+  assert.deepEqual(detachedWindowPosition({ x: 300, y: 200 }, { ...area, availWidth: 1280, availHeight: 720 }), { x: 0, y: 0 }, "a screen smaller than the window");
+  assert.deepEqual(detachedWindowPosition({ x: 2200, y: 300 }, area), { x: 2200, y: 300 }, "another screen keeps the point");
+  assert.deepEqual(detachedWindowPosition({ x: -1000, y: 300 }, { ...area, availLeft: -1920 }), { x: -1440, y: 132 }, "a screen left of the primary");
 });

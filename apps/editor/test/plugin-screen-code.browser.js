@@ -254,6 +254,16 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(action).toHaveCount(0);
     };
     await guardMove(page, 'Move to new window');
+    // A real drag cannot leave the page; the shell judges the dragend point outside the window frame.
+    const dragOutOfWindow = name => page.getByRole('tab',{name,exact:true}).evaluate(tab => {
+      const dataTransfer = new DataTransfer();
+      tab.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer}));
+      tab.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer,screenX:window.screenX + window.outerWidth + 40,screenY:window.screenY + 40}));
+    });
+    await dragOutOfWindow('Measurements, Unsaved changes');
+    // This scenario hides floating notifications; the refusal is still registered in the center.
+    await expect(page.locator('.notification-center')).toContainText('Save or discard changes before moving.');
+    await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
     await closeMeasurements.click();
     await discardScreen.click();
     await expect(closeMeasurements).toHaveCount(0);
@@ -266,9 +276,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     // The child reads the same synthetic screen catalog through the browser context.
     await page.context().route('**/api/plugin-screens', screenCatalogRoute);
     try {
-      await page.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
       const popup = page.waitForEvent('popup');
-      await moveAction(page,'Move to new window').click();
+      await dragOutOfWindow('Measurements');
       const child = await popup;
       const childField = child.getByRole('textbox',{name:'Measurement name'});
       await childField.fill('Detached sweep');
