@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations } from "../src/shell/useAssistantConversationList.ts";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
+import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
 
@@ -190,6 +191,22 @@ test("quick switch ranks every active conversation and preserves Host order for 
     "waiting-1", "waiting-2", "failed-1", "failed-2", "working", "unread",
     "quiet-1", "seen-completion", "seen-failure", "quiet-2", "quiet-3", "quiet-4", "quiet-5",
   ]);
+});
+
+test("a roster row answers only one plain choice question with two to four choices", () => {
+  type Question = NonNullable<Extract<NonNullable<AssistantConversationListEntry["activity"]>, { status: "waitingForUser" }>["userInput"]>["questions"][number];
+  const options = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Choice ${index}`, description: "" }));
+  const question = (change: Partial<Question> = {}): Question => ({ id: "q", header: "", question: "Two header rows?", isOther: false, isSecret: false, options: options(2), ...change });
+  const entry = (questions: Question[], approval?: boolean): AssistantConversationListEntry => ({ id: "c", title: "c", folders: [], createdAt: 1, updatedAt: 1,
+    activity: { status: "waitingForUser", summary: "", userInput: { requestId: 1, turnId: "t", questions, ...(approval ? { approval } : {}) } } });
+  assert.deepEqual(rosterChoices(entry([question()]))?.options.map(option => option.label), ["Choice 0", "Choice 1"]);
+  assert.equal(rosterChoices(entry([question({ options: options(4), isOther: true })]))?.options.length, 4, "a free answer stays available in the conversation");
+  for (const [reason, value] of [
+    ["one choice", entry([question({ options: options(1) })])], ["five choices", entry([question({ options: options(5) })])],
+    ["free text only", entry([question({ options: null })])], ["a secret", entry([question({ isSecret: true })])],
+    ["two questions", entry([question(), question({ id: "r" })])], ["a permission", entry([question()], true)],
+    ["no listed request", { id: "c", title: "c", folders: [], createdAt: 1, updatedAt: 1, activity: { status: "waitingForUser", summary: "" } }],
+  ] satisfies [string, AssistantConversationListEntry][]) assert.equal(rosterChoices(value), undefined, reason);
 });
 
 test("group Open moves a document once, selects it, and closes an emptied group", () => {

@@ -2122,11 +2122,25 @@ Activating a conversation or starting a new one dismisses the narrow Sidebar ove
 Escape in the overlaid roster returns focus to the Assistant item, and closing the overlaid Assistant afterwards
 returns focus there too. [Conversation behavior](main-agent-v1.md#대화와-표시).
 
+A row waiting on one question with two to four choices, neither secret nor a permission request, shows the choices
+as outline sm Buttons on one wrapping line below its activity line, starting on the title's line (#2346). They are
+siblings of the row's open button, not inside it, so a press answers without opening the conversation. Each label is
+the choice as asked; a choice description is its hover and keyboard focus Tooltip, and the accessible name adds the
+conversation, as in **Two rows (answer Weekly report) / 두 줄 (주간 보고에 답하기)**. A pointer press keeps the focus
+where it was, such as the document being edited; Enter or Space on a choice moves focus to the row afterwards, or to
+the next row if it left the list. While the answer is on its way the row's choices are disabled. Other waiting rows
+open the conversation to answer, as before. The open conversation's selection surface continues under its choices.
+[Answering from the roster](main-agent-v1.md#질문과-사용량).
+
 Korean captures with sample conversations show [1920px light](assets/assistant-roster-2351/after-1920-light.png),
 [1440px light](assets/assistant-roster-2351/after-1440-light.png), [1440px dark](assets/assistant-roster-2351/after-1440-dark.png),
 the [Assistant item's mark with the Sidebar closed](assets/assistant-roster-2351/after-1440-closed.png),
 the [Explorer view](assets/assistant-roster-2351/after-1440-explorer.png) and the
-[640px dark overlay](assets/assistant-roster-2351/after-640-dark.png).
+[640px dark overlay](assets/assistant-roster-2351/after-640-dark.png). Rows with choices:
+[1920px light](assets/assistant-roster-answer-2346/1920-light.png), [1440px dark](assets/assistant-roster-answer-2346/1440-dark.png),
+[four wrapped choices at the narrowest Sidebar](assets/assistant-roster-answer-2346/1440-dark-min-sidebar.png),
+[the roster with the open conversation's row](assets/assistant-roster-answer-2346/1440-light-roster.png) and
+[a refused answer](assets/assistant-roster-answer-2346/1440-light-refused.png).
 
 ## Narrow Explorer overlay (#1455)
 

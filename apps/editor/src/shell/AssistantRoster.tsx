@@ -1,15 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import type { AssistantConversationInfo, AssistantConversationListEntry } from "../../shared/assistant.ts";
+import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { ContextMenu } from "@/components/ui/context-menu.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { activityLine, conversationActions, ConversationMenu, RenameConversation, StateMark } from "./AssistantHistory.tsx";
 import { conversationState, type SeenTurns } from "./useAssistantConversationList.ts";
 
+/** A listed request the row answers with one press: one question with two to four choices, neither secret nor a permission.
+ * Anything else is answered in the conversation. */
+export function rosterChoices(entry: AssistantConversationListEntry) {
+  const input = entry.activity?.status === "waitingForUser" ? entry.activity.userInput : undefined;
+  const question = input?.questions.length === 1 ? input.questions[0]! : undefined;
+  if (!input || input.approval || !question || question.isSecret || !question.options || question.options.length < 2 || question.options.length > 4) return;
+  return { input, question, options: question.options };
+}
+
 /** The Sidebar's Assistant view: every conversation not archived, in Host order, each row showing its own state. */
-export function AssistantRoster({ entries, seen, selected, pending, onDismiss, onNew, onResume, archiveUnavailable, onRename, onArchive }: {
+export function AssistantRoster({ entries, seen, selected, pending, onDismiss, onNew, onResume, archiveUnavailable, onRename, onArchive, onAnswer }: {
   entries: AssistantConversationListEntry[] | null; seen: SeenTurns; selected?: string;
   pending: boolean;
   onDismiss?(): void;
@@ -18,21 +28,39 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
   archiveUnavailable(entry: AssistantConversationListEntry): string | undefined;
   onRename(entry: AssistantConversationInfo, title: string): Promise<void>;
   onArchive(entry: AssistantConversationInfo, archived: boolean, control: HTMLElement | null): Promise<void>;
+  /** Delivers the answer and reads the list again; a refusal shows its reason at `row`. */
+  onAnswer(entry: AssistantConversationInfo, question: AssistantUserInput, answers: AssistantUserInputAnswers, row: HTMLElement | null): Promise<void>;
 }) {
   const newButton = useRef<HTMLButtonElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
   const [renaming, setRenaming] = useState<AssistantConversationInfo>();
   const renameReturn = useRef<HTMLElement | null>(null);
-  const pendingFocus = useRef<{ moved: string; neighbors: AssistantConversationListEntry[] }>(undefined);
+  const pendingFocus = useRef<{ moved: string; neighbors: AssistantConversationListEntry[]; stay?: boolean }>(undefined);
+  // Conversations whose answer is on its way; their choices wait for the Host's reply.
+  const [answering, setAnswering] = useState<ReadonlySet<string>>(() => new Set());
+  const answerLock = useRef(new Set<string>());
   const listed = (entries ?? []).filter(entry => !entry.archivedAt);
   useEffect(() => {
     const focus = pendingFocus.current;
-    if (!focus || pending) return;
+    if (!focus || pending && !focus.stay) return;
     pendingFocus.current = undefined;
-    if (rows.current.has(focus.moved)) return;
+    // An answered row stays listed and takes the focus its pressed choice had.
+    if (rows.current.has(focus.moved)) { if (focus.stay) rows.current.get(focus.moved)!.focus(); return; }
     const neighbor = focus.neighbors.find(entry => rows.current.has(entry.id));
     (neighbor ? rows.current.get(neighbor.id) : newButton.current)?.focus();
   });
+  const answerWith = (entry: AssistantConversationListEntry, index: number, input: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement) => {
+    if (answerLock.current.has(entry.id)) return;
+    answerLock.current.add(entry.id);
+    // A pointer press leaves focus where the user was working; a keyboard press moves on from the vanishing choice.
+    const focused = control.ownerDocument.activeElement === control;
+    setAnswering(previous => new Set(previous).add(entry.id));
+    void onAnswer(entry, input, answers, rows.current.get(entry.id) ?? null).finally(() => {
+      answerLock.current.delete(entry.id);
+      if (focused) pendingFocus.current = { moved: entry.id, neighbors: [...listed.slice(index + 1), ...listed.slice(0, index).reverse()], stay: true };
+      setAnswering(previous => { const next = new Set(previous); next.delete(entry.id); return next; });
+    });
+  };
   const newTitle = i18n.t("New conversation");
   return <div className="assistant-roster" data-testid="assistant-roster"
     onKeyDown={event => {
@@ -48,6 +76,7 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
       {listed.map((entry, index) => {
         const state = conversationState(entry, seen);
         const activity = state && entry.activity ? activityLine(state, entry.activity.summary) : "";
+        const choices = rosterChoices(entry);
         const actions = conversationActions(false, archiveUnavailable(entry), () => {
           renameReturn.current = rows.current.get(entry.id) ?? null;
           setRenaming(entry);
@@ -64,6 +93,17 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
             {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
           </Button>
           <ConversationMenu title={entry.title} actions={actions} pending={pending} />
+          {choices ? <div className="assistant-roster-answers" role="group" aria-label={choices.question.question}>
+            {choices.options.map((option, choice) => {
+              const button = <Button key={choice} type="button" variant="outline" size="sm" disabled={answering.has(entry.id)}
+                aria-label={i18n.t("{{answer}} (answer {{conversation}})", { answer: option.label, conversation: entry.title })}
+                onMouseDown={event => { if (event.button === 0) event.preventDefault(); }}
+                onClick={event => answerWith(entry, index, choices.input, { [choices.question.id]: { answers: [option.label] } }, event.currentTarget)}>
+                {option.label}
+              </Button>;
+              return option.description ? <Tooltip key={choice}><TooltipTrigger render={button} /><TooltipContent>{option.description}</TooltipContent></Tooltip> : button;
+            })}
+          </div> : null}
         </div>} />;
       })}
     </div>
