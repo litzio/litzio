@@ -17,9 +17,9 @@
    gh release view v<버전> --json isDraft,isPrerelease,publishedAt,assets
    ```
    실패하면 Draft가 남는다. 덮어쓰거나 다시 실행하기 전에 로그로 원인을 가린다.
-4. **기록 PR (같은 작업자에게 후속 지시).**
+4. **기록 PR (새 worktree와 새 작업자).** 준비 PR이 병합되면 그 worktree는 자동으로 치워지므로 준비 작업자에게 이어서 맡기지 않는다. 지시문에 준비 PR의 병합 커밋, 공개 시각, 게시 workflow 실행 주소를 적는다.
    - 직전 기록 커밋(`git log --grep "Record Desktop" -1`)을 본뜬다.
    - 공개 시각(KST)과 자산 크기·digest를 확인한다.
    - `gh release edit --notes-file`로 Release 본문을 기록 문서의 한국어 초안으로 바꾼다. 넘기기 전에 파일이 비어 있지 않은지 보고, 바꾼 뒤 다시 읽어 확인한다.
    - 버전 서술을 "최신 공개 Beta"로 갱신하는 기록 PR을 연다. 실제 GitHub 설치·업데이트는 실행하지 않았으면 미검증으로 둔다.
-5. **보고.** 공개 시각, 포함 변경, 소유자 확인 항목, 확인하지 못한 것(실제 GitHub 업데이트·SmartScreen)을 보고한다.
+5. **보고.** 공개 시각, 포함 변경, 소유자 확인 항목, 확인하지 못한 것(실제 GitHub 업데이트·SmartScreen)을 보고한다. #1986이 열려 있는 동안에는 빠른 저장 확인 건수도 함께 보고한다(`litzio local-write-statistics --host <Host 주소> --json`). 소유자의 Host가 떠 있지 않아 읽지 못했으면 그대로 말하고, 읽으려고 Host를 띄우지 않는다.
