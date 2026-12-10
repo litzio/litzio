@@ -1026,6 +1026,8 @@ query, its Conversations group uses the same rows and opens the same panel. A bl
 keeps its usual document and command results. The dedicated view shows the existing empty-result
 surface with ‘No conversations yet.’ or ‘No matching conversations’.
 
+[1920×1080 light](assets/assistant-switch-2345/1920-light.png) · [1440×900 dark](assets/assistant-switch-2345/1440-dark.png) · [Conversation name search](assets/assistant-switch-2345/1440-dark-search.png)
+
 **Connect bibliography…** (#473, owner decision 2026-10-26) opens the same candidate Dialog as
 the **Document settings** bibliography row (while a declaration is connected) and the connect
 button in a visible References area.

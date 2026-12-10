@@ -15,6 +15,7 @@ type Props = {
   items: CommandCenterItem[];
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
+  onDismissed(): void;
 };
 
 // Search all candidates, then bound DOM work. Further matches require a narrower query.
@@ -27,14 +28,12 @@ const RESULT_GROUPS = [
   { kind: "command", label: "Commands" },
 ] as const;
 
-export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
+export function CommandCenter({ mode, items, returnFocus, onClose, onDismissed }: Props) {
   useTranslation();
   const open = mode !== null;
   const assistantOnly = mode === "assistant";
-  const [search, setSearch] = useState({ mode: "all" as CommandCenterMode, open: false, query: "" });
-  // Retain the combobox through dismissal, but reset its highlighted index when switching modes.
-  const searchMode = mode ?? search.mode;
-  if (open !== search.open || searchMode !== search.mode) setSearch({ mode: searchMode, open, query: "" });
+  const [search, setSearch] = useState({ mode, query: "" });
+  if (mode !== search.mode) setSearch({ mode, query: "" });
   const query = search.query;
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<CommandCenterItem | null>(null);
@@ -72,9 +71,9 @@ export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
     onClose();
   };
   return (
-    <Combobox.Root<CommandCenterItem> key={searchMode} inline open={open} onOpenChange={close} autoHighlight
+    <Combobox.Root<CommandCenterItem> inline open={open} onOpenChange={close} autoHighlight
       items={visible} filteredItems={visible} value={null} inputValue={query}
-      onInputValueChange={query => setSearch({ mode: searchMode, open, query })} itemToStringLabel={item => item.label}
+      onInputValueChange={query => setSearch({ mode, query })} itemToStringLabel={item => item.label}
       isItemEqualToValue={(a, b) => a.id === b.id}
       onValueChange={choose}>
       <Dialog open={open} onOpenChange={close} onOpenChangeComplete={next => {
@@ -83,6 +82,7 @@ export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
         selected.current = null;
         // Release focus/inertness before commands or file admission open another dialog.
         if (item && item.kind !== "tab") item.run();
+        onDismissed();
       }}>
         <DialogContent className="command-center-dialog" showCloseButton={false} initialFocus={input}
           finalFocus={() => transfersFocus.current ? false : returnFocus.current ?? true}>
