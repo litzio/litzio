@@ -4,18 +4,23 @@ import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
 import { isScreenPath } from "../views/screen-path.ts";
 import type { AssistantConversationInfo } from "../../shared/assistant.ts";
+import type { EditorGroups } from "../document-tabs.ts";
 import type { AssistantPanel, AssistantLocalSubmission } from "./AssistantPanel.tsx";
+import type { AssistantConversationTab } from "./AssistantConversationTab.tsx";
 import { useAssistantConversationList, windowButtonStatus, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
 import { assistantNotifications } from "./assistant-notifications.ts";
+import { useConversationTabs, type ConversationTab } from "./conversation-tabs.ts";
 
 type PanelProps = ComponentProps<typeof AssistantPanel>;
+type TabProps = ComponentProps<typeof AssistantConversationTab>;
 
 /**
  * The window's Assistant assembly: the conversation list and read marks, local submissions, settings revisions,
- * requests to open a conversation (roster, quick switch, notifications), "Add to chat", the active file the
- * Assistant reads and the title-strip status. The window layout keeps the panel's opening, size and focus return.
+ * where each conversation is open (the panel or an editor-group tab), requests to open a conversation (roster, quick
+ * switch, notifications), "Add to chat", the active file the Assistant reads and the title-strip status. The window
+ * layout keeps the panel's opening, size and focus return, and the editor groups keep tab navigation.
  */
-export function useAssistantWindow({ available, windowId, open, setOpen, returnFocus, toggle, commandOpen, sidebar, folders, activeScreen, session, notificationButton }: {
+export function useAssistantWindow({ available, windowId, open, setOpen, returnFocus, toggle, commandOpen, sidebar, folders, activeScreen, session, notificationButton, tabs: tabPlaces }: {
   available: boolean; windowId: string;
   /** The Assistant panel's opening and where closing it returns focus. */
   open: boolean; setOpen(open: boolean): void; returnFocus: MutableRefObject<HTMLElement | null>;
@@ -25,17 +30,19 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   /** The sidebar shows the roster view; an overlay sidebar closes once a row opens the panel. */
   sidebar: { rosterShown: boolean; overlay: boolean; close(): void };
   folders: string[];
-  /** The active tab's screen, when it is one. */
+  /** The screen of the tab the Assistant reads, when it is one. */
   activeScreen?: { currentFile?: string };
-  /** The active tab's document session. */
+  /** The document session of the tab the Assistant reads. */
   session?: { openedPath: string; documentDirty: boolean; draftActive: boolean };
   /** Where focus returns after a notification opens a conversation. */
   notificationButton(): HTMLButtonElement | null;
+  /** The editor groups that hold conversation tabs; `besideDisabled` when no second group fits. */
+  tabs: { navigation: EditorGroups; focusOnly: boolean; besideDisabled: boolean; place(tabId: string, beside: boolean): void; select(tabId: string): void };
 }) {
   const client = useHostClient();
   const request = createAssistantRequest(client);
+  const conversationTabs = useConversationTabs(tabPlaces);
   const [panelViewing, setPanelViewing] = useState<ViewedConversation>();
-  // The transcripts this window shows to their end; read marks and notifications both use them.
   const viewing = panelViewing ? [panelViewing] : [];
   const [conversationRequest, setConversationRequest] = useState<PanelProps["conversationRequest"]>();
   const [rosterSlot, setRosterSlot] = useState<HTMLDivElement | null>(null);
@@ -48,14 +55,28 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const [panelShown, setPanelShown] = useState<{ view: ShownConversation; history: boolean }>();
   /** The title-strip button and activity bar item: what the window's placed views do not show. */
   const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen, [panelShown.view], panelShown.history) : undefined;
-  const { referenceRequest, addToChat, consumeReference } =
-    useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
-  /** Opens `entry` in the panel; focus returns to `control` when the panel closes. */
-  const openConversation = (entry: AssistantConversationInfo, control: HTMLElement | null) => setConversationRequest({ entry, control });
+  const handoff = useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
+  // "Add to chat" goes to the conversation tab that last had the focus while it is visible, otherwise to the panel.
+  const [tabReference, setTabReference] = useState<{ path: string; tab: string }>();
+  const addToChat = (path: string, returnTo: HTMLElement | null) => {
+    const tab = conversationTabs.focusedTab;
+    if (!tab) { handoff.addToChat(path, returnTo); return; }
+    setTabReference({ path, tab: tab.id });
+    conversationTabs.focusView(tab.entry.id);
+  };
+  /** Opens `entry` where it is: its tab, or the panel; focus returns to `control` when the panel closes. */
+  const openConversation = (entry: AssistantConversationInfo, control: HTMLElement | null) => {
+    if (!conversationTabs.reveal(entry.id)) setConversationRequest({ entry, control });
+  };
   // A screen's file reaches the assistant only while one of the opened folders contains it.
   const screenFileInFolders = (path?: string) => path && isScreenPath(path, folders) ? path : undefined;
+  const documentPath = (activeScreen ? screenFileInFolders(activeScreen.currentFile) : session?.openedPath) ?? "";
+  const shared = {
+    client, request, list, submissions, setSubmissions, settingsRevision, providerReadRevision: providerRevision,
+    onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
+  };
   const panel = {
-    client, request, list, onViewing: setPanelViewing,
+    ...shared, onViewing: setPanelViewing,
     conversationRequest, onConversationRequestConsumed: (control: HTMLElement | null) => {
       setConversationRequest(undefined);
       if (!open) { returnFocus.current = control; setOpen(true); }
@@ -70,13 +91,33 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
         }
       },
     },
-    windowId, onShown: setPanelShown, submissions, setSubmissions, settingsRevision, providerReadRevision: providerRevision,
-    onProviderRecheck: () => setProviderRevision(value => value + 1), referenceRequest, onReferenceConsumed: consumeReference, open,
-    documentPath: (activeScreen ? screenFileInFolders(activeScreen.currentFile) : session?.openedPath) ?? "", folders,
+    tabs: {
+      release: conversationTabs.panelRelease,
+      reveal: (id: string) => {
+        if (!conversationTabs.tabOf(id)) return false;
+        if (sidebar.overlay) sidebar.close();
+        return conversationTabs.reveal(id);
+      },
+      open: (entry: AssistantConversationInfo, beside: boolean) => conversationTabs.openTab(entry, beside),
+      besideDisabled: tabPlaces.besideDisabled,
+      selected: conversationTabs.focusedTab?.entry.id,
+      showAnswered: conversationTabs.showAnswered,
+      onFocus: () => conversationTabs.focus("panel"),
+    },
+    onShown: setPanelShown, referenceRequest: handoff.referenceRequest, onReferenceConsumed: handoff.consumeReference, open,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   } satisfies Partial<PanelProps>;
+  /** The window's part of a conversation tab's props. */
+  const tabProps = (tab: ConversationTab & { visible: boolean; groupIndex: number }) => ({
+    ...shared, tab, visible: tab.visible, groupIndex: tab.groupIndex,
+    register: conversationTabs.register,
+    onFocus: () => conversationTabs.focus(tab.id),
+    referenceRequest: tabReference?.tab === tab.id ? tabReference : undefined,
+    onReferenceConsumed: (request: { path: string }) => setTabReference(previous => previous === request ? undefined : previous),
+  }) satisfies Partial<TabProps>;
   const notifications = available ? assistantNotifications(list.entries ?? [], list.seen, viewing,
     entry => openConversation(entry, notificationButton())) : [];
   return { list, status, panel, notifications, openConversation, addToChat, setRosterSlot,
+    tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1) };
 }

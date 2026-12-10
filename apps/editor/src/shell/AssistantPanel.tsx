@@ -4,14 +4,14 @@ import { AssistantRoster } from "./AssistantRoster.tsx";
 import type { HostClient } from "../host-client.ts";
 import type { createAssistantRequest } from "../assistant-api.ts";
 import { PanelResize } from "./PanelResize.tsx";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, History, ExternalLink, FolderOpen, Ellipsis, X } from "lucide-react";
-import type { AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
+import { Plus, History, ExternalLink, FolderOpen, Ellipsis, X, AppWindow, PanelRightOpen } from "lucide-react";
+import type { AssistantConversation, AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { Status } from "@/components/ui/status.tsx";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { brand } from "../../../../brand.ts";
@@ -43,24 +43,43 @@ type Props = {
   onReferenceConsumed(request: { path: string }): void;
   conversationRequest?: { entry: AssistantConversationInfo; control: HTMLElement | null };
   onConversationRequestConsumed(control: HTMLElement | null): void;
+  /** The window's conversation tabs: a conversation open in a tab is chosen there, and opening one as a tab takes it from the panel. */
+  tabs: {
+    /** Set by the panel: lets go of the conversation it shows; false while one of its actions runs. */
+    release: MutableRefObject<(conversationId: string) => boolean>;
+    reveal(conversationId: string): boolean;
+    open(entry: AssistantConversationInfo, beside: boolean): boolean;
+    besideDisabled: boolean;
+    /** The roster's selection when a tab view had the focus last. */
+    selected?: string;
+    showAnswered(conversation: AssistantConversation): void;
+    onFocus(): void;
+  };
   windowId: string; documentPath: string; folders: string[]; documentDirty: boolean };
 
 /**
  * A concrete shell surface; it does not introduce a plugin contribution API. The panel owns its frame (header, width,
  * context line), the conversation history list and the roster, and which conversation its one view shows.
  */
-export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [rosterNavigation, setRosterNavigation] = useState<{ entry?: AssistantConversationInfo; control: HTMLElement | null }>();
   const historyControl = useRef<HTMLButtonElement>(null);
-  const logControl = useRef<HTMLButtonElement>(null);
+  const moreControl = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const view = useAssistantConversationView({ client, request, list, open, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation, onViewing,
     submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
     onSettings, settingsDisabled, windowId, documentPath, folders, container: panel, historyControl });
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;
+  // One place per conversation: the panel leaves the conversation a tab takes, in the same update.
+  tabs.release.current = conversationId => {
+    if (conversation?.id !== conversationId) return true;
+    if (busy.current) return false;
+    void view.releaseConversation();
+    return true;
+  };
   // The shown conversation is observed directly; while open, its transcript or the history list shows its state.
   const shownId = conversation?.id, history = open && historyOpen;
   useEffect(() => { onShown({ view: { id: shownId, visible: open, status: view.status }, history }); }, [onShown, shownId, open, view.status, history]);
@@ -73,6 +92,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     id: view.problemId, severity: "error", message: i18n.t(view.errorNotice, { defaultValue: view.errorNotice }),
   }] : []);
   const activateRoster = (control: HTMLButtonElement, entry?: AssistantConversationInfo) => {
+    if (entry && tabs.reveal(entry.id)) return;
     if (pending || busy.current || rosterNavigation || open && !ready) return;
     roster?.onOpen(control);
     navigateToConversation(control, entry);
@@ -101,13 +121,13 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   /** A roster answer does not wait for the panel's own request; the reason of a refusal shows on the row. */
   const answerFromRoster = async (entry: AssistantConversationInfo, question: AssistantUserInput, answers: AssistantUserInputAnswers, row: HTMLElement | null) => {
     if (view.problemControl?.closest(".assistant-roster")) setProblem("");
-    try { await view.answer(entry.id, question, answers); }
+    try { tabs.showAnswered(await view.answer(entry.id, question, answers)); }
     catch (error) { view.showProblem(row, errorText(error), false); }
     await list.load().catch(() => undefined);
   };
   const actionError = <AssistantActionError view={view} portalContainer={rosterError ? undefined : panel.current} />;
   return <><aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
-    data-testid="assistant-panel"
+    data-testid="assistant-panel" onFocusCapture={tabs.onFocus} onPointerDownCapture={tabs.onFocus}
     onKeyDown={event => {
       if (event.defaultPrevented) return;
       // Dialog owns these keys, including document-level Escape before its queued initial focus.
@@ -128,21 +148,33 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
         if (isCurrent()) setHistoryOpen(value => !value);
       }, historyControl.current)}><History /></Button>
       {(() => {
-        const label = i18n.t("Provider log"), unavailable = !conversation || pending || !window.litzioDesktop?.providerSessionLog;
+        const label = i18n.t("More actions"), unavailable = !conversation || pending;
+        const logUnavailable = !window.litzioDesktop?.providerSessionLog;
         const openLog = (action: "open" | "reveal") => void run(async () => {
           try {
             const result = await window.litzioDesktop!.providerSessionLog(conversation!.id, conversation!.provider ?? "codex", action);
             if (result) setProblem(i18n.t(result.reason === "missing" ? "Provider log is absent or has been removed." : result.reason === "denied" ? "Provider log access was denied." : result.reason === "launch" ? "Could not open provider log. Try showing its location." : "Provider log is absent, inaccessible or could not be verified."));
           }
           catch { setProblem(i18n.t(action === "open" ? "Could not open provider log. Try showing its location." : "Provider log is absent, inaccessible or could not be verified.")); }
-        }, logControl.current);
+        }, moreControl.current);
+        // A log item without Desktop stays readable: its reason is the item's Tooltip, as in the history row menu.
+        const logItem = (action: "open" | "reveal") => {
+          const item = <DropdownMenuItem key={action} aria-disabled={logUnavailable || undefined} closeOnClick={!logUnavailable}
+            className={logUnavailable ? "opacity-50" : undefined} onClick={() => { if (!logUnavailable) openLog(action); }}>
+            {action === "open" ? <ExternalLink aria-hidden="true" /> : <FolderOpen aria-hidden="true" />}
+            {i18n.t(action === "open" ? "Open provider log in Notepad" : "Show provider log location")}</DropdownMenuItem>;
+          return logUnavailable ? <Tooltip key={action}><TooltipTrigger render={item} /><TooltipContent>{i18n.t("Provider log opening requires Windows Desktop.")}</TooltipContent></Tooltip> : item;
+        };
         // Only a disabled trigger needs its wrapper as the named keyboard stop for the reason.
         return <DropdownMenu><Tooltip><TooltipTrigger render={unavailable ? <span tabIndex={0} aria-label={label} /> : <span />}>
-          <DropdownMenuTrigger disabled={unavailable} render={<Button ref={logControl} variant="ghost" size="icon-sm" aria-label={label} />}><Ellipsis /></DropdownMenuTrigger>
-        </TooltipTrigger><TooltipContent>{i18n.t(!window.litzioDesktop?.providerSessionLog ? "Provider log opening requires Windows Desktop." : !conversation ? "Send a message to create a provider session first." : "Provider log")}</TooltipContent></Tooltip>
+          <DropdownMenuTrigger disabled={unavailable} render={<Button ref={moreControl} variant="ghost" size="icon-sm" aria-label={label} />}><Ellipsis /></DropdownMenuTrigger>
+        </TooltipTrigger><TooltipContent>{i18n.t(!conversation ? "Available once the conversation starts." : "More actions")}</TooltipContent></Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => openLog("open")}><ExternalLink aria-hidden="true" />{i18n.t("Open provider log in Notepad")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openLog("reveal")}><FolderOpen aria-hidden="true" />{i18n.t("Show provider log location")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => { if (conversation) tabs.open(conversation, false); }}><AppWindow aria-hidden="true" />{i18n.t("Open as tab")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={tabs.besideDisabled} onClick={() => { if (conversation) tabs.open(conversation, true); }}><PanelRightOpen aria-hidden="true" />{i18n.t("Open to the side")}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {logItem("open")}
+            {logItem("reveal")}
           </DropdownMenuContent>
         </DropdownMenu>;
       })()}
@@ -155,16 +187,18 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
           <Status variant="plain" tone="warning" label={i18n.t("Saved version")} />
         </TooltipTrigger><TooltipContent><span><span className="break-all">{documentPath}</span><br />{i18n.t("The assistant reads the saved file. Unsaved changes are not included.")}</span></TooltipContent></Tooltip> : null}</span><span>{i18n.t("Opened folders: {{count}}", { count: folders.length })}</span>
     </div>
-    <AssistantConversationView view={view} history={historyOpen && list.entries ? <AssistantHistory entries={list.entries} state={entry => conversationState(entry, list.seen)} pending={pending} onResume={(entry, control) => void view.resumeHistory(entry, control)}
+    <AssistantConversationView view={view} history={historyOpen && list.entries ? <AssistantHistory entries={list.entries} state={entry => conversationState(entry, list.seen)} pending={pending}
+        onResume={(entry, control) => { if (tabs.reveal(entry.id)) setHistoryOpen(false); else void view.resumeHistory(entry, control); }}
         archiveUnavailable={view.archiveUnavailable}
         onRename={view.renameHistory} onArchive={view.archiveHistory} /> : undefined} />
     {open && !rosterError && view.errorNotice !== view.providerNotice ? actionError : null}
     </aside>
     {visibleRosterAnchor ? actionError : null}
-    {roster ? createPortal(<AssistantRoster entries={list.entries} seen={list.seen} selected={open ? conversation?.id : undefined}
+    {roster ? createPortal(<AssistantRoster entries={list.entries} seen={list.seen} selected={tabs.selected ?? (open ? conversation?.id : undefined)}
       pending={pending || !!rosterNavigation || open && !ready}
       onDismiss={roster.onDismiss} onNew={activateRoster}
       onResume={(entry, control) => activateRoster(control, entry)}
-      archiveUnavailable={view.archiveUnavailable} onRename={view.renameHistory} onArchive={view.archiveHistory} onAnswer={answerFromRoster} />, roster.slot) : null}
+      archiveUnavailable={view.archiveUnavailable} onRename={view.renameHistory} onArchive={view.archiveHistory} onAnswer={answerFromRoster}
+      onOpenTab={tabs.open} besideDisabled={tabs.besideDisabled} />, roster.slot) : null}
   </>;
 }

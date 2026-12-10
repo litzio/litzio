@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { AppWindow, PanelRightOpen, Plus } from "lucide-react";
 import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { ContextMenu } from "@/components/ui/context-menu.tsx";
@@ -19,7 +19,7 @@ export function rosterChoices(entry: AssistantConversationListEntry) {
 }
 
 /** The Sidebar's Assistant view: every conversation not archived, in Host order, each row showing its own state. */
-export function AssistantRoster({ entries, seen, selected, pending, onDismiss, onNew, onResume, archiveUnavailable, onRename, onArchive, onAnswer }: {
+export function AssistantRoster({ entries, seen, selected, pending, onDismiss, onNew, onResume, archiveUnavailable, onRename, onArchive, onAnswer, onOpenTab, besideDisabled }: {
   entries: AssistantConversationListEntry[] | null; seen: SeenTurns; selected?: string;
   pending: boolean;
   onDismiss?(): void;
@@ -30,6 +30,9 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
   onArchive(entry: AssistantConversationInfo, archived: boolean, control: HTMLElement | null): Promise<void>;
   /** Delivers the answer and reads the list again; a refusal shows its reason at `row`. */
   onAnswer(entry: AssistantConversationInfo, question: AssistantUserInput, answers: AssistantUserInputAnswers, row: HTMLElement | null): Promise<void>;
+  /** Opens the conversation as an editor-group tab, in the focused group or beside it. */
+  onOpenTab(entry: AssistantConversationInfo, beside: boolean): void;
+  besideDisabled: boolean;
 }) {
   const newButton = useRef<HTMLButtonElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
@@ -79,13 +82,16 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
         const state = conversationState(entry, seen);
         const activity = state && entry.activity ? activityLine(state, entry.activity.summary) : "";
         const choices = rosterChoices(entry);
-        const actions = conversationActions(false, archiveUnavailable(entry), () => {
+        const actions = [
+          { id: "open-tab", group: "open", label: i18n.t("Open as tab"), icon: <AppWindow aria-hidden="true" />, run: () => onOpenTab(entry, false) },
+          { id: "open-beside", group: "open", label: i18n.t("Open to the side"), icon: <PanelRightOpen aria-hidden="true" />, disabled: besideDisabled, run: () => onOpenTab(entry, true) },
+          ...conversationActions(false, archiveUnavailable(entry), () => {
           renameReturn.current = rows.current.get(entry.id) ?? null;
           setRenaming(entry);
         }, () => {
           pendingFocus.current = { moved: entry.id, neighbors: [...listed.slice(index + 1), ...listed.slice(0, index).reverse()] };
           void onArchive(entry, true, rows.current.get(entry.id) ?? null);
-        });
+        }).map(action => ({ ...action, group: "edit" }))];
         return <ContextMenu key={entry.id} actions={actions} disabled={pending} trigger={<div className="assistant-history-row">
           <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }}
             className="sidebar-tree-item assistant-roster-open" variant="ghost" disabled={pending}
