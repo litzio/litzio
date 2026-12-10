@@ -27,6 +27,40 @@
 .assistant-provider-status > p { margin: 0 0 var(--space-2); }
 /* The action is not destructive; keep its label out of the error tone. */
 .assistant-provider-status > button { color: var(--id-color-text); }
+.assistant-roster-slot {
+  display: flex;
+  flex-direction: column;
+  max-height: 50%;
+  min-height: 0;
+  border-top: var(--border-width) solid var(--id-color-border-subtle);
+}
+.assistant-roster-slot[hidden] { display: none; }
+.assistant-roster { display: flex; flex-direction: column; min-height: 0; }
+.sidebar-folder-name.assistant-roster-title { grid-template-columns: var(--size-icon-slot) minmax(0, 1fr); }
+.assistant-roster-title h2 { margin: 0; cursor: pointer; }
+.assistant-roster-list { min-height: 0; overflow-y: auto; }
+.assistant-roster-list > p,
+.assistant-roster-group { margin: 0; padding: var(--space-1) var(--space-3); }
+.assistant-roster .assistant-roster-open {
+  display: grid;
+  grid-template-columns: var(--size-icon-slot) minmax(0, 1fr);
+  width: 100%;
+  height: auto;
+  min-height: var(--size-control-compact);
+  padding: var(--space-1) calc(var(--space-1) + var(--size-control-compact)) var(--space-1) var(--space-3);
+  gap: 0 var(--space-2);
+  text-align: start;
+}
+.assistant-roster-open > .assistant-history-mark { width: 100%; }
+.assistant-roster-open > .sidebar-tree-name { margin-inline-start: 0; }
+.assistant-roster-open > .assistant-history-activity { grid-column: 2; }
+.assistant-roster-open > :is(.sidebar-tree-name, .assistant-history-activity) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+.assistant-roster .assistant-history-menu { top: 0; right: 0; }
+
 .assistant-history-search { margin-block: var(--space-2) var(--space-3); }
 .assistant-history-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .assistant-history-header > h3 { margin: 0; }

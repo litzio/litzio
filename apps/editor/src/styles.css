@@ -324,7 +324,7 @@ button {
 }
 
 /* One opened folder keeps its heading while its tree scrolls; several scroll together as one list. */
-.sidebar-host:has(> .sidebar-folder + .sidebar-folder) {
+.sidebar-host:has(> .sidebar-folder + .sidebar-folder, > .sidebar-empty) {
   overflow-y: auto;
 }
 

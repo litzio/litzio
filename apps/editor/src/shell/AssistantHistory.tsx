@@ -19,12 +19,12 @@ export const providerLabel = (provider: AiProvider | undefined) => provider === 
 const STATE_LABEL = { waiting: "Needs your attention", failed: "Failed", working: "Working…", unread: "Completed (unread)" } as const;
 /** Host work names in the activity line; other activity text (questions, answers, errors, tool names) shows as received. */
 const WORK_NAMES = new Set(["Run command", "Edit files", "Search", "Tool", "Plan"]);
-function activityLine(state: ConversationState, summary: string) {
+export function activityLine(state: ConversationState, summary: string) {
   if (state === "failed") return summary ? i18n.t("Failed · {{reason}}", { reason: summary }) : i18n.t("Failed");
   return state === "working" && WORK_NAMES.has(summary) ? i18n.t(summary, { defaultValue: summary }) : summary;
 }
 /** One slot for every row so titles start on the same line; a quiet row leaves it empty. */
-function StateMark({ state }: { state: ConversationState | undefined }) {
+export function StateMark({ state }: { state: ConversationState | undefined }) {
   if (!state) return <span className="assistant-history-mark" aria-hidden="true" />;
   const label = i18n.t(STATE_LABEL[state]);
   // A failed row names the state in its visible activity line.
@@ -81,11 +81,10 @@ export function AssistantHistory({ entries, state, pending, archiveUnavailable, 
         pendingFocus.current = { moved: entry.id, next: (matches[index + 1] ?? matches[index - 1])?.id };
         void onArchive(entry, !archived, rows.current.get(entry.id) ?? null);
       };
-      const actions: ContextMenuAction[] = [
-        { id: "rename", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => { renameReturn.current = rows.current.get(entry.id) ?? null; setRenaming(entry); } },
-        archived ? { id: "unarchive", label: i18n.t("Unarchive"), icon: <ArchiveRestore aria-hidden="true" />, run: move }
-          : { id: "archive", label: i18n.t("Archive"), icon: <Archive aria-hidden="true" />, disabled: !!unavailable, disabledReason: unavailable, run: move },
-      ];
+      const actions = conversationActions(archived, unavailable, () => {
+        renameReturn.current = rows.current.get(entry.id) ?? null;
+        setRenaming(entry);
+      }, move);
       return <ContextMenu key={entry.id} actions={actions} disabled={pending} trigger={<div className="assistant-history-row">
         <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={event => onResume(entry, event.currentTarget)}>
           <StateMark state={shown} />
@@ -93,26 +92,38 @@ export function AssistantHistory({ entries, state, pending, archiveUnavailable, 
           {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
           <span className="type-helper"><time dateTime={new Date(entry.updatedAt).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(entry.updatedAt)}</time>{" · "}{providerLabel(entry.provider)}</span>
           {entry.folders.length ? <small className="type-helper" title={entry.folders.join("\n")}>{entry.folders.map(pathName).join(" · ")}</small> : null}</Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger disabled={pending} render={<Button className="assistant-history-menu" variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: entry.title })} />}><Ellipsis /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {actions.map(action => {
-              const item = <DropdownMenuItem key={action.id} aria-disabled={action.disabled || undefined}
-                disabled={action.disabled && !action.disabledReason} closeOnClick={!action.disabled}
-                className={action.disabledReason ? "opacity-50" : undefined}
-                onClick={() => { if (!action.disabled) action.run(); }}>{action.icon}{action.label}</DropdownMenuItem>;
-              return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item;
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ConversationMenu title={entry.title} actions={actions} pending={pending} />
       </div>} />;
     })}
     {renaming ? <RenameConversation entry={renaming} returnFocus={renameReturn} onRename={title => onRename(renaming, title)} onClose={() => setRenaming(undefined)} /> : null}
   </div>;
 }
 
+export function conversationActions(archived: boolean, unavailable: string | undefined, rename: () => void, move: () => void): ContextMenuAction[] {
+  return [
+    { id: "rename", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: rename },
+    archived ? { id: "unarchive", label: i18n.t("Unarchive"), icon: <ArchiveRestore aria-hidden="true" />, run: move }
+      : { id: "archive", label: i18n.t("Archive"), icon: <Archive aria-hidden="true" />, disabled: !!unavailable, disabledReason: unavailable, run: move },
+  ];
+}
+
+export function ConversationMenu({ title, actions, pending }: { title: string; actions: ContextMenuAction[]; pending: boolean }) {
+  return <DropdownMenu>
+    <DropdownMenuTrigger disabled={pending} render={<Button className="assistant-history-menu" variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: title })} />}><Ellipsis /></DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      {actions.map(action => {
+        const item = <DropdownMenuItem key={action.id} aria-disabled={action.disabled || undefined}
+          disabled={action.disabled && !action.disabledReason} closeOnClick={!action.disabled}
+          className={action.disabledReason ? "opacity-50" : undefined}
+          onClick={() => { if (!action.disabled) action.run(); }}>{action.icon}{action.label}</DropdownMenuItem>;
+        return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item;
+      })}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
 /** Follows the Explorer file rename form; the Host trims and checks the same limit. */
-function RenameConversation({ entry, returnFocus, onRename, onClose }: {
+export function RenameConversation({ entry, returnFocus, onRename, onClose }: {
   entry: AssistantConversationInfo; returnFocus: { current: HTMLElement | null }; onRename(title: string): Promise<void>; onClose(): void;
 }) {
   const [name, setName] = useState(entry.title);

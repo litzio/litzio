@@ -58,7 +58,7 @@ export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantB
 
 /**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
- * Reads repeat while the panel is open or a listed conversation waits or works; never more than once a second and
+ * Reads repeat while the panel or roster is visible, or a listed conversation waits or works; never more than once a second and
  * never overlapping. Read marks are this browser's display state: they are not sent to the Host.
  */
 export function useAssistantConversationList({ request, enabled, open, viewing }: {

@@ -58,7 +58,7 @@ import { DocumentTabs } from "./shell/DocumentTabs.tsx";
 import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
 import { useEditorTabDrag } from "./shell/useEditorTabDrag.ts";
 import { messageOf, NativeOpenError, createDocumentRequests } from "./document-session.ts";
-import { DOCUMENT_WIDTH_KEY, THEME_KEY, UI_LANGUAGE_KEY, THEME_LABELS, THEMES, readTheme, readUiLanguage, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth } from "./preferences.ts";
+import { DOCUMENT_WIDTH_KEY, THEME_KEY, UI_LANGUAGE_KEY, THEME_LABELS, THEMES, readTheme, readUiLanguage, writeTheme, type ThemePreference, readDetachedScreens, readDocumentWidth, readRecentFolders, rememberRecentFolder, visibleRecentFolders, writeDetachedScreens, writeDocumentWidth, type DocumentWidth, readAssistantRosterExpanded, writeAssistantRosterExpanded } from "./preferences.ts";
 import { applyTheme, currentTheme } from "./theme.ts";
 import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
@@ -250,7 +250,11 @@ function EditorApp() {
   const assistantClient = useHostClient();
   const assistantRequest = createAssistantRequest(assistantClient);
   const [viewingConversation, setViewingConversation] = useState<ViewedConversation>();
-  const assistantList = useAssistantConversationList({ request: assistantRequest, enabled: assistantAvailable, open: assistantOpen, viewing: viewingConversation });
+  const [assistantRosterSlot, setAssistantRosterSlot] = useState<HTMLDivElement | null>(null);
+  const [assistantRosterExpanded, setAssistantRosterExpanded] = useState(readAssistantRosterExpanded);
+  const assistantRosterVisible = assistantAvailable && !fullscreen && sidebarOpen;
+  const assistantList = useAssistantConversationList({ request: assistantRequest, enabled: assistantAvailable,
+    open: assistantOpen || assistantRosterVisible && assistantRosterExpanded, viewing: viewingConversation });
   const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
@@ -2397,7 +2401,7 @@ function EditorApp() {
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
         onSettings={openSettingsFromActivityBar} />
-      <Sidebar onCopyPath={path => void copyPath(path)}
+      <Sidebar assistantRosterSlot={setAssistantRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
         onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
@@ -2683,7 +2687,21 @@ function EditorApp() {
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
-      {assistantAvailable ? <AssistantPanel key="local" client={assistantClient} request={assistantRequest} list={assistantList} onViewing={setViewingConversation} windowId={windowId} onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
+      {assistantAvailable ? <AssistantPanel key="local" client={assistantClient} request={assistantRequest} list={assistantList} onViewing={setViewingConversation}
+        roster={assistantRosterSlot && { slot: assistantRosterSlot, visible: assistantRosterVisible, expanded: assistantRosterExpanded,
+          onToggle: () => {
+            setAssistantRosterExpanded(!assistantRosterExpanded);
+            writeAssistantRosterExpanded(!assistantRosterExpanded);
+          },
+          onDismiss: sidebarOverlay ? closeSidebar : undefined,
+          onOpen: control => {
+            if (sidebarOverlay) closeSidebar();
+            if (!assistantOpen) {
+              assistantReturn.current = sidebarOverlay ? sidebarToggle.current : control;
+              setAssistantOpen(true);
+            }
+          },
+        }} windowId={windowId} onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
         onTurnFinished={onAssistantTurnFinished}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
         onOpen={(path, client) => openAbsoluteFileLink(path, path, client, true)}

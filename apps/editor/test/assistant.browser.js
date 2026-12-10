@@ -1,4 +1,4 @@
-async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture, screenshots, brand, waitForExplorerLayout }) => {
+async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture, screenshots, brand, waitForExplorerLayout, activeDocument }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   await page.reload();
   // Regression: activate in Korean, then switch to English without reactivation.
@@ -1509,7 +1509,26 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   stateEntries.forEach((entry, index) => conversations.set(entry.id, { ...stateBase, ...entry, updatedAt: 1793575000000 - index }));
   const shownTrigger = page.getByRole('button', { name: /^비서(?: — |$)/ });
   const historyButton = panel.getByRole('button', { name: '대화 기록', exact: true });
-  await historyButton.click();
+  const rosterViewport = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const roster = page.getByTestId('assistant-roster');
+  const rosterRow = title => roster.locator('.assistant-roster-open').filter({ hasText: title });
+  const rosterMark = title => rosterRow(title).locator('.assistant-history-mark');
+  const collapseRoster = roster.getByRole('button', { name: '비서 명단 접기' });
+  const expandRoster = roster.getByRole('button', { name: '비서 명단 펼치기' });
+  await shownTrigger.click();
+  await expect(panel).toBeHidden();
+  await page.getByTestId('view-visual').click();
+  const editing = activeDocument(page).locator('.tiptap[contenteditable="true"]');
+  await editing.press('End');
+  await page.keyboard.insertText(' 임시 메모');
+  activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
+  await expect(rosterMark('용어 확인')).toHaveAttribute('data-state', 'working');
+  await expect(editing).toBeFocused();
+  await page.keyboard.press('Control+z');
+  activities.delete('state-working');
+  await shownTrigger.click();
+  await expect(panel.getByRole('textbox')).toBeEnabled();
   await expect(history).toBeHidden();
   await expect(shownTrigger).toHaveAttribute('aria-expanded', 'true');
   await expect(shownTrigger).not.toHaveAttribute('data-status');
@@ -1561,8 +1580,12 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(stateRow('용어 확인').locator('.assistant-history-activity')).toHaveText('파일 편집');
   await expect(search).toBeFocused();
   // Seeing a finished turn reads it; waiting and working stay until they end.
-  await stateOpen('요약 작성').click();
+  await shownTrigger.click();
+  await expect(rosterRow('요약 작성')).toBeVisible();
+  await rosterRow('요약 작성').press('Space');
   await expect(panel.getByText('요약을 문서 머리에 정리했습니다.', { exact: true })).toBeVisible();
+  await expect(rosterRow('요약 작성')).toHaveAttribute('aria-current', 'page');
+  await expect(rosterMark('요약 작성')).not.toHaveAttribute('data-state');
   await historyButton.click();
   await expect(stateRow('요약 작성').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
   await stateOpen('표 정리').click();
@@ -1570,7 +1593,12 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await historyButton.click();
   await expect(stateRow('표 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
   await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveCount(0);
+  await collapseRoster.click();
   await page.reload();
+  await expect(expandRoster).toHaveAttribute('aria-expanded', 'false');
+  await expect(rosterRow('자료 검토 요청')).toBeHidden();
+  await expandRoster.press('Enter');
+  await expect(rosterRow('자료 검토 요청')).toBeVisible();
   await shownTrigger.click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   await historyButton.click();
@@ -1583,6 +1611,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   for (const entry of stateEntries) { conversations.delete(entry.id); activities.delete(entry.id); }
   await historyButton.click();
   await expect(stateRow('지난 메모')).toHaveCount(0);
+  await page.setViewportSize(rosterViewport);
   // #1810: the row menu and context menu rename, archive and unarchive; archived rows have their own list.
   const capture1810 = async (name, theme = 'light') => {
     if (!screenshots) return;

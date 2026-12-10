@@ -20,6 +20,7 @@ import type { OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import type { StartFileDrag } from "./useEditorTabDrag.ts";
 
 type SidebarProps = {
+  assistantRosterSlot?(node: HTMLDivElement | null): void;
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
   onFileAction: FileActionHandler;
@@ -63,7 +64,7 @@ type SidebarProps = {
 /** Explorer panel beside the Activity bar, which owns its open/collapse toggle. File navigation
  * stays mounted when collapsed. Outline remains independent on the right. */
 export function Sidebar({
-  onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
+  assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
   folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
@@ -164,6 +165,7 @@ export function Sidebar({
         )}
         </section>
       </div>
+      {assistantRosterSlot ? <div className="assistant-roster-slot" ref={assistantRosterSlot} hidden={!open} /> : null}
       <ContextMenu actions={blankActions} trigger={<div ref={blankTrigger} className="contents" />} />
     </nav>
   );
