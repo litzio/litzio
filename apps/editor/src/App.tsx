@@ -84,6 +84,7 @@ import appIcon from "@brand-icon";
 import darkIcon from "@brand-dark-icon";
 import { CommandCenter, type CommandCenterMode } from "./shell/CommandCenter.tsx";
 import { activityLine } from "./shell/AssistantHistory.tsx";
+import { assistantNotifications } from "./shell/assistant-notifications.ts";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
 import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, X } from "lucide-react";
@@ -2763,6 +2764,10 @@ function EditorApp() {
           openScreen(screen, { notificationOpen: { request: ++nextScreenOpen.current, id } });
         }
       }} />
+      {assistantAvailable ? assistantNotifications(
+        assistantList.entries ?? [], assistantList.seen, viewingConversation?.id,
+        entry => setConversationRequest({ entry, control: notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null }),
+      ).map(({ conversationId, item }) => <NotificationSource key={conversationId} items={[item]} />) : null}
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}
