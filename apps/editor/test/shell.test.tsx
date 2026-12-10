@@ -8,6 +8,8 @@ import { DOMImplementation } from "@xmldom/xmldom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
+import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus } from "../src/shell/useAssistantConversationList.ts";
+import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
 
@@ -150,6 +152,27 @@ import { extensions, flattenExtensions, getExtensionField, type Editor } from "@
 import { createEditorExtensions } from "../src/editor-schema.tsx";
 
 const normalizeBinding = (binding: string) => binding.toLowerCase().split("-").sort().join("-");
+
+test("assistant conversation states: read marks clear only finished turns, and the most urgent state wins", () => {
+  const entry = (id: string, activity?: AssistantConversationListEntry["activity"]): AssistantConversationListEntry => ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, ...(activity ? { activity } : {}) });
+  const seen = { done: "turn-2", broken: "turn-5", asked: "turn-9", busy: "turn-9" };
+  assert.equal(conversationState(entry("quiet"), seen), undefined);
+  assert.equal(conversationState(entry("asked", { status: "waitingForUser", summary: "" }), seen), "waiting", "answering, not seeing, ends waiting");
+  assert.equal(conversationState(entry("busy", { status: "inProgress", summary: "" }), seen), "working");
+  assert.equal(conversationState(entry("done", { status: "completed", turnId: "turn-2", summary: "" }), seen), undefined);
+  assert.equal(conversationState(entry("done", { status: "completed", turnId: "turn-3", summary: "" }), seen), "unread", "a newer finished turn is unseen");
+  assert.equal(conversationState(entry("broken", { status: "failed", turnId: "turn-5", summary: "" }), seen), undefined);
+  assert.equal(conversationState(entry("other", { status: "failed", turnId: "turn-5", summary: "" }), seen), "failed", "read marks belong to one conversation");
+  assert.equal(mostUrgent(["unread", "working", undefined, "failed"]), "failed");
+  assert.equal(mostUrgent(["failed", "waiting", "working"]), "waiting");
+  assert.equal(mostUrgent(["unread", "working"]), "working");
+  assert.equal(mostUrgent([undefined]), undefined);
+  // The button keeps its three shapes: an unseen failure asks for the user like waiting.
+  assert.deepEqual((["waiting", "failed", "working", "unread", undefined] as const).map(buttonStatusOf), ["attention", "attention", "working", "completed", undefined]);
+  assert.equal(mostUrgentStatus("completed", "working"), "working");
+  assert.equal(mostUrgentStatus(undefined, "attention", "working"), "attention");
+  assert.equal(mostUrgentStatus(undefined, undefined), undefined);
+});
 
 test("group Open moves a document once, selects it, and closes an emptied group", () => {
   let state = editorGroups(initialEditorGroups, { type: "reset", tabs: ["a", "b", "c"], active: "b" });

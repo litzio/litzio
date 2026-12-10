@@ -33,13 +33,14 @@ import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } fr
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
+import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, useAssistantConversationList, type AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
 const widthKey = `${brand.storagePrefix}.assistantWidth`;
 export function assistantWidth() { try { const value = Number(localStorage.getItem(widthKey)); return value >= 340 && value <= 560 ? value : undefined; } catch { return undefined; } }
 export function rememberAssistantWidth(value: number) { try { localStorage.setItem(widthKey, String(value)); } catch { /* Width remains usable for this page. */ } }
 
 export type { AssistantLocalSubmission };
-export type AssistantButtonStatus = "working" | "completed" | "attention" | undefined;
+export type { AssistantButtonStatus };
 
 type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
   providerReadRevision: number; onProviderRecheck(): void;
@@ -57,7 +58,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const request = createAssistantRequest(client);
   const changeFocus = useRef<HTMLElement | null>(null);
   const [changeComparison, setChangeComparison] = useState<{ path: string; label: string; load(signal: AbortSignal): Promise<Comparison> }>();
-  const [history, setHistory] = useState<AssistantConversationInfo[] | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
   const [problemControl, setProblemControl] = useState<HTMLElement | null>(null);
@@ -81,7 +82,6 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
-  const historyOpen = history !== null;
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
     useTranscriptScroll({ open, historyOpen, conversationId: conversation?.id, content: [conversation?.turns, conversation?.userInput, visibleSubmissions] });
   const draft = useComposerDraft({ request, open, provider });
@@ -96,12 +96,17 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const lastTurn = conversation?.turns.at(-1);
   const changePaths = [...new Set(conversation?.turns.flatMap(turn => turn.items.flatMap(item => item.fileChanges ?? [])))];
   const changeLabels = new Map(tabNames(changePaths.map(path => ({ path }))).map((label, index) => [changePaths[index]!, label]));
-  const completion = lastTurn?.status === "completed" ? `${conversation!.id}:${lastTurn.id}` : undefined;
-  const [seenCompletion, setSeenCompletion] = useState<string>();
-  useEffect(() => { if (open) setSeenCompletion(completion); }, [open, completion]);
-  const needsAttention = !!conversation?.userInput || conversation?.turns.some(turn => turn.items.some(item => item.question?.status === "unknown")) || lastTurn?.status === "failed" || unresolved.some(value => ["rejected", "unknown"].includes(value.receipt.status));
+  // A reader scrolled up has not seen what arrives below; reaching the bottom reads it. `unread` follows one commit
+  // after the content that sets it, so `away` alone keeps a turn that finishes below the reader from being read.
+  const list = useAssistantConversationList({ request, open, viewing: open && !historyOpen && conversation && !away ? { id: conversation.id, turn: lastTurn } : undefined });
+  const unseenTurn = !!conversation && !!lastTurn && list.seen[conversation.id] !== lastTurn.id;
+  const needsAttention = !!conversation?.userInput || conversation?.turns.some(turn => turn.items.some(item => item.question?.status === "unknown")) || lastTurn?.status === "failed" && unseenTurn || unresolved.some(value => ["rejected", "unknown"].includes(value.receipt.status));
   const working = active || unresolved.some(value => value.receipt.status === "pending");
-  const buttonStatus: AssistantButtonStatus = open ? undefined : needsAttention ? "attention" : working ? "working" : completion && completion !== seenCompletion ? "completed" : undefined;
+  const shownStatus: AssistantButtonStatus = needsAttention ? "attention" : working ? "working" : lastTurn?.status === "completed" && unseenTurn ? "completed" : undefined;
+  // Other conversations: the shown one is observed directly; archived ones are set aside by the user.
+  const otherStatus = buttonStatusOf(mostUrgent((list.entries ?? []).filter(entry => !entry.archivedAt && entry.id !== conversation?.id).map(entry => conversationState(entry, list.seen))));
+  // While open, the shown transcript and an open history list already show their own states.
+  const buttonStatus: AssistantButtonStatus = open ? historyOpen ? undefined : otherStatus : mostUrgentStatus(shownStatus, otherStatus);
   useEffect(() => { onStatus(buttonStatus); }, [buttonStatus, onStatus]);
   useEffect(() => () => { onStatus(undefined); }, [onStatus]);
   // Each opening or settings refresh starts a fresh setup in `useAssistantConversation`; the panel surface resets with it.
@@ -113,7 +118,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     // A later focus move belongs to the user or another UI, even if setup is slow.
     const cancelInitialFocus = () => { initialFocus.current = false; };
     document.addEventListener("focusin", cancelInitialFocus);
-    setProblem(""); setProblemControl(null); setHistoryAction(false); setHistory(null);
+    setProblem(""); setProblemControl(null); setHistoryAction(false); setHistoryOpen(false);
     return () => {
       initialFocus.current = false;
       document.removeEventListener("focusin", cancelInitialFocus);
@@ -178,12 +183,13 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     if (pendingImageUploads.current || !ready || !catalogModel || active && acp) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
-    draft.clear(); setHistory(null); input.current?.focus();
+    draft.clear(); setHistoryOpen(false); input.current?.focus();
     jumpToBottom();
     await sendMessage(value, files, isCurrent);
+    void list.load().catch(() => undefined);
   });
   // Explorer "Add to chat" and the composer file picker attach the same explicit file chip.
-  const addFileReference = (path: string) => { draft.addReference({ path, name: pathName(path), kind: "file" }); setHistory(null); };
+  const addFileReference = (path: string) => { draft.addReference({ path, name: pathName(path), kind: "file" }); setHistoryOpen(false); };
   useEffect(() => {
     if (!referenceRequest) return;
     addFileReference(referenceRequest.path);
@@ -228,16 +234,15 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     setModels(catalog); applyDefaults(catalog);
     return true;
   };
-  const historyEntry = (info: AssistantConversationInfo) => setHistory(previous => previous?.map(entry => entry.id === info.id ? info : entry) ?? null);
   const renameHistory = async (entry: AssistantConversationInfo, title: string) => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: "rename", id: entry.id, title });
-    historyEntry(info);
+    list.update(info);
     setConversation(previous => previous?.id === info.id ? { ...previous, title: info.title } : previous);
   };
   const archiveHistory = (entry: AssistantConversationInfo, archived: boolean, control: HTMLElement | null) => run(async isCurrent => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: archived ? "archive" : "unarchive", id: entry.id });
     if (!isCurrent()) return;
-    historyEntry(info);
+    list.update(info);
     if (!archived || current.current?.id !== info.id) return;
     // Leave the archived conversation before reading the default catalog, which may fail.
     leaveConversation();
@@ -247,7 +252,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     const result = await resume(entry, isCurrent);
     if (result === "failed") transcript.current?.scrollTo(0, 0);
     if (result !== "resumed") return;
-    setHistory(null); input.current?.focus();
+    setHistoryOpen(false); input.current?.focus();
   }, control, true);
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
   const submitAnswer = (question: AssistantUserInput, answers: import("../../shared/assistant.ts").AssistantUserInputAnswers, control: HTMLElement | null) => run(async isCurrent => {
@@ -289,11 +294,12 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <PanelHeader title={i18n.t("Assistant")} actions={<>
       <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={event => { void run(async isCurrent => {
         if (!await startConversation(isCurrent)) return;
-        setHistory(null); input.current?.focus();
+        setHistoryOpen(false); input.current?.focus();
       }, event.currentTarget); }}><Plus /></Button>
       <Button ref={historyControl} variant="ghost" size="icon-sm" title={i18n.t("Conversation history")} aria-label={i18n.t("Conversation history")} disabled={!ready || pending} onClick={() => void run(async isCurrent => {
-        const next = history ? null : await request<AssistantConversationInfo[]>(ASSISTANT.conversationsRoute);
-        if (isCurrent()) setHistory(next);
+        // The list follows the Host while the panel is open; read it first only when it is missing or failed.
+        if (!historyOpen && (!list.entries || list.loadFailed())) await list.load();
+        if (isCurrent()) setHistoryOpen(value => !value);
       }, historyControl.current)}><History /></Button>
       {(() => {
         const label = i18n.t("Provider log"), unavailable = !conversation || pending || !window.litzioDesktop?.providerSessionLog;
@@ -332,8 +338,8 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     <div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
-      {history ? <AssistantHistory entries={history} pending={pending} onResume={(entry, control) => void resumeHistory(entry, control)}
-        archiveUnavailable={entry => entry.id === conversation?.id && active ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined}
+      {historyOpen && list.entries ? <AssistantHistory entries={list.entries} state={entry => conversationState(entry, list.seen)} pending={pending} onResume={(entry, control) => void resumeHistory(entry, control)}
+        archiveUnavailable={entry => entry.id === conversation?.id && active || entry.activity?.status === "inProgress" ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined}
         onRename={renameHistory} onArchive={archiveHistory} />
         : conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
           {turn.items.filter(item => item.kind === "user" && !item.questionAnswer).map(item => <div key={item.id}>
@@ -368,16 +374,16 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
             <CopyButton iconOnly text={turn.items.filter(item => item.kind === "assistant").map(item => item.text).join("\n\n")} label={i18n.t("Copy answer")} portalContainer={panel.current} />
           </div> : null}
         </section>)}
-      {!history && visibleSubmissions.filter(value => !conversation?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))).map(value =>
+      {!historyOpen && visibleSubmissions.filter(value => !conversation?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))).map(value =>
         <div key={value.receipt.id} className="assistant-submission">
           <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           {submissionActions(value)}
         </div>)}
-      {!history && !conversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
+      {!historyOpen && !conversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>
-    {!history && away ? <Button className="assistant-jump" variant="outline" size="sm" onClick={jumpToBottom}><ArrowDown />{i18n.t(unread ? "New content · Jump to bottom" : "Jump to bottom")}</Button> : null}
+    {!historyOpen && away ? <Button className="assistant-jump" variant="outline" size="sm" onClick={jumpToBottom}><ArrowDown />{i18n.t(unread ? "New content · Jump to bottom" : "Jump to bottom")}</Button> : null}
     </div>
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {percent !== null && percent >= 80 ? <p className="assistant-warning type-helper">{i18n.t("Context is nearly full. Start a new conversation soon.")}</p> : null}
@@ -395,7 +401,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
               const catalog = await request<AiModels>(`${ASSISTANT.modelsRoute}?provider=${selected}&cache=prefer`);
               if (!isCurrent()) return;
               leaveSubmissionScope(); switchProvider(selected, catalog); setModels(catalog);
-              draft.closeMention(); setHistory(null);
+              draft.closeMention(); setHistoryOpen(false);
             }, providerControl.current);
           }} />
 

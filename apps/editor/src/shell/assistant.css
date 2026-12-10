@@ -32,7 +32,15 @@
 .assistant-history-header > h3 { margin: 0; }
 /* The row menu trigger sits in the row's top-right corner; the open button reserves its width. */
 .assistant-history-row { position: relative; }
-.assistant-history-open { display: flex; align-items: flex-start; flex-direction: column; width: 100%; height: auto; white-space: normal; text-align: left; padding: var(--space-3) calc(var(--space-3) + var(--size-control-compact)) var(--space-3) var(--space-3); gap: var(--space-1); border-radius: 0; }
+/* Every row keeps the state slot so titles and their lines start on one line. */
+.assistant-history-open { display: grid; grid-template-columns: var(--space-3) minmax(0, 1fr); align-items: start; justify-items: start; width: 100%; height: auto; white-space: normal; text-align: left; padding: var(--space-3) calc(var(--space-3) + var(--size-control-compact)) var(--space-3) var(--space-3); gap: var(--space-1) var(--space-2); border-radius: 0; }
+.assistant-history-open > :not(.assistant-history-mark) { grid-column: 2; }
+.assistant-history-mark { grid-row: 1; display: inline-flex; align-items: center; justify-content: center; width: var(--space-3); height: var(--line-height-label); }
+.assistant-history-mark .screen-status { gap: 0; }
+/* Waiting reuses the closed Assistant button's attention square; unread reuses its filled accent dot. */
+.assistant-history-mark[data-state="waiting"] [data-status-indicator] { border-radius: 0; }
+.assistant-history-mark[data-state="unread"] .screen-status { color: var(--id-color-accent); }
+.assistant-history-activity { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-history-menu { position: absolute; top: var(--space-2); right: var(--space-1); }
 .assistant-history-row + .assistant-history-row { border-top: var(--border-width) solid var(--id-color-border-subtle); }
 .assistant-history strong { overflow-wrap: anywhere; }

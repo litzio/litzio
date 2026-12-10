@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Ellipsis, Pencil } from "lucide-react";
-import { ASSISTANT, type AiProvider, type AssistantConversationInfo } from "../../shared/assistant.ts";
+import { ASSISTANT, type AiProvider, type AssistantConversationInfo, type AssistantConversationListEntry } from "../../shared/assistant.ts";
+import { Status } from "@/components/ui/status.tsx";
+import type { ConversationState } from "./useAssistantConversationList.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
@@ -14,11 +16,31 @@ export const pathName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\
 /** Product names, not translated; a stored record without a provider is Codex. */
 export const providerLabel = (provider: AiProvider | undefined) => provider === "copilot" ? "GitHub Copilot" : provider === "ollama" ? "Ollama" : "Codex";
 
+const STATE_LABEL = { waiting: "Needs your attention", failed: "Failed", working: "Working…", unread: "Completed (unread)" } as const;
+/** Host work names in the activity line; other activity text (questions, answers, errors, tool names) shows as received. */
+const WORK_NAMES = new Set(["Run command", "Edit files", "Search", "Tool", "Plan"]);
+function activityLine(state: ConversationState, summary: string) {
+  if (state === "failed") return summary ? i18n.t("Failed · {{reason}}", { reason: summary }) : i18n.t("Failed");
+  return state === "working" && WORK_NAMES.has(summary) ? i18n.t(summary, { defaultValue: summary }) : summary;
+}
+/** One slot for every row so titles start on the same line; a quiet row leaves it empty. */
+function StateMark({ state }: { state: ConversationState | undefined }) {
+  if (!state) return <span className="assistant-history-mark" aria-hidden="true" />;
+  const label = i18n.t(STATE_LABEL[state]);
+  // A failed row names the state in its visible activity line.
+  return <Tooltip><TooltipTrigger render={<span className="assistant-history-mark" data-state={state} />}>
+    <Status variant="plain" tone={state === "waiting" ? "warning" : state === "failed" ? "error" : state === "working" ? "progress" : "neutral"}
+      label={state === "failed" ? null : <span className="sr-only">{label}</span>} />
+  </TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>;
+}
+
 /** The history list the Assistant panel shows instead of the transcript; the panel owns the Host requests. */
-export function AssistantHistory({ entries, pending, archiveUnavailable, onResume, onRename, onArchive }: {
-  entries: AssistantConversationInfo[]; pending: boolean;
+export function AssistantHistory({ entries, state, pending, archiveUnavailable, onResume, onRename, onArchive }: {
+  entries: AssistantConversationListEntry[]; pending: boolean;
+  /** The row's shown state; the list stays in the Host order. */
+  state(entry: AssistantConversationListEntry): ConversationState | undefined;
   /** Why the row cannot be archived now; the Host makes the same check. */
-  archiveUnavailable(entry: AssistantConversationInfo): string | undefined;
+  archiveUnavailable(entry: AssistantConversationListEntry): string | undefined;
   onResume(entry: AssistantConversationInfo, control: HTMLButtonElement): void;
   /** Rejects with the Host reason so the rename form can keep the entered name. */
   onRename(entry: AssistantConversationInfo, title: string): Promise<void>;
@@ -54,6 +76,7 @@ export function AssistantHistory({ entries, pending, archiveUnavailable, onResum
     <Input ref={searchInput} aria-label={i18n.t("Search conversation history")} className="assistant-history-search" placeholder={i18n.t("Title or folder name")} value={search} disabled={pending} onChange={event => setSearch(event.target.value)} />
     {!matches.length ? <p>{i18n.t(empty)}</p> : matches.map((entry, index) => {
       const unavailable = archiveUnavailable(entry);
+      const shown = state(entry), activity = shown && entry.activity ? activityLine(shown, entry.activity.summary) : "";
       const move = () => {
         pendingFocus.current = { moved: entry.id, next: (matches[index + 1] ?? matches[index - 1])?.id };
         void onArchive(entry, !archived, rows.current.get(entry.id) ?? null);
@@ -65,7 +88,9 @@ export function AssistantHistory({ entries, pending, archiveUnavailable, onResum
       ];
       return <ContextMenu key={entry.id} actions={actions} disabled={pending} trigger={<div className="assistant-history-row">
         <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={event => onResume(entry, event.currentTarget)}>
+          <StateMark state={shown} />
           <strong className="type-item-name">{entry.title}</strong>
+          {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
           <span className="type-helper"><time dateTime={new Date(entry.updatedAt).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(entry.updatedAt)}</time>{" · "}{providerLabel(entry.provider)}</span>
           {entry.folders.length ? <small className="type-helper" title={entry.folders.join("\n")}>{entry.folders.map(pathName).join(" · ")}</small> : null}</Button>
         <DropdownMenu>

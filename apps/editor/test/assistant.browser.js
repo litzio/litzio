@@ -232,6 +232,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   const pastedPaths = [], pastedData = [];
   const uploadGates = new Map();
   const sent = [], conversations = new Map(), receipts = new Map();
+  // #2337: the Host's live activity per conversation, served only in the list.
+  const activities = new Map();
   const severalLines = ['Review the saved document.', 'Summarize the main findings.', 'List any assumptions.', 'Flag missing evidence.', 'Suggest a next step.', 'Keep the summary brief.'].join('\n');
   const acceptedBeforeObservation = 'Accepted before observation';
   const longDraft = [acceptedBeforeObservation, ...Array(6).fill(severalLines)].join('\n');
@@ -336,7 +338,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     const provider = /[?&]provider=([^&]+)/.exec(route.request().url())?.[1];
     const history = [...conversations.values()].filter(entry => !provider || (entry.provider ?? 'codex') === provider)
       .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-    return route.fulfill({ json: id ? conversations.get(id) : history.map(({ turns, tokenUsage, ...info }) => info) });
+    return route.fulfill({ json: id ? conversations.get(id) : history.map(({ turns, tokenUsage, ...info }) => activities.has(info.id) ? { ...info, activity: activities.get(info.id) } : info) });
   });
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/closed-1440-light-en.png' });
   await editor.locator('p').first().click(); await page.keyboard.press('End');
@@ -1052,6 +1054,29 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await statusTrigger.click();
   selected.turns[0].status = 'inProgress';
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
+  // #2337: an answer that finishes below a reader scrolled up stays unread until the reader reaches the bottom.
+  selected.turns[0].status = 'completed';
+  const unseenTurn = { id: 'turn-unseen', status: 'inProgress', items: [{ id: 'unseen-answer', kind: 'assistant', text: 'An ending the reader has not reached.' }] };
+  selected.turns.push(unseenTurn);
+  await expect(panel.getByText('An ending the reader has not reached.', { exact: true })).toBeVisible();
+  const readerBox = await transcript.boundingBox();
+  await page.mouse.move(readerBox.x + 8, readerBox.y + readerBox.height / 2);
+  await page.mouse.wheel(0, -400);
+  await expect.poll(distanceFromEnd).toBeGreaterThan(30);
+  unseenTurn.status = 'completed';
+  const unseenEnd = panel.getByRole('button', { name: 'New content · Jump to bottom', exact: true });
+  await expect(unseenEnd).toBeVisible();
+  await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
+  await expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)');
+  await statusTrigger.click();
+  await unseenEnd.click();
+  await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
+  await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
+  await expect(statusTrigger).not.toHaveAttribute('data-status');
+  await statusTrigger.click();
+  selected.turns.pop();
+  selected.turns[0].status = 'inProgress';
+  await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
 
   const actionButton = panel.locator('.assistant-footer > button');
   const buttonNode = await actionButton.elementHandle();
@@ -1471,6 +1496,93 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(older.locator('small')).toHaveText('연구 보고서 · 검토 자료');
   await expect(older.locator('small')).toHaveAttribute('title', historyEntries[0].folders.join('\n'));
   await expect(older.locator('time')).toHaveAttribute('datetime', new Date(historyEntries[0].updatedAt).toISOString());
+  // #2337: rows show each conversation's state and activity, the button shows other conversations while open,
+  // seeing a finished turn clears it across reloads, and list reads keep the search, row menu and focus.
+  const stateBase = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium', folders: [], createdAt: 1793570000000 };
+  const stateEntries = [
+    { id: 'state-waiting', title: '자료 검토 요청', turns: [] },
+    { id: 'state-failed', title: '표 정리', turns: [{ id: 'turn-f1', status: 'failed', error: '공급자 연결이 끊겼습니다.', items: [{ id: 'f-user', kind: 'user', text: '표를 정리해 주세요.' }] }] },
+    { id: 'state-working', title: '용어 확인', turns: [] },
+    { id: 'state-unread', title: '요약 작성', turns: [{ id: 'turn-u1', status: 'completed', items: [{ id: 'u-user', kind: 'user', text: '요약해 주세요.' }, { id: 'u-answer', kind: 'assistant', text: '요약을 문서 머리에 정리했습니다.' }] }] },
+    { id: 'state-quiet', title: '지난 메모', turns: [] },
+  ];
+  stateEntries.forEach((entry, index) => conversations.set(entry.id, { ...stateBase, ...entry, updatedAt: 1793575000000 - index }));
+  const shownTrigger = page.getByRole('button', { name: /^비서(?: — |$)/ });
+  const historyButton = panel.getByRole('button', { name: '대화 기록', exact: true });
+  await historyButton.click();
+  await expect(history).toBeHidden();
+  await expect(shownTrigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(shownTrigger).not.toHaveAttribute('data-status');
+  activities.set('state-waiting', { status: 'waitingForUser', summary: '어느 폴더를 먼저 볼까요?' });
+  await expect(shownTrigger, 'Another conversation waiting shows while the panel is open').toHaveAccessibleName('비서 — 확인·답변 필요');
+  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 끊겼습니다.' });
+  activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
+  activities.set('state-unread', { status: 'completed', turnId: 'turn-u1', summary: '요약을 문서 머리에 정리했습니다.' });
+  await historyButton.click();
+  await expect(shownTrigger, 'The open history list shows the states itself').not.toHaveAttribute('data-status');
+  const stateRow = title => rows.filter({ hasText: title });
+  const stateOpen = title => stateRow(title).locator('.assistant-history-open');
+  await expect(stateRow('자료 검토 요청').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');
+  await expect(stateOpen('자료 검토 요청')).toHaveAccessibleName(/확인·답변 필요/);
+  await expect(stateRow('자료 검토 요청').locator('.assistant-history-activity')).toHaveText('어느 폴더를 먼저 볼까요?');
+  await expect(stateRow('표 정리').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'failed');
+  await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveText('실패 · 공급자 연결이 끊겼습니다.');
+  await expect(stateRow('용어 확인').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'working');
+  await expect(stateOpen('용어 확인')).toHaveAccessibleName(/작업 중…/);
+  await expect(stateRow('용어 확인').locator('.assistant-history-activity'), 'Host work names are translated').toHaveText('명령 실행');
+  await expect(stateRow('요약 작성').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');
+  await expect(stateOpen('요약 작성')).toHaveAccessibleName(/완료 \(읽지 않음\)/);
+  await expect(stateRow('요약 작성').locator('.assistant-history-activity')).toHaveText('요약을 문서 머리에 정리했습니다.');
+  await expect(stateRow('지난 메모').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
+  await expect(stateRow('지난 메모').locator('.assistant-history-activity')).toHaveCount(0);
+  const titleStart = async title => (await stateRow(title).locator('strong').boundingBox()).x;
+  expect(await titleStart('지난 메모'), 'A quiet row keeps the title start of a marked row').toBe(await titleStart('자료 검토 요청'));
+  if (screenshots) {
+    const themeBefore = await page.locator('html').getAttribute('data-theme');
+    for (const theme of ['light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await panel.screenshot({ path: `tmp/assistant-history/states-1440-${theme}.png` });
+    }
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
+  }
+  // A refresh during a search, an open row menu or a focused search field leaves them as they are.
+  await search.fill('정리');
+  await expect(stateRow('용어 확인')).toHaveCount(0);
+  await stateRow('표 정리').getByRole('button', { name: '표 정리 더 보기' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '보관']);
+  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 다시 끊겼습니다.' });
+  await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveText('실패 · 공급자 연결이 다시 끊겼습니다.');
+  await expect(page.getByRole('menuitem'), 'The row menu stays open through a refresh').toHaveText(['이름 변경…', '보관']);
+  await expect(search).toHaveValue('정리');
+  await page.keyboard.press('Escape');
+  await search.focus();
+  activities.set('state-working', { status: 'inProgress', summary: 'Edit files' });
+  await search.fill('');
+  await expect(stateRow('용어 확인').locator('.assistant-history-activity')).toHaveText('파일 편집');
+  await expect(search).toBeFocused();
+  // Seeing a finished turn reads it; waiting and working stay until they end.
+  await stateOpen('요약 작성').click();
+  await expect(panel.getByText('요약을 문서 머리에 정리했습니다.', { exact: true })).toBeVisible();
+  await historyButton.click();
+  await expect(stateRow('요약 작성').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
+  await stateOpen('표 정리').click();
+  await expect(panel.getByText('공급자 연결이 끊겼습니다.', { exact: true })).toBeVisible();
+  await historyButton.click();
+  await expect(stateRow('표 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
+  await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveCount(0);
+  await page.reload();
+  await shownTrigger.click();
+  await expect(panel.getByRole('textbox')).toBeEnabled();
+  await historyButton.click();
+  await expect(stateRow('자료 검토 요청').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');
+  await expect(stateRow('요약 작성').locator('.assistant-history-mark'), 'Read marks survive a reload').not.toHaveAttribute('data-state');
+  await expect(stateRow('표 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
+  // The remaining rows below exercise rename and archive; return to a lasting conversation and drop these.
+  await older.click();
+  await expect(history).toBeHidden();
+  for (const entry of stateEntries) { conversations.delete(entry.id); activities.delete(entry.id); }
+  await historyButton.click();
+  await expect(stateRow('지난 메모')).toHaveCount(0);
   // #1810: the row menu and context menu rename, archive and unarchive; archived rows have their own list.
   const capture1810 = async (name, theme = 'light') => {
     if (!screenshots) return;
