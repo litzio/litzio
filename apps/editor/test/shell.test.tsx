@@ -229,6 +229,14 @@ test("assistant notifications project unseen failures and background questions u
   assert.equal(notices([{ ...waiting, title: "Renamed" }])[0]?.id, question?.id);
   assert.equal(notices([entry("failed", { status: "failed", turnId: "turn-1", summary: "Updated detail" })])[0]?.id, failure?.id);
   assert.notEqual(notices([entry("question", { status: "waitingForUser", summary: "Which folder?" })])[0]?.id, question?.id);
+  const firstRequest = { status: "waitingForUser", summary: "Approve this command?", requestId: "approval-1" } as const;
+  const secondRequest = { ...firstRequest, requestId: "approval-2" };
+  const firstNotice = notices([entry("question", firstRequest)])[0]!;
+  const secondNotice = notices([entry("question", secondRequest)])[0]!;
+  assert.notEqual(secondNotice.id, firstNotice.id, "closing the first request must not hide the next request with the same text");
+  assert.equal(notices([entry("question", {
+    status: "waitingForUser", summary: "Updated detail", userInput: { requestId: firstRequest.requestId, turnId: "turn-1", questions: [] },
+  })])[0]?.id, firstNotice.id, "the same request keeps its identity when the list includes its questions");
   assert.notEqual(notices([entry("failed", { status: "failed", turnId: "turn-2", summary: "Disconnected" })])[0]?.id, failure?.id);
 });
 
