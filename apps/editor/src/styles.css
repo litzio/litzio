@@ -1016,6 +1016,7 @@ button {
 .command-center-result[data-highlighted] { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); }
 .command-center-result[data-highlighted]:hover { background: var(--id-color-surface-selected-hover); }
 .command-center-result[data-disabled] { color: var(--id-color-text-subtle); cursor: default; }
+.command-center-conversation-mark { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--space-4); }
 .command-center-result-copy { display: grid; flex: 1; min-width: 0; }
 .command-center-result-label, .command-center-result-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-center-result[data-highlighted] .command-center-result-detail { color: inherit; }

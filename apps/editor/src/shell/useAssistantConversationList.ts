@@ -45,6 +45,13 @@ export function mostUrgent(states: Iterable<ConversationState | undefined>): Con
   return urgent;
 }
 
+/** Ties keep the Host's order, including quiet conversations. */
+export function switchableConversations(entries: readonly AssistantConversationListEntry[], seen: SeenTurns) {
+  const rank = (state: ConversationState | undefined) => state ? PRIORITY.indexOf(state) : PRIORITY.length;
+  return entries.filter(entry => !entry.archivedAt).map(entry => ({ entry, state: conversationState(entry, seen) }))
+    .sort((a, b) => rank(a.state) - rank(b.state));
+}
+
 /** The title-strip Assistant button's three shapes. */
 export type AssistantButtonStatus = "working" | "completed" | "attention" | undefined;
 /** Waiting and an unseen failure both ask for the user; the button keeps its three shapes. */
@@ -58,7 +65,7 @@ export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantB
 
 /**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
- * Reads repeat while the panel or roster is visible, or a listed conversation waits or works; never more than once a second and
+ * Reads repeat while the panel, roster or command center is visible, or a listed conversation waits or works; never more than once a second and
  * never overlapping. Read marks are this browser's display state: they are not sent to the Host.
  */
 export function useAssistantConversationList({ request, enabled, open, viewing }: {

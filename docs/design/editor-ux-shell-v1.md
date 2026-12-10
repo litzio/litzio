@@ -1004,8 +1004,8 @@ opens a search dialog near the top center. Type `>` to list commands only.
 Ctrl/Cmd+P and Ctrl/Cmd+Shift+P are no longer intercepted: browser printing retains its default behavior.
 The shortcut uses the character with a guarded opaque-IME fallback, exact modifiers and no active IME composition; other modal dialogs
 still block opening the center and Save behind them.
-The input searches opened tab names/paths, Markdown documents already listed in the sidebar and
-existing shell command names, including their Korean/English aliases. It does not search document
+The input searches opened tab names/paths, Markdown documents already listed in the sidebar,
+Assistant conversation names and existing shell command names, including command aliases in Korean and English. It does not search document
 contents. The bounded listing scope is defined below (#384); #363's no-index/no-scan boundary remains.
 In command mode, searching for **나란히** finds **오른쪽에 열기**.
 The placeholder explicitly names open tabs, loaded documents and commands in both languages (#556).
@@ -1017,6 +1017,14 @@ and app/document Settings handlers and their current availability, plus the hist
 activation: no document read/write, new editor state or implicit save. Pending operations retain the
 same switching and document-action restrictions; unavailable results remain visibly disabled.
 Without an open document, the center still offers folder/settings/view-layout commands.
+
+**Switch Assistant** / **비서 전환** (#2345) opens the same dialog with only Assistant conversations.
+Use Ctrl/Cmd+Shift+F7 or run the Switch Assistant command. The dedicated view lists every unarchived
+conversation, and Enter opens the first result when no other row has been chosen. Arrow keys move
+through the results and typing narrows them by conversation name. If the general center has a search
+query, its Conversations group uses the same rows and opens the same panel. A blank general search
+keeps its usual document and command results. The dedicated view shows the existing empty-result
+surface with ‘No conversations yet.’ or ‘No matching conversations’.
 
 **Connect bibliography…** (#473, owner decision 2026-10-26) opens the same candidate Dialog as
 the **Document settings** bibliography row (while a declaration is connected) and the connect
@@ -1089,7 +1097,8 @@ closes. The guide is a curated list of useful Litzio editing shortcuts (#496), w
 English/Korean names and shared platform labels, rather than an inventory of every binding:
 
 - General: Command center Ctrl/Cmd+/, Save Ctrl/Cmd+S, Find in document Ctrl/Cmd+F,
-  Next / previous match F3/Shift+F3.
+  Next / previous match F3/Shift+F3. The main window also shows Assistant Ctrl/Cmd+Shift+Y
+  and Switch Assistant Ctrl/Cmd+Shift+F7.
 - Editing: Undo Ctrl/Cmd+Z; Redo Ctrl/Cmd+Y and Ctrl/Cmd+Shift+Z; New block Enter;
   Edit selected Figure, Table, block Equation or inline math Enter (#557);
   Apply properties Ctrl+Enter on Windows/Linux or Cmd+Enter on macOS within a properties form (#576);
@@ -1345,6 +1354,8 @@ Selection follows [#378](https://github.com/litzio/litzio/issues/378). The two-k
 **Ctrl/Cmd+/** (slash character) for the center and **Ctrl/Cmd+'** (apostrophe character)
 for links. Neither uses Alt/AltGr or Shift.
 Ctrl/Cmd+P and Ctrl/Cmd+Shift+P remain unhandled so browser printing is preserved.
+Ctrl/Cmd+Shift+F7 opens the conversation-only mode through the command center's window handler
+and shares its modal and IME guards. The binding and its guide entry are available only in windows with Assistant.
 
 Shortcut reference lists: [Chrome](https://support.google.com/chrome/answer/157179?hl=en),
 [Edge](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge),

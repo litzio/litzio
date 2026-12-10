@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -6,10 +6,12 @@ import { i18n } from "../i18n.ts";
 import { Input } from "@/components/ui/input.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 import { filterCommandCenterItems, type CommandCenterItem } from "./command-center.ts";
+import { conversationStateLabel, StateMark } from "./AssistantHistory.tsx";
+
+export type CommandCenterMode = "all" | "assistant";
 
 type Props = {
-  open: boolean;
-  initialQuery: string;
+  mode: CommandCenterMode | null;
   items: CommandCenterItem[];
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
@@ -21,39 +23,60 @@ const RESULT_GROUPS = [
   { kind: "tab", label: "Open tabs" },
   { kind: "document", label: "Documents" },
   { kind: "file", label: "File" },
+  { kind: "conversation", label: "Conversations" },
   { kind: "command", label: "Commands" },
 ] as const;
 
-export function CommandCenter({ open, initialQuery, items, returnFocus, onClose }: Props) {
+export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
   useTranslation();
-  const [query, setQuery] = useState(initialQuery);
+  const open = mode !== null;
+  const assistantOnly = mode === "assistant";
+  const [search, setSearch] = useState({ mode: "all" as CommandCenterMode, open: false, query: "" });
+  // Retain the combobox through dismissal, but reset its highlighted index when switching modes.
+  const searchMode = mode ?? search.mode;
+  if (open !== search.open || searchMode !== search.mode) setSearch({ mode: searchMode, open, query: "" });
+  const query = search.query;
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<CommandCenterItem | null>(null);
   const transfersFocus = useRef(false);
-  useEffect(() => {
-    if (open) { setQuery(initialQuery); transfersFocus.current = false; }
-  }, [open, initialQuery]);
-  const filtered = useMemo(() => open ? filterCommandCenterItems(items, query) : [], [items, query, open]);
+  useLayoutEffect(() => {
+    if (open) transfersFocus.current = false;
+  }, [open]);
+  const filtered = useMemo(() => open ? filterCommandCenterItems(items.filter(item => assistantOnly
+    ? item.kind === "conversation" : item.kind !== "conversation" || Boolean(query.trim())), query) : [], [items, query, mode]);
+  // The combobox tracks highlight by index. Keep the displayed conversation order during a search
+  // while refreshing each row's content. Re-rank for the next query or opening.
+  const previousOrder = useRef<{ mode: typeof mode; query: string; ids: string[] }>(undefined);
   const groups = useMemo(() => {
-    const visible = filtered.slice(0, MAX_VISIBLE_RESULTS);
-    return RESULT_GROUPS.map(group => ({ ...group, items: visible.filter(item => item.kind === group.kind) }))
-      .filter(group => group.items.length > 0);
-  }, [filtered]);
+    const results = assistantOnly ? filtered : filtered.slice(0, MAX_VISIBLE_RESULTS);
+    const previous = previousOrder.current;
+    const ranks = new Map(previous?.mode === mode && previous?.query === query ? previous.ids.map((id, index) => [id, index]) : []);
+    return RESULT_GROUPS.map(group => {
+      const rows = results.filter(item => item.kind === group.kind);
+      if (group.kind === "conversation") rows.sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
+      return { ...group, items: rows };
+    }).filter(group => group.items.length > 0);
+  }, [filtered, mode, query]);
+  useLayoutEffect(() => {
+    previousOrder.current = { mode, query, ids: groups.find(group => group.kind === "conversation")?.items.map(item => item.id) ?? [] };
+  }, [groups, mode, query]);
   const visible = useMemo(() => groups.flatMap(group => group.items), [groups]);
+  const indexById = useMemo(() => new Map(visible.map((item, index) => [item.id, index])), [visible]);
   const close = (next: boolean) => { if (!next) onClose(); };
+  const choose = (item: CommandCenterItem | null | undefined) => {
+    if (!item || item.disabled) return;
+    selected.current = item;
+    transfersFocus.current = Boolean(item.takesFocus);
+    // Activate the retained tab in the same commit as dismissal; Dialog owns final focus.
+    if (item.kind === "tab") item.run();
+    onClose();
+  };
   return (
-    <Combobox.Root<CommandCenterItem> inline open={open} onOpenChange={close} autoHighlight
+    <Combobox.Root<CommandCenterItem> key={searchMode} inline open={open} onOpenChange={close} autoHighlight
       items={visible} filteredItems={visible} value={null} inputValue={query}
-      onInputValueChange={setQuery} itemToStringLabel={item => item.label}
+      onInputValueChange={query => setSearch({ mode: searchMode, open, query })} itemToStringLabel={item => item.label}
       isItemEqualToValue={(a, b) => a.id === b.id}
-      onValueChange={item => {
-        if (!item || item.disabled) return;
-        selected.current = item;
-        transfersFocus.current = Boolean(item.takesFocus);
-        // Activate the retained tab in the same commit as dismissal; Dialog owns final focus.
-        if (item.kind === "tab") item.run();
-        onClose();
-      }}>
+      onValueChange={choose}>
       <Dialog open={open} onOpenChange={close} onOpenChangeComplete={next => {
         if (next) return;
         const item = selected.current;
@@ -63,18 +86,27 @@ export function CommandCenter({ open, initialQuery, items, returnFocus, onClose 
       }}>
         <DialogContent className="command-center-dialog" showCloseButton={false} initialFocus={input}
           finalFocus={() => transfersFocus.current ? false : returnFocus.current ?? true}>
-          <DialogTitle className="sr-only">{i18n.t("Command center")}</DialogTitle>
-          <DialogDescription className="sr-only">{i18n.t("Search open tabs, documents in loaded folder lists and commands. Type > for commands only.")}</DialogDescription>
+          <DialogTitle className="sr-only">{i18n.t(assistantOnly ? "Switch Assistant" : "Command center")}</DialogTitle>
+          <DialogDescription className="sr-only">{i18n.t(assistantOnly
+            ? "Choose an Assistant conversation to open."
+            : "Search open tabs, documents in loaded folder lists, conversations and commands. Type > for commands only.")}</DialogDescription>
           <div className="command-center-search">
             <Search aria-hidden="true" size={16} />
-            <Combobox.Input ref={input} autoFocus aria-label={i18n.t("Search documents and commands")}
-              placeholder={i18n.t("Search open tabs, loaded documents and commands")} title={i18n.t("Type > for commands")}
+            <Combobox.Input ref={input} autoFocus aria-label={i18n.t(assistantOnly ? "Search conversations" : "Search documents and commands")}
+              placeholder={i18n.t(assistantOnly ? "Search conversations" : "Search open tabs, loaded documents and commands")}
+              title={assistantOnly ? undefined : i18n.t("Type > for commands")}
+              onKeyDown={event => {
+                if (!assistantOnly || event.key !== "Enter" || event.nativeEvent.isComposing ||
+                    event.currentTarget.hasAttribute("aria-activedescendant") || !visible.length) return;
+                event.preventDefault();
+                choose(visible[0]);
+              }}
               render={<Input />} />
             <kbd aria-hidden="true">Esc</kbd>
           </div>
           <Combobox.Empty className="command-center-empty">
-            <p>{i18n.t("No matches")}</p>
-            <p>{i18n.t("Documents come from open tabs and loaded folder lists. Expand unread subfolders to include their documents; refresh folders to update loaded lists.")}</p>
+            <p>{i18n.t(assistantOnly ? query.trim() ? "No matching conversations" : "No conversations yet." : "No matches")}</p>
+            {!assistantOnly && <p>{i18n.t("Documents come from open tabs and loaded folder lists. Expand unread subfolders to include their documents; refresh folders to update loaded lists.")}</p>}
           </Combobox.Empty>
           <Combobox.List className="command-center-results">
             {groups.map(({ kind, label, items }, groupIndex) => (
@@ -82,29 +114,35 @@ export function CommandCenter({ open, initialQuery, items, returnFocus, onClose 
                 {groupIndex > 0 && <Combobox.Separator className="command-center-group-separator" />}
                 <Combobox.Group>
                   <Combobox.GroupLabel className="type-group-title command-center-group-label">{i18n.t(label)}</Combobox.GroupLabel>
-                  {items.map(item => (
-                    <Combobox.Item key={item.id} value={item} index={visible.indexOf(item)} disabled={item.disabled}
-                      className="command-center-result" aria-label={item.label}
-                      aria-description={(kind === "file" || kind === "document") && items.some(other => other !== item && other.label === item.label) ? item.detail : undefined}>
-                      <item.icon aria-hidden="true" size={16} />
+                  {items.map(item => {
+                    const description = item.kind === "conversation"
+                      ? item.state && (item.state !== "failed" || !item.detail)
+                        ? [conversationStateLabel(item.state), item.detail].filter(Boolean).join(" · ")
+                        : item.detail
+                      : (kind === "file" || kind === "document") && items.some(other => other !== item && other.label === item.label)
+                        ? item.detail : undefined;
+                    return <Combobox.Item key={item.id} value={item} index={indexById.get(item.id)} disabled={item.disabled} aria-keyshortcuts={item.ariaShortcut}
+                      className="command-center-result" aria-label={item.label} aria-description={description}>
+                      {item.kind === "conversation" ? <span className="command-center-conversation-mark"><StateMark state={item.state} /></span>
+                        : <item.icon aria-hidden="true" size={16} />}
                       <span className="command-center-result-copy">
                         <span className="command-center-result-label">{item.label}</span>
                         {item.detail ? <span className="command-center-result-detail" title={item.detail}>{item.detail}</span> : null}
                       </span>
                       {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
-                    </Combobox.Item>
-                  ))}
+                    </Combobox.Item>;
+                  })}
                 </Combobox.Group>
               </Fragment>
             ))}
           </Combobox.List>
           <Combobox.Status className="command-center-footer" data-testid="command-center-count">
-            {filtered.length > MAX_VISIBLE_RESULTS
+            {filtered.length > visible.length
               ? i18n.t("Showing {{shown}} of {{total}} results. Type more to narrow your search.", { shown: visible.length, total: filtered.length })
               : i18n.t("Results: {{total}}", { total: filtered.length })}
           </Combobox.Status>
           <div className="command-center-footer">
-            <kbd title={i18n.t("Navigate")}>↑↓</kbd><kbd title={i18n.t("Run")}>Enter</kbd>
+            <kbd title={i18n.t("Navigate")}>↑↓</kbd><kbd title={i18n.t(assistantOnly ? "Open" : "Run")}>Enter</kbd>
           </div>
         </DialogContent>
       </Dialog>

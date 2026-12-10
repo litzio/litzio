@@ -1310,7 +1310,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: 'Find documents and commands', exact: true }).click();
   await page.getByRole('combobox').fill('> Assistant');
-  await page.getByRole('option', { name: /Assistant/ }).click(); await expect(panel).toBeVisible();
+  await page.getByRole('option', { name: 'Assistant', exact: true }).click(); await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   // A closed narrow-window assistant stays mounted to retain its conversation.
   // Reload must observe the real discard prompt, not that hidden dialog.
@@ -1579,8 +1579,85 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await search.fill('');
   await expect(stateRow('용어 확인').locator('.assistant-history-activity')).toHaveText('파일 편집');
   await expect(search).toBeFocused();
-  // Seeing a finished turn reads it; waiting and working stay until they end.
+  // Quick switch shares the window list even when both Assistant surfaces are closed.
   await shownTrigger.click();
+  await collapseRoster.click();
+  await expect(panel).toBeHidden();
+  await page.keyboard.press('Control+Shift+F7');
+  const switcher = page.getByRole('dialog', { name: '비서 전환', exact: true });
+  const switchQuery = switcher.getByRole('combobox');
+  const switchRows = switcher.getByRole('option');
+  await expect(switchQuery).toBeFocused();
+  await expect(switchRows.first()).toHaveAccessibleName('자료 검토 요청');
+  await expect(switchRows.nth(1)).toHaveAccessibleName('표 정리');
+  await expect(switchRows.nth(2)).toHaveAccessibleName('용어 확인');
+  await expect(switchRows.nth(3)).toHaveAccessibleName('요약 작성');
+  await page.keyboard.press('Enter');
+  await expect(switcher).toBeHidden();
+  await expect(panel.getByRole('textbox')).toBeFocused();
+  await expect.poll(() => page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe('state-waiting');
+  await shownTrigger.click();
+  await page.keyboard.press('Control+Shift+F7');
+  await expect(switchRows.first()).toHaveAccessibleName('자료 검토 요청');
+  await switchQuery.fill('정리');
+  await expect(switchRows.first()).toHaveAccessibleName('표 정리');
+  const failedRowId = await switchRows.first().getAttribute('id');
+  await expect(switchQuery).toHaveAttribute('aria-activedescendant', failedRowId);
+  activities.set('history-older', { status: 'waitingForUser', summary: '어떤 부분을 정리할까요?' });
+  activities.set('state-failed', { status: 'completed', turnId: 'turn-f2', summary: '표 검토를 마쳤습니다.' });
+  await expect(switchRows.nth(1).locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');
+  await expect(switchRows.first().locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');
+  await expect(switchQuery).toHaveValue('정리');
+  await expect(switchQuery).toHaveAttribute('aria-activedescendant', failedRowId);
+  activities.delete('history-older');
+  const longActivity = '표의 열 머리글과 행별 합계를 확인하고 각 항목에 빠진 설명을 보완했습니다. '.repeat(5).trim();
+  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: longActivity });
+  await expect(switchRows.first().locator('.command-center-result-detail')).toHaveText(`실패 · ${longActivity}`);
+  if (screenshots) {
+    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
+    const capture = (name) => page.screenshot({
+      path: `tmp/assistant-switch-2345/${name}.png`,
+      style: '.activity-bar-status, .document-location, .sidebar-folder-header { visibility: hidden !important; }',
+    });
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.locator('html').evaluate(html => { html.dataset.theme = 'light'; });
+    await switchQuery.clear();
+    await page.evaluate(() => document.fonts.ready);
+    await capture('1920-light');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('html').evaluate(html => { html.dataset.theme = 'dark'; });
+    await capture('1440-dark');
+    await switchQuery.fill('자료');
+    await expect(switchRows).toHaveCount(1);
+    await capture('1440-dark-search');
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
+    await page.setViewportSize(viewport);
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Slash');
+  const generalSearch = page.getByRole('dialog', { name: '커맨드 센터', exact: true });
+  await expect(generalSearch.getByRole('combobox')).toBeFocused();
+  await expect(generalSearch.getByRole('option', { name: '자료 검토 요청', exact: true })).toHaveCount(0);
+  await generalSearch.getByRole('combobox').fill('자료 검토');
+  await expect(generalSearch.getByRole('group', { name: '대화', exact: true }).getByRole('option')).toHaveAccessibleName('자료 검토 요청');
+  await generalSearch.getByRole('combobox').fill('> 비서');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Control+Shift+F7');
+  await expect(switchQuery).toBeFocused();
+  await expect(switchQuery).toHaveValue('');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('textbox')).toBeFocused();
+  await expect.poll(() => page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe('state-waiting');
+  await shownTrigger.click();
+  await page.keyboard.press('Control+Slash');
+  await generalSearch.getByRole('combobox').fill('> 비서 전환');
+  await generalSearch.getByRole('option', { name: '비서 전환', exact: true }).click();
+  await expect(switchQuery).toBeFocused();
+  await expect(switchQuery).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expandRoster.click();
+  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 다시 끊겼습니다.' });
+  // Seeing a finished turn reads it; waiting and working stay until they end.
   await expect(rosterRow('요약 작성')).toBeVisible();
   await rosterRow('요약 작성').press('Space');
   await expect(panel.getByText('요약을 문서 머리에 정리했습니다.', { exact: true })).toBeVisible();

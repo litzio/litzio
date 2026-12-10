@@ -56,16 +56,18 @@ type Props = {
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string };
   onReferenceConsumed(request: { path: string }): void;
+  conversationRequest?: { entry: AssistantConversationInfo; control: HTMLElement | null };
+  onConversationRequestConsumed(control: HTMLElement | null): void;
   windowId: string; documentPath: string; folders: string[]; documentDirty: boolean };
 
 /** A concrete shell surface; it does not introduce a plugin contribution API. */
-export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed }: Props) {
   useTranslation();
 
   const changeFocus = useRef<HTMLElement | null>(null);
   const [changeComparison, setChangeComparison] = useState<{ path: string; label: string; load(signal: AbortSignal): Promise<Comparison> }>();
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [rosterNavigation, setRosterNavigation] = useState<{ entry?: AssistantConversationInfo; control: HTMLButtonElement }>();
+  const [rosterNavigation, setRosterNavigation] = useState<{ entry?: AssistantConversationInfo; control: HTMLElement | null }>();
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
   const [problemControl, setProblemControl] = useState<HTMLElement | null>(null);
@@ -251,7 +253,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     setModels(catalog); applyDefaults(catalog);
     return true;
   };
-  const newConversation = (control: HTMLButtonElement) => run(async isCurrent => {
+  const newConversation = (control: HTMLElement | null) => run(async isCurrent => {
     if (!await startConversation(isCurrent)) return;
     setHistoryOpen(false); input.current?.focus();
   }, control);
@@ -272,8 +274,8 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     leaveConversation();
     await startConversation(isCurrent);
   }, control ?? historyControl.current, true);
-  const resumeHistory = (entry: AssistantConversationInfo, control: HTMLButtonElement, fromRoster = false) => run(async isCurrent => {
-    const result = fromRoster && current.current?.id === entry.id ? "resumed" : await resume(entry, isCurrent);
+  const resumeHistory = (entry: AssistantConversationInfo, control: HTMLElement | null, fromOutsidePanel = false) => run(async isCurrent => {
+    const result = fromOutsidePanel && current.current?.id === entry.id ? "resumed" : await resume(entry, isCurrent);
     if (result === "failed") transcript.current?.scrollTo(0, 0);
     if (result !== "resumed") return;
     setHistoryOpen(false); input.current?.focus();
@@ -281,9 +283,18 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const activateRoster = (control: HTMLButtonElement, entry?: AssistantConversationInfo) => {
     if (pending || busy.current || rosterNavigation || open && !ready) return;
     roster?.onOpen(control);
+    navigateToConversation(control, entry);
+  };
+  const navigateToConversation = (control: HTMLElement | null, entry?: AssistantConversationInfo) => {
     if (open) void (entry ? resumeHistory(entry, control, true) : newConversation(control));
     else setRosterNavigation({ entry, control });
   };
+  useEffect(() => {
+    if (!conversationRequest || pending || busy.current || rosterNavigation || open && !ready && !setup) return;
+    onConversationRequestConsumed(conversationRequest.control);
+    if (open && !ready) return;
+    navigateToConversation(conversationRequest.control, conversationRequest.entry);
+  }, [conversationRequest, open, ready, setup, pending, rosterNavigation]);
   useEffect(() => {
     if (!rosterNavigation) return;
     if (!open || setup) {

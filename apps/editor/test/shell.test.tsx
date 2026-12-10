@@ -8,7 +8,7 @@ import { DOMImplementation } from "@xmldom/xmldom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
-import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus } from "../src/shell/useAssistantConversationList.ts";
+import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations } from "../src/shell/useAssistantConversationList.ts";
 import { groupAssistantRoster } from "../src/shell/AssistantRoster.tsx";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
@@ -146,7 +146,7 @@ import { ACCENT_COLORS, ACCENT_COLOR_KEY, readAccentColor, writeAccentColor, rea
 import { filterInsertCommands } from "../src/block-commands.ts";
 import { FileText } from "lucide-react";
 import { filterCommandCenterItems, type CommandCenterItem } from "../src/shell/command-center.ts";
-import { CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_NEXT_SHORTCUT, FIND_PREVIOUS_SHORTCUT, FIND_SHORTCUT, LINK_SHORTCUT, PROPERTY_APPLY_SHORTCUT, REPLACE_SHORTCUT, SAVE_SHORTCUT, UNDO_SHORTCUT, REDO_SHORTCUT, shortcutLabel } from "../src/shortcuts.ts";
+import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_NEXT_SHORTCUT, FIND_PREVIOUS_SHORTCUT, FIND_SHORTCUT, LINK_SHORTCUT, PROPERTY_APPLY_SHORTCUT, REPLACE_SHORTCUT, SAVE_SHORTCUT, UNDO_SHORTCUT, REDO_SHORTCUT, shortcutLabel } from "../src/shortcuts.ts";
 import { KeyboardShortcutGroups, keyboardShortcutGroups } from "../src/shell/KeyboardShortcutsDialog.tsx";
 import { SelectionToolbar } from "../src/SelectionToolbar.tsx";
 import { extensions, flattenExtensions, getExtensionField, type Editor } from "@tiptap/core";
@@ -192,6 +192,24 @@ test("assistant conversation states: read marks clear only finished turns, and t
   assert.equal(mostUrgentStatus("completed", "working"), "working");
   assert.equal(mostUrgentStatus(undefined, "attention", "working"), "attention");
   assert.equal(mostUrgentStatus(undefined, undefined), undefined);
+});
+
+test("quick switch ranks every active conversation and preserves Host order for ties", () => {
+  const entry = (id: string, activity?: AssistantConversationListEntry["activity"]): AssistantConversationListEntry =>
+    ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, activity });
+  const waiting = { status: "waitingForUser", summary: "" } as const;
+  const failed = { status: "failed", turnId: "turn", summary: "" } as const;
+  const completed = { status: "completed", turnId: "turn", summary: "" } as const;
+  const entries = [
+    entry("quiet-1"), entry("failed-1", failed), entry("working", { status: "inProgress", summary: "" }),
+    entry("seen-completion", completed), entry("waiting-1", waiting), entry("seen-failure", failed),
+    { ...entry("archived", waiting), archivedAt: 1 }, entry("waiting-2", waiting),
+    entry("unread", completed), entry("failed-2", failed), ...["quiet-2", "quiet-3", "quiet-4", "quiet-5"].map(id => entry(id)),
+  ];
+  assert.deepEqual(switchableConversations(entries, { "seen-failure": "turn", "seen-completion": "turn" }).map(({ entry }) => entry.id), [
+    "waiting-1", "waiting-2", "failed-1", "failed-2", "working", "unread",
+    "quiet-1", "seen-completion", "seen-failure", "quiet-2", "quiet-3", "quiet-4", "quiet-5",
+  ]);
 });
 
 test("group Open moves a document once, selects it, and closes an emptied group", () => {
@@ -243,9 +261,10 @@ test("displayed shortcuts match existing bindings on Windows and macOS", () => {
     for (const mac of [false, true]) {
       Object.defineProperty(globalThis, "navigator", {configurable:true, value:{platform:mac ? "MacIntel" : "Win32", userAgent:"test"}});
       const registered = registeredBindings();
+      assert.ok(!registered.has(normalizeBinding(ASSISTANT_SWITCH_SHORTCUT.binding)), "Quick switch conflicts with an editor binding");
       // Shell handlers use these shared definitions outside the engine keymap.
       for (const shortcut of [CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, SAVE_SHORTCUT, LINK_SHORTCUT, PROPERTY_APPLY_SHORTCUT,
-        FIND_SHORTCUT, REPLACE_SHORTCUT, FIND_NEXT_SHORTCUT, FIND_PREVIOUS_SHORTCUT]) registered.add(normalizeBinding(shortcut.binding));
+        FIND_SHORTCUT, REPLACE_SHORTCUT, FIND_NEXT_SHORTCUT, FIND_PREVIOUS_SHORTCUT, ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT]) registered.add(normalizeBinding(shortcut.binding));
       for (const group of keyboardShortcutGroups()) for (const entry of group.entries) for (const shortcut of entry.shortcuts) {
         assert.equal(shortcut.label, shortcutLabel(shortcut.binding, mac));
         assert.ok(registered.has(normalizeBinding(shortcut.binding)), `Unregistered ${mac ? "macOS" : "Windows"} guide binding: ${shortcut.binding}`);
@@ -258,11 +277,12 @@ test("displayed shortcuts match existing bindings on Windows and macOS", () => {
 
 test("the guide retains the curated Litzio editing commands", () => {
   const labels = new Set(keyboardShortcutGroups().flatMap(group => group.entries.map(entry => entry.label)));
-  for (const label of ["Command center", "Save", "Find in document", "Replace in document", "Undo", "Redo", "New block", "Apply properties", "Line break",
+  for (const label of ["Command center", "Assistant", "Switch Assistant", "Save", "Find in document", "Replace in document", "Undo", "Redo", "New block", "Apply properties", "Line break",
     "Heading level / list indent", "Bullet list", "Numbered list", "Code block", "Go to document end",
     "Bold", "Italic", "Strikethrough", "Inline code", "Link", "Subscript", "Superscript", "Next / previous cell"] as const) {
     assert.ok(labels.has(label), `Missing curated command: ${label}`);
   }
+  assert.ok(keyboardShortcutGroups(false).every(group => group.entries.every(entry => entry.label !== "Assistant" && entry.label !== "Switch Assistant")));
 });
 
 test("shortcut guide and formatting tooltips display shared labels for existing bindings", async () => {
@@ -287,7 +307,7 @@ test("shortcut guide and formatting tooltips display shared labels for existing 
     }
   } finally { await i18n.changeLanguage("en"); }
   // A changed shared label must reach both surfaces; equal hand-written strings would fail.
-  const shortcuts = [CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, SAVE_SHORTCUT, LINK_SHORTCUT, ...Object.values(EDITOR_SHORTCUTS)];
+  const shortcuts = [ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, SAVE_SHORTCUT, LINK_SHORTCUT, ...Object.values(EDITOR_SHORTCUTS)];
   const descriptors = shortcuts.map(shortcut => Object.getOwnPropertyDescriptor(shortcut, "label")!);
   try {
     shortcuts.forEach((shortcut, index) => Object.defineProperty(shortcut, "label", { configurable: true, value: `shared label ${index}` }));
@@ -460,6 +480,17 @@ test("command center searches document paths and translated commands, with an ex
   assert.deepEqual(order("> settings"), ["settings", "document-settings", "refresh", "alias"]);
   assert.deepEqual(order(""), ranked.map(item => item.id));
   assert.deepEqual(order(">"), ["refresh", "alias", "settings", "document-settings"]);
+});
+
+test("the command center matches conversations by name and excludes them from command-only results", () => {
+  const items: CommandCenterItem[] = [
+    { id: "review", kind: "conversation", label: "문서 검토", state: "working", detail: "Copy path", run() {} },
+    { id: "copy", kind: "command", label: "Copy path", icon: FileText, run() {} },
+  ];
+  const ids = (query: string) => filterCommandCenterItems(items, query).map(item => item.id);
+  assert.deepEqual(ids("rjaxh"), ["review"]);
+  assert.deepEqual(ids("Copy path"), ["copy"]);
+  assert.deepEqual(ids("> 문서 검토"), []);
 });
 
 test("bundled languages cover keys and interpolation parameters without relying on fallback", () => {
