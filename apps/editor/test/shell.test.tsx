@@ -14,6 +14,7 @@ import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
+import { findScreenTab, SCREEN_OPEN_WITHOUT_ACTION, screenFileTabTitle, screenTarget } from "../src/views/view-page.ts";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FolderEntry } from "../shared/document-protocol.ts";
@@ -657,11 +658,31 @@ test("tabs use Host paths, choose the right then left neighbour, and leave an in
   assert.equal(activeAfterClose([tabs[0]!], "a", "a"), null);
 });
 
+test("screen tabs match the screen and entry path regardless of how the file was opened", () => {
+  const main = { plugin: "fixture.circuit", id: "main", title: "회로" } as const;
+  const waveform = { ...main, id: "waveform", title: "파형" };
+  const file = { path: "/pfc/buck.circuit", actionId: SCREEN_OPEN_WITHOUT_ACTION };
+  const tabs = [
+    { screen: main },
+    { screen: main, fileTarget: { ...file, actionId: "open" } },
+    { screen: waveform, fileTarget: { ...file, path: "/llc/buck.circuit" } },
+    { screen: { ...waveform, plugin: "fixture.other" }, fileTarget: file },
+    { screen: waveform, fileTarget: file },
+  ];
+  assert.equal(findScreenTab(tabs, screenTarget(main)), tabs[0]);
+  assert.equal(findScreenTab(tabs, screenTarget(main, file)), tabs[1]);
+  assert.equal(findScreenTab(tabs, screenTarget(waveform, file)), tabs[4]);
+  assert.equal(findScreenTab(tabs, screenTarget(waveform, { ...file, path: "/missing/buck.circuit" })), undefined);
+});
+
 test("same-named files use enough of their parent folders to distinguish them", () => {
   assert.deepEqual(tabNames([{ path: "C:\\one\\guide.md" }, { path: "C:\\two\\guide.md" }, { path: "/readme.md" }]),
     ["guide.md — one", "guide.md — two", "readme.md"]);
   assert.deepEqual(tabNames([{ path: "/a/docs/guide.md" }, { path: "/b/docs/guide.md" }]),
     ["guide.md — a/docs", "guide.md — b/docs"]);
+  const [fileName] = tabNames([{ path: "/pfc/buck.circuit" }, { path: "/llc/buck.circuit" }]);
+  assert.equal(screenFileTabTitle({ id: "main", title: "회로" }, fileName!), "buck.circuit — pfc");
+  assert.equal(screenFileTabTitle({ id: "waveform", title: "파형" }, fileName!), "파형 · buck.circuit — pfc");
   // The label keeps the folder apart from the name, so the name can give way to it.
   assert.deepEqual(tabLabels([{ path: "C:\\one\\guide.md" }, { path: "C:\\two\\guide.md" }, { path: "/readme.md" }]),
     [{ name: "guide.md", folder: "one" }, { name: "guide.md", folder: "two" }, { name: "readme.md" }]);

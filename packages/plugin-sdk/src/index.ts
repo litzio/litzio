@@ -121,6 +121,7 @@ export type ScreenContribution=PluginManifest["contributes"]["screens"][number];
 export type FileActionContribution = z.infer<typeof fileAction>;
 export type PluginNotification = { id: string; message: string; severity: "info" | "warning" | "error" };
 export type ScreenNotificationOpen = Readonly<{ request: number; id: string }>;
+/** `actionId` is empty when a screen opens the file with `openScreen`. */
 export type ScreenFileOpen = Readonly<{ request: number; actionId: string; path: string }>;
 export const healthCheckResultSchema=z.strictObject({ok:z.boolean(),message:z.string().min(1).max(300)});
 export type HealthCheckResult=z.infer<typeof healthCheckResultSchema>;

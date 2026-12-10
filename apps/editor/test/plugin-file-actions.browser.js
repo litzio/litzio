@@ -185,6 +185,8 @@ async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolde
     await page.reload();
     await restartChildClosed;
     await expect(output).toHaveText("Proposal.DOCX");
+    await expect(output).toHaveAttribute("data-action", "open");
+    await expect(output).toHaveAttribute("data-request", /^\d+$/);
     await expect(screenTab("Diagram.excalidraw.svg")).toHaveCount(0);
     await screenTab("Diagram.excalidraw.svg", otherChild).click({ button: "right" });
     await clickAndWaitForPageClose(otherChild.getByRole("menuitem", { name: "Return to main window", exact: true }));

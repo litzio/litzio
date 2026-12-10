@@ -44,6 +44,7 @@
 | 화면의 미저장 변경 | 0.40.0 | 화면 prop `setUnsaved`, SDK 타입 `ScreenSetUnsaved`. [화면의 미저장 변경](plugin-screens-v1.md#화면의-미저장-변경-2316)을 따른다. |
 | 화면 파일 변경 관찰 | 0.41.0 | 선택 화면 prop `currentFileRevision`, SDK 타입 `ScreenFileRevision`. [화면 파일 변경 관찰](plugin-screens-v1.md#화면-파일-변경-관찰-2326)을 따른다. |
 | 처리 코드의 화면 신호 | 0.42.0 | 선택 `PluginContext.postScreenSignal(message)`. [화면 사이 신호](plugin-screens-v1.md#화면-사이-신호-2208)를 따른다. |
+| 화면에서 지정 파일의 탭 열기 | 0.43.0 | `openScreen(id, {file})`. [화면을 파일별로 열기](plugin-screens-v1.md#화면을-파일별로-열기-2380)를 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |

@@ -244,38 +244,47 @@ for (const name of scenarios) {
     ].map(plugin => ({ ...plugin, directory: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", plugin.id) }));
     if (name === "plugin-multi-screens") {
       mkdirSync(pluginDirectory, { recursive: true });
+      mkdirSync(pluginFolder, { recursive: true });
+      writeFileSync(path.join(pluginFolder, "pfc.circuit"), "PFC circuit");
+      writeFileSync(path.join(pluginFolder, "llc.circuit"), "LLC circuit");
       writeFileSync(path.join(pluginDirectory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
       writeCodePluginManifest(pluginDirectory, {
         id: "fixture.circuit", name: "회로", icon: "LayoutDashboard", entry: "host.mjs", screen: "screen.jsx",
         screens: [{ id: "waveform", title: "파형", icon: "ChartColumn", entry: "waveform.jsx" }],
+        fileActions: [{ id: "open", label: "Open circuit", extensions: [".circuit"], openByDefault: true }],
       });
-      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel }) {
+      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel, fileOpen }) {
         const [runs, setRuns] = React.useState(0);
+        const key = fileOpen?.path ?? "voltage";
         const calculate = async () => {
-          await storage.set("voltage", (runs + 1) * 5);
+          await storage.set(key, (runs + 1) * 5);
           channel.post({ type: "updated" });
           setRuns(runs + 1);
         };
         return <ui.ScreenLayout status={<ui.Status tone={runs ? "ok" : "neutral"} variant="plain" label={runs ? "실행 " + runs + "회 완료" : "실행 대기 중"} />}
-          actions={<ui.Button onClick={() => openScreen("waveform", { beside: true })}>파형 열기</ui.Button>}>
+          actions={<ui.Button onClick={() => openScreen("waveform", { beside: true, file: fileOpen?.path })}>파형 열기</ui.Button>}>
           <ui.Section title="R1 · 1 kΩ">
             <ui.Button variant="default" onClick={calculate}>시뮬레이션 실행</ui.Button>
           </ui.Section>
         </ui.ScreenLayout>;
       }`);
-      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel, openScreen, openDocument }) {
+      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel, openScreen, openDocument, fileOpen }) {
         const [voltage, setVoltage] = React.useState();
+        const key = fileOpen?.path ?? "voltage";
         React.useEffect(() => {
-          const read = () => storage.get("voltage").then(setVoltage);
+          const read = () => storage.get(key).then(setVoltage);
           const stop = channel.subscribe(message => { if (message.type === "updated") void read(); });
           void read();
           return stop;
-        }, [storage, channel]);
+        }, [storage, channel, key]);
         return <ui.ScreenLayout actions={<>
-          <ui.Button onClick={() => openScreen("main", { beside: true })}>회로 열기</ui.Button>
+          <ui.Button onClick={() => openScreen("main", { beside: true, file: fileOpen?.path })}>회로 열기</ui.Button>
           <ui.Button onClick={() => openDocument({ path: ${JSON.stringify(path.join(pluginFolder, "a.md"))} })}>시험 문서 열기</ui.Button>
         </>}>
           <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
+          {fileOpen && <output data-testid="waveform-file" data-action={fileOpen.actionId} data-request={fileOpen.request}>
+            {fileOpen.path.replaceAll(String.fromCharCode(92), "/").split("/").at(-1)}
+          </output>}
         </ui.ScreenLayout>;
       }`);
     }
@@ -292,7 +301,7 @@ for (const name of scenarios) {
             <ui.Button onClick={() => choose(${JSON.stringify(path.join(fileActionFolder, "Preview.pdf").replaceAll("\\", "/"))})}>Work on preview</ui.Button>
             <ui.Button onClick={() => choose("Preview.pdf")}>Work on relative path</ui.Button>
             <p data-testid="current-file-refusal">{refusal}</p>
-            <output title={fileOpen?.path} data-request={fileOpen?.request}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
+            <output title={fileOpen?.path} data-request={fileOpen?.request} data-action={fileOpen?.actionId}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
         }`);
         writeCodePluginManifest(directory, { id, name, entry: "host.mjs", screen: "screen.jsx",
           fileActions: [{ id: "open", label, extensions, openByDefault: true }] });
@@ -527,7 +536,12 @@ export async function activate(context){
       writeContentEditDocument(name: string, source: string) {
         if (name.includes("/") || name.includes("\\")) throw new Error("Content edit fixture names are file names");
         writeFileSync(path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "content-edit", name), source);
-      }, editScreenForReload: () => writeDriveScreen("Reloaded runtime fixture"), editSource() {
+      }, editScreenForReload() {
+        if (name === "plugin-multi-screens") {
+          const waveform = path.join(pluginDirectory, "waveform.jsx");
+          writeFileSync(waveform, readFileSync(waveform, "utf8").replace("출력 전압", "출력 전압 (다시 읽음)"));
+        } else writeDriveScreen("Reloaded runtime fixture");
+      }, editSource() {
       const file = path.join(pluginDirectory, "host.mjs");
       writeFileSync(file, readFileSync(file, "utf8").replace("Original value", "Updated value"));
       writeDriveScreen("Updated runtime fixture");

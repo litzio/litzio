@@ -18,7 +18,7 @@ import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from 
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { switchableConversations } from "./shell/useAssistantConversationList.ts";
 import { useAssistantWindow } from "./shell/useAssistantWindow.ts";
-import { screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
+import { findScreenTab, SCREEN_OPEN_WITHOUT_ACTION, screenFileTabTitle, screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
@@ -76,7 +76,7 @@ import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
-import { isScreenPath } from "./views/screen-path.ts";
+import { isScreenPath, screenPathSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -267,7 +267,7 @@ function EditorApp() {
         const { actionId, path } = tab.fileOpen;
         const stillDeclared = screenCatalog?.screens.some(screen =>
           screen.plugin === tab.screen?.plugin && screen.id === tab.screen.id &&
-          screen.fileActions?.some(action => action.id === actionId && matchesFileAction(action, path)));
+          (actionId === SCREEN_OPEN_WITHOUT_ACTION || screen.fileActions?.some(action => action.id === actionId && matchesFileAction(action, path))));
         return tab.client !== screenClient || (screenCatalog && !stillDeclared) ? { ...tab, fileOpen: undefined } : tab;
       });
       return next.some((tab, index) => tab !== previous[index]) ? next : previous;
@@ -287,8 +287,7 @@ function EditorApp() {
     if (!client) return false;
     const target = screenTarget(screen, fileOpen);
     const key = screenTargetKey(target);
-    const existing = viewTabs.find(tab => tab.screen?.plugin === target.plugin && tab.screen.id === target.screenId &&
-      tab.fileTarget?.path === target.file?.path);
+    const existing = findScreenTab(viewTabs, target);
     const child = [...detachedTabs.current.values()].find(item => item.target.kind === "screen" &&
       screenTargetKey(item.target) === key && item.moved && !item.child.closed);
     const baseId = fileOpen ? `screen-file:${encodeURIComponent(key)}` : key;
@@ -364,14 +363,23 @@ function EditorApp() {
         screenCatalog?.client !== hostConnection.getScreenClient()) return false;
     const screen = screens.find(screen => screen.plugin === plugin && screen.id === id);
     if (!screen || source === undefined) return false;
-    const targetId = screenTabId(screen);
-    const existing = navigation.groups.find(group => group.tabs.includes(targetId));
+    const file = options?.file;
+    if (file !== undefined && !isScreenPath(file, openedFolderPaths)) return false;
+    const fileTarget = file === undefined ? undefined : {
+      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths),
+    };
+    const targetId = findScreenTab(viewTabs, screenTarget(screen, fileTarget))?.id ?? (fileTarget ? undefined : screenTabId(screen));
+    const existing = targetId === undefined ? undefined : navigation.groups.find(group => group.tabs.includes(targetId));
     const group = existing?.id ?? (options?.beside && canSplit && !fullscreen
       ? navigation.groups.find(group => group.id !== source)?.id ?? rightGroup
       : source);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
     if (active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
-    return openScreen(screen, { placement: { group }, focusTab: targetId !== activeId });
+    return openScreen(screen, {
+      fileOpen: fileTarget && { ...fileTarget, request: ++nextScreenOpen.current },
+      placement: fileTarget && existing ? undefined : { group },
+      focusTab: targetId !== activeId,
+    });
   }
 
   const openPluginFile = (entry: ViewFileAction, path: string, placement?: TabPlacement, focusTab?: boolean) => {
@@ -399,13 +407,16 @@ function EditorApp() {
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
   const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.pdf ?? activeViewTab?.html;
   const screenFiles = [...new Set(viewTabs.flatMap(tab => tab.fileTarget ? [tab.fileTarget.path] : []))];
-  const screenFileNames = tabNames(screenFiles.map(path => ({ path })));
+  const screenFileNames = new Map(tabNames(screenFiles.map(path => ({ path }))).map((name, index) => [screenFiles[index]!, name]));
+  const screenTabTitle = (tab: ViewTab) => tab.fileTarget && tab.screen
+    ? screenFileTabTitle(tab.screen, screenFileNames.get(tab.fileTarget.path)!)
+    : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
     id: tab.id, path: tab.fileTarget?.path ?? tab.pdf ?? tab.html ?? tab.root,
     icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
-    title: tab.fileTarget ? screenFileNames[screenFiles.indexOf(tab.fileTarget.path)]! : tab.label ?? tab.screen?.title ?? "",
+    title: screenTabTitle(tab),
   })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
   const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
   useEffect(() => {
@@ -1676,7 +1687,7 @@ function EditorApp() {
     }
     const { actionId, path } = target.file;
     const action = viewFileActions([screen], path).find(entry => entry.action.id === actionId);
-    if (action) {
+    if (action || actionId === SCREEN_OPEN_WITHOUT_ACTION) {
       try {
         // A file action can also originate in a document tab opened without Explorer.
         const chain = openedFolderPaths.map(root => folderChain(root, path)).find(chain => chain.length);
@@ -1687,10 +1698,11 @@ function EditorApp() {
           report({ key: "The file is missing or unavailable: {{path}}", values: { path } });
           return;
         }
-        if (restore) {
+        if (restore || !action) {
           if (screenCatalog.client === hostConnection.getScreenClient() && !operationRef.current) {
-            openScreen(screen, { fileOpen: { request: ++nextScreenOpen.current, actionId, path }, restore });
+            if (openScreen(screen, { fileOpen: { request: ++nextScreenOpen.current, actionId, path }, focusTab: !restore, restore })) return;
           }
+          report(unavailable);
           return;
         }
         focusAfterClose.current = true;
@@ -2681,7 +2693,7 @@ function EditorApp() {
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}
-                  tabTitle={tab.fileTarget && screenFileNames[screenFiles.indexOf(tab.fileTarget.path)]}
+                  tabTitle={tab.fileTarget && screenTabTitle(tab)}
                   newFileLocation={{
                     destinations: detachedScreenFolders?.destinations ?? newLocations,
                     directory: detachedScreenFolders ? detachedScreenFolders.directory : screenNewDirectory,
