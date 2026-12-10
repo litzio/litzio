@@ -148,7 +148,8 @@ targets the group under the pointer. In a single group with room to split,
 dropping in the left or right third of the document area creates a new group on
 that side, and the preview covers the half that group will take. The middle third
 adds the tab to the current group.
-Escape, release outside the targets, or removal of the dragged item cancels the drag.
+Escape inside the window, release outside the targets within the window, or removal of the dragged item cancels the drag.
+Releasing a tab outside the main window moves it to a [new window](#move-a-document-to-another-window-2221).
 Files follow their normal Open or default plugin file action, including the
 chooser when multiple default actions match. Opening a document already in a tab
 reuses that tab. Moving an open tab, including a plugin screen or file-action
@@ -197,6 +198,8 @@ The original screen tab stays open.
 **Move to new window** in the Markdown/text tab context menu and File actions moves that document to a separate single-tab window. The window uses the shared document toolbar, tab and notification center. The Activity bar, Explorer and Assistant stay in the main window. Native document tabs use the same Outline, Tables and Figures panel in either window. The panel starts closed in each detached window and remembers its open state and width changes locally for that window's lifetime. **Return to main window** appears in the same menus in the detached window.
 
 Plugin screen tabs, including additional screens, use the same context menu actions. A screen with unsaved changes disables the move action in both directions. Hover or keyboard focus explains that the user can save or discard changes first. The new window contains the screen tab and notification center. Opening an already detached screen brings its window forward. The screen mounts again after moving in either direction. Screen-initiated navigation uses the main window and its opened folders. See the [plugin screen contract](plugin-screens-v1.md#화면을-다른-창으로-옮기기-2221).
+
+In the main window, dropping a document or plugin screen tab outside the window does the same as **Move to new window**. This includes a drop on another Litzio window. A drop that another application accepts does not move the tab. The new window opens at the drop point. When that point is on the main window's screen, the window shifts to fit that screen. A tab whose menu action is disabled stays in place. When the menu explains why, for example unsaved screen changes, the notification center shows the same message. Tabs without the action, Explorer files and detached-window tabs do not leave a window by dragging. Windows reports Escape outside the window like a drop there, so it also moves the tab. A browser can block the new window as a pop-up; the existing guidance to allow pop-ups then appears. [Refusal for unsaved screen changes at 1440px](assets/detached-document-windows-2221/2374-drag-out-unsaved-1440-ko.png)
 
 When both Web Locks and SharedWorker are unavailable, **Move to new window** is disabled. The tab context menu explains why on hover or keyboard focus. [Disabled menu item at 1440px](assets/detached-document-windows-2221/2222-move-unavailable-1440.png)
 

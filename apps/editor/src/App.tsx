@@ -20,7 +20,7 @@ import { switchableConversations } from "./shell/useAssistantConversationList.ts
 import { useAssistantWindow } from "./shell/useAssistantWindow.ts";
 import { screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
-import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
+import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff, type ScreenPoint } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
@@ -41,7 +41,7 @@ import { tabConversation, useAssistantReadTab } from "./shell/conversation-tabs.
 import type { AssistantConversationInfo } from "../shared/assistant.ts";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
-import { useMessageState } from "./ui-message.ts";
+import { useMessageState, type PlainMessageKey } from "./ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
@@ -822,6 +822,7 @@ function EditorApp() {
     enabled: !fullscreen && !operation && !fileOperationPending && !continuation,
     canSplit, accepts: acceptsTabDrop,
     move: (id, placement) => moveTab(id, false, placement),
+    moveOut: detached ? undefined : moveOutOfWindow,
     canMoveFile: (entry, root, folder) => {
       if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) return;
       const tree = folders.trees.find(tree => tree.root === root);
@@ -897,7 +898,7 @@ function EditorApp() {
     else rememberTabs();
   }
 
-  function moveToWindow(id: string): void {
+  function moveToWindow(id: string, at?: ScreenPoint): void {
     const screen = viewTabs.find(tab => tab.id === id && tab.screen);
     const path = latestTabs.current.find(tab => tab.id === id)?.path;
     let target: DetachedTarget;
@@ -911,7 +912,7 @@ function EditorApp() {
     if ([...detachedTabs.current.values()].some(item => !item.child.closed &&
         (target.kind === "document" && item.target.kind === "document" ? item.target.path === target.path : item.tabId === id))) return;
     const token = newDetachedToken();
-    const child = openDetachedWindow(token);
+    const child = openDetachedWindow(token, at);
     if (child) detachedTabs.current.set(token, { child, target, tabId: id, moved: false, screenClient: screen?.client });
     else setError({ key: "Allow pop-ups to move this tab into a new window." });
   }
@@ -926,6 +927,25 @@ function EditorApp() {
       primary.focus();
       window.close();
     } else setError({ key: "Could not move the tab. Finish the current edit or operation and check that the other window is open." });
+  }
+
+  /** Whether the tab menu offers a window move for this tab, and why it is unavailable. */
+  function windowMove(id: string): { blocked: boolean; reason?: PlainMessageKey } | undefined {
+    const screen = viewTabs.find(tab => tab.id === id && tab.screen);
+    if (!screen && !tabs.some(tab => tab.id === id)) return;
+    return {
+      blocked: screen ? !canMoveScreen(screen) : !canHandoff(sessions.current.get(id)),
+      reason: windowMoveUnavailable ? "This browser does not support moving tabs to another window."
+        : screen && screenUnsaved.has(id) ? "Save or discard changes before moving." : undefined,
+    };
+  }
+
+  /** Dropping a tab outside the window acts like the tab menu's Move to new window. */
+  function moveOutOfWindow(id: string, at: ScreenPoint): void {
+    const move = windowMove(id);
+    if (!move) return;
+    if (!move.blocked) moveToWindow(id, at);
+    else if (move.reason) setError({ key: move.reason });
   }
 
   function canMoveScreen(tab: ViewTab): boolean {
@@ -2557,12 +2577,9 @@ function EditorApp() {
             onDragTab={detached ? undefined : tabDrag.startTab}
             saveAsAction={saveAsAction}
             windowAction={id => {
-              const screen = viewTabs.find(tab => tab.id === id && tab.screen);
-              if (!screen && !tabs.some(tab => tab.id === id)) return;
-              return {
-                returning: detached, disabled: screen ? !canMoveScreen(screen) : !canHandoff(sessions.current.get(id)),
-                disabledReason: windowMoveUnavailable ? i18n.t("This browser does not support moving tabs to another window.")
-                  : screen && screenUnsaved.has(id) ? i18n.t("Save or discard changes before moving.") : undefined,
+              const move = windowMove(id);
+              return move && {
+                returning: detached, disabled: move.blocked, disabledReason: move.reason && i18n.t(move.reason),
                 run: () => detached ? returnToMain(id) : moveToWindow(id),
               };
             }}

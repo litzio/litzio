@@ -52,12 +52,31 @@ export function mainWindow(): EditorWindow | undefined {
   } catch { /* The opener can navigate away independently. */ }
 }
 
-export function openDetachedWindow(token: string): EditorWindow | null {
+const DETACHED_WIDTH = 1440;
+const DETACHED_HEIGHT = 900;
+export type ScreenPoint = { x: number; y: number };
+type ScreenArea = { availLeft?: number; availTop?: number; availWidth: number; availHeight: number };
+
+/** Opens the window at `at`, shifted to fit when `at` is on this window's screen. Desktop does not
+ * fit a requested position to the screen, and the other screens are unknown here. */
+export function detachedWindowPosition(at: ScreenPoint, area: ScreenArea): ScreenPoint {
+  const { availLeft: left = 0, availTop: top = 0, availWidth: width, availHeight: height } = area;
+  if (at.x < left || at.y < top || at.x >= left + width || at.y >= top + height) return at;
+  return {
+    x: Math.max(left, Math.min(at.x, left + width - DETACHED_WIDTH)),
+    y: Math.max(top, Math.min(at.y, top + height - DETACHED_HEIGHT)),
+  };
+}
+
+/** `at` is a screen point, such as where a tab was dropped outside the window. */
+export function openDetachedWindow(token: string, at?: ScreenPoint): EditorWindow | null {
   const url = new URL(window.location.href);
   url.search = "";
   url.hash = "";
   url.searchParams.set(DETACHED_TAB_PARAMETER, token);
-  return window.open(url, "_blank", "popup,width=1440,height=900") as EditorWindow | null;
+  const place = at && detachedWindowPosition(at, window.screen);
+  const position = place ? `,left=${Math.round(place.x)},top=${Math.round(place.y)}` : "";
+  return window.open(url, "_blank", `popup,width=${DETACHED_WIDTH},height=${DETACHED_HEIGHT}${position}`) as EditorWindow | null;
 }
 
 export function childPendingWork(child: EditorWindow): string | null {

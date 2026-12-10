@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { TabPlacement } from "../document-tabs.ts";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import { splitDocumentPath } from "./document-path.ts";
+import type { ScreenPoint } from "./detached-documents.ts";
 
 const TAB_TYPE = "application/x-litzio-editor-tab";
 // The value is the Host path, shared by Explorer drop targets.
@@ -63,11 +64,22 @@ function dropTarget(event: DragEvent, canSplit: boolean): { placement: TabPlacem
   }
 }
 
-export function useEditorTabDrag({ enabled, canSplit, accepts, move, canMoveFile, moveFile }: {
+type WindowFrame = { screenX: number; screenY: number; outerWidth: number; outerHeight: number };
+
+/** No target in any window accepted the drop, and it ended beyond this window's frame. Windows
+ * reports Esc during the drag the same way, so Esc outside the window also counts. */
+export function droppedOutsideWindow({ x, y }: ScreenPoint, dropEffect: string, frame: WindowFrame): boolean {
+  if (dropEffect !== "none") return false;
+  return x < frame.screenX || y < frame.screenY || x >= frame.screenX + frame.outerWidth || y >= frame.screenY + frame.outerHeight;
+}
+
+export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, canMoveFile, moveFile }: {
   enabled: boolean;
   canSplit: boolean;
   accepts: (placement: TabPlacement, id?: string) => boolean;
   move: (id: string, placement: TabPlacement) => void;
+  /** Moves a tab dropped outside the window into a new window. */
+  moveOut?: (id: string, at: ScreenPoint) => void;
   canMoveFile: (item: FolderEntry, root: string, folder: string) => "allowed" | "collision" | undefined;
   moveFile: (item: FolderEntry, root: string, folder: string) => void;
 }) {
@@ -145,7 +157,12 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, canMoveFile
           setExplorerPreview(undefined);
         }
       },
-      onDragEndCapture: end,
+      onDragEndCapture(event: DragEvent) {
+        const item = source.current;
+        end();
+        const at = { x: event.screenX, y: event.screenY };
+        if (item && "id" in item && moveOut && droppedOutsideWindow(at, event.dataTransfer.dropEffect, window)) moveOut(item.id, at);
+      },
       onDropCapture(event: DragEvent) {
         if (!source.current) return;
         event.preventDefault();
