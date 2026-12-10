@@ -16,14 +16,13 @@ import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
 import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
-import { createAssistantRequest } from "./assistant-api.ts";
-import { switchableConversations, useAssistantConversationList, type ViewedConversation } from "./shell/useAssistantConversationList.ts";
-import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
+import { switchableConversations } from "./shell/useAssistantConversationList.ts";
+import { useAssistantWindow } from "./shell/useAssistantWindow.ts";
 import { screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
-import { HostClientContext, useHostClient } from "./host-context.tsx";
+import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
@@ -36,7 +35,7 @@ import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, CLOSE_TAB_SHORTCUT, COMM
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
-import { AssistantPanel, rememberAssistantWidth, type AssistantLocalSubmission, type AssistantButtonStatus } from "./shell/AssistantPanel.tsx";
+import { AssistantPanel, rememberAssistantWidth } from "./shell/AssistantPanel.tsx";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
 import { useMessageState } from "./ui-message.ts";
@@ -84,7 +83,6 @@ import appIcon from "@brand-icon";
 import darkIcon from "@brand-dark-icon";
 import { CommandCenter, type CommandCenterMode } from "./shell/CommandCenter.tsx";
 import { activityLine } from "./shell/AssistantHistory.tsx";
-import { assistantNotifications } from "./shell/assistant-notifications.ts";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
 import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, X } from "lucide-react";
@@ -163,7 +161,6 @@ function EditorApp() {
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
   } = useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly: settingsFocused && !split });
-  const [assistantStatus, setAssistantStatus] = useState<AssistantButtonStatus>();
   const newFileButton = useRef<HTMLElement | null>(null);
   const newFolderButton = useRef<HTMLElement>(null);
   // Open folder… returns focus to the control that opened it.
@@ -251,17 +248,6 @@ function EditorApp() {
   const closingPrimary = useRef(false);
   const latestTabs = useRef(tabs); latestTabs.current = tabs;
   const assistantAvailable = !detached;
-  const assistantClient = useHostClient();
-  const assistantRequest = createAssistantRequest(assistantClient);
-  const [viewingConversation, setViewingConversation] = useState<ViewedConversation>();
-  const [conversationRequest, setConversationRequest] = useState<React.ComponentProps<typeof AssistantPanel>["conversationRequest"]>();
-  const [assistantRosterSlot, setAssistantRosterSlot] = useState<HTMLDivElement | null>(null);
-  const assistantRosterVisible = assistantAvailable && !fullscreen && sidebarOpen && sidebarView === "assistant";
-  const assistantList = useAssistantConversationList({ request: assistantRequest, enabled: assistantAvailable,
-    open: assistantOpen || commandOpen || assistantRosterVisible, viewing: viewingConversation });
-  const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
-  const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
-  const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const detachedScreenFile = useRef<string>(undefined);
@@ -517,8 +503,6 @@ function EditorApp() {
     }
   }, [navigation]);
 
-  const { referenceRequest, addToChat, consumeReference } =
-    useAssistantReferenceHandoff({ assistantReturn, setAssistantOpen });
   const queuedOpens = useRef(Promise.resolve());
   const openQueuedFileRef = useRef(openQueuedFile);
   openQueuedFileRef.current = openQueuedFile;
@@ -552,8 +536,6 @@ function EditorApp() {
   }, viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
-  // A screen's file reaches the assistant only while one of the opened folders contains it.
-  const screenFileInFolders = (path?: string) => path && isScreenPath(path, openedFolderPaths) ? path : undefined;
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   const onAssistantTurnFinished = () => {
     folders.checkRevisions();
@@ -656,6 +638,11 @@ function EditorApp() {
   const emptyEditorRef = useRef<DocumentEditorHandle>(null);
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
+  const assistant = useAssistantWindow({ available: assistantAvailable, windowId, open: assistantOpen, setOpen: setAssistantOpen,
+    returnFocus: assistantReturn, toggle: assistantToggle, commandOpen,
+    sidebar: { rosterShown: !fullscreen && sidebarOpen && sidebarView === "assistant", overlay: sidebarOverlay, close: closeSidebar },
+    folders: openedFolderPaths, activeScreen: activeViewTab?.screen ? activeViewTab : undefined, session,
+    notificationButton: () => notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null });
   // Show Outline only beside a native document while retaining the user's docking choice.
   const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind === "native";
   const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
@@ -2261,10 +2248,10 @@ function EditorApp() {
       shortcut: ASSISTANT_SWITCH_SHORTCUT.label, ariaShortcut: ASSISTANT_SWITCH_SHORTCUT.aria,
       keywords: ["conversation", "대화"], run: () => setCommandMode("assistant"),
     }] : []),
-    ...(assistantAvailable && commandOpen ? switchableConversations(assistantList.entries ?? [], assistantList.seen).map(({ entry, state }) => ({
+    ...(assistantAvailable && commandOpen ? switchableConversations(assistant.list.entries ?? [], assistant.list.seen).map(({ entry, state }) => ({
       id: `conversation:${entry.id}`, kind: "conversation" as const, label: entry.title, state,
       detail: state && entry.activity ? activityLine(state, entry.activity.summary) : undefined,
-      takesFocus: true, run: () => setConversationRequest({ entry, control: commandReturnFocus.current }),
+      takesFocus: true, run: () => assistant.openConversation(entry, commandReturnFocus.current),
     })) : []),
     ...(samplePath ? [{ id: "open-sample", kind: "command" as const, label: i18n.t("Open sample document"), icon: FileText, takesFocus: true, disabled: busy || Boolean(continuation),
       keywords: ["sample", "샘플"], run: openSample }] : []),
@@ -2411,15 +2398,15 @@ function EditorApp() {
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
       style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       {!detached && <><ActivityBar explorerOpen={sidebarOpen && sidebarView === "explorer"} explorerRef={sidebarToggle} onExplorer={() => toggleSidebarView("explorer")}
-        assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistantStatus, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
+        assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistant.status, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
         settingsActive={settingsFocused} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
         onSettings={openSettingsFromActivityBar} />
-      <Sidebar view={sidebarView} assistantRosterSlot={setAssistantRosterSlot} onCopyPath={path => void copyPath(path)}
-        onAddToChat={assistantAvailable ? addToChat : undefined}
+      <Sidebar view={sidebarView} assistantRosterSlot={assistant.setRosterSlot} onCopyPath={path => void copyPath(path)}
+        onAddToChat={assistantAvailable ? assistant.addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
         onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
         isFileDirty={path => {
@@ -2480,7 +2467,7 @@ function EditorApp() {
           <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activeViewPath ?? openedPath}
             fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
             onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
-            onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen} assistantStatus={assistantStatus}
+            onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
 
             location={documentLocation(activeViewPath ?? openedPath, folders.rootOf(activeViewPath ?? openedPath) ?? (activeViewPath ? activeViewTab?.root : undefined))} />
         </div>
@@ -2661,7 +2648,7 @@ function EditorApp() {
             hidden={focusOnly ? !settingsFocused : !settingsOpen} inert={focusOnly ? !settingsFocused : !settingsOpen} data-document-tab="settings" data-active={settingsFocused ? "true" : "false"}
             data-group-index={navigation.groups.indexOf(settingsGroup)}
             onFocusCapture={() => focusDocument("settings")} onPointerDownCapture={() => focusDocument("settings")}>
-            <SettingsDialog onAssistantSaved={() => setAssistantSettingsRevision(value => value + 1)} assistantProviderRevision={assistantProviderRevision}
+            <SettingsDialog onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision}
                 theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
                 category={settingsCategory}
                 browseOfficialPlugins={browseOfficialPlugins}
@@ -2704,21 +2691,7 @@ function EditorApp() {
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
-      {assistantAvailable ? <AssistantPanel key="local" client={assistantClient} request={assistantRequest} list={assistantList} onViewing={setViewingConversation}
-        conversationRequest={conversationRequest} onConversationRequestConsumed={control => {
-          setConversationRequest(undefined);
-          if (!assistantOpen) { assistantReturn.current = control; setAssistantOpen(true); }
-        }}
-        roster={assistantRosterSlot && { slot: assistantRosterSlot, visible: assistantRosterVisible,
-          onDismiss: sidebarOverlay ? closeSidebar : undefined,
-          onOpen: control => {
-            if (sidebarOverlay) closeSidebar();
-            if (!assistantOpen) {
-              assistantReturn.current = sidebarOverlay ? assistantToggle.current : control;
-              setAssistantOpen(true);
-            }
-          },
-        }} windowId={windowId} onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
+      {assistantAvailable ? <AssistantPanel key="local" {...assistant.panel} settingsDisabled={settingsDisabled} overlay={assistantOverlay} width={assistantSize}
         onTurnFinished={onAssistantTurnFinished}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
         onOpen={(path, client) => openAbsoluteFileLink(path, path, client, true)}
@@ -2746,8 +2719,6 @@ function EditorApp() {
             return true;
           } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
         }}
-        documentPath={(activeViewTab?.screen ? screenFileInFolders(activeViewTab.currentFile) : session?.openedPath) ?? ""} folders={openedFolderPaths}
-        documentDirty={Boolean(session?.documentDirty || session?.draftActive)}
         onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
       <NotificationSource items={!detached && unseenUpdate ? [{
@@ -2764,10 +2735,7 @@ function EditorApp() {
           openScreen(screen, { notificationOpen: { request: ++nextScreenOpen.current, id } });
         }
       }} />
-      {assistantAvailable ? assistantNotifications(
-        assistantList.entries ?? [], assistantList.seen, viewingConversation?.id,
-        entry => setConversationRequest({ entry, control: notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null }),
-      ).map(({ conversationId, item }) => <NotificationSource key={conversationId} items={[item]} />) : null}
+      {assistant.notifications.map(({ conversationId, item }) => <NotificationSource key={conversationId} items={[item]} />)}
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}
