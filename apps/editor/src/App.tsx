@@ -16,12 +16,14 @@ import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
 import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
+import { createAssistantRequest } from "./assistant-api.ts";
+import { useAssistantConversationList, type ViewedConversation } from "./shell/useAssistantConversationList.ts";
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import { screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
-import { HostClientContext } from "./host-context.tsx";
+import { HostClientContext, useHostClient } from "./host-context.tsx";
 import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
@@ -245,6 +247,10 @@ function EditorApp() {
   const closingPrimary = useRef(false);
   const latestTabs = useRef(tabs); latestTabs.current = tabs;
   const assistantAvailable = !detached;
+  const assistantClient = useHostClient();
+  const assistantRequest = createAssistantRequest(assistantClient);
+  const [viewingConversation, setViewingConversation] = useState<ViewedConversation>();
+  const assistantList = useAssistantConversationList({ request: assistantRequest, enabled: assistantAvailable, open: assistantOpen, viewing: viewingConversation });
   const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
@@ -2677,7 +2683,7 @@ function EditorApp() {
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
-      {assistantAvailable ? <AssistantPanel key="local" windowId={windowId} onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
+      {assistantAvailable ? <AssistantPanel key="local" client={assistantClient} request={assistantRequest} list={assistantList} onViewing={setViewingConversation} windowId={windowId} onStatus={setAssistantStatus} submissions={assistantSubmissions} setSubmissions={setAssistantSubmissions} settingsRevision={assistantSettingsRevision} providerReadRevision={assistantProviderRevision} onProviderRecheck={() => setAssistantProviderRevision(value => value + 1)} settingsDisabled={settingsDisabled} referenceRequest={referenceRequest} onReferenceConsumed={consumeReference} open={assistantOpen} overlay={assistantOverlay} width={assistantSize}
         onTurnFinished={onAssistantTurnFinished}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
         onOpen={(path, client) => openAbsoluteFileLink(path, path, client, true)}

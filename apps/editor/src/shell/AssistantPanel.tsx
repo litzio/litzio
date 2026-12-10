@@ -1,9 +1,8 @@
 import type { HostClient } from "../host-client.ts";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
-import { createAssistantRequest } from "../assistant-api.ts";
+import type { createAssistantRequest } from "../assistant-api.ts";
 import { tabNames } from "../document-tabs.ts";
-import { useHostClient } from "../host-context.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
@@ -33,7 +32,7 @@ import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } fr
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
-import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, useAssistantConversationList, type AssistantButtonStatus } from "./useAssistantConversationList.ts";
+import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
 const widthKey = `${brand.storagePrefix}.assistantWidth`;
 export function assistantWidth() { try { const value = Number(localStorage.getItem(widthKey)); return value >= 340 && value <= 560 ? value : undefined; } catch { return undefined; } }
@@ -42,7 +41,10 @@ export function rememberAssistantWidth(value: number) { try { localStorage.setIt
 export type { AssistantLocalSubmission };
 export type { AssistantButtonStatus };
 
-type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
+type Props = {
+  client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
+  onViewing(viewing: ViewedConversation | undefined): void;
+  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
   providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
   onUndoChange(path: string, undo: () => Promise<unknown>): Promise<boolean>;
@@ -52,10 +54,9 @@ type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch
   windowId: string; documentPath: string; folders: string[]; documentDirty: boolean };
 
 /** A concrete shell surface; it does not introduce a plugin contribution API. */
-export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
   useTranslation();
-  const client = useHostClient();
-  const request = createAssistantRequest(client);
+
   const changeFocus = useRef<HTMLElement | null>(null);
   const [changeComparison, setChangeComparison] = useState<{ path: string; label: string; load(signal: AbortSignal): Promise<Comparison> }>();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -98,7 +99,11 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const changeLabels = new Map(tabNames(changePaths.map(path => ({ path }))).map((label, index) => [changePaths[index]!, label]));
   // A reader scrolled up has not seen what arrives below; reaching the bottom reads it. `unread` follows one commit
   // after the content that sets it, so `away` alone keeps a turn that finishes below the reader from being read.
-  const list = useAssistantConversationList({ request, open, viewing: open && !historyOpen && conversation && !away ? { id: conversation.id, turn: lastTurn } : undefined });
+  const viewingId = open && !historyOpen && !away ? conversation?.id : undefined;
+  const turnId = lastTurn?.id, turnStatus = lastTurn?.status;
+  useLayoutEffect(() => {
+    onViewing(viewingId ? { id: viewingId, turn: turnId && turnStatus ? { id: turnId, status: turnStatus } : undefined } : undefined);
+  }, [onViewing, viewingId, turnId, turnStatus]);
   const unseenTurn = !!conversation && !!lastTurn && list.seen[conversation.id] !== lastTurn.id;
   const needsAttention = !!conversation?.userInput || conversation?.turns.some(turn => turn.items.some(item => item.question?.status === "unknown")) || lastTurn?.status === "failed" && unseenTurn || unresolved.some(value => ["rejected", "unknown"].includes(value.receipt.status));
   const working = active || unresolved.some(value => value.receipt.status === "pending");
