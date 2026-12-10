@@ -1,23 +1,21 @@
 import { startOwnedDaemon } from "./owned-daemon.ts";
-import { brand } from "../../../../brand.ts";
 import { test as base, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { DAEMON_PROTOCOL } from "../../server/daemon-protocol.ts";
-import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { prepareBrowserFixtures, REPOSITORY_ROOT } from "./fixtures.ts";
+import { browserProfilePath } from "./profile-path.ts";
 import { openPath, reloadDocument } from "./navigation.ts";
 import { recoveryRecords, resetRecovery } from "./recovery-records.ts";
 import type { Editor } from "@tiptap/core";
 import { ownedBrowserDirectory } from "./host-environment.ts";
 
 // Same checkout-owned persistent Chrome profile as the serial HTTP harness.
-const profile = path.join(tmpdir(), `${brand.appName}-browser-profile`, createHash("sha256").update(REPOSITORY_ROOT).digest("hex").slice(0, 16));
+const profile = browserProfilePath(REPOSITORY_ROOT);
 const ready = (page: Page) => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({ state: "attached" });
 const execFileAsync = promisify(execFile);
 

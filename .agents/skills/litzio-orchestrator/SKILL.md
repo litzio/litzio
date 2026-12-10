@@ -159,11 +159,12 @@ queue에서 병합 없이 빠지면 원인을 먼저 가른다.
 
 - PR이 병합된 것을 `state: MERGED`로 확인한 뒤에만 그 worktree를 archive한다(작업자와 리뷰어 포함). queue에서 빠졌을 때 고칠 작업자가 사라지지 않게 하기 위해서다. 결과만 남기고 끝난 조사·스파이크 작업자는 결과를 확인한 뒤 archive한다.
 - worktree를 archive하기 전에 그 폴더 안에 worktree 밖(특히 주 checkout)을 가리키는 junction·심볼릭 링크가 있는지 확인한다(PowerShell `Get-ChildItem <worktree> -Recurse -Force -Attributes ReparsePoint`에서 Target이 worktree 밖인 것). 있으면 링크 항목만 먼저 지운다(재귀 삭제 금지). archive가 링크를 따라가 주 checkout의 추적 파일을 지운 사고가 있었다(2026-11-23). 병합이나 archive 뒤 주 checkout은 `git status --short`의 줄 수가 0인지로 확인한다. 첫 줄(브랜치 표시)만 보지 않는다.
-- Paseo archive가 `Directory not empty`로 폴더를 남기면(Windows에서 흔하다) 손으로 지우지 않고 [remove-worktree.ps1](scripts/remove-worktree.ps1)을 쓴다. 이 스크립트는 다음을 한다.
+- Paseo archive 뒤에는 [remove-worktree.ps1](scripts/remove-worktree.ps1)로 남은 worktree 폴더와 브라우저 검사 프로필을 정리한다. 이 스크립트는 다음을 한다.
   - 주 checkout과 그 상위 경로는 거부한다.
   - 추적 파일에 고친 것이 남은 등록 worktree는 거부한다.
   - 링크 항목만 먼저 떼고, 링크가 0인 것을 확인한 뒤에 지운다.
   - 지운 뒤 주 checkout의 상태와 바깥 링크 대상이 그대로인지 확인한다.
+  - 저장소의 Node.js로 checkout 해시를 계산해 해당 worktree의 기본·Edge 브라우저 검사 프로필도 지운다. worktree 폴더가 이미 없어도 프로필을 정리한다. 프로필 루트나 삭제 대상이 링크이거나 프로필 안의 링크가 바깥을 가리키면 중단한다. 사용 중인 프로필을 지울 수 없으면 worktree 정리를 마치고 남은 경로를 출력한다.
   ```powershell
   pwsh -File <skill>/scripts/remove-worktree.ps1 -Path <worktree 폴더> -Branch <병합된 로컬 브랜치>
   ```

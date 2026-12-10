@@ -199,7 +199,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [2026-11-30 Whisper turbo 전사 속도와 VAD](spikes/2026-11-30-whisper-speed.md) | Historical | 오프라인 Windows 전사 엔진의 속도·오류율과 VAD 적용을 비교했다. 결론 미정. |
 | [2026-12-09 Cohere Transcribe 2 Nano Windows CPU 전사](spikes/2026-12-09-transcribe2-nano.md) | Historical | Nano와 회의록 플러그인의 기존 엔진으로 Windows에서 속도·오류율·긴 녹음 시각을 비교했다. 결론 미정. |
 | [2026-11-30 긴 문서 보기의 스크롤 배치 비용](spikes/2026-11-30-document-view-layout-cost.md) | Historical | PDF 대조에서 배치 무효화·CSS containment·강제 배치 호출과 좌표 동작을 확인했다. 결론 미정. |
-| [2026-12-10 여러 비서 대화를 오가는 전환 화면 두 시안 (#2339)](spikes/2026-12-10-assistant-switcher.md) | Historical | 비서 패널 안 짧은 목록과 탭 줄로 대화 상태·제목 구분, 대화록 높이, 넘침 처리를 비교했다. 결론 미정. |
+| [2026-12-10 여러 비서 대화를 오가는 전환 화면 두 시안 (#2339)](spikes/2026-12-10-assistant-switcher.md) | Historical | 비서 패널 안 짧은 목록과 탭 줄로 대화 상태·제목 구분, 대화록 높이, 넘침 처리를 비교했다. 두 시안을 폐기하고 왼쪽 비서 명단·대화 탭·빠른 전환을 채택했다. |
 
 ## Verification
 

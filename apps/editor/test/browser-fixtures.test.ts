@@ -71,12 +71,18 @@ test("fault injection permits only its expected network failures", () => {
   const failedSettings = "Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://127.0.0.1:5173/api/assistant/settings";
   const failedUsage = failedSettings.replace("/settings", "/diagnostics");
   const unavailableModels = failedSettings.replace("/settings", "/models");
-  const expected = [missingThread, missingSkills, failedSettings, lostResponse, failedUsage, unavailableModels];
-  assert.deepEqual(classifyConsoleErrors("assistant", expected).unexpected, []);
-  assert.deepEqual(classifyConsoleErrors("assistant", expected).missing, []);
-  assert.equal(classifyConsoleErrors("assistant", []).missing.length, expected.length);
+  const expectedByScenario = {
+    assistant: [missingSkills, lostResponse, failedUsage, unavailableModels],
+    "assistant-settings": [failedSettings],
+    "assistant-history": [missingThread, lostResponse, unavailableModels],
+  };
+  for (const [scenario, expected] of Object.entries(expectedByScenario)) {
+    assert.deepEqual(classifyConsoleErrors(scenario, expected).unexpected, []);
+    assert.deepEqual(classifyConsoleErrors(scenario, expected).missing, []);
+    assert.equal(classifyConsoleErrors(scenario, []).missing.length, expected.length);
+  }
   const unexpectedThreadFailure = missingThread.replace("404 (Not Found)", "500 (Internal Server Error)");
-  assert.deepEqual(classifyConsoleErrors("assistant", [unexpectedThreadFailure]).unexpected, [unexpectedThreadFailure]);
+  assert.deepEqual(classifyConsoleErrors("assistant-history", [unexpectedThreadFailure]).unexpected, [unexpectedThreadFailure]);
   const unexpectedUndoConflict = missingThread.replace("404 (Not Found)", "400 (Bad Request)");
   assert.deepEqual(classifyConsoleErrors("assistant", [unexpectedUndoConflict]).unexpected, [unexpectedUndoConflict]);
   // A rule with a maximum expects that many failures only: another one is unexpected.
