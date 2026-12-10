@@ -7,7 +7,7 @@ import { PanelResize } from "./PanelResize.tsx";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, X } from "lucide-react";
-import type { AssistantConversationInfo } from "../../shared/assistant.ts";
+import type { AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { Status } from "@/components/ui/status.tsx";
@@ -17,7 +17,7 @@ import { i18n } from "../i18n.ts";
 import { brand } from "../../../../brand.ts";
 import "./assistant.css";
 import { AssistantHistory } from "./AssistantHistory.tsx";
-import type { AssistantLocalSubmission } from "./useAssistantConversation.ts";
+import { errorText, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
 import { conversationState, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus, type ShownConversation } from "./useAssistantConversationList.ts";
 
@@ -98,6 +98,13 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     const { entry, control } = rosterNavigation;
     void (entry ? view.resumeHistory(entry, control, true) : view.newConversation(control)).finally(() => setRosterNavigation(undefined));
   }, [open, ready, setup, rosterNavigation]);
+  /** A roster answer does not wait for the panel's own request; the reason of a refusal shows on the row. */
+  const answerFromRoster = async (entry: AssistantConversationInfo, question: AssistantUserInput, answers: AssistantUserInputAnswers, row: HTMLElement | null) => {
+    if (view.problemControl?.closest(".assistant-roster")) setProblem("");
+    try { await view.answer(entry.id, question, answers); }
+    catch (error) { view.showProblem(row, errorText(error), false); }
+    await list.load().catch(() => undefined);
+  };
   const actionError = <AssistantActionError view={view} portalContainer={rosterError ? undefined : panel.current} />;
   return <><aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
     data-testid="assistant-panel"
@@ -158,6 +165,6 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
       pending={pending || !!rosterNavigation || open && !ready}
       onDismiss={roster.onDismiss} onNew={activateRoster}
       onResume={(entry, control) => activateRoster(control, entry)}
-      archiveUnavailable={view.archiveUnavailable} onRename={view.renameHistory} onArchive={view.archiveHistory} />, roster.slot) : null}
+      archiveUnavailable={view.archiveUnavailable} onRename={view.renameHistory} onArchive={view.archiveHistory} onAnswer={answerFromRoster} />, roster.slot) : null}
   </>;
 }

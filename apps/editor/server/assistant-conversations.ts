@@ -225,7 +225,7 @@ export class AssistantConversations {
       .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
       .map(({ attachments: _attachments, ...info }) => {
         const live = this.conversations.get(info.id);
-        const activity = live && conversationActivity(live);
+        const activity = live && conversationActivity(live, question => question.delivery === "async" || this.answers.has(this.answerKey(live.id, question.turnId, question.requestId)));
         return activity ? { ...info, activity } : info;
       });
   }

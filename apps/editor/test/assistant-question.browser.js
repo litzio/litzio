@@ -1,6 +1,18 @@
-async (page, { expect, brand, screenshots }) => {
+async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDocument }) => {
   const settings = { provider: 'codex', permissionMode: 'read-only', model: 'gpt-6-luna', reasoningEffort: 'low' };
   let conversation, receipt, resumes = 0;
+  // #2346: from `listActivity` on, the list carries each conversation's activity, other conversations included.
+  let listActivity = false, listReads = 0;
+  const others = new Map(), rosterAnswers = [];
+  const listed = () => [conversation, ...others.values()].filter(Boolean).map(({ turns, ...entry }) => {
+    if (!listActivity || !turns) return entry;
+    const input = entry.userInput;
+    delete entry.userInput;
+    // Like the Host, permission approvals and secret forms stay a summary.
+    if (input) return { ...entry, activity: { status: 'waitingForUser', summary: input.questions[0].question,
+      ...(input.approval || input.questions.some(q => q.isSecret) ? {} : { userInput: { requestId: input.requestId, turnId: input.turnId, questions: input.questions } }) } };
+    return turns.some(turn => turn.status === 'inProgress') ? { ...entry, activity: { status: 'inProgress', summary: 'Run command' } } : entry;
+  });
   const approvalAnswers = [];
   const refreshInput = () => { conversation.userInput = conversation.turns.flatMap(t => t.items).map(i => i.question).find(q => q?.status === 'pending'); };
   await page.route('**/api/assistant/settings*', r => r.fulfill({ json: settings }));
@@ -15,7 +27,13 @@ async (page, { expect, brand, screenshots }) => {
         receipt = { submission: { id: body.submissionId, status: 'accepted', conversationId: conversation.id, itemId: 'user' }, conversation };
         return r.fulfill({ json: receipt });
       }
+      if (body.action === 'answer' && others.has(body.id)) {
+        // Already answered elsewhere: the Host refuses and the conversation stops waiting.
+        rosterAnswers.push(body); delete others.get(body.id).userInput;
+        return r.fulfill({ status: 400, json: { error: 'Question expired.' } });
+      }
       if (body.action === 'answer') {
+        if (listActivity) rosterAnswers.push(body);
         if (body.requestId.startsWith('permission-')) approvalAnswers.push(body.answers);
         expect(body.displayClient).toBeUndefined();
         const q = conversation.turns.flatMap(t => t.items).find(i => i.question?.requestId === body.requestId).question;
@@ -32,10 +50,12 @@ async (page, { expect, brand, screenshots }) => {
       return r.fulfill({ json: conversation });
     }
     const url = r.request().url();
-    return r.fulfill({ json: url.includes('submissionId=') ? receipt : url.includes('?id=') ? conversation : conversation ? [conversation] : [] });
+    if (!url.includes('submissionId=') && !url.includes('?id=')) listReads++;
+    return r.fulfill({ json: url.includes('submissionId=') ? receipt : url.includes('?id=') ? conversation : listed() });
   });
   await page.evaluate(prefix => { localStorage.removeItem(prefix + '.assistantConversation.v2'); localStorage.setItem(prefix + '.uiLanguage', 'en'); }, brand.storagePrefix);
   await page.reload(); await page.setViewportSize({ width: 1440, height: 1000 });
+  await openPath(page, assistantFixture.document);
   const trigger = page.locator('.assistant-trigger'), panel = page.getByTestId('assistant-panel');
   const capture = async stage => {
     if (!screenshots) return;
@@ -177,4 +197,71 @@ async (page, { expect, brand, screenshots }) => {
   }
   expect(approvalAnswers).toHaveLength(3);
 
+
+  // #2346: a roster row waiting on one plain choice question answers it in place. The document keeps the focus,
+  // the row leaves waiting, and the same conversation shown in the panel shows the answer.
+  const roster = page.getByTestId('assistant-roster'), rosterRow = title => roster.locator('.assistant-roster-open').filter({ hasText: title });
+  conversation.turns[0].items.push({ id: 'roster-choice', kind: 'question', text: '', question: { requestId: 'roster-choice', turnId: 'travel-turn', delivery: 'blocking', status: 'pending',
+    questions: [{ id: 'rows', header: '', question: '표 머리글을 두 줄로 둘까요?', isOther: false, isSecret: false,
+      options: [{ label: '두 줄', description: '머리글 두 행을 그대로 둡니다.' }, { label: '한 줄', description: '' }] }] } });
+  refreshInput();
+  const tableOptions = ['머리글 행이 있는 첫 번째 표', '둘째 표', '셋째 표', '넷째 표'].map(label => ({ label, description: '' }));
+  others.set('table-thread', { id: 'table-thread', title: '표 정리', folders: [], createdAt: 1, updatedAt: 0, turns: [], userInput: { requestId: 'table-choice', turnId: 'table-turn',
+    questions: [{ id: 'table', header: '', question: '어느 표부터 정리할까요?', isOther: true, isSecret: false, options: tableOptions }] } });
+  others.set('memo-thread', { id: 'memo-thread', title: '회의록 요약', folders: [], createdAt: 1, updatedAt: 0, turns: [] });
+  others.set('secret-thread', { id: 'secret-thread', title: '배포 준비', folders: [], createdAt: 1, updatedAt: 0, turns: [], userInput: { requestId: 'secret', turnId: 'secret-turn',
+    questions: [{ id: 'token', header: '', question: '배포 토큰을 입력해 주세요.', isOther: false, isSecret: true, options: [{ label: '예', description: '' }, { label: '아니요', description: '' }] }] } });
+  listActivity = true;
+  await page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]').click();
+  const choices = roster.getByRole('group', { name: '표 머리글을 두 줄로 둘까요?' });
+  const refused = roster.getByRole('group', { name: '어느 표부터 정리할까요?' });
+  await expect(choices.getByRole('button')).toHaveText(['두 줄', '한 줄']);
+  await expect(refused.getByRole('button')).toHaveCount(4);
+  await expect(roster.locator('.assistant-roster-answers'), 'A secret question is answered in its conversation').toHaveCount(2);
+  await expect(panel.locator('[data-question-status="pending"]')).toContainText('표 머리글을 두 줄로 둘까요?');
+  if (screenshots) {
+    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
+    const shot = (name, target = page) => target.screenshot({ path: `tmp/assistant-roster-answer-2346/${name}.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
+    const theme = value => page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, value);
+    await theme('light'); await page.setViewportSize({ width: 1920, height: 1080 });
+    await shot('1920-light');
+    await page.setViewportSize({ width: 1440, height: 900 }); await theme('dark');
+    await shot('1440-dark');
+    await shot('1440-dark-roster', roster); await theme('light'); await shot('1440-light-roster', roster);
+    const handle = page.getByRole('separator', { name: '탐색기 너비', exact: true }), sidebar = page.getByTestId('sidebar');
+    const width = await sidebar.evaluate(element => element.getBoundingClientRect().width);
+    await handle.focus();
+    for (let step = 0; step < 40; step++) await page.keyboard.press('ArrowLeft');
+    await theme('dark'); await shot('1440-dark-min-sidebar');
+    while (await sidebar.evaluate(element => element.getBoundingClientRect().width) < width) await page.keyboard.press('ArrowRight');
+    await theme(themeBefore); await page.setViewportSize(viewport);
+  }
+  const editing = activeDocument(page).locator('.tiptap[contenteditable="true"]');
+  await page.getByTestId('view-visual').click();
+  await editing.click();
+  await choices.getByRole('button', { name: '두 줄 (Travel planning에 답하기)', exact: true }).click();
+  await expect(panel.locator('[data-question-status="answered"]').last(), 'The open conversation shows the roster answer').toContainText('두 줄');
+  await expect(choices).toHaveCount(0);
+  await expect(rosterRow('Travel planning').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'working');
+  await expect(editing, 'A pointer answer leaves the document focused').toBeFocused();
+  expect(rosterAnswers).toEqual([{ action: 'answer', id: 'travel-thread', turnId: 'travel-turn', requestId: 'roster-choice', answers: { rows: { answers: ['두 줄'] } } }]);
+  // A list read keeps a focused choice; a refused keyboard answer names its reason at the row, which keeps the focus.
+  const second = refused.getByRole('button', { name: '둘째 표 (표 정리에 답하기)', exact: true });
+  await second.focus();
+  const reads = listReads;
+  await expect.poll(() => listReads).toBeGreaterThan(reads + 1);
+  await expect(second).toBeFocused();
+  await page.keyboard.press('Enter');
+  const refusal = page.getByRole('alert').filter({ hasText: '이미 답했거나 더 이상 답할 수 없는 질문입니다.' });
+  await expect(refusal).toBeVisible();
+  await expect(refused, 'The list is read again after a refusal').toHaveCount(0);
+  await expect(rosterRow('표 정리')).toBeFocused();
+  await expect(rosterRow('표 정리')).toHaveAttribute('aria-describedby', await refusal.getAttribute('id'));
+  expect(rosterAnswers.at(-1)).toEqual({ action: 'answer', id: 'table-thread', turnId: 'table-turn', requestId: 'table-choice', answers: { table: { answers: ['둘째 표'] } } });
+  if (screenshots) {
+    const themeBefore = await page.locator('html').getAttribute('data-theme');
+    await page.locator('html').evaluate(html => { html.dataset.theme = 'light'; });
+    await page.screenshot({ path: 'tmp/assistant-roster-answer-2346/1440-light-refused.png', style: '.activity-bar-status { visibility: hidden !important; }' });
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
+  }
 }
