@@ -117,9 +117,10 @@
   --layout-sidebar-width: 15rem;
   /* Explorer and Assistant reuse the existing Assistant docking boundary. */
   --layout-navigation-overlay-breakpoint: 1100px;
-  /* User resizing bounds in px; preserve at least 440px beside Explorer. */
+  /* Explorer resize floor and viewport-relative ceiling. The shell also reserves document space. */
   --layout-sidebar-min-width: 200px;
-  --layout-sidebar-max-width: 280px;
+  --layout-sidebar-max-width: 50vw;
+  /* Document panel resizing bounds in px. */
   --layout-document-panel-min-width: 240px;
   --layout-document-panel-max-width: 280px;
   --layout-sidebar-width-narrow: 12.5rem;

@@ -4,6 +4,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     localStorage.setItem(prefix + '.uiLanguage', 'ko');
     localStorage.removeItem(prefix + '.sidebarWidth');
     localStorage.removeItem(prefix + '.document-panelWidth');
+    localStorage.removeItem(prefix + '.assistantConversation.v2');
   }, brand.storagePrefix);
   // No model or account is used by browser tests; Host lifecycle is covered headlessly.
   let settings = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium' };
@@ -56,11 +57,34 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.reload();
   await expect(sidebarResize).toHaveAttribute('aria-valuenow', '260');
   await expect(documentResize).toHaveAttribute('aria-valuenow', '280');
+  await drag(sidebarResize, 650);
+  await expect(sidebarResize).toHaveAttribute('aria-valuemax', '648');
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '648');
+
+  // Swapping the docked neighbor changes the CSS and separator limit without a viewport resize.
+  const assistantToggle = page.locator('.assistant-trigger');
+  await assistantToggle.click();
+  await expect(sidebarResize).toHaveAttribute('aria-valuemax', '536');
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '536');
+  // The right panel used to cover the tab's file menu at this document width.
+  await page.getByRole('button', { name: 'File actions', exact: true }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Wide document', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await assistantToggle.click();
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '648');
+
+  const outline = page.getByRole('button', { name: 'Outline', exact: true });
+  await outline.click();
+  await expect(sidebarResize).toHaveAttribute('aria-valuemax', '720');
+  await drag(sidebarResize, 65);
+  await sidebarResize.press('ArrowRight');
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '720');
   await page.setViewportSize({ width: 640, height: 900 });
   await page.getByRole('button',{name:'Expand Explorer',exact:true}).click();
+  await expect(sidebarResize).toHaveAttribute('aria-valuemax', '200');
   await expect(sidebarResize).toHaveAttribute('aria-valuenow', '200');
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '260');
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '720');
   await page.evaluate(prefix => { localStorage.removeItem(prefix + '.sidebarWidth'); localStorage.removeItem(prefix + '.document-panelWidth'); }, brand.storagePrefix);
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

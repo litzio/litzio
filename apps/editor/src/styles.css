@@ -57,9 +57,21 @@ button {
   word-break: normal;
 }
 
-/* Navigation geometry is also consumed outside the shell history boundary. */
+/* Resolve the viewport and docked widths to px for the shared resize separator. */
+@property --sidebar-resize-max {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.app-shell {
+  --sidebar-resize-max: max(var(--layout-sidebar-min-width), min(var(--layout-sidebar-max-width), calc(100vw - 440px - var(--sidebar-docked-bar) - var(--shell-panel))));
+  --sidebar-docked-bar: var(--layout-activity-bar-width);
+  --sidebar-effective-width: clamp(var(--layout-sidebar-min-width), var(--sidebar-width, var(--layout-sidebar-width)), var(--sidebar-resize-max));
+}
+
+/* Document panel geometry is also consumed outside the shell history boundary. */
 .app-shell, .shell-notifications {
-  --sidebar-effective-width: clamp(var(--layout-sidebar-min-width), var(--sidebar-width, var(--layout-sidebar-width)), min(var(--layout-sidebar-max-width), calc(100vw - 440px)));
   --document-panel-effective-width: clamp(var(--layout-document-panel-min-width), var(--document-panel-width, var(--layout-document-panel-width)), var(--layout-document-panel-max-width));
 }
 
@@ -84,7 +96,10 @@ button {
 }
 
 /* The Activity bar remains; Explorer expansion overlays beside it instead of narrowing the document. */
-.app-shell--navigation-overlay { --shell-sidebar: var(--layout-activity-bar-width); }
+.app-shell--navigation-overlay {
+  --shell-sidebar: var(--layout-activity-bar-width);
+  --sidebar-docked-bar: 0px;
+}
 .app-shell .sidebar--overlay {
   position: fixed;
   left: var(--layout-activity-bar-width);

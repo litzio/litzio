@@ -414,8 +414,9 @@ function EditorApp() {
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
   }, []);
-  const compactTabActions = split || narrow;
   const [mainWidth, setMainWidth] = useState(0);
+  // Docked panels can leave a narrow tab row even when the window is wide.
+  const compactTabActions = split || narrow || (mainWidth > 0 && mainWidth < 512);
   const canSplit = mainWidth >= SPLIT_MIN_WIDTH;
   const showSplit = split && canSplit;
   const focusOnly = fullscreen && !showSplit;
