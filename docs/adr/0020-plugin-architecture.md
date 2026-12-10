@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Amended by: [ADR-0022](0022-plugin-screen-code.md) — 플러그인 화면 선언·원격 script 한정 경계를 대체한다.
+- Amended by: [ADR-0025](0025-workflows.md) — 업무 흐름 실행기를 worker orchestration 금지의 예외로 둔다.
 - Decision date: 2026-11-05
 - Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
 - Authority: 2026-11-05 소유자 결정, under [AGENTS.md](../../AGENTS.md). 관련 보류 이슈: [#1075](https://github.com/litzio/litzio/issues/1075).
@@ -92,6 +93,8 @@ secret 값은 사용자가 설정 UI에서만 입력하며 비서는 읽거나 �
 source 직접 import 금지, 공식 쓰기·원본 보존, 요청 identity·중복 거부·uncertain/no-replay, disable 신규 차단·drain, 완료 결과만 공개하는 의미는 필요한 시나리오에서 유지·검증한다.
 
 범용 ledger·worker orchestration·sandbox·세밀한 권한 엔진·marketplace·서명·자동 업데이트·플러그인별 dashboard DB는 선제 구축하지 않는다.
+
+업무 흐름 실행기는 [ADR-0025](0025-workflows.md)를 따른다.
 
 ## 기존 결정과의 관계·검증
 
