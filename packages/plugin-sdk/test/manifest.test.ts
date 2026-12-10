@@ -65,6 +65,38 @@ test('file actions validate the screen and unambiguous default opens', () => {
  assert.equal(validateManifest({...card, fileActions: [primary, {...primary, id: 'svg', extensions: ['.svg']}]}).contributes.fileActions.length, 2);
  assert.equal(validateManifest({...card, fileActions: [primary, {...other, openByDefault: false}]}).contributes.fileActions.length, 2);
 });
+test('workflow steps declare a title and status/cancel pairs that follow the job lookup convention', () => {
+ const job = {type:'object',required:['id'],properties:{id:{type:'string'}}};
+ const statusOutput = {type:'object',required:['id','state','message'],properties:{id:{type:'string'},state:{enum:['queued','running','succeeded','failed','cancelled','not_found']},message:{type:'string'},result:{type:'object',properties:{path:{type:'string'}}}}};
+ const start = {id:'transcribe',title:' Transcribe ',description:'Transcribe audio.',effect:'write',workflow:true,inputSchema:{type:'object'},outputSchema:job,
+  status:{operation:'transcription-status',input:{id:'id'}},cancel:{operation:'transcription-cancel',input:{id:'id'}}};
+ const status = {id:'transcription-status',inputSchema:job,outputSchema:statusOutput};
+ const cancel = {id:'transcription-cancel',effect:'write',inputSchema:job};
+ const declared = validateManifest({...card,operations:[start,status,cancel]}).contributes.operations;
+ assert.equal(declared[0]?.title,'Transcribe'); assert.equal(declared[0]?.workflow,true); assert.deepEqual(declared[0]?.status,{operation:'transcription-status',input:{id:'id'}});
+ assert.deepEqual([declared[1]?.workflow,declared[1]?.title,declared[1]?.status],[false,undefined,undefined]);
+ // Existing declarations without the new fields keep validating unchanged.
+ assert.equal(validateManifest({...card,operations:[{id:'read',assistant:true}]}).contributes.operations[0]?.workflow,false);
+ const rejects = (operations: unknown[], path: string, message: RegExp) => {
+  const result = (() => { try { validateManifest({...card,operations}); } catch (error) { return error as {issues?: {path: PropertyKey[]; message: string}[]}; } })();
+  assert.ok(result?.issues?.some(issue => issue.path.join('.') === path && message.test(issue.message)), `${path}: ${JSON.stringify(result?.issues ?? result)}`);
+ };
+ const {title: _title, ...untitled} = start;
+ rejects([untitled,status,cancel],'operations.0.title',/require a title/);
+ rejects([{...start,title:'A\nB'},status,cancel],'operations.0.title',/single-line title/);
+ rejects([{...start,status:{operation:'missing',input:{id:'id'}}},status,cancel],'operations.0.status.operation',/"missing" is not declared/);
+ rejects([{...start,cancel:{operation:'transcribe',input:{}}},status,cancel],'operations.0.cancel.operation',/own cancel operation/);
+ rejects([{...start,status:{operation:'transcription-status',input:{job:'id'}}},status,cancel],'operations.0.status.input.job',/"job" is not declared in inputSchema/);
+ rejects([{...start,status:{operation:'transcription-status',input:{id:'job'}}},status,cancel],'operations.0.status.input.id',/"job" is not declared in outputSchema/);
+ rejects([{...start,status:{operation:'transcription-status',input:{}}},status,cancel],'operations.0.status.input',/required input "id"/);
+ rejects([start,{...status,effect:'write'},cancel],'operations.0.status.operation',/must be a read/);
+ rejects([start,{...status,outputSchema:{type:'array'}},cancel],'operations.1.outputSchema.type',/\{id,state,message,result\?\}/);
+ rejects([start,{...status,outputSchema:{...statusOutput,required:['id']}},cancel],'operations.1.outputSchema.required',/state must be required/);
+ rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,state:{type:'number'}}}},cancel],'operations.1.outputSchema.properties.state',/must be a string/);
+ rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,state:{enum:['done']}}}},cancel],'operations.1.outputSchema.properties.state',/among queued/);
+ rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,result:{type:'string'}}}},cancel],'operations.1.outputSchema.properties.result',/result must be an object/);
+ rejects([{...start,status:{...start.status,extra:true}},status,cancel],'operations.0.status',/Unrecognized key/);
+});
 test('public input validation preserves schema and reports constraints without coercion',()=>{
  const schema={type:'object',properties:{count:{type:'integer',minimum:1}},required:['count'],additionalProperties:false};const before=structuredClone(schema);const check=compileOperationInputSchema(schema);assert.equal(check({count:2}),true);assert.equal(check({count:'2'}),false);assert.equal(check({count:0}),false);assert.deepEqual(schema,before);
 });

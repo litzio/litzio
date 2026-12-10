@@ -157,7 +157,7 @@ Editor에는 흐름 목록, 실행 목록, 기다리는 것, 수동 실행, 켜�
 
 아래 문서는 해당 구현 PR이 고친다.
 
-- [플러그인 실행 계약](../design/plugin-stage1-v1.md): [신분증](../design/plugin-stage1-v1.md#신분증)의 공개 작업 선언 필드 목록에 `title`·`description`·`workflow`·`status`·`cancel`, 기능별 최소 SDK 표에 해당 버전, [검증 경계](../design/plugin-stage1-v1.md#검증-경계)의 상태 조회 관례가 `status` 짝에서는 필수라는 문장. "비서는 assistant:true 읽기와 healthCheck만 호출한다"는 비서에 대한 규칙으로 남고, 흐름 실행기가 쓰기 작업을 부르는 것은 별도 호출자로 적는다.
+- [플러그인 실행 계약](../design/plugin-stage1-v1.md): "비서는 assistant:true 읽기와 healthCheck만 호출한다"는 비서에 대한 규칙으로 남고, 흐름 실행기가 쓰기 작업을 부르는 것은 별도 호출자로 적는다.
 - [비서 계약](../design/main-agent-v1.md): 흐름이 시작한 대화의 표시와 화면 없는 제출.
 - [HTTP Host 계약](../design/http-host-v1.md)과 CLI 도움말: `workflows.*` 작업.
 - [제품 용어집](../contributing/terminology.md): 흐름·단계·실행·시작 조건.

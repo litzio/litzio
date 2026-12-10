@@ -689,7 +689,8 @@ test("authoring and management actions refuse installed copies", async () => {
 test("bundled job lookup example is a valid public operation and distinguishes absent records", () => {
   const operations = JSON.parse(/```json\n([^`]+)```/.exec(PLUGIN_AUTHORING_SKILL)![1]);
   const manifest = validateManifest({ id: "fixture.jobs", name: "Jobs", entry: "host.mjs", screen: "screen.jsx", operations });
-  const op = manifest.contributes.operations[0];
+  const op = manifest.contributes.operations.find(op => op.id === "get-job")!;
+  assert.equal(manifest.contributes.operations.find(op => op.workflow)?.status?.operation, "get-job");
   const input = compileSchema(op.inputSchema), output = compileSchema(op.outputSchema);
   assert.equal(input({ id: "job-1" }), true); assert.equal(input({}), false);
   for (const state of ["queued", "running", "succeeded", "failed", "cancelled", "not_found"]) {
@@ -1766,7 +1767,7 @@ test("authoring: scaffold, nonexecuting validation, attach, invoke and fresh rel
     assert.equal(listed.enabled, false);
     const [greet] = JSON.parse(manifest).operations;
     assert.deepEqual(listed.operations, [{
-      id: `${id}.greet`, effect: "read", assistant: true, inputSchema: greet.inputSchema,
+      id: `${id}.greet`, effect: "read", assistant: true, workflow: false, inputSchema: greet.inputSchema,
     }]);
     const trust = async () => host.invoke("trust", { id, registrationId: (await host.list())[0]!.registrationId });
     await trust(); await host.invoke("enable", { id });
@@ -1787,6 +1788,28 @@ test("authoring: scaffold, nonexecuting validation, attach, invoke and fresh rel
 });
 
 
+test("plugin list exposes workflow step declarations with full pair operation names", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugins-"));
+  const directory = path.join(root, "artifact"); mkdirSync(directory);
+  const job = { type: "object", required: ["id"], properties: { id: { type: "string" } } };
+  writeCodePluginManifest(directory, { id: "fixture.steps", name: "Steps", entry: "host.js", screen: "screen.jsx", operations: [
+    { id: "start", title: "Start job", description: "Accept a job.", effect: "write", workflow: true, inputSchema: { type: "object" }, outputSchema: job,
+      status: { operation: "job-status", input: { id: "id" } }, cancel: { operation: "job-cancel", input: { id: "id" } } },
+    { id: "job-status", inputSchema: job, outputSchema: { type: "object", required: ["id", "state"], properties: { id: { type: "string" }, state: { type: "string" } } } },
+    { id: "job-cancel", effect: "write", inputSchema: job, outputSchema: { type: "object" } },
+  ] });
+  writeFileSync(path.join(directory, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
+  writeFileSync(path.join(directory, "host.js"), `export function activate(){return {operations:{start:()=>({id:"1"}),"job-status":()=>({id:"1",state:"queued"}),"job-cancel":()=>({})},status:()=>({available:true,message:"Ready"}),dispose(){}}}`);
+  const host = new PluginHost(path.join(root, "state.json"), {});
+  try {
+    await host.invoke("register", { directory });
+    const [start, status] = (await host.list())[0]!.operations!;
+    assert.deepEqual(start, { id: "fixture.steps.start", title: "Start job", description: "Accept a job.", effect: "write", assistant: false, workflow: true, inputSchema: { type: "object" },
+      status: { operation: "fixture.steps.job-status", input: { id: "id" } }, cancel: { operation: "fixture.steps.job-cancel", input: { id: "id" } } });
+    assert.deepEqual(status, { id: "fixture.steps.job-status", effect: "read", assistant: false, workflow: false, inputSchema: job });
+  } finally { await host.close(); removeTestDirectory(root); }
+});
+
 import { createPluginService } from "../server/plugin-service.ts";
 import { pluginCli } from "../../../packages/cli/src/plugins.ts";
 import { DAEMON_PROTOCOL } from "../shared/daemon-version.ts";
@@ -1802,7 +1825,7 @@ test("Host SDK runtime is one self-contained JavaScript module with only Node bu
     }
   }
   const runtime = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles![0]!.contents).toString("base64")}`);
-  assert.equal(runtime.SDK_VERSION, "0.42.0");
+  assert.equal(runtime.SDK_VERSION, "0.43.0");
   assert.equal(typeof runtime.insertFootnote, "function");
   assert.equal(typeof runtime.removeFootnote, "function");
   assert.equal(typeof runtime.updateDocumentStatus, "function");

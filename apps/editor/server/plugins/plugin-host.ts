@@ -58,6 +58,13 @@ type ValidationDiagnostic = { file: string; line: number | null; column: number 
 class MissingPluginManifestError extends Error {
   constructor() { super(PLUGIN_MANIFEST_MISSING); }
 }
+/** Listed public operations use full names, including the status and cancel operations they pair with. */
+function publicOperation(pluginId: string, op: PluginManifest["contributes"]["operations"][number]) {
+  const pair = (value: NonNullable<typeof op.status>) => ({ operation: `${pluginId}.${value.operation}`, input: value.input });
+  return { id: `${pluginId}.${op.id}`, ...op.title !== undefined && { title: op.title }, ...op.description !== undefined && { description: op.description },
+    effect: op.effect, assistant: op.assistant, workflow: op.workflow, inputSchema: op.inputSchema,
+    ...op.status && { status: pair(op.status) }, ...op.cancel && { cancel: pair(op.cancel) } };
+}
 function validationDiagnostics(error: unknown, file: string, syntaxKind = "JSON syntax error"): ValidationDiagnostic[] {
   if (error instanceof PluginPublicError && error.code === "screen_bundle_collision") return [{ file, line: null, column: null, kind: "Manifest schema violation", message: error.message, code: error.code }];
   if (error instanceof CatalogError) return [{ file: "Plugin source", line: null, column: null, kind: "Plugin source operation failed", path: "source", message: error.message, code: error.code }];
@@ -471,7 +478,7 @@ export class PluginHost {
         const activation = current ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
-          operations: m.contributes.operations.map(op => ({ id: `${id}.${op.id}`, effect: op.effect, assistant: op.assistant, inputSchema: op.inputSchema })),
+          operations: m.contributes.operations.map(op => publicOperation(id, op)),
           iconDigest: m.icon && !!r.trusted ? digest : undefined, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {

@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-08 — 처리 코드 알림의 창별 표시와 일반·공개 오류의 경계를 코드와 정적으로 대조했다. 처리 코드 알림은 [#2207](https://github.com/litzio/litzio/pull/2207)의 Host 검사·production HTTP 브라우저 시나리오, 폴더 배포처 게시 취소는 [#2246](https://github.com/litzio/litzio/pull/2246)의 Host·CLI·production HTTP 브라우저 검사, 파일별 화면 탭은 [#2244](https://github.com/litzio/litzio/pull/2244)의 production HTTP 브라우저 검사에서 확인됐으며 각 PR의 CI 집계가 통과했다.
+- Last verified: 2026-12-11 — 공개 작업의 업무 흐름 단계 선언(`title`·`description`·`workflow`·`status`·`cancel`)과 그 검증·목록 노출을 SDK 신분증 검사와 Host 목록 검사로 확인했다([#2379](https://github.com/litzio/litzio/issues/2379)). 나머지 절은 2026-12-08에 코드와 정적으로 대조한 내용을 유지한다.
 
 ## 현재 범위
 
@@ -44,6 +44,7 @@
 | 화면의 미저장 변경 | 0.40.0 | 화면 prop `setUnsaved`, SDK 타입 `ScreenSetUnsaved`. [화면의 미저장 변경](plugin-screens-v1.md#화면의-미저장-변경-2316)을 따른다. |
 | 화면 파일 변경 관찰 | 0.41.0 | 선택 화면 prop `currentFileRevision`, SDK 타입 `ScreenFileRevision`. [화면 파일 변경 관찰](plugin-screens-v1.md#화면-파일-변경-관찰-2326)을 따른다. |
 | 처리 코드의 화면 신호 | 0.42.0 | 선택 `PluginContext.postScreenSignal(message)`. [화면 사이 신호](plugin-screens-v1.md#화면-사이-신호-2208)를 따른다. |
+| 업무 흐름 단계 선언 | 0.43.0 | 공개 작업의 선택 `title`·`description`·`workflow`·`status`·`cancel`. [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 이전 SDK의 Host는 알 수 없는 칸으로 신분증을 거부하므로 `--min-sdk 0.43.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
@@ -64,7 +65,20 @@
 
 선택 `repository`는 공개 GitHub 주소다. 저장소 주소(`https://github.com/<owner>/<repo>`)나 하위 폴더 주소(`https://github.com/<owner>/<repo>/tree/<ref>/<폴더>`)만 받으며 SDK가 형식을 검증한다. 로컬 폴더로 설치한 플러그인도 이 칸이 있으면 업데이트 확인·적용은 GitHub 기준이다([GitHub 출처](#github-출처)).
 
-선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·effect(read/write)·scope·assistant·inputSchema·outputSchema를 선언한다. 생략 기본값은 version 1, read, host, assistant false, 빈 schema다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다.
+선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다.
+
+### 업무 흐름 단계 (#2379)
+
+[ADR-0025](../adr/0025-workflows.md#5-플러그인이-흐름에-내놓는-단계)에 따라 공개 작업 하나를 CLI(`operation invoke`)·비서·업무 흐름이 함께 쓴다. 흐름용 종류를 따로 두지 않는다.
+
+- `title`은 사람이 읽는 한 줄 이름이며 앞뒤 공백을 정리한다. `description`은 문자열이다. 언어별 값은 두지 않는다.
+- `workflow: true`는 흐름에 써도 된다는 표시이며 `title`이 있어야 한다.
+- 오래 걸리는 작업은 `status: { "operation": "<같은 플러그인의 작업 id>", "input": { "<짝 작업의 입력 이름>": "<시작 작업 출력의 값 이름>" } }`로 상태를 묻는 작업을 선언한다. 취소 작업은 `cancel`로 같은 형식으로 선언할 수 있다. `input`을 생략하면 빈 대응이다.
+- 짝 작업은 같은 신분증의 공개 작업이어야 하고 자기 자신이면 안 된다. `input`의 키는 짝 작업 `inputSchema.properties`에, 값은 시작 작업 `outputSchema.properties`에 선언된 이름이어야 하며, 짝 작업의 필수 입력은 모두 대응해야 한다.
+- `status` 짝은 읽기 작업이고 출력 schema가 [상태 조회 관례](#검증-경계)를 따라야 한다: `type: "object"`, `state`가 필수이고 문자열(`enum`·`const`이면 관례의 여섯 값 안), `result`를 선언하면 `type: "object"`.
+- 흐름에 내놓는 작업은 다음 단계가 쓸 결과(예: 만든 파일의 경로)를 출력 schema에 선언한다. 짝이 있으면 상태 작업 출력의 `result`, 없으면 시작 작업의 출력이다. 결과가 없는 단계도 있으므로 SDK는 이것을 검사하지 않는다. 일반 호출 한계 안에 끝나는 작업은 짝 없이 그 출력이 결과다.
+
+SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(예: `operations[0].status.operation`)와 이유를 진단으로 돌려준다. 끝남·실패·취소의 판정, 상태·취소·재시작 복구는 계속 플러그인이 소유하며 `PluginContext`에 새 실행 기능은 없다.
 
 아이콘은 제공된 이름 또는 artifact 내부 SVG/PNG다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
 
@@ -189,7 +203,7 @@ Host는 daemon 데이터 폴더의 `plugin-storage`에 ID별 UTF-8 JSON 파일�
 
 `plugins list` 출력의 `pluginSdkVersion`은 `POST /api/plugins`의 `list` 응답에 포함된 대상 Host의 SDK 버전이다.
 
-HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, effect, assistant, inputSchema }]`로 제공한다. `id`는 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`는 manifest 선언이다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
+HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, title?, description?, effect, assistant, workflow, inputSchema, status?, cancel? }]`로 제공한다. `id`와 `status`·`cancel`의 `operation`은 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`·`workflow`는 manifest 선언이다. 선언하지 않은 `title`·`description`·`status`·`cancel`은 생략한다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
 
 `plugins storage-show <id>`는 ID와 저장 내용(`storage`)을 반환하고, `plugins storage-clear <id>`는 해당 ID의 내용을 지운다. 두 명령은 제거된 ID에도 적용되며, `storage-clear`로 손상된 파일을 명시적으로 지울 수 있다. 명시적 `--host`로 `POST /api/plugins`의 동명 action을 호출하며 Host 공용 receipt를 받는다.
 
@@ -366,4 +380,4 @@ SDK는 manifest·schema 경계를, Host 단위 검사는 process·drain·crash·
 
 긴 처리는 plugin process에서 접수 후 진행하며 화면은 짧은 호출로 상태를 조회할 수 있다. 비서·CLI도 같은 상태를 알아야 하면 assistant:true 공개 읽기 operation으로 진행/결과를 선언한다. status()의 {available,message}와 작업 기록은 별개다. 호출 한계는 10초이며 장기 작업 상태는 플러그인이 소유한다. 실제 제작의 초기 단일 호출 timeout과 후속 접수/조회 시험은 [3단계 기록](../reviews/plugin-screen-code-1592.md#3단계-협의-절차와-제작-시험)을 따른다.
 
-제작 안내는 상태 조회의 `{id,state,message,result?}` 관례를 제공한다. state는 queued/running/succeeded/failed/cancelled/not_found이며 not_found는 조회 기록이 없다는 뜻으로, 쓰기가 없었다는 증거가 아니다. 업무 id는 화면 invoke가 반환하는 result 안에 넣는다. 상태·취소·재시작 복구는 플러그인 소유이며 공용 상태 파일 형식이나 job 엔진을 만들지 않는다. 기존 문서의 지원 의미 부분 편집은 inspect → revision 조건의 한 작업짜리 apply-batch JSON → 다시 inspect로 결과 revision을 확인한다. 제한 권한의 쓰기 CLI guard는 그대로 적용한다.
+제작 안내는 상태 조회의 `{id,state,message,result?}` 관례를 제공한다. 이 관례는 [`status` 짝](#업무-흐름-단계-2379)으로 선언된 상태 작업에서는 필수이며 SDK가 그 출력 schema를 검사한다. state는 queued/running/succeeded/failed/cancelled/not_found이며 not_found는 조회 기록이 없다는 뜻으로, 쓰기가 없었다는 증거가 아니다. 업무 id는 화면 invoke가 반환하는 result 안에 넣는다. 상태·취소·재시작 복구는 플러그인 소유이며 공용 상태 파일 형식이나 job 엔진을 만들지 않는다. 기존 문서의 지원 의미 부분 편집은 inspect → revision 조건의 한 작업짜리 apply-batch JSON → 다시 inspect로 결과 revision을 확인한다. 제한 권한의 쓰기 CLI guard는 그대로 적용한다.

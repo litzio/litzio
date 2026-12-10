@@ -23,10 +23,50 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.42.0";
+export const SDK_VERSION = "0.43.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
-const operation = z.strictObject({ id, version: z.number().int().positive().default(1), effect: z.enum(["read","write"]).default("read"), scope: z.enum(["host","folder"]).default("host"), assistant: z.boolean().default(false), inputSchema: schema.default({}), outputSchema: schema.default({}) });
+const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
+const title = z.string().refine(nonEmptyLine, "Expected a non-empty single-line title").transform(value => value.trim());
+/** Another public operation of the same plugin; `input` maps its input names to names in the starting operation's output. */
+const operationPair = z.strictObject({ operation: id, input: z.record(z.string(), z.string().min(1)).default({}) });
+const operation = z.strictObject({ id, version: z.number().int().positive().default(1), title: title.optional(), description: z.string().optional(), effect: z.enum(["read","write"]).default("read"), scope: z.enum(["host","folder"]).default("host"), assistant: z.boolean().default(false), workflow: z.boolean().default(false),
+  inputSchema: schema.default({}), outputSchema: schema.default({}), status: operationPair.optional(), cancel: operationPair.optional() });
+/** The job lookup convention `{id,state,message,result?}` that a declared `status` pair must follow. */
+const OPERATION_STATES = ["queued", "running", "succeeded", "failed", "cancelled", "not_found"];
+const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const declaredNames = (schema: Record<string, unknown>) => Object.keys(record(schema.properties));
+const requiredNames = (schema: Record<string, unknown>) => Array.isArray(schema.required) ? schema.required.filter((name): name is string => typeof name === "string") : [];
+function checkOperationPairs(operations: z.infer<typeof operation>[], ctx: z.RefinementCtx) {
+  const issue = (path: PropertyKey[], message: string) => ctx.addIssue({ code: "custom", path: ["operations", ...path], message });
+  operations.forEach((op, index) => {
+    if (op.workflow && op.title === undefined) issue([index, "title"], "Workflow operations require a title");
+    for (const kind of ["status", "cancel"] as const) {
+      const pair = op[kind];
+      if (!pair) continue;
+      if (pair.operation === op.id) { issue([index, kind, "operation"], `An operation cannot be its own ${kind} operation`); continue; }
+      const targetIndex = operations.findIndex(candidate => candidate.id === pair.operation), target = operations[targetIndex];
+      if (!target) { issue([index, kind, "operation"], `Expected a public operation declared in this plugin; "${pair.operation}" is not declared`); continue; }
+      const inputs = declaredNames(target.inputSchema), outputs = declaredNames(op.outputSchema);
+      for (const [input, output] of Object.entries(pair.input)) {
+        if (!inputs.includes(input)) issue([index, kind, "input", input], `"${input}" is not declared in inputSchema.properties of "${target.id}"`);
+        if (!outputs.includes(output)) issue([index, kind, "input", input], `"${output}" is not declared in outputSchema.properties of "${op.id}"`);
+      }
+      for (const input of requiredNames(target.inputSchema)) if (!Object.hasOwn(pair.input, input)) issue([index, kind, "input"], `Map the required input "${input}" of "${target.id}"`);
+      if (kind !== "status") continue;
+      if (target.effect !== "read") issue([index, kind, "operation"], `Status operation "${target.id}" must be a read operation`);
+      const output = target.outputSchema, states = record(output.properties).state, result = record(output.properties).result;
+      const at = (path: PropertyKey[], message: string) => issue([targetIndex, "outputSchema", ...path], `Status operation output must follow {id,state,message,result?}: ${message}`);
+      if (output.type !== "object") at(["type"], "expected type \"object\"");
+      if (!requiredNames(output).includes("state")) at(["required"], "state must be required");
+      const state = record(states), values = Array.isArray(state.enum) ? state.enum : "const" in state ? [state.const] : undefined;
+      if (states === undefined) at(["properties"], "declare a state property");
+      else if (state.type !== "string" && !values) at(["properties", "state"], "state must be a string");
+      else if (values && (!values.length || values.some(value => !OPERATION_STATES.includes(value as string)))) at(["properties", "state"], `state values must be among ${OPERATION_STATES.join(", ")}`);
+      if (result !== undefined && record(result).type !== "object") at(["properties", "result"], "result must be an object");
+    }
+  });
+}
 const skill = z.strictObject({id:z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),directory:z.string().min(1).refine(v=>!/[\\:\x00?#]/.test(v)&&v.split("/").every(p=>!!p&&p!=="."&&p!==".."),"Skill directory must stay inside package")});
 const secret = z.strictObject({id,title:z.string().min(1),description:z.string().optional(),scope:z.literal("connection"),required:z.boolean().default(false)});
 export const SCREEN_ICONS = ["LayoutDashboard","Table","ChartColumn","FileText","Folder"] as const;
@@ -54,7 +94,6 @@ export function parseGitHubSource(value: string): { owner: string; repo: string;
 export const GITHUB_TRACKS = ["release", "branch"] as const;
 export type GitHubTrack = typeof GITHUB_TRACKS[number];
 const githubSource = z.string().refine(value => !!parseGitHubSource(value), "Expected a public GitHub address: https://github.com/<owner>/<repo> or https://github.com/<owner>/<repo>/tree/<ref>/<folder>");
-const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
 const manifestVersion = z.string().refine(nonEmptyLine, "Expected a non-empty single-line version");
 const fileAction = z.strictObject({
   id,
@@ -67,11 +106,11 @@ const fileAction = z.strictObject({
 });
 const additionalScreen = z.strictObject({
   id,
-  title: z.string().refine(nonEmptyLine, "Expected a non-empty single-line title").transform(value => value.trim()),
+  title,
   icon: z.enum(SCREEN_ICONS).default("LayoutDashboard"),
   entry: z.string().min(1),
 });
-const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),fileActions:z.array(fileAction).default([])});
+const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => checkOperationPairs(card.operations, ctx));
 
 /** @internal Shared with the Host bundler so validation uses the same output names. */
 export const screenBundlePath = (entry: string) => entry.replace(/\.[^.]+$/, ".bundle.js");
