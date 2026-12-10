@@ -133,8 +133,9 @@ document — between the left document and the group separator when the left gro
 focused, or at the right edge of the right group when the right group is focused — so
 the other group never sits between a document and its Outline or gets covered by it.
 When the panel is already visible and pointer focus moves to the other group, it waits
-until pointer release before relocating so the clicked control or caret target stays
-under the pointer.
+until pointer release before relocating, or before hiding when the other group shows a
+tab without the panel such as a conversation or plugin screen, so the clicked control or
+caret target stays under the pointer.
 Both documents remain
 independently scrollable and editable. The focused group's tab row uses the existing
 selected-surface color as a cue; individual tab selection keeps its accent marker.

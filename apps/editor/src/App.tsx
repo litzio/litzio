@@ -645,9 +645,10 @@ function EditorApp() {
     notificationButton: () => notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null });
   // Show Outline only beside a native document while retaining the user's docking choice.
   const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind === "native";
-  const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
+  const { splitLeftFocus, splitLeftDockedPanel, panelHeld } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });
+  const documentPanelShown = documentPanelOpen || panelHeld;
   const nativeSession = session?.kind === "native" ? session : undefined;
   // A fresh editor action replaces an older shell notice such as Copy path.
   useLayoutEffect(() => { if (nativeSession?.noticeAction) setNotice(""); }, [nativeSession?.noticeAction]);
@@ -655,6 +656,9 @@ function EditorApp() {
     editorRef = emptyEditorRef, document, outlineStore, view = "visual",
     imageChoice = null, imageReturnFocus = emptyImageRef,
   } = nativeSession ?? {};
+  // A panel held through a press keeps the outline it showed.
+  const shownOutline = useRef(outlineStore);
+  if (documentPanelOpen) shownOutline.current = document ? outlineStore : undefined;
   const imageClient = imageChoice?.client ?? getHostClient();
   const browseImages = useCallback((path: string) => browseHostFolder(path, "image", imageClient), [imageClient]);
   const imagePlaces = useCallback(() => folderPlaces(imageClient), [imageClient]);
@@ -2396,7 +2400,7 @@ function EditorApp() {
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
-      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
+      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelShown ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       {!detached && <><ActivityBar explorerOpen={sidebarOpen && sidebarView === "explorer"} explorerRef={sidebarToggle} onExplorer={() => toggleSidebarView("explorer")}
         assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistant.status, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
@@ -2668,10 +2672,10 @@ function EditorApp() {
       </div>
 
         <DocumentPanel
-          visible={documentPanelOpen && !assistantOpen}
+          visible={documentPanelShown && !assistantOpen}
           onWidth={setDocumentPanelSize}
           overlay={panelOverlay}
-          outline={document ? outlineStore : undefined}
+          outline={shownOutline.current}
           onSelectItem={item => nativeSession?.revealItem(item)}
           onClose={() => {
             choosePanelOpen(false);
@@ -2864,6 +2868,6 @@ function EditorApp() {
     </div>
     <ShellNotificationCenter ref={notifications} fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
-      : !fullscreen && documentPanelOpen && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
+      : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
   </>);
 }
