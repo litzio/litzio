@@ -8,13 +8,14 @@ import { conversationState, type useAssistantConversationList, type ShownConvers
 import { conversationStateLabel, StateMark } from "./AssistantHistory.tsx";
 import type { ConversationTab, ConversationTabView } from "./conversation-tabs.ts";
 import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
+import { AssistantContextLine } from "./AssistantContextLine.tsx";
 import "./assistant.css";
 
 /**
  * One conversation as an editor-group tab: the tab panel and its own conversation view. The tab has no header, history
  * list or width of its own; the editor group's tab row names it and closes, moves or shows it in full screen.
  */
-export function AssistantConversationTab({ tab, visible, active, groupIndex, onFocus, report, forget, register, onUnavailable, ...props }: {
+export function AssistantConversationTab({ tab, visible, active, groupIndex, onFocus, report, forget, register, onUnavailable, documentDirty, ...props }: {
   tab: ConversationTab; visible: boolean; active: boolean; groupIndex: number;
   onFocus(): void;
   report(tabId: string, change: { viewing?: ViewedConversation; shown?: ShownConversation }): void;
@@ -29,7 +30,7 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string }; onReferenceConsumed(request: { path: string }): void;
   onSettings(): void; settingsDisabled?: boolean;
-  windowId: string; documentPath: string; folders: string[];
+  windowId: string; documentPath: string; folders: string[]; documentDirty: boolean;
 }) {
   useTranslation();
   const container = useRef<HTMLDivElement>(null);
@@ -58,6 +59,8 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
         event.preventDefault(); event.stopPropagation(); view.setChoicesOpen(null);
       }
     }}>
+    {/* The file this tab's messages carry: the document the window showed last. */}
+    <AssistantContextLine documentPath={props.documentPath} folders={props.folders} documentDirty={documentDirty} />
     <AssistantConversationView view={view} />
     {visible && view.errorNotice !== view.providerNotice ? <AssistantActionError view={view} portalContainer={container.current} /> : null}
   </div>;

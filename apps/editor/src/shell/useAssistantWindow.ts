@@ -81,6 +81,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const shared = {
     client, request, list, submissions, setSubmissions, settingsRevision, providerReadRevision: providerRevision,
     onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
+    documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   };
   const panel = {
     ...shared, onViewing: setPanelViewing,
@@ -112,7 +113,6 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
       onFocus: () => conversationTabs.focus("panel"),
     },
     onShown: setPanelShown, referenceRequest: handoff.referenceRequest, onReferenceConsumed: handoff.consumeReference, open,
-    documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   } satisfies Partial<PanelProps>;
   /** The window's part of a conversation tab's props. */
   const tabProps = (tab: ConversationTab & { visible: boolean; groupIndex: number }) => ({

@@ -103,6 +103,17 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await expect(document).toHaveAttribute('aria-selected', 'true');
   await expect(view('report')).toBeVisible();
   await expect(page.locator('[data-document-tab]:not([hidden]) .ProseMirror')).toBeVisible();
+  // The tab's context line names the file its messages carry, the document the window showed last, and follows it.
+  const context = view('report').locator('.assistant-context');
+  const carried = async () => (await context.getAttribute('title')).split('\n')[0];
+  await expect.poll(carried).toBe(assistantFixture.document);
+  await page.locator('[data-editor-group="0"]').getByRole('tab', { name: /^technical-document\.md/ }).click();
+  await expect.poll(carried).toMatch(/[\\/]technical-document\.md$/);
+  await expect(context).toContainText('technical-document.md');
+  await send('report', '이 문서의 목차를 알려 주세요.');
+  expect(sends.at(-1).document.path).toBe(await carried());
+  finish('report');
+  await expect.poll(async () => (await seen()).report).toBe('report-3');
 
   // Choosing a conversation that has a tab goes to that tab; the panel does not show it as well.
   await document.click();
@@ -131,7 +142,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   finish('table'); finish('report');
   await expect(view('table')).toContainText('표 검토: 새 답변을 마쳤습니다.');
   await expect(view('report')).toContainText('주간 보고 정리: 새 답변을 마쳤습니다.');
-  await expect.poll(async () => { const marks = await seen(); return [marks.table, marks.report]; }).toEqual(['table-2', 'report-3']);
+  await expect.poll(async () => { const marks = await seen(); return [marks.table, marks.report]; }).toEqual(['table-2', 'report-4']);
   await expect(trigger).not.toHaveAttribute('data-status', /./);
   // A tab behind another tab of its group is not shown: its unread finish counts again.
   await send('table', '열 순서도 바꿔 주세요.');

@@ -2169,10 +2169,10 @@ asks: a turn in progress keeps going on the Host and stays in the roster, and th
 Reopen closed tab opens the conversation again as a tab of the focused group. Conversation tabs live for the page;
 Reload does not restore them.
 
-The tab holds one conversation view, as the panel does: transcript, composer and choices, questions and errors. The
-transcript and composer keep to the document column width (`--layout-content-width`) in a wide group and use the
+The tab holds one conversation view, as the panel does: the panel's context line, transcript, composer and choices,
+questions and errors. The context line, transcript and composer keep to the document column width (`--layout-content-width`) in a wide group and use the
 group width below it. The document the Assistant reads from a conversation tab is the last document or file tab the
-window showed. Explorer's Add to chat goes to the visible conversation tab that had the focus more recently than the
+window showed; the tab's context line names it and changes with it. Explorer's Add to chat goes to the visible conversation tab that had the focus more recently than the
 panel, otherwise to the panel. With the focus in a conversation tab, a result opens as it does from a document tab
 ([Result opening](main-agent-v1.md#결과물-자동-열기-2327)). [Conversation tab behavior](main-agent-v1.md#대화-탭-2349).
 

@@ -113,6 +113,7 @@
 .assistant-tab { display: flex; flex-direction: column; font-size: var(--font-size-sm); line-height: var(--line-height-label); container-type: size; }
 .assistant-tab[hidden] { display: none; }
 .assistant-tab .assistant-transcript { padding-inline: max(var(--space-4), calc((100% - var(--layout-content-width)) / 2)); }
+.assistant-tab .assistant-context { margin-inline: max(var(--space-4), calc((100% - var(--layout-content-width)) / 2)); padding-inline: 0; }
 .assistant-tab .assistant-composer { padding-inline: max(var(--space-3), calc((100% - var(--layout-content-width)) / 2)); }
 .app-shell.app-shell--assistant.app-shell--navigation-overlay { --shell-panel: 0px; }
 @media print { .assistant-panel, .assistant-tab, .assistant-trigger { display: none; } }
