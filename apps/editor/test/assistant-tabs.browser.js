@@ -286,6 +286,29 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     await page.locator('html').evaluate(html => { delete html.dataset.theme; });
   }
 
+  // After a reload the panel remembers its last conversation. Opened as a tab before the panel opens, that conversation
+  // stays in the tab: the panel opens on a new conversation instead of resuming it a second time.
+  for (const title of ['주간 보고 정리', '표 검토', '회의 메모']) {
+    const close = page.getByRole('button', { name: `${title} 닫기`, exact: true });
+    if (await close.count()) await close.click();
+  }
+  await open('주간 보고 정리').click();
+  await expect(panel).toContainText('주간 보고 정리: 지난 답변입니다.');
+  await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+  await expect(panel).toBeHidden();
+  await page.reload();
+  await page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]').click();
+  await expect(row('주간 보고 정리')).toBeVisible();
+  await expect(panel).toBeHidden();
+  await rowMenu('주간 보고 정리', '탭으로 열기');
+  await expect(view('report')).toContainText('주간 보고 정리: 지난 답변입니다.');
+  await titleButton.click();
+  // The message box opens once the panel has settled what it shows.
+  await expect(panel.getByRole('textbox', { name: '비서에게 메시지', exact: true })).toBeEnabled();
+  await expect(panel.getByText('어떤 작업을 맡길까요?')).toBeVisible();
+  await expect(panel).not.toContainText('주간 보고 정리: 지난 답변입니다.');
+  await expect(view('report')).toContainText('주간 보고 정리: 지난 답변입니다.');
+
   await page.evaluate(prefix => {
     for (const key of ['uiLanguage', 'assistantConversation.v2', 'assistantConversationSeen.v1']) localStorage.removeItem(prefix + '.' + key);
   }, brand.storagePrefix);

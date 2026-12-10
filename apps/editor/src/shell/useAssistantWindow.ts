@@ -107,6 +107,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
         if (sidebar.overlay) sidebar.close();
         return conversationTabs.reveal(id);
       },
+      has: (id: string) => !!conversationTabs.tabOf(id),
       open: (entry: AssistantConversationInfo, beside: boolean) => conversationTabs.openTab(entry, beside),
       besideDisabled: tabPlaces.besideDisabled,
       selected: conversationTabs.focusedTab?.entry.id,

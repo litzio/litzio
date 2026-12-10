@@ -48,6 +48,8 @@ type Props = {
     /** Set by the panel: lets go of the conversation it shows; false while one of its actions runs. */
     release: MutableRefObject<(conversationId: string) => boolean>;
     reveal(conversationId: string): boolean;
+    /** The conversation is open in a tab of this window. */
+    has(conversationId: string): boolean;
     open(entry: AssistantConversationInfo, beside: boolean): boolean;
     besideDisabled: boolean;
     /** The roster's selection when a tab view had the focus last. */
@@ -69,7 +71,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const historyControl = useRef<HTMLButtonElement>(null);
   const moreControl = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const view = useAssistantConversationView({ client, request, list, open, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation, onViewing,
+  const view = useAssistantConversationView({ client, request, list, open, inTab: tabs.has, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation, onViewing,
     submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
     onSettings, settingsDisabled, windowId, documentPath, folders, container: panel, historyControl });
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;

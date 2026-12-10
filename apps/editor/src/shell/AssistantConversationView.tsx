@@ -39,12 +39,14 @@ export type AssistantConversationViewState = ReturnType<typeof useAssistantConve
  * calls this hook, renders `AssistantConversationView` and decides which conversation it shows through the returned
  * actions; the action lock and error are shared with that surface's own actions.
  */
-export function useAssistantConversationView({ client, request, list, open, conversationId, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
+export function useAssistantConversationView({ client, request, list, open, conversationId, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   /** The place shows this view. A hidden view keeps observing admitted work. */
   open: boolean;
   /** The conversation a tab shows; the panel leaves it out and chooses through the returned actions. */
   conversationId?: string;
+  /** The panel's check that a conversation is open in a tab; its remembered conversation is not resumed there too. */
+  inTab?(conversationId: string): boolean;
   /** A conversation list covers the transcript; the view's own actions close it. */
   historyOpen?: boolean; closeHistory?(): void;
   /** The place is about to choose the conversation: no remembered resume and no opening focus. */
@@ -84,7 +86,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
   const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
-    catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
+    catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
     folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
   const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);

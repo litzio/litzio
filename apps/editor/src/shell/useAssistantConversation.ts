@@ -47,10 +47,12 @@ const choicesFrom = {
  * attribution. App owns the local submission list; this hook only reads and updates it.
  * Hiding the panel keeps observation and the submission scope; leaving the conversation or provider ends the scope.
  */
-export function useAssistantConversation({ request, open, skipInitialResume, conversationId, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
+export function useAssistantConversation({ request, open, skipInitialResume, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
   request: Request; open: boolean; skipInitialResume: boolean; settingsRevision: number;
   /** The conversation a tab shows. The panel leaves it out: it resumes and remembers the window's last conversation. */
   conversationId?: string;
+  /** The panel's check that a conversation is open in a tab of this window; the panel does not resume it as well. */
+  inTab?(conversationId: string): boolean;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>;
   onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; windowId: string; documentPath: string;
   onTurnFinished(): void;
@@ -69,6 +71,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean }>();
   const [ready, setReady] = useState(false);
   const current = useRef(conversation); current.current = conversation;
+  const openInTab = useRef(inTab); openInTab.current = inTab;
   // Only the panel keeps the last conversation for the next opening; a tab's conversation is its own.
   const remember = (id?: string) => { if (conversationId === undefined) rememberConversation(id); };
   const initializedSettings = useRef(settingsRevision);
@@ -122,7 +125,9 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       const defaults = choicesFrom.settings(value, catalog());
       setSettings(value); if (!current.current && (!settings || refreshingSettings)) apply(defaults);
       // An explicit roster selection supplies the continuation once settings are ready.
-      const id = skipInitialResume ? undefined : current.current?.id ?? conversationId ?? lastConversation();
+      const last = skipInitialResume ? undefined : current.current?.id ?? conversationId ?? lastConversation();
+      // A conversation open in a tab stays there; the panel shows a new one instead, also when the tab opened meanwhile.
+      const id = last && openInTab.current?.(last) ? undefined : last;
       let resumed: AssistantConversation | undefined;
       if (id) {
         try { resumed = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "resume", id }); }
@@ -135,6 +140,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         }
       }
       if (!alive) return;
+      if (resumed && openInTab.current?.(resumed.id)) resumed = undefined;
       if (resumed) {
         if (!current.current) apply(choicesFrom.conversation(resumed, value));
         setConversation(resumed); remember(resumed.id);
