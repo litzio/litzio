@@ -1,0 +1,243 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import type { OperationReceipt } from "@litzio/plugin-sdk";
+import type { WorkflowDefinition, WorkflowFailure, WorkflowRun, WorkflowStepRecord } from "../../shared/workflows.ts";
+import { stepRefusal, substitute, type WorkflowOperationDeclaration, type WorkflowOperationLookup } from "./definition.ts";
+import type { WorkflowStore } from "./store.ts";
+
+/** How often a running step asks its declared `status` operation whether the job ended. */
+export const WORKFLOW_STATUS_POLL_MS = 2000;
+
+/** The Host's public plugin operation path: the same input/output checks and receipts as `operation invoke`. */
+export type WorkflowPlugins = {
+  declaration: WorkflowOperationLookup;
+  invoke(operation: string, input: unknown): Promise<unknown>;
+};
+
+type Reply = { result: unknown; receipt?: OperationReceipt } | { error: WorkflowFailure; receipt?: OperationReceipt };
+type Stop = "cancel" | "close";
+type Active = { run: string; controller: AbortController; done: Promise<void> };
+const JOB_ENDS = new Set(["failed", "cancelled", "not_found"]);
+const ENDED = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
+const now = () => new Date().toISOString();
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+export class WorkflowRunError extends Error {
+  constructor(readonly code: string, message: string, readonly status: number) { super(message); }
+}
+
+/**
+ * Runs workflow steps in order. Within one workflow only one run executes at a time;
+ * the others wait in arrival order. Runs live only while the Host does.
+ */
+export class WorkflowRunner {
+  private readonly runs = new Map<string, WorkflowRun>();
+  private readonly lanes = new Map<string, { active?: Active; queue: string[] }>();
+  private closing?: Promise<void>;
+
+  constructor(private readonly store: WorkflowStore, private readonly plugins: WorkflowPlugins,
+    private readonly options: { pollMs?: number; warn?: (message: string) => void } = {}) {}
+
+  /** A step that was running when the Host stopped stays `interrupted`; waiting runs keep their place. */
+  recover(runs: WorkflowRun[]) {
+    for (const run of runs) {
+      if (run.state === "running") {
+        const at = now();
+        for (const step of run.steps) if (step.state === "running") Object.assign(step, { state: "interrupted", endedAt: at });
+        Object.assign(run, { state: "interrupted", endedAt: at });
+        this.save(run);
+      }
+      this.runs.set(run.id, run);
+    }
+    for (const run of [...this.runs.values()].filter(run => run.state === "queued").sort((a, b) => a.queuedAt.localeCompare(b.queuedAt))) this.enqueue(run);
+  }
+
+  get(id: string) { return this.runs.get(id); }
+  list(workflow?: string) {
+    return [...this.runs.values()].filter(run => workflow === undefined || run.workflow === workflow)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  start(definition: WorkflowDefinition, trigger: Record<string, unknown>): WorkflowRun {
+    this.assertOpen();
+    const at = now();
+    const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger),
+      state: "queued", createdAt: at, queuedAt: at,
+      steps: definition.steps.map(step => ({ id: step.id, operation: step.operation, state: "queued" })) };
+    this.save(run);
+    this.runs.set(run.id, run);
+    this.enqueue(run);
+    return run;
+  }
+
+  /** Continues from the first step that did not succeed, keeping earlier results. */
+  retry(id: string): WorkflowRun {
+    this.assertOpen();
+    const run = this.find(id);
+    if (!["failed", "interrupted", "cancelled"].includes(run.state)) {
+      throw new WorkflowRunError("run_not_retryable", `Only a failed, interrupted or cancelled run can be retried; this run is ${run.state}.`, 409);
+    }
+    const from = run.steps.findIndex(step => step.state !== "succeeded");
+    run.steps = run.steps.map((step, index) => index < from ? step : { id: step.id, operation: step.operation, state: "queued" });
+    Object.assign(run, { state: "queued", queuedAt: now(), endedAt: undefined });
+    this.save(run);
+    this.enqueue(run);
+    return run;
+  }
+
+  /** A waiting run ends at once; a running one stops after its current call, calling a declared `cancel` pair. */
+  async cancel(id: string): Promise<WorkflowRun> {
+    const run = this.find(id);
+    if (ENDED.has(run.state)) throw new WorkflowRunError("run_ended", `This run already ended (${run.state}).`, 409);
+    const lane = this.lanes.get(run.workflow);
+    if (run.state === "queued") {
+      if (lane) lane.queue = lane.queue.filter(queued => queued !== id);
+      Object.assign(run, { state: "cancelled", endedAt: now() });
+      this.save(run);
+      return run;
+    }
+    const active = lane?.active;
+    if (active?.run === id) {
+      if (!active.controller.signal.aborted) active.controller.abort("cancel" satisfies Stop);
+      await active.done;
+    }
+    return run;
+  }
+
+  /** Stops every running step as `interrupted`. Plugin calls already sent finish first. */
+  close(): Promise<void> {
+    return this.closing ??= (async () => {
+      const running = [...this.lanes.values()].flatMap(lane => lane.active ? [lane.active] : []);
+      for (const active of running) if (!active.controller.signal.aborted) active.controller.abort("close" satisfies Stop);
+      await Promise.all(running.map(active => active.done));
+    })();
+  }
+
+  private assertOpen() {
+    if (this.closing) throw new WorkflowRunError("host_closing", "The Host is closing.", 503);
+  }
+
+  private find(id: string) {
+    const run = this.runs.get(id);
+    if (!run) throw new WorkflowRunError("run_not_found", "The workflow run was not found.", 404);
+    return run;
+  }
+
+  private save(run: WorkflowRun) {
+    try { this.store.saveRun(run); }
+    catch (error) { (this.options.warn ?? console.warn)(`Workflow run ${run.id} could not be saved: ${(error as Error).message}`); }
+  }
+
+  private enqueue(run: WorkflowRun) {
+    const lane = this.lanes.get(run.workflow) ?? { queue: [] };
+    this.lanes.set(run.workflow, lane);
+    lane.queue.push(run.id);
+    this.pump(run.workflow);
+  }
+
+  private pump(workflow: string) {
+    const lane = this.lanes.get(workflow);
+    if (!lane || lane.active || this.closing) return;
+    const next = lane.queue.shift();
+    const run = next === undefined ? undefined : this.runs.get(next);
+    if (!run) { if (!lane.queue.length) this.lanes.delete(workflow); return; }
+    const controller = new AbortController();
+    const active: Active = { run: run.id, controller, done: Promise.resolve() };
+    lane.active = active;
+    active.done = this.execute(run, controller.signal)
+      .catch(error => (this.options.warn ?? console.warn)(`Workflow run ${run.id} stopped unexpectedly: ${(error as Error).message}`))
+      .finally(() => { lane.active = undefined; this.pump(workflow); });
+  }
+
+  private async execute(run: WorkflowRun, signal: AbortSignal) {
+    Object.assign(run, { state: "running" });
+    this.save(run);
+    for (let index = run.steps.findIndex(step => step.state !== "succeeded"); index >= 0 && index < run.steps.length; index++) {
+      if (signal.aborted) break;
+      await this.step(run, index, signal);
+      if (run.steps[index]!.state !== "succeeded") break;
+    }
+    const failed = run.steps.find(step => step.state !== "succeeded");
+    const stop = signal.reason as Stop | undefined;
+    const state = !failed ? "succeeded" : failed.state === "failed" ? "failed" : stop === "cancel" ? "cancelled" : "interrupted";
+    Object.assign(run, { state, endedAt: now() });
+    this.save(run);
+  }
+
+  private async call(operation: string, input: unknown): Promise<Reply> {
+    try {
+      const reply = record(await this.plugins.invoke(operation, input)) ?? {};
+      const receipt = reply.receipt as OperationReceipt | undefined;
+      if (typeof reply.error === "string") {
+        const code = typeof reply.code === "string" ? reply.code : typeof reply.errorKind === "string" ? reply.errorKind : "operation_failed";
+        return { error: { code, message: typeof reply.message === "string" ? reply.message : reply.error }, receipt };
+      }
+      return { result: reply.result, receipt };
+    } catch (error) {
+      return { error: { code: "operation_unavailable", message: error instanceof Error ? error.message : "The plugin operation is unavailable." } };
+    }
+  }
+
+  private async step(run: WorkflowRun, index: number, signal: AbortSignal) {
+    const definition = run.definition.steps[index]!;
+    const step: WorkflowStepRecord = { id: definition.id, operation: definition.operation, state: "running", startedAt: now() };
+    run.steps[index] = step;
+    const end = (state: WorkflowStepRecord["state"], error?: WorkflowFailure) => {
+      Object.assign(step, { state, endedAt: now() }, error ? { error } : {});
+      this.save(run);
+    };
+    // A call that fails because the Host is closing interrupts the step; it did not fail on its own.
+    const failOrStop = (error: WorkflowFailure) => signal.reason === "close" ? end("interrupted") : end("failed", error);
+    const values = { trigger: run.trigger, steps: Object.fromEntries(run.steps.slice(0, index).map(earlier => [earlier.id, earlier.result])) };
+    const resolved = substitute(definition.input ?? {}, values);
+    if ("error" in resolved) return end("failed", resolved.error);
+    step.input = resolved.value;
+    this.save(run);
+    const declaration = await this.plugins.declaration(definition.operation).catch(() => undefined);
+    const refusal = stepRefusal(definition.operation, declaration);
+    if (refusal) return failOrStop(refusal);
+    const started = await this.call(definition.operation, step.input);
+    step.receipt = started.receipt;
+    if ("error" in started) return failOrStop(started.error);
+    if (!declaration!.status) {
+      step.result = started.result;
+      return end("succeeded");
+    }
+    step.job = started.result;
+    this.save(run);
+    await this.watch(run, step, declaration!, signal, end, failOrStop);
+  }
+
+  private async watch(run: WorkflowRun, step: WorkflowStepRecord, declaration: WorkflowOperationDeclaration, signal: AbortSignal,
+    end: (state: WorkflowStepRecord["state"], error?: WorkflowFailure) => void, failOrStop: (error: WorkflowFailure) => void) {
+    const pair = (value: NonNullable<WorkflowOperationDeclaration["status"]>) => ({ operation: `${declaration.pluginId}.${value.operation}`,
+      input: Object.fromEntries(Object.entries(value.input).map(([name, from]) => [name, record(step.job)?.[from]])) });
+    const status = pair(declaration.status!);
+    for (;;) {
+      try { await wait(this.options.pollMs ?? WORKFLOW_STATUS_POLL_MS, undefined, { signal }); }
+      catch {
+        if (signal.reason !== "cancel") return end("interrupted");
+        if (declaration.cancel) {
+          const cancel = pair(declaration.cancel);
+          const reply = await this.call(cancel.operation, cancel.input);
+          step.cancelReceipt = reply.receipt;
+          if ("error" in reply) return end("cancelled", reply.error);
+        }
+        return end("cancelled");
+      }
+      const reply = await this.call(status.operation, status.input);
+      if ("error" in reply) return failOrStop({ code: "status_failed", message: `The status operation failed: ${reply.error.message}` });
+      const job = record(reply.result);
+      const state = job?.state;
+      if (state === "succeeded") {
+        step.result = job!.result ?? {};
+        return end("succeeded");
+      }
+      if (typeof state === "string" && JOB_ENDS.has(state)) {
+        const message = typeof job!.message === "string" && job!.message ? job!.message : `The plugin job ended as ${state}.`;
+        return end("failed", { code: `job_${state}`, message });
+      }
+    }
+  }
+}

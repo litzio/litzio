@@ -65,7 +65,7 @@
 
 선택 `repository`는 공개 GitHub 주소다. 저장소 주소(`https://github.com/<owner>/<repo>`)나 하위 폴더 주소(`https://github.com/<owner>/<repo>/tree/<ref>/<폴더>`)만 받으며 SDK가 형식을 검증한다. 로컬 폴더로 설치한 플러그인도 이 칸이 있으면 업데이트 확인·적용은 GitHub 기준이다([GitHub 출처](#github-출처)).
 
-선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다.
+선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다. [업무 흐름](workflows-v1.md) 실행기는 비서와 별개인 공개 작업의 호출자이며 `workflow: true` 작업을 쓰기 작업까지 같은 경로로 부른다.
 
 ### 업무 흐름 단계 (#2379)
 
@@ -76,6 +76,7 @@
 - 오래 걸리는 작업은 `status: { "operation": "<같은 플러그인의 작업 id>", "input": { "<짝 작업의 입력 이름>": "<시작 작업 출력의 값 이름>" } }`로 상태를 묻는 작업을 선언한다. 취소 작업은 `cancel`로 같은 형식으로 선언할 수 있다. `input`을 생략하면 빈 대응이다.
 - 짝 작업은 같은 신분증의 공개 작업이어야 하고 자기 자신이면 안 된다. `input`의 키는 짝 작업 `inputSchema.properties`에, 값은 시작 작업 `outputSchema.properties`에 선언된 이름이어야 하며, 짝 작업의 필수 입력은 모두 대응해야 한다.
 - `status` 짝은 읽기 작업이고 출력 schema가 [상태 조회 관례](#검증-경계)를 따라야 한다: `type: "object"`, `id`·`state`·`message`가 `required`, `id`·`message`는 `type: "string"`, `state`는 관례의 여섯 값 안으로 제한한 `enum` 또는 `const`다(`type: "string"`만으로는 안 된다). 선택 `result`의 형식은 제한하지 않는다.
+- 흐름 실행기가 짝과 결과를 읽는 방식은 [업무 흐름 계약](workflows-v1.md#실행)을 따른다.
 - 흐름에 내놓는 작업은 다음 단계가 쓸 결과(예: 만든 파일의 경로)를 출력 schema에 선언한다. 짝이 있으면 상태 작업 출력의 `result`, 없으면 시작 작업의 출력이다. 결과가 없는 단계도 있으므로 SDK는 이것을 검사하지 않는다. 일반 호출 한계 안에 끝나는 작업은 짝 없이 그 출력이 결과다.
 
 SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(예: `operations[0].status.operation`)와 이유를 진단으로 돌려준다. 끝남·실패·취소의 판정, 상태·취소·재시작 복구는 계속 플러그인이 소유하며 `PluginContext`에 새 실행 기능은 없다.

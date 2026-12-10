@@ -1,0 +1,113 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { OperationReceipt } from "@litzio/plugin-sdk";
+import { WORKFLOW_ACTIONS, type WorkflowAction, type WorkflowDefinition, type WorkflowIssue, type WorkflowRun, type WorkflowRunSummary } from "../../shared/workflows.ts";
+import { checkDefinition } from "./definition.ts";
+import { WorkflowRunError, WorkflowRunner, type WorkflowPlugins } from "./runner.ts";
+import { WorkflowStore } from "./store.ts";
+import type { PluginService } from "../plugin-service.ts";
+
+const id = z.string().min(1);
+const actionInputs = {
+  register: z.strictObject({ definition: z.unknown() }),
+  list: z.strictObject({}),
+  show: z.strictObject({ id }),
+  remove: z.strictObject({ id }),
+  start: z.strictObject({ id, input: z.record(z.string(), z.unknown()).optional() }),
+  runs: z.strictObject({ id: id.optional() }),
+  "run-show": z.strictObject({ run: id }),
+  cancel: z.strictObject({ run: id }),
+  retry: z.strictObject({ run: id }),
+} satisfies Record<WorkflowAction, z.ZodType>;
+
+type Reply = { status: number; body: Record<string, unknown> };
+class Refusal extends Error {
+  constructor(readonly code: string, message: string, readonly status: number, readonly issues?: WorkflowIssue[]) { super(message); }
+}
+
+function summary(run: WorkflowRun): WorkflowRunSummary {
+  const step = run.steps.find(step => step.state === "running") ?? (run.state === "succeeded" ? undefined : run.steps.find(step => step.state !== "succeeded" && step.state !== "queued"));
+  return { id: run.id, workflow: run.workflow, name: run.definition.name, state: run.state, createdAt: run.createdAt, queuedAt: run.queuedAt,
+    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step ? { step: step.id } : {}) };
+}
+
+/** Steps call public plugin operations through the same path, checks and receipts as `operation invoke`. */
+export function workflowPlugins(plugins: PluginService): WorkflowPlugins {
+  return {
+    declaration: async operation => { plugins.begin(); return plugins.host?.operationDeclaration(operation); },
+    invoke: (operation, input) => plugins.invoke("pluginsManage", { action: "invoke", operation, input }),
+  };
+}
+
+/** Host operations `workflows.*`: register, list, show, remove and start workflows; list, show, cancel and retry runs. */
+export function createWorkflowService(directory: string, plugins: WorkflowPlugins, options: { pollMs?: number; warn?: (message: string) => void } = {}) {
+  const store = new WorkflowStore(directory, options.warn);
+  const definitions = new Map(store.readDefinitions().map(definition => [definition.id, definition]));
+  const runner = new WorkflowRunner(store, plugins, options);
+  runner.recover(store.readRuns());
+  // Registration reads current plugin declarations; serialize it with removal so one file has one writer.
+  let pending: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => Promise<T>) => { const next = pending.then(work); pending = next.catch(() => {}); return next; };
+
+  const definition = (workflow: string) => {
+    const found = definitions.get(workflow);
+    if (!found) throw new Refusal("workflow_not_found", `No workflow "${workflow}" is registered.`, 404);
+    return found;
+  };
+  const listed = ({ id, name, steps }: WorkflowDefinition) => ({ id, name, steps: steps.map(step => step.id) });
+
+  async function run(action: WorkflowAction, input: any): Promise<Record<string, unknown>> {
+    switch (action) {
+      case "register": return serial(async () => {
+        const checked = await checkDefinition(input.definition, plugins.declaration);
+        if ("issues" in checked) throw new Refusal("invalid_workflow", "The workflow file was refused. See issues.", 400, checked.issues);
+        const replaced = definitions.has(checked.definition.id);
+        store.saveDefinition(checked.definition);
+        definitions.set(checked.definition.id, checked.definition);
+        return { workflow: listed(checked.definition), replaced };
+      });
+      case "list": return { workflows: [...definitions.values()].sort((a, b) => a.id.localeCompare(b.id)).map(listed) };
+      case "show": return { workflow: definition(input.id) };
+      case "remove": return serial(async () => {
+        definition(input.id);
+        store.removeDefinition(input.id);
+        definitions.delete(input.id);
+        return { id: input.id };
+      });
+      case "start": return { run: runner.start(definition(input.id), input.input ?? {}) };
+      case "runs": return { runs: runner.list(input.id).map(summary) };
+      case "run-show": {
+        const found = runner.get(input.run);
+        if (!found) throw new WorkflowRunError("run_not_found", "The workflow run was not found.", 404);
+        return { run: found };
+      }
+      case "cancel": return { run: await runner.cancel(input.run) };
+      case "retry": return { run: runner.retry(input.run) };
+    }
+  }
+
+  return {
+    async execute(value: unknown): Promise<Reply> {
+      const raw = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+      const action = WORKFLOW_ACTIONS.find(action => action === raw.action);
+      const receipt = (outcome: OperationReceipt["outcome"]): OperationReceipt =>
+        ({ requestId: randomUUID(), operation: `workflows.${action ?? "unknown"}`, version: 1, scope: "host", outcome });
+      try {
+        if (!action) throw new Refusal("invalid_action", `Use one of: ${WORKFLOW_ACTIONS.join(", ")}.`, 400);
+        const { action: _, ...rest } = raw;
+        const parsed = actionInputs[action].safeParse(rest);
+        if (!parsed.success) throw new Refusal("invalid_input", parsed.error.issues.map(issue => `${issue.path.join(".") || "$"}: ${issue.message}`).join(" "), 400);
+        return { status: 200, body: { ...await run(action, parsed.data), receipt: receipt("success") } };
+      } catch (error) {
+        if (error instanceof Refusal || error instanceof WorkflowRunError) {
+          return { status: error.status, body: { error: error.message, code: error.code,
+            ...(error instanceof Refusal && error.issues ? { issues: error.issues } : {}), receipt: receipt(error.status >= 500 ? "failure" : "refused") } };
+        }
+        (options.warn ?? console.warn)(`Workflow operation ${action} failed: ${(error as Error).message}`);
+        return { status: 500, body: { error: "The workflow operation could not be completed. Check the Host data folder.", code: "storage_failed", receipt: receipt("failure") } };
+      }
+    },
+    close: () => runner.close(),
+  };
+}
+export type WorkflowService = ReturnType<typeof createWorkflowService>;

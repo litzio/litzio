@@ -8,6 +8,7 @@ import { resetHostPaths } from "./app-reset.ts";
 import { DocumentThread } from "./document-thread.ts";
 import { HighlightSetsStore } from "./highlight-sets.ts";
 import { createOpenFileOperation } from "./open-file.ts";
+import { createWorkflowService, workflowPlugins } from "./workflows/service.ts";
 
 export type HostServices = {
   documents?: DocumentThread;
@@ -16,6 +17,7 @@ export type HostServices = {
   views?: ReturnType<typeof createViewService>;
   highlights?: HighlightSetsStore;
   openFile?: ReturnType<typeof createOpenFileOperation>;
+  workflows?: ReturnType<typeof createWorkflowService>;
 };
 
 /** Compose once per Host. Assistant initialization cannot block plugin/view requests. */
@@ -26,12 +28,13 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const documents = new DocumentThread(options, paths.settingsFile("local-write-statistics"));
   const highlights = new HighlightSetsStore(paths.highlightSets, access);
   const openFile = createOpenFileOperation(access);
+  const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { warn: options?.warn });
   let assistant: ReturnType<typeof createAssistantHost> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
   return {
     resetPaths: resetHostPaths(paths),
-    documents, highlights, openFile,
+    documents, highlights, openFile, workflows,
     plugins, views,
     get assistant() {
       if (closed) throw new Error("The Host is closing.");
@@ -40,7 +43,8 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
     close() {
       closed = true;
       return closing ??= (async () => {
-        const results = await Promise.allSettled([documents.close(), Promise.resolve().then(() => assistant?.close()), Promise.resolve().then(() => plugins.close())]);
+        // Stop workflow runs first so a step cut off by plugin shutdown is recorded as interrupted.
+        const results = await Promise.allSettled([workflows.close(), documents.close(), Promise.resolve().then(() => assistant?.close()), Promise.resolve().then(() => plugins.close())]);
         const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
         if (errors.length) throw new AggregateError(errors, "Host services could not close.");
       })();

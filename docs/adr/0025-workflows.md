@@ -157,10 +157,8 @@ Editor에는 흐름 목록, 실행 목록, 기다리는 것, 수동 실행, 켜�
 
 아래 문서는 해당 구현 PR이 고친다.
 
-- [플러그인 실행 계약](../design/plugin-stage1-v1.md): "비서는 assistant:true 읽기와 healthCheck만 호출한다"는 비서에 대한 규칙으로 남고, 흐름 실행기가 쓰기 작업을 부르는 것은 별도 호출자로 적는다.
 - [비서 계약](../design/main-agent-v1.md): 흐름이 시작한 대화의 표시와 화면 없는 제출.
-- [HTTP Host 계약](../design/http-host-v1.md)과 CLI 도움말: `workflows.*` 작업.
-- [제품 용어집](../contributing/terminology.md): 흐름·단계·실행·시작 조건.
+- [제품 용어집](../contributing/terminology.md): 시작 조건.
 
 이 ADR은 [ADR-0020](0020-plugin-architecture.md#보관-코드의-교훈과-하지-않는-것)의 "worker orchestration … 선제 구축하지 않는다"를 업무 흐름 실행기에 한해 고친다. 범용 ledger·sandbox 등 나머지는 그대로다. [ADR-0015](0015-shared-host-operations.md)·[ADR-0016](0016-shared-local-daemon-host.md)·[ADR-0021](0021-general-agent-assistant.md)은 결정 문장을 바꾸지 않는다. 흐름의 실행 기록은 이 기능의 상태이며 ADR-0015가 만들지 않기로 한 범용 ledger나 AGENTS.md가 금지한 범용 persistence가 아니다.
 

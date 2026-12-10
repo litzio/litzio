@@ -1,0 +1,155 @@
+import { z } from "zod";
+import type { WorkflowDefinition, WorkflowFailure, WorkflowIssue } from "../../shared/workflows.ts";
+
+/** The parts of a plugin operation declaration that workflow registration and execution read. */
+export type WorkflowOperationDeclaration = {
+  pluginId: string;
+  id: string;
+  scope: "host" | "folder";
+  workflow: boolean;
+  outputSchema: Record<string, unknown>;
+  status?: { operation: string; input: Record<string, string> };
+  cancel?: { operation: string; input: Record<string, string> };
+};
+export type WorkflowOperationLookup = (operation: string) => Promise<WorkflowOperationDeclaration | undefined>;
+
+const SUPPORTED_KEYS = ["id", "name", "steps"];
+const id = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, "Use lowercase letters and digits separated by single hyphens, starting with a letter");
+const name = z.string().refine(value => value.trim().length > 0 && !/[\r\n]/u.test(value), "Expected a non-empty single-line name").transform(value => value.trim());
+const step = z.strictObject({ id, kind: z.literal("plugin"), operation: z.string().min(1), input: z.record(z.string(), z.unknown()).optional() });
+const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step") });
+
+const pathText = (parts: readonly PropertyKey[]) => parts.reduce<string>((text, part) =>
+  typeof part === "number" ? `${text}[${part}]` : text ? `${text}.${String(part)}` : String(part), "") || "$";
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+/** Later slices add these; refuse them by name rather than ignoring them. */
+function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
+  const issues = Object.keys(raw).filter(key => !SUPPORTED_KEYS.includes(key))
+    .map(key => ({ path: key, message: `"${key}" is not supported yet. Workflows start manually and have plugin steps only.` }));
+  if (Array.isArray(raw.steps)) raw.steps.forEach((value, index) => {
+    const kind = record(value)?.kind;
+    if (typeof kind === "string" && kind !== "plugin") issues.push({ path: `steps[${index}].kind`, message: `Step kind "${kind}" is not supported yet. Use "plugin".` });
+  });
+  return issues;
+}
+
+export type WorkflowReference = { text: string; source: "trigger"; name: string } | { text: string; source: "steps"; step: string; name: string };
+const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
+const NAME = "[^.{}\\s]+";
+const TRIGGER = new RegExp(`^trigger\\.(${NAME})$`);
+const STEP = new RegExp(`^steps\\.(${NAME})\\.(${NAME})$`);
+
+function parseReference(text: string): WorkflowReference | undefined {
+  const inner = text.slice(2, -2);
+  const trigger = TRIGGER.exec(inner);
+  if (trigger) return { text, source: "trigger", name: trigger[1]! };
+  const step = STEP.exec(inner);
+  return step ? { text, source: "steps", step: step[1]!, name: step[2]! } : undefined;
+}
+
+/** Every `{{…}}` in string values, with the JSON path of the value that holds it. */
+function references(value: unknown, at: string, found: { path: string; text: string; reference?: WorkflowReference }[] = []) {
+  if (typeof value === "string") for (const match of value.matchAll(PLACEHOLDER)) found.push({ path: at, text: match[0], reference: parseReference(match[0]) });
+  else if (Array.isArray(value)) value.forEach((item, index) => references(item, `${at}[${index}]`, found));
+  else if (record(value)) for (const [key, item] of Object.entries(value as object)) references(item, `${at}.${key}`, found);
+  return found;
+}
+
+/** Result value names a later step may read: the status pair's `result`, or the operation's own output. */
+async function resultNames(declaration: WorkflowOperationDeclaration, lookup: WorkflowOperationLookup): Promise<string[] | undefined> {
+  let schema: unknown = declaration.outputSchema;
+  if (declaration.status) {
+    const status = await lookup(`${declaration.pluginId}.${declaration.status.operation}`);
+    if (!status) return undefined;
+    schema = record(record(status.outputSchema.properties)?.result);
+  }
+  return Object.keys(record(record(schema)?.properties) ?? {});
+}
+
+/** Format, then the plugins' current declarations. Every issue is reported with its path. */
+export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLookup): Promise<{ definition: WorkflowDefinition } | { issues: WorkflowIssue[] }> {
+  const object = record(raw);
+  if (!object) return { issues: [{ path: "$", message: "Expected a JSON object." }] };
+  const early = unsupported(object);
+  if (early.length) return { issues: early };
+  const parsed = definitionSchema.safeParse(object);
+  if (!parsed.success) return { issues: parsed.error.issues.map(issue => ({ path: pathText(issue.path), message: issue.message })) };
+  const definition = parsed.data as WorkflowDefinition;
+  const issues: WorkflowIssue[] = [];
+  const names = new Map<string, string[] | undefined>();
+  for (const [index, current] of definition.steps.entries()) {
+    const at = `steps[${index}]`;
+    if (names.has(current.id)) {
+      issues.push({ path: `${at}.id`, message: `Step id "${current.id}" is used more than once.` });
+    }
+    for (const found of references(current.input ?? {}, `${at}.input`)) {
+      const reference = found.reference;
+      if (!reference) { issues.push({ path: found.path, message: `${found.text} is not a value reference. Use {{trigger.<name>}} or {{steps.<step id>.<name>}}.` }); continue; }
+      if (reference.source !== "steps") continue; // Manual input is checked when a run reaches this step.
+      if (!names.has(reference.step)) { issues.push({ path: found.path, message: `${found.text} refers to "${reference.step}", which is not an earlier step.` }); continue; }
+      const declared = names.get(reference.step);
+      if (declared && !declared.includes(reference.name)) {
+        issues.push({ path: found.path, message: `${found.text}: "${reference.name}" is not declared in the result schema of step "${reference.step}".` });
+      }
+    }
+    const declaration = await lookup(current.operation);
+    let available: string[] | undefined;
+    if (!declaration) issues.push({ path: `${at}.operation`, message: `"${current.operation}" is not a public operation of an installed, enabled plugin.` });
+    else if (!declaration.workflow) issues.push({ path: `${at}.operation`, message: `"${current.operation}" is not offered to workflows (workflow: true).` });
+    else if (declaration.scope === "folder") issues.push({ path: `${at}.operation`, message: `"${current.operation}" is folder-scoped; folder-scoped operations are not supported.` });
+    else {
+      available = await resultNames(declaration, lookup);
+      if (!available) issues.push({ path: `${at}.operation`, message: `The status operation of "${current.operation}" is unavailable.` });
+    }
+    // An unresolved step still counts as earlier; its value names are not checked twice.
+    if (!names.has(current.id)) names.set(current.id, available);
+  }
+  return issues.length ? { issues } : { definition };
+}
+
+/** Checks a run-time declaration the same way registration did. */
+export function stepRefusal(operation: string, declaration: WorkflowOperationDeclaration | undefined): WorkflowFailure | undefined {
+  if (!declaration) return { code: "operation_unavailable", message: `"${operation}" is not a public operation of an installed, enabled plugin.` };
+  if (!declaration.workflow) return { code: "operation_not_offered", message: `"${operation}" is no longer offered to workflows.` };
+  if (declaration.scope === "folder") return { code: "operation_not_offered", message: `"${operation}" is folder-scoped; folder-scoped operations are not supported.` };
+}
+
+type Values = { trigger: Record<string, unknown>; steps: Record<string, unknown> };
+function valueOf(reference: WorkflowReference, values: Values): { value: unknown } | undefined {
+  const holder = record(reference.source === "trigger" ? values.trigger : values.steps[reference.step]);
+  return holder && Object.hasOwn(holder, reference.name) && holder[reference.name] !== undefined ? { value: holder[reference.name] } : undefined;
+}
+
+/**
+ * Simple substitution. A string that is exactly one reference takes the value as is
+ * (number, object …); a reference inside longer text takes its text form.
+ */
+export function substitute(input: unknown, values: Values): { value: unknown } | { error: WorkflowFailure } {
+  let failure: WorkflowFailure | undefined;
+  const visit = (value: unknown): unknown => {
+    if (failure) return undefined;
+    if (Array.isArray(value)) return value.map(visit);
+    if (record(value)) return Object.fromEntries(Object.entries(value as object).map(([key, item]) => [key, visit(item)]));
+    if (typeof value !== "string") return value;
+    const whole = /^\{\{[^{}]*\}\}$/.test(value) ? parseReference(value) : undefined;
+    if (whole) {
+      const found = valueOf(whole, values);
+      if (!found) failure = { code: "missing_value", message: `${value} has no value.` };
+      return found ? structuredClone(found.value) : undefined;
+    }
+    return value.replace(PLACEHOLDER, text => {
+      const reference = parseReference(text);
+      const found = reference && valueOf(reference, values);
+      if (!found) { failure ??= { code: "missing_value", message: `${text} has no value.` }; return text; }
+      if (!["string", "number", "boolean"].includes(typeof found.value)) {
+        failure ??= { code: "invalid_value", message: `${text} is not text, a number or a boolean and cannot be placed inside other text.` };
+        return text;
+      }
+      return String(found.value);
+    });
+  };
+  const value = visit(input);
+  return failure ? { error: failure } : { value };
+}
