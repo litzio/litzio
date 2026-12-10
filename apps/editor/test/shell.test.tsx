@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations } from "../src/shell/useAssistantConversationList.ts";
+import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import { groupAssistantRoster } from "../src/shell/AssistantRoster.tsx";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
@@ -210,6 +211,28 @@ test("quick switch ranks every active conversation and preserves Host order for 
     "waiting-1", "waiting-2", "failed-1", "failed-2", "working", "unread",
     "quiet-1", "seen-completion", "seen-failure", "quiet-2", "quiet-3", "quiet-4", "quiet-5",
   ]);
+});
+
+test("assistant notifications project unseen failures and background questions using stable occurrences", () => {
+  const entry = (id: string, activity: AssistantConversationListEntry["activity"]): AssistantConversationListEntry =>
+    ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, activity });
+  const waiting = entry("question", { status: "waitingForUser", summary: "Which file?" });
+  const failed = entry("failed", { status: "failed", turnId: "turn-1", summary: "Disconnected" });
+  const entries = [
+    waiting, failed, entry("viewing", waiting.activity), entry("seen", failed.activity),
+    { ...entry("archived", failed.activity), archivedAt: 1 },
+    entry("done", { status: "completed", turnId: "turn-2", summary: "" }),
+    entry("working", { status: "inProgress", summary: "" }),
+  ];
+  const notices = (entries: AssistantConversationListEntry[]) =>
+    assistantNotifications(entries, { seen: "turn-1" }, "viewing", () => {}).map(({ item }) => item);
+  const [question, failure] = notices(entries);
+  assert.deepEqual(notices(entries).map(({ context, severity }) => [context, severity]),
+    [["question", "warning"], ["failed", "error"]]);
+  assert.equal(notices([{ ...waiting, title: "Renamed" }])[0]?.id, question?.id);
+  assert.equal(notices([entry("failed", { status: "failed", turnId: "turn-1", summary: "Updated detail" })])[0]?.id, failure?.id);
+  assert.notEqual(notices([entry("question", { status: "waitingForUser", summary: "Which folder?" })])[0]?.id, question?.id);
+  assert.notEqual(notices([entry("failed", { status: "failed", turnId: "turn-2", summary: "Disconnected" })])[0]?.id, failure?.id);
 });
 
 test("group Open moves a document once, selects it, and closes an emptied group", () => {

@@ -1508,6 +1508,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   ];
   stateEntries.forEach((entry, index) => conversations.set(entry.id, { ...stateBase, ...entry, updatedAt: 1793575000000 - index }));
   const shownTrigger = page.getByRole('button', { name: /^비서(?: — |$)/ });
+  const assistantNotificationCenter = page.locator('.notification-center');
+  const assistantBell = assistantNotificationCenter.getByRole('button', { name: '알림', exact: true });
   const historyButton = panel.getByRole('button', { name: '대화 기록', exact: true });
   const rosterViewport = page.viewportSize();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -1655,6 +1657,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(switchQuery).toBeFocused();
   await expect(switchQuery).toHaveValue('');
   await page.keyboard.press('Escape');
+  if (await assistantBell.getAttribute('aria-expanded') === 'true') await assistantBell.click();
   await expandRoster.click();
   activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 다시 끊겼습니다.' });
   // Seeing a finished turn reads it; waiting and working stay until they end.

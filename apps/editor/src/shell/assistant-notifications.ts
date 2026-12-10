@@ -1,0 +1,23 @@
+import type { AssistantConversationInfo, AssistantConversationListEntry } from "../../shared/assistant.ts";
+import type { Notification } from "../components/ui/notification-center.tsx";
+import { i18n } from "../i18n.ts";
+import { activityLine, conversationStateLabel } from "./AssistantHistory.tsx";
+import { conversationState, type SeenTurns } from "./useAssistantConversationList.ts";
+
+export function assistantNotifications(entries: readonly AssistantConversationListEntry[], seen: SeenTurns,
+  viewingId: string | undefined, onOpen: (entry: AssistantConversationInfo) => void): { conversationId: string; item: Notification }[] {
+  return entries.flatMap(entry => {
+    const activity = entry.activity;
+    if (entry.archivedAt || entry.id === viewingId || !activity) return [];
+    const state = conversationState(entry, seen);
+    if (state !== "waiting" && state !== "failed") return [];
+    return [{ conversationId: entry.id, item: {
+      id: JSON.stringify([state, activity.turnId ?? activity.summary]),
+      context: entry.title,
+      message: activityLine(state, activity.summary) || conversationStateLabel(state),
+      severity: state === "waiting" ? "warning" : "error",
+      actionLabel: i18n.t("Open conversation"),
+      reveal: () => onOpen(entry),
+    } }];
+  });
+}
