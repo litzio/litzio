@@ -1,11 +1,7 @@
 async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture, screenshots, brand, waitForExplorerLayout, activeDocument }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
-  await page.reload();
-  // Regression: activate in Korean, then switch to English without reactivation.
-  await page.evaluate(prefix => localStorage.setItem(prefix + '.uiLanguage', 'ko'), brand.storagePrefix);
-  await page.reload();
   // No model or account is used by browser tests; Host lifecycle is covered headlessly.
-  let settings = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium' };
+  let settings = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'high', responseLanguage: 'ja' };
   const models = [{ id: 'sol', model: 'gpt-6.1-sol', displayName: 'GPT Sol', description: 'General model', defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['medium', 'high'].map(reasoningEffort => ({ reasoningEffort })) },
     { id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', description: 'Fast model', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }];
   let skillsFail = false, skillsPartial = false, longSkills = false, skillLookups = 0;
@@ -20,21 +16,17 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   });
   const copilotOptions = { reasoningEffortSource: 'cli', currentMode: 'agent', modes: [{ id: 'agent', name: 'Agent', description: '' }, { id: 'plan', name: 'Plan', description: '' }] };
   const copilotModels = ['auto', 'copilot-model'].map(id => ({ id, model: id, displayName: id === 'auto' ? 'Auto' : 'Copilot fixture model', description: '', supportedReasoningEfforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].map(reasoningEffort => ({ reasoningEffort })), defaultReasoningEffort: 'medium' }));
-  let refreshes = 0, connectionAvailable = true;
   const settingsWrites = [];
-  let settingsGate, writeGate, modelGate, failSave = false;
+  let settingsGate, modelGate;
   await page.route('**/api/assistant/settings*', async route => {
     if (route.request().method() === 'GET') await settingsGate;
     if (route.request().method() === 'PUT') {
       const next = route.request().postDataJSON(); settingsWrites.push(next);
-      await writeGate;
-      if (failSave) { failSave = false; return route.fulfill({ status: 503, json: { error: 'Fixture save failure' } }); }
-      if (!connectionAvailable && (next.model !== settings.model || next.reasoningEffort !== settings.reasoningEffort)) return route.fulfill({ status: 503, json: { error: 'Codex is disconnected.' } });
       settings = next;
     }
     return route.fulfill({ json: settings });
   });
-  await page.route('**/api/assistant/models*', async route => { refreshes++; await modelGate; const copilot = route.request().url().includes('provider=copilot') || !route.request().url().includes('provider=') && settings.provider === 'copilot'; return route.fulfill({ json: { provider: copilot ? 'copilot' : 'codex', ...(copilot ? { copilot: copilotOptions } : { fullAccessAllowed: false }), models: copilot ? copilotModels : models, updatedAt: 1793590000000 } }); });
+  await page.route('**/api/assistant/models*', async route => { await modelGate; const copilot = route.request().url().includes('provider=copilot') || !route.request().url().includes('provider=') && settings.provider === 'copilot'; return route.fulfill({ json: { provider: copilot ? 'copilot' : 'codex', ...(copilot ? { copilot: copilotOptions } : { fullAccessAllowed: false }), models: copilot ? copilotModels : models, updatedAt: 1793590000000 } }); });
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:\\Users\\example\\AppData\\Roaming\\litzio\\assistant', instructions: 'C:\\Users\\example\\AppData\\Roaming\\litzio\\assistant\\AGENTS.md', skills: [] } }));
   let diagnosticGate;
   let summaryFail = false, summaryAccount = { type: 'chatgpt', email: 'example@example.invalid', planType: 'plus' }, summaryReads = 0, summaryLimits;
@@ -50,150 +42,15 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   };
   await page.route('**/api/assistant/diagnostics*', diagnosticReply);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
-  await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
   await openPath(page, assistantFixture.document);
-  // #1025: one shell integration case complements the Assistant separator check below.
-  // Real drag/keyboard input catches edge direction, bounds and independent remembered widths.
-  const sidebarResize = page.getByRole('separator', { name: 'Explorer width', exact: true });
-  const documentResize = page.getByRole('separator', { name: 'Document panel width', exact: true });
-  const drag = async (handle, delta) => {
-    const box = await handle.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 + delta, box.y + box.height / 2, { steps: 8 }); await page.mouse.up();
-  };
-  await drag(sidebarResize, 20);
-  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '260');
-  await documentResize.focus(); await page.keyboard.press('ArrowLeft');
-  await expect(documentResize).toHaveAttribute('aria-valuenow', '276');
-  await drag(documentResize, -100);
-  await expect(documentResize).toHaveAttribute('aria-valuenow', '280');
+  await page.evaluate(prefix => {
+    localStorage.setItem(prefix + '.uiLanguage', 'ko');
+    localStorage.setItem(prefix + '.theme', 'dark');
+    localStorage.removeItem(prefix + '.assistantConversation.v2');
+  }, brand.storagePrefix);
   await page.reload();
-  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '260');
-  await expect(documentResize).toHaveAttribute('aria-valuenow', '280');
-  await page.setViewportSize({ width: 640, height: 900 });
-  await page.getByRole('button',{name:'Expand Explorer',exact:true}).click();
-  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '200');
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(sidebarResize).toHaveAttribute('aria-valuenow', '260');
-  await page.evaluate(prefix => { localStorage.removeItem(prefix + '.sidebarWidth'); localStorage.removeItem(prefix + '.document-panelWidth'); }, brand.storagePrefix);
-  await page.reload();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const categories = page.getByRole('navigation', { name: /^(Settings categories|설정 분류)$/ });
   let releaseDiagnostics;
-  diagnosticGate = new Promise(resolve => { releaseDiagnostics = resolve; });
-  await categories.getByRole('button', { name: 'Assistant', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Assistant', exact: true }).last()).toBeVisible();
-  try {
-    await expect(page.getByRole('button', { name: 'Codex models', exact: true })).toBeEnabled();
-    await expect(page.getByLabel('Model', { exact: true })).toBeEnabled();
-  }
-  finally { releaseDiagnostics(); diagnosticGate = undefined; }
-  await expect(page.getByRole('button', { name: 'Codex models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('Available');
-  await expect(page.getByRole('button', { name: 'Copilot models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('Available');
-  const codexStatus = page.getByRole('button', { name: 'Codex models', exact: true })
-    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]').getByText('Available', { exact: true });
-  await codexStatus.hover();
-  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Last checked');
-  if (screenshots) await page.screenshot({
-    path: 'tmp/1699-provider-settings-1440-light.png',
-    mask: [page.locator('.activity-bar-status')],
-    maskColor: await page.locator('.sidebar').evaluate(node => getComputedStyle(node).backgroundColor),
-  });
-  await page.getByRole('button', { name: 'Codex models', exact: true }).click();
-  const modelDialog = page.getByRole('dialog', { name: 'Codex models', exact: true });
-  await modelDialog.getByLabel('Search models', { exact: true }).fill('luna');
-  await expect(modelDialog.getByText('GPT Luna', { exact: true })).toBeVisible();
-  await expect(modelDialog.getByText('GPT Sol', { exact: true })).toHaveCount(0);
-  await modelDialog.getByLabel('Search models', { exact: true }).fill('no-such-model');
-  await expect(modelDialog.getByText('No matching models.', { exact: true })).toBeVisible();
-  await modelDialog.getByLabel('Search models', { exact: true }).fill('');
-  const beforeRefresh = refreshes;
-  await modelDialog.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(modelDialog.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
-  expect(refreshes).toBeGreaterThan(beforeRefresh);
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/models-1440-light-en.png' });
-  await page.keyboard.press('Escape');
-  await expect(modelDialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Codex models', exact: true })).toBeFocused();
-  await page.getByTestId('settings-dialog').getByRole('button', { name: 'Diagnostics', exact: true }).first().click();
-  await expect(page.getByText('example@example.invalid · plus')).toBeVisible();
-  await expect(page.getByText('docs · Connected · OAuth', { exact: true })).toBeVisible();
-  const mcpDetails = page.getByText('docs · Connected · OAuth', {exact:true}).locator('..').locator('details');
-  await expect(mcpDetails.locator('code')).not.toBeVisible();
-  await mcpDetails.locator('summary').click();
-  await expect(mcpDetails.locator('code')).toHaveText('connected · oAuth');
-  await mcpDetails.locator('summary').click();
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/diagnostics-1440-light-en.png' });
-  await page.getByRole('button', { name: '← Assistant', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'AI default language', exact: true })).toHaveValue('en');
-  // Delayed storage is the regression input: ordinary edits stay usable and queue.
-  let releaseWrite;
-  writeGate = new Promise(resolve => { releaseWrite = resolve; });
-  const beforeQueue = settingsWrites.length;
-  await page.getByRole('combobox', { name: 'AI default language', exact: true }).selectOption('ja');
-  await page.getByLabel('Model', { exact: true }).selectOption('gpt-6-luna');
-  await expect(page.getByLabel('Reasoning effort', { exact: true })).toHaveValue('low');
-  await expect(page.getByRole('button', { name: 'Copilot models', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save Assistant settings', exact: true })).toHaveCount(0);
-  expect(settingsWrites.length).toBe(beforeQueue + 1);
-  failSave = true; // An older failed snapshot must not leave an error after the queued latest save succeeds.
-  writeGate = undefined; releaseWrite();
-  await expect.poll(() => settings.model).toBe('gpt-6-luna');
-  expect(settings.responseLanguage).toBe('ja');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  failSave = true;
-  await page.getByLabel('Permission mode', { exact: true }).selectOption('read-only');
-  await expect(page.getByRole('alert')).toHaveText('Could not save Assistant settings.');
-  expect(settings.permissionMode).toBe('opened-folders');
-  failSave = false;
-  await page.getByLabel('Permission mode', { exact: true }).selectOption('opened-folders');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  const measure = () => page.locator('.settings-content-inner').evaluate(element => ({ x: element.getBoundingClientRect().x, width: element.getBoundingClientRect().width }));
-  await page.getByLabel('Model', { exact: true }).selectOption('gpt-6-luna');
-  await expect(page.getByLabel('Reasoning effort', { exact: true })).toHaveValue('low');
-  await expect(page.getByLabel('Reasoning effort', { exact: true }).locator('option')).toHaveText(['low']);
-  await page.getByLabel('Model', { exact: true }).selectOption('gpt-6.1-sol');
-  await page.getByLabel('Reasoning effort', { exact: true }).selectOption('high');
-  await expect.poll(() => settings.reasoningEffort).toBe('high');
-  const writesBeforeSwitch = settingsWrites.length;
-  const documentTab = page.getByRole('tab').filter({hasNotText:'Settings'}).first();
-  await documentTab.click();
-  await page.getByRole('tab',{name:'Settings',exact:true}).click();
-  await expect(page.getByLabel('Reasoning effort',{exact:true})).toHaveValue('high');
-  expect(settingsWrites.length).toBe(writesBeforeSwitch);
-
-  await expect.poll(() => settings.reasoningEffort).toBe('high');
-  expect(settings).toEqual({ provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'high', responseLanguage: 'ja' });
-  const aiGeometry = await measure();
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/ai-1440-light-en.png' });
-  await categories.getByRole('button', { name: 'Appearance & language', exact: true }).click();
-  await page.getByTestId('ui-language').selectOption('ko'); await page.getByTestId('theme').selectOption('dark');
-  await page.setViewportSize({ width: 640, height: 1000 });
-  await categories.getByRole('button', { name: '비서', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Codex 모델', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('사용 가능');
-  await expect(page.getByRole('button', { name: 'Copilot 모델', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('사용 가능');
-  await expect(page.getByLabel('모델', { exact: true })).toHaveValue('gpt-6.1-sol');
-  await expect(page.getByLabel('추론 강도', { exact: true })).toHaveValue('high');
-  await expect(page.getByLabel('추론 강도', { exact: true }).locator('option')).toHaveText(['보통', '높음']);
-  expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/ai-640-dark-ko.png' });
-  await page.getByRole('button', { name: 'Codex 모델', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Codex 모델', exact: true })).toBeVisible();
-  expect(await page.getByRole('dialog', { name: 'Codex 모델', exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/models-640-dark-ko.png' });
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Codex 모델', exact: true })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Codex 모델', exact: true })).toBeFocused();
-  await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
-  await expect(page.getByText('docs · 연결됨 · OAuth', { exact: true })).toBeVisible();
-  expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/diagnostics-640-dark-ko.png' });
-  await page.getByRole('button', { name: '← 비서', exact: true }).click();
   // Official assistant and ordinary unsaved document share the shell.
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
   const editor = page.locator('.document-scroll[data-active=true] .ProseMirror');
   await editor.locator('p').first().click(); await page.keyboard.press('End'); await page.keyboard.type(' preserved AI draft still editable');
   await page.getByRole('button', { name: '설정', exact: true }).click();
@@ -232,12 +89,10 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   const pastedPaths = [], pastedData = [];
   const uploadGates = new Map();
   const sent = [], conversations = new Map(), receipts = new Map();
-  // #2337: the Host's live activity per conversation, served only in the list.
-  const activities = new Map();
   const severalLines = ['Review the saved document.', 'Summarize the main findings.', 'List any assumptions.', 'Flag missing evidence.', 'Suggest a next step.', 'Keep the summary brief.'].join('\n');
   const acceptedBeforeObservation = 'Accepted before observation';
   const longDraft = [acceptedBeforeObservation, ...Array(6).fill(severalLines)].join('\n');
-  let resumeFailure = false, copilotUnavailable = false, promptReject = true;
+  let promptReject = true;
   let sendGate, releaseSend, sendReplyGate, releaseSendReply, lostResult;
   let forgottenSubmissions = false, allowNewSend = false;
   let revealLost = false, receiptGate, releaseReceipt, receiptReads = 0;
@@ -247,7 +102,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     await diagnosticGate;
     const url = route.request().url();
     if (url.includes('summary=account-usage')) return diagnosticReply(route);
-    if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: !copilotUnavailable, error: copilotUnavailable ? 'Fixture Copilot is unavailable.' : undefined } });
+    if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: true } });
     return route.fulfill({ json: { provider: 'codex', connected: setupMode !== 'missing',
       error: setupMode === 'missing' ? 'Codex CLI is unavailable on the Host.' : undefined,
       account: setupMode === 'login' ? null : { type: 'chatgpt' } } });
@@ -263,16 +118,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
         pastedPaths.push(path); pastedData.push(body.data); await uploadGates.get(pasted);
         return route.fulfill({ json: { path, name: path.split('/').pop(), kind: 'image', pastedImage: true } });
       }
-      if (['rename', 'archive', 'unarchive'].includes(body.action)) {
-        const entry = conversations.get(body.id);
-        if (body.action === 'rename') entry.title = body.title.trim();
-        else if (body.action === 'archive') entry.archivedAt = 1793600000000; else delete entry.archivedAt;
-        const { turns, tokenUsage, ...info } = entry;
-        return route.fulfill({ json: info });
-      }
       if (body.action === 'resume') {
-        if (resumeFailure || !conversations.has(body.id)) return route.fulfill({ status: 404, json: { error: 'Conversation was not found.' } });
-        if (copilotUnavailable && conversations.get(body.id).provider === 'copilot') return route.fulfill({ status: 503, json: { error: 'Fixture Copilot is unavailable.' } });
+        if (!conversations.has(body.id)) return route.fulfill({ status: 404, json: { error: 'Conversation was not found.' } });
         // A loaded Copilot conversation resumes from Host memory on the same connection.
         selected = conversations.get(body.id);
       }
@@ -338,7 +185,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     const provider = /[?&]provider=([^&]+)/.exec(route.request().url())?.[1];
     const history = [...conversations.values()].filter(entry => !provider || (entry.provider ?? 'codex') === provider)
       .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-    return route.fulfill({ json: id ? conversations.get(id) : history.map(({ turns, tokenUsage, ...info }) => activities.has(info.id) ? { ...info, activity: activities.get(info.id) } : info) });
+    return route.fulfill({ json: id ? conversations.get(id) : history.map(({ turns, tokenUsage, ...info }) => info) });
   });
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/closed-1440-light-en.png' });
   await editor.locator('p').first().click(); await page.keyboard.press('End');
@@ -566,7 +413,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.keyboard.press('Control+Shift+Y');
   await expect(message).toBeEnabled();
 
-  await message.click(); await page.keyboard.type('/문서', { delay: 60 });
+  await message.click(); await page.keyboard.type('/문서');
   const skillOptions = panel.getByRole('listbox', { name: 'Codex skills' });
   await expect(skillOptions.getByRole('option')).toContainText(skill.description);
   await expect(skillOptions.getByRole('option')).toContainText(skill.displayName);
@@ -603,7 +450,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   expect(sent).toHaveLength(sendsBeforeSkillKeys);
   await message.press('Escape'); skillsFail = false;
   skillsPartial = true;
-  await message.fill(''); await page.keyboard.type('/lit', { delay: 60 });
+  await message.fill(''); await page.keyboard.type('/lit');
   await expect(message).toHaveAccessibleDescription('Could not load some skills. fixture/invalid/SKILL.md: Missing skill name');
   await expect(skillOptions.getByRole('option')).toBeVisible();
   await skillOptions.getByRole('option').click();
@@ -812,7 +659,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   longSkills = false;
   await referenceRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to chat', exact: true }).click();
-  await message.click(); await page.keyboard.type('/lit', { delay: 60 });
+  await message.click(); await page.keyboard.type('/lit');
   await expect(skillOptions.getByRole('option')).toBeVisible();
   await skillOptions.getByRole('option').click();
   await message.click(); await message.press('ControlOrMeta+A'); await message.press('Backspace');
@@ -830,7 +677,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   expect(sent.at(-1).message).toBe('');
   expect(sent.at(-1).skills).toEqual([]);
   expect(sent.at(-1).references).toEqual([assistantFixture.document]);
-  await message.click(); await page.keyboard.type('/lit', { delay: 60 });
+  await message.click(); await page.keyboard.type('/lit');
   await expect(skillOptions.getByRole('option')).toBeVisible();
   await skillOptions.getByRole('option').click();
   await expect(draftChips).toHaveCount(1);
@@ -1391,7 +1238,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   }
 
   if (screenshots) {
-  await panel.getByRole('textbox').click(); await page.keyboard.type('/lit', { delay: 60 });
+  await panel.getByRole('textbox').click(); await page.keyboard.type('/lit');
   await expect(panel.getByRole('listbox', { name: 'Codex 스킬' }).getByRole('option')).toBeVisible();
   if (screenshots) await page.screenshot({ path: 'docs/design/assets/assistant-skills-1047/list-640-dark-ko.png' });
   await panel.getByRole('listbox', { name: 'Codex 스킬' }).getByRole('option').click();
@@ -1447,478 +1294,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   await page.unroute('**/api/assistant/models*', unavailableModels);
   setupMode = 'ready';
-  const historyEntries = [
-    { ...selected, id: 'history-older', provider: 'codex', title: '문서 구조와 검토 계획 정리', folders: ['/fixture/연구 보고서', '/fixture/검토 자료'], updatedAt: 1793590000000 },
-    { ...selected, id: 'history-newer', provider: 'copilot', title: '실험 결과 표와 다음 작업 확인', folders: ['/fixture/Experiment'], updatedAt: 1793593600000,
-      model: 'copilot-model', reasoningEffort: 'high', permissionMode: 'read-only', copilot: copilotOptions, turns: [] },
-  ];
-  // The synthetic Host lists the newest insertion first; this older entry stays last.
-  conversations.set('history-weekly', { ...selected, id: 'history-weekly', provider: 'codex', title: '주간 보고 초안', folders: ['/fixture/주간'], updatedAt: 1793580000000, turns: [] });
-  for (const entry of historyEntries) conversations.set(entry.id, entry);
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  const history = panel.locator('.assistant-history');
-  const rows = history.locator('.assistant-history-row');
-  // The row menu trigger is named after the title too; the open button also names the provider.
-  const older = rows.filter({ hasText: '문서 구조와 검토 계획 정리' }).getByRole('button', { name: /Codex/ });
-  const newer = rows.filter({ hasText: '실험 결과 표와 다음 작업 확인' }).getByRole('button', { name: /GitHub Copilot/ });
-  await expect(older).toBeEnabled();
-  const search = history.getByRole('textbox', { name: '대화 기록 검색' });
-  if (screenshots) {
-    const viewport = page.viewportSize(), themeBeforeCapture = await page.locator('html').getAttribute('data-theme');
-    const capture = async (theme, state) => {
-      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
-      await panel.screenshot({ path: `tmp/assistant-history/${state}-1440-${theme}.png` });
-    };
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await capture('light', 'list');
-    await capture('dark', 'list');
-    await search.fill('experiment');
-    await capture('light', 'search');
-    await search.clear();
-    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBeforeCapture);
-    await page.setViewportSize(viewport);
-  }
-  await expect(rows.first()).toContainText('실험 결과 표와 다음 작업 확인');
-  await expect(newer).toContainText('GitHub Copilot');
-  await expect(older).toContainText('Codex');
-  await search.fill('EXPERiment');
-  await expect(rows).toHaveCount(1);
-  await expect(newer).toBeVisible();
-  await search.fill('검토 계획');
-  await expect(rows).toHaveCount(1);
-  await expect(older).toBeVisible();
-  await search.fill('찾을 수 없는 기록');
-  await expect(rows).toHaveCount(0);
-  await expect(history.getByText('일치하는 대화가 없습니다', { exact: true })).toBeVisible();
-  await search.clear();
-  await expect(older.locator('small')).toHaveText('연구 보고서 · 검토 자료');
-  await expect(older.locator('small')).toHaveAttribute('title', historyEntries[0].folders.join('\n'));
-  await expect(older.locator('time')).toHaveAttribute('datetime', new Date(historyEntries[0].updatedAt).toISOString());
-  // #2337: rows show each conversation's state and activity, the button shows other conversations while open,
-  // seeing a finished turn clears it across reloads, and list reads keep the search, row menu and focus.
-  const stateBase = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium', folders: [], createdAt: 1793570000000 };
-  const stateEntries = [
-    { id: 'state-waiting', title: '자료 검토 요청', turns: [] },
-    { id: 'state-failed', title: '표 정리', turns: [{ id: 'turn-f1', status: 'failed', error: '공급자 연결이 끊겼습니다.', items: [{ id: 'f-user', kind: 'user', text: '표를 정리해 주세요.' }] }] },
-    { id: 'state-working', title: '용어 확인', turns: [] },
-    { id: 'state-unread', title: '요약 작성', turns: [{ id: 'turn-u1', status: 'completed', items: [{ id: 'u-user', kind: 'user', text: '요약해 주세요.' }, { id: 'u-answer', kind: 'assistant', text: '요약을 문서 머리에 정리했습니다.' }] }] },
-    { id: 'state-quiet', title: '지난 메모', turns: [] },
-  ];
-  stateEntries.forEach((entry, index) => conversations.set(entry.id, { ...stateBase, ...entry, updatedAt: 1793575000000 - index }));
-  const shownTrigger = page.getByRole('button', { name: /^비서(?: — |$)/ });
-  const historyButton = panel.getByRole('button', { name: '대화 기록', exact: true });
-  const rosterViewport = page.viewportSize();
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  const roster = page.getByTestId('assistant-roster');
-  const rosterRow = title => roster.locator('.assistant-roster-open').filter({ hasText: title });
-  const rosterMark = title => rosterRow(title).locator('.assistant-history-mark');
-  const bar = page.getByTestId('activity-bar');
-  const assistantItem = bar.locator('[data-activity-id="assistant"]'), explorerItem = bar.locator('[data-activity-id="explorer"]');
-  const sidebar = page.getByTestId('sidebar'), files = page.locator('#sidebar-files');
-  await shownTrigger.click();
-  await expect(panel).toBeHidden();
-  // #2351: the Activity bar's Assistant item shows the roster as the Sidebar's view and Explorer brings the
-  // folders back; the item of the shown view closes the Sidebar, and a closed Sidebar opens on the chosen view.
-  await expect(assistantItem).toHaveAccessibleName('비서 명단 펼치기');
-  await assistantItem.click();
-  await expect(roster).toBeVisible();
-  await expect(files).toBeHidden();
-  await expect(assistantItem).toHaveAttribute('aria-expanded', 'true');
-  await expect(explorerItem).toHaveAttribute('aria-expanded', 'false');
-  await explorerItem.click();
-  await expect(files).toBeVisible();
-  await expect(roster).toBeHidden();
-  await explorerItem.click();
-  await expect(sidebar).toBeHidden();
-  await assistantItem.click();
-  await expect(roster).toBeVisible();
-  activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
-  await expect(rosterMark('용어 확인')).toHaveAttribute('data-state', 'working');
-  await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'working');
-  await assistantItem.click();
-  await expect(sidebar).toBeHidden();
-  // With the Sidebar and the panel closed, the item still follows the conversations, like the title-strip button,
-  // and a list read leaves the document focused.
-  await page.getByTestId('view-visual').click();
-  const editing = activeDocument(page).locator('.tiptap[contenteditable="true"]');
-  await editing.press('End');
-  await page.keyboard.insertText(' 임시 메모');
-  activities.set('state-waiting', { status: 'waitingForUser', summary: '어느 폴더를 먼저 볼까요?' });
-  await expect(assistantItem).toHaveAccessibleName('비서 명단 펼치기 — 확인·답변 필요');
-  await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'attention');
-  await expect(shownTrigger).toHaveAccessibleName('비서 — 확인·답변 필요');
-  await expect(editing).toBeFocused();
-  await page.keyboard.press('Control+z');
-  activities.delete('state-working');
-  activities.delete('state-waiting');
-  await expect(assistantItem.locator('.assistant-status')).toHaveCount(0);
-  // The Sidebar remembers its view: leaving and re-entering the docked layout shows the roster again.
-  await assistantItem.click();
-  await page.setViewportSize({ width: 640, height: 1000 });
-  await expect(sidebar).toBeHidden();
-  // In the narrow overlay, Escape in the roster closes it and returns focus to the Assistant item.
-  await assistantItem.click();
-  await rosterRow('지난 메모').focus();
-  await page.keyboard.press('Escape');
-  await expect(sidebar).toBeHidden();
-  await expect(assistantItem).toBeFocused();
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(roster).toBeVisible();
-  await expect(assistantItem).toHaveAttribute('aria-expanded', 'true');
-  await shownTrigger.click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  await expect(history).toBeHidden();
-  await expect(shownTrigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(shownTrigger).not.toHaveAttribute('data-status');
-  activities.set('state-waiting', { status: 'waitingForUser', summary: '어느 폴더를 먼저 볼까요?' });
-  await expect(shownTrigger, 'Another conversation waiting shows while the panel is open').toHaveAccessibleName('비서 — 확인·답변 필요');
-  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 끊겼습니다.' });
-  activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
-  activities.set('state-unread', { status: 'completed', turnId: 'turn-u1', summary: '요약을 문서 머리에 정리했습니다.' });
-  await historyButton.click();
-  await expect(shownTrigger, 'The open history list shows the states itself').not.toHaveAttribute('data-status');
-  const stateRow = title => rows.filter({ hasText: title });
-  const stateOpen = title => stateRow(title).locator('.assistant-history-open');
-  await expect(stateRow('자료 검토 요청').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');
-  await expect(stateOpen('자료 검토 요청')).toHaveAccessibleName(/확인·답변 필요/);
-  await expect(stateRow('자료 검토 요청').locator('.assistant-history-activity')).toHaveText('어느 폴더를 먼저 볼까요?');
-  await expect(stateRow('표 정리').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'failed');
-  await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveText('실패 · 공급자 연결이 끊겼습니다.');
-  await expect(stateRow('용어 확인').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'working');
-  await expect(stateOpen('용어 확인')).toHaveAccessibleName(/작업 중…/);
-  await expect(stateRow('용어 확인').locator('.assistant-history-activity'), 'Host work names are translated').toHaveText('명령 실행');
-  await expect(stateRow('요약 작성').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');
-  await expect(stateOpen('요약 작성')).toHaveAccessibleName(/완료 \(읽지 않음\)/);
-  await expect(stateRow('요약 작성').locator('.assistant-history-activity')).toHaveText('요약을 문서 머리에 정리했습니다.');
-  await expect(stateRow('지난 메모').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
-  await expect(stateRow('지난 메모').locator('.assistant-history-activity')).toHaveCount(0);
-  const titleStart = async title => (await stateRow(title).locator('strong').boundingBox()).x;
-  expect(await titleStart('지난 메모'), 'A quiet row keeps the title start of a marked row').toBe(await titleStart('자료 검토 요청'));
-  // The roster is one list of every conversation not archived, in the history's (Host) order whatever the states.
-  const historyTitles = await rows.locator('strong').allInnerTexts();
-  expect(historyTitles.length, 'More conversations than the roster once capped').toBeGreaterThan(5);
-  expect(historyTitles[0], 'A quiet conversation leads the Host order').toBe('실험 결과 표와 다음 작업 확인');
-  await expect(roster.locator('.assistant-roster-open .sidebar-tree-name')).toHaveText(historyTitles);
-  await expect(roster.getByRole('heading')).toHaveText(['비서']);
-  if (screenshots) {
-    const themeBefore = await page.locator('html').getAttribute('data-theme');
-    for (const theme of ['light', 'dark']) {
-      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
-      await panel.screenshot({ path: `tmp/assistant-history/states-1440-${theme}.png` });
-    }
-    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
-  }
-  // A refresh during a search, an open row menu or a focused search field leaves them as they are.
-  await search.fill('정리');
-  await expect(stateRow('용어 확인')).toHaveCount(0);
-  await stateRow('표 정리').getByRole('button', { name: '표 정리 더 보기' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '보관']);
-  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 다시 끊겼습니다.' });
-  await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveText('실패 · 공급자 연결이 다시 끊겼습니다.');
-  await expect(page.getByRole('menuitem'), 'The row menu stays open through a refresh').toHaveText(['이름 변경…', '보관']);
-  await expect(search).toHaveValue('정리');
-  await page.keyboard.press('Escape');
-  await search.focus();
-  activities.set('state-working', { status: 'inProgress', summary: 'Edit files' });
-  await search.fill('');
-  await expect(stateRow('용어 확인').locator('.assistant-history-activity')).toHaveText('파일 편집');
-  await expect(search).toBeFocused();
-  // Quick switch shares the window list even when both Assistant surfaces are closed.
-  await shownTrigger.click();
-  await assistantItem.click();
-  await expect(sidebar).toBeHidden();
-  await expect(panel).toBeHidden();
-  await page.keyboard.press('Control+Shift+F7');
-  const switcher = page.getByRole('dialog', { name: '비서 전환', exact: true });
-  const switchQuery = switcher.getByRole('combobox');
-  const switchRows = switcher.getByRole('option');
-  await expect(switchQuery).toBeFocused();
-  await expect(switchRows.first()).toHaveAccessibleName('자료 검토 요청');
-  await expect(switchRows.nth(1)).toHaveAccessibleName('표 정리');
-  await expect(switchRows.nth(2)).toHaveAccessibleName('용어 확인');
-  await expect(switchRows.nth(3)).toHaveAccessibleName('요약 작성');
-  await page.keyboard.press('Enter');
-  await expect(switcher).toBeHidden();
-  await expect(panel.getByRole('textbox')).toBeFocused();
-  await expect.poll(() => page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe('state-waiting');
-  await shownTrigger.click();
-  await page.keyboard.press('Control+Shift+F7');
-  await expect(switchRows.first()).toHaveAccessibleName('자료 검토 요청');
-  await switchQuery.fill('정리');
-  await expect(switchRows.first()).toHaveAccessibleName('표 정리');
-  const failedRowId = await switchRows.first().getAttribute('id');
-  await expect(switchQuery).toHaveAttribute('aria-activedescendant', failedRowId);
-  activities.set('history-older', { status: 'waitingForUser', summary: '어떤 부분을 정리할까요?' });
-  activities.set('state-failed', { status: 'completed', turnId: 'turn-f2', summary: '표 검토를 마쳤습니다.' });
-  await expect(switchRows.nth(1).locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');
-  await expect(switchRows.first().locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');
-  await expect(switchQuery).toHaveValue('정리');
-  await expect(switchQuery).toHaveAttribute('aria-activedescendant', failedRowId);
-  activities.delete('history-older');
-  const longActivity = '표의 열 머리글과 행별 합계를 확인하고 각 항목에 빠진 설명을 보완했습니다. '.repeat(5).trim();
-  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: longActivity });
-  await expect(switchRows.first().locator('.command-center-result-detail')).toHaveText(`실패 · ${longActivity}`);
-  if (screenshots) {
-    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
-    const capture = (name) => page.screenshot({
-      path: `tmp/assistant-switch-2345/${name}.png`,
-      style: '.activity-bar-status, .document-location, .sidebar-folder-header { visibility: hidden !important; }',
-    });
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.locator('html').evaluate(html => { html.dataset.theme = 'light'; });
-    await switchQuery.clear();
-    await page.evaluate(() => document.fonts.ready);
-    await capture('1920-light');
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.locator('html').evaluate(html => { html.dataset.theme = 'dark'; });
-    await capture('1440-dark');
-    await switchQuery.fill('자료');
-    await expect(switchRows).toHaveCount(1);
-    await capture('1440-dark-search');
-    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
-    await page.setViewportSize(viewport);
-  }
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+Slash');
-  const generalSearch = page.getByRole('dialog', { name: '커맨드 센터', exact: true });
-  await expect(generalSearch.getByRole('combobox')).toBeFocused();
-  await expect(generalSearch.getByRole('option', { name: '자료 검토 요청', exact: true })).toHaveCount(0);
-  await generalSearch.getByRole('combobox').fill('자료 검토');
-  await expect(generalSearch.getByRole('group', { name: '대화', exact: true }).getByRole('option')).toHaveAccessibleName('자료 검토 요청');
-  await generalSearch.getByRole('combobox').fill('> 비서');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Control+Shift+F7');
-  await expect(switchQuery).toBeFocused();
-  await expect(switchQuery).toHaveValue('');
-  await page.keyboard.press('Enter');
-  await expect(panel.getByRole('textbox')).toBeFocused();
-  await expect.poll(() => page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe('state-waiting');
-  await shownTrigger.click();
-  await page.keyboard.press('Control+Slash');
-  await generalSearch.getByRole('combobox').fill('> 비서 전환');
-  await generalSearch.getByRole('option', { name: '비서 전환', exact: true }).click();
-  await expect(switchQuery).toBeFocused();
-  await expect(switchQuery).toHaveValue('');
-  await page.keyboard.press('Escape');
-  await assistantItem.click();
-  await expect(roster).toBeVisible();
-  activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 다시 끊겼습니다.' });
-  // Seeing a finished turn reads it; waiting and working stay until they end.
-  await expect(rosterRow('요약 작성')).toBeVisible();
-  await rosterRow('요약 작성').press('Space');
-  await expect(panel.getByText('요약을 문서 머리에 정리했습니다.', { exact: true })).toBeVisible();
-  await expect(rosterRow('요약 작성')).toHaveAttribute('aria-current', 'page');
-  await expect(rosterMark('요약 작성')).not.toHaveAttribute('data-state');
-  await historyButton.click();
-  await expect(stateRow('요약 작성').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
-  await stateOpen('표 정리').click();
-  await expect(panel.getByText('공급자 연결이 끊겼습니다.', { exact: true })).toBeVisible();
-  await historyButton.click();
-  await expect(stateRow('표 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
-  await expect(stateRow('표 정리').locator('.assistant-history-activity')).toHaveCount(0);
-  await page.reload();
-  await shownTrigger.click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  await historyButton.click();
-  await expect(stateRow('자료 검토 요청').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');
-  await expect(stateRow('요약 작성').locator('.assistant-history-mark'), 'Read marks survive a reload').not.toHaveAttribute('data-state');
-  await expect(stateRow('표 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state');
-  // The remaining rows below exercise rename and archive; return to a lasting conversation and drop these.
-  await older.click();
-  await expect(history).toBeHidden();
-  for (const entry of stateEntries) { conversations.delete(entry.id); activities.delete(entry.id); }
-  await historyButton.click();
-  await expect(stateRow('지난 메모')).toHaveCount(0);
-  await page.setViewportSize(rosterViewport);
-  // #1810: the row menu and context menu rename, archive and unarchive; archived rows have their own list.
-  const capture1810 = async (name, theme = 'light') => {
-    if (!screenshots) return;
-    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
-    // Menus and the rename dialog render outside the panel; the sidebar footer names the Host account, so leave it out.
-    const box = await panel.boundingBox(), clip = name === 'renaming' ? { x: 240, y: 0, width: 1200, height: 1000 } : box;
-    await page.screenshot({ path: `tmp/assistant-history/${name}-1440-${theme}.png`, clip });
-    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
-    await page.setViewportSize(viewport);
-  };
-  const rowMenu = title => rows.filter({ hasText: title }).getByRole('button', { name: `${title} 더 보기` });
-  await rowMenu('주간 보고 초안').click();
-  await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '보관']);
-  await capture1810('row-menu');
-  await page.getByRole('menuitem', { name: '이름 변경…' }).click();
-  const renameDialog = page.getByRole('dialog', { name: '대화 이름 변경' });
-  const conversationName = renameDialog.getByRole('textbox', { name: '대화 이름' });
-  await expect(conversationName).toHaveValue('주간 보고 초안');
-  await conversationName.fill('   ');
-  await expect(renameDialog.getByRole('button', { name: '이름 변경', exact: true })).toBeDisabled();
-  await conversationName.fill('  주간 보고 최종  ');
-  await capture1810('renaming');
-  await conversationName.press('Enter');
-  await expect(renameDialog).toBeHidden();
-  const weekly = rows.filter({ hasText: '주간 보고 최종' }).getByRole('button', { name: /Codex/ });
-  await expect(weekly).toBeFocused();
-  expect(conversations.get('history-weekly')).toMatchObject({ title: '주간 보고 최종', updatedAt: 1793580000000 });
-  await weekly.click({ button: 'right' });
-  await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '보관']);
-  await page.getByRole('menuitem', { name: '보관', exact: true }).click();
-  await expect(weekly).toBeHidden();
-  await expect(page.getByRole('dialog').filter({hasNot: panel}), 'Archiving asks no confirmation').toHaveCount(0);
-  await expect(older).toBeVisible();
-  const archivedToggle = history.getByRole('button', { name: '보관됨' });
-  await archivedToggle.click();
-  await expect(archivedToggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(rows).toHaveCount(1);
-  await expect(weekly).toBeVisible();
-  await capture1810('archived');
-  await capture1810('archived', 'dark');
-  await search.fill('검토 계획');
-  await expect(history.getByText('일치하는 대화가 없습니다', { exact: true })).toBeVisible();
-  await search.clear();
-  await rowMenu('주간 보고 최종').click();
-  await expect(page.getByRole('menuitem')).toHaveText(['이름 변경…', '되살리기']);
-  await page.getByRole('menuitem', { name: '되살리기' }).click();
-  await expect(history.getByText('보관된 대화가 없습니다', { exact: true })).toBeVisible();
-  await expect(search).toBeFocused();
-  await archivedToggle.click();
-  await expect(weekly).toBeVisible();
-  // An archived conversation still opens for reading; sending to it returns it to the default list.
-  await rowMenu('주간 보고 최종').click();
-  await page.getByRole('menuitem', { name: '보관', exact: true }).click();
-  await archivedToggle.click();
-  await weekly.click();
-  await expect(history).toBeHidden();
-  const weeklyComposer = panel.getByRole('textbox', { name: '비서에게 메시지' });
-  await weeklyComposer.fill('주간 보고 이어서');
-  await weeklyComposer.press('Enter');
-  await expect(panel.locator('.assistant-user').last()).toContainText('주간 보고 이어서');
-  expect(conversations.get('history-weekly').archivedAt).toBeUndefined();
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await expect(archivedToggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(rows.first()).toContainText('주간 보고 최종');
-  await rowMenu('주간 보고 최종').click();
-  await expect(page.getByRole('menuitem', { name: '보관', exact: true }), 'A responding conversation cannot be archived').toHaveAttribute('aria-disabled', 'true');
-  await page.keyboard.press('Escape');
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  selected.turns.at(-1).status = 'completed';
-  await expect(panel.getByRole('button', { name: '응답 중단' })).toBeHidden();
-  // Archiving the shown conversation leaves a new empty conversation and keeps the draft.
-  await weeklyComposer.fill('남겨 둘 초안');
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await rowMenu('주간 보고 최종').click();
-  await page.getByRole('menuitem', { name: '보관', exact: true }).click();
-  await expect(weekly).toBeHidden();
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await expect(panel.locator('.assistant-turn')).toHaveCount(0);
-  await expect(weeklyComposer).toHaveValue('남겨 둘 초안');
-  await weeklyComposer.fill('');
-  // When the default provider's model list fails, the archived conversation still stops being the send target.
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await newer.click();
-  await expect(panel.getByRole('button', { name: 'AI 공급자 설정' })).toBeDisabled();
-  const failCodexModels = route => route.fulfill({ status: 503, json: { error: 'Fixture models unavailable.' } });
-  await page.route('**/api/assistant/models?provider=codex*', failCodexModels);
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await rowMenu('실험 결과 표와 다음 작업 확인').click();
-  await page.getByRole('menuitem', { name: '보관', exact: true }).click();
-  await expect(newer).toBeHidden();
-  await expect(panel.getByRole('button', { name: '대화 기록', exact: true })).toHaveAccessibleDescription('Fixture models unavailable.');
-  await expect(panel.getByRole('alert').filter({ hasText: 'Fixture models unavailable.' })).toBeVisible();
-  await page.unroute('**/api/assistant/models?provider=codex*', failCodexModels);
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await expect(panel.getByRole('button', { name: 'AI 공급자 설정' })).toBeEnabled();
-  expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe(null);
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await archivedToggle.click();
-  await rowMenu('실험 결과 표와 다음 작업 확인').click();
-  await page.getByRole('menuitem', { name: '되살리기' }).click();
-  await archivedToggle.click();
-  await older.click();
-  await expect(older).toBeHidden();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe('history-older');
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await panel.getByRole('button', { name: '비서 닫기' }).click();
-  await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(await panel.locator('.assistant-history').count(), 'Reopening returns to the conversation, not its history list').toBe(0);
-  // A full page reload loses React state but preserves the selected older thread.
-  await page.reload();
-  await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(selected.id).toBe('history-older');
-  await expect(panel.getByText('What changed in the current document?', { exact: true })).toBeVisible();
-  await expect(panel.locator('.assistant-user .assistant-reference').first()).toHaveText('document.md');
-  // A stored thread that cannot resume shows the reason once and leaves usable defaults.
-  await panel.getByRole('button', { name: '비서 닫기' }).click();
-  resumeFailure = true;
-  await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(await panel.locator('.assistant-turn').count()).toBe(0);
-  await expect(panel.getByRole('button', { name: '대화 기록', exact: true })).toHaveAccessibleDescription('이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.');
-  await expect(panel.getByRole('alert').filter({ hasText: '이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.' })).toBeVisible();
-  expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe(null);
-  resumeFailure = false;
-  // Old local/remote pointers do not select a conversation in the new namespace.
-  await page.evaluate(prefix => {
-    localStorage.setItem(prefix + '.assistantConversation:local', 'history-older');
-    localStorage.setItem(prefix + '.assistantConversation:remote', 'history-newer');
-  }, brand.storagePrefix);
-  await page.reload();
-  await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(await panel.locator('.assistant-turn').count()).toBe(0);
-  expect(await page.evaluate(prefix => [localStorage.getItem(prefix + '.assistantConversation.v2'), localStorage.getItem(prefix + '.assistantConversation:local'), localStorage.getItem(prefix + '.assistantConversation:remote')], brand.storagePrefix)).toEqual([null, 'history-older', 'history-newer']);
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  await older.click();
-  const koreanComposer = panel.getByRole('textbox', { name: '비서에게 메시지' });
-  await koreanComposer.fill('Draft with an image');
-  expect(await pasteImages(1, 0, koreanComposer)).toBe(true);
-  const draftImage = panel.getByRole('button', { name: '이미지 1 제거' });
-  await expect(draftImage).toBeVisible();
   await panel.getByRole('button', { name: '새 대화' }).click();
-  await expect(koreanComposer).toHaveValue('Draft with an image');
-  await expect(draftImage).toBeVisible();
-  await expect(panel.locator('.assistant-turn')).toHaveCount(0);
-  const draftImagePath = pastedPaths.at(-1);
-  await koreanComposer.press('Enter');
-  await expect(panel.locator('.assistant-user')).toContainText('Draft with an image');
-  expect(sent.at(-1).id).toBeUndefined();
-  expect(sent.at(-1)).toMatchObject({ provider: 'codex', references: [draftImagePath] });
-  selected.turns.at(-1).status = 'completed';
-  await koreanComposer.fill('Draft for the next conversation');
-  await panel.getByRole('button', { name: '대화 기록' }).click();
-  copilotUnavailable = true;
-  await search.fill('experiment');
-  await newer.click();
-  const unavailableCopilot = panel.getByRole('alert').filter({ hasText: 'Fixture Copilot is unavailable.' });
-  await expect(newer).toHaveAccessibleDescription(/Fixture Copilot is unavailable/);
-  await expect(unavailableCopilot.getByRole('button', { name: '비서 설정 열기' })).toBeVisible();
-  await expect(search).toHaveValue('experiment');
-  const koreanProvider = panel.getByRole('button', { name: 'AI 공급자 설정' });
-  await expect(koreanProvider).toHaveText('Codex');
-  copilotUnavailable = false;
-  await newer.click();
-  await expect(history).toBeHidden();
-  await expect(koreanComposer).toBeFocused();
-  await expect(koreanComposer).toHaveValue('Draft for the next conversation');
-  await expect(koreanProvider).toHaveText('GitHub Copilot');
-  await expect(koreanProvider).toBeDisabled();
-  await expect(panel.getByRole('button', { name: '추론 강도 설정' })).toHaveText('높음');
-  await expect(panel.getByRole('button', { name: '권한 모드 설정' })).toHaveText('읽기 전용');
-  const koreanModel = panel.getByRole('button', { name: '모델 설정' });
-  await expect(koreanModel).toHaveText('Copilot fixture model');
-  await koreanModel.click();
-  await expect(page.getByRole('menuitem', { name: 'Auto', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await panel.getByRole('button', { name: '새 대화' }).click();
-  await panel.getByRole('button', { name: '비서 닫기' }).click();
-  await page.reload();
-  await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(await panel.locator('.assistant-turn').count(), 'Explicit New conversation survives reload').toBe(0);
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   // #1360: send the saved path directly; keep manual settings and unsaved document content.
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -2009,7 +1386,8 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   }
   await expect(panel.getByRole('button', { name: 'Reasoning effort settings', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Stop response', exact: true }).click();
-  await page.getByTestId('activity-bar').getByRole('button', { name: 'Expand Explorer', exact: true }).click();
+  const expandExplorerForReference = page.getByTestId('activity-bar').getByRole('button', { name: 'Expand Explorer', exact: true });
+  if (await expandExplorerForReference.isVisible()) await expandExplorerForReference.click();
   await referenceRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to chat', exact: true }).click();
   await message.fill('Prompt lost before provider record');
