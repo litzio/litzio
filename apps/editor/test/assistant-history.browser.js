@@ -146,7 +146,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   await expect(older.locator('small')).toHaveText('연구 보고서 · 검토 자료');
   await expect(older.locator('small')).toHaveAttribute('title', historyEntries[0].folders.join('\n'));
   await expect(older.locator('time')).toHaveAttribute('datetime', new Date(historyEntries[0].updatedAt).toISOString());
-  // #2337: rows show each conversation's state and activity, the button shows other conversations while open,
+  // #2337: rows show each conversation's state and activity, the Activity bar item shows other conversations while the panel is open,
   // seeing a finished turn clears it across reloads, and list reads keep the search, row menu and focus.
   const stateBase = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium', folders: [], createdAt: 1793570000000 };
   const stateEntries = [
@@ -189,8 +189,8 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'working');
   await assistantItem.click();
   await expect(sidebar).toBeHidden();
-  // With the Sidebar and the panel closed, the item still follows the conversations, like the title-strip button,
-  // and a list read leaves the document focused.
+  // With the Sidebar and the panel closed, the item still follows the conversations, and a list read leaves the
+  // document focused.
   await page.getByTestId('view-visual').click();
   const editing = activeDocument(page).locator('.tiptap[contenteditable="true"]');
   await editing.press('End');
@@ -198,9 +198,54 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   activities.set('state-waiting', { status: 'waitingForUser', summary: '어느 폴더를 먼저 볼까요?' });
   await expect(assistantItem).toHaveAccessibleName('비서 명단 펼치기 — 확인·답변 필요');
   await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'attention');
-  await expect(shownTrigger).toHaveAccessibleName('비서 — 확인·답변 필요');
   await expect(editing).toBeFocused();
+  if (screenshots) {
+    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
+    const captureStates = async name => {
+      for (const [width, height] of [[1920, 1080], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        for (const theme of ['light', 'dark']) {
+          await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({ path: `tmp/assistant-status-2367/${name}-${width}-${theme}.png`,
+            style: '.activity-bar-status, .document-location, .sidebar-folder-header { visibility: hidden !important; }' });
+        }
+      }
+    };
+    await captureStates('attention');
+    const waiting = activities.get('state-waiting');
+    activities.delete('state-waiting');
+    await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'working');
+    await captureStates('working');
+    activities.set('state-waiting', waiting);
+    await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'attention');
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
+    await page.setViewportSize(viewport);
+  }
   await page.keyboard.press('Control+z');
+  // #2367: tab full screen hides the Activity bar, so the title-strip button carries the status there, and only there.
+  const titleAssistant = page.locator('.title-actions .assistant-trigger');
+  await page.keyboard.press('F11');
+  await expect(bar).toBeHidden();
+  await expect(titleAssistant).toHaveAccessibleName('비서 — 확인·답변 필요');
+  await expect(titleAssistant).toHaveAttribute('data-status', 'attention');
+  await expect(titleAssistant.locator('.assistant-status')).toBeVisible();
+  if (screenshots) {
+    const viewport = page.viewportSize(), themeBefore = await page.locator('html').getAttribute('data-theme');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    for (const theme of ['light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: `tmp/assistant-status-2367/fullscreen-attention-1920-${theme}.png` });
+    }
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
+    await page.setViewportSize(viewport);
+  }
+  await page.keyboard.press('F11');
+  await expect(bar).toBeVisible();
+  await expect(titleAssistant).toHaveAccessibleName('비서');
+  await expect(titleAssistant.locator('.assistant-status')).toHaveCount(0);
+  await expect(assistantItem.locator('.assistant-status')).toHaveAttribute('data-status', 'attention');
   activities.delete('state-working');
   activities.delete('state-waiting');
   await expect(assistantItem.locator('.assistant-status')).toHaveCount(0);
@@ -221,14 +266,14 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   await expect(panel.getByRole('textbox')).toBeEnabled();
   await expect(history).toBeHidden();
   await expect(shownTrigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(shownTrigger).not.toHaveAttribute('data-status');
+  await expect(assistantItem.locator('.assistant-status')).toHaveCount(0);
   activities.set('state-waiting', { status: 'waitingForUser', summary: '어느 폴더를 먼저 볼까요?' });
-  await expect(shownTrigger, 'Another conversation waiting shows while the panel is open').toHaveAccessibleName('비서 — 확인·답변 필요');
+  await expect(assistantItem, 'Another conversation waiting shows while the panel is open').toHaveAccessibleName('비서 명단 접기 — 확인·답변 필요');
   activities.set('state-failed', { status: 'failed', turnId: 'turn-f1', summary: '공급자 연결이 끊겼습니다.' });
   activities.set('state-working', { status: 'inProgress', summary: 'Run command' });
   activities.set('state-unread', { status: 'completed', turnId: 'turn-u1', summary: '요약을 문서 머리에 정리했습니다.' });
   await historyButton.click();
-  await expect(shownTrigger, 'The open history list shows the states itself').not.toHaveAttribute('data-status');
+  await expect(assistantItem.locator('.assistant-status'), 'The open history list shows the states itself').toHaveCount(0);
   const stateRow = title => rows.filter({ hasText: title });
   const stateOpen = title => stateRow(title).locator('.assistant-history-open');
   await expect(stateRow('자료 검토 요청').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'waiting');

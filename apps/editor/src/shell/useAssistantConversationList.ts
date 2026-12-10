@@ -52,9 +52,9 @@ export function switchableConversations(entries: readonly AssistantConversationL
     .sort((a, b) => rank(a.state) - rank(b.state));
 }
 
-/** The title-strip Assistant button's three shapes. */
+/** The three shapes of the Assistant status (the Activity bar item, or the title-strip button in full screen). */
 export type AssistantButtonStatus = "working" | "completed" | "attention" | undefined;
-/** Waiting and an unseen failure both ask for the user; the button keeps its three shapes. */
+/** Waiting and an unseen failure both ask for the user; the status keeps its three shapes. */
 export function buttonStatusOf(state: ConversationState | undefined): AssistantButtonStatus {
   return state === "waiting" || state === "failed" ? "attention" : state === "working" ? "working" : state === "unread" ? "completed" : undefined;
 }

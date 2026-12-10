@@ -120,7 +120,7 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   expect(await panel.locator('.assistant-question-answer').evaluate(el => getComputedStyle(el).fontWeight)).toBe(weights[0]);
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   addQuestion('host-question');
-  await expect(trigger).toHaveAttribute('data-status', 'attention');
+  await expect(page.getByTestId('activity-bar').locator('[data-activity-id="assistant"] .assistant-status')).toHaveAttribute('data-status', 'attention');
   await trigger.click();
   await page.setViewportSize({ width: 1440, height: 620 });
   await pending.getByRole('radio', { name: 'Write another answer' }).check();

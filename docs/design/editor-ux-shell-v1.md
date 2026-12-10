@@ -1859,9 +1859,12 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   bar's left edge. The Sidebar remembers its last view as page memory beside its open state, so a layout change
   or Settings reopens the same view. The Assistant item's accessible name and tooltip are **Expand Assistant
   roster / 비서 명단 펼치기** or **Collapse Assistant roster / 비서 명단 접기**, followed by the conversations'
-  combined status when there is one. Its icon carries the title-strip Assistant button's status mark
-  (the same value and three shapes: waiting or failed, working, finished and unseen) at its top-right corner, with
-  no count; it follows the conversation list's reads even while the Sidebar is closed. Both items stay in the top
+  combined status when there is one. Its icon carries the [conversations' status mark](main-agent-v1.md#대화와-표시)
+  (three shapes: waiting or failed, working, finished and unseen) at its top-right corner, with no count; it
+  follows the conversation list's reads even while the Sidebar is closed. While the bar is visible this item is the
+  status's only place and the title-strip Assistant button only opens and closes the Assistant panel; in
+  [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
+  status name instead. Both items stay in the top
   group, outside More.
 - **Middle group:** Template gallery, then each plugin's primary screen in the screen list's order.
   Choosing one opens or selects its task tab (the same handlers as Command Center); the item for the
