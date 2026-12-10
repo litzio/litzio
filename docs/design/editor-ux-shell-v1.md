@@ -2098,6 +2098,11 @@ reachable by Tab. The file tree keeps its own arrow-key navigation. Activating a
 starting a new one dismisses the narrow Explorer overlay, as file activation does. Closing the
 overlaid Assistant returns focus to the Explorer toggle. [Conversation behavior](main-agent-v1.md#대화와-표시).
 
+Korean captures with sample conversations show [1920px light](assets/assistant-roster-2344/after-1920-light.png),
+[1440px light](assets/assistant-roster-2344/after-1440-light.png), [1440px dark](assets/assistant-roster-2344/after-1440-dark.png)
+and [640px dark overlay](assets/assistant-roster-2344/after-640-dark.png). The [empty section](assets/assistant-roster-2344/after-1440-empty.png)
+and [independent list scrolling](assets/assistant-roster-2344/after-1440-overflow.png) show the two height limits.
+
 ## Narrow Explorer overlay (#1455)
 
 Explorer and Assistant use the existing 1100px Assistant boundary through the shared
