@@ -36,6 +36,9 @@ import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth } from "./shell/AssistantPanel.tsx";
+import { AssistantConversationTab, conversationTabItems } from "./shell/AssistantConversationTab.tsx";
+import { tabConversation, useAssistantReadTab } from "./shell/conversation-tabs.ts";
+import type { AssistantConversationInfo } from "../shared/assistant.ts";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
 import { useMessageState } from "./ui-message.ts";
@@ -117,6 +120,7 @@ const hasVisiblePopup = (includeMenus = false) => [...globalThis.document.queryS
 type ClosedTab =
   | { kind: "file"; path: string }
   | ({ kind: "screen" } & ScreenTarget)
+  | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
   | { kind: "settings" | "templates" };
 
 const CLOSED_TAB_LIMIT = 10;
@@ -403,7 +407,6 @@ function EditorApp() {
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
     title: tab.fileTarget ? screenFileNames[screenFiles.indexOf(tab.fileTarget.path)]! : tab.label ?? tab.screen?.title ?? "",
   })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []), ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
-  const allTabs = [...taskTabs, ...tabs];
   const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
   useEffect(() => {
     const query = matchMedia("(max-width: 64rem)");
@@ -638,16 +641,26 @@ function EditorApp() {
   const emptyEditorRef = useRef<DocumentEditorHandle>(null);
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
+  const assistantReadId = useAssistantReadTab(activeId, navigation);
   const assistant = useAssistantWindow({ available: assistantAvailable, windowId, open: assistantOpen, setOpen: setAssistantOpen,
     returnFocus: assistantReturn, toggle: assistantToggle, commandOpen,
     sidebar: { rosterShown: !fullscreen && sidebarOpen && sidebarView === "assistant", overlay: sidebarOverlay, close: closeSidebar },
-    folders: openedFolderPaths, activeScreen: activeViewTab?.screen ? activeViewTab : undefined, session,
-    notificationButton: () => notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null });
+    folders: openedFolderPaths, activeScreen: viewTabs.find(tab => tab.id === assistantReadId && tab.screen),
+    session: assistantReadId ? sessions.current.get(assistantReadId) : undefined,
+    notificationButton: () => notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null,
+    tabs: { navigation, focusOnly, besideDisabled: !canSplit || fullscreen, select: id => activateTab(id), place: (id, beside) => {
+      if (sidebarOverlay) closeSidebar();
+      if (assistantOverlay) setAssistantOpen(false);
+      focusAfterClose.current = true;
+      placeTab(id, beside && canSplit && !fullscreen ? navigation.groups.find(group => group.id !== navigation.focused)?.id ?? rightGroup : navigation.focused);
+    } } });
+  const allTabs = [...taskTabs, ...conversationTabItems(assistant.tabs.open, assistant.list), ...tabs];
   // Show Outline only beside a native document while retaining the user's docking choice.
   const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind === "native";
-  const { splitLeftFocus, splitLeftDockedPanel } = useSplitPanelGroup({
+  const { splitLeftFocus, splitLeftDockedPanel, panelHeld } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });
+  const documentPanelShown = documentPanelOpen || panelHeld;
   const nativeSession = session?.kind === "native" ? session : undefined;
   // A fresh editor action replaces an older shell notice such as Copy path.
   useLayoutEffect(() => { if (nativeSession?.noticeAction) setNotice(""); }, [nativeSession?.noticeAction]);
@@ -655,6 +668,9 @@ function EditorApp() {
     editorRef = emptyEditorRef, document, outlineStore, view = "visual",
     imageChoice = null, imageReturnFocus = emptyImageRef,
   } = nativeSession ?? {};
+  // A panel held through a press keeps the outline it showed.
+  const shownOutline = useRef(outlineStore);
+  if (documentPanelOpen) shownOutline.current = document ? outlineStore : undefined;
   const imageClient = imageChoice?.client ?? getHostClient();
   const browseImages = useCallback((path: string) => browseHostFolder(path, "image", imageClient), [imageClient]);
   const imagePlaces = useCallback(() => folderPlaces(imageClient), [imageClient]);
@@ -1484,6 +1500,14 @@ function EditorApp() {
       closeViewTab(viewTab);
       return true;
     }
+    if (tabConversation(id)) {
+      if (busy || continuation) return false;
+      // The conversation keeps working on the Host; only this view closes, without asking. Its unsent text comes back
+      // when the tab is reopened.
+      const closed = assistant.tabs.close(id);
+      if (closed) rememberClosedTab({ kind: "conversation", ...closed });
+      navigate({ type: "close", id }); focusAfterClose.current = true; return true;
+    }
     if (id === "settings" || id === "templates") {
       if (busy || continuation) return false;
       rememberClosedTab({ kind: id });
@@ -1692,6 +1716,15 @@ function EditorApp() {
         if (message) setError(message);
       } else if (tab.kind === "screen") {
         await reopenScreen(tab);
+      } else if (tab.kind === "conversation") {
+        // An open tab of the conversation is chosen; its composer takes the kept text only while empty. Text it could not
+        // take stays in the history below the next record, so it neither replaces typing nor blocks older records.
+        if (assistant.tabs.reveal(tab.entry.id)) {
+          if (tab.draft && !assistant.tabs.restoreDraft(tab.entry.id, tab.draft)) closedTabs.current.splice(Math.max(0, closedTabs.current.length - 1), 0, tab);
+        } else if (!assistant.tabs.openTab(tab.entry, false, tab.draft)) {
+          closedTabs.current.push(tab);
+          setError({ key: "Wait for the current operation to finish." });
+        }
       } else if (tab.kind === "settings") {
         focusAfterClose.current = true;
         openSettingsTab();
@@ -2392,11 +2425,42 @@ function EditorApp() {
         icon: <PluginIcon client={getHostClient()} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} /> };
     })];
 
+  /** What the window does for an Assistant view, the panel or a conversation tab. */
+  const assistantActions = {
+    settingsDisabled, onTurnFinished: onAssistantTurnFinished,
+    onOpen: (path: string, client: HostClient) => openAbsoluteFileLink(path, path, client, true),
+    onUndoChange: async (path: string, undo: () => Promise<unknown>) => {
+      if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
+      const affected = tabs.filter(tab => tab.path === path);
+      for (const [group, pending] of pendingOpens.current) if (pending.path === path) cancelOpen(group);
+      operationRef.current = true; setFileOperationPending(true);
+      const owners = affected.flatMap(tab => { const owner = sessions.current.get(tab.id); return owner ? [owner] : []; });
+      owners.forEach(owner => owner.suspendRecovery());
+      try {
+        const snapshots = () => JSON.stringify(affected.map(tab => [sessions.current.get(tab.id)?.getSnapshot(), sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()]));
+        const recovery = async () => (await recoveryStorage.list()).filter(record => record.path === path).sort((a,b) => a.id.localeCompare(b.id));
+        const before = snapshots(), records = await recovery();
+        if (affected.some(tab => sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()) || records.length) {
+          undoFocus.current = globalThis.document.activeElement as HTMLElement;
+          const confirmed = await new Promise<boolean>(resolve => setUndoConfirmation({ name: splitDocumentPath(path).name, resolve }));
+          setUndoConfirmation(undefined);
+          if (!confirmed) return false;
+        }
+        if (before !== snapshots() || JSON.stringify(records) !== JSON.stringify(await recovery())) throw new Error(i18n.t("The file changed during the operation. Review it and try again."));
+        await undo();
+        for (const record of records) await recoveryStorage.delete(record.id);
+        await Promise.all(affected.map(tab => sessions.current.get(tab.id)?.reloadFromDisk()));
+        return true;
+      } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
+    },
+    onSettings: () => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); },
+  };
+
   return (<>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
-      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelOpen ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
+      style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelShown ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       {!detached && <><ActivityBar explorerOpen={sidebarOpen && sidebarView === "explorer"} explorerRef={sidebarToggle} onExplorer={() => toggleSidebarView("explorer")}
         assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistant.status, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
@@ -2575,7 +2639,7 @@ function EditorApp() {
           if (event.button === 0 && event.target instanceof HTMLElement && event.target.classList.contains("document-column") && (owner?.kind === "text" || owner?.view === "visual") &&
             owner.editorRef.current?.focusEnd(event.clientY)) event.preventDefault();
         }}>
-          {tabs.length === 0 && !settingsGroup && !galleryGroup && !viewTabs.length && start ? (
+          {tabs.length === 0 && !settingsGroup && !galleryGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
               mark={productMark} darkMark={darkIcon}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
@@ -2637,6 +2701,12 @@ function EditorApp() {
             </div>;
           })}
           </ScreenBoundary>
+          {assistant.tabs.open.map(tab => {
+            const props = assistant.tabProps(tab);
+            return <AssistantConversationTab key={tab.id} {...props} {...assistantActions} active={activeId === tab.id}
+              onFocus={() => { focusDocument(tab.id); props.onFocus(); }}
+              onUnavailable={(id, message) => { assistant.tabs.close(id); navigate({ type: "close", id }); setError(message); }} />;
+          })}
           {galleryGroup ? <div className="shell-tab" role="tabpanel" tabIndex={-1} id="panel-templates" aria-labelledby="tab-templates"
             hidden={focusOnly ? !galleryFocused : !galleryOpen} inert={focusOnly ? !galleryFocused : !galleryOpen} data-document-tab="templates" data-active={galleryFocused ? "true" : "false"}
             data-group-index={navigation.groups.indexOf(galleryGroup)}
@@ -2668,10 +2738,10 @@ function EditorApp() {
       </div>
 
         <DocumentPanel
-          visible={documentPanelOpen && !assistantOpen}
+          visible={documentPanelShown && !assistantOpen}
           onWidth={setDocumentPanelSize}
           overlay={panelOverlay}
-          outline={document ? outlineStore : undefined}
+          outline={shownOutline.current}
           onSelectItem={item => nativeSession?.revealItem(item)}
           onClose={() => {
             choosePanelOpen(false);
@@ -2691,35 +2761,8 @@ function EditorApp() {
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
-      {assistantAvailable ? <AssistantPanel key="local" {...assistant.panel} settingsDisabled={settingsDisabled} overlay={assistantOverlay} width={assistantSize}
-        onTurnFinished={onAssistantTurnFinished}
-        onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant}
-        onOpen={(path, client) => openAbsoluteFileLink(path, path, client, true)}
-        onUndoChange={async (path, undo) => {
-          if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
-          const affected = tabs.filter(tab => tab.path === path);
-          for (const [group, pending] of pendingOpens.current) if (pending.path === path) cancelOpen(group);
-          operationRef.current = true; setFileOperationPending(true);
-          const owners = affected.flatMap(tab => { const owner = sessions.current.get(tab.id); return owner ? [owner] : []; });
-          owners.forEach(owner => owner.suspendRecovery());
-          try {
-            const snapshots = () => JSON.stringify(affected.map(tab => [sessions.current.get(tab.id)?.getSnapshot(), sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()]));
-            const recovery = async () => (await recoveryStorage.list()).filter(record => record.path === path).sort((a,b) => a.id.localeCompare(b.id));
-            const before = snapshots(), records = await recovery();
-            if (affected.some(tab => sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges()) || records.length) {
-              undoFocus.current = globalThis.document.activeElement as HTMLElement;
-              const confirmed = await new Promise<boolean>(resolve => setUndoConfirmation({ name: splitDocumentPath(path).name, resolve }));
-              setUndoConfirmation(undefined);
-              if (!confirmed) return false;
-            }
-            if (before !== snapshots() || JSON.stringify(records) !== JSON.stringify(await recovery())) throw new Error(i18n.t("The file changed during the operation. Review it and try again."));
-            await undo();
-            for (const record of records) await recoveryStorage.delete(record.id);
-            await Promise.all(affected.map(tab => sessions.current.get(tab.id)?.reloadFromDisk()));
-            return true;
-          } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
-        }}
-        onSettings={() => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); }} /> : null}
+      {assistantAvailable ? <AssistantPanel key="local" {...assistant.panel} {...assistantActions} overlay={assistantOverlay} width={assistantSize}
+        onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant} /> : null}
       <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
       <NotificationSource items={!detached && unseenUpdate ? [{
         id: `desktop-update:${unseenUpdate}`,
@@ -2864,6 +2907,6 @@ function EditorApp() {
     </div>
     <ShellNotificationCenter ref={notifications} fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
-      : !fullscreen && documentPanelOpen && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
+      : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
   </>);
 }

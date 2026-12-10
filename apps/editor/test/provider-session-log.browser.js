@@ -19,7 +19,7 @@ async (page, { expect, screenshots, brand }) => {
   await page.keyboard.press('Control+Shift+Y');
   const panel = page.getByTestId('assistant-panel');
   await expect(panel).toBeVisible();
-  const logMenu = panel.getByRole('button', { name: '공급자 로그', exact: true });
+  const logMenu = panel.getByRole('button', { name: '더 많은 작업', exact: true });
   const open = async () => { await logMenu.click(); await page.getByRole('menuitem', { name: '공급자 로그를 메모장에서 열기', exact: true }).click(); };
   await expect(logMenu).toBeDisabled();
   await page.evaluate(() => { window.logCalls = []; window.litzioDesktop = { providerSessionLog: async (...args) => { window.logCalls.push(args); } }; });

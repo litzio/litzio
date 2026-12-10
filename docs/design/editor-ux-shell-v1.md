@@ -133,8 +133,9 @@ document — between the left document and the group separator when the left gro
 focused, or at the right edge of the right group when the right group is focused — so
 the other group never sits between a document and its Outline or gets covered by it.
 When the panel is already visible and pointer focus moves to the other group, it waits
-until pointer release before relocating so the clicked control or caret target stays
-under the pointer.
+until pointer release before relocating, or before hiding when the other group shows a
+tab without the panel such as a conversation or plugin screen, so the clicked control or
+caret target stays under the pointer.
 Both documents remain
 independently scrollable and editable. The focused group's tab row uses the existing
 selected-surface color as a cue; individual tab selection keeps its accent marker.
@@ -213,7 +214,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, plugin screens, Settings and Template gallery. Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, plugin screens, Settings, Template gallery and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -2123,8 +2124,9 @@ Below it is one list of every conversation not archived, in the Host order of th
 group headings; each row's state mark and activity line tell the states apart. A long list scrolls inside the view.
 An empty list says **No conversations yet. / 아직 대화가 없습니다.**
 
-Click, Enter or Space on a roster row opens the conversation in the Assistant panel. The conversation open in
-the panel uses the same selection surface as the open file row. Each row is independently reachable by Tab.
+Click, Enter or Space on a roster row opens the conversation in the Assistant panel, or selects its
+[conversation tab](#assistant-conversation-tabs-2349) when it has one. The conversation open in the panel uses the
+same selection surface as the open file row; after a conversation tab had the focus, that tab's conversation does. Each row is independently reachable by Tab.
 Activating a conversation or starting a new one dismisses the narrow Sidebar overlay, as file activation does;
 Escape in the overlaid roster returns focus to the Assistant item, and closing the overlaid Assistant afterwards
 returns focus there too. [Conversation behavior](main-agent-v1.md#대화와-표시).
@@ -2148,6 +2150,52 @@ the [Explorer view](assets/assistant-roster-2351/after-1440-explorer.png) and th
 [four wrapped choices at the narrowest Sidebar](assets/assistant-roster-answer-2346/1440-dark-min-sidebar.png),
 [the roster with the open conversation's row](assets/assistant-roster-answer-2346/1440-light-roster.png) and
 [a refused answer](assets/assistant-roster-answer-2346/1440-light-refused.png).
+
+## Assistant conversation tabs (#2349)
+
+A conversation can also open as a tab of an editor group, beside a document or another conversation. **Open as tab /
+탭으로 열기** and **Open to the side / 옆에 열기** are in the roster row's `⋯` and context menu and in the Assistant
+panel's **More actions / 더 많은 작업** `⋯`. Open as tab uses the focused group, or selects the conversation's tab if it
+already has one; Open to the side places it in the other group, creating the right group, and is disabled where
+[Open to the right](#two-editor-groups-488) is (no room for two groups, or full screen). Opening the panel's
+conversation as a tab leaves the panel on a new conversation, so one conversation shows in one place per window.
+Choosing a conversation that has a tab from the roster, history, quick switch or a notification's **Open
+conversation** selects that tab and focuses its message box; the others open in the panel as before.
+
+The tab shows the conversation name, renamed with the conversation, and in place of a file icon the roster's state
+mark (waiting, working, failed, finished unseen); a quiet conversation shows a message icon. The accessible name adds
+the state, as in **Weekly report, Working… / 주간 보고 정리, 작업 중…**. A tab is never unsaved, so the dot
+after the name stays empty. Conversation tabs take part in the tab row like other tabs: selection, Close and the
+range Close commands, Ctrl+W, [Reopen closed tab](#reopen-closed-tab-2040), Open to the right, Move to other group,
+drag between groups and [full screen](#tab-full-screen-2037). They have no Move to new window. Closing one never
+asks: a turn in progress keeps going on the Host and stays in the roster. Reopen closed tab opens the conversation
+again as a tab of the focused group, with the unsent text the tab had; its attached files and images are not kept.
+When the conversation is open in a tab again, Reopen closed tab selects that tab and puts the text into its composer
+only while the composer is empty; otherwise the text stays in the history below the next record, so the next Reopen
+closed tab opens that record. When the panel shows the conversation, it moves to the reopened tab with the text.
+Conversation tabs live for the page; Reload does not restore them.
+
+The tab holds one conversation view, as the panel does: the panel's context line, transcript, composer and choices,
+questions and errors. The context line, transcript and composer keep to the document column width (`--layout-content-width`) in a wide group and use the
+group width below it. The document the Assistant reads from a conversation tab is the last document or file tab the
+window showed; the tab's context line names it and changes with it. Explorer's Add to chat goes to the visible conversation tab that had the focus more recently than the
+panel, otherwise to the panel. With the focus in a conversation tab, a result opens as it does from a document tab
+([Result opening](main-agent-v1.md#결과물-자동-열기-2327)). [Conversation tab behavior](main-agent-v1.md#대화-탭-2349).
+
+Korean captures with sample conversations, at 1920×1080 and 1440px in light and dark: a document and a conversation
+side by side ([1920 light](assets/assistant-tabs-2349/document-beside-1920-light.png), [1920 dark](assets/assistant-tabs-2349/document-beside-1920-dark.png),
+[1440 light](assets/assistant-tabs-2349/document-beside-1440-light.png), [1440 dark](assets/assistant-tabs-2349/document-beside-1440-dark.png)),
+two conversations ([1920 light](assets/assistant-tabs-2349/two-conversations-1920-light.png), [1920 dark](assets/assistant-tabs-2349/two-conversations-1920-dark.png),
+[1440 light](assets/assistant-tabs-2349/two-conversations-1440-light.png), [1440 dark](assets/assistant-tabs-2349/two-conversations-1440-dark.png)),
+one wide tab ([1920 light](assets/assistant-tabs-2349/wide-tab-1920-light.png), [1920 dark](assets/assistant-tabs-2349/wide-tab-1920-dark.png),
+[1440 light](assets/assistant-tabs-2349/wide-tab-1440-light.png), [1440 dark](assets/assistant-tabs-2349/wide-tab-1440-dark.png)),
+the tab row's waiting and working marks ([1920 light](assets/assistant-tabs-2349/tab-status-1920-light.png), [1920 dark](assets/assistant-tabs-2349/tab-status-1920-dark.png),
+[1440 light](assets/assistant-tabs-2349/tab-status-1440-light.png), [1440 dark](assets/assistant-tabs-2349/tab-status-1440-dark.png)),
+the roster row menu ([1920 light](assets/assistant-tabs-2349/row-menu-1920-light.png), [1920 dark](assets/assistant-tabs-2349/row-menu-1920-dark.png),
+[1440 light](assets/assistant-tabs-2349/row-menu-1440-light.png), [1440 dark](assets/assistant-tabs-2349/row-menu-1440-dark.png)),
+the panel's More actions menu ([1920 light](assets/assistant-tabs-2349/panel-menu-1920-light.png), [1920 dark](assets/assistant-tabs-2349/panel-menu-1920-dark.png),
+[1440 light](assets/assistant-tabs-2349/panel-menu-1440-light.png), [1440 dark](assets/assistant-tabs-2349/panel-menu-1440-dark.png))
+and a conversation tab at [640px dark](assets/assistant-tabs-2349/narrow-640-dark.png).
 
 ## Narrow Explorer overlay (#1455)
 

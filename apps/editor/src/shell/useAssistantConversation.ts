@@ -47,8 +47,12 @@ const choicesFrom = {
  * attribution. App owns the local submission list; this hook only reads and updates it.
  * Hiding the panel keeps observation and the submission scope; leaving the conversation or provider ends the scope.
  */
-export function useAssistantConversation({ request, open, skipInitialResume, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
+export function useAssistantConversation({ request, open, skipInitialResume, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
   request: Request; open: boolean; skipInitialResume: boolean; settingsRevision: number;
+  /** The conversation a tab shows. The panel leaves it out: it resumes and remembers the window's last conversation. */
+  conversationId?: string;
+  /** The panel's check that a conversation is open in a tab of this window; the panel does not resume it as well. */
+  inTab?(conversationId: string): boolean;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>;
   onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; windowId: string; documentPath: string;
   onTurnFinished(): void;
@@ -67,12 +71,17 @@ export function useAssistantConversation({ request, open, skipInitialResume, set
   const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean }>();
   const [ready, setReady] = useState(false);
   const current = useRef(conversation); current.current = conversation;
+  const openInTab = useRef(inTab); openInTab.current = inTab;
+  // Only the panel keeps the last conversation for the next opening; a tab's conversation is its own.
+  const remember = (id?: string) => { if (conversationId === undefined) rememberConversation(id); };
   const initializedSettings = useRef(settingsRevision);
   const submissionScope = useRef(0);
   const leaveSubmissionScope = () => { submissionScope.current++; };
-  // Navigation hides other owners' rows without discarding their only local copy.
+  // Navigation hides other owners' rows without discarding their only local copy. A tab's rows are its conversation's
+  // only, also while it resumes; rows without a conversation are the panel's first sends.
+  const owner = conversation?.id ?? conversationId;
   const visibleSubmissions = submissions.filter(value => value.provider === provider &&
-    (conversation ? (value.conversationId ?? value.receipt.conversationId) === conversation.id : value.conversationId === undefined));
+    (owner ? (value.conversationId ?? value.receipt.conversationId) === owner : value.conversationId === undefined));
   const submitted = useRef(visibleSubmissions); submitted.current = visibleSubmissions;
   const chooseProvider = (selected: AiProvider) => {
     onChooseProvider(selected, selected !== provider);
@@ -95,7 +104,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, set
         conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
         receipt: value.receipt.status === "accepted" ? value.receipt : result.submission } : value);
     });
-    if (result.conversation && updateConversation) { setConversation(result.conversation); setPermissionMode(result.conversation.permissionMode ?? permissionMode); rememberConversation(result.conversation.id); }
+    if (result.conversation && updateConversation) { setConversation(result.conversation); setPermissionMode(result.conversation.permissionMode ?? permissionMode); remember(result.conversation.id); }
   };
   const enabled = !!settings;
   const active = conversation?.turns.some(turn => turn.status === "inProgress") ?? false;
@@ -116,22 +125,25 @@ export function useAssistantConversation({ request, open, skipInitialResume, set
       const defaults = choicesFrom.settings(value, catalog());
       setSettings(value); if (!current.current && (!settings || refreshingSettings)) apply(defaults);
       // An explicit roster selection supplies the continuation once settings are ready.
-      const id = skipInitialResume ? undefined : current.current?.id ?? lastConversation();
+      const last = skipInitialResume ? undefined : current.current?.id ?? conversationId ?? lastConversation();
+      // A conversation open in a tab stays there; the panel shows a new one instead, also when the tab opened meanwhile.
+      const id = last && openInTab.current?.(last) ? undefined : last;
       let resumed: AssistantConversation | undefined;
       if (id) {
         try { resumed = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "resume", id }); }
         catch (error) {
           // A missing or unavailable last thread must not block a fresh conversation.
           if (alive) {
-            current.current = undefined; setConversation(undefined); rememberConversation(); apply(defaults);
+            current.current = undefined; setConversation(undefined); remember(); apply(defaults);
             setResumeProblem({ message: i18n.t("Could not reopen the previous conversation. {{reason}}", { reason: errorText(error) }) });
           }
         }
       }
       if (!alive) return;
+      if (resumed && openInTab.current?.(resumed.id)) resumed = undefined;
       if (resumed) {
         if (!current.current) apply(choicesFrom.conversation(resumed, value));
-        setConversation(resumed); rememberConversation(resumed.id);
+        setConversation(resumed); remember(resumed.id);
       }
       setReady(true);
     }).catch(error => { if (alive) setSetup(error.message); });
@@ -279,18 +291,20 @@ export function useAssistantConversation({ request, open, skipInitialResume, set
       return "failed";
     }
     if (!isCurrent()) return;
-    setConversation(next); leaveSubmissionScope(); rememberConversation(next.id);
+    setConversation(next); leaveSubmissionScope(); remember(next.id);
     apply(choicesFrom.conversation(next, settings!));
     return "resumed";
   };
   /** The one answer delivery, for the question card and the roster alike. The Host takes one answer per request and
-   * refuses later ones; the reply is the answered conversation, shown at once when it is the shown one. */
+   * refuses later ones; the reply is the answered conversation, shown at once when it is the shown one and returned
+   * for the view that shows it elsewhere. */
   const answer = async (id: string, question: Pick<AssistantUserInput, "turnId" | "requestId">, answers: AssistantUserInputAnswers) => {
     const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "answer", id, turnId: question.turnId, requestId: question.requestId, answers });
     if (current.current?.id === next.id) setConversation(next);
+    return next;
   };
   /** Shows a new empty conversation; the next send starts it. */
-  const leaveConversation = () => { setConversation(undefined); leaveSubmissionScope(); rememberConversation(); };
+  const leaveConversation = () => { setConversation(undefined); leaveSubmissionScope(); remember(); };
   /** Settings defaults for a new conversation, with the agent mode of `catalog`. */
   const applyDefaults = (catalog: AiModels | undefined) => { if (settings) apply(choicesFrom.settings(settings, catalog)); else apply({ mode: agentMode(catalog) }); };
   const switchProvider = (selected: AiProvider, catalog: AiModels) => apply(choicesFrom.provider(selected, catalog, settings));

@@ -2,8 +2,9 @@ import { useEffect, useReducer, useRef } from "react";
 
 /**
  * Decides which split group displays the Document panel.
- * While the panel is already visible and a pointer button is held down, relocation waits until
- * release so clicking the opposite group does not shift buttons or caret targets mid-click.
+ * While the panel is already visible and a pointer button is held down, relocation or hiding waits until
+ * release so clicking the opposite group, such as a conversation or plugin screen tab there, does not shift
+ * buttons or caret targets mid-click.
  */
 export function useSplitPanelGroup({ showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen }: {
   showSplit: boolean;
@@ -35,7 +36,7 @@ export function useSplitPanelGroup({ showSplit, focusedGroupIndex, documentPanel
       if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
       if (!pointerDown.current) return;
       pointerDown.current = false;
-      if (committedGroup.current !== latestFocused.current) refresh();
+      if (committedGroup.current !== latestFocused.current || !latestVisible.current) refresh();
     };
     const onDown = () => {
       if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
@@ -63,7 +64,9 @@ export function useSplitPanelGroup({ showSplit, focusedGroupIndex, documentPanel
     };
   }, [showSplit]);
 
+  /** The panel was visible when the button went down; it stays until release even if the focused tab has no panel. */
+  const panelHeld = showSplit && pointerDown.current;
   const splitLeftFocus = showSplit && panelGroupIndex === 0;
-  const splitLeftDockedPanel = splitLeftFocus && panelVisible && !panelOverlay;
-  return { splitLeftFocus, splitLeftDockedPanel };
+  const splitLeftDockedPanel = splitLeftFocus && (panelVisible || panelHeld) && !panelOverlay;
+  return { splitLeftFocus, splitLeftDockedPanel, panelHeld };
 }

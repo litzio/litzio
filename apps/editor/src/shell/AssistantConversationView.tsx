@@ -39,14 +39,18 @@ export type AssistantConversationViewState = ReturnType<typeof useAssistantConve
  * calls this hook, renders `AssistantConversationView` and decides which conversation it shows through the returned
  * actions; the action lock and error are shared with that surface's own actions.
  */
-export function useAssistantConversationView({ client, request, list, open, historyOpen, closeHistory, navigating, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
+export function useAssistantConversationView({ client, request, list, open, conversationId, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   /** The place shows this view. A hidden view keeps observing admitted work. */
   open: boolean;
+  /** The conversation a tab shows; the panel leaves it out and chooses through the returned actions. */
+  conversationId?: string;
+  /** The panel's check that a conversation is open in a tab; its remembered conversation is not resumed there too. */
+  inTab?(conversationId: string): boolean;
   /** A conversation list covers the transcript; the view's own actions close it. */
-  historyOpen: boolean; closeHistory(): void;
+  historyOpen?: boolean; closeHistory?(): void;
   /** The place is about to choose the conversation: no remembered resume and no opening focus. */
-  navigating: boolean;
+  navigating?: boolean;
   onViewing(viewing: ViewedConversation | undefined): void;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number;
   providerReadRevision: number; onProviderRecheck(): void;
@@ -59,8 +63,8 @@ export function useAssistantConversationView({ client, request, list, open, hist
   windowId: string; documentPath: string; folders: string[];
   /** Where the view's popups and errors render. */
   container: RefObject<HTMLElement | null>;
-  /** Where resume and history errors point once their own control is gone. */
-  historyControl: RefObject<HTMLButtonElement | null>;
+  /** Where resume and history errors point once their own control is gone; without it, the send button. */
+  historyControl?: RefObject<HTMLButtonElement | null>;
 }) {
   useTranslation();
 
@@ -82,7 +86,7 @@ export function useAssistantConversationView({ client, request, list, open, hist
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
   const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
-    catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
+    catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
     folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
   const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
@@ -127,11 +131,15 @@ export function useAssistantConversationView({ client, request, list, open, hist
       document.removeEventListener("focusin", cancelInitialFocus);
     };
   }, [open, settingsRevision]);
+  // Closing a tab ends only its view: the window's sends stay as they are and a later view of the conversation settles them.
+  // Declared before the settings cleanup below, so it runs first when the view unmounts.
+  const unmounting = useRef(false);
+  useEffect(() => { unmounting.current = false; return () => { unmounting.current = true; }; }, []);
   // Hiding the view is not a provider/scope change: a late send reply still belongs here.
   useEffect(() => () => {
     providerVersion.current++; busy.current = false; setPending(false);
     imageUploads.current = Promise.resolve(); pendingImageUploads.current = 0; setUploadingImages(false);
-    setSubmissions(previous => previous.map(value => value.receipt.status === "pending" ? { ...value, receipt: { ...value.receipt, status: "unknown" } } : value));
+    if (!unmounting.current) setSubmissions(previous => previous.map(value => value.receipt.status === "pending" ? { ...value, receipt: { ...value.receipt, status: "unknown" } } : value));
   }, [settingsRevision]);
   // The upload queue and its provider-change invalidation stay together with `providerVersion`.
   const pasteImages = (images: File[]) => {
@@ -228,7 +236,7 @@ export function useAssistantConversationView({ client, request, list, open, hist
   const providerNotice = setup || providerProblem;
   const errorNotice = resumeProblem?.message || problem;
   const errorAnchor = problemControl?.isConnected ? problemControl
-    : resumeProblem || historyAction ? historyControl.current : sendControl.current;
+    : (resumeProblem || historyAction) && historyControl?.current || sendControl.current;
   /** Shows a problem that did not come from an action, beside `control`; `fromHistory` also sets where a lost control's error points. */
   const showProblem = (control: HTMLElement | null, message: string, fromHistory?: boolean) => {
     setProblemControl(control); if (fromHistory !== undefined) setHistoryAction(fromHistory); setProblem(message);
@@ -246,6 +254,8 @@ export function useAssistantConversationView({ client, request, list, open, hist
     if (!await startConversation(isCurrent)) return;
     closeHistory(); input.current?.focus();
   }, control);
+  /** Leaves the shown conversation for a new empty one, as archiving it does: it continues in a tab. Call only while not busy. */
+  const releaseConversation = () => run(async isCurrent => { leaveConversation(); await startConversation(isCurrent); });
   const renameHistory = async (entry: AssistantConversationInfo, title: string) => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: "rename", id: entry.id, title });
     list.update(info);
@@ -262,7 +272,7 @@ export function useAssistantConversationView({ client, request, list, open, hist
     // Leave the archived conversation before reading the default catalog, which may fail.
     leaveConversation();
     await startConversation(isCurrent);
-  }, control ?? historyControl.current, true);
+  }, control ?? historyControl?.current ?? null, true);
   const resumeHistory = (entry: AssistantConversationInfo, control: HTMLElement | null, fromOutsidePanel = false) => run(async isCurrent => {
     const result = fromOutsidePanel && current.current?.id === entry.id ? "resumed" : await resume(entry, isCurrent);
     if (result === "failed") transcript.current?.scrollTo(0, 0);
@@ -270,15 +280,15 @@ export function useAssistantConversationView({ client, request, list, open, hist
     closeHistory(); input.current?.focus();
   }, control, true);
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
-  const submitAnswer = (question: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement | null) => run(() => answer(conversation!.id, question, answers), control);
+  const submitAnswer = (question: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement | null) => run(async () => { await answer(conversation!.id, question, answers); }, control);
   const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
   return {
     // For the place: what it shows and the actions it starts through this view.
     ready, setup, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
-    newConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
+    newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
     comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled,
     // For `AssistantConversationView`.
-    client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
+    conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     setConversation, enabled, draft, input, message, references, changeLabels, visibleSubmissions, submitAnswer, retrySubmission, discard, send, pasteImages,
     uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot, effortHelp, currentEffortHelp,
@@ -301,7 +311,7 @@ export function AssistantActionError({ view, portalContainer }: { view: Assistan
 
 /** Transcript, local submission rows, composer and choices of one conversation view. `history` replaces the turns while shown. */
 export function AssistantConversationView({ view, history }: { view: AssistantConversationViewState; history?: ReactNode }) {
-  const { client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
+  const { conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     conversation, setConversation, ready, enabled, setup, pending, run, draft, input, message, references, changeLabels, visibleSubmissions, submitAnswer, retrySubmission, discard,
     send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
@@ -374,7 +384,8 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           {submissionActions(value)}
         </div>)}
-      {!historyOpen && !conversation && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
+      {/* A tab's conversation is on its way; only the panel starts an empty one. */}
+      {!historyOpen && !conversation && !conversationId && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>

@@ -9,7 +9,8 @@ import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-men
 
 export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab, windowAction, saveAsAction }: {
   actions?: ReactNode;
-  tabs: { id: string; path: string; dirty: boolean; icon?: ReactNode; title?: string }[];
+  /** `state` names what the icon slot shows, such as a conversation's state. */
+  tabs: { id: string; path: string; dirty: boolean; icon?: ReactNode; title?: string; state?: string }[];
   allTabs?: { id: string; path: string; title?: string }[];
   active: string | null;
   disabled: boolean;
@@ -72,7 +73,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
             <button type="button" role="tab" id={`tab-${tab.id}`} aria-controls={`panel-${tab.id}`}
               title={tab.title}
               aria-selected={tab.id === active} aria-disabled={disabled} tabIndex={tab.id === active ? 0 : -1}
-              aria-label={`${names[labelIndex]}${tab.dirty ? `, ${i18n.t("Unsaved changes")}` : ""}`}
+              aria-label={`${names[labelIndex]}${tab.state ? `, ${tab.state}` : ""}${tab.dirty ? `, ${i18n.t("Unsaved changes")}` : ""}`}
               draggable={!disabled && Boolean(onDragTab)}
               onDragStart={event => onDragTab?.(event, tab.id)}
               onClick={() => { if (!disabled) onActivate(tab.id); }}

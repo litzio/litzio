@@ -6,7 +6,7 @@ import type { ConversationState } from "./useAssistantConversationList.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { FieldError } from "../ui/primitives.tsx";
@@ -112,12 +112,14 @@ export function ConversationMenu({ title, actions, pending }: { title: string; a
   return <DropdownMenu>
     <DropdownMenuTrigger disabled={pending} render={<Button className="assistant-history-menu" variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: title })} />}><Ellipsis /></DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      {actions.map(action => {
+      {actions.map((action, index) => {
+        // Groups are separated as in the row's ContextMenu.
+        const separator = index > 0 && action.group !== actions[index - 1]!.group ? <DropdownMenuSeparator key={`${action.id}-separator`} /> : null;
         const item = <DropdownMenuItem key={action.id} aria-disabled={action.disabled || undefined}
           disabled={action.disabled && !action.disabledReason} closeOnClick={!action.disabled}
           className={action.disabledReason ? "opacity-50" : undefined}
           onClick={() => { if (!action.disabled) action.run(); }}>{action.icon}{action.label}</DropdownMenuItem>;
-        return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item;
+        return [separator, action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item];
       })}
     </DropdownMenuContent>
   </DropdownMenu>;
