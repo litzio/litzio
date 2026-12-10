@@ -2,13 +2,13 @@ import type { AssistantConversationInfo, AssistantConversationListEntry } from "
 import type { Notification } from "../components/ui/notification-center.tsx";
 import { i18n } from "../i18n.ts";
 import { activityLine, conversationStateLabel } from "./AssistantHistory.tsx";
-import { conversationState, type SeenTurns } from "./useAssistantConversationList.ts";
+import { conversationState, type SeenTurns, type ViewedConversation } from "./useAssistantConversationList.ts";
 
 export function assistantNotifications(entries: readonly AssistantConversationListEntry[], seen: SeenTurns,
-  viewingId: string | undefined, onOpen: (entry: AssistantConversationInfo) => void): { conversationId: string; item: Notification }[] {
+  viewing: readonly ViewedConversation[], onOpen: (entry: AssistantConversationInfo) => void): { conversationId: string; item: Notification }[] {
   return entries.flatMap(entry => {
     const activity = entry.activity;
-    if (entry.archivedAt || entry.id === viewingId || !activity) return [];
+    if (entry.archivedAt || viewing.some(view => view.id === entry.id) || !activity) return [];
     const state = conversationState(entry, seen);
     if (state !== "waiting" && state !== "failed") return [];
     return [{ conversationId: entry.id, item: {

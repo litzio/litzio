@@ -19,7 +19,7 @@ import "./assistant.css";
 import { AssistantHistory } from "./AssistantHistory.tsx";
 import type { AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
-import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus } from "./useAssistantConversationList.ts";
+import { conversationState, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus, type ShownConversation } from "./useAssistantConversationList.ts";
 
 const widthKey = `${brand.storagePrefix}.assistantWidth`;
 export function assistantWidth() { try { const value = Number(localStorage.getItem(widthKey)); return value >= 340 && value <= 560 ? value : undefined; } catch { return undefined; } }
@@ -32,9 +32,11 @@ type Props = {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   onViewing(viewing: ViewedConversation | undefined): void;
   roster: { slot: HTMLDivElement; visible: boolean; onDismiss?(): void; onOpen(control: HTMLButtonElement): void } | null;
-  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
+  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
   providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
+  /** What the panel shows, for the window's Assistant status; `history` while the history list covers the transcript. */
+  onShown(shown: { view: ShownConversation; history: boolean } | undefined): void;
   onUndoChange(path: string, undo: () => Promise<unknown>): Promise<boolean>;
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string };
@@ -47,7 +49,7 @@ type Props = {
  * A concrete shell surface; it does not introduce a plugin contribution API. The panel owns its frame (header, width,
  * context line), the conversation history list and the roster, and which conversation its one view shows.
  */
-export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed }: Props) {
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -59,12 +61,10 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
     onSettings, settingsDisabled, windowId, documentPath, folders, container: panel, historyControl });
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;
-  // Other conversations: the shown one is observed directly; archived ones are set aside by the user.
-  const otherStatus = buttonStatusOf(mostUrgent((list.entries ?? []).filter(entry => !entry.archivedAt && entry.id !== conversation?.id).map(entry => conversationState(entry, list.seen))));
-  // While open, the shown transcript and an open history list already show their own states.
-  const buttonStatus: AssistantButtonStatus = open ? historyOpen ? undefined : otherStatus : mostUrgentStatus(view.status, otherStatus);
-  useEffect(() => { onStatus(buttonStatus); }, [buttonStatus, onStatus]);
-  useEffect(() => () => { onStatus(undefined); }, [onStatus]);
+  // The shown conversation is observed directly; while open, its transcript or the history list shows its state.
+  const shownId = conversation?.id, history = open && historyOpen;
+  useEffect(() => { onShown({ view: { id: shownId, visible: open, status: view.status }, history }); }, [onShown, shownId, open, view.status, history]);
+  useEffect(() => () => { onShown(undefined); }, [onShown]);
   // Each opening or settings refresh shows the conversation, not the history list.
   useEffect(() => { if (open) setHistoryOpen(false); }, [open, settingsRevision]);
   const rosterError = !!view.problemControl?.closest(".assistant-roster");

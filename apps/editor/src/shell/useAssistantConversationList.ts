@@ -62,6 +62,20 @@ const BUTTON_PRIORITY: readonly AssistantButtonStatus[] = ["attention", "working
 export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantButtonStatus {
   return BUTTON_PRIORITY.find(status => values.includes(status));
 }
+/** A conversation view placed in the window: its conversation, whether it is on screen, and its own status. */
+export type ShownConversation = { id?: string; visible: boolean; status: AssistantButtonStatus };
+/**
+ * The window's Assistant status: the most urgent conversation the window does not show. A placed view's conversation
+ * counts with the view's own status, which also knows local sends, and only while the view is not visible. Archived
+ * conversations are set aside by the user. An open conversation list already shows every state.
+ */
+export function windowButtonStatus(entries: readonly AssistantConversationListEntry[], seen: SeenTurns,
+  views: readonly ShownConversation[], listShown: boolean): AssistantButtonStatus {
+  if (listShown) return undefined;
+  const placed = new Set(views.map(view => view.id));
+  const others = buttonStatusOf(mostUrgent(entries.filter(entry => !entry.archivedAt && !placed.has(entry.id)).map(entry => conversationState(entry, seen))));
+  return mostUrgentStatus(...views.filter(view => !view.visible).map(view => view.status), others);
+}
 
 /**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
@@ -70,8 +84,8 @@ export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantB
  */
 export function useAssistantConversationList({ request, enabled, open, viewing }: {
   request: Request; enabled: boolean; open: boolean;
-  /** The conversation whose transcript shows its end, and its newest turn as last observed there. */
-  viewing?: ViewedConversation;
+  /** The conversations whose transcripts show their end, each with its newest turn as last observed there. */
+  viewing: readonly ViewedConversation[];
 }) {
   const [entries, setEntries] = useState<AssistantConversationListEntry[] | null>(null);
   const [seen, setSeen] = useState(readSeen);
@@ -138,11 +152,13 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
     window.addEventListener("storage", follow);
     return () => window.removeEventListener("storage", follow);
   }, [enabled]);
-  // Only a finished turn the shown transcript has observed is read; the list alone never proves it was shown.
-  const shownTurn = viewing?.turn && ["completed", "failed"].includes(viewing.turn.status) ? viewing.turn.id : undefined;
+  // Only a finished turn a shown transcript has observed is read; the list alone never proves it was shown.
+  const shownTurns = viewing.flatMap(({ id, turn }) => turn && ["completed", "failed"].includes(turn.status) ? [[id, turn.id] as const] : []);
+  const shownKey = JSON.stringify(shownTurns);
   useEffect(() => {
-    if (!enabled || !viewing || !shownTurn || seen[viewing.id] === shownTurn) return;
-    changeSeen(previous => ({ ...previous, [viewing.id]: shownTurn }));
-  }, [enabled, viewing?.id, shownTurn, seen, changeSeen]);
+    const unseen = shownTurns.filter(([id, turn]) => seen[id] !== turn);
+    if (!enabled || !unseen.length) return;
+    changeSeen(previous => ({ ...previous, ...Object.fromEntries(unseen) }));
+  }, [enabled, shownKey, seen, changeSeen]);
   return { entries, seen, load, update, loadFailed: () => failed.current };
 }
