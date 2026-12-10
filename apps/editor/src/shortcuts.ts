@@ -37,6 +37,7 @@ function shortcut(code: string, key: string, virtualKey: number, shift = false) 
 
 export const COMMAND_CENTER_SHORTCUT = shortcut("Slash", "/", 191);
 export const ASSISTANT_SHORTCUT = shortcut("KeyY", "Y", 89, true);
+export const ASSISTANT_SWITCH_SHORTCUT = shortcut("F7", "F7", 118, true);
 export const LINK_SHORTCUT = shortcut("Quote", "'", 222);
 export const CLOSE_TAB_SHORTCUT = shortcut("KeyW", "W", 87);
 export const REOPEN_TAB_SHORTCUT = shortcut("KeyT", "T", 84, true);

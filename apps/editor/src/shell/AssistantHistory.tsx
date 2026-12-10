@@ -17,6 +17,7 @@ export const pathName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\
 export const providerLabel = (provider: AiProvider | undefined) => provider === "copilot" ? "GitHub Copilot" : provider === "ollama" ? "Ollama" : "Codex";
 
 const STATE_LABEL = { waiting: "Needs your attention", failed: "Failed", working: "Working…", unread: "Completed (unread)" } as const;
+export const conversationStateLabel = (state: ConversationState) => i18n.t(STATE_LABEL[state]);
 /** Host work names in the activity line; other activity text (questions, answers, errors, tool names) shows as received. */
 const WORK_NAMES = new Set(["Run command", "Edit files", "Search", "Tool", "Plan"]);
 export function activityLine(state: ConversationState, summary: string) {
@@ -26,7 +27,7 @@ export function activityLine(state: ConversationState, summary: string) {
 /** One slot for every row so titles start on the same line; a quiet row leaves it empty. */
 export function StateMark({ state }: { state: ConversationState | undefined }) {
   if (!state) return <span className="assistant-history-mark" aria-hidden="true" />;
-  const label = i18n.t(STATE_LABEL[state]);
+  const label = conversationStateLabel(state);
   // A failed row names the state in its visible activity line.
   return <Tooltip><TooltipTrigger render={<span className="assistant-history-mark" data-state={state} />}>
     <Status variant="plain" tone={state === "waiting" ? "warning" : state === "failed" ? "error" : state === "working" ? "progress" : "neutral"}
