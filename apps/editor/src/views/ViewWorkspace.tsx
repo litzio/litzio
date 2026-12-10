@@ -11,6 +11,7 @@ import { i18n } from "../i18n.ts";
 import type { ScreenFileOpen, ScreenFileRevision, ScreenNotificationOpen, ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
+import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
 export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible }: {
@@ -71,8 +72,8 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   useNotifications(code && problem ? [{
     id: `plugin-screen-refresh:${id}`, context: tabTitle, message: problem, severity: "error",
   }] : []);
-  const selection = fileOpen && contribution?.fileActions?.some(action =>
-    action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path)) ? fileOpen : undefined;
+  const selection = fileOpen && (fileOpen.actionId === SCREEN_OPEN_WITHOUT_ACTION || contribution?.fileActions?.some(action =>
+    action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path))) ? fileOpen : undefined;
   return <div className="view-workspace task-surface" data-testid="view-workspace">
     <ScreenFrame title={screen.title}>
       <ScreenBoundary resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>

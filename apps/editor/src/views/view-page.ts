@@ -3,6 +3,8 @@ import { screenTabId, type ViewScreen } from "./view-api.ts";
 
 export type ScreenFileTarget = Pick<ScreenFileOpen, "actionId" | "path">;
 export type ScreenTarget = { plugin: string; screenId: string; file?: ScreenFileTarget };
+// Manifest action IDs are nonempty. The same string field survives the detached tab handoff.
+export const SCREEN_OPEN_WITHOUT_ACTION = "";
 
 export function screenTarget(screen: Pick<ViewScreen, "plugin" | "id">, file?: ScreenFileTarget): ScreenTarget {
   return { plugin: screen.plugin, screenId: screen.id, file: file && { path: file.path, actionId: file.actionId } };
@@ -13,9 +15,20 @@ export function screenTargetKey({ plugin, screenId, file }: ScreenTarget): strin
   return file ? JSON.stringify([plugin, screenId, file.path]) : screenTabId({ plugin, id: screenId });
 }
 
+export function findScreenTab<T extends { screen?: Pick<ViewScreen, "plugin" | "id">; fileTarget?: ScreenFileTarget }>(
+  tabs: readonly T[], target: ScreenTarget,
+): T | undefined {
+  return tabs.find(tab => tab.screen?.plugin === target.plugin && tab.screen.id === target.screenId &&
+    tab.fileTarget?.path === target.file?.path);
+}
+
+export function screenFileTabTitle(screen: Pick<ViewScreen, "id" | "title">, fileName: string): string {
+  return screen.id === "main" ? fileName : `${screen.title} · ${fileName}`;
+}
+
 export type ViewTab={id:string;client:import("../host-client.ts").HostClient;root:string;pdf?:string;html?:string;label?:string;screen?:ViewScreen;fileOpen?:ScreenFileOpen;notificationOpen?:ScreenNotificationOpen;
   fileTarget?: ScreenFileTarget;
-  /** The one file this screen tab works on (screen `setCurrentFile`, initially the file action path); the assistant reads it while the tab is active. */
+  /** The one file this screen tab works on (screen `setCurrentFile`, initially the entry path); the assistant reads it while the tab is active. */
   currentFile?:string;
   currentFileRevision?: ScreenFileRevision;
 };

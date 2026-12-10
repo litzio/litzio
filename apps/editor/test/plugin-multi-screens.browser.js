@@ -154,4 +154,117 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await page.reload();
   await childClosed;
   await expect(tab("파형")).toBeVisible();
+
+  await tab("파형").locator("..").locator(".document-tab-close").click();
+  if (await tab("a.md").count()) await tab("a.md").locator("..").locator(".document-tab-close").click();
+  const circuit = name => page.getByRole("treeitem", { name, exact: true });
+  const panel = name => page.getByRole("tabpanel", { name, exact: true });
+  if (!await circuit("pfc.circuit").isVisible()) await bar.locator("[data-activity-id=explorer]").click();
+  const waveformFile = page.getByTestId("waveform-file");
+  for (const name of ["pfc.circuit", "llc.circuit"]) {
+    await circuit(name).click();
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    await panel(name).getByRole("button", { name: "시뮬레이션 실행", exact: true }).click();
+    await expect(panel(name).getByText("실행 1회 완료", { exact: true })).toBeVisible();
+    await panel(name).getByRole("button", { name: "파형 열기", exact: true }).click();
+    await expect(tab(`파형 · ${name}`)).toHaveAttribute("aria-selected", "true");
+    await expect(panel(`파형 · ${name}`).getByTestId("waveform-file")).toHaveAttribute("data-action", "");
+    await tab(name).click();
+  }
+  await tab("pfc.circuit").click();
+  await panel("pfc.circuit").getByRole("button", { name: "파형 열기", exact: true }).click();
+  await expect(panel("파형 · pfc.circuit")).toHaveAttribute("data-active", "true");
+  await expect(tab("파형 · pfc.circuit")).toHaveCount(1);
+  await expect(tab("파형 · llc.circuit")).toHaveCount(1);
+
+  if (screenshots) {
+    await page.mouse.move(1000, 400);
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height, theme] of [[1440, 900, "light"], [1440, 900, "dark"], [1920, 1080, "light"]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+      await page.screenshot({ path: `tmp/plugin-file-tabs-2380-${width}-${theme}.png`, animations: "disabled",
+        mask: [bar.locator(".activity-bar-status")], maskColor: await bar.evaluate(node => getComputedStyle(node).backgroundColor) });
+    }
+  }
+
+  // Opening main from a waveform reuses the tab previously opened by the Explorer action.
+  await page.getByRole("button", { name: "회로 열기", exact: true }).click();
+  await expect(panel("pfc.circuit")).toHaveAttribute("data-active", "true");
+  await expect(tab("pfc.circuit")).toHaveCount(1);
+  await expect(tab("회로")).toHaveCount(0);
+  await expect(panel("pfc.circuit").getByText("실행 1회 완료", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox").fill("파형 · pfc.circuit");
+  await page.getByRole("option", { name: /^파형 · pfc\.circuit/ }).click();
+  await tab("파형 · pfc.circuit").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: screenshots ? "다른 이름으로 저장…" : "Save as…", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  if (screenshots) {
+    const menu = name => page.getByRole("menuitem", { name, exact: true });
+    const dialog = page.getByRole("dialog");
+    const fileContext = async (name, path) => {
+      const contexts = [];
+      for (const [tabName, testId] of [[name, "circuit-file"], [`파형 · ${name}`, "waveform-file"]]) {
+        await tab(tabName).click();
+        const props = panel(tabName).getByTestId(testId);
+        await expect(props).toHaveAttribute("data-entry-path", path);
+        await expect(props).toHaveAttribute("data-revision-path", path);
+        await expect(props).toHaveAttribute("data-request", /^\d+$/);
+        contexts.push({ request: await props.getAttribute("data-request"), instance: await props.getAttribute("data-instance") });
+      }
+      return contexts;
+    };
+    const originalPath = await circuit("llc.circuit").getAttribute("data-path");
+    const beforeRename = await fileContext("llc.circuit", originalPath);
+    await circuit("llc.circuit").click({ button: "right" });
+    await menu("이름 변경…").click();
+    await dialog.getByRole("textbox", { name: "파일 이름", exact: true }).fill("llc-adjusted");
+    await dialog.getByRole("button", { name: "이름 변경", exact: true }).click();
+    const renamed = circuit("llc-adjusted.circuit");
+    await expect(renamed).toBeVisible();
+    const renamedPath = await renamed.getAttribute("data-path");
+    expect(renamedPath).not.toBe(originalPath);
+    expect(await fileContext("llc-adjusted.circuit", renamedPath)).toEqual(beforeRename);
+
+    const destination = circuit("unsaved-review");
+    const folder = await destination.getAttribute("data-path");
+    const separator = folder.includes("\\") ? "\\" : "/";
+    await renamed.dragTo(destination);
+    const movedPath = folder + separator + "llc-adjusted.circuit";
+    expect(await fileContext("llc-adjusted.circuit", movedPath)).toEqual(beforeRename);
+    if (await destination.getAttribute("aria-expanded") === "false") await destination.click();
+    await expect(renamed).toHaveAttribute("data-path", movedPath);
+    await circuit("llc-adjusted.circuit").click({ button: "right" });
+    await menu("파일 삭제…").click();
+    await dialog.getByRole("button", { name: /^(파일 삭제|휴지통으로 이동)$/ }).click();
+    await expect(tab("파형 · llc-adjusted.circuit")).toHaveCount(0);
+    await expect(tab("llc-adjusted.circuit")).toHaveCount(0);
+    await expect(circuit("llc-adjusted.circuit")).toHaveCount(0);
+
+    const request = await panel("파형 · pfc.circuit").getByTestId("waveform-file").getAttribute("data-request");
+    pluginFixture.editScreenForReload();
+    await setPlugin("reload");
+    await expect(panel("파형 · pfc.circuit").getByText("출력 전압 (다시 읽음)", { exact: true })).toBeVisible();
+    await expect(panel("파형 · pfc.circuit").getByTestId("waveform-file")).toHaveAttribute("data-request", request);
+
+    await tab("파형 · pfc.circuit").click({ button: "right" });
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("menuitem", { name: "새 창으로 옮기기", exact: true }).click();
+    const detachedFile = await popup;
+    await expect(detachedFile.getByTestId("waveform-file")).toHaveText("pfc.circuit");
+    await tab("pfc.circuit").locator("..").locator(".document-tab-close").click();
+    await expect(tab("pfc.circuit")).toHaveCount(0);
+    await detachedFile.getByRole("button", { name: "회로 열기", exact: true }).click();
+    await expect(panel("pfc.circuit")).toHaveAttribute("data-active", "true");
+    await expect(tab("회로")).toHaveCount(0);
+    const closed = detachedFile.waitForEvent("close");
+    await page.reload();
+    await closed;
+    await expect(waveformFile).toHaveText("pfc.circuit");
+    await expect(waveformFile).toHaveAttribute("data-action", "");
+    await expect(tab("pfc.circuit")).toHaveCount(0);
+  }
 }

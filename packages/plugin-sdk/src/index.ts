@@ -23,7 +23,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.43.0";
+export const SDK_VERSION = "0.44.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -158,6 +158,7 @@ export type ScreenContribution=PluginManifest["contributes"]["screens"][number];
 export type FileActionContribution = z.infer<typeof fileAction>;
 export type PluginNotification = { id: string; message: string; severity: "info" | "warning" | "error" };
 export type ScreenNotificationOpen = Readonly<{ request: number; id: string }>;
+/** `actionId` is empty when a screen opens the file with `openScreen`. */
 export type ScreenFileOpen = Readonly<{ request: number; actionId: string; path: string }>;
 export const healthCheckResultSchema=z.strictObject({ok:z.boolean(),message:z.string().min(1).max(300)});
 export type HealthCheckResult=z.infer<typeof healthCheckResultSchema>;
