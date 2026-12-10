@@ -15,7 +15,6 @@ type Props = {
   items: CommandCenterItem[];
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
-  onDismissed(): void;
 };
 
 // Search all candidates, then bound DOM work. Further matches require a narrower query.
@@ -28,19 +27,26 @@ const RESULT_GROUPS = [
   { kind: "command", label: "Commands" },
 ] as const;
 
-export function CommandCenter({ mode, items, returnFocus, onClose, onDismissed }: Props) {
+export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
   useTranslation();
   const open = mode !== null;
-  const assistantOnly = mode === "assistant";
-  const [search, setSearch] = useState({ mode, query: "" });
-  if (mode !== search.mode) setSearch({ mode, query: "" });
+  const [search, setSearch] = useState({ mode: "all" as CommandCenterMode, open: false, query: "" });
+  const searchMode = mode ?? search.mode;
+  const assistantOnly = searchMode === "assistant";
+  if (open !== search.open || searchMode !== search.mode) setSearch({ mode: searchMode, open, query: "" });
   const query = search.query;
   const input = useRef<HTMLInputElement>(null);
+  const previousMode = useRef(mode);
   const selected = useRef<CommandCenterItem | null>(null);
   const transfersFocus = useRef(false);
   useLayoutEffect(() => {
     if (open) transfersFocus.current = false;
   }, [open]);
+  useLayoutEffect(() => {
+    // The dialog stays open across mode changes. Focus the new combobox input after replacing the old one.
+    if (mode && previousMode.current && mode !== previousMode.current) input.current?.focus({ preventScroll: true });
+    previousMode.current = mode;
+  }, [mode]);
   const filtered = useMemo(() => open ? filterCommandCenterItems(items.filter(item => assistantOnly
     ? item.kind === "conversation" : item.kind !== "conversation" || Boolean(query.trim())), query) : [], [items, query, mode]);
   // The combobox tracks highlight by index. Keep the displayed conversation order during a search
@@ -71,25 +77,24 @@ export function CommandCenter({ mode, items, returnFocus, onClose, onDismissed }
     onClose();
   };
   return (
-    <Combobox.Root<CommandCenterItem> inline open={open} onOpenChange={close} autoHighlight
-      items={visible} filteredItems={visible} value={null} inputValue={query}
-      onInputValueChange={query => setSearch({ mode, query })} itemToStringLabel={item => item.label}
-      isItemEqualToValue={(a, b) => a.id === b.id}
-      onValueChange={choose}>
-      <Dialog open={open} onOpenChange={close} onOpenChangeComplete={next => {
-        if (next) return;
-        const item = selected.current;
-        selected.current = null;
-        // Release focus/inertness before commands or file admission open another dialog.
-        if (item && item.kind !== "tab") item.run();
-        onDismissed();
-      }}>
-        <DialogContent className="command-center-dialog" showCloseButton={false} initialFocus={input}
-          finalFocus={() => transfersFocus.current ? false : returnFocus.current ?? true}>
-          <DialogTitle className="sr-only">{i18n.t(assistantOnly ? "Switch Assistant" : "Command center")}</DialogTitle>
-          <DialogDescription className="sr-only">{i18n.t(assistantOnly
-            ? "Choose an Assistant conversation to open."
-            : "Search open tabs, documents in loaded folder lists, conversations and commands. Type > for commands only.")}</DialogDescription>
+    <Dialog open={open} onOpenChange={close} onOpenChangeComplete={next => {
+      if (next) return;
+      const item = selected.current;
+      selected.current = null;
+      // Release focus/inertness before commands or file admission open another dialog.
+      if (item && item.kind !== "tab") item.run();
+    }}>
+      <DialogContent className="command-center-dialog" showCloseButton={false} initialFocus={input}
+        finalFocus={() => transfersFocus.current ? false : returnFocus.current ?? true}>
+        <DialogTitle className="sr-only">{i18n.t(assistantOnly ? "Switch Assistant" : "Command center")}</DialogTitle>
+        <DialogDescription className="sr-only">{i18n.t(assistantOnly
+          ? "Choose an Assistant conversation to open."
+          : "Search open tabs, documents in loaded folder lists, conversations and commands. Type > for commands only.")}</DialogDescription>
+        <Combobox.Root<CommandCenterItem> key={searchMode} inline open={open} onOpenChange={close} autoHighlight
+          items={visible} filteredItems={visible} value={null} inputValue={query}
+          onInputValueChange={query => setSearch({ mode: searchMode, open, query })} itemToStringLabel={item => item.label}
+          isItemEqualToValue={(a, b) => a.id === b.id}
+          onValueChange={choose}>
           <div className="command-center-search">
             <Search aria-hidden="true" size={16} />
             <Combobox.Input ref={input} autoFocus aria-label={i18n.t(assistantOnly ? "Search conversations" : "Search documents and commands")}
@@ -144,8 +149,8 @@ export function CommandCenter({ mode, items, returnFocus, onClose, onDismissed }
           <div className="command-center-footer">
             <kbd title={i18n.t("Navigate")}>↑↓</kbd><kbd title={i18n.t(assistantOnly ? "Open" : "Run")}>Enter</kbd>
           </div>
-        </DialogContent>
-      </Dialog>
-    </Combobox.Root>
+        </Combobox.Root>
+      </DialogContent>
+    </Dialog>
   );
 }

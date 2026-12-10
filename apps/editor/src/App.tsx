@@ -207,7 +207,6 @@ function EditorApp() {
   const [commandMode, setCommandMode] = useState<CommandCenterMode | null>(null);
   const commandOpen = commandMode !== null;
   const commandReturnFocus = useRef<HTMLElement | null>(null);
-  const commandNextMode = useRef<CommandCenterMode | null>(null);
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
@@ -2203,15 +2202,6 @@ function EditorApp() {
   }
 
   function openCommandCenter(mode: CommandCenterMode = "all"): void {
-    if (commandNextMode.current) {
-      commandNextMode.current = mode;
-      return;
-    }
-    if (commandMode && commandMode !== mode) {
-      commandNextMode.current = mode;
-      setCommandMode(null);
-      return;
-    }
     if (!commandOpen) {
       commandReturnFocus.current = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     }
@@ -2776,11 +2766,7 @@ function EditorApp() {
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}
-        returnFocus={commandReturnFocus} onClose={() => setCommandMode(null)} onDismissed={() => {
-          const next = commandNextMode.current;
-          commandNextMode.current = null;
-          if (next) setCommandMode(next);
-        }} />
+        returnFocus={commandReturnFocus} onClose={() => setCommandMode(null)} />
       <KeyboardShortcutsDialog open={shortcutsOpen} assistantAvailable={assistantAvailable}
         returnFocus={shortcutsReturnFocus} onClose={() => setShortcutsOpen(false)} />
       {saveComparison ? <Suspense fallback={null}><SaveCompare comparison={saveComparison}
