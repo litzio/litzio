@@ -1,16 +1,18 @@
+import { createPortal } from "react-dom";
+import { useNotifications } from "@/components/ui/notification-center.tsx";
+import { AssistantRoster } from "./AssistantRoster.tsx";
 import type { HostClient } from "../host-client.ts";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
-import { createAssistantRequest } from "../assistant-api.ts";
+import type { createAssistantRequest } from "../assistant-api.ts";
 import { tabNames } from "../document-tabs.ts";
-import { useHostClient } from "../host-context.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, Paperclip, TextCursorInput, X, ArrowUp, ArrowDown, Square, Check, Brain, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
-import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantSettings, type AssistantConversation, type AssistantConversationInfo, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
+import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantSettings, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
@@ -33,7 +35,7 @@ import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } fr
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
-import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, useAssistantConversationList, type AssistantButtonStatus } from "./useAssistantConversationList.ts";
+import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
 const widthKey = `${brand.storagePrefix}.assistantWidth`;
 export function assistantWidth() { try { const value = Number(localStorage.getItem(widthKey)); return value >= 340 && value <= 560 ? value : undefined; } catch { return undefined; } }
@@ -42,7 +44,12 @@ export function rememberAssistantWidth(value: number) { try { localStorage.setIt
 export type { AssistantLocalSubmission };
 export type { AssistantButtonStatus };
 
-type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
+type Props = {
+  client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
+  onViewing(viewing: ViewedConversation | undefined): void;
+  roster: { slot: HTMLDivElement; visible: boolean; expanded: boolean;
+    onToggle(): void; onDismiss?(): void; onOpen(control: HTMLButtonElement): void } | null;
+  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; onStatus: Dispatch<SetStateAction<AssistantButtonStatus>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
   providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
   onUndoChange(path: string, undo: () => Promise<unknown>): Promise<boolean>;
@@ -52,13 +59,13 @@ type Props = { submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch
   windowId: string; documentPath: string; folders: string[]; documentDirty: boolean };
 
 /** A concrete shell surface; it does not introduce a plugin contribution API. */
-export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onStatus, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed }: Props) {
   useTranslation();
-  const client = useHostClient();
-  const request = createAssistantRequest(client);
+
   const changeFocus = useRef<HTMLElement | null>(null);
   const [changeComparison, setChangeComparison] = useState<{ path: string; label: string; load(signal: AbortSignal): Promise<Comparison> }>();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [rosterNavigation, setRosterNavigation] = useState<{ entry?: AssistantConversationInfo; control: HTMLButtonElement }>();
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
   const [problemControl, setProblemControl] = useState<HTMLElement | null>(null);
@@ -77,7 +84,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
   const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
-    catalogArrived, send: sendMessage, retry, discard, resume } = useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
+    catalogArrived, send: sendMessage, retry, discard, resume } = useAssistantConversation({ request, open, skipInitialResume: !!rosterNavigation, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
     folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
   const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
@@ -98,7 +105,11 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   const changeLabels = new Map(tabNames(changePaths.map(path => ({ path }))).map((label, index) => [changePaths[index]!, label]));
   // A reader scrolled up has not seen what arrives below; reaching the bottom reads it. `unread` follows one commit
   // after the content that sets it, so `away` alone keeps a turn that finishes below the reader from being read.
-  const list = useAssistantConversationList({ request, open, viewing: open && !historyOpen && conversation && !away ? { id: conversation.id, turn: lastTurn } : undefined });
+  const viewingId = open && !historyOpen && !rosterNavigation && !away ? conversation?.id : undefined;
+  const turnId = lastTurn?.id, turnStatus = lastTurn?.status;
+  useLayoutEffect(() => {
+    onViewing(viewingId ? { id: viewingId, turn: turnId && turnStatus ? { id: turnId, status: turnStatus } : undefined } : undefined);
+  }, [onViewing, viewingId, turnId, turnStatus]);
   const unseenTurn = !!conversation && !!lastTurn && list.seen[conversation.id] !== lastTurn.id;
   const needsAttention = !!conversation?.userInput || conversation?.turns.some(turn => turn.items.some(item => item.question?.status === "unknown")) || lastTurn?.status === "failed" && unseenTurn || unresolved.some(value => ["rejected", "unknown"].includes(value.receipt.status));
   const working = active || unresolved.some(value => value.receipt.status === "pending");
@@ -114,7 +125,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     const refreshingSettings = openedSettings.current !== settingsRevision;
     openedSettings.current = settingsRevision;
     if (!open) return;
-    initialFocus.current = !refreshingSettings;
+    initialFocus.current = !refreshingSettings && !rosterNavigation;
     // A later focus move belongs to the user or another UI, even if setup is slow.
     const cancelInitialFocus = () => { initialFocus.current = false; };
     document.addEventListener("focusin", cancelInitialFocus);
@@ -223,8 +234,14 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
   // A provider failure reaches both the diagnostic and the model list; report that reason once.
   const providerNotice = setup || providerProblem;
   const errorNotice = resumeProblem?.message || problem;
+  const rosterError = !!problemControl?.closest(".assistant-roster");
   const errorAnchor = problemControl?.isConnected ? problemControl
     : resumeProblem || historyAction ? historyControl.current : sendControl.current;
+  const visibleRosterAnchor = rosterError && problemControl?.isConnected && roster?.visible &&
+    (roster.expanded || !problemControl?.closest(".assistant-roster-list"));
+  useNotifications(rosterError && !visibleRosterAnchor && errorNotice ? [{
+    id: problemId, severity: "error", message: i18n.t(errorNotice, { defaultValue: errorNotice }),
+  }] : []);
   /** Leaves the shown conversation for a new empty one; the draft and its attachments stay. */
   const startConversation = async (isCurrent: () => boolean) => {
     let catalog = models;
@@ -234,11 +251,18 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     setModels(catalog); applyDefaults(catalog);
     return true;
   };
+  const newConversation = (control: HTMLButtonElement) => run(async isCurrent => {
+    if (!await startConversation(isCurrent)) return;
+    setHistoryOpen(false); input.current?.focus();
+  }, control);
   const renameHistory = async (entry: AssistantConversationInfo, title: string) => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: "rename", id: entry.id, title });
     list.update(info);
     setConversation(previous => previous?.id === info.id ? { ...previous, title: info.title } : previous);
   };
+  const archiveUnavailable = (entry: AssistantConversationListEntry) =>
+    entry.id === conversation?.id && active || entry.activity?.status === "inProgress"
+      ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined;
   const archiveHistory = (entry: AssistantConversationInfo, archived: boolean, control: HTMLElement | null) => run(async isCurrent => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: archived ? "archive" : "unarchive", id: entry.id });
     if (!isCurrent()) return;
@@ -248,12 +272,29 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     leaveConversation();
     await startConversation(isCurrent);
   }, control ?? historyControl.current, true);
-  const resumeHistory = (entry: AssistantConversationInfo, control: HTMLButtonElement) => run(async isCurrent => {
-    const result = await resume(entry, isCurrent);
+  const resumeHistory = (entry: AssistantConversationInfo, control: HTMLButtonElement, fromRoster = false) => run(async isCurrent => {
+    const result = fromRoster && current.current?.id === entry.id ? "resumed" : await resume(entry, isCurrent);
     if (result === "failed") transcript.current?.scrollTo(0, 0);
     if (result !== "resumed") return;
     setHistoryOpen(false); input.current?.focus();
   }, control, true);
+  const activateRoster = (control: HTMLButtonElement, entry?: AssistantConversationInfo) => {
+    if (pending || busy.current || rosterNavigation || open && !ready) return;
+    roster?.onOpen(control);
+    if (open) void (entry ? resumeHistory(entry, control, true) : newConversation(control));
+    else setRosterNavigation({ entry, control });
+  };
+  useEffect(() => {
+    if (!rosterNavigation) return;
+    if (!open || setup) {
+      if (setup && open) { setProblemControl(rosterNavigation.control); setProblem(setup); }
+      setRosterNavigation(undefined);
+      return;
+    }
+    if (!ready || pending) return;
+    const { entry, control } = rosterNavigation;
+    void (entry ? resumeHistory(entry, control, true) : newConversation(control)).finally(() => setRosterNavigation(undefined));
+  }, [open, ready, setup, rosterNavigation]);
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
   const submitAnswer = (question: AssistantUserInput, answers: import("../../shared/assistant.ts").AssistantUserInputAnswers, control: HTMLElement | null) => run(async isCurrent => {
     const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "answer", id: conversation!.id, turnId: question.turnId, requestId: question.requestId, answers });
@@ -277,7 +318,14 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       {status !== "pending" ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => discard(value)}>{i18n.t("Discard message")}</Button> : null}
     </div>;
   };
-  return <aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
+  const actionError = errorAnchor && errorNotice ? <FieldError
+      id={problemId} anchor={errorAnchor} portalContainer={rosterError ? undefined : panel.current}>
+      <div className="grid justify-items-start gap-2">
+        <span>{i18n.t(errorNotice, { defaultValue: errorNotice })}</span>
+        {resumeProblem?.providerUnavailable ? <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button> : null}
+      </div>
+    </FieldError> : null;
+  return <><aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
     data-testid="assistant-panel"
     onKeyDown={event => {
       if (event.defaultPrevented) return;
@@ -292,10 +340,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
     }}>
     {!overlay ? <PanelResize label={i18n.t("Assistant width")} onWidth={onWidth} /> : null}
     <PanelHeader title={i18n.t("Assistant")} actions={<>
-      <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={event => { void run(async isCurrent => {
-        if (!await startConversation(isCurrent)) return;
-        setHistoryOpen(false); input.current?.focus();
-      }, event.currentTarget); }}><Plus /></Button>
+      <Button variant="ghost" size="icon-sm" title={i18n.t("New conversation")} aria-label={i18n.t("New conversation")} disabled={pending || !ready} onClick={event => void newConversation(event.currentTarget)}><Plus /></Button>
       <Button ref={historyControl} variant="ghost" size="icon-sm" title={i18n.t("Conversation history")} aria-label={i18n.t("Conversation history")} disabled={!ready || pending} onClick={() => void run(async isCurrent => {
         // The list follows the Host while the panel is open; read it first only when it is missing or failed.
         if (!historyOpen && (!list.entries || list.loadFailed())) await list.load();
@@ -339,7 +384,7 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
       {historyOpen && list.entries ? <AssistantHistory entries={list.entries} state={entry => conversationState(entry, list.seen)} pending={pending} onResume={(entry, control) => void resumeHistory(entry, control)}
-        archiveUnavailable={entry => entry.id === conversation?.id && active || entry.activity?.status === "inProgress" ? i18n.t("Stop the Assistant response before archiving the conversation.") : undefined}
+        archiveUnavailable={archiveUnavailable}
         onRename={renameHistory} onArchive={archiveHistory} />
         : conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
           {turn.items.filter(item => item.kind === "user" && !item.questionAnswer).map(item => <div key={item.id}>
@@ -437,17 +482,19 @@ export function AssistantPanel({ onUndoChange, submissions, setSubmissions, onSt
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>
       </div>
     </form>
-    {open && errorAnchor && errorNotice && errorNotice !== providerNotice ? <FieldError id={problemId} anchor={errorAnchor} portalContainer={panel.current}>
-      <div className="grid justify-items-start gap-2">
-        <span>{i18n.t(errorNotice, { defaultValue: errorNotice })}</span>
-        {resumeProblem?.providerUnavailable ? <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button> : null}
-      </div>
-    </FieldError> : null}
     <FolderDialog open={choosingFile} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={folders}
       browse={browseFiles} places={fileRoots} onOpen={chooseFile} onClose={() => setChoosingFile(false)}
       preserveOutsideFocus={() => !filePicked.current}
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />
-  </aside>;
+    {open && !rosterError && errorNotice !== providerNotice ? actionError : null}
+    </aside>
+    {visibleRosterAnchor ? actionError : null}
+    {roster ? createPortal(<AssistantRoster entries={list.entries} seen={list.seen} selected={open ? conversation?.id : undefined}
+      expanded={roster.expanded} pending={pending || !!rosterNavigation || open && !ready}
+      onToggle={roster.onToggle} onDismiss={roster.onDismiss} onNew={activateRoster}
+      onResume={(entry, control) => activateRoster(control, entry)}
+      archiveUnavailable={archiveUnavailable} onRename={renameHistory} onArchive={archiveHistory} />, roster.slot) : null}
+  </>;
 }
 function AssistantWorkStep({ item, active, running, onDisclosure, actions }: { actions?: import("react").ReactNode; running: boolean; item: AssistantConversation["turns"][number]["items"][number]; active: boolean; onDisclosure(): void }) {
   const [expanded, setExpanded] = useState(false);

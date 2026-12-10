@@ -324,7 +324,7 @@ button {
 }
 
 /* One opened folder keeps its heading while its tree scrolls; several scroll together as one list. */
-.sidebar-host:has(> .sidebar-folder + .sidebar-folder) {
+.sidebar-host:has(> .sidebar-folder + .sidebar-folder, > .sidebar-empty) {
   overflow-y: auto;
 }
 
@@ -367,6 +367,7 @@ button {
 /* One 12px step per level, at most five, so deep names keep some width;
  * a name that still does not fit ellipsizes and the full path stays in `title`. */
 .sidebar-folder-name,
+.assistant-roster-title,
 .sidebar-tree-item {
   position: relative;
   display: grid;
@@ -385,10 +386,10 @@ button {
 .sidebar-tree-item { cursor: pointer; }
 .sidebar-tree-item--actions { padding-right: var(--size-control-compact); }
 .sidebar-tree-item--actions > button { position: absolute; top: 0; right: 0; }
-.sidebar-folder-name { flex: 1; min-width: 0; margin: 0; padding-right: 0; }
+:is(.sidebar-folder-name, .assistant-roster-title) { flex: 1; min-width: 0; margin: 0; padding-right: 0; }
 
 
-.sidebar-folder-name svg,
+:is(.sidebar-folder-name, .assistant-roster-title) svg,
 .sidebar-tree-item svg {
   width: var(--size-icon-slot);
   height: var(--size-icon-slot);

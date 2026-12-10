@@ -47,8 +47,8 @@ const choicesFrom = {
  * attribution. App owns the local submission list; this hook only reads and updates it.
  * Hiding the panel keeps observation and the submission scope; leaving the conversation or provider ends the scope.
  */
-export function useAssistantConversation({ request, open, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
-  request: Request; open: boolean; settingsRevision: number;
+export function useAssistantConversation({ request, open, skipInitialResume, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
+  request: Request; open: boolean; skipInitialResume: boolean; settingsRevision: number;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>;
   onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; windowId: string; documentPath: string;
   onTurnFinished(): void;
@@ -115,7 +115,8 @@ export function useAssistantConversation({ request, open, settingsRevision, subm
       if (!alive) return;
       const defaults = choicesFrom.settings(value, catalog());
       setSettings(value); if (!current.current && (!settings || refreshingSettings)) apply(defaults);
-      const id = current.current?.id ?? lastConversation();
+      // An explicit roster selection supplies the continuation once settings are ready.
+      const id = skipInitialResume ? undefined : current.current?.id ?? lastConversation();
       let resumed: AssistantConversation | undefined;
       if (id) {
         try { resumed = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "resume", id }); }

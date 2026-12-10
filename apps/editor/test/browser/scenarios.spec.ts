@@ -162,6 +162,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       await page.evaluate(() => {
         localStorage.removeItem("litzio.openFolders.v2");
         localStorage.removeItem("litzio.collapsedFolderSections.v2");
+        localStorage.removeItem("litzio.assistantRosterCollapsed");
         localStorage.removeItem("litzio.explorerSort");
         localStorage.removeItem("litzio.openTabs.v2");
         localStorage.removeItem("litzio.detachedScreenTargets");

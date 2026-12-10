@@ -8,6 +8,7 @@ type Request = ReturnType<typeof createAssistantRequest>;
 export type ConversationState = "waiting" | "failed" | "working" | "unread";
 /** The last finished turn this browser showed, by conversation ID. */
 export type SeenTurns = Readonly<Record<string, string>>;
+export type ViewedConversation = { id: string; turn?: { id: string; status: string } };
 
 /** Most urgent first. */
 const PRIORITY: readonly ConversationState[] = ["waiting", "failed", "working", "unread"];
@@ -57,13 +58,13 @@ export function mostUrgentStatus(...values: AssistantButtonStatus[]): AssistantB
 
 /**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
- * Reads repeat while the panel is open or a listed conversation waits or works; never more than once a second and
+ * Reads repeat while the panel or roster is visible, or a listed conversation waits or works; never more than once a second and
  * never overlapping. Read marks are this browser's display state: they are not sent to the Host.
  */
-export function useAssistantConversationList({ request, open, viewing }: {
-  request: Request; open: boolean;
+export function useAssistantConversationList({ request, enabled, open, viewing }: {
+  request: Request; enabled: boolean; open: boolean;
   /** The conversation whose transcript shows its end, and its newest turn as last observed there. */
-  viewing?: { id: string; turn?: { id: string; status: string } };
+  viewing?: ViewedConversation;
 }) {
   const [entries, setEntries] = useState<AssistantConversationListEntry[] | null>(null);
   const [seen, setSeen] = useState(readSeen);
@@ -112,15 +113,16 @@ export function useAssistantConversationList({ request, open, viewing }: {
   }, []);
   const busy = entries?.some(entry => entry.activity?.status === "waitingForUser" || entry.activity?.status === "inProgress") ?? false;
   // Once when the window opens; afterwards only while there is something to follow.
-  useEffect(() => { void load().catch(() => undefined); }, [load]);
+  useEffect(() => { if (enabled) void load().catch(() => undefined); }, [enabled, load]);
   useEffect(() => {
-    if (!open && !busy) return;
+    if (!enabled || !open && !busy) return;
     let alive = true, timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => { void load().catch(() => undefined).finally(() => { if (alive) timer = setTimeout(next); }); };
     next();
     return () => { alive = false; clearTimeout(timer); };
-  }, [open, busy, load]);
+  }, [enabled, open, busy, load]);
   useEffect(() => {
+    if (!enabled) return;
     const follow = (event: StorageEvent) => {
       if (event.key !== seenKey && event.key !== null) return;
       const next = readSeen();
@@ -128,12 +130,12 @@ export function useAssistantConversationList({ request, open, viewing }: {
     };
     window.addEventListener("storage", follow);
     return () => window.removeEventListener("storage", follow);
-  }, []);
+  }, [enabled]);
   // Only a finished turn the shown transcript has observed is read; the list alone never proves it was shown.
   const shownTurn = viewing?.turn && ["completed", "failed"].includes(viewing.turn.status) ? viewing.turn.id : undefined;
   useEffect(() => {
-    if (!viewing || !shownTurn || seen[viewing.id] === shownTurn) return;
+    if (!enabled || !viewing || !shownTurn || seen[viewing.id] === shownTurn) return;
     changeSeen(previous => ({ ...previous, [viewing.id]: shownTurn }));
-  }, [viewing?.id, shownTurn, seen, changeSeen]);
+  }, [enabled, viewing?.id, shownTurn, seen, changeSeen]);
   return { entries, seen, load, update, loadFailed: () => failed.current };
 }

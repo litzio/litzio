@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus } from "../src/shell/useAssistantConversationList.ts";
+import { groupAssistantRoster } from "../src/shell/AssistantRoster.tsx";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
@@ -152,6 +153,25 @@ import { extensions, flattenExtensions, getExtensionField, type Editor } from "@
 import { createEditorExtensions } from "../src/editor-schema.tsx";
 
 const normalizeBinding = (binding: string) => binding.toLowerCase().split("-").sort().join("-");
+
+test("assistant roster keeps Host order within each priority and caps the recent group", () => {
+  const entry = (id: string, activity?: AssistantConversationListEntry["activity"]): AssistantConversationListEntry =>
+    ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, activity });
+  const waiting = { status: "waitingForUser", summary: "" } as const;
+  const failed = { status: "failed", turnId: "turn", summary: "" } as const;
+  const working = { status: "inProgress", summary: "" } as const;
+  const groups = groupAssistantRoster([
+    { ...entry("archived", waiting), archivedAt: 1 },
+    entry("failed-first", failed), entry("working", working), entry("waiting-first", waiting),
+    entry("seen-failure", failed), entry("unread", { status: "completed", turnId: "turn", summary: "" }),
+    entry("waiting-last", waiting), entry("failed-last", failed),
+    ...Array.from({ length: 5 }, (_, index) => entry(`quiet-${index}`)),
+  ], { "seen-failure": "turn" });
+  assert.deepEqual(groups.map(group => group.entries.map(value => value.id)), [
+    ["waiting-first", "waiting-last", "failed-first", "failed-last"], ["working"],
+    ["seen-failure", "unread", "quiet-0", "quiet-1", "quiet-2"],
+  ]);
+});
 
 test("assistant conversation states: read marks clear only finished turns, and the most urgent state wins", () => {
   const entry = (id: string, activity?: AssistantConversationListEntry["activity"]): AssistantConversationListEntry => ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, ...(activity ? { activity } : {}) });

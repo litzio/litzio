@@ -2084,6 +2084,25 @@ retain their draft and scroll state. The command center also provides Save as
 template… for a saved native document. The [template contract](document-templates-v1.md#editor-gallery-phase-2)
 owns card preview, name errors, folder access and creation behavior.
 
+## Assistant roster (#2344)
+
+In the main window, Explorer keeps a collapsible Assistant section below the file list, including
+when no folder is open. The disclosure follows the folder section pattern and remembers its
+setting in this browser. The roster uses its content height up to half the sidebar and scrolls
+independently of the file list. Its New conversation button remains available when folded.
+Detached windows omit the section.
+
+Click, Enter or Space on a roster row opens the conversation in the Assistant panel. The open
+conversation uses the same selection surface as the open file row. Each row is independently
+reachable by Tab. The file tree keeps its own arrow-key navigation. Activating a conversation or
+starting a new one dismisses the narrow Explorer overlay, as file activation does. Closing the
+overlaid Assistant returns focus to the Explorer toggle. [Conversation behavior](main-agent-v1.md#대화와-표시).
+
+Korean captures with sample conversations show [1920px light](assets/assistant-roster-2344/after-1920-light.png),
+[1440px light](assets/assistant-roster-2344/after-1440-light.png), [1440px dark](assets/assistant-roster-2344/after-1440-dark.png)
+and [640px dark overlay](assets/assistant-roster-2344/after-640-dark.png). The [empty section](assets/assistant-roster-2344/after-1440-empty.png)
+and [independent list scrolling](assets/assistant-roster-2344/after-1440-overflow.png) show the two height limits.
+
 ## Narrow Explorer overlay (#1455)
 
 Explorer and Assistant use the existing 1100px Assistant boundary through the shared
