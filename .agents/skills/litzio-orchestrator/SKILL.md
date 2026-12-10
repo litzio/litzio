@@ -164,6 +164,7 @@ queue에서 병합 없이 빠지면 원인을 먼저 가른다.
   - 추적 파일에 고친 것이 남은 등록 worktree는 거부한다.
   - 링크 항목만 먼저 떼고, 링크가 0인 것을 확인한 뒤에 지운다.
   - 지운 뒤 주 checkout의 상태와 바깥 링크 대상이 그대로인지 확인한다.
+  - 저장소의 Node.js로 checkout 해시를 계산해 해당 worktree의 기본·Edge 브라우저 검사 프로필도 지운다. 프로필 루트나 삭제 대상이 링크이거나 프로필 안의 링크가 바깥을 가리키면 중단한다. 사용 중인 프로필을 지울 수 없으면 worktree 정리를 마치고 남은 경로를 출력한다.
   ```powershell
   pwsh -File <skill>/scripts/remove-worktree.ps1 -Path <worktree 폴더> -Branch <병합된 로컬 브랜치>
   ```

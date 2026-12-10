@@ -14,6 +14,68 @@ $main = [IO.Path]::GetFullPath($Repo).TrimEnd('\')
 if (-not (Test-Path -LiteralPath $target -PathType Container)) { "absent: $target"; return }
 if ($main.StartsWith("$target\", [StringComparison]::OrdinalIgnoreCase) -or $target -ieq $main) { throw "Refusing to remove the main checkout or its parent: $target" }
 
+# REPOSITORY_ROOT in the browser fixtures is an absolute path ending with a separator.
+$profileModule = Join-Path $PSScriptRoot '../../../../apps/editor/test/browser/profile-path.ts'
+$profileJson = node --input-type=module -e '
+  import { realpathSync } from "node:fs";
+  import { join, sep } from "node:path";
+  import { pathToFileURL } from "node:url";
+  const { browserProfileRoot, browserProfilePath } = await import(pathToFileURL(process.argv[1]).href);
+  const worktree = realpathSync.native(process.argv[2]);
+  const checkout = join(worktree, sep);
+  console.log(JSON.stringify({
+    worktree,
+    root: browserProfileRoot,
+    defaultProfile: browserProfilePath(checkout),
+    edgeProfile: browserProfilePath(checkout, "msedge"),
+  }));
+' -- $profileModule $target
+if ($LASTEXITCODE -ne 0) { throw 'Could not calculate the checkout browser profile paths.' }
+$profilePaths = $profileJson | ConvertFrom-Json
+if ($profilePaths.worktree -ine $target) { throw "Refusing to remove a redirected worktree path: $target" }
+$profileRoot = [IO.Path]::GetFullPath($profilePaths.root)
+
+function Get-ProfileDirectory([string]$Profile) {
+  # Do not enumerate a profile through a redirected root or profile directory.
+  foreach ($directory in @($profileRoot, $Profile)) {
+    try { $item = Get-Item -LiteralPath $directory -Force }
+    catch [System.Management.Automation.ItemNotFoundException] { return }
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      throw "Refusing to use a non-directory or reparse point as a browser profile directory: $directory"
+    }
+  }
+  $item
+}
+
+function Get-ProfileLinks([string]$Profile) {
+  $profileLinks = @(Get-ChildItem -LiteralPath $Profile -Recurse -Force -Attributes ReparsePoint)
+  foreach ($link in $profileLinks) {
+    $linkTarget = $link.Target
+    if ($linkTarget) { $linkTarget = [IO.Path]::GetFullPath($linkTarget, (Split-Path -Parent $link.FullName)) }
+    if (-not $linkTarget -or -not $linkTarget.StartsWith("$Profile\", [StringComparison]::OrdinalIgnoreCase)) {
+      throw "Browser profile link points outside or has no known target: $($link.FullName)"
+    }
+  }
+  $profileLinks | Sort-Object { $_.FullName.Length } -Descending
+}
+
+$profileHash = Split-Path -Leaf $profilePaths.defaultProfile
+if ($profileHash -cnotmatch '^[0-9a-f]{16}$') { throw "Unexpected browser profile hash: $profileHash" }
+$profiles = @(
+  foreach ($candidate in @($profilePaths.defaultProfile, $profilePaths.edgeProfile)) {
+    $profile = [IO.Path]::GetFullPath($candidate)
+    $name = Split-Path -Leaf $profile
+    if ((Split-Path -Parent $profile) -ine $profileRoot -or $name -cnotmatch '^[0-9a-f]{16}(-edge)?$' -or
+        ($name -cne $profileHash -and $name -cne "$profileHash-edge")) {
+      throw "Unexpected browser profile path: $profile"
+    }
+    if (Get-ProfileDirectory $profile) {
+      $null = Get-ProfileLinks $profile
+      $profile
+    }
+  }
+)
+
 git -C $main worktree prune
 $registered = @(git -C $main worktree list --porcelain | Where-Object { $_ -like 'worktree *' } | ForEach-Object { [IO.Path]::GetFullPath($_.Substring(9)).TrimEnd('\') }) -icontains $target
 # Untracked leftovers (captures, tmp) are disposable; tracked edits are not.
@@ -42,3 +104,26 @@ foreach ($link in $outward) {
   if (-not (Test-Path -LiteralPath $link.Target)) { throw "A former link target is gone: $($link.Target)" }
 }
 "main checkout ok"
+
+if ($profiles.Count -and -not (Test-Path -LiteralPath $target)) {
+  $removedProfiles = 0
+  $remainingProfiles = @(
+    foreach ($profile in $profiles) {
+      if (-not (Get-ProfileDirectory $profile)) { continue }
+      $profileLinks = @(Get-ProfileLinks $profile)
+      try {
+        foreach ($link in $profileLinks) {
+          if ($link.PSIsContainer) { [IO.Directory]::Delete($link.FullName, $false) } else { [IO.File]::Delete($link.FullName) }
+        }
+        if (Get-ProfileLinks $profile) { throw "Links remain in browser profile: $profile" }
+        Remove-Item -LiteralPath $profile -Recurse -Force
+        $removedProfiles++
+      } catch {
+        $profile
+      }
+    }
+  )
+  $result = "profiles: removed $removedProfiles"
+  if ($remainingProfiles.Count) { $result += ", remaining: $($remainingProfiles -join ', ')" }
+  if ($removedProfiles -or $remainingProfiles.Count) { $result }
+}
