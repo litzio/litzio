@@ -1220,16 +1220,20 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(page.getByRole('menu', {name: /^(Model settings|모델 설정)$/})).toBeVisible();
   await assertChoiceContrast();
   await page.keyboard.press('Escape');
-  // Without Desktop the log items are disabled in the actions menu; their reason shows on the item.
+  // Without Desktop the log items are disabled in the actions menu; their reason shows on the item, from the keyboard too.
   await panel.getByRole('button', { name: '대화 기록', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('button', { name: '더 많은 작업', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   const logItem = page.getByRole('menuitem', { name: '공급자 로그를 메모장에서 열기', exact: true });
   await expect(logItem).toHaveAttribute('aria-disabled', 'true');
-  await logItem.hover();
-  await expect(page.locator('[data-slot="tooltip-content"][data-open]').filter({ hasText: '공급자 로그 열기는 Windows Desktop에서 지원합니다.' })).toBeVisible();
-  await page.mouse.move(0, 999);
+  const logReason = page.locator('[data-slot="tooltip-content"][data-open]').filter({ hasText: '공급자 로그 열기는 Windows Desktop에서 지원합니다.' });
+  await page.keyboard.press('End'); await page.keyboard.press('ArrowUp');
+  await expect(logItem).toBeFocused();
+  await expect(logReason).toBeVisible();
+  // Escape closes the reason first, then the menu.
+  await page.keyboard.press('Escape');
+  await expect(logReason).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(logItem).toBeHidden();
   await expect(panel.getByRole('button', { name: '더 많은 작업', exact: true })).toBeFocused();
