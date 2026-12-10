@@ -8,7 +8,7 @@ import { DOMImplementation } from "@xmldom/xmldom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
-import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations } from "../src/shell/useAssistantConversationList.ts";
+import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
@@ -176,6 +176,17 @@ test("assistant conversation states: read marks clear only finished turns, and t
   assert.equal(mostUrgentStatus(undefined, undefined), undefined);
 });
 
+test("the window's Assistant status counts what its placed views do not show", () => {
+  const entry = (id: string, activity?: AssistantConversationListEntry["activity"]): AssistantConversationListEntry =>
+    ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, activity });
+  const entries = [entry("shown", { status: "waitingForUser", summary: "" }), entry("other", { status: "inProgress", summary: "" })];
+  assert.equal(windowButtonStatus(entries, {}, [{ id: "shown", visible: true, status: "attention" }], false), "working", "a visible view shows its own state");
+  assert.equal(windowButtonStatus(entries, {}, [{ id: "shown", visible: false, status: "completed" }], false), "working", "a hidden view counts with its own status, not the list's");
+  assert.equal(windowButtonStatus(entries, {}, [{ id: "shown", visible: false, status: "attention" }, { id: "other", visible: true, status: "working" }], false), "attention");
+  assert.equal(windowButtonStatus(entries, {}, [{ visible: true, status: undefined }], false), "attention", "a new conversation hides no listed one");
+  assert.equal(windowButtonStatus(entries, {}, [{ id: "shown", visible: true, status: undefined }], true), undefined, "an open list shows every state");
+});
+
 test("quick switch ranks every active conversation and preserves Host order for ties", () => {
   const entry = (id: string, activity?: AssistantConversationListEntry["activity"]): AssistantConversationListEntry =>
     ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, activity });
@@ -222,7 +233,7 @@ test("assistant notifications project unseen failures and background questions u
     entry("working", { status: "inProgress", summary: "" }),
   ];
   const notices = (entries: AssistantConversationListEntry[]) =>
-    assistantNotifications(entries, { seen: "turn-1" }, "viewing", () => {}).map(({ item }) => item);
+    assistantNotifications(entries, { seen: "turn-1" }, [{ id: "viewing" }], () => {}).map(({ item }) => item);
   const [question, failure] = notices(entries);
   assert.deepEqual(notices(entries).map(({ context, severity }) => [context, severity]),
     [["question", "warning"], ["failed", "error"]]);
