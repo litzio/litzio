@@ -198,14 +198,14 @@ test("a roster row answers only one plain choice question with two to four choic
   type Question = NonNullable<Extract<NonNullable<AssistantConversationListEntry["activity"]>, { status: "waitingForUser" }>["userInput"]>["questions"][number];
   const options = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Choice ${index}`, description: "" }));
   const question = (change: Partial<Question> = {}): Question => ({ id: "q", header: "", question: "Two header rows?", isOther: false, isSecret: false, options: options(2), ...change });
-  const entry = (questions: Question[], approval?: boolean): AssistantConversationListEntry => ({ id: "c", title: "c", folders: [], createdAt: 1, updatedAt: 1,
-    activity: { status: "waitingForUser", summary: "", userInput: { requestId: 1, turnId: "t", questions, ...(approval ? { approval } : {}) } } });
+  const entry = (questions: Question[]): AssistantConversationListEntry => ({ id: "c", title: "c", folders: [], createdAt: 1, updatedAt: 1,
+    activity: { status: "waitingForUser", summary: "", userInput: { requestId: 1, turnId: "t", questions } } });
   assert.deepEqual(rosterChoices(entry([question()]))?.options.map(option => option.label), ["Choice 0", "Choice 1"]);
   assert.equal(rosterChoices(entry([question({ options: options(4), isOther: true })]))?.options.length, 4, "a free answer stays available in the conversation");
   for (const [reason, value] of [
     ["one choice", entry([question({ options: options(1) })])], ["five choices", entry([question({ options: options(5) })])],
     ["free text only", entry([question({ options: null })])], ["a secret", entry([question({ isSecret: true })])],
-    ["two questions", entry([question(), question({ id: "r" })])], ["a permission", entry([question()], true)],
+    ["two questions", entry([question(), question({ id: "r" })])],
     ["no listed request", { id: "c", title: "c", folders: [], createdAt: 1, updatedAt: 1, activity: { status: "waitingForUser", summary: "" } }],
   ] satisfies [string, AssistantConversationListEntry][]) assert.equal(rosterChoices(value), undefined, reason);
 });

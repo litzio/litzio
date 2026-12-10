@@ -9,12 +9,12 @@ import { i18n } from "../i18n.ts";
 import { activityLine, conversationActions, ConversationMenu, RenameConversation, StateMark } from "./AssistantHistory.tsx";
 import { conversationState, type SeenTurns } from "./useAssistantConversationList.ts";
 
-/** A listed request the row answers with one press: one question with two to four choices, neither secret nor a permission.
+/** A listed request the row answers with one press: one question with two to four choices, not secret (the Host lists no permissions).
  * Anything else is answered in the conversation. */
 export function rosterChoices(entry: AssistantConversationListEntry) {
   const input = entry.activity?.status === "waitingForUser" ? entry.activity.userInput : undefined;
   const question = input?.questions.length === 1 ? input.questions[0]! : undefined;
-  if (!input || input.approval || !question || question.isSecret || !question.options || question.options.length < 2 || question.options.length > 4) return;
+  if (!input || !question || question.isSecret || !question.options || question.options.length < 2 || question.options.length > 4) return;
   return { input, question, options: question.options };
 }
 
@@ -53,11 +53,13 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
     if (answerLock.current.has(entry.id)) return;
     answerLock.current.add(entry.id);
     // A pointer press leaves focus where the user was working; a keyboard press moves on from the vanishing choice.
-    const focused = control.ownerDocument.activeElement === control;
+    const focused = control.ownerDocument.activeElement === control, roster = control.closest(".assistant-roster");
     setAnswering(previous => new Set(previous).add(entry.id));
     void onAnswer(entry, input, answers, rows.current.get(entry.id) ?? null).finally(() => {
       answerLock.current.delete(entry.id);
-      if (focused) pendingFocus.current = { moved: entry.id, neighbors: [...listed.slice(index + 1), ...listed.slice(0, index).reverse()], stay: true };
+      // Focus the user moved elsewhere while waiting stays there.
+      const active = control.ownerDocument.activeElement;
+      if (focused && (!active || active === control.ownerDocument.body || roster?.contains(active))) pendingFocus.current = { moved: entry.id, neighbors: [...listed.slice(index + 1), ...listed.slice(0, index).reverse()], stay: true };
       setAnswering(previous => { const next = new Set(previous); next.delete(entry.id); return next; });
     });
   };

@@ -8,8 +8,9 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
     if (!listActivity || !turns) return entry;
     const input = entry.userInput;
     delete entry.userInput;
+    // Like the Host, permission approvals and secret forms stay a summary.
     if (input) return { ...entry, activity: { status: 'waitingForUser', summary: input.questions[0].question,
-      userInput: { requestId: input.requestId, turnId: input.turnId, questions: input.questions, ...(input.approval ? { approval: true } : {}) } } };
+      ...(input.approval || input.questions.some(q => q.isSecret) ? {} : { userInput: { requestId: input.requestId, turnId: input.turnId, questions: input.questions } }) } };
     return turns.some(turn => turn.status === 'inProgress') ? { ...entry, activity: { status: 'inProgress', summary: 'Run command' } } : entry;
   });
   const approvalAnswers = [];

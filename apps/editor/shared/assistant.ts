@@ -43,8 +43,8 @@ export type AssistantConversationInfo = { id: string; provider?: AiProvider; per
   /** Set while archived; history hides the conversation by default. Sending a message clears it. */
   archivedAt?: number };
 export type AssistantConversationActivity = { summary: string } & (
-  /** `userInput` is the request `answer` takes, listed only while the Host can still deliver an answer to it. */
-  | { status: "waitingForUser"; turnId?: never; userInput?: AssistantUserInput & Pick<AssistantQuestionRecord, "approval"> }
+  /** `userInput` is the request `answer` takes, listed only while the Host can still deliver an answer to it and it is neither a permission approval nor a secret form. */
+  | { status: "waitingForUser"; turnId?: never; userInput?: AssistantUserInput }
   | { status: "inProgress"; turnId?: never }
   | { status: "failed" | "completed"; turnId: string }
 );

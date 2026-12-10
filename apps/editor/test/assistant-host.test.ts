@@ -498,10 +498,9 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   ]);
   const question = { id: "password", header: "Credentials", question: "Enter the password\nMore instructions", isOther: true, isSecret: true, options: null };
   await agent.client.request("fixture/question", { threadId: older.id, requestId: "activity-question", questions: [question] });
-  const asking = (await listed()).find(entry => entry.id === older.id).activity;
-  assert.deepEqual(asking, { status: "waitingForUser", summary: "Enter the password", userInput: { requestId: "activity-question", turnId: older.turns[0].id, questions: [question] } });
-  assert.equal((await post({ action: "answer", id: older.id, turnId: asking.userInput.turnId, requestId: asking.userInput.requestId, answers: { password: { answers: ["synthetic-password"] } } })).status, 200);
-  assert.equal(Object.hasOwn((await listed()).find(entry => entry.id === older.id).activity, "userInput"), false, "an answered request is not listed");
+  // A secret form stays a summary in the list; its request is read from the conversation.
+  assert.deepEqual((await listed()).find(entry => entry.id === older.id).activity, { status: "waitingForUser", summary: "Enter the password" });
+  assert.equal((await post({ action: "answer", id: older.id, turnId: older.turns[0].id, requestId: "activity-question", answers: { password: { answers: ["synthetic-password"] } } })).status, 200);
   const firstLine = "Report drafted. " + "x".repeat(170);
   await agent.client.request("fixture/finish", { threadId: older.id, finalText: firstLine + "\r\nSecond line." });
   const before = await listed();

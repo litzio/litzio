@@ -28,12 +28,13 @@ export function conversationActivity(conversation: AssistantConversation, answer
   if (conversation.userInput) {
     const summary = activityLine(conversation.userInput.questions[0]?.question);
     // The conversation's pending request record; list its request fields, never answers or delivery state.
+    // Approvals carry tool input in their question text and secret forms carry their schema, so those stay a summary here.
     const question = conversation.userInput as AssistantQuestionRecord;
-    if (question.status !== "pending" || !answerable(question)) return { status: "waitingForUser", summary };
-    const { requestId, turnId, approval } = question;
+    if (question.status !== "pending" || question.approval || question.questions.some(item => item.isSecret) || !answerable(question)) return { status: "waitingForUser", summary };
+    const { requestId, turnId } = question;
     const questions = question.questions.map(({ id, header, question, isOther, isSecret, options }) =>
       ({ id, header, question, isOther, isSecret, options: options?.map(({ label, description }) => ({ label, description })) ?? null }));
-    return { status: "waitingForUser", summary, userInput: { requestId, turnId, questions, ...(approval ? { approval } : {}) } };
+    return { status: "waitingForUser", summary, userInput: { requestId, turnId, questions } };
   }
   const newestFirst = [...conversation.turns].reverse();
   for (const turn of newestFirst) {

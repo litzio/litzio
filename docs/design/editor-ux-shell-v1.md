@@ -2132,7 +2132,7 @@ siblings of the row's open button, not inside it, so a press answers without ope
 the choice as asked; a choice description is its hover and keyboard focus Tooltip, and the accessible name adds the
 conversation, as in **Two rows (answer Weekly report) / 두 줄 (주간 보고에 답하기)**. A pointer press keeps the focus
 where it was, such as the document being edited; Enter or Space on a choice moves focus to the row afterwards, or to
-the next row if it left the list. While the answer is on its way the row's choices are disabled. Other waiting rows
+the next row if it left the list, unless the user moved focus out of the roster while waiting. While the answer is on its way the row's choices are disabled. Other waiting rows
 open the conversation to answer, as before. The open conversation's selection surface continues under its choices.
 [Answering from the roster](main-agent-v1.md#질문과-사용량).
 
