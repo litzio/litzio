@@ -1604,6 +1604,8 @@ test("Codex approvals forward card answers to the provider RPC", async t => {
     await connection.client.request("fixture/approval", { threadId: c.id, requestId, method, input: { command: "read outside.txt", mode: "form", message: "Continue?", requestedSchema: { type: "object", properties: {} } } });
     assert.equal(c.userInput?.requestId, requestId);
     assert.equal(c.turns.at(-1)!.items.find(item => item.question?.requestId === requestId)!.question!.approval, !method.includes("elicitation"));
+    // The list marks a permission request so a screen can leave it to the conversation.
+    assert.equal((conversations.listWithActivity().find(entry => entry.id === c.id)!.activity as any).userInput.approval, method.includes("elicitation") ? undefined : true);
     conversations.answer(c.id, c.turns.at(-1)!.id, requestId, { decision: { answers: [label] } });
     assert.throws(() => conversations.answer(c.id, c.turns.at(-1)!.id, requestId, { decision: { answers: [label] } }), /expired/);
     await connection.client.request("notify");

@@ -421,11 +421,19 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const record = snapshot.turns[0].items.find((item: any) => item.id === "http-travel-question").question;
   assert.deepEqual(record.sourceQuestions, questions);
   assert.equal(snapshot.userInput.requestId, record.requestId);
+  // A Host without the conversation in memory (a restart) cannot tell whether the provider already has an answer.
+  const restarted = createAssistantHost(null, path.join(root, "assistant.json"), { agent: new ProviderConnections(path.join(root, "assistant")) });
+  try { assert.equal(Object.hasOwn((await restarted.invoke("assistantConversations"))[0], "activity"), false); }
+  finally { await restarted.close(); }
   const answerFile = path.join(root, "answer.json");
-  writeFileSync(answerFile, JSON.stringify({ turnId: record.turnId, requestId: record.requestId, answers: { "0": { answers: ["음식 탐방"] } } }));
   const output: string[] = [];
   const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
   try {
+    // The list alone gives what `answer` takes.
+    assert.equal(await runCliAsync(["assistant", "conversations", "--host", origin]), 0);
+    const { userInput } = JSON.parse(output.pop()!)[0].activity;
+    assert.deepEqual(userInput, { requestId: record.requestId, turnId: record.turnId, questions: record.questions });
+    writeFileSync(answerFile, JSON.stringify({ turnId: userInput.turnId, requestId: userInput.requestId, answers: { [userInput.questions[0].id]: { answers: [userInput.questions[0].options[2].label] } } }));
     assert.equal(await runCliAsync(["assistant", "answer", c.id, "--file", answerFile, "--host", origin]), 0);
     assert.equal(JSON.parse(output.pop()!).turns[0].items.find((item: any) => item.id === "http-travel-question").question.status, "answered");
     await agent.client.request("fixture/finish", { threadId: c.id });
@@ -490,8 +498,10 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   ]);
   const question = { id: "password", header: "Credentials", question: "Enter the password\nMore instructions", isOther: true, isSecret: true, options: null };
   await agent.client.request("fixture/question", { threadId: older.id, requestId: "activity-question", questions: [question] });
-  assert.deepEqual((await listed()).find(entry => entry.id === older.id).activity, { status: "waitingForUser", summary: "Enter the password" });
-  assert.equal((await post({ action: "answer", id: older.id, turnId: older.turns[0].id, requestId: "activity-question", answers: { password: { answers: ["synthetic-password"] } } })).status, 200);
+  const asking = (await listed()).find(entry => entry.id === older.id).activity;
+  assert.deepEqual(asking, { status: "waitingForUser", summary: "Enter the password", userInput: { requestId: "activity-question", turnId: older.turns[0].id, questions: [question] } });
+  assert.equal((await post({ action: "answer", id: older.id, turnId: asking.userInput.turnId, requestId: asking.userInput.requestId, answers: { password: { answers: ["synthetic-password"] } } })).status, 200);
+  assert.equal(Object.hasOwn((await listed()).find(entry => entry.id === older.id).activity, "userInput"), false, "an answered request is not listed");
   const firstLine = "Report drafted. " + "x".repeat(170);
   await agent.client.request("fixture/finish", { threadId: older.id, finalText: firstLine + "\r\nSecond line." });
   const before = await listed();

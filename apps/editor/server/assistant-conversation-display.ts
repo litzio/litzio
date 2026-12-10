@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { AssistantConversation, AssistantConversationActivity, AssistantConversationItem } from "../shared/assistant.ts";
+import type { AssistantConversation, AssistantConversationActivity, AssistantConversationItem, AssistantQuestionRecord } from "../shared/assistant.ts";
 
 const ACTIVITY_SUMMARY_LIMIT = 160;
 
@@ -23,9 +23,17 @@ function activityWorkName(item: AssistantConversationItem): string {
   }
 }
 
-export function conversationActivity(conversation: AssistantConversation): AssistantConversationActivity | undefined {
+/** `answerable` tells whether the Host can still deliver an answer to the pending request; only then is it listed. */
+export function conversationActivity(conversation: AssistantConversation, answerable: (question: AssistantQuestionRecord) => boolean = () => false): AssistantConversationActivity | undefined {
   if (conversation.userInput) {
-    return { status: "waitingForUser", summary: activityLine(conversation.userInput.questions[0]?.question) };
+    const summary = activityLine(conversation.userInput.questions[0]?.question);
+    // The conversation's pending request record; list its request fields, never answers or delivery state.
+    const question = conversation.userInput as AssistantQuestionRecord;
+    if (question.status !== "pending" || !answerable(question)) return { status: "waitingForUser", summary };
+    const { requestId, turnId, approval } = question;
+    const questions = question.questions.map(({ id, header, question, isOther, isSecret, options }) =>
+      ({ id, header, question, isOther, isSecret, options: options?.map(({ label, description }) => ({ label, description })) ?? null }));
+    return { status: "waitingForUser", summary, userInput: { requestId, turnId, questions, ...(approval ? { approval } : {}) } };
   }
   const newestFirst = [...conversation.turns].reverse();
   for (const turn of newestFirst) {
