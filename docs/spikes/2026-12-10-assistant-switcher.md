@@ -41,7 +41,13 @@
 
 ## 결론/후속
 
-미정. 소유자가 두 시안 가운데 하나를 고르고, 실패와 끝났고 안 봄의 표시가 구별되도록 정해야 결론이 난다.
+폐기. 소유자는 A(패널 안 짧은 목록)와 B(탭 줄)가 오른쪽 좁은 패널에 대화 하나를 두는 기존 구조에 머무는 소극적인 안이라고 판단했다. 2026-12-10에 왼쪽 비서 명단, 대화 탭, 빠른 비서 전환을 갖춘 구조를 골랐다. [#2339 결정 댓글](https://github.com/litzio/litzio/issues/2339#issuecomment-7572696653)
+
+- 비서 명단은 [#2344](https://github.com/litzio/litzio/issues/2344)에서 탐색기 아래에 두었고, [#2351](https://github.com/litzio/litzio/issues/2351)에서 활동 막대의 비서 보기로 옮겨 보관하지 않은 대화를 묶음 제목 없이 한 목록에 표시한다.
+- 빠른 비서 전환은 [#2345](https://github.com/litzio/litzio/issues/2345), 종 알림은 [#2340](https://github.com/litzio/litzio/issues/2340)에서 구현했다.
+- 명단 행에서 선택지 질문에 바로 답하는 작업은 [#2346](https://github.com/litzio/litzio/issues/2346), 대화 탭은 설계 [#2347](https://github.com/litzio/litzio/issues/2347)과 구현 [#2348](https://github.com/litzio/litzio/issues/2348)·[#2349](https://github.com/litzio/litzio/issues/2349)에서 다룬다.
+
+현재 목록에서 실패와 끝났고 안 봄의 표시는 여전히 같은 점 모양에 색만 다르며, 실패 행의 근황에는 ‘실패’ 또는 ‘실패 · 사유’가 표시된다. [비서 계약의 대화와 표시](../design/main-agent-v1.md#대화와-표시)
 
 ## 코드 위치
 
@@ -52,3 +58,9 @@
 ## 스크린샷
 
 master에 둔 이미지는 없다. 캡처는 스파이크 브랜치의 `docs/spikes/assets/2339-assistant-switcher/`와 위 이슈 댓글에 있다.
+
+채택한 구조를 이미지 생성으로 그린 목표 그림 세 장도 스파이크 브랜치의 같은 폴더에 있다.
+
+- `chosen-roster-tabs-light.png`
+- `chosen-roster-tabs-dark-split.png`
+- `chosen-quick-switcher-dark.png`
