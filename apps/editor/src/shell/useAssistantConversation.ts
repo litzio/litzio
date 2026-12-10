@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { createAssistantRequest } from "../assistant-api.ts";
-import { ASSISTANT, providerEngine, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult } from "../../shared/assistant.ts";
+import { ASSISTANT, providerEngine, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { brand } from "../../../../brand.ts";
 import { i18n } from "../i18n.ts";
 import { providerIssue } from "./useAssistantProviderOptions.ts";
@@ -283,6 +283,12 @@ export function useAssistantConversation({ request, open, skipInitialResume, set
     apply(choicesFrom.conversation(next, settings!));
     return "resumed";
   };
+  /** The one answer delivery, for the question card and the roster alike. The Host takes one answer per request and
+   * refuses later ones; the reply is the answered conversation, shown at once when it is the shown one. */
+  const answer = async (id: string, question: Pick<AssistantUserInput, "turnId" | "requestId">, answers: AssistantUserInputAnswers) => {
+    const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "answer", id, turnId: question.turnId, requestId: question.requestId, answers });
+    if (current.current?.id === next.id) setConversation(next);
+  };
   /** Shows a new empty conversation; the next send starts it. */
   const leaveConversation = () => { setConversation(undefined); leaveSubmissionScope(); rememberConversation(); };
   /** Settings defaults for a new conversation, with the agent mode of `catalog`. */
@@ -293,5 +299,5 @@ export function useAssistantConversation({ request, open, skipInitialResume, set
   return { settings, ready, setup, resumeProblem, clearResumeProblem: () => setResumeProblem(undefined), conversation, setConversation, current,
     provider, permissionMode, model, effort, mode, setPermissionMode, setModel, setEffort, setMode,
     active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider, catalogArrived,
-    send, retry, discard, resume };
+    send, retry, discard, resume, answer };
 }

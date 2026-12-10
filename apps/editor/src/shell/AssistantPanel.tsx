@@ -12,7 +12,7 @@ import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, Paperclip, TextCursorInput, X, ArrowUp, ArrowDown, Square, Check, Brain, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
-import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantSettings, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
+import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
@@ -85,7 +85,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
   const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
-    catalogArrived, send: sendMessage, retry, discard, resume } = useAssistantConversation({ request, open, skipInitialResume: !!rosterNavigation, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
+    catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: !!rosterNavigation, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
     folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
   const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
@@ -305,10 +305,14 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     void (entry ? resumeHistory(entry, control, true) : newConversation(control)).finally(() => setRosterNavigation(undefined));
   }, [open, ready, setup, rosterNavigation]);
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
-  const submitAnswer = (question: AssistantUserInput, answers: import("../../shared/assistant.ts").AssistantUserInputAnswers, control: HTMLElement | null) => run(async isCurrent => {
-    const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "answer", id: conversation!.id, turnId: question.turnId, requestId: question.requestId, answers });
-    if (isCurrent()) setConversation(next);
-  }, control);
+  const submitAnswer = (question: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement | null) => run(() => answer(conversation!.id, question, answers), control);
+  /** A roster answer does not wait for the panel's own request; the reason of a refusal shows on the row. */
+  const answerFromRoster = async (entry: AssistantConversationInfo, question: AssistantUserInput, answers: AssistantUserInputAnswers, row: HTMLElement | null) => {
+    if (problemControl?.closest(".assistant-roster")) setProblem("");
+    try { await answer(entry.id, question, answers); }
+    catch (error) { setProblemControl(row); setHistoryAction(false); setProblem(errorText(error)); }
+    await list.load().catch(() => undefined);
+  };
   const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
   const submissionActions = (value: AssistantLocalSubmission) => {
     const status = value.receipt.status;
@@ -502,7 +506,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
       pending={pending || !!rosterNavigation || open && !ready}
       onDismiss={roster.onDismiss} onNew={activateRoster}
       onResume={(entry, control) => activateRoster(control, entry)}
-      archiveUnavailable={archiveUnavailable} onRename={renameHistory} onArchive={archiveHistory} />, roster.slot) : null}
+      archiveUnavailable={archiveUnavailable} onRename={renameHistory} onArchive={archiveHistory} onAnswer={answerFromRoster} />, roster.slot) : null}
   </>;
 }
 function AssistantWorkStep({ item, active, running, onDisclosure, actions }: { actions?: import("react").ReactNode; running: boolean; item: AssistantConversation["turns"][number]["items"][number]; active: boolean; onDisclosure(): void }) {
