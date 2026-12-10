@@ -74,9 +74,11 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const initializedSettings = useRef(settingsRevision);
   const submissionScope = useRef(0);
   const leaveSubmissionScope = () => { submissionScope.current++; };
-  // Navigation hides other owners' rows without discarding their only local copy.
+  // Navigation hides other owners' rows without discarding their only local copy. A tab's rows are its conversation's
+  // only, also while it resumes; rows without a conversation are the panel's first sends.
+  const owner = conversation?.id ?? conversationId;
   const visibleSubmissions = submissions.filter(value => value.provider === provider &&
-    (conversation ? (value.conversationId ?? value.receipt.conversationId) === conversation.id : value.conversationId === undefined));
+    (owner ? (value.conversationId ?? value.receipt.conversationId) === owner : value.conversationId === undefined));
   const submitted = useRef(visibleSubmissions); submitted.current = visibleSubmissions;
   const chooseProvider = (selected: AiProvider) => {
     onChooseProvider(selected, selected !== provider);
