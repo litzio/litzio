@@ -19,12 +19,12 @@ import { readDocument, writeDocument } from "@litzio/plugin-sdk/node";
 import { test as base, expect, chromium, type BrowserContext, type ConsoleMessage, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, renameSync, unlinkSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
 import { classifyConsoleErrors } from "./console-errors.ts";
 import { finishScenarioDiagnostics, savedSourceAssertion } from "./diagnostics.ts";
 import { hideFloatingNotifications, prepareBrowserFixtures, REPOSITORY_ROOT, SOURCE_DIRS } from "./fixtures.ts";
+import { browserProfilePath } from "./profile-path.ts";
 import { NOTIFICATION_SCENARIOS, STABLE_SCENARIOS } from "./scenarios.ts";
 import { clickAndWaitForPageClose, showNotifications, activeDocument, waitForExplorerLayout, openFolderPicker, openDocument, openPath, reloadDocument, waitForActivePath, waitForEditorFocus } from "./navigation.ts";
 import { assertTableToolGeometry } from "./table-tool-geometry.ts";
@@ -44,7 +44,7 @@ const scenarios: string[] = process.env.LITZIO_BROWSER_SCENARIOS ? JSON.parse(pr
 const screenshots = process.env.LITZIO_BROWSER_SCREENSHOTS === "true";
 const channel = process.env.LITZIO_BROWSER_CHANNEL ?? (process.platform === "win32" ? "chrome" : undefined);
 if (channel && channel !== "chrome" && channel !== "msedge") throw new Error("Unsupported browser channel");
-const profile = path.join(tmpdir(), `${brand.appName}-browser-profile`, createHash("sha256").update(REPOSITORY_ROOT).digest("hex").slice(0, 16) + (channel === "msedge" ? "-edge" : ""));
+const profile = browserProfilePath(REPOSITORY_ROOT, channel);
 
 function sourceDigest(): string {
   const hash = createHash("sha256");

@@ -66,7 +66,15 @@ export function FootnoteDefinitionView({ node, editor, getPos, selected }: React
           <Button size="sm" data-testid="endnote-apply" onClick={() => finish(false)}>{i18n.t("Done")}</Button>
         </> : <Button size="sm" variant="outline" data-testid="endnote-edit" onClick={begin}>{i18n.t("Edit")}</Button>}
       </div> : null}
-      <NodeViewContent<"p"> as="p" className="footnote-definition-body" />
+      <NodeViewContent<"p"> as="p" className="footnote-definition-body"
+        onClickCapture={event => {
+          // Selecting a read-only endnote on mousedown can enable native anchor activation.
+          // The editor's link handler owns navigation for editable definitions.
+          if ((event.ctrlKey || event.metaKey) && event.target instanceof Element && event.target.closest("a[href]")) {
+            event.preventDefault();
+          }
+        }}
+      />
     </NodeViewWrapper>
   );
 }
