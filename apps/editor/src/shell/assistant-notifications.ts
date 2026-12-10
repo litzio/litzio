@@ -11,8 +11,9 @@ export function assistantNotifications(entries: readonly AssistantConversationLi
     if (entry.archivedAt || viewing.some(view => view.id === entry.id) || !activity) return [];
     const state = conversationState(entry, seen);
     if (state !== "waiting" && state !== "failed") return [];
+    const requestId = activity.status === "waitingForUser" ? activity.userInput?.requestId ?? activity.requestId : undefined;
     return [{ conversationId: entry.id, item: {
-      id: JSON.stringify([state, activity.turnId ?? activity.summary]),
+      id: JSON.stringify(requestId === undefined ? [state, activity.turnId ?? activity.summary] : [state, "request", requestId]),
       context: entry.title,
       message: activityLine(state, activity.summary) || conversationStateLabel(state),
       severity: state === "waiting" ? "warning" : "error",
