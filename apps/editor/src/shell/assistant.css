@@ -117,16 +117,14 @@
 /* Preserve the title-strip search center while reserving equal room for the action. */
 .top-bar { position: relative; }
 .top-bar .command-center-trigger[data-slot="button"] { max-width: min(var(--layout-command-center-width), calc(100% - 2 * (var(--title-actions-width, 0px) + var(--space-2) * 2))); }
-.assistant-trigger { position: relative; }
-.assistant-trigger .assistant-status { position: absolute; top: var(--space-1); right: var(--space-1); }
-/* The Activity bar Assistant item carries the same mark at its icon's top-right corner. */
+/* The Activity bar Assistant item carries the conversations' status mark at its icon's top-right corner. */
 .activity-bar-icon:has(> .assistant-status) { position: relative; }
 .activity-bar-icon > .assistant-status { position: absolute; top: 0; right: 0; }
-:is(.assistant-trigger, .activity-bar-icon) .assistant-status { background: var(--id-color-text-muted); box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-subtle); pointer-events: none; }
+.activity-bar-icon .assistant-status { background: var(--id-color-text-muted); box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-subtle); pointer-events: none; }
 .activity-bar-item[data-selected] .assistant-status { box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-selected); }
-:is(.assistant-trigger[data-status="working"] .assistant-status, .assistant-status[data-status="working"]) { background: transparent; border: var(--border-width) solid var(--id-color-text-muted); }
-:is(.assistant-trigger[data-status="completed"] .assistant-status, .assistant-status[data-status="completed"]) { background: var(--id-color-accent); }
-:is(.assistant-trigger[data-status="attention"] .assistant-status, .assistant-status[data-status="attention"]) { border-radius: 0; background: var(--id-color-warning); }
+.assistant-status[data-status="working"] { background: transparent; border: var(--border-width) solid var(--id-color-text-muted); }
+.assistant-status[data-status="completed"] { background: var(--id-color-accent); }
+.assistant-status[data-status="attention"] { border-radius: 0; background: var(--id-color-warning); }
 .app-shell[data-assistant-compact="true"] .assistant-trigger-label { display: none; }
 
 body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibility: hidden; }

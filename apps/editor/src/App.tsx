@@ -2467,7 +2467,7 @@ function EditorApp() {
           <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activeViewPath ?? openedPath}
             fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
             onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
-            onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
+            onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen}
 
             location={documentLocation(activeViewPath ?? openedPath, folders.rootOf(activeViewPath ?? openedPath) ?? (activeViewPath ? activeViewTab?.root : undefined))} />
         </div>

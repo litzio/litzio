@@ -12,7 +12,6 @@ import { i18n } from "../i18n.ts";
 import { THEME_LABELS, type ThemePreference } from "../preferences.ts";
 import { DesktopMenu } from "./DesktopDaemon.tsx";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
-import { assistantStatusLabel } from "./TopBar.tsx";
 
 /** One screen entry of the middle group: the Template gallery or a plugin's primary screen. */
 export type ActivityItem = { id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
@@ -38,6 +37,11 @@ type ActivityBarProps = {
 };
 
 const MORE = "more";
+
+/** The name of the conversations' combined status, read with the Assistant item. */
+function assistantStatusLabel(status: AssistantButtonStatus): string | undefined {
+  return status ? i18n.t(status === "working" ? "Working…" : status === "completed" ? "Completed (unread)" : "Needs your attention") : undefined;
+}
 
 const NOTIFICATIONS = ".notification-center > button";
 

@@ -5,7 +5,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Maximize, MessageSquare, Minimize, Search } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { splitDocumentPath } from "./document-path.ts";
-import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 
 export type DocumentView = "read" | "visual" | "source";
@@ -20,20 +19,13 @@ type TopBarProps = {
   onFullscreen(): void;
   onAssistant?(): void;
   assistantOpen?: boolean;
-  assistantStatus?: AssistantButtonStatus;
 };
 
-/** The name of the conversations' combined status, shared by the title-strip and Activity bar Assistant items. */
-export function assistantStatusLabel(status: AssistantButtonStatus): string | undefined {
-  return status ? i18n.t(status === "working" ? "Working…" : status === "completed" ? "Completed (unread)" : "Needs your attention") : undefined;
-}
-
 /** Shared title-strip search. Document actions belong to the owning tab row. */
-export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen, assistantStatus }: TopBarProps) {
+export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen }: TopBarProps) {
   useTranslation();
   const { name } = splitDocumentPath(documentPath);
-  const statusLabel = assistantStatusLabel(assistantStatus);
-  const assistantLabel = statusLabel ? `${i18n.t("Assistant")} — ${statusLabel}` : i18n.t("Assistant");
+  const assistantLabel = i18n.t("Assistant");
   const fullscreenLabel = i18n.t(fullscreen ? "Exit full screen" : "Full screen");
   const commandButton = useRef<HTMLButtonElement>(null);
   const commandName = useRef<HTMLSpanElement>(null);
@@ -106,11 +98,10 @@ export function TopBar({ onOpenCommandCenter, documentPath, location = [], fulls
         </Tooltip>
         {onAssistant ? <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" size="sm" className="assistant-trigger" aria-label={assistantLabel}
-            aria-expanded={assistantOpen} aria-keyshortcuts={ASSISTANT_SHORTCUT.aria} data-status={assistantStatus} />}
+            aria-expanded={assistantOpen} aria-keyshortcuts={ASSISTANT_SHORTCUT.aria} />}
             onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={onAssistant}>
             <MessageSquare aria-hidden="true" />
             <span className="assistant-trigger-label">{i18n.t("Assistant")}</span>
-            {assistantStatus ? <span className="assistant-status agent-dot" aria-hidden="true" /> : null}
           </TooltipTrigger>
           <TooltipContent>{assistantLabel} ({ASSISTANT_SHORTCUT.label})</TooltipContent>
         </Tooltip> : null}

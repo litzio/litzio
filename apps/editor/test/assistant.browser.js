@@ -578,10 +578,12 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(panel.getByRole('button', { name: 'Send message', exact: true })).toBeDisabled();
   await message.fill('New draft during send');
   // #1424: a hidden first send is recovered by the same receipt observer, never resent.
-  const statusTrigger = page.getByRole('button', { name: /^Assistant(?: — |$)/ });
+  // The conversations' status is on the Activity bar Assistant item; the title-strip button only opens the panel.
+  const statusTrigger = page.getByRole('button', { name: 'Assistant', exact: true });
+  const statusItem = page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]');
   const beforeHiddenSend = snapshots;
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
-  await expect(statusTrigger).toHaveAccessibleName('Assistant — Working…');
+  await expect(statusItem).toHaveAccessibleName('Expand Assistant roster — Working…');
   releaseSend(); sendGate = undefined;
   await expect.poll(() => snapshots).toBeGreaterThan(beforeHiddenSend);
   expect(sent.length).toBe(1);
@@ -826,16 +828,20 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   progressTurn.items = progressItems;
   await expect(panel.getByText('The unsaved paragraph adds a clear qualification.', { exact: false })).toBeVisible();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
-  await expect(statusTrigger).toHaveAttribute('data-status', 'working');
+  await expect(statusItem.locator('.assistant-status')).toHaveAttribute('data-status', 'working');
   selected.userInput = { requestId: 'question-983', turnId: selected.turns[0].id, questions: [
     { id: 'constructor', header: 'Scope', question: 'Which part should I explain?', isOther: true, isSecret: false, options: [{ label: 'Summary', description: 'Explain the main points.' }, { label: 'Details', description: 'Explain each step.' }] },
     { id: '__proto__', header: 'Private input', question: 'Enter a private example.', isOther: false, isSecret: true, options: null }
   ] };
-  await expect(statusTrigger).toHaveAccessibleName('Assistant — Needs your attention');
-  await statusTrigger.focus();
+  await expect(statusItem).toHaveAccessibleName('Expand Assistant roster — Needs your attention');
+  await statusItem.focus();
   await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
-  await expect(statusTrigger).toBeFocused();
+  await expect(statusItem).toBeFocused();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Needs your attention');
+  const titleAssistant = page.locator('.title-actions .assistant-trigger');
+  await expect(titleAssistant, 'The title-strip button carries no status').toHaveAccessibleName('Assistant');
+  await expect(titleAssistant).not.toHaveAttribute('data-status');
+  await expect(titleAssistant.locator('.assistant-status')).toHaveCount(0);
   await statusTrigger.click();
   const questionCard = panel.getByTestId('assistant-question');
   await expect(questionCard).toBeVisible();
@@ -889,15 +895,15 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
       return paths && JSON.parse(decodeURIComponent(paths.replaceAll('+', ' '))).includes(assistantFixture.document);
     }, { timeout: 5000 });
     selected.turns[0].status = 'completed';
-    await Promise.all([revisionCheck, expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)')]);
+    await Promise.all([revisionCheck, expect(statusItem).toHaveAccessibleName('Expand Assistant roster — Completed (unread)')]);
   } finally {
     await page.evaluate(() => { delete document.visibilityState; });
   }
   await statusTrigger.click();
   await expect(message).toBeEnabled();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
-  await expect(statusTrigger).toHaveAccessibleName('Assistant');
-  await expect(statusTrigger).not.toHaveAttribute('data-status');
+  await expect(statusItem).toHaveAccessibleName('Expand Assistant roster');
+  await expect(statusItem.locator('.assistant-status')).toHaveCount(0);
   await statusTrigger.click();
   selected.turns[0].status = 'inProgress';
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
@@ -914,12 +920,12 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   const unseenEnd = panel.getByRole('button', { name: 'New content · Jump to bottom', exact: true });
   await expect(unseenEnd).toBeVisible();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
-  await expect(statusTrigger).toHaveAccessibleName('Assistant — Completed (unread)');
+  await expect(statusItem).toHaveAccessibleName('Expand Assistant roster — Completed (unread)');
   await statusTrigger.click();
   await unseenEnd.click();
   await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
-  await expect(statusTrigger).not.toHaveAttribute('data-status');
+  await expect(statusItem.locator('.assistant-status')).toHaveCount(0);
   await statusTrigger.click();
   selected.turns.pop();
   selected.turns[0].status = 'inProgress';
