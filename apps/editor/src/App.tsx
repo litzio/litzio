@@ -17,7 +17,7 @@ import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import { createAssistantRequest } from "./assistant-api.ts";
-import { useAssistantConversationList, type ViewedConversation } from "./shell/useAssistantConversationList.ts";
+import { switchableConversations, useAssistantConversationList, type ViewedConversation } from "./shell/useAssistantConversationList.ts";
 import { useAssistantReferenceHandoff } from "./assistant-reference-handoff.ts";
 import { screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
@@ -32,7 +32,7 @@ import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
 import { HighlightSetMenu } from "./shell/HighlightSetMenu.tsx";
 import { productName } from "../../../brand.ts";
-import { ASSISTANT_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
+import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
@@ -82,7 +82,8 @@ import { DocumentActions, TabFileMenu } from "./shell/DocumentActions.tsx";
 import { TopBar } from "./shell/TopBar.tsx";
 import appIcon from "@brand-icon";
 import darkIcon from "@brand-dark-icon";
-import { CommandCenter } from "./shell/CommandCenter.tsx";
+import { CommandCenter, type CommandCenterMode } from "./shell/CommandCenter.tsx";
+import { activityLine } from "./shell/AssistantHistory.tsx";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
 import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, X } from "lucide-react";
@@ -203,7 +204,8 @@ function EditorApp() {
     sync(null, false);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
-  const [commandQuery, setCommandQuery] = useState<string | null>(null);
+  const [commandMode, setCommandMode] = useState<CommandCenterMode | null>(null);
+  const commandOpen = commandMode !== null;
   const commandReturnFocus = useRef<HTMLElement | null>(null);
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -250,11 +252,12 @@ function EditorApp() {
   const assistantClient = useHostClient();
   const assistantRequest = createAssistantRequest(assistantClient);
   const [viewingConversation, setViewingConversation] = useState<ViewedConversation>();
+  const [conversationRequest, setConversationRequest] = useState<React.ComponentProps<typeof AssistantPanel>["conversationRequest"]>();
   const [assistantRosterSlot, setAssistantRosterSlot] = useState<HTMLDivElement | null>(null);
   const [assistantRosterExpanded, setAssistantRosterExpanded] = useState(readAssistantRosterExpanded);
   const assistantRosterVisible = assistantAvailable && !fullscreen && sidebarOpen;
   const assistantList = useAssistantConversationList({ request: assistantRequest, enabled: assistantAvailable,
-    open: assistantOpen || assistantRosterVisible && assistantRosterExpanded, viewing: viewingConversation });
+    open: assistantOpen || commandOpen || assistantRosterVisible && assistantRosterExpanded, viewing: viewingConversation });
   const [assistantSubmissions, setAssistantSubmissions] = useState<AssistantLocalSubmission[]>([]);
   const [assistantSettingsRevision, setAssistantSettingsRevision] = useState(0);
   const [assistantProviderRevision, setAssistantProviderRevision] = useState(0);
@@ -1979,11 +1982,12 @@ function EditorApp() {
       if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER)) return;
       event.preventDefault(); toggleAssistant(); return;
     }
-    if (!detached && COMMAND_CENTER_SHORTCUT.matches(event)) {
+    const switchAssistant = assistantAvailable && ASSISTANT_SWITCH_SHORTCUT.matches(event);
+    if (!detached && (switchAssistant || COMMAND_CENTER_SHORTCUT.matches(event))) {
       event.preventDefault();
       if (globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}:not(.command-center-dialog)`) ||
           folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
-      openCommandCenter("");
+      if (!event.repeat || !switchAssistant) openCommandCenter(switchAssistant ? "assistant" : "all");
       return;
     }
     const closeShortcut = desktop && CLOSE_TAB_SHORTCUT.matches(event);
@@ -2197,17 +2201,16 @@ function EditorApp() {
     writeDocumentWidth(next);
   }
 
-  function openCommandCenter(query = ""): void {
-    if (commandQuery === null) {
+  function openCommandCenter(mode: CommandCenterMode = "all"): void {
+    if (!commandOpen) {
       commandReturnFocus.current = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
     }
-    setCommandQuery(query);
+    setCommandMode(mode);
   }
 
   // The center is another entry to the same handlers and availability conditions as the shell.
   // It owns no document operation, indexing or persistent command registry.
   const commandDocumentNames = tabNames(tabs);
-  const commandOpen = commandQuery !== null;
   const listedDocuments = useMemo(() => {
     if (!commandOpen) return [];
     const listed = new Map<string, FolderEntry>();
@@ -2252,7 +2255,16 @@ function EditorApp() {
       shortcut: ASSISTANT_SHORTCUT.label, keywords: ["assistant", "비서"], run: () => {
         if (fullscreen && assistantOpen) closeAssistant();
         else { assistantReturn.current = commandReturnFocus.current; setAssistantOpen(true); }
-      } }] : []),
+      } }, {
+      id: "switch-assistant", kind: "command" as const, label: i18n.t("Switch Assistant"), icon: ArrowLeftRight, takesFocus: true,
+      shortcut: ASSISTANT_SWITCH_SHORTCUT.label, ariaShortcut: ASSISTANT_SWITCH_SHORTCUT.aria,
+      keywords: ["conversation", "대화"], run: () => setCommandMode("assistant"),
+    }] : []),
+    ...(assistantAvailable && commandOpen ? switchableConversations(assistantList.entries ?? [], assistantList.seen).map(({ entry, state }) => ({
+      id: `conversation:${entry.id}`, kind: "conversation" as const, label: entry.title, state,
+      detail: state && entry.activity ? activityLine(state, entry.activity.summary) : undefined,
+      takesFocus: true, run: () => setConversationRequest({ entry, control: commandReturnFocus.current }),
+    })) : []),
     ...(samplePath ? [{ id: "open-sample", kind: "command" as const, label: i18n.t("Open sample document"), icon: FileText, takesFocus: true, disabled: busy || Boolean(continuation),
       keywords: ["sample", "샘플"], run: openSample }] : []),
     ...tabs.map((tab, index) => ({
@@ -2688,6 +2700,10 @@ function EditorApp() {
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
       {assistantAvailable ? <AssistantPanel key="local" client={assistantClient} request={assistantRequest} list={assistantList} onViewing={setViewingConversation}
+        conversationRequest={conversationRequest} onConversationRequestConsumed={control => {
+          setConversationRequest(undefined);
+          if (!assistantOpen) { assistantReturn.current = control; setAssistantOpen(true); }
+        }}
         roster={assistantRosterSlot && { slot: assistantRosterSlot, visible: assistantRosterVisible, expanded: assistantRosterExpanded,
           onToggle: () => {
             setAssistantRosterExpanded(!assistantRosterExpanded);
@@ -2749,9 +2765,10 @@ function EditorApp() {
       }} />
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
-      <CommandCenter open={commandQuery !== null} initialQuery={commandQuery ?? ""} items={commandItems}
-        returnFocus={commandReturnFocus} onClose={() => setCommandQuery(null)} />
-      <KeyboardShortcutsDialog open={shortcutsOpen} returnFocus={shortcutsReturnFocus} onClose={() => setShortcutsOpen(false)} />
+      <CommandCenter mode={commandMode} items={commandItems}
+        returnFocus={commandReturnFocus} onClose={() => setCommandMode(null)} />
+      <KeyboardShortcutsDialog open={shortcutsOpen} assistantAvailable={assistantAvailable}
+        returnFocus={shortcutsReturnFocus} onClose={() => setShortcutsOpen(false)} />
       {saveComparison ? <Suspense fallback={null}><SaveCompare comparison={saveComparison}
         returnFocus={saveComparisonReturnFocus} onClose={() => setSaveComparison(null)} /></Suspense> : null}
       <RecoveryPrompt key={recoveryReview?.record.id ?? "closed"} record={recoveryReview?.record ?? null} reason={recoveryReview?.reason ?? ""}
