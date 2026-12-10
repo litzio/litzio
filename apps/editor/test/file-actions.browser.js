@@ -98,7 +98,10 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toHaveCount(0);
   await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path.endsWith(sep+'inside.md'))).toBe(false);
   await page.unroute('**/api/host-capabilities');
-  await page.reload(); await row('a.md').waitFor();
+  await page.reload();
+  // Folder rows can appear before startup enables file actions.
+  await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
+  await row('a.md').waitFor();
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await row('a.md').click({button:'right'});
   await page.getByRole('menuitem', {name:'Copy path', exact:true}).click();

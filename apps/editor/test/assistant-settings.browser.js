@@ -4,6 +4,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     localStorage.setItem(prefix + '.uiLanguage', 'ko');
     localStorage.removeItem(prefix + '.sidebarWidth');
     localStorage.removeItem(prefix + '.document-panelWidth');
+    localStorage.removeItem(prefix + '.assistantConversation.v2');
   }, brand.storagePrefix);
   // No model or account is used by browser tests; Host lifecycle is covered headlessly.
   let settings = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium' };
