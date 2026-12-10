@@ -174,9 +174,10 @@ Dialogs, dropdown and context menus, popovers and tooltips fade and scale betwee
 
 Typography hierarchy and the current-value segment exception follow [DESIGN.md — Typography](../../DESIGN.md#typography).
 
-The [assistant button status](main-agent-v1.md#대화와-표시) (#1424)
-uses the existing 6px `agent-dot` slot as an absolute decoration inside the ghost
-button: outlined `text-muted` circle for work, filled accent circle for unread
+The [assistant status](main-agent-v1.md#대화와-표시) (#1424, #2367)
+uses the existing 6px `agent-dot` slot as an absolute decoration at the top-right of the
+Activity bar Assistant item's icon, or, in tab full screen where the bar is hidden, inside the title-strip ghost
+Assistant button: outlined `text-muted` circle for work, filled accent circle for unread
 completion, warning square for attention. Shape and localized Tooltip/accessibility
 name supplement color. The indicator reserves no layout space, introduces no
 animation, and does not change the control variant or size.

@@ -57,7 +57,9 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   }, brand.storagePrefix);
   await page.reload();
   const panel = page.getByTestId('assistant-panel');
-  const trigger = page.locator('.assistant-trigger');
+  // The conversations' status: the Activity bar Assistant item, or the title-strip button while a tab is full screen.
+  const status = page.getByTestId('activity-bar').locator('[data-activity-id="assistant"] .assistant-status');
+  const titleButton = page.locator('.title-actions .assistant-trigger');
   const roster = page.getByTestId('assistant-roster');
   const row = title => roster.locator('.assistant-history-row').filter({ hasText: title });
   const rowMenu = async (title, item) => {
@@ -134,27 +136,36 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await expect(panel).not.toContainText('표 검토: 지난 답변입니다.');
   await expect(view('report')).toBeVisible();
 
-  // Two conversations side by side: both are visible, so neither counts on the Assistant button; each reads its own end.
+  // Two conversations side by side: both are visible, so neither counts on the Activity bar item; each reads its own end.
   await send('table', '표 머리글을 맞춰 주세요.');
   await expect(view('table')).toContainText('생각 중…');
   await send('report', '요약을 세 줄로 줄여 주세요.');
   await expect(view('report')).toContainText('생각 중…');
-  await expect(trigger).not.toHaveAttribute('data-status', /./);
+  await expect(status).toHaveCount(0);
   finish('table'); finish('report');
   await expect(view('table')).toContainText('표 검토: 새 답변을 마쳤습니다.');
   await expect(view('report')).toContainText('주간 보고 정리: 새 답변을 마쳤습니다.');
   await expect.poll(async () => { const marks = await seen(); return [marks.table, marks.report]; }).toEqual(['table-2', 'report-4']);
-  await expect(trigger).not.toHaveAttribute('data-status', /./);
+  await expect(status).toHaveCount(0);
   // A tab behind another tab of its group is not shown: its unread finish counts again.
   await send('table', '열 순서도 바꿔 주세요.');
   await document.click();
   await expect(view('table')).toBeHidden();
-  await expect(trigger).toHaveAttribute('data-status', 'working');
+  await expect(status).toHaveAttribute('data-status', 'working');
   finish('table');
-  await expect(trigger).toHaveAttribute('data-status', 'completed');
+  await expect(status).toHaveAttribute('data-status', 'completed');
+  await expect(titleButton).not.toHaveAttribute('data-status');
   await expect(tab('표 검토', 0)).toHaveAccessibleName('표 검토, 완료 (읽지 않음)');
+  // A conversation tab in full screen hides the Activity bar: the title-strip button carries the other conversation's status.
+  await tab('주간 보고 정리', 1).click();
+  await page.getByRole('button', { name: '전체화면', exact: true }).click();
+  await expect(page.getByTestId('activity-bar')).toBeHidden();
+  await expect(view('report')).toBeVisible();
+  await expect(titleButton).toHaveAttribute('data-status', 'completed');
+  await page.getByRole('button', { name: '전체화면 끝내기', exact: true }).click();
+  await expect(titleButton).not.toHaveAttribute('data-status');
   await tab('표 검토', 0).click();
-  await expect(trigger).not.toHaveAttribute('data-status', /./);
+  await expect(status).toHaveCount(0);
 
   // Closing a working conversation's tab only closes the view: the Host is not asked to stop, the roster keeps its state.
   await send('report', '마지막으로 제목을 붙여 주세요.');
@@ -166,7 +177,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.getByRole('button', { name: '주간 보고 정리 닫기', exact: true }).click();
   await expect(tab('주간 보고 정리')).toHaveCount(0);
   await expect(row('주간 보고 정리').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'working');
-  await expect(trigger).toHaveAttribute('data-status', 'working');
+  await expect(status).toHaveAttribute('data-status', 'working');
   expect(actions).not.toContain('interrupt');
   finish('report');
   await expect(row('주간 보고 정리').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');

@@ -20,18 +20,21 @@ type TopBarProps = {
   onFullscreen(): void;
   onAssistant?(): void;
   assistantOpen?: boolean;
+  /** Shown only in tab full screen, where the Activity bar and its Assistant item are hidden. */
   assistantStatus?: AssistantButtonStatus;
 };
 
-/** The name of the conversations' combined status, shared by the title-strip and Activity bar Assistant items. */
+/** The name of the conversations' combined status, shared by the Activity bar Assistant item and the full-screen title-strip button. */
 export function assistantStatusLabel(status: AssistantButtonStatus): string | undefined {
   return status ? i18n.t(status === "working" ? "Working…" : status === "completed" ? "Completed (unread)" : "Needs your attention") : undefined;
 }
 
 /** Shared title-strip search. Document actions belong to the owning tab row. */
-export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen, assistantStatus }: TopBarProps) {
+export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen, assistantStatus: conversationsStatus }: TopBarProps) {
   useTranslation();
   const { name } = splitDocumentPath(documentPath);
+  // The status has one place: the Activity bar item, or this button while full screen hides the bar.
+  const assistantStatus = fullscreen ? conversationsStatus : undefined;
   const statusLabel = assistantStatusLabel(assistantStatus);
   const assistantLabel = statusLabel ? `${i18n.t("Assistant")} — ${statusLabel}` : i18n.t("Assistant");
   const fullscreenLabel = i18n.t(fullscreen ? "Exit full screen" : "Full screen");

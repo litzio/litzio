@@ -17,8 +17,9 @@ type TabProps = ComponentProps<typeof AssistantConversationTab>;
 /**
  * The window's Assistant assembly: the conversation list and read marks, local submissions, settings revisions,
  * where each conversation is open (the panel or an editor-group tab), requests to open a conversation (roster, quick
- * switch, notifications), "Add to chat", the active file the Assistant reads and the title-strip status. The window
- * layout keeps the panel's opening, size and focus return, and the editor groups keep tab navigation.
+ * switch, notifications), "Add to chat", the active file the Assistant reads and the Activity bar status (the
+ * title-strip button's in full screen). The window layout keeps the panel's opening, size and focus return, and the
+ * editor groups keep tab navigation.
  */
 export function useAssistantWindow({ available, windowId, open, setOpen, returnFocus, toggle, commandOpen, sidebar, folders, activeScreen, session, notificationButton, tabs: tabPlaces }: {
   available: boolean; windowId: string;
@@ -59,7 +60,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [providerRevision, setProviderRevision] = useState(0);
   const [panelShown, setPanelShown] = useState<{ view: ShownConversation; history: boolean }>();
-  /** The title-strip button and activity bar item: what the window's placed views do not show. */
+  /** The Activity bar Assistant item, or the title-strip button in full screen: what the window's placed views do not show. */
   const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen,
     [panelShown.view, ...tabReported.flatMap(tab => tab.shown ? [tab.shown] : [])], panelShown.history) : undefined;
   const handoff = useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
