@@ -16,7 +16,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     turn.items.push({ id: `${turn.id}-answer`, kind: 'assistant', text: `${value.title}: 새 답변을 마쳤습니다.` });
   };
   const sends = [], actions = [];
-  let heldSnapshot;
+  let heldSnapshot, listRead = 0;
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: 'codex', models: [{ id: 'luna', model: settings.model, displayName: 'GPT Luna', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }] } }));
   await page.route('**/api/assistant/diagnostics*', route => route.fulfill({ json: { provider: 'codex', connected: true, account: { type: 'chatgpt' } } }));
@@ -42,6 +42,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     const query = name => new RegExp(`[?&]${name}=([^&]*)`).exec(request.url())?.[1];
     const id = query('id'), submissionId = query('submissionId');
     if (id && id === heldSnapshot?.id) await heldSnapshot.released;
+    if (!id && !submissionId) listRead = Date.now();
     if (submissionId) return route.fulfill({ json: { submission: { id: submissionId, status: 'accepted' } } });
     return route.fulfill({ json: id ? store.get(id) : [...store.values()].map(({ id, title, provider, folders, createdAt, updatedAt, ...value }) =>
       ({ id, title, provider, folders, createdAt, updatedAt, activity: activity(value) })) });
@@ -193,6 +194,23 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   expect(actions.filter(action => action === 'answer')).toHaveLength(1);
   release(); heldSnapshot = undefined;
 
+  // A tab shows a turn that finished elsewhere while the panel and roster are closed, so nothing keeps the list
+  // reading: the transcript at its end still reads it, and the tab's mark clears.
+  await page.getByTestId('activity-bar').locator('[data-activity-id="explorer"]').click();
+  await expect(roster).toBeHidden();
+  await document.click();
+  await expect(view('table')).toBeHidden();
+  // Nothing keeps the list reading now; its last read, at most one poll interval away, ends before the turn appears.
+  await expect.poll(() => Date.now() - listRead, { timeout: 5000 }).toBeGreaterThan(2000);
+  store.get('table').turns.push({ id: 'table-elsewhere', status: 'completed', items: [
+    { id: 'table-elsewhere-u', kind: 'user', text: '다른 창에서 보낸 요청입니다.' }, { id: 'table-elsewhere-a', kind: 'assistant', text: '다른 창에서 마친 답변입니다.' }] });
+  await tab('표 검토', 0).click();
+  await expect(view('table')).toContainText('다른 창에서 마친 답변입니다.');
+  await expect.poll(async () => (await seen()).table).toBe('table-elsewhere');
+  await expect(tab('표 검토', 0)).toHaveAccessibleName('표 검토');
+  await page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]').click();
+  await expect(row('표 검토').locator('.assistant-history-mark')).not.toHaveAttribute('data-state', /./);
+
   if (screenshots) {
     // Visual review only (#2349): every capture is taken from the state the steps above already checked.
     // The docked panel would leave room for only one group.
@@ -220,6 +238,10 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     await document.click();
     await rowMenu('주간 보고 정리', '옆에 열기');
     await expect(view('report')).toContainText('도움이 필요한 일');
+    // The list learns the added turn on its next read; until then the read conversation would still show a mark.
+    await expect(tab('주간 보고 정리', 1)).toHaveAccessibleName('주간 보고 정리');
+    await expect(row('주간 보고 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state', /./);
+    await expect(row('표 검토').locator('.assistant-history-mark')).toHaveAttribute('data-state', 'unread');
     await capture('document-beside');
     await document.click();
     await rowMenu('표 검토', '탭으로 열기');

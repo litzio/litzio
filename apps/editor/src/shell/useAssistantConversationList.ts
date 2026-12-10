@@ -79,8 +79,8 @@ export function windowButtonStatus(entries: readonly AssistantConversationListEn
 
 /**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
- * Reads repeat while the panel, roster or command center is visible, or a listed conversation waits or works; never more than once a second and
- * never overlapping. Read marks are this browser's display state: they are not sent to the Host.
+ * Reads repeat while the panel, roster or command center is visible, or a listed conversation waits or works, and once
+ * when a shown transcript has a finished turn the list does not know; never more than once a second and never overlapping. Read marks are this browser's display state: they are not sent to the Host.
  */
 export function useAssistantConversationList({ request, enabled, open, viewing }: {
   request: Request; enabled: boolean; open: boolean;
@@ -160,5 +160,14 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
     if (!enabled || !unseen.length) return;
     changeSeen(previous => ({ ...previous, ...Object.fromEntries(unseen) }));
   }, [enabled, shownKey, seen, changeSeen]);
+  // A shown turn the list does not know yet would keep the conversation's mark until the next read, and a tab alone
+  // does not keep the list reading: read it once more.
+  const newerKey = JSON.stringify(shownTurns.filter(([id, turn]) => {
+    const activity = entries?.find(entry => entry.id === id)?.activity;
+    return activity && activity.status !== "inProgress" && activity.status !== "waitingForUser" && activity.turnId !== turn;
+  }));
+  useEffect(() => {
+    if (enabled && newerKey !== "[]") void load().catch(() => undefined);
+  }, [enabled, newerKey, load]);
   return { entries, seen, load, update, loadFailed: () => failed.current };
 }
