@@ -66,6 +66,8 @@ async (page, { expect, screenshots, brand }) => {
   await page.getByRole('button', { name: '다시 진단', exact: true }).click();
   await expect(button).toBeEnabled();
   await button.click();
+  // The Host must accept the run before it reports the failure, or the start resets it to running.
+  await expect(button).toHaveText('업데이트 중…');
   update = { ...update, status: 'failed', exitCode: 1, finishedAt: 3, output: update.output + 'error: release download failed\n' };
   const result = page.getByTestId('assistant-cli-update-result');
   await expect(result).toContainText('업데이트하지 못했습니다(종료 코드 1).');

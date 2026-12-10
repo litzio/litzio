@@ -71,7 +71,8 @@ export function Sidebar({
   folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
-  const bounds = usePanelWidthBounds("sidebar");
+  const panel = useRef<HTMLElement>(null);
+  const bounds = usePanelWidthBounds("sidebar", panel);
   const content = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState(readExplorerSort);
   const scrollBeforeSort = useRef<{ element: HTMLElement; top: number }[]>([]);
@@ -97,7 +98,7 @@ export function Sidebar({
   }, only.root, () => content.current?.querySelector<HTMLButtonElement>('[data-folder-menu]') ?? null)
     : [{ id: "open", label: i18n.t("Open folder…"), icon: <FolderOpen aria-hidden="true" />, run: () => onOpenFolder(content.current) }];
   return (
-    <nav className={`sidebar${open ? "" : " sidebar--collapsed"}${overlay && open ? " sidebar--overlay" : ""}`} aria-label={i18n.t("Application")} data-testid="sidebar"
+    <nav ref={panel} className={`sidebar${open ? "" : " sidebar--collapsed"}${overlay && open ? " sidebar--overlay" : ""}`} aria-label={i18n.t("Application")} data-testid="sidebar"
       onKeyDown={event => {
         if (overlay && open && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault(); event.stopPropagation(); onClose?.();

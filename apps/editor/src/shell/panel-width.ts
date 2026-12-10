@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import { brand } from "../../../../brand.ts";
 
 export function usePanelWidth(kind: "sidebar" | "document-panel", persist = true) {
@@ -22,17 +22,26 @@ export function useRememberedSize(name: string, max = Infinity, persist = true) 
 function panelWidthBounds(element: Element, kind: "sidebar" | "document-panel") {
   const style = getComputedStyle(element);
   const min = parseFloat(style.getPropertyValue(`--layout-${kind}-min-width`));
-  const max = parseFloat(style.getPropertyValue(`--layout-${kind}-max-width`));
-  return { min, max: kind === "sidebar" ? Math.min(max, window.innerWidth - 440) : max };
+  const max = parseFloat(style.getPropertyValue(kind === "sidebar" ? "--sidebar-resize-max" : "--layout-document-panel-max-width"));
+  return { min, max };
 }
 
-export function usePanelWidthBounds(kind: "sidebar" | "document-panel") {
+export function usePanelWidthBounds(kind: "sidebar" | "document-panel", panel?: RefObject<HTMLElement | null>) {
   const [bounds, setBounds] = useState<{ min: number; max: number }>();
+  const update = useCallback(() => {
+    const element = panel ? panel.current : document.documentElement;
+    if (!element) return;
+    const next = panelWidthBounds(element, kind);
+    setBounds(previous => previous?.min === next.min && previous.max === next.max ? previous : next);
+  }, [kind, panel]);
+  // Docking or resizing a neighboring panel can change the Sidebar ceiling without a window resize.
+  useLayoutEffect(() => {
+    if (panel) update();
+  });
   useEffect(() => {
-    const update = () => setBounds(panelWidthBounds(document.documentElement, kind));
-    update();
+    if (!panel) update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [kind]);
+  }, [panel, update]);
   return bounds;
 }

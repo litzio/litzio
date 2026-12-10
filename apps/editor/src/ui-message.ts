@@ -4,7 +4,7 @@ import { en } from "./locales.ts";
 
 /** Keep application messages unresolved until display; external technical details stay literal. */
 type ParametersIn<S extends string> = S extends `${string}{{${infer Name}}}${infer Rest}` ? Name | ParametersIn<Rest> : never;
-type PlainMessageKey = { [K in MessageKey]: ParametersIn<typeof en[K]> extends never ? K : never }[MessageKey];
+export type PlainMessageKey = { [K in MessageKey]: ParametersIn<typeof en[K]> extends never ? K : never }[MessageKey];
 type ParameterizedMessageKey = Exclude<MessageKey, PlainMessageKey>;
 // Plain keys share one shape; only parameterized keys need a correlated union.
 export type UiMessage = string | Error | { key: PlainMessageKey; values?: never } | {
