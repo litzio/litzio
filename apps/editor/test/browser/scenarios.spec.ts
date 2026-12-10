@@ -253,7 +253,8 @@ for (const name of scenarios) {
         screens: [{ id: "waveform", title: "파형", icon: "ChartColumn", entry: "waveform.jsx" }],
         fileActions: [{ id: "open", label: "Open circuit", extensions: [".circuit"], openByDefault: true }],
       });
-      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel, fileOpen }) {
+      writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel, fileOpen, currentFileRevision }) {
+        const instance = React.useId();
         const [runs, setRuns] = React.useState(0);
         const key = fileOpen?.path ?? "voltage";
         const calculate = async () => {
@@ -266,9 +267,12 @@ for (const name of scenarios) {
           <ui.Section title="R1 · 1 kΩ">
             <ui.Button variant="default" onClick={calculate}>시뮬레이션 실행</ui.Button>
           </ui.Section>
+          {fileOpen && <span hidden data-testid="circuit-file" data-entry-path={fileOpen.path}
+            data-request={fileOpen.request} data-revision-path={currentFileRevision?.path} data-instance={instance} />}
         </ui.ScreenLayout>;
       }`);
-      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel, openScreen, openDocument, fileOpen }) {
+      writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel, openScreen, openDocument, fileOpen, currentFileRevision }) {
+        const instance = React.useId();
         const [voltage, setVoltage] = React.useState();
         const key = fileOpen?.path ?? "voltage";
         React.useEffect(() => {
@@ -282,7 +286,8 @@ for (const name of scenarios) {
           <ui.Button onClick={() => openDocument({ path: ${JSON.stringify(path.join(pluginFolder, "a.md"))} })}>시험 문서 열기</ui.Button>
         </>}>
           <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
-          {fileOpen && <output data-testid="waveform-file" data-action={fileOpen.actionId} data-request={fileOpen.request}>
+          {fileOpen && <output data-testid="waveform-file" data-action={fileOpen.actionId} data-request={fileOpen.request}
+            data-entry-path={fileOpen.path} data-revision-path={currentFileRevision?.path} data-instance={instance}>
             {fileOpen.path.replaceAll(String.fromCharCode(92), "/").split("/").at(-1)}
           </output>}
         </ui.ScreenLayout>;

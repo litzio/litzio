@@ -192,6 +192,7 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await page.getByRole("button", { name: "회로 열기", exact: true }).click();
   await expect(panel("pfc.circuit")).toHaveAttribute("data-active", "true");
   await expect(tab("pfc.circuit")).toHaveCount(1);
+  await expect(tab("회로")).toHaveCount(0);
   await expect(panel("pfc.circuit").getByText("실행 1회 완료", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Control+/");
@@ -202,21 +203,40 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await page.keyboard.press("Escape");
 
   if (screenshots) {
-    const request = await panel("파형 · pfc.circuit").getByTestId("waveform-file").getAttribute("data-request");
-    pluginFixture.editScreenForReload();
-    await setPlugin("reload");
-    await expect(panel("파형 · pfc.circuit").getByText("출력 전압 (다시 읽음)", { exact: true })).toBeVisible();
-    await expect(panel("파형 · pfc.circuit").getByTestId("waveform-file")).toHaveAttribute("data-request", request);
-
     const menu = name => page.getByRole("menuitem", { name, exact: true });
     const dialog = page.getByRole("dialog");
+    const fileContext = async (name, path) => {
+      const contexts = [];
+      for (const [tabName, testId] of [[name, "circuit-file"], [`파형 · ${name}`, "waveform-file"]]) {
+        await tab(tabName).click();
+        const props = panel(tabName).getByTestId(testId);
+        await expect(props).toHaveAttribute("data-entry-path", path);
+        await expect(props).toHaveAttribute("data-revision-path", path);
+        await expect(props).toHaveAttribute("data-request", /^\d+$/);
+        contexts.push({ request: await props.getAttribute("data-request"), instance: await props.getAttribute("data-instance") });
+      }
+      return contexts;
+    };
+    const originalPath = await circuit("llc.circuit").getAttribute("data-path");
+    const beforeRename = await fileContext("llc.circuit", originalPath);
     await circuit("llc.circuit").click({ button: "right" });
     await menu("이름 변경…").click();
     await dialog.getByRole("textbox", { name: "파일 이름", exact: true }).fill("llc-adjusted");
     await dialog.getByRole("button", { name: "이름 변경", exact: true }).click();
-    await expect(tab("파형 · llc-adjusted.circuit")).toBeVisible();
-    await tab("파형 · llc-adjusted.circuit").click();
-    await expect(panel("파형 · llc-adjusted.circuit").getByTestId("waveform-file")).toHaveText("llc-adjusted.circuit");
+    const renamed = circuit("llc-adjusted.circuit");
+    await expect(renamed).toBeVisible();
+    const renamedPath = await renamed.getAttribute("data-path");
+    expect(renamedPath).not.toBe(originalPath);
+    expect(await fileContext("llc-adjusted.circuit", renamedPath)).toEqual(beforeRename);
+
+    const destination = circuit("unsaved-review");
+    const folder = await destination.getAttribute("data-path");
+    const separator = folder.includes("\\") ? "\\" : "/";
+    await renamed.dragTo(destination);
+    const movedPath = folder + separator + "llc-adjusted.circuit";
+    expect(await fileContext("llc-adjusted.circuit", movedPath)).toEqual(beforeRename);
+    if (await destination.getAttribute("aria-expanded") === "false") await destination.click();
+    await expect(renamed).toHaveAttribute("data-path", movedPath);
     await circuit("llc-adjusted.circuit").click({ button: "right" });
     await menu("파일 삭제…").click();
     await dialog.getByRole("button", { name: /^(파일 삭제|휴지통으로 이동)$/ }).click();
@@ -224,13 +244,22 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     await expect(tab("llc-adjusted.circuit")).toHaveCount(0);
     await expect(circuit("llc-adjusted.circuit")).toHaveCount(0);
 
+    const request = await panel("파형 · pfc.circuit").getByTestId("waveform-file").getAttribute("data-request");
+    pluginFixture.editScreenForReload();
+    await setPlugin("reload");
+    await expect(panel("파형 · pfc.circuit").getByText("출력 전압 (다시 읽음)", { exact: true })).toBeVisible();
+    await expect(panel("파형 · pfc.circuit").getByTestId("waveform-file")).toHaveAttribute("data-request", request);
+
     await tab("파형 · pfc.circuit").click({ button: "right" });
     const popup = page.waitForEvent("popup");
     await page.getByRole("menuitem", { name: "새 창으로 옮기기", exact: true }).click();
     const detachedFile = await popup;
     await expect(detachedFile.getByTestId("waveform-file")).toHaveText("pfc.circuit");
+    await tab("pfc.circuit").locator("..").locator(".document-tab-close").click();
+    await expect(tab("pfc.circuit")).toHaveCount(0);
     await detachedFile.getByRole("button", { name: "회로 열기", exact: true }).click();
     await expect(panel("pfc.circuit")).toHaveAttribute("data-active", "true");
+    await expect(tab("회로")).toHaveCount(0);
     const closed = detachedFile.waitForEvent("close");
     await page.reload();
     await closed;

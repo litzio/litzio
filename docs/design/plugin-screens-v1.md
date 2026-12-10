@@ -42,6 +42,8 @@ SDK 0.43.0 이상에서 `openScreen("waveform", {beside: true, file: fileOpen.pa
 
 플러그인 ID·화면 ID·진입 파일 경로가 같으면 [파일 동작으로 연 탭](#파일-동작으로-열기-2018)과 같은 탭을 활성화한다. 새 탭의 배치는 `beside` 규칙을 따른다. 열린 화면은 기존 `fileOpen` prop으로 진입 파일과 새 요청 번호를 받는다. `openScreen`으로 열면 `actionId`는 빈 문자열이며, 화면에 파일 동작 선언이 없어도 전달한다. 이 탭에도 기존 화면 탭의 미저장 보호, 숨김 상태 유지, 파일 이름 변경·이동·삭제 추적, 창 이동 및 다시 열기가 적용된다.
 
+다른 화면에서 `openScreen("main", {file})`을 호출하면 해당 파일로 열려 있는 대표 화면 탭을 활성화하고, 해당 탭이 없으면 파일 이름을 제목으로 한 대표 화면 탭을 연다.
+
 SDK 0.34부터 0.42까지는 `file` 옵션을 무시하고 파일 없는 탭을 연다. 파일별 탭이 필수인 플러그인은 신분증 `description`과 배포 안내에 SDK 0.43.0 이상을 적고 `--min-sdk 0.43.0` 이상으로 게시한다.
 
 합성 회로 두 개와 파일별 파형 탭을 연 예는 1440px [밝은 테마](assets/plugin-file-tabs-2380/1440-light.png)·[어두운 테마](assets/plugin-file-tabs-2380/1440-dark.png)와 [1920×1080](assets/plugin-file-tabs-2380/1920-light.png)에서 확인할 수 있다.
