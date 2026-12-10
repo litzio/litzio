@@ -124,7 +124,6 @@ export const en = {
   "Open provider log in Notepad": "Open provider log in Notepad",
   "Show provider log location": "Show provider log location",
   "Provider log opening requires Windows Desktop.": "Provider log opening requires Windows Desktop.",
-  "Send a message to create a provider session first.": "Send a message to create a provider session first.",
   "Could not open provider log. Try showing its location.": "Could not open provider log. Try showing its location.",
   "Provider log is absent, inaccessible or could not be verified.": "Provider log is absent, inaccessible or could not be verified.",
 
@@ -1115,7 +1114,6 @@ export const en = {
   "Hidden tabs: {{count}}": "Hidden tabs: {{count}}",
   "Unsaved changes": "Unsaved changes",
   "Saved version": "Saved version",
-  "Provider log": "Provider log",
   "The assistant reads the saved file. Unsaved changes are not included.": "The assistant reads the saved file. Unsaved changes are not included.",
   "No file opened": "No file opened",
   "Expand Explorer": "Expand Explorer",
@@ -1729,7 +1727,6 @@ export const ko: Record<keyof typeof en, string> = {
   "Open provider log in Notepad": "공급자 로그를 메모장에서 열기",
   "Show provider log location": "공급자 로그 파일 위치 표시",
   "Provider log opening requires Windows Desktop.": "공급자 로그 열기는 Windows Desktop에서 지원합니다.",
-  "Send a message to create a provider session first.": "메시지를 보내 공급자 대화를 먼저 만드세요.",
   "Could not open provider log. Try showing its location.": "공급자 로그를 열 수 없습니다. 파일 위치 표시를 시도하세요.",
   "Provider log is absent, inaccessible or could not be verified.": "공급자 로그가 없거나 접근할 수 없거나 원본을 검증할 수 없습니다.",
 
@@ -2715,7 +2712,6 @@ export const ko: Record<keyof typeof en, string> = {
   "Hidden tabs: {{count}}": "숨은 탭 {{count}}개",
   "Unsaved changes": "저장하지 않은 변경 사항",
   "Saved version": "저장본",
-  "Provider log": "공급자 로그",
   "The assistant reads the saved file. Unsaved changes are not included.": "비서는 저장된 파일을 읽습니다. 저장하지 않은 변경은 포함되지 않습니다.",
   "No file opened": "열린 파일 없음",
   "Expand Explorer": "탐색기 펼치기",
