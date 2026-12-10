@@ -8,10 +8,13 @@ export const conversationTabId = (conversationId: string) => PREFIX + conversati
 /** The conversation a tab ID names, when it is a conversation tab. */
 export const tabConversation = (tabId: string | null | undefined) => tabId?.startsWith(PREFIX) ? tabId.slice(PREFIX.length) : undefined;
 
-/** A conversation opened as an editor-group tab; `entry` is how it was opened, the list keeps its current title. */
-export type ConversationTab = { id: string; entry: AssistantConversationInfo };
-/** What a mounted tab view offers the window: show a reply delivered elsewhere, take the keyboard focus. */
-export type ConversationTabView = { show(conversation: AssistantConversation): void; focus(): void };
+/**
+ * A conversation opened as an editor-group tab; `entry` is how it was opened, the list keeps its current title.
+ * `draft` is the unsent text a reopened tab starts with.
+ */
+export type ConversationTab = { id: string; entry: AssistantConversationInfo; draft?: string };
+/** What a mounted tab view offers the window: show a reply delivered elsewhere, take the keyboard focus, its unsent text. */
+export type ConversationTabView = { show(conversation: AssistantConversation): void; focus(): void; draft(): string };
 
 /**
  * Where the window's conversations are open. A conversation is open in one place only: the Assistant panel or one
@@ -51,23 +54,23 @@ export function useConversationTabs({ navigation, focusOnly, place, select }: {
     return true;
   };
   /** Opens `entry` as a tab in the focused group or beside it. False when the panel cannot let go of it yet. */
-  const openTab = (entry: AssistantConversationInfo, beside: boolean): boolean => {
+  const openTab = (entry: AssistantConversationInfo, beside: boolean, draft?: string): boolean => {
     // An open tab is where the conversation is; "beside" moves it to the other group.
     if (!beside && reveal(entry.id)) return true;
     if (!panelRelease.current(entry.id)) return false;
     const id = conversationTabId(entry.id);
     const { title, provider, folders, createdAt, updatedAt } = entry;
     setTabs(previous => previous.some(tab => tab.id === id) ? previous
-      : [...previous, { id, entry: { id: entry.id, title, provider, folders, createdAt, updatedAt } }]);
+      : [...previous, { id, entry: { id: entry.id, title, provider, folders, createdAt, updatedAt }, draft }]);
     place(id, beside);
     setLastFocused(id);
     return true;
   };
-  /** Forgets a tab the window closes; returns its conversation for the closed-tab history. */
+  /** Forgets a tab the window closes; returns its conversation and unsent text for the closed-tab history. */
   const close = (tabId: string) => {
     const tab = tabs.find(candidate => candidate.id === tabId);
     setTabs(previous => previous.filter(candidate => candidate.id !== tabId));
-    return tab?.entry;
+    return tab && { entry: tab.entry, draft: views.current.get(tab.entry.id)?.draft() || undefined };
   };
   const register = useCallback((conversationId: string, view: ConversationTabView) => {
     views.current.set(conversationId, view);

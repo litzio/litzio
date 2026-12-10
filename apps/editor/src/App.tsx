@@ -120,7 +120,7 @@ const hasVisiblePopup = (includeMenus = false) => [...globalThis.document.queryS
 type ClosedTab =
   | { kind: "file"; path: string }
   | ({ kind: "screen" } & ScreenTarget)
-  | { kind: "conversation"; entry: AssistantConversationInfo }
+  | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
   | { kind: "settings" | "templates" };
 
 const CLOSED_TAB_LIMIT = 10;
@@ -1502,9 +1502,10 @@ function EditorApp() {
     }
     if (tabConversation(id)) {
       if (busy || continuation) return false;
-      // The conversation keeps working on the Host; only this view closes, without asking.
-      const entry = assistant.tabs.close(id);
-      if (entry) rememberClosedTab({ kind: "conversation", entry });
+      // The conversation keeps working on the Host; only this view closes, without asking. Its unsent text comes back
+      // when the tab is reopened.
+      const closed = assistant.tabs.close(id);
+      if (closed) rememberClosedTab({ kind: "conversation", ...closed });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
     if (id === "settings" || id === "templates") {
@@ -1716,7 +1717,7 @@ function EditorApp() {
       } else if (tab.kind === "screen") {
         await reopenScreen(tab);
       } else if (tab.kind === "conversation") {
-        if (!assistant.tabs.openTab(tab.entry, false)) setError({ key: "Wait for the current operation to finish." });
+        if (!assistant.tabs.openTab(tab.entry, false, tab.draft)) setError({ key: "Wait for the current operation to finish." });
       } else if (tab.kind === "settings") {
         focusAfterClose.current = true;
         openSettingsTab();

@@ -2168,8 +2168,8 @@ the state, as in **Weekly report, Working… / 주간 보고 정리, 작업 중�
 after the name stays empty. Conversation tabs take part in the tab row like other tabs: selection, Close and the
 range Close commands, Ctrl+W, [Reopen closed tab](#reopen-closed-tab-2040), Open to the right, Move to other group,
 drag between groups and [full screen](#tab-full-screen-2037). They have no Move to new window. Closing one never
-asks: a turn in progress keeps going on the Host and stays in the roster, and the tab's unsent draft is discarded.
-Reopen closed tab opens the conversation again as a tab of the focused group. Conversation tabs live for the page;
+asks: a turn in progress keeps going on the Host and stays in the roster. Reopen closed tab opens the conversation
+again as a tab of the focused group, with the unsent text the tab had; its attached files and images are not kept. Conversation tabs live for the page;
 Reload does not restore them.
 
 The tab holds one conversation view, as the panel does: the panel's context line, transcript, composer and choices,

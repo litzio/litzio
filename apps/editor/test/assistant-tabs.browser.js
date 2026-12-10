@@ -170,6 +170,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   // Closing a working conversation's tab only closes the view: the Host is not asked to stop, the roster keeps its state.
   await send('report', '마지막으로 제목을 붙여 주세요.');
   await expect(view('report')).toContainText('생각 중…');
+  await message('report').fill('닫기 전에 쓰던 글');
   // Pressed from the document, the close button beside it stays under the pointer: the docked Outline waits for release.
   await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
   await document.click();
@@ -189,6 +190,9 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await commands.getByRole('option', { name: '닫은 탭 다시 열기', exact: true }).click();
   await expect(tab('주간 보고 정리')).toHaveAttribute('aria-selected', 'true');
   await expect(view('report')).toContainText('주간 보고 정리: 새 답변을 마쳤습니다.');
+  // The text typed before closing comes back with the tab; attached files and images do not.
+  await expect(message('report')).toHaveValue('닫기 전에 쓰던 글');
+  await message('report').fill('');
   await expect(row('주간 보고 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state', /./);
 
   // A roster answer reaches the tab that shows the conversation at once, without waiting for its next read.
