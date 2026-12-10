@@ -272,17 +272,21 @@ async (page, { openPath, openFolderPicker, screenshots, expect }) => {
   await page.evaluate(() => { window.realLinkOpen = false; });
   await page.getByTestId('link-url').press('Escape');
   const countBeforeNote = (await opens()).length;
-  await editor.getByTestId('footnote-definition').locator('a').click({modifiers:['Control']});
+  const note = editor.getByTestId('footnote-definition');
+  await page.evaluate(() => {
+    document.addEventListener('click', event => { window.noteClickPrevented = event.defaultPrevented; }, {once:true});
+  });
+  await note.locator('a').click({modifiers:['Control']});
   await assertOpens(countBeforeNote);
   const pagesAfterNote = page.context().pages();
   if (pagesAfterNote.length !== pagesBeforeOpening) {
     throw Error(`An ignored click opened an unwanted tab: ${JSON.stringify({ before: pagesBeforeOpening, pages: pagesAfterNote.map(tab => tab.url()), scriptOpens: await opens() })}`);
   }
+  expect(await page.evaluate(() => window.noteClickPrevented), 'The read-only endnote cancels native link activation').toBe(true);
   result.externalOpening = true;
 
   // Endnote edit sessions can end on outside focus too; the nested reference form must
   // keep its values and Cancel action just like the existing inline-math source form.
-  const note = editor.getByTestId('footnote-definition');
   const beforeNoteDraft = await applied();
   await note.getByTestId('endnote-edit').click();
   await select('External note', 'nested reference draft');
