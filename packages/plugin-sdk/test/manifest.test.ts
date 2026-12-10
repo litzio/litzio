@@ -91,10 +91,14 @@ test('workflow steps declare a title and status/cancel pairs that follow the job
  rejects([{...start,status:{operation:'transcription-status',input:{}}},status,cancel],'operations.0.status.input',/required input "id"/);
  rejects([start,{...status,effect:'write'},cancel],'operations.0.status.operation',/must be a read/);
  rejects([start,{...status,outputSchema:{type:'array'}},cancel],'operations.1.outputSchema.type',/\{id,state,message,result\?\}/);
- rejects([start,{...status,outputSchema:{...statusOutput,required:['id']}},cancel],'operations.1.outputSchema.required',/state must be required/);
- rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,state:{type:'number'}}}},cancel],'operations.1.outputSchema.properties.state',/must be a string/);
- rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,state:{enum:['done']}}}},cancel],'operations.1.outputSchema.properties.state',/among queued/);
- rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,result:{type:'string'}}}},cancel],'operations.1.outputSchema.properties.result',/result must be an object/);
+ const withState = (state: unknown) => ({...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,state}}});
+ rejects([start,{...status,outputSchema:{...statusOutput,required:['state']}},cancel],'operations.1.outputSchema.required',/id must be required/);
+ rejects([start,{...status,outputSchema:{...statusOutput,required:['state']}},cancel],'operations.1.outputSchema.required',/message must be required/);
+ rejects([start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,message:{type:'number'}}}},cancel],'operations.1.outputSchema.properties.message',/message must be a string/);
+ for (const state of [{type:'string'},{enum:['done']},{const:'completed'}]) rejects([start,withState(state),cancel],'operations.1.outputSchema.properties.state',/enum or const limited to queued/);
+ // The optional result keeps the existing convention's free form; a later step's names are checked when a workflow is registered.
+ for (const result of [{},{type:'integer'}]) assert.doesNotThrow(()=>validateManifest({...card,operations:[start,{...status,outputSchema:{...statusOutput,properties:{...statusOutput.properties,result}}},cancel]}));
+ assert.doesNotThrow(()=>validateManifest({...card,operations:[start,withState({const:'succeeded'}),cancel]}));
  rejects([{...start,status:{...start.status,extra:true}},status,cancel],'operations.0.status',/Unrecognized key/);
 });
 test('public input validation preserves schema and reports constraints without coercion',()=>{

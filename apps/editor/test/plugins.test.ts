@@ -1795,11 +1795,11 @@ test("plugin list exposes workflow step declarations with full pair operation na
   writeCodePluginManifest(directory, { id: "fixture.steps", name: "Steps", entry: "host.js", screen: "screen.jsx", operations: [
     { id: "start", title: "Start job", description: "Accept a job.", effect: "write", workflow: true, inputSchema: { type: "object" }, outputSchema: job,
       status: { operation: "job-status", input: { id: "id" } }, cancel: { operation: "job-cancel", input: { id: "id" } } },
-    { id: "job-status", inputSchema: job, outputSchema: { type: "object", required: ["id", "state"], properties: { id: { type: "string" }, state: { type: "string" } } } },
+    { id: "job-status", inputSchema: job, outputSchema: { type: "object", required: ["id", "state", "message"], properties: { id: { type: "string" }, state: { enum: ["queued", "running", "succeeded", "failed", "cancelled", "not_found"] }, message: { type: "string" } } } },
     { id: "job-cancel", effect: "write", inputSchema: job, outputSchema: { type: "object" } },
   ] });
   writeFileSync(path.join(directory, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
-  writeFileSync(path.join(directory, "host.js"), `export function activate(){return {operations:{start:()=>({id:"1"}),"job-status":()=>({id:"1",state:"queued"}),"job-cancel":()=>({})},status:()=>({available:true,message:"Ready"}),dispose(){}}}`);
+  writeFileSync(path.join(directory, "host.js"), `export function activate(){return {operations:{start:()=>({id:"1"}),"job-status":()=>({id:"1",state:"queued",message:"Queued"}),"job-cancel":()=>({})},status:()=>({available:true,message:"Ready"}),dispose(){}}}`);
   const host = new PluginHost(path.join(root, "state.json"), {});
   try {
     await host.invoke("register", { directory });

@@ -55,15 +55,13 @@ function checkOperationPairs(operations: z.infer<typeof operation>[], ctx: z.Ref
       for (const input of requiredNames(target.inputSchema)) if (!Object.hasOwn(pair.input, input)) issue([index, kind, "input"], `Map the required input "${input}" of "${target.id}"`);
       if (kind !== "status") continue;
       if (target.effect !== "read") issue([index, kind, "operation"], `Status operation "${target.id}" must be a read operation`);
-      const output = target.outputSchema, states = record(output.properties).state, result = record(output.properties).result;
+      const output = target.outputSchema, properties = record(output.properties), required = requiredNames(output);
       const at = (path: PropertyKey[], message: string) => issue([targetIndex, "outputSchema", ...path], `Status operation output must follow {id,state,message,result?}: ${message}`);
       if (output.type !== "object") at(["type"], "expected type \"object\"");
-      if (!requiredNames(output).includes("state")) at(["required"], "state must be required");
-      const state = record(states), values = Array.isArray(state.enum) ? state.enum : "const" in state ? [state.const] : undefined;
-      if (states === undefined) at(["properties"], "declare a state property");
-      else if (state.type !== "string" && !values) at(["properties", "state"], "state must be a string");
-      else if (values && (!values.length || values.some(value => !OPERATION_STATES.includes(value as string)))) at(["properties", "state"], `state values must be among ${OPERATION_STATES.join(", ")}`);
-      if (result !== undefined && record(result).type !== "object") at(["properties", "result"], "result must be an object");
+      for (const name of ["id", "state", "message"]) if (!required.includes(name)) at(["required"], `${name} must be required`);
+      for (const name of ["id", "message"]) if (record(properties[name]).type !== "string") at(["properties", name], `${name} must be a string`);
+      const state = record(properties.state), values = Array.isArray(state.enum) ? state.enum : "const" in state ? [state.const] : undefined;
+      if (!values?.length || values.some(value => !OPERATION_STATES.includes(value as string))) at(["properties", "state"], `state must be an enum or const limited to ${OPERATION_STATES.join(", ")}`);
     }
   });
 }
