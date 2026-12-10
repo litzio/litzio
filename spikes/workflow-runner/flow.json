@@ -1,0 +1,25 @@
+{
+  "manual": true,
+  "folder": { "directory": "inbox", "extension": ".wav" },
+  "steps": [
+    {
+      "kind": "plugin",
+      "name": "전사",
+      "start": "local.workflow-transcript.start",
+      "input": { "path": "{source}", "language": "ko" },
+      "startId": "id",
+      "status": "local.workflow-transcript.current",
+      "statusId": "id",
+      "stateField": "state",
+      "active": ["queued", "running"],
+      "success": "succeeded",
+      "outputField": "result.path"
+    },
+    { "kind": "approval", "name": "사람 승인" },
+    {
+      "kind": "assistant",
+      "name": "요약 보고서",
+      "prompt": "업무 흐름: 합성 회의 요약\nread_document 도구로 전사 문서 {transcript}를 읽고, 원문에 있는 결정·기한과 아직 정하지 않은 항목을 요약해 주세요. create_document 도구로 {output}에 한국어 리치오 문서를 한 장 작성해 주세요. 두 경로는 합성 실험 자료입니다. 실행기가 지정된 경로에서 결과를 확인합니다. litzio open과 셸을 사용하지 말고, 완료 응답은 보고서 경로만 알려 주세요."
+    }
+  ]
+}

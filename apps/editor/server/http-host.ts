@@ -21,6 +21,8 @@ import { requestQuery } from "./request-query.ts";
 import { ResetGuard } from "./reset-guard.ts";
 import { requestRecorder } from "./daemon-log.ts";
 import { hostIdentity } from "./host-identity.ts";
+import { createWorkflowSpike } from "./workflow-spike.ts";
+import { WORKFLOW_SPIKE_ROUTE } from "../shared/workflow-spike.ts";
 
 export const MAX_JSON_BYTES = 32 * 1024 * 1024;
 
@@ -87,6 +89,17 @@ export async function startHttpHost(options: HttpHostOptions) {
   const origins = new Set<string>();
   const authorities = new Set<string>();
   const inFlight = new Set<Promise<unknown>>();
+  let workflow: ReturnType<typeof createWorkflowSpike> | undefined;
+  const workflowFile = process.env.LITZIO_WORKFLOW_SPIKE_FILE;
+  if (workflowFile) {
+    try {
+      if (host !== "127.0.0.1" || external || !access) throw new Error("The workflow spike requires a local listener with explicit roots.");
+      workflow = createWorkflowSpike(workflowFile, access, services);
+    } catch (error) {
+      try { await services.close(); } finally { releaseResetGuard(); }
+      throw error;
+    }
+  }
 
   const respond = async (req: IncomingMessage, res: ServerResponse) => {
     if (htmlPreviews.serve(req, res)) return;
@@ -158,6 +171,10 @@ export async function startHttpHost(options: HttpHostOptions) {
       res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
     }
     if (url.pathname === "/api/asset") { routed.add(res); return handleAssetRequest(req, res, key, access); }
+    if (workflow && url.pathname === WORKFLOW_SPIKE_ROUTE && !url.search) {
+      routed.add(res);
+      return workflow.respond(req, res);
+    }
     if (api || media) {
       routed.add(res);
       return handleDocumentRequest(req, res, () => { routed.delete(res); json(res, 404, "Not found."); }, access, MAX_JSON_BYTES, options.removeFile ?? trashFile, undefined, services);
@@ -193,7 +210,7 @@ export async function startHttpHost(options: HttpHostOptions) {
   try { await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => { server.off("error", reject); resolve(); });
-  }); } catch (error) { try { await services.close(); } finally { releaseResetGuard(); } throw error; }
+  }); } catch (error) { try { await workflow?.close(); await services.close(); } finally { releaseResetGuard(); } throw error; }
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("The HTTP listener has no address.");
   if (loopback(host)) {
@@ -218,7 +235,7 @@ export async function startHttpHost(options: HttpHostOptions) {
     roots: access?.roots ?? [],
     url: external ?? `http://${authority(host, address.port)}`,
     close(): Promise<void> { return closing ??= (async () => {
-      try { await services.close(); }
+      try { await workflow?.close(); await services.close(); }
       catch (error) { resetGuard.blockAfterFailedShutdown(); throw error; }
       finally {
         try {

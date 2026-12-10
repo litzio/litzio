@@ -1,0 +1,52 @@
+{
+  "id": "local.workflow-transcript",
+  "name": "합성 전사",
+  "version": "0.1.0",
+  "entry": "host.mjs",
+  "screen": "screen.jsx",
+  "operations": [
+    {
+      "id": "start",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "required": ["path", "language"],
+        "properties": { "path": { "type": "string" }, "language": { "enum": ["auto", "ko", "en"] } },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["id", "state", "message"],
+        "properties": {
+          "id": { "type": "string" },
+          "state": { "const": "queued" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    {
+      "id": "current",
+      "effect": "read",
+      "assistant": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" } },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["id", "state", "message"],
+        "properties": {
+          "id": { "type": "string" },
+          "state": { "enum": ["queued", "running", "succeeded", "failed", "cancelled", "not_found"] },
+          "message": { "type": "string" },
+          "result": {
+            "type": "object",
+            "required": ["path"],
+            "properties": { "path": { "type": "string" } }
+          }
+        }
+      }
+    }
+  ]
+}

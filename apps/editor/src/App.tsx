@@ -1,4 +1,5 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
+import { WorkflowSpike, useWorkflowRuns } from "./shell/WorkflowSpike.tsx";
 import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
@@ -212,6 +213,8 @@ function EditorApp() {
   const commandReturnFocus = useRef<HTMLElement | null>(null);
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [workflowOpen, setWorkflowOpen] = useState(false);
+  const workflow = useWorkflowRuns(!detached && import.meta.env.VITE_LITZIO_WORKFLOW_SPIKE === "1");
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
   const [browseOfficialPlugins, setBrowseOfficialPlugins] = useState(false);
   const shortcutsReturnFocus = useRef<HTMLElement | null>(null);
@@ -2412,6 +2415,7 @@ function EditorApp() {
     { id: "redo", kind: "command", label: i18n.t("Redo"), icon: RotateCw,
       disabled: historyDisabled || !editorRef.current?.canRedo(), takesFocus: true,
       keywords: ["redo", "다시 실행"], shortcut: EDITOR_SHORTCUTS.redo.label, run: () => editorRef.current?.redo() },
+    ...(workflow ? [{ id: "workflow-spike", kind: "command" as const, label: "업무 흐름 실행", icon: FileText, takesFocus: true, run: () => setWorkflowOpen(true) }] : []),
     { id: "keyboard-shortcuts", kind: "command", label: i18n.t("Keyboard shortcuts"), icon: Keyboard, takesFocus: true,
       keywords: ["keyboard shortcuts", "키보드 단축키"],
       run: () => { shortcutsReturnFocus.current = commandReturnFocus.current; setShortcutsOpen(true); } },
@@ -2779,6 +2783,7 @@ function EditorApp() {
         }
       }} />
       {assistant.notifications.map(({ conversationId, item }) => <NotificationSource key={conversationId} items={[item]} />)}
+      {workflow && <WorkflowSpike snapshot={workflow} open={workflowOpen} setOpen={setWorkflowOpen} />}
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}
