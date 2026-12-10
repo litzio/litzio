@@ -1,8 +1,8 @@
 # ADR-0025: 업무 흐름
 
-- Status: Proposed
+- Status: Accepted
 - Last verified: 2026-12-11. 플러그인 신분증 형식(`packages/plugin-sdk`), 비서 제출·질문 경로, 탐색기 폴더 감시, 공개 작업 계약과 정적으로 대조했다. 실행 근거는 [스파이크 기록](../spikes/2026-12-11-workflow-runner.md)이다.
-- Authority: [#2375](https://github.com/litzio/litzio/issues/2375) (소유자 수락 대기).
+- Authority: [#2375](https://github.com/litzio/litzio/issues/2375), 2026-12-11 소유자 승인.
 - Related: [ADR-0015](0015-shared-host-operations.md), [ADR-0016](0016-shared-local-daemon-host.md), [ADR-0020](0020-plugin-architecture.md), [ADR-0021](0021-general-agent-assistant.md), [플러그인 실행 계약](../design/plugin-stage1-v1.md), [비서 계약](../design/main-agent-v1.md)
 
 ## 배경
@@ -153,17 +153,16 @@ Editor에는 흐름 목록, 실행 목록, 기다리는 것, 수동 실행, 켜�
 
 두 번째 예시인 문서 가져오기 → 검수 → 승인 → 요구사항 도출은 문서 가져오기 플러그인이 화면 없이 도는 공개 작업을 먼저 내놓아야 하며, 그것은 플러그인 저장소의 일이다.
 
-## 수락되면 바뀌는 문서
+## 구현과 함께 바뀌는 문서
 
-이 ADR은 Proposed이므로 아래 문서를 지금 고치지 않는다. 수락 뒤 해당 구현 PR이 고친다.
+아래 문서는 해당 구현 PR이 고친다.
 
-- [ADR-0020](0020-plugin-architecture.md) "보관 코드의 교훈과 하지 않는 것"의 "worker orchestration … 선제 구축하지 않는다": 업무 흐름 실행기는 실제 필요로 만드는 것이므로 `Amended by: ADR-0025`를 표시한다. 범용 ledger·sandbox 등 나머지는 그대로다.
 - [플러그인 실행 계약](../design/plugin-stage1-v1.md): [신분증](../design/plugin-stage1-v1.md#신분증)의 공개 작업 선언 필드 목록에 `title`·`description`·`workflow`·`status`·`cancel`, 기능별 최소 SDK 표에 해당 버전, [검증 경계](../design/plugin-stage1-v1.md#검증-경계)의 상태 조회 관례가 `status` 짝에서는 필수라는 문장. "비서는 assistant:true 읽기와 healthCheck만 호출한다"는 비서에 대한 규칙으로 남고, 흐름 실행기가 쓰기 작업을 부르는 것은 별도 호출자로 적는다.
 - [비서 계약](../design/main-agent-v1.md): 흐름이 시작한 대화의 표시와 화면 없는 제출.
 - [HTTP Host 계약](../design/http-host-v1.md)과 CLI 도움말: `workflows.*` 작업.
 - [제품 용어집](../contributing/terminology.md): 흐름·단계·실행·시작 조건.
 
-[ADR-0015](0015-shared-host-operations.md)·[ADR-0016](0016-shared-local-daemon-host.md)·[ADR-0021](0021-general-agent-assistant.md)은 결정 문장을 바꾸지 않는다. 흐름의 실행 기록은 이 기능의 상태이며 ADR-0015가 만들지 않기로 한 범용 ledger나 AGENTS.md가 금지한 범용 persistence가 아니다.
+이 ADR은 [ADR-0020](0020-plugin-architecture.md#보관-코드의-교훈과-하지-않는-것)의 "worker orchestration … 선제 구축하지 않는다"를 업무 흐름 실행기에 한해 고친다. 범용 ledger·sandbox 등 나머지는 그대로다. [ADR-0015](0015-shared-host-operations.md)·[ADR-0016](0016-shared-local-daemon-host.md)·[ADR-0021](0021-general-agent-assistant.md)은 결정 문장을 바꾸지 않는다. 흐름의 실행 기록은 이 기능의 상태이며 ADR-0015가 만들지 않기로 한 범용 ledger나 AGENTS.md가 금지한 범용 persistence가 아니다.
 
 ## 검토한 대안
 
