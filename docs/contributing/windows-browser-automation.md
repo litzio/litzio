@@ -68,4 +68,4 @@ worker fixture는 `finally`에서 자신이 연 persistent context를 닫는다.
 
 자신이 시작한 프로세스만 종료하며, 같은 이름이나 port의 다른 프로세스를 광범위하게 종료하지 않는다. 정리에 실패하면 남아 있는 process/session/port와 이유를 작업 결과에 기록한다. 전체 규칙은 [AGENTS.md](../../AGENTS.md#process-cleanup)를 따른다.
 
-[worktree 정리 스크립트](../../.agents/skills/litzio-orchestrator/scripts/remove-worktree.ps1)는 해당 checkout의 기본·Edge 검사 프로필도 정리한다. 검사 코드와 같은 경로 계산을 쓰며, 프로필 루트 바로 아래의 해당 해시 이름만 대상으로 삼는다. 프로필 루트나 삭제 대상이 링크이거나 프로필 안의 링크가 바깥을 가리키면 정리를 중단한다. 프로필이 없으면 건너뛰고, 사용 중이라 지울 수 없으면 worktree 정리를 마친 뒤 남은 경로를 출력한다.
+[worktree 정리 스크립트](../../.agents/skills/litzio-orchestrator/scripts/remove-worktree.ps1)는 worktree 폴더가 이미 없어도 해당 checkout의 기본·Edge 검사 프로필을 정리한다. 검사 코드와 같은 경로 계산을 쓰며, 프로필 루트 바로 아래의 해당 해시 이름만 대상으로 삼는다. 프로필 루트나 삭제 대상이 링크이거나 프로필 안의 링크가 바깥을 가리키면 정리를 중단한다. 프로필이 없으면 건너뛰고, 사용 중이라 지울 수 없으면 worktree 정리를 마친 뒤 남은 경로를 출력한다.
