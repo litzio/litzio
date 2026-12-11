@@ -533,6 +533,7 @@ export const en = {
   "No matching skills.": "No matching skills.",
 
   "Permission request": "Permission request",
+  "Assistant question": "Assistant question",
   "MCP request": "MCP request",
   "Allow": "Allow",
   "Allow once": "Allow once",
@@ -2165,6 +2166,7 @@ export const ko: Record<keyof typeof en, string> = {
   "No matching skills.": "일치하는 스킬이 없습니다.",
 
   "Permission request": "권한 요청",
+  "Assistant question": "비서 질문",
   "MCP request": "MCP 요청",
   "Allow": "허용",
   "Allow once": "이번만 허용",

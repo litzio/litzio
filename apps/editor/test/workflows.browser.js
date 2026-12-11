@@ -98,6 +98,66 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(waiting.getByText(approval.title, { exact: true })).toBeVisible();
   await expect(card).toHaveCount(1);
 
+  const assistantStep = { id: "summary", kind: "assistant", permission: "read-only",
+    prompt: "Summarize {{trigger.topic}}", output: "{{trigger.output}}", references: ["{{trigger.source}}"] };
+  await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
+  await workflow({ action: "register", definition: { id: "summary", name: "Meeting summary", steps: [assistantStep] } });
+  await open.click();
+  await panel.getByRole("button", { name: "Run Meeting summary", exact: true }).click();
+  const assistantForm = page.getByRole("dialog", { name: "Run Meeting summary", exact: true });
+  for (const field of ["topic", "output", "source"]) {
+    await expect(assistantForm.getByRole("textbox", { name: field, exact: true })).toBeVisible();
+  }
+  await assistantForm.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // Supply a running assistant snapshot to check the UI handoff without launching a provider.
+  const assistantId = "7e725101-9d18-4ce6-97ea-7904ed2cd584";
+  const timestamp = new Date().toISOString();
+  const { runs: before, receipt } = await workflow({ action: "runs" });
+  const assistantRun = { id: "summary-run", workflow: "summary", name: "Meeting summary", step: "summary",
+    state: "running", createdAt: timestamp, queuedAt: timestamp, assistant: { conversationId: assistantId, waitingFor: "permission" } };
+  const mockRuns = route => route.request().postDataJSON().action === "runs"
+    ? route.fulfill({ json: { receipt, runs: [assistantRun, ...before] } }) : route.continue();
+  const assistantSettings = { provider: "codex", model: "gpt-6.1-sol", reasoningEffort: "medium", permissionMode: "read-only" };
+  const assistantModel = { id: assistantSettings.model, model: assistantSettings.model, displayName: "Codex",
+    defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }] };
+  const question = { requestId: "permission", turnId: "assistant-turn", delivery: "blocking", status: "pending", approval: true,
+    questions: [{ id: "decision", header: "Permission request", question: "Use the meeting notes?", isOther: false, isSecret: false,
+      options: [{ label: "Allow once", description: "" }, { label: "Reject", description: "" }] }] };
+  const conversation = { ...assistantSettings, id: assistantId, title: "Meeting summary · summary", folders: [],
+    createdAt: Date.now(), updatedAt: Date.now(), userInput: question,
+    turns: [{ id: question.turnId, status: "inProgress", items: [{ id: "permission", kind: "question", text: "", question }] }] };
+  const mockConversations = route => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ action: "resume", id: assistantId });
+      return route.fulfill({ json: conversation });
+    }
+    return route.fulfill({ json: route.request().url().includes("?id=") ? conversation : [] });
+  };
+  const mocks = [
+    ["**/api/workflows", mockRuns],
+    ["**/api/assistant/settings*", route => route.fulfill({ json: assistantSettings })],
+    ["**/api/assistant/models*", route => route.fulfill({ json: { provider: "codex", models: [assistantModel] } })],
+    ["**/api/assistant/diagnostics*", route => route.fulfill({ json: { provider: "codex", connected: true, account: { type: "chatgpt" } } })],
+    ["**/api/assistant/conversations*", mockConversations],
+  ];
+  for (const [route, handler] of mocks) await page.route(route, handler);
+  const assistantWait = waiting.getByRole("button", { name: "Open conversation", exact: true });
+  await expect(assistantWait).toBeVisible();
+  await expect(waiting.getByText("Permission request", { exact: true })).toBeVisible();
+  await expect(card).toHaveCount(1);
+  if (await center.getAttribute("data-presentation") !== "closed") await bell.click();
+  await capture("assistant-waiting-1440-light");
+  await capture("assistant-waiting-1440-dark", 1440, 900, "dark");
+  if (screenshots) await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
+  await assistantWait.click();
+  const assistantPanel = page.getByTestId("assistant-panel");
+  await expect(assistantPanel.getByText("Use the meeting notes?", { exact: true })).toBeVisible();
+  await assistantPanel.getByRole("button", { name: "Close assistant", exact: true }).click();
+  await page.unroute("**/api/workflows", mockRuns);
+  await expect(assistantWait).toBeHidden();
+  await workflow({ action: "remove", id: "summary" });
+
   const clean = async () => {
     await workflow({ action: "cancel", run: second.id });
     await workflow({ action: "remove", id: definition.id });
