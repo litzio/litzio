@@ -13,6 +13,7 @@ import { repeatLog } from "./daemon-log.ts";
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
 declare const __LITZIO_ASSISTANT_INSTRUCTIONS__: string | undefined;
 declare const __LITZIO_ASSISTANT_GUIDE__: string | undefined;
+declare const __LITZIO_ASSISTANT_WORKFLOWS__: string | undefined;
 
 export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ === "string"
   ? __LITZIO_ASSISTANT_INSTRUCTIONS__
@@ -118,9 +119,11 @@ export class ProviderConnections {
     // Product-owned instructions; user Codex home/configuration is never written.
     writeFileSync(instructions, ASSISTANT_INSTRUCTIONS);
     const skillsDirectory = path.join(this.cwd, ".agents", "skills");
-    const guideDirectory = path.join(skillsDirectory, "litzio-guide");
-    mkdirSync(guideDirectory, { recursive: true });
-    writeFileSync(path.join(guideDirectory, "SKILL.md"), LITZIO_GUIDE);
+    for (const [name, content] of [["litzio-guide", LITZIO_GUIDE], ["litzio-workflows", LITZIO_WORKFLOWS]] as const) {
+      const directory = path.join(skillsDirectory, name);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(path.join(directory, "SKILL.md"), content);
+    }
     const authoringDirectory = path.join(skillsDirectory, PLUGIN_AUTHORING_SKILL_NAME);
     if (this.pluginAuthoring) {
       mkdirSync(authoringDirectory, { recursive: true });
@@ -311,6 +314,9 @@ export async function ollamaModels(url: string): Promise<string[]> {
 export const LITZIO_GUIDE = typeof __LITZIO_ASSISTANT_GUIDE__ === "string"
   ? __LITZIO_ASSISTANT_GUIDE__
   : readFileSync(new URL("./assistant/litzio-guide/SKILL.md", import.meta.url), "utf8");
+const LITZIO_WORKFLOWS = typeof __LITZIO_ASSISTANT_WORKFLOWS__ === "string"
+  ? __LITZIO_ASSISTANT_WORKFLOWS__
+  : readFileSync(new URL("./assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8");
 
 /** Classify existing path strings without resolving execution aliases; an empty inventory is not a warning. */
 export function onlyStorePowerShell(paths: string[]): boolean {
