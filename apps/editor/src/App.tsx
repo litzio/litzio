@@ -2896,7 +2896,8 @@ function EditorApp() {
         }
       }} />
       {assistant.notifications.map(({ conversationId, item }) => <NotificationSource key={conversationId} items={[item]} />)}
-      <WorkflowNotifications runs={detached ? undefined : workflowData.runs} problem={workflowData.problem} open={openWorkflows} />
+      <WorkflowNotifications runs={detached ? undefined : workflowData.runs} problem={workflowData.problem}
+        saveNotice={workflowData.saveNotice} open={openWorkflows} />
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}

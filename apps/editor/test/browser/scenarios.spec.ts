@@ -248,12 +248,14 @@ for (const name of scenarios) {
       writeFileSync(path.join(pluginFolder, "sample.wav"), "Synthetic recording.");
       writeCodePluginManifest(pluginDirectory, {
         id: "fixture.workflow", name: "Workflow fixture", entry: "host.mjs", screen: "screen.jsx",
-        operations: [{ id: "prepare", title: "Prepare recording", effect: "read", scope: "host", workflow: true,
-          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } } },
+        operations: [{ id: "draft", title: "Draft notes", workflow: true,
+          inputSchema: { type: "object", properties: { draftPath: { type: "string" } } }, outputSchema: { type: "object" } },
+        { id: "prepare", title: "Prepare recording", description: "Normalize the meeting input.", effect: "read", scope: "host", workflow: true,
+          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } }, additionalProperties: false },
           outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } } }],
       });
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate() {
-        return { operations: { prepare({name}) {
+        return { operations: { draft: () => ({}), prepare({name}) {
           if (name === "Unavailable recording") throw new Error("The recording could not be read.");
           return { name };
         } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
@@ -494,6 +496,11 @@ export async function activate(context){
     const cli = (args: string[]) => JSON.parse(execFileSync(process.execPath, cliArgs(args), { encoding: "utf8", windowsHide: true }));
     const pluginFixture = { sdkVersion: pluginSdk.SDK_VERSION, document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       measurementPath: path.join(pluginFolder, "measurements.CSV"),
+      registerWorkflow: process.env.LITZIO_BROWSER_HOST === "http" ? (definition: unknown) => {
+        const file = path.join(runDirectory, "workflow.json");
+        writeFileSync(file, JSON.stringify(definition));
+        return cli(["workflows", "register", file]);
+      } : undefined,
       installMeasurementScreen(code: string) {
         mkdirSync(pluginDirectory, { recursive: true });
         writeFileSync(path.join(pluginDirectory, "screen.jsx"), code);

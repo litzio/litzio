@@ -14,6 +14,7 @@ export function useWorkflowRuns(client: HostClient, enabled: boolean, visible: b
   const [revision, refresh] = useReducer(value => value + 1, 0);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<{ id: number; message: UiMessage }>();
+  const [saveNotice, setSaveNotice] = useState<{ id: number; name: string }>();
   const changing = useRef(false);
   const nextProblem = useRef(0);
   useEffect(() => {
@@ -62,6 +63,9 @@ export function useWorkflowRuns(client: HostClient, enabled: boolean, visible: b
     runs: enabled && snapshot?.client === client ? snapshot.runs : undefined,
     unavailable: !enabled || unavailable,
     revision,
-    perform, pending, problem,
+    perform, pending, problem, saveNotice,
+    noteAutomaticStartDisabled(name: string) {
+      setSaveNotice(previous => ({ id: (previous?.id ?? 0) + 1, name }));
+    },
   };
 }

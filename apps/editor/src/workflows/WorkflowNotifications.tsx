@@ -3,8 +3,9 @@ import { NotificationSource } from "../components/ui/notification-center.tsx";
 import { i18n } from "../i18n.ts";
 import { messageText, type UiMessage } from "../ui-message.ts";
 
-export function WorkflowNotifications({ runs, problem, open }: {
-  runs?: WorkflowRunSummary[]; problem?: { id: number; message: UiMessage }; open(): void;
+export function WorkflowNotifications({ runs, problem, saveNotice, open }: {
+  runs?: WorkflowRunSummary[]; problem?: { id: number; message: UiMessage };
+  saveNotice?: { id: number; name: string }; open(): void;
 }) {
   return <><NotificationSource items={(runs ?? []).flatMap(run => run.state === "waiting" ? [{
     id: JSON.stringify([run.id, run.step, run.startedAt]),
@@ -14,5 +15,9 @@ export function WorkflowNotifications({ runs, problem, open }: {
     actionLabel: i18n.t("Open Workflows"),
     reveal: open,
   }] : [])} /><NotificationSource items={problem
-    ? [{ id: String(problem.id), severity: "error", message: messageText(problem.message) }] : []} /></>;
+    ? [{ id: String(problem.id), severity: "error", message: messageText(problem.message) }] : []} />
+    <NotificationSource items={saveNotice ? [{
+      id: String(saveNotice.id), context: saveNotice.name, severity: "info", autoExpand: true,
+      message: i18n.t("Workflow saved. Automatic start is off."),
+    }] : []} /></>;
 }

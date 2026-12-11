@@ -42,12 +42,14 @@ function enablementIssue(cause: unknown): UiMessage {
   return cause instanceof Error ? cause : String(cause);
 }
 
-export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, onRun, onEnablement }: {
+export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, onRun, onEnablement, onEdit, editId }: {
   workflow: WorkflowSummary;
   runDisabled: boolean;
   switchDisabled: boolean;
   onRun: (control: HTMLElement) => void;
   onEnablement: (id: string, enabled: boolean) => Promise<void>;
+  onEdit(): void;
+  editId: string;
 }) {
   const [requested, setRequested] = useState<boolean>();
   const [issue, setIssue] = useState<UiMessage>();
@@ -70,7 +72,8 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
   }
 
   return <section className="workflow-definition" aria-label={name}>
-    <Row label={name} description={<div className="workflow-definition-meta">
+    <Row label={<Button id={editId} type="button" variant="ghost" size="sm" className="workflow-run-link"
+      onClick={onEdit}>{name}</Button>} description={<div className="workflow-definition-meta">
       <span>{steps}</span>
       {first && <><span aria-hidden="true">·</span><Tooltip>
         <TooltipTrigger render={<span className="workflow-clip" tabIndex={0} />}>

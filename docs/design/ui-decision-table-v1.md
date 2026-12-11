@@ -60,6 +60,7 @@
 | 현재 작업에서 확인이나 별도 입력 경계가 필요하다 | 모달 | Dialog / DangerConfirmation / 기존 파일 picker | 제목→대상→명시적 동작 · 안전한 취소·focus 복귀 · busy 중복 실행 방지 ([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위)) | [FolderDialog](../../apps/editor/src/shell/FolderDialog.tsx) | 확인·파일 선택만으로 제한하는 새 규칙은 없다. 파일·복구에 metadata의 바깥 적용을 이식하지 않는다([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위)). |
 | 앱 전체 설정을 바꾼다 | 작업대 위 모달 | 공용 Dialog의 large 크기 · Settings / PluginSettings | 앱 설정은 즉시 반영 · 문서 Save와 분리 · 선택값 저장 오류는 해당 컨트롤의 말풍선 · 강조 세트 가져오기 실패는 알림 센터 ([P12](ui-patterns-v1.md#p12-모달파일복구설정-범위), [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)) | [SettingsDialog](../../apps/editor/src/shell/SettingsDialog.tsx) | [AI 설정의 순차 자동 저장](main-agent-v1.md#연결과-설정)의 저장 시점은 각 계약을 따른다. [#2410 모달 수명·키보드·캡처](editor-ux-shell-v1.md#settings-modal-2410)를 따른다. |
 | 흐름을 실행하고 상태·승인 대기를 본다 (#2390) | 업무 흐름 작업 탭, 공용 알림 센터 | TaskHeader / ScreenLayout / Section / Row / Status / EmptyState / Dialog / FolderDialog / NotificationSource | 시작 값 입력, 실행 상세에서 목록으로 돌아가기, 승인 대기 카드에서 탭 열기 | [업무 흐름 화면](workflows-v1.md#editor의-업무-흐름) | 실행 목록의 Row는 여는 버튼과 실행 상태별 조작을 형제 컨트롤로 둔다. |
+| 흐름을 만들고 고친다 (#2420) | 업무 흐름 탭의 흐름 편집 화면 | TaskHeader / ScreenLayout / Button / Input / SelectControl / DropdownMenu / Popover / FolderDialog / FieldError / DangerConfirmation | 목록에서 열기 → 세로 카드에서 조건·단계 편집 → 저장 후 목록으로 복귀 | [업무 흐름 화면](workflows-v1.md#editor의-업무-흐름) | 치환 값은 일반 텍스트 입력을 유지하고 초점이 없을 때 칩으로 표시한다. 여러 등록 오류는 필드 아래에 공간을 확보해 동시에 읽는다. |
 
 - Status: Implemented
 - Last verified: 2026-11-16 — #1662 문서·현재 코드·연결 계약을 정적으로 대조했다. 제품·브라우저 실행 재검증 없음.
