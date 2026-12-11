@@ -272,6 +272,7 @@ for (const name of scenarios) {
           actions={<>
             <ui.Button onClick={() => openScreen("waveform", { beside: true, file: fileOpen?.path })}>파형 열기</ui.Button>
             <ui.Button onClick={() => setAccepted(openScreen("waveform", { beside: true, file: fileOpen?.path, ifAbsent: true }))}>파형이 없으면 열기</ui.Button>
+            <ui.Button onClick={() => setAccepted(openScreen("waveform", { file: fileOpen?.path, preserveFocus: true }))}>회로에 초점을 두고 파형 열기</ui.Button>
           </>}>
           <ui.Section title="R1 · 1 kΩ">
             <ui.Button variant="default" onClick={calculate}>시뮬레이션 실행</ui.Button>

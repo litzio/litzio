@@ -15,6 +15,8 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   const tab = name => page.getByRole("tab", { name, exact: true });
   const openWaveform = page.getByRole("button", { name: "파형 열기", exact: true });
   const openMissingWaveform = page.getByRole("button", { name: "파형이 없으면 열기", exact: true });
+  const openWaveformKeepingFocus = target => target.getByRole("button", { name: "회로에 초점을 두고 파형 열기", exact: true });
+  const openResult = target => target.getByTestId("conditional-open-result");
   const run = page.getByRole("button", { name: "시뮬레이션 실행", exact: true });
   const box = async locator => (await locator.boundingBox()).x;
 
@@ -75,10 +77,21 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await expect(groupWith(tab("회로")).getByRole("tab", { name: "파형", exact: true })).toHaveAttribute("aria-selected", "false");
   await expect(openMissingWaveform).toBeFocused();
 
+  await openWaveformKeepingFocus(page).press("Enter");
+  await expect(openWaveformKeepingFocus(page)).toBeFocused();
+  await expect(tab("회로")).toHaveAttribute("aria-selected", "true");
+
   await tab("파형").locator("..").locator(".document-tab-close").click();
   await expect(tab("파형")).toHaveCount(0);
   await run.click();
   await expect(page.getByText("실행 2회 완료", { exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 640, height: 900 });
+  await openWaveformKeepingFocus(page).press("Enter");
+  await expect(openResult(page)).toHaveText("false");
+  await expect(tab("파형")).toHaveCount(0);
+  await expect(openWaveformKeepingFocus(page)).toBeFocused();
+  await expect(tab("회로")).toHaveAttribute("aria-selected", "true");
 
   if (screenshots) {
     await page.setViewportSize({ width: 640, height: 900 });
@@ -88,9 +101,27 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     await expect(run).toBeHidden();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: "tmp/plugin-multi-screens-640-dark.png" });
+    await tab("파형").locator("..").locator(".document-tab-close").click();
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  await openWaveformKeepingFocus(page).press("Enter");
+  await expect(openResult(page)).toHaveText("true");
+  await expect(page.getByText("10 V", { exact: true })).toBeVisible();
+  await expect(groupWith(tab("회로")).getByRole("tab", { name: "파형", exact: true })).toHaveCount(0);
+  await expect(tab("파형")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("회로")).toHaveAttribute("aria-selected", "true");
+  await expect(openWaveformKeepingFocus(page)).toBeFocused();
+
+  await tab("파형").click();
+  await bar.locator("[data-open-settings]").click();
+  await expect(tab("파형")).toHaveAttribute("aria-selected", "false");
+  await openWaveformKeepingFocus(page).press("Enter");
+  await expect(tab("파형")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("회로")).toHaveAttribute("aria-selected", "true");
+  await expect(openWaveformKeepingFocus(page)).toBeFocused();
+  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+
   await openFolderPicker(page, screenshots ? "ko" : "en");
   await page.getByTestId("folder-path").fill(pluginFixture.folder);
   await page.getByTestId("folder-open").click();
@@ -181,6 +212,19 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   const detachedOpenMissingWaveform = detachedCircuit.getByRole("button", { name: "파형이 없으면 열기", exact: true });
   const detachedResult = detachedCircuit.getByTestId("conditional-open-result");
   await expect(detachedOpenMissingWaveform).toBeVisible();
+  await tab("파형").locator("..").locator(".document-tab-close").click();
+  await tab("a.md").click();
+  await page.evaluate(() => { delete document.body.dataset.focusRequested; });
+  await detachedCircuit.bringToFront();
+  await openWaveformKeepingFocus(detachedCircuit).press("Enter");
+  await expect(detachedResult).toHaveText("true");
+  await expect(tab("파형")).toBeVisible();
+  await expect(groupWith(tab("a.md")).getByRole("tab", { name: "파형", exact: true })).toHaveCount(0);
+  await expect(tab("a.md")).toHaveAttribute("aria-selected", "true");
+  await expect(openWaveformKeepingFocus(detachedCircuit)).toBeFocused();
+  await expect.poll(() => detachedCircuit.evaluate(() => document.hasFocus())).toBe(true);
+  await expect(page.locator("body")).not.toHaveAttribute("data-focus-requested", "true");
+
   await tab("a.md").click();
   await page.locator('[data-document-tab][data-active=true] .document-editor p').first().click();
   await page.keyboard.type(" Unsaved circuit note.");
