@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import type { WorkflowRun, WorkflowRunState, WorkflowRunSummary } from "../../shared/workflows.ts";
+import type { WorkflowRun, WorkflowRunState, WorkflowRunSummary, WorkflowStepRecord } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Row, Section } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
+import { WorkflowMap } from "./WorkflowMap.tsx";
+import { stepName } from "./workflow-editor-model.ts";
 import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
 
 const states = {
@@ -114,16 +116,49 @@ function ResultValue({ value }: { value: unknown }) {
 }
 
 export function RunDetails({ run }: { run: WorkflowRun }) {
-  return <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
-    const definition = run.definition.steps[index];
-    return <Row key={step.id} label={step.title ?? (definition?.kind === "approval" ? definition.title : step.id)}
-      description={<div className="workflow-meta">
+  const mapSteps = run.definition.steps.map((step, index) => {
+    const record = run.steps[index];
+    return { id: step.id, kind: step.kind, label: record?.title ?? stepName(step, []),
+      status: record && <RunStatus state={record.state} /> };
+  });
+  const start = run.triggerKind === "folder" ? "Folder arrival" : run.triggerKind === "schedule" ? "Schedule" : "Manual";
+  return <div className="workflow-run-details">
+    <WorkflowMap start={i18n.t(start)} steps={mapSteps} />
+    <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
+      const definition = run.definition.steps[index];
+      return <Row key={step.id} label={step.title ?? (definition?.kind === "approval" ? definition.title : step.id)}
+        description={<div className="workflow-meta">
+          <RunStatus state={step.state} />
+          {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
+          {step.error && <span className="workflow-approval-message">{step.error.message}</span>}
+          {step.message && <span className="workflow-approval-message">{step.message}</span>}
+        </div>}>{step.result !== undefined && <div className="workflow-result type-body">
+          <span className="type-value-name">{i18n.t("Step result")}</span><ResultValue value={step.result} />
+        </div>}</Row>;
+    })}</Section>
+  </div>;
+}
+
+export function LastStepResult({ step, openOutput }: { step: WorkflowStepRecord; openOutput(path: string): void }) {
+  const paths = new Set<string>();
+  function collect(value: unknown) {
+    if (typeof value === "string" && /^(?:\/(?!\/)|[a-z]:[/\\]|\\\\[^\\]+\\)[^\r\n\0]+$/iu.test(value)) paths.add(value);
+    else if (value && typeof value === "object") Object.values(value).forEach(collect);
+  }
+  collect(step.result);
+  return <details className="workflow-last-result">
+    <summary className="type-control">{i18n.t("Last result")}</summary>
+    <div className="workflow-last-result-content">
+      <div className="workflow-meta">
         <RunStatus state={step.state} />
-        {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
-        {step.error && <span className="workflow-approval-message">{step.error.message}</span>}
-        {step.message && <span className="workflow-approval-message">{step.message}</span>}
-      </div>}>{step.result !== undefined && <div className="workflow-result type-body">
-        <span className="type-value-name">{i18n.t("Step result")}</span><ResultValue value={step.result} />
-      </div>}</Row>;
-  })}</Section>;
+        {step.endedAt && <time className="type-helper" dateTime={step.endedAt}>
+          {i18n.t("Ended at {{time}}", { time: formatWorkflowTime(new Date(step.endedAt)) })}
+        </time>}
+      </div>
+      {step.title && <div className="type-item-name">{step.title}</div>}
+      {step.message && <div className="workflow-approval-message">{step.message}</div>}
+      {[...paths].map(path => <Button key={path} type="button" size="sm" variant="ghost"
+        className="workflow-output-link" onClick={() => openOutput(path)}>{path}</Button>)}
+    </div>
+  </details>;
 }

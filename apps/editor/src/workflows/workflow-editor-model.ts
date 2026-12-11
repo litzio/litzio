@@ -25,6 +25,33 @@ type Operation = {
 };
 export type WorkflowOperation = Operation & { resultNames: string[] };
 export type ValueOption = { token: string; label: string; source: number };
+export const valueChipColors = ["blue", "violet", "plum", "teal", "green", "graphite"];
+
+export function valueSource(token: string, steps: Step[], before: number) {
+  const match = /^\{\{(?:(trigger)|steps\.([^.{}\s]+))\.[^.{}\s]+\}\}$/u.exec(token);
+  if (!match) return undefined;
+  if (match[1]) return 0;
+  const index = steps.findIndex(step => step.id === match[2]);
+  return index >= 0 && index < before ? index + 1 : undefined;
+}
+
+export function valueConnections(steps: Step[]) {
+  return steps.flatMap((step, index) => {
+    const value = step.kind === "plugin" ? step.input : step.kind === "approval" ? [step.title, step.message]
+      : [step.prompt, step.output, step.references];
+    const tokens = new Set<string>();
+    function collect(input: unknown) {
+      if (typeof input === "string") {
+        for (const match of input.matchAll(/\{\{[^{}]*\}\}/gu)) tokens.add(match[0]);
+      } else if (input && typeof input === "object") Object.values(input).forEach(collect);
+    }
+    collect(value);
+    return [...tokens].flatMap(token => {
+      const source = valueSource(token, steps, index);
+      return source !== undefined ? [{ token, source, target: index + 1 }] : [];
+    });
+  });
+}
 
 export async function readWorkflowOperations(client: HostClient, signal: AbortSignal): Promise<WorkflowOperation[]> {
   const response = await client.request("/api/plugins", { signal });

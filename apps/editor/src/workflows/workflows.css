@@ -30,6 +30,53 @@
 .workflow-result-object dd { margin-inline-start: var(--space-3); }
 .workflow-result-list { margin: 0; padding-inline-start: var(--space-4); }
 
+.workflow-surface { container-type: inline-size; }
+.workflow-run-details { display: grid; min-width: 0; gap: var(--space-4); }
+.workflow-map {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--id-color-border-subtle);
+  border-radius: var(--id-radius-lg);
+  background: var(--id-color-surface-subtle);
+}
+.workflow-map-toggle { display: none; justify-content: flex-start; }
+.workflow-map-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.workflow-map-node { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
+.workflow-map-arrow { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); color: var(--id-color-text-muted); }
+.workflow-map-item {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+  max-width: min(100%, 16rem);
+  border: var(--border-width) solid var(--id-color-border-control);
+  border-radius: var(--id-radius-md);
+  background: var(--id-color-surface);
+}
+.workflow-map-item[data-highlighted] {
+  border-color: var(--workflow-chip-color);
+  box-shadow: inset 0 0 0 var(--border-width) var(--workflow-chip-color);
+}
+.workflow-map-item[data-highlighted] .workflow-map-label { font-weight: var(--font-weight-semibold); }
+.workflow-map-label { display: flex; justify-content: flex-start; align-items: center; gap: var(--space-2); min-width: 0; }
+.workflow-map-label:not(button) { min-height: var(--size-control-compact); padding-inline: var(--space-3); }
+.workflow-map-label svg { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.workflow-map-status { padding: 0 var(--space-3) var(--space-2); overflow-wrap: anywhere; }
+@container (max-width: 600px) {
+  .workflow-map { gap: var(--space-2); padding: var(--space-2); }
+  .workflow-map-title, .workflow-map-nodes:not([data-expanded]) { display: none; }
+  .workflow-map-toggle { display: flex; }
+}
+
 .workflow-list-actions {
   display: flex;
   justify-content: flex-end;
@@ -70,6 +117,32 @@
 .workflow-card-heading > .workflow-actions { margin-inline-start: auto; }
 .workflow-card-fields { padding: var(--space-4); padding-block-start: var(--space-2); }
 .workflow-card-fields[hidden] { display: none; }
+.workflow-last-result {
+  border-block-start: var(--border-width) solid var(--id-color-border-subtle);
+  padding: var(--space-2) var(--space-4);
+}
+.workflow-last-result summary {
+  width: fit-content;
+  align-content: center;
+  min-height: var(--size-control-compact);
+  border-radius: var(--id-radius-md);
+  cursor: pointer;
+}
+.workflow-last-result summary:focus-visible, .workflow-chip:focus-visible { box-shadow: var(--focus-ring); }
+.workflow-last-result-content { display: grid; gap: var(--space-2); min-width: 0; padding-block: var(--space-2); overflow-wrap: anywhere; }
+.workflow-output-link {
+  justify-self: start;
+  justify-content: flex-start;
+  text-align: start;
+  padding-inline: 0;
+  height: auto;
+  min-height: var(--size-control-compact);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--id-color-interaction);
+  text-decoration: underline;
+}
 .workflow-trigger-fields + .workflow-trigger-fields {
   padding-block-start: var(--space-3);
   border-block-start: var(--border-width) solid var(--id-color-border-subtle);
@@ -103,6 +176,7 @@
 .workflow-textarea { field-sizing: content; resize: vertical; min-height: calc(2 * var(--size-control-compact)); }
 .workflow-textarea:focus-visible { border-color: var(--ring); box-shadow: var(--focus-ring); }
 .workflow-value-preview { pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.workflow-value-control:not([data-chips]) .workflow-value-preview { opacity: 0; }
 .workflow-value-control[data-chips] > :is(input, textarea) { color: transparent; }
 .workflow-value-control:has([aria-invalid="true"]) > :is(textarea, .workflow-value-preview) { border-color: var(--destructive); }
 .workflow-chip {
@@ -112,12 +186,14 @@
   background: color-mix(in srgb, var(--workflow-chip-color, var(--id-color-text-muted)) 13%, var(--background));
   box-decoration-break: clone;
 }
-.workflow-chip[data-color="blue"] { --workflow-chip-color: var(--id-color-accent-blue); }
-.workflow-chip[data-color="violet"] { --workflow-chip-color: var(--id-color-accent-violet); }
-.workflow-chip[data-color="plum"] { --workflow-chip-color: var(--id-color-accent-plum); }
-.workflow-chip[data-color="teal"] { --workflow-chip-color: var(--id-color-accent-teal); }
-.workflow-chip[data-color="green"] { --workflow-chip-color: var(--id-color-accent-green); }
-.workflow-chip[data-color="graphite"] { --workflow-chip-color: var(--id-color-accent-graphite); }
+.workflow-value-control[data-chips] .workflow-chip[tabindex] { pointer-events: auto; }
+.workflow-chip[data-color]:is(:hover, :focus-visible) { text-decoration: underline; }
+.workflow-surface [data-color="blue"] { --workflow-chip-color: var(--id-color-accent-blue); }
+.workflow-surface [data-color="violet"] { --workflow-chip-color: var(--id-color-accent-violet); }
+.workflow-surface [data-color="plum"] { --workflow-chip-color: var(--id-color-accent-plum); }
+.workflow-surface [data-color="teal"] { --workflow-chip-color: var(--id-color-accent-teal); }
+.workflow-surface [data-color="green"] { --workflow-chip-color: var(--id-color-accent-green); }
+.workflow-surface [data-color="graphite"] { --workflow-chip-color: var(--id-color-accent-graphite); }
 .workflow-option { height: auto; min-height: var(--size-control-compact); flex-direction: column; align-items: flex-start; white-space: normal; text-align: start; overflow-wrap: anywhere; }
 .workflow-operation-picker { justify-content: flex-start; min-width: 0; }
 .workflow-issues { padding-inline-start: var(--space-4); overflow-wrap: anywhere; }

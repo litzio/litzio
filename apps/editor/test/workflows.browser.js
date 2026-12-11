@@ -31,6 +31,8 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await page.screenshot({ path: `tmp/${directory}/${name}.png`,
       style: ".activity-bar-status { visibility: hidden !important; }" });
   };
+  const mapCapture = (name, width, height, theme) => capture(name, width, height, theme, "workflows-2421");
+  const map = panel.getByRole("region", { name: "Flow map", exact: true });
   const triggers = async () => {
     const steps = [{ id: "review", kind: "approval", title: "Review" }];
     const folder = { kind: "folder", folder: pluginFixture.folder, extensions: [".wav", ".m4a"] };
@@ -119,7 +121,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const imported = { id: "imported", name: "Imported flow", triggers: [
     { kind: "interval", minutes: 15 }, { kind: "daily", time: "09:30", days: ["mon"] },
   ], steps: [
-    { id: "summary", kind: "assistant", permission: "read-only", prompt: "Prepare notes", output: "/reports/notes.md",
+    { id: "summary", kind: "assistant", permission: "read-only", prompt: "Prepare notes for {{trigger.topic}}", output: "/reports/notes.md",
       provider: "codex", model: "fixture-model", effort: "low" },
     { id: "review", kind: "approval", title: "Review notes" },
   ] };
@@ -138,7 +140,18 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
   }
-  await panel.getByRole("button", { name: "2. Review notes", exact: false }).click();
+  const reviewCard = panel.getByRole("region", { name: /^2\. Review notes/ });
+  const reviewToggle = reviewCard.getByRole("button", { name: /^2\. Review notes/ });
+  await expect(reviewToggle).toHaveAttribute("aria-expanded", "false");
+  await map.getByRole("button", { name: "2. Review notes", exact: true }).click();
+  await expect(reviewToggle).toBeFocused();
+  await expect(reviewToggle).toHaveAttribute("aria-expanded", "true");
+  await map.getByRole("button", { name: "1. Assistant step", exact: true }).press("Enter");
+  const instructions = panel.getByRole("textbox", { name: "Instructions", exact: true });
+  await instructions.focus();
+  await instructions.press("Tab");
+  await expect(panel.getByText("{{trigger.topic}}", { exact: true })).toBeFocused();
+  await expect(map.locator("[data-highlighted]")).toHaveText([/Start condition/, /1\. Assistant step/]);
   await panel.getByRole("textbox", { name: "Approval title", exact: true }).fill("Review the summary");
   await save();
   await expect(editFlow(imported.name)).toBeVisible();
@@ -196,6 +209,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await folder.fill(folderPath);
   } else await values.getByRole("button", { name: "Start · name", exact: true }).click();
   await expect(pluginName).toHaveValue("{{trigger.name}}");
+  const startCard = panel.getByRole("region", { name: /^Start condition/ }).getByRole("button", { name: /^Start condition/ });
 
   await add("Add step", "Approval step");
   const approvalText = panel.getByRole("textbox", { name: "Approval message" });
@@ -206,6 +220,28 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await field.getByRole("button", { name: "Insert value", exact: true }).click();
   await values.getByRole("button", { name: "1. Prepare recording · name", exact: true }).click();
   await expect(approvalText).toHaveValue(/^Confirm the notes for \{\{steps\.[^.]+\.name\}\} before sending the summary\.$/);
+  await expect(approvalText).toBeFocused();
+  const producer = map.getByRole("button", { name: "1. Prepare recording", exact: true });
+  const highlighted = map.locator("[data-highlighted]");
+  await producer.hover();
+  await expect(highlighted).toHaveText([/Start condition/, /1\. Prepare recording/, /2\. Approval step/]);
+  await panel.getByRole("heading", { name: "Workflows", exact: true }).hover();
+  await approvalText.press("Tab");
+  const chip = field.getByText("1. Prepare recording · name", { exact: true });
+  await expect(chip).toBeFocused();
+  await expect(highlighted).toHaveText([/1\. Prepare recording/, /2\. Approval step/]);
+  if (screenshots) {
+    await startCard.click();
+    const pluginToggle = plugin.getByRole("button", { name: "1. Prepare recording", exact: true });
+    await pluginToggle.click();
+    await approvalText.focus();
+    await approvalText.press("Tab");
+    await expect(chip).toBeFocused();
+    await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
+    await mapCapture("value-focus-1440-light");
+    await pluginToggle.click();
+    await startCard.click();
+  }
   await save();
   const approvalTitle = panel.getByRole("textbox", { name: "Approval title", exact: true });
   await expect(approvalTitle).toHaveAttribute("aria-invalid", "true");
@@ -233,13 +269,15 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await editorCapture("references-640-dark", 640, 900, "dark");
     await page.setViewportSize({ width: 1440, height: 900 });
     await folder.fill("C:/Automation/Meetings/Incoming recordings/Sample team/Weekly incoming materials");
-    await panel.getByRole("button", { name: "3. Assistant step", exact: true }).click();
-    const startCard = panel.getByRole("button", { name: /^Start condition/ });
+    await newAssistantCard.getByRole("button", { name: "3. Assistant step", exact: true }).click();
     await startCard.click();
     await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
     await editorCapture("editor-1440-light");
     await editorCapture("editor-1440-dark", 1440, 900, "dark");
     await editorCapture("editor-1920-light", 1920, 1080);
+    await mapCapture("editor-1440-light");
+    await mapCapture("editor-1440-dark", 1440, 900, "dark");
+    await mapCapture("editor-1920-light", 1920, 1080);
     await editorCapture("editor-640-light", 640, 900);
     await pluginName.focus();
     await editorCapture("editor-640-dark", 640, 900, "dark");
@@ -264,10 +302,32 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     const koreanEditor = page.getByRole("tabpanel", { name: "업무 흐름" });
     await koreanEditor.getByRole("region", { name: buildName, exact: true }).getByRole("button", { name: buildName, exact: true }).click();
     await koreanEditor.getByRole("textbox", { name: "폴더", exact: true }).fill("C:/Automation/Meetings/Incoming recordings");
-    await koreanEditor.getByRole("button", { name: /^1\. Prepare recording/ }).click();
-    await koreanEditor.getByRole("button", { name: /^2\. Check recording/ }).click();
+    await koreanEditor.getByRole("region", { name: /^1\. Prepare recording/ }).getByRole("button", { name: /^1\. Prepare recording/ }).click();
+    await koreanEditor.getByRole("region", { name: /^2\. Check recording/ }).getByRole("button", { name: /^2\. Check recording/ }).click();
+    await koreanEditor.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
     await editorCapture("editor-ko-640-light", 640, 900);
     await editorCapture("editor-ko-640-dark", 640, 900, "dark");
+    const koMap = koreanEditor.getByRole("region", { name: "흐름 지도", exact: true });
+    const disclosure = koMap.getByRole("button", { name: "흐름 지도 · 3단계", exact: true });
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await mapCapture("editor-ko-640-closed-light", 640, 900);
+    await disclosure.press("Enter");
+    await expect(koMap.getByRole("button", { name: "2. Check recording", exact: true })).toBeVisible();
+    await mapCapture("editor-ko-640-open-light", 640, 900);
+    await mapCapture("editor-ko-640-open-dark", 640, 900, "dark");
+    await koMap.getByRole("button", { name: "2. Check recording", exact: true }).press("Enter");
+    await expect(koreanEditor.getByRole("textbox", { name: "승인 제목", exact: true })).toBeVisible();
+    const sixSteps = { ...built, id: "map-layout-sample", name: "주간 회의 기록 승인", steps: [...built.steps,
+      { id: "review-timeline", kind: "approval", title: "누락된 녹음과 이전 회의에서 이어진 결정 사항을 함께 확인" },
+      { id: "check-followup", kind: "approval", title: "담당자별 후속 항목 검토" },
+      { id: "share", kind: "approval", title: "공유 전 최종 확인" }] };
+    await workflow({ action: "register", definition: sixSteps });
+    await koreanEditor.getByRole("button", { name: "돌아가기: 흐름", exact: true }).click();
+    await koreanEditor.getByRole("button", { name: sixSteps.name, exact: true }).click();
+    await koreanEditor.getByRole("textbox", { name: "폴더", exact: true }).fill("C:/Automation/Meetings/Incoming recordings");
+    await mapCapture("six-steps-ko-1440-light");
+    await mapCapture("six-steps-ko-1440-dark", 1440, 900, "dark");
+    await workflow({ action: "remove", id: sixSteps.id });
     await page.evaluate(prefix => localStorage.removeItem(prefix + ".uiLanguage"), brand.storagePrefix);
     await page.reload();
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -288,6 +348,28 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(waiting.getByText("Check recording", { exact: true })).toBeVisible();
   await expect(waiting.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
   await editFlow(buildName).click();
+  const lastResults = panel.locator("details").filter({ has: page.getByText("Last result", { exact: true }) });
+  await expect(lastResults).toHaveCount(2);
+  const pluginResult = plugin.locator("details");
+  const approvalResult = panel.getByRole("region", { name: /^2\. Check recording/ }).locator("details");
+  for (const result of [pluginResult, approvalResult]) await result.getByText("Last result", { exact: true }).click();
+  await expect(pluginResult.getByText("Succeeded", { exact: true })).toBeVisible();
+  await expect(pluginResult.locator("time")).toHaveAttribute("datetime", /^\d{4}-/);
+  await expect(approvalResult.getByText("Waiting for approval", { exact: true })).toBeVisible();
+  await expect(approvalResult.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
+  const report = pluginResult.getByRole("button", { name: /meeting-notes\.md$/ });
+  if (screenshots) {
+    await startCard.click();
+    if (await center.getAttribute("data-presentation") !== "closed") await bell.click();
+    await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
+    const path = await report.textContent();
+    await report.evaluate(element => { element.textContent = "C:/Automation/Meetings/meeting-notes.md"; });
+    try { await mapCapture("last-result-1440-light"); }
+    finally { await pluginResult.getByRole("button", { name: /meeting-notes\.md$/ }).evaluate((element, value) => { element.textContent = value; }, path); }
+  }
+  await report.click();
+  await expect(page.getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
+  await open.click();
   await panel.getByRole("button", { name: "Remove workflow", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Remove “" + buildName + "”?" });
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -331,8 +413,11 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(waiting).toBeHidden();
   await expect(bell).toHaveAccessibleDescription("Notifications: none");
   await runs.getByRole("button", { name: "Meeting notes", exact: true }).click();
-  await expect(panel.getByText("Weekly review", { exact: true })).toBeVisible();
   const steps = panel.getByRole("region", { name: "Steps", exact: true });
+  await expect(steps.getByText("Weekly review", { exact: true })).toBeVisible();
+  await expect(map.getByText("Succeeded", { exact: true })).toHaveCount(2);
+  await expect(map.getByText(approval.title, { exact: false })).toBeVisible();
+  await mapCapture("run-detail-1440-light");
   await expect(steps.locator("time")).toHaveCount(2);
   await expect(steps.getByText(/^\d+ (sec|min)$/)).toHaveCount(2);
   await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();

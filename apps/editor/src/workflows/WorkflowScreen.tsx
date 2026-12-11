@@ -17,10 +17,11 @@ import { WorkflowStartDialog } from "./WorkflowStartDialog.tsx";
 import { VISIBLE_POLL_INTERVAL, type useWorkflowRuns } from "./useWorkflowRuns.ts";
 import "./workflows.css";
 
-export function WorkflowScreen({ client, active, data, openAssistant, openConversation }: {
+export function WorkflowScreen({ client, active, data, openAssistant, openConversation, openOutput }: {
   client: HostClient; active: boolean; data: ReturnType<typeof useWorkflowRuns>;
   openAssistant?: (control: HTMLElement) => void;
   openConversation?: (id: string, control: HTMLElement) => void;
+  openOutput(path: string): void;
 }) {
   useTranslation();
   const { runs, unavailable, revision, perform, pending } = data;
@@ -72,14 +73,15 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
   }
 
   const summary = runs?.find(item => item.id === selected);
+  const detailSummary = editing && editing !== "new" ? runs?.find(item => item.workflow === editing.id) : summary;
   useEffect(() => {
-    if (!active || !summary || unavailable) return;
+    if (!active || !detailSummary || unavailable) return;
     const abort = new AbortController();
-    void readWorkflows(client, { action: "run-show", run: summary.id }, abort.signal).then(({ run }) => {
+    void readWorkflows(client, { action: "run-show", run: detailSummary.id }, abort.signal).then(({ run }) => {
       if (!abort.signal.aborted) { setDetail(run); setDetailError(false); }
     }).catch(() => { if (!abort.signal.aborted) setDetailError(true); });
     return () => abort.abort();
-  }, [active, client, summary, revision, unavailable]);
+  }, [active, client, detailSummary, revision, unavailable]);
 
   useLayoutEffect(() => {
     if (selected) {
@@ -103,6 +105,8 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
   function edit(workflow: "new" | WorkflowSummary) {
     editOpener.current = workflow === "new" ? editorIds : editorIds + workflow.id;
     listPosition.current = surface.current?.scrollTop ?? 0;
+    setDetail(undefined);
+    setDetailError(false);
     setEditing(workflow);
   }
 
@@ -111,6 +115,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
   return <section ref={surface} className="task-surface workflow-surface" aria-label={i18n.t("Workflows")}>
     <ScreenFrame title={i18n.t("Workflows")}>
       {editing ? <WorkflowEditor client={client} active={active} id={editing === "new" ? undefined : editing.id}
+        lastRun={!unavailable && !detailError && detail?.id === detailSummary?.id ? detail : undefined} openOutput={openOutput}
         name={editing === "new" ? undefined : editing.name}
         autoStartEnabled={editing !== "new" && (definitions?.find(workflow => workflow.id === editing.id)?.enabled ?? editing.enabled)}
         hasLiveRun={editing !== "new" && !!runs?.some(run => run.workflow === editing.id && ["running", "queued", "waiting"].includes(run.state))}

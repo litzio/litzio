@@ -1,10 +1,10 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { FieldError } from "../ui/primitives.tsx";
 import { i18n } from "../i18n.ts";
-import type { ValueOption } from "./workflow-editor-model.ts";
+import { valueChipColors, type ValueOption } from "./workflow-editor-model.ts";
 
 type FieldControl = { id: string; "aria-invalid"?: true; "aria-describedby"?: string };
 
@@ -19,7 +19,11 @@ export function WorkflowField({ label, path, error, children }: {
   </div>;
 }
 
-const chipColors = ["blue", "violet", "plum", "teal", "green", "graphite"];
+type InspectedValue = { token: string; source: number };
+export const InspectValue = createContext<{
+  source(token: string): number | undefined;
+  inspect(mode: "pointer" | "focus", value?: InspectedValue): void;
+} | undefined>(undefined);
 
 export function WorkflowValueInput({ control, value, onChange, options, multiline = false, disabled }: {
   control: FieldControl; value: string; onChange(value: string): void; options: ValueOption[];
@@ -30,6 +34,7 @@ export function WorkflowValueInput({ control, value, onChange, options, multilin
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState<{ start: number; end: number }>();
   const [query, setQuery] = useState("");
+  const inspectValue = useContext(InspectValue);
   const parts = value.split(/(\{\{[^{}]*\}\})/u);
   const hasToken = parts.length > 1;
   const available = options.filter(option => option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
@@ -66,12 +71,20 @@ export function WorkflowValueInput({ control, value, onChange, options, multilin
   return <div className="workflow-value-row">
     <div className="workflow-value-control" data-chips={hasToken && !focused || undefined}>
       {multiline ? <textarea {...common} rows={2} className="workflow-textarea" /> : <Input {...common} />}
-      {hasToken && !focused && <div className="workflow-value-preview" aria-hidden="true">
+      {hasToken && <div className="workflow-value-preview">
         {parts.map((part, index) => {
-          if (index % 2 === 0) return part;
+          if (index % 2 === 0) return <span key={index} aria-hidden="true">{part}</span>;
           const option = options.find(item => item.token === part);
+          const source = option?.source ?? inspectValue?.source(part);
+          const inspection = source === undefined ? undefined : { token: part, source };
+          const inspectable = !!inspection && !!inspectValue;
           return <span key={index} className="workflow-chip" title={part}
-            data-color={option && chipColors[option.source % chipColors.length]}>{option?.label ?? part}</span>;
+            aria-hidden={inspectable ? undefined : true} tabIndex={inspectable ? 0 : undefined}
+            data-color={source === undefined ? undefined : valueChipColors[source % valueChipColors.length]}
+            onPointerEnter={inspectable ? () => inspectValue.inspect("pointer", inspection) : undefined}
+            onPointerLeave={inspectable ? () => inspectValue.inspect("pointer") : undefined}
+            onFocus={inspectable ? () => inspectValue.inspect("focus", inspection) : undefined}
+            onBlur={inspectable ? () => inspectValue.inspect("focus") : undefined}>{option?.label ?? part}</span>;
         })}
       </div>}
     </div>
