@@ -351,12 +351,17 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
         (label === 'menu' ? regions.positioner !== 'no-drag' || !regions.headersExcluded : !regions.backdropCoversHeader)) captionFailures.push({label, ...regions});
   };
   for (const width of [1440, 640]) {
-    await page.setViewportSize({width, height:900});
-    // Representative caption width; production uses the native CSS environment, never this value.
-    await page.evaluate(() => document.documentElement.style.setProperty('--window-controls-width', '138px'));
+    await page.setViewportSize({width, height:720});
+    // Stand-in for native CSS caption geometry in the browser.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--window-controls-width', '138px');
+      document.documentElement.style.setProperty('--window-controls-height', '39px');
+    });
     await page.getByRole('button', {name:'Settings', exact:true}).click();
     const settingsScreen = page.getByTestId('settings-dialog');
     await settingsScreen.waitFor();
+    const settingsBounds = await settingsScreen.boundingBox();
+    check(settingsBounds.y > 39 && settingsBounds.y + settingsBounds.height < 720, 'Settings overlaps the native caption or leaves the viewport');
     check(await page.locator('.app-titlebar').isVisible() && await page.locator('.document-tab-row').isVisible(), 'Settings changed the workbench title or tab row');
     check(await settingsScreen.evaluate(node => getComputedStyle(node).getPropertyValue('app-region') === 'no-drag'), 'Settings content must not drag the window');
     await page.keyboard.press('Escape');
@@ -390,7 +395,10 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   }
   check(captionFailures.length === 0, `Native caption/portal boundaries: ${JSON.stringify(captionFailures)}`);
   await page.getByRole('button', {name:`Close ${longName}`, exact:true}).click();
-  await page.evaluate(() => document.documentElement.style.removeProperty('--window-controls-width'));
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty('--window-controls-width');
+    document.documentElement.style.removeProperty('--window-controls-height');
+  });
   await page.setViewportSize(originalViewport);
   await capture('desktop-after');
   const file = [...defaultPath.split(sep).slice(0, -4), 'tmp', 'desktop-updates', 'updates.md'].join(sep);

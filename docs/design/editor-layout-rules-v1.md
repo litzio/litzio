@@ -182,7 +182,7 @@ clearance. Sidebar and Outline retain their independent scroll regions. See the
 [scroll contract](editor-ux-shell-v1.md#document-scroll-container-488).
 
 - The [Settings modal](editor-ux-shell-v1.md#settings-modal-2410) uses the large Dialog
-  variant, up to 960 × 720px with 16px viewport margins. The title and close control stay
+  variant, up to 960 × 720px with 16px margins inside the viewport below any native caption overlay. The title and close control stay
   above the body. The category rail uses the 200px narrow navigation width at the 640px
   supported viewport. The detail pane scrolls inside the border, with its 680px
   content maximum and shared row controls. At smaller container widths the categories

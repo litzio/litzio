@@ -81,7 +81,10 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] overflow-y-auto w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground border border-border shadow-[var(--shadow-overlay)] outline-none sm:max-w-sm",
-          size === "large" && "h-[var(--layout-dialog-large-height)] sm:max-w-[min(var(--layout-dialog-large-width),calc(100%-2rem))]",
+          size === "large" && [
+            "h-[var(--layout-dialog-large-height)] sm:max-w-[min(var(--layout-dialog-large-width),calc(100%-2rem))]",
+            "top-[calc(50%+var(--window-controls-height)/2)] max-h-[calc(100dvh-var(--window-controls-height)-2rem)]",
+          ],
           className
         )}
         ref={preserveOutsideFocus ? setPopup : ref}

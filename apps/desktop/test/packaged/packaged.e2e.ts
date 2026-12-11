@@ -248,8 +248,12 @@ test("started without a document, it opens none; the sample opens with its figur
       const close = modal.locator('[data-slot="dialog-close"]');
       await expect(close).toBeInViewport();
       const bounds = await modal.boundingBox();
-      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-      assert.ok(bounds && bounds.x > 0 && bounds.y > 0 &&
+      const viewport = await page.evaluate(() => ({
+        width: innerWidth,
+        height: innerHeight,
+        captionHeight: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--window-controls-height")),
+      }));
+      assert.ok(bounds && bounds.x > 0 && bounds.y > viewport.captionHeight &&
         bounds.x + bounds.width < viewport.width && bounds.y + bounds.height < viewport.height,
         "Settings fits within the viewport and caption area");
     };
@@ -263,7 +267,7 @@ test("started without a document, it opens none; the sample opens with its figur
         const window = BrowserWindow.getAllWindows()[0]!;
         if (!width) { window.maximize(); return; }
         window.unmaximize();
-        window.setContentSize(width, 900);
+        window.setContentSize(width, width === 640 ? 720 : 900);
         const area = screen.getPrimaryDisplay().workArea, bounds = window.getBounds();
         window.setPosition(area.x + area.width - bounds.width - 16, area.y + 16);
       }, state.width);

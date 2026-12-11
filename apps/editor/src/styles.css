@@ -9,6 +9,7 @@
   accent-color: var(--id-color-interaction);
   /* Native caption-button geometry, zero in ordinary browser tabs. */
   --window-controls-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+  --window-controls-height: env(titlebar-area-height, 0px);
   color: var(--id-color-text);
   background: var(--id-color-canvas);
   font-family: var(--font-family-sans);
