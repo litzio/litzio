@@ -64,7 +64,9 @@
 
 실행과 단계의 상태는 `queued`·`running`·`succeeded`·`failed`·`cancelled`·`interrupted`다. 아직 시작하지 않은 단계도 `queued`다. 실행 기록은 `workflows/runs/<실행 id>.json`이며 단계마다 `state`, 시작·끝 시각(UTC ISO 8601), 치환한 `input`, `job`, `result`, `receipt`, 취소 작업의 `cancelReceipt`, 실패의 `error: {code, message}`를 담는다. 실행기가 기록을 소유하고 메모리의 값으로 파일을 교체하므로 실행 기록의 수동 편집은 지원하지 않는다. 기록을 지우는 정책은 없다.
 
-실행기는 `running` 상태를 디스크에 저장한 뒤 플러그인을 부른다. `running` 저장에 실패하면 실행을 `failed`로 끝낸다. `start`·`retry`·대기 실행의 `cancel`이 요청한 변경을 저장하지 못하면 `failure` receipt를 반환한다. 이미 실행한 단계의 결과를 저장하지 못하면 경고를 남긴다.
+실행기는 `running` 상태를 디스크에 저장한 뒤 플러그인을 부른다. 시작 기록을 저장하지 못하면 경고를 남기고 플러그인을 호출하지 않으며, 해당 실행은 `queued` 상태로 남겨 둔 채 줄에서 빼고 다음 실행을 진행한다. 이 실행이 필요 없으면 `cancel`로 끝낼 수 있으며, 그대로 두면 다음 Host 시작 때 줄에 서서 실행된다.
+
+`start`·`retry`·대기 실행의 `cancel`이 요청한 변경을 저장하지 못하면 `failure` receipt를 반환한다. 이미 실행한 단계의 결과를 저장하지 못하면 경고를 남긴다.
 
 ### 취소
 

@@ -158,14 +158,8 @@ export class WorkflowRunner {
   }
 
   private async execute(run: WorkflowRun, signal: AbortSignal) {
+    if (!this.save({ ...run, state: "running" })) return;
     run.state = "running";
-    if (!this.save(run)) {
-      const endedAt = now();
-      const step = run.steps.find(step => step.state !== "succeeded");
-      if (step) Object.assign(step, { state: "failed", endedAt, error: { code: "storage_failed", message: "The run could not be saved before starting." } });
-      Object.assign(run, { state: "failed", endedAt });
-      return;
-    }
     for (let index = run.steps.findIndex(step => step.state !== "succeeded"); index >= 0 && index < run.steps.length; index++) {
       if (signal.aborted) break;
       await this.step(run, index, signal);

@@ -247,7 +247,7 @@ test("a Host restart leaves the running step interrupted; retry continues from i
   assert.deepEqual((await log()).filter(entry => entry.includes("hold")), ["prepare:hold", "transcribe:hold.md", "transcribe:hold.md", "prepare:hold.txt (4)"]);
 });
 
-test("failed run writes refuse the request or stop the run before a plugin call", async t => {
+test("failed run writes refuse the request or leave the run queued for recovery or cancellation", async t => {
   const unblock = Promise.withResolvers<void>();
   t.after(() => unblock.resolve());
   const invoked: string[] = [];
@@ -276,7 +276,10 @@ test("failed run writes refuse the request or stop the run before a plugin call"
 
   const { run: first } = await start("first");
   const { run: blocked } = await start("blocked");
+  const { run: dropped } = await start("dropped");
   const { run: after } = await start("after");
+  const stored = (id: string) => JSON.parse(readFileSync(runFile(id), "utf8")) as WorkflowRun;
+  const queued = [stored(blocked.id), stored(dropped.id)];
   const obstruct = (id: string) => {
     const file = runFile(id);
     renameSync(file, `${file}.saved`);
@@ -284,18 +287,35 @@ test("failed run writes refuse the request or stop the run before a plugin call"
     return () => { rmdirSync(file); renameSync(`${file}.saved`, file); };
   };
   const restoreBlocked = obstruct(blocked.id);
+  const restoreDropped = obstruct(dropped.id);
   failure(await call(service, "cancel", { run: blocked.id }));
   assert.equal((await call(service, "run-show", { run: blocked.id })).run.state, "queued");
   unblock.resolve();
   assert.equal((await until(service, after.id, ended)).state, "succeeded");
-  assert.equal((await call(service, "run-show", { run: blocked.id })).run.state, "failed");
   restoreBlocked();
+  restoreDropped();
+  for (const run of queued) {
+    assert.deepEqual((await call(service, "run-show", { run: run.id })).run, run);
+    assert.deepEqual(stored(run.id), run);
+  }
+  const cancelled = await call(service, "cancel", { run: dropped.id });
+  assert.equal(cancelled.receipt.outcome, "success");
+  assert.equal(cancelled.run.state, "cancelled");
 
   const restoreFirst = obstruct(first.id);
   failure(await call(service, "retry", { run: first.id }));
   assert.equal((await call(service, "run-show", { run: first.id })).run.state, "failed");
   restoreFirst();
   assert.deepEqual(invoked, ["first", "after"]);
+
+  await service.close();
+  const recovered = open();
+  const { run: afterRestart } = await call(recovered, "start", { id: SHORT.id, input: { name: "after-restart" } });
+  assert.equal((await until(recovered, afterRestart.id, ended)).state, "succeeded");
+  assert.equal((await call(recovered, "run-show", { run: blocked.id })).run.state, "succeeded");
+  assert.equal(stored(blocked.id).state, "succeeded");
+  assert.equal((await call(recovered, "run-show", { run: dropped.id })).run.state, "cancelled");
+  assert.deepEqual(invoked, ["first", "after", "blocked", "after-restart"]);
 });
 
 test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
