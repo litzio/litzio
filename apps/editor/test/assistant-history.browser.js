@@ -313,6 +313,9 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   expect(historyTitles[0], 'A quiet conversation leads the Host order').toBe('실험 결과 표와 다음 작업 확인');
   await expect(roster.locator('.assistant-roster-open .sidebar-tree-name')).toHaveText(historyTitles);
   await expect(roster.getByRole('heading')).toHaveText(['비서']);
+  const quietRosterRow = rosterRow('지난 메모');
+  await expect(quietRosterRow).toHaveAccessibleName('지난 메모');
+  await expect(quietRosterRow.locator('svg.lucide-message-square[aria-hidden="true"]')).toBeVisible();
   if (screenshots) {
     const themeBefore = await page.locator('html').getAttribute('data-theme');
     for (const theme of ['light', 'dark']) {
