@@ -1793,10 +1793,14 @@ test("plugin list exposes workflow step declarations with full pair operation na
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugins-"));
   const directory = path.join(root, "artifact"); mkdirSync(directory);
   const job = { type: "object", required: ["id"], properties: { id: { type: "string" } } };
+  const statusOutput = { type: "object", required: ["id", "state", "message"], properties: {
+    id: { type: "string" }, state: { enum: ["queued", "running", "succeeded", "failed", "cancelled", "not_found"] },
+    message: { type: "string" }, result: { type: "object", properties: { path: { type: "string" } } },
+  } };
   writeCodePluginManifest(directory, { id: "fixture.steps", name: "Steps", entry: "host.js", screen: "screen.jsx", operations: [
     { id: "start", title: "Start job", description: "Accept a job.", effect: "write", workflow: true, inputSchema: { type: "object" }, outputSchema: job,
       status: { operation: "job-status", input: { id: "id" } }, cancel: { operation: "job-cancel", input: { id: "id" } } },
-    { id: "job-status", inputSchema: job, outputSchema: { type: "object", required: ["id", "state", "message"], properties: { id: { type: "string" }, state: { enum: ["queued", "running", "succeeded", "failed", "cancelled", "not_found"] }, message: { type: "string" } } } },
+    { id: "job-status", inputSchema: job, outputSchema: statusOutput },
     { id: "job-cancel", effect: "write", inputSchema: job, outputSchema: { type: "object" } },
   ] });
   writeFileSync(path.join(directory, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
@@ -1805,9 +1809,11 @@ test("plugin list exposes workflow step declarations with full pair operation na
   try {
     await host.invoke("register", { directory });
     const [start, status] = (await host.list())[0]!.operations!;
-    assert.deepEqual(start, { id: "fixture.steps.start", title: "Start job", description: "Accept a job.", effect: "write", assistant: false, workflow: true, inputSchema: { type: "object" },
+    assert.deepEqual(start, { id: "fixture.steps.start", title: "Start job", description: "Accept a job.", effect: "write", scope: "host",
+      assistant: false, workflow: true, inputSchema: { type: "object" }, outputSchema: job,
       status: { operation: "fixture.steps.job-status", input: { id: "id" } }, cancel: { operation: "fixture.steps.job-cancel", input: { id: "id" } } });
-    assert.deepEqual(status, { id: "fixture.steps.job-status", effect: "read", assistant: false, workflow: false, inputSchema: job });
+    assert.deepEqual(status, { id: "fixture.steps.job-status", effect: "read", scope: "host", assistant: false, workflow: false,
+      inputSchema: job, outputSchema: statusOutput });
   } finally { await host.close(); removeTestDirectory(root); }
 });
 
