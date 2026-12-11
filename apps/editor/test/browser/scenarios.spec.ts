@@ -208,7 +208,7 @@ for (const name of scenarios) {
     if (name === "http-plugins") test.setTimeout(180_000);
     if (name === "desktop-updates") await verifyBuiltAppearance(page);
     const source = readFileSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`), "utf8");
-    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
+    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { sdkVersion: string; githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
     const bibliographyPath = path.join(REPOSITORY_ROOT, "tmp", name === "http-host" ? "http-host-a" : "bibliography", "refs.bib");
     const initialBibliography = ["bibliography", "http-host"].includes(name) ? readFileSync(bibliographyPath, "utf8") : "";
     const bibliographyFixture = {
@@ -261,6 +261,7 @@ for (const name of scenarios) {
       writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel, fileOpen, currentFileRevision }) {
         const instance = React.useId();
         const [runs, setRuns] = React.useState(0);
+        const [accepted, setAccepted] = React.useState();
         const key = fileOpen ? fileOpen.path.replaceAll(String.fromCharCode(92), "/").split("/").at(-1) : "voltage";
         const calculate = async () => {
           await storage.set(key, (runs + 1) * 5);
@@ -268,9 +269,13 @@ for (const name of scenarios) {
           setRuns(runs + 1);
         };
         return <ui.ScreenLayout status={<ui.Status tone={runs ? "ok" : "neutral"} variant="plain" label={runs ? "실행 " + runs + "회 완료" : "실행 대기 중"} />}
-          actions={<ui.Button onClick={() => openScreen("waveform", { beside: true, file: fileOpen?.path })}>파형 열기</ui.Button>}>
+          actions={<>
+            <ui.Button onClick={() => openScreen("waveform", { beside: true, file: fileOpen?.path })}>파형 열기</ui.Button>
+            <ui.Button onClick={() => setAccepted(openScreen("waveform", { beside: true, file: fileOpen?.path, ifAbsent: true }))}>파형이 없으면 열기</ui.Button>
+          </>}>
           <ui.Section title="R1 · 1 kΩ">
             <ui.Button variant="default" onClick={calculate}>시뮬레이션 실행</ui.Button>
+            <output data-testid="conditional-open-result">{String(accepted)}</output>
           </ui.Section>
           {fileOpen && <span hidden data-testid="circuit-file" data-entry-path={fileOpen.path}
             data-request={fileOpen.request} data-revision-path={currentFileRevision?.path} data-instance={instance} />}
@@ -292,6 +297,7 @@ for (const name of scenarios) {
         }, [storage, channel, key]);
         return <ui.ScreenLayout actions={<>
           <ui.Button onClick={() => openScreen("main", { beside: true, file: fileOpen?.path })}>회로 열기</ui.Button>
+          <ui.Button onClick={() => openScreen("main", { beside: true, file: fileOpen?.path, ifAbsent: true })}>회로가 없으면 열기</ui.Button>
           <ui.Button onClick={() => openDocument({ path: ${JSON.stringify(path.join(pluginFolder, "a.md"))} })}>시험 문서 열기</ui.Button>
         </>}>
           <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
@@ -465,7 +471,7 @@ export async function activate(context){
       return command;
     };
     const cli = (args: string[]) => JSON.parse(execFileSync(process.execPath, cliArgs(args), { encoding: "utf8", windowsHide: true }));
-    const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
+    const pluginFixture = { sdkVersion: pluginSdk.SDK_VERSION, document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       measurementPath: path.join(pluginFolder, "measurements.CSV"),
       installMeasurementScreen(code: string) {
         mkdirSync(pluginDirectory, { recursive: true });

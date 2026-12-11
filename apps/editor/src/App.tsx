@@ -255,6 +255,12 @@ function EditorApp() {
   const assistantAvailable = !detached;
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
+  const latestViewTabs = useRef(viewTabs);
+  const admittedScreenOpens = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    latestViewTabs.current = viewTabs;
+    admittedScreenOpens.current.clear();
+  }, [viewTabs]);
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
   const { screenCatalog, pluginNotifications } = useViewScreens();
@@ -278,10 +284,16 @@ function EditorApp() {
     const open = (event: Event) => { const screen = (event as CustomEvent<ViewScreen>).detail; openScreen(screen); };
     window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
   });
+  function findDetachedScreenTab(key: string) {
+    return [...detachedTabs.current.values()].find(item => item.target.kind === "screen" &&
+      screenTargetKey(item.target) === key && item.moved && !item.child.closed);
+  }
+
   function openScreen(screen: ViewScreen, options: {
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement; focusTab?: boolean; restore?: boolean;
+    ifAbsent?: boolean; focusMainOnOpen?: boolean;
   } = {}) {
-    const { fileOpen, notificationOpen, placement, focusTab, restore } = options;
+    const { fileOpen, notificationOpen, placement, focusTab, restore, ifAbsent, focusMainOnOpen } = options;
     if (detached) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
@@ -289,8 +301,8 @@ function EditorApp() {
     const target = screenTarget(screen, fileOpen);
     const key = screenTargetKey(target);
     const existing = findScreenTab(viewTabs, target);
-    const child = [...detachedTabs.current.values()].find(item => item.target.kind === "screen" &&
-      screenTargetKey(item.target) === key && item.moved && !item.child.closed);
+    const child = findDetachedScreenTab(key);
+    if (ifAbsent && admittedScreenOpens.current.has(key)) return true;
     const baseId = fileOpen ? `screen-file:${encodeURIComponent(key)}` : key;
     let id = existing?.id ?? child?.tabId ?? baseId;
     if (fileOpen && !existing && !child) {
@@ -322,6 +334,10 @@ function EditorApp() {
     const destinationBusy = () => destination?.active && destination.active !== id && sessions.current.get(destination.active)?.busyRef.current;
     if (destinationBusy()) return false;
     const admit = () => {
+      // The ownership lookup can finish after another request admitted this tab.
+      if (ifAbsent && (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findDetachedScreenTab(key))) return;
+      admittedScreenOpens.current.add(key);
+      if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
         const existing = previous.find(tab => tab.id === id);
         if (!existing) return [...previous, next];
@@ -341,9 +357,9 @@ function EditorApp() {
     if (existingGroup && !fileOpen && !restore) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
-      void findDetachedScreen(key, !restore && !fileOpen).then(held => {
+      void findDetachedScreen(key, !ifAbsent && !restore && !fileOpen).then(held => {
         if (client !== hostConnection.getScreenClient() || closingPrimary.current) return;
-        if (held && fileOpen && !restore) {
+        if (held && !ifAbsent && fileOpen && !restore) {
           setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
           return findDetachedScreen(key, true);
         }
@@ -359,9 +375,9 @@ function EditorApp() {
     return openScreenInGroup(tab.screen?.plugin, id, navigation.groups.find(group => group.tabs.includes(tab.id))?.id, options);
   }
 
-  function openScreenInGroup(plugin: string | undefined, id: string, source: number | undefined, options?: Parameters<ScreenOpenScreen>[1]): boolean {
-    if (operationRef.current || fileOperationPending || continuation ||
-        screenCatalog?.client !== hostConnection.getScreenClient()) return false;
+  function openScreenInGroup(plugin: string | undefined, id: string, source: number | undefined,
+    options?: Parameters<ScreenOpenScreen>[1], focusMainOnOpen?: boolean): boolean {
+    if (screenCatalog?.client !== hostConnection.getScreenClient()) return false;
     const screen = screens.find(screen => screen.plugin === plugin && screen.id === id);
     if (!screen || source === undefined) return false;
     const file = options?.file;
@@ -369,17 +385,23 @@ function EditorApp() {
     const fileTarget = file === undefined ? undefined : {
       actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths),
     };
-    const targetId = findScreenTab(viewTabs, screenTarget(screen, fileTarget))?.id ?? (fileTarget ? undefined : screenTabId(screen));
+    const target = screenTarget(screen, fileTarget);
+    const existingTab = findScreenTab(viewTabs, target);
+    const ifAbsent = options?.ifAbsent === true;
+    if (ifAbsent && (existingTab || findDetachedScreenTab(screenTargetKey(target)))) return true;
+    if (operationRef.current || fileOperationPending || continuation) return false;
+    const targetId = existingTab?.id ?? (fileTarget ? undefined : screenTabId(screen));
     const existing = targetId === undefined ? undefined : navigation.groups.find(group => group.tabs.includes(targetId));
     const group = existing?.id ?? (options?.beside && canSplit && !fullscreen
       ? navigation.groups.find(group => group.id !== source)?.id ?? rightGroup
       : source);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
-    if (active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
+    if (!ifAbsent && active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
     return openScreen(screen, {
       fileOpen: fileTarget && { ...fileTarget, request: ++nextScreenOpen.current },
       placement: fileTarget && existing ? undefined : { group },
       focusTab: targetId !== activeId,
+      ifAbsent, focusMainOnOpen,
     });
   }
 
@@ -1069,8 +1091,8 @@ function EditorApp() {
         if (!screenSource(token, child, scope)) return false;
         const source = detachedTabs.current.get(token)?.target;
         if (source?.kind !== "screen") return false;
-        window.focus();
-        return openScreenInGroup(source.plugin, id, navigation.focused, options);
+        if (options?.ifAbsent !== true) window.focus();
+        return openScreenInGroup(source.plugin, id, navigation.focused, options, options?.ifAbsent === true);
       },
       async openDocument(token, child, scope, path, signal) {
         const client = screenSource(token, child, scope);

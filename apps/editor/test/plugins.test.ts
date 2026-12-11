@@ -9,7 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { canonicalFilePath } from "../server/file-access.ts";
 
-import { compileSchema, validateManifest } from "@litzio/plugin-sdk";
+import { compileSchema, SDK_VERSION, validateManifest } from "@litzio/plugin-sdk";
 import { PLUGIN_AUTHORING_SKILL } from "../server/plugins/authoring-skill.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -1825,7 +1825,7 @@ test("Host SDK runtime is one self-contained JavaScript module with only Node bu
     }
   }
   const runtime = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles![0]!.contents).toString("base64")}`);
-  assert.equal(runtime.SDK_VERSION, "0.46.0");
+  assert.equal(runtime.SDK_VERSION, SDK_VERSION);
   assert.equal(typeof runtime.insertFootnote, "function");
   assert.equal(typeof runtime.removeFootnote, "function");
   assert.equal(typeof runtime.updateDocumentStatus, "function");

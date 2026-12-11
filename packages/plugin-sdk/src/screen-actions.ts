@@ -3,7 +3,8 @@ import type { JsonValue } from "./plugin-storage.ts";
 /** The current Litzio display language of the window rendering the screen. */
 export type ScreenLanguage = "ko" | "en";
 export type ScreenConfirmInput = { title: string; message?: string; confirmLabel: string };
-export type ScreenOpenScreen = (id: string, options?: { beside?: boolean; file?: string }) => boolean;
+/** Opens or activates a screen tab. With ifAbsent, an existing tab is left alone and the call returns true. */
+export type ScreenOpenScreen = (id: string, options?: { beside?: boolean; file?: string; ifAbsent?: boolean }) => boolean;
 /** Reports the one file this screen works on; null clears it. Accepts an absolute path inside the opened folders. */
 export type ScreenSetCurrentFile = (path: string | null) => void;
 /** Latest observed revision of the current file. A null revision means the file could not be read. */
