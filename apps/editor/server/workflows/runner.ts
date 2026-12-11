@@ -50,6 +50,10 @@ export class WorkflowRunner {
   }
 
   get(id: string) { return this.runs.get(id); }
+  hasUnfinishedRun(workflow: string) {
+    for (const run of this.runs.values()) if (run.workflow === workflow && !ENDED.has(run.state)) return true;
+    return false;
+  }
   list(workflow?: string) {
     return [...this.runs.values()].filter(run => workflow === undefined || run.workflow === workflow)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

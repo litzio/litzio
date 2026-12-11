@@ -162,6 +162,8 @@ const COMMANDS: CommandSpec[] = [
       "runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run>",
       "Workflow file: {id, name, triggers?, steps}. Plugin step: {id, kind: \"plugin\", operation: \"<pluginId>.<operationId>\", input?}.",
       "Folder trigger: {kind: \"folder\", folder: absoluteHostPath, extensions: [\".wav\"]}. Enable to start runs for new files with trigger.file and trigger.name. Disabled workflows can still start manually.",
+      "Schedule triggers: {kind: \"interval\", minutes: 5} (5–1440 whole minutes), or {kind: \"daily\", time: \"09:00\", days?: [\"mon\", …, \"sun\"]} (Host local time, omitted days means daily).",
+      "A schedule first runs after enable and passes an empty trigger. It skips occurrences while a run is unfinished and coalesces missed occurrences. List and show include nextRunAt (UTC ISO 8601) for enabled schedules.",
       "Approval step: {id, kind: \"approval\", title, message?}. A run waits for approval, resumes after approve, or ends after reject.",
       "Plugin input and approval text may use {{trigger.<name>}} for start --input values and {{steps.<step id>.<name>}} for an earlier step's result.",
       "Registration refuses unknown operations, operations without workflow: true, folder-scoped operations and undeclared result names, listing each issue. Registering an existing ID replaces it; runs keep the definition they started with.",

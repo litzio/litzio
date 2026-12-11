@@ -1,7 +1,7 @@
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { WorkflowDefinition } from "../../shared/workflows.ts";
-import type { WorkflowArrivalState } from "./store.ts";
+import type { WorkflowTriggerState } from "./store.ts";
 
 const FOLDER_POLL_MS = 5_000;
 type WatchedFolder = {
@@ -20,6 +20,7 @@ type EnabledWorkflow = {
 function foldersFor(definition: WorkflowDefinition) {
   const folders = new Map<string, WatchedFolder>();
   for (const trigger of definition.triggers ?? []) {
+    if (trigger.kind !== "folder") continue;
     const folder = path.resolve(trigger.folder);
     const watched = folders.get(folder) ?? { extensions: new Set(), candidates: new Map(), warned: false, reading: false };
     for (const extension of trigger.extensions) watched.extensions.add(extension.toLowerCase());
@@ -39,7 +40,7 @@ export class WorkflowFolderArrivals {
   private timer?: ReturnType<typeof setInterval>;
   private closed = false;
 
-  constructor(private readonly save: (id: string, state: WorkflowArrivalState) => void,
+  constructor(private readonly save: (id: string, state: Pick<WorkflowTriggerState, "enabled" | "processed">) => void,
     private readonly start: (definition: WorkflowDefinition, file: string, name: string) => void,
     private readonly resolveFolder: (folder: string) => Promise<string>,
     private readonly warn: (message: string) => void) {}
@@ -49,8 +50,6 @@ export class WorkflowFolderArrivals {
     this.timer.unref();
   }
 
-  isEnabled(id: string) { return this.enabled.has(id); }
-
   restore(definition: WorkflowDefinition, processed: string[]) {
     this.enabled.set(definition.id, { definition, folders: foldersFor(definition), processed: new Set(processed), dirty: false });
   }
@@ -59,7 +58,8 @@ export class WorkflowFolderArrivals {
     const folders = await Promise.all([...foldersFor(definition)].map(async ([folder, watched]) => ({
       folder, watched, directory: await realpath(await this.resolveFolder(folder)),
     })));
-    if (new Set(folders.map(({ directory }) => directory)).size !== (definition.triggers?.length ?? 0)) return undefined;
+    const folderCount = definition.triggers?.filter(trigger => trigger.kind === "folder").length ?? 0;
+    if (new Set(folders.map(({ directory }) => directory)).size !== folderCount) return undefined;
     const files = await Promise.all(folders.map(async ({ folder, watched, directory }) => {
       const names = await matchingNames(directory, watched.extensions);
       return names.map(name => path.join(folder, name));

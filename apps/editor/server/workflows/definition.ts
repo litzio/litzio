@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import type { WorkflowDefinition, WorkflowFailure, WorkflowIssue } from "../../shared/workflows.ts";
+import { WORKFLOW_WEEKDAYS, type WorkflowDefinition, type WorkflowFailure, type WorkflowIssue } from "../../shared/workflows.ts";
 
 /** The parts of a plugin operation declaration that workflow registration and execution read. */
 export type WorkflowOperationDeclaration = {
@@ -31,7 +31,15 @@ const folderTrigger = z.strictObject({
   folder: z.string().refine(absoluteFolder, "Expected an absolute Host folder path"),
   extensions: z.array(z.string().regex(/^\.[^./\\\0]+$/u, "Expected a file extension beginning with a dot")).min(1),
 });
-export const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step"), triggers: z.array(folderTrigger).optional() });
+const intervalTrigger = z.strictObject({ kind: z.literal("interval"), minutes: z.int().min(5).max(1440) });
+const dailyTrigger = z.strictObject({
+  kind: z.literal("daily"),
+  time: z.string().refine(time => time.length === 5 && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time), "Expected a 24-hour time in HH:MM format"),
+  days: z.array(z.enum(WORKFLOW_WEEKDAYS)).min(1)
+    .refine(days => new Set(days).size === days.length, "Weekdays must be unique").optional(),
+});
+const trigger = z.discriminatedUnion("kind", [folderTrigger, intervalTrigger, dailyTrigger]);
+export const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step"), triggers: z.array(trigger).optional() });
 
 const pathText = (parts: readonly PropertyKey[]) => parts.reduce<string>((text, part) =>
   typeof part === "number" ? `${text}[${part}]` : text ? `${text}.${String(part)}` : String(part), "") || "$";
@@ -44,8 +52,8 @@ function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
     .map(key => ({ path: key, message: `"${key}" is not supported yet.` }));
   if (Array.isArray(raw.triggers)) raw.triggers.forEach((value, index) => {
     const kind = record(value)?.kind;
-    if (typeof kind === "string" && kind !== "folder") {
-      issues.push({ path: `triggers[${index}].kind`, message: `Trigger kind "${kind}" is not supported yet. Use "folder".` });
+    if (typeof kind === "string" && kind !== "folder" && kind !== "interval" && kind !== "daily") {
+      issues.push({ path: `triggers[${index}].kind`, message: `Trigger kind "${kind}" is not supported yet. Use "folder", "interval" or "daily".` });
     }
   });
   if (Array.isArray(raw.steps)) raw.steps.forEach((value, index) => {
