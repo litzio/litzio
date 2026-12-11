@@ -6,7 +6,18 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   const row = name => page.getByRole('treeitem', {name, exact:true});
   const dialog = page.getByRole('dialog');
   const menu = page.getByRole('menu');
+  const fileName = page.getByTestId('sidebar').getByRole('textbox', {name:'File name', exact:true, includeHidden:true});
   const rename = () => page.getByRole('menuitem', {name:'Rename…', exact:true});
+  const setLanguage = language => page.evaluate(async language => {
+    await (await import('/src/i18n.ts')).i18n.changeLanguage(language);
+    await document.fonts.ready;
+  }, language);
+  const captureViewport = async width => {
+    await page.setViewportSize({width, height:900});
+    await waitForExplorerLayout(page);
+    const expand = page.getByRole('button', {name:'탐색기 펼치기', exact:true});
+    if (await expand.isVisible()) await expand.click();
+  };
   const cancel = async () => { await dialog.getByRole('button', {name:'Cancel', exact:true}).click(); await dialog.waitFor({state:'hidden'}); };
   const closeFolder = async folder => {
     const section = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
@@ -17,7 +28,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   const context = async (name, action) => {
     await row(name).click({button:'right'});
     await page.getByRole('menuitem', {name:action, exact:true}).click();
-    await dialog.waitFor();
+    if (action === 'Rename…') await expect(fileName).toBeFocused();
+    else await dialog.waitFor();
   };
   await openFolderPicker(page);
   await page.getByTestId('folder-path').fill(root + sep);
@@ -74,11 +86,9 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await page.keyboard.press('Control+s');
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toBeVisible();
   if (screenshots) {
-    await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.getByRole('button',{name:'Appearance & language',exact:true}).click();
-    await page.getByTestId('ui-language').selectOption('ko');
+    await setLanguage('ko');
     for (const width of [1440,640]) {
-      await page.setViewportSize({width,height:900});
+      await captureViewport(width);
       if (await page.locator('html').getAttribute('data-theme') !== 'dark') await page.getByRole('button',{name:/^색상 모드:/}).click();
       await row('trash-target').click({button:'right'});
       await expect(page.getByRole('menuitem',{name:'폴더 삭제…',exact:true})).toBeVisible();
@@ -88,9 +98,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       await page.screenshot({path:`tmp/file-actions-evidence/folder-trash-${width}-ko-dark.png`,mask:[page.locator('.sidebar-folder-name'),page.locator('.activity-bar-status')]});
       await dialog.getByRole('button',{name:'취소',exact:true}).click(); await dialog.waitFor({state:'hidden'});
     }
-    await page.getByTestId('ui-language').selectOption('en');
-    await page.setViewportSize({width:1440,height:900});
-    await page.getByRole('tab',{name:'inside.md',exact:true}).click();
+    await captureViewport(1440);
+    await setLanguage('en');
   }
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click(); await dialog.waitFor({state:'hidden'});
@@ -111,15 +120,27 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('a.md');
   await row('a.md').click();
   await expect(page.getByTestId('current-file')).toHaveText('a.md');
-  await page.getByRole('button', {name:'File actions', exact:true}).click();
+  if (screenshots) {
+    if (await page.locator('html').getAttribute('data-theme') !== 'light')
+      await page.getByRole('button',{name:/^Color mode:/}).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+    await setLanguage('ko');
+    await row('a.md').click({button:'right'});
+    await page.getByRole('menuitem',{name:'이름 변경…',exact:true}).click();
+    const name = page.getByTestId('sidebar').getByRole('textbox',{name:'파일 이름',exact:true});
+    await expect(name).toBeFocused();
+    await page.mouse.move(1438, 2);
+    await page.screenshot({path:'tmp/explorer-inline-2409/rename-1440-light.png'});
+    await name.press('Escape');
+    await setLanguage('en');
+  }
+  await page.getByRole('button', {name:'File actions', exact:true}).and(page.locator('[aria-haspopup="menu"]')).click();
   await page.getByRole('menuitem', {name:'Copy path', exact:true}).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(file('a.md'));
   if (screenshots) {
-    await page.getByRole('button', {name:'Settings', exact:true}).click();
-    await page.getByRole('button', {name:'Appearance & language', exact:true}).click();
-    await page.getByTestId('ui-language').selectOption('ko');
+    await setLanguage('ko');
     for (const width of [1440, 640]) {
-      await page.setViewportSize({width, height:900});
+      await captureViewport(width);
       if (await page.locator('html').getAttribute('data-theme') !== 'dark')
         await page.getByRole('button', {name:/^색상 모드:/}).click();
       await row('a.md').click({button:'right'});
@@ -128,9 +149,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       await page.screenshot({path:`tmp/file-actions-evidence/copy-path-${width}-ko-dark.png`, mask:[page.getByTestId('current-file'), page.locator('.sidebar-folder-name'), page.locator('.activity-bar-status')]});
       await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
     }
-    await page.getByTestId('ui-language').selectOption('en');
-    await page.setViewportSize({width:1440,height:900});
-    await page.getByRole('tab', {name:'technical-document.md',exact:true}).click();
+    await captureViewport(1440);
+    await setLanguage('en');
   }
   const nativeMenu = locator => locator.evaluate(node => node.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true})));
   // Child-folder product menus are covered by folder-navigation (#1064).
@@ -159,14 +179,24 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     // Real secondary-pointer input over another row while the first menu/backdrop is open.
     await page.mouse.click(target.x + 8, target.y + target.height / 2, {button:'right'});
     expect(await menu.count()).toBe(1);
-    await rename().click(); await dialog.waitFor();
-    expect(await dialog.getByRole('textbox', {name:'File name', exact:true}).inputValue()).toBe('a');
-    await cancel();
-    await row('a.md').click({button:'right'}); await rename().waitFor();
-    if (screenshots) await page.screenshot({path:`tmp/file-actions-evidence/after-menu-${width}.png`});
-    await rename().click(); await dialog.waitFor();
-    if (screenshots) await page.screenshot({path:`tmp/file-actions-evidence/after-rename-${width}.png`});
-    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true); await cancel();
+    await rename().click();
+    await expect(fileName).toBeFocused();
+    await expect(fileName).toHaveValue('a.md');
+    expect(await fileName.evaluate(node => {
+      const input = node.getBoundingClientRect();
+      const row = node.closest('li').getBoundingClientRect();
+      return input.left > row.left && input.right < row.right && input.top >= row.top && input.bottom <= row.bottom;
+    })).toBe(true);
+    expect(await fileName.evaluate(input => [input.selectionStart, input.selectionEnd])).toEqual([0, 1]);
+    await fileName.press('Home');
+    await fileName.press('ArrowRight');
+    await expect(fileName).toBeFocused();
+    expect(await fileName.evaluate(input => input.selectionStart)).toBe(1);
+    await fileName.press('Escape');
+    await expect(row('a.md')).toBeFocused();
+    await context('a.md', 'Rename…');
+    await fileName.press('Enter');
+    await expect(row('a.md')).toBeFocused();
     await context('a.md','Delete file…');
     if (screenshots) await page.screenshot({path:`tmp/file-actions-evidence/after-delete-${width}.png`});
     await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
@@ -175,32 +205,28 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await cancel();
   }
   await page.setViewportSize({width:1440,height:900}); await chooseTheme('light');
-  // Duplicate (#2237): the copy appears beside its file and opens in the existing Rename dialog.
-  if (screenshots) {
-    await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.getByRole('button',{name:'Appearance & language',exact:true}).click();
-    await page.getByTestId('ui-language').selectOption('ko');
-    await page.getByRole('tab',{name:'a.md',exact:true}).click();
-  }
-  const label = screenshots ? {duplicate:'복제', hint:'저장된 내용으로 사본을 만듭니다.', fileName:'파일 이름', rename:'이름 변경'}
-    : {duplicate:'Duplicate', hint:'Creates a copy from the saved content.', fileName:'File name', rename:'Rename'};
+  // Duplicate (#2237): the copy appears beside its file and begins inline Rename.
+  if (screenshots) await setLanguage('ko');
+  const label = screenshots ? {duplicate:'복제', hint:'저장된 내용으로 사본을 만듭니다.', fileName:'파일 이름'}
+    : {duplicate:'Duplicate', hint:'Creates a copy from the saved content.', fileName:'File name'};
   const evidenceMask = [page.getByTestId('current-file'), page.locator('.sidebar-folder-name'), page.locator('.activity-bar-status')];
   await row('notes.txt').click({button:'right'});
   const duplicate = page.getByRole('menuitem',{name:label.duplicate,exact:true});
   await duplicate.hover();
   await expect(page.getByText(label.hint,{exact:true})).toBeVisible();
   if (screenshots) await page.screenshot({path:'tmp/file-actions-evidence/duplicate-menu-1440-ko-light.png', mask:evidenceMask});
-  await duplicate.click(); await dialog.waitFor();
-  const copyName = dialog.getByRole('textbox',{name:label.fileName,exact:true});
-  await expect(copyName).toHaveValue('notes (사본)'); await expect(copyName).toBeFocused();
-  // The modal hides the tree from the accessibility tree; the listed row is still in the DOM.
-  await page.locator('.sidebar-tree-item').filter({hasText:/^notes \(사본\)\.txt$/}).waitFor();
-  if (screenshots) await page.screenshot({path:'tmp/file-actions-evidence/duplicate-rename-1440-ko-light.png', mask:evidenceMask});
+  await duplicate.click();
+  const copyName = page.getByTestId('sidebar').getByRole('textbox',{name:label.fileName,exact:true});
+  await expect(copyName).toHaveValue('notes (사본).txt'); await expect(copyName).toBeFocused();
+  if (screenshots) {
+    await page.mouse.move(1438, 2);
+    await page.screenshot({path:'tmp/explorer-inline-2409/duplicate-rename-1440-ko-light.png'});
+  }
   await copyName.fill('notes-copy');
-  await dialog.getByRole('button',{name:label.rename,exact:true}).click(); await dialog.waitFor({state:'hidden'});
+  await copyName.press('Enter');
   await expect(row('notes-copy.txt')).toBeFocused();
   await expect(row('notes.txt')).toBeVisible();
-  if (screenshots) await page.getByTestId('ui-language').selectOption('en');
+  if (screenshots) await setLanguage('en');
   await row('a.md').click(); await expect(page.getByTestId('current-file')).toHaveText('a.md');
   const paragraph = activeDocument(page).locator('.document-editor p').first();
   await paragraph.click(); await page.keyboard.press('End'); await page.keyboard.type(' Changed.');
@@ -213,18 +239,19 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await page.getByRole('combobox').fill('> This document’s tables');
   await page.getByRole('option',{name:'This document’s tables: wrap long text',exact:true}).click();
   page.on('request', track); await context('a.md','Rename…');
-  const fileName = dialog.getByRole('textbox',{name:'File name',exact:true});
-  const renameFile = dialog.getByRole('button',{name:'Rename',exact:true});
   await fileName.fill('a/b');
-  await renameFile.click();
+  await fileName.press('Enter');
   await expect(fileName).toHaveAccessibleDescription('Enter a valid file name without an extension or directory path.');
   await expect(fileName).toHaveValue('a/b');
   await fileName.fill('b');
-  await renameFile.click();
+  await fileName.press('Enter');
   await expect(fileName).toHaveAccessibleDescription(/already exists/);
+  await expect(fileName).toHaveValue('b');
+  await expect(fileName).toBeFocused();
+  await expect(page.locator('.notification-center').getByText(/already exists/)).toHaveCount(0);
   await fileName.fill('renamed.MD');
-  await renameFile.click();
-  await dialog.waitFor({state:'hidden'}); await row('renamed.md').waitFor();
+  await fileName.press('Enter');
+  await fileName.waitFor({state:'detached'}); await row('renamed.md').waitFor();
   await expect(activeDocument(page).getByTestId('document-editor')).toHaveAttribute('data-table-wrap','false');
   const rememberedWrap = await page.evaluate(()=>JSON.parse(localStorage.getItem("litzio.tableWrapDocuments.v2")));
   expect(rememberedWrap[file('a.md')]).toBeUndefined();
@@ -249,16 +276,11 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(page.getByRole('tab',{name:'ref.md, Unsaved changes',exact:true})).toBeVisible();
   await row('b.md').click(); await expect(page.getByTestId('current-file')).toHaveText('b.md');
   await context('diagram.svg','Rename…');
-  await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('updated');
-  await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+  await fileName.fill('updated');
+  await fileName.press('Enter');
   await expect(page.getByRole('alert').filter({hasText:'ref.md'})).toBeVisible();
-  for (const width of [1440, 640]) {
-    await page.setViewportSize({width,height:900}); await page.evaluate(() => document.fonts.ready);
-    if (screenshots) await page.screenshot({path:`tmp/file-actions-evidence/media-dirty-${width}.png`});
-    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-  }
-  await expect(dialog.getByRole('textbox',{name:'File name',exact:true})).toHaveAccessibleDescription(/Save these documents before renaming/);
-  await cancel(); await page.setViewportSize({width:1440,height:900});
+  await expect(fileName).toHaveAccessibleDescription(/Save these documents before renaming/);
+  await fileName.press('Escape');
   expect((await (await page.request.get(origin+'/api/document?path='+encodeURIComponent(file('ref.md')), { headers: { Connection: "close" } })).json()).source).not.toContain('Applied edit.');
   await row('ref.md').click(); await expect(caption()).toContainText('Applied edit.');
   await page.getByTestId('save').click(); await page.locator('[data-testid="status"][data-operation="saved"]').waitFor({state:'attached'});
@@ -267,10 +289,10 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await page.getByRole('textbox',{name:'Alt text',exact:true}).fill('Unapplied alt');
   await row('b.md').focus(); await row('b.md').press('Enter'); await expect(page.getByTestId('current-file')).toHaveText('b.md');
   await context('diagram.svg','Rename…');
-  await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('updated');
-  await dialog.getByRole('button',{name:'Rename',exact:true}).click();
-  await expect(dialog.getByRole('textbox',{name:'File name',exact:true})).toHaveAccessibleDescription(/Save these documents before renaming the image: ref\.md/);
-  await cancel(); await row('ref.md').focus(); await row('ref.md').press('Enter');
+  await fileName.fill('updated');
+  await fileName.press('Enter');
+  await expect(fileName).toHaveAccessibleDescription(/Save these documents before renaming the image: ref\.md/);
+  await fileName.press('Escape'); await row('ref.md').focus(); await row('ref.md').press('Enter');
   await expect(page.getByRole('textbox',{name:'Alt text',exact:true})).toHaveValue('Unapplied alt');
   await page.getByTestId('figure-alt').press('Escape');
   await page.getByTestId('figure-editor').waitFor({state:'detached'});
@@ -284,10 +306,9 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await activeDocument(other).getByTestId('figure-caption-content').first().click();
     await other.keyboard.press('End'); await other.keyboard.type(' Other window.');
     await context('diagram.svg','Rename…');
-    await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('updated');
-    await dialog.getByRole('button',{name:'Rename',exact:true}).click();
-    // Rename may briefly overlap a closing discard confirmation; wait for both to detach.
-    await expect(dialog).toHaveCount(0);
+    await fileName.fill('updated');
+    await fileName.press('Enter');
+    await expect(fileName).toHaveCount(0);
     expect(await activeDocument(page).getByTestId('source-view').count()).toBe(0);
     // Direct state after the operation: no polling/reload may mask a stale open tab.
     for (const name of ['ref.md','second-ref.md']) {
@@ -338,8 +359,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       return new Promise(resolve => { releaseRecords = () => { recoveryStorage.list = list; resolve(records); }; release(); });
     };
   });
-  await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('free');
-  await dialog.getByRole('button',{name:'Rename',exact:true}).click(); await dialog.waitFor({state:'hidden'});
+  await fileName.fill('free');
+  await fileName.press('Enter'); await fileName.waitFor({state:'detached'});
   await expect(row('free.svg')).toBeFocused();
   await context('notes.txt','Delete file…'); await cancel(); await expect(row('notes.txt')).toBeFocused();
   await paragraph.click(); await page.keyboard.press('End'); await page.keyboard.type(' Unsaved.');
@@ -356,8 +377,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await row('ref.md').click(); await expect(page.getByTestId('current-file')).toHaveText('ref.md');
   const figureBefore = await activeDocument(page).locator('[data-block="figure"]').elementHandle();
   await context('ref.md','Rename…');
-  await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('ref-renamed');
-  await dialog.getByRole('button',{name:'Rename',exact:true}).click(); await dialog.waitFor({state:'hidden'});
+  await fileName.fill('ref-renamed');
+  await fileName.press('Enter'); await fileName.waitFor({state:'detached'});
   const image = activeDocument(page).getByTestId('figure-image');
   await expect(image).toHaveAttribute('src', new RegExp(encodeURIComponent(file('ref-renamed.md'))));
   expect(await figureBefore.evaluate(node => node.isConnected)).toBe(true);
@@ -399,9 +420,15 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       await other.waitForFunction(() => window.pendingRecoveryWrite === true);
       expect((await recoveryRecords(other)).filter(record => record.path === file(name))).toHaveLength(0);
       await context(name, action === 'delete' ? 'Delete file…' : 'Rename…');
-      if (action === 'rename') await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('race-renamed');
-      await dialog.getByRole('button',{name:action === 'delete' ? 'Delete file' : 'Rename',exact:true}).click();
-      await dialog.waitFor({state:'hidden'}); await expect(row(name)).toHaveCount(0);
+      if (action === 'rename') {
+        await fileName.fill('race-renamed');
+        await fileName.press('Enter');
+        await expect(row('race-renamed.md')).toBeFocused();
+      } else {
+        await dialog.getByRole('button',{name:'Delete file',exact:true}).click();
+        await dialog.waitFor({state:'hidden'});
+      }
+      await expect(row(name)).toHaveCount(0);
       await other.evaluate(() => window.releaseRecoveryWrite());
       await other.waitForFunction(() => typeof window.pendingRecoveryResult === 'boolean');
       expect(await other.evaluate(() => window.pendingRecoveryResult)).toBe(false);
@@ -424,9 +451,15 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     try {
       await row(name).click();await started;
       await context(name,action==='rename'?'Rename…':'Delete file…');
-      if(action==='rename')await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('pending-renamed');
-      await dialog.getByRole('button',{name:action==='rename'?'Rename':'Delete file',exact:true}).click();
-      await dialog.waitFor({state:'hidden'});release();await done;
+      if (action === 'rename') {
+        await fileName.fill('pending-renamed');
+        await fileName.press('Enter');
+        await expect(row('pending-renamed.md')).toBeFocused();
+      } else {
+        await dialog.getByRole('button',{name:'Delete file',exact:true}).click();
+        await dialog.waitFor({state:'hidden'});
+      }
+      release(); await done;
       await expect(row(name)).toHaveCount(0);
       await expect(page.getByRole('tab',{name,exact:true})).toHaveCount(0);
       expect((await recoveryRecords(page)).filter(record=>record.path===target)).toHaveLength(0);
@@ -470,16 +503,16 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       await expect(page.getByTestId('current-file')).toHaveText('pending-renamed.md');
       await row('race-renamed.md').click();await openStarted;
       await context('pending-renamed.md','Rename…');
-      await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('late-renamed');
-      await dialog.getByRole('button',{name:'Rename',exact:true}).click();await renameStarted;
+      await fileName.fill('late-renamed');
+      await fileName.press('Enter');await renameStarted;
       releaseOpen();await opened;
-      // The Rename dialog is modal, so the tab strip is outside the accessibility tree until it closes.
+      // The operation guard makes the tab strip inert while Rename is pending.
       await expect(page.locator('[role="tab"][aria-selected="true"]',{hasText:'race-renamed.md'})).toHaveCount(1);
       // The periodic revision check sees A's old path gone before the reply reaches the Editor.
       // That is this window's own Rename, not an outside change.
       await page.waitForResponse(async response=>response.url().includes('/api/folder-version?')&&
         (await response.json().catch(()=>({}))).revisions?.some(item=>item.path===file('pending-renamed.md')&&item.revision===null));
-      releaseRename();await dialog.waitFor({state:'hidden'});
+      releaseRename(); await expect(fileName).toHaveCount(0);
       expect(await page.getByTestId('external-change').count()).toBe(0);
       await expect(row('late-renamed.md')).toHaveCount(1);
       await expect(page.getByRole('tab',{name:'pending-renamed.md',exact:true})).toHaveCount(0);
@@ -511,8 +544,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     const other=await page.context().newPage();
     try {
       await context('ref.md','Rename…');
-      await dialog.getByRole('textbox',{name:'File name',exact:true}).fill('ref-late');
-      await dialog.getByRole('button',{name:'Rename',exact:true}).click();await renameStarted;
+      await fileName.fill('ref-late');
+      await fileName.press('Enter');await renameStarted;
       await other.goto(origin+'/?path='+encodeURIComponent(file('b.md')));
       await expect(other.getByTestId('current-file')).toHaveText('b.md');
       await activeDocument(other).locator('.document-editor p').first().click();
@@ -528,7 +561,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
         // Focus checks are throttled to one per 2 seconds; keep returning focus until one lands.
         await expect.poll(async()=>{await page.evaluate(()=>window.dispatchEvent(new Event('focus')));return observed;},{timeout:10000}).toBe(true);
       } finally {page.off('response',observe);}
-      releaseRename();await dialog.waitFor({state:'hidden'}); await row('ref-late.md').waitFor();
+      releaseRename(); await expect(fileName).toHaveCount(0); await row('ref-late.md').waitFor();
       await expect(outsidePanel).toContainText('Outside save.');
     } finally {releaseRename();await other.close();await page.unroute('**/api/file',delayedRename);}
   }

@@ -193,10 +193,10 @@ ChoiceGroup을 문서 탭이나 서식 토글로 쓰지 않는다. 선택 값과
 설명은 [Tooltip](apps/editor/src/components/ui/tooltip.tsx)으로 hover·keyboard focus에서 제공한다.
 Tooltip이 입력 이름표나 필수 오류 안내를 대신하지 않는다.
 
-오류·결과·상태는 기존 내용 사이에 끼워 넣지 않는다. [P07](docs/design/ui-patterns-v1.md#p07-입력-오류와-알림-센터)의 세 자리를 사용한다.
+오류·결과·상태는 [P07](docs/design/ui-patterns-v1.md#p07-입력-오류와-알림-센터)의 자리를 사용한다.
 
 - 작업 결과와 백그라운드 소식은 창의 [알림 센터](apps/editor/src/components/ui/notification-center.tsx)에 등록한다. 오류는 자동으로 펼치고 ✕로 닫는다.
-- 입력 오류와 대화상자 안의 실패는 [FieldError](apps/editor/src/ui/primitives.tsx) 말풍선을 해당 입력이나 버튼에 붙인다. 거절한 입력은 `aria-invalid`와 `aria-describedby`로 오류를 알린다.
+- 입력 오류와 대화상자 안의 실패는 [FieldError](apps/editor/src/ui/primitives.tsx)로 해당 입력이나 버튼에 붙인다. 기본은 말풍선이며 탐색기 이름 입력은 다음 행을 가리지 않도록 오류 공간을 확보한다. 거절한 입력은 `aria-invalid`와 `aria-describedby`로 오류를 알린다.
 - 그림·수식·뷰어·연결·표 결과의 상태는 대상이 쓰던 자리에서 표시한다. 편집 폼의 미적용 초안은 기존 탭 줄 상태로 표시한다.
 
 데이터 표는 [DataTable](apps/editor/src/components/DataTable.tsx)의 기본 밀도를 쓰고, 폭은 내용에 맞추되 화면 폭을 넘지 않는다.

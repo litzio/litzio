@@ -4,6 +4,8 @@ import { FolderTree, folderActions } from "./FolderTree.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { usePanelWidthBounds } from "./panel-width.ts";
 import type { DuplicateFileHandler, FileActionHandler } from "./FileActionDialog.tsx";
+import type { CreateExplorerItem, ExplorerNameEdit, ExplorerNameTarget } from "./ExplorerNameInput.tsx";
+import { getHostClient, type HostClient } from "../host-client.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -43,15 +45,13 @@ type SidebarProps = {
   /** Recently opened folders, offered without an opened folder so one click lists one again. */
   recent?: string[];
   onOpenRecent?(folder: string): void;
-  /** Opens New in an opened folder; it shows and lets the user choose the destination folder. Names the button. */
-  onNew?(root: string, button: HTMLElement, exact?: boolean): void;
-  /** Opens New folder, which likewise shows and chooses where the folder is created. */
-  onNewFolder?(root: string, button: HTMLElement, exact?: boolean): void;
+  onCreate: CreateExplorerItem;
   /** The opened folders, in order, each a tree of the folders listed so far. */
   folders?: FolderTreeState[];
   focusFolder?: string | null;
   onFolderFocused?(): void;
   onToggleFolder?(root: string, path: string): void;
+  onExpandForCreation?(root: string, path: string): void;
   onToggleSection?(root: string): void;
   onOpenFile?: OpenExplorerFile;
   onPreviewFile?: OpenExplorerFile;
@@ -67,8 +67,8 @@ type SidebarProps = {
 /** Explorer or Assistant roster panel beside the Activity bar, which owns its open/collapse toggles. File navigation
  * stays mounted when collapsed or showing the roster. Outline remains independent on the right. */
 export function Sidebar({
-  view = "explorer", assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onNew, onNewFolder,
-  folders = [], focusFolder, onFolderFocused, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
+  view = "explorer", assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
+  folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
   const panel = useRef<HTMLElement>(null);
@@ -88,11 +88,42 @@ export function Sidebar({
     scrollBeforeSort.current = [];
   }, [sort]);
   const blankTrigger = useRef<HTMLDivElement>(null);
+  const [nameEdit, setNameEdit] = useState<ExplorerNameEdit>();
+  const editRef = useRef<ExplorerNameEdit | undefined>(undefined);
+  const nextEdit = useRef(0);
+  const returnNameFocus = useRef<HTMLElement | null>(null);
+  function startName(tree: FolderTreeState, target: ExplorerNameTarget, origin: HTMLElement, client = getHostClient()) {
+    if (fileActionsDisabled) return;
+    if (!tree.sectionExpanded) onToggleSection?.(tree.root);
+    if (target.kind !== "rename" && target.parent !== tree.root && !tree.expanded.has(target.parent)) {
+      onExpandForCreation?.(tree.root, target.parent);
+    }
+    returnNameFocus.current = null;
+    const edit = { ...target, root: tree.root, origin, client, id: ++nextEdit.current };
+    editRef.current = edit;
+    setNameEdit(edit);
+  }
+  function closeName(edit: ExplorerNameEdit, restoreFocus: boolean) {
+    if (edit !== editRef.current) return;
+    editRef.current = undefined;
+    if (restoreFocus) returnNameFocus.current = edit.origin;
+    setNameEdit(undefined);
+  }
+  useLayoutEffect(() => {
+    if (nameEdit && (!open || view !== "explorer" || !folders.some(tree => tree.root === nameEdit.root && tree.sectionExpanded))) {
+      closeName(nameEdit, false);
+    }
+    if (!nameEdit && returnNameFocus.current) {
+      const active = returnNameFocus.current.ownerDocument.activeElement;
+      if (!active?.closest('[role="menu"], [role="dialog"]')) returnNameFocus.current.focus({ preventScroll: true });
+      returnNameFocus.current = null;
+    }
+  }, [folders, nameEdit, open, view]);
   const only = folders.length === 1 ? folders[0] : undefined;
   const blankActions = only ? folderActions({
     onCopyPath,
-    onNew: button => onNew?.(only.root, button),
-    onNewFolder: button => onNewFolder?.(only.root, button),
+    onNew: origin => startName(only, { kind: "file", parent: only.root }, origin),
+    onNewFolder: origin => startName(only, { kind: "folder", parent: only.root }, origin),
     onOpenFolder, onRevealFolder,
     onRefresh: () => onRefreshFolder?.(only.root), onClose: () => onCloseFolder?.(only.root),
   }, only.root, () => content.current?.querySelector<HTMLButtonElement>('[data-folder-menu]') ?? null)
@@ -133,8 +164,10 @@ export function Sidebar({
             onDragFile={onDragFile}
             dropFolder={fileDrop?.blank ? undefined : fileDrop?.folder}
             onOpenRight={onOpenRight} openRightDisabled={openRightDisabled}
-            onNew={(button, path) => onNew?.(path ?? tree.root, button, !!path)}
-            onNewFolder={(button, path) => onNewFolder?.(path ?? tree.root, button, !!path)}
+            nameEdit={nameEdit?.root === tree.root ? nameEdit : undefined}
+            onStartName={(target, origin, client?: HostClient) => startName(tree, target, origin, client)}
+            onCloseName={closeName}
+            onCreate={onCreate}
             onOpenFolder={onOpenFolder}
             onRevealFolder={onRevealFolder}
             onRefresh={() => onRefreshFolder?.(tree.root)}

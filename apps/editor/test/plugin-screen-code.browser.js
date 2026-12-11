@@ -568,12 +568,11 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(visibleStatus(child)).toHaveText('Changed');
       await row('measurements.CSV').click({button:'right'});
       await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
-      const rename = page.getByRole('dialog',{name:'Rename file'});
-      const name = rename.getByRole('textbox',{name:'File name'});
+      const name = page.getByTestId('sidebar').getByRole('textbox',{name:'File name',exact:true});
       await name.fill('review-renamed');
-      await rename.getByRole('button',{name:'Rename',exact:true}).click();
+      await name.press('Enter');
       await expect(name).toHaveAccessibleDescription('Return the document to the main window before moving or deleting it.');
-      await rename.getByRole('button',{name:'Cancel',exact:true}).click();
+      await name.press('Escape');
       await child.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
       await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
       await expect(activeRange).toHaveText('32');

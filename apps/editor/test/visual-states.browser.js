@@ -216,7 +216,9 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
   check(!await page.getByTestId('save').isDisabled() && cleanSave.background === actionsRest.background && cleanSave.color === actionsRest.color &&
     cleanSave.opacity === '1', 'Clean Save must look like an available ghost action');
 
-  await ghost.click();
+  await page.keyboard.press('Control+Slash');
+  await page.getByRole('combobox', {name:'Search documents and commands'}).fill('> New document');
+  await page.getByRole('option', {name:'New document…', exact:true}).click();
   const input = page.getByTestId('new-file-name');
   const create = page.getByRole('button', {name:'Create', exact:true});
   check(await create.isDisabled() && Number((await state(create)).opacity) < 1, 'Unavailable Create needs its disabled appearance');
@@ -243,7 +245,6 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
   // Base UI completes its closing focus handoff asynchronously. Finish that real user step
   // before focusing the editor; otherwise the dialog can send the slash key back to its opener.
   await page.getByRole('dialog').waitFor({state:'detached'});
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'New document…');
 
   // Both + and slash use this command menu; active is independent of keyboard focus.
   await page.locator('[data-document-tab][data-active=true] .document-editor').evaluate(n => {

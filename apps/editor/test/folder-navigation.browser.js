@@ -106,9 +106,13 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
       await section.first().locator('.sidebar-folder-name').click({button:'right'});
       await context.waitFor();
       assert((await context.getByRole('menuitem').allTextContents()).includes('New document…'), 'Root header offers creation');
+      const disclosure = section.first().locator('.sidebar-folder-toggle');
+      const wasCollapsed = await disclosure.getAttribute('aria-expanded') === 'false';
       await context.getByRole('menuitem', {name:'New folder…', exact:true}).click();
-      await page.getByRole('dialog').waitFor();
-      await page.getByRole('dialog').getByRole('button', {name:'Cancel', exact:true}).click();
+      const input = section.first().getByRole('textbox', {name:'New folder name', exact:true});
+      await expect(input).toBeFocused();
+      await input.press('Escape');
+      if (wasCollapsed) await disclosure.click();
     }
     for (const width of [1440, 1024, 640]) {
       await resizeViewport({width, height:812});
@@ -466,10 +470,13 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   assert(await toggle.getAttribute('aria-expanded') === 'false' && !await firstSection.getByRole('tree').isVisible(),
     'Enter must collapse the whole section');
   await item('New document…').click();
-  await page.getByTestId('new-file-name').waitFor();
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({state:'detached'});
-  assert(await toggle.getAttribute('aria-expanded') === 'false', 'Cancelled New must keep the section collapsed');
+  const filename = page.getByTestId('new-file-name');
+  await expect(filename).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await filename.press('Escape');
+  await expect(filename).toHaveCount(0);
+  await expect(item('New document…')).toBeFocused();
+  await toggle.click();
   result.enterOpensTypedFolder = await section.getByTitle(folder, {exact:true}).count() === 1;
   const refreshed = page.waitForResponse(response => response.url().includes('/api/folder-browse?') &&
     requestedFolder(response.url()) === folder + sep);
@@ -504,6 +511,9 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   if (screenshots) {
     for (const width of [1440, 640]) {
       await resizeViewport({width, height:812});
+      if (await bar.getByRole('button', {name:'Expand Explorer', exact:true}).isVisible()) {
+        await bar.getByRole('button', {name:'Expand Explorer', exact:true}).click();
+      }
       await bar.getByRole('button', {name:'Collapse Explorer', exact:true}).waitFor();
       const environment = await page.evaluate(async () => {
         await document.fonts.ready; document.activeElement?.blur(); document.querySelector('.document-scroll[data-active="true"]').scrollTo(0, 0);
@@ -655,8 +665,38 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await row('index.md').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="current-file"]')?.title.endsWith('index.md'));
   await ready();
+  const captureName = async (width, height, theme, state) => {
+    await resizeViewport({width, height});
+    await page.evaluate(async theme => {
+      const { i18n } = await import('/src/i18n.ts');
+      const { applyTheme } = await import('/src/theme.ts');
+      await i18n.changeLanguage('ko');
+      await applyTheme(theme);
+      await document.fonts.ready;
+    }, theme);
+    const expand = bar.getByRole('button', {name:'탐색기 펼치기', exact:true});
+    if (await expand.isVisible()) await expand.click();
+    await firstSection.getByRole('button', {name:'새 문서…', exact:true}).click();
+    await expect(filename).toBeFocused();
+    await filename.fill('검토 기록');
+    await page.mouse.move(width - 2, 2);
+    await page.screenshot({path:`tmp/explorer-inline-2409/${state}-${width}-${theme}.png`});
+    await filename.press('Escape');
+  };
+  if (screenshots) {
+    await captureName(1440, 900, 'light', 'new');
+    await captureName(1440, 900, 'dark', 'new');
+    await captureName(1920, 1080, 'light', 'new');
+    await captureName(640, 812, 'dark', 'new');
+    await page.evaluate(async () => {
+      const { i18n } = await import('/src/i18n.ts');
+      const { applyTheme } = await import('/src/theme.ts');
+      await i18n.changeLanguage('en'); await applyTheme('light');
+    });
+  }
   result.opensDocument = await row('index.md').getAttribute('aria-current') === 'page';
 
+  await resizeViewport({width:1280,height:720});
   await resizeViewport({width:640,height:900});
   await expect(explorerToggle).toHaveAttribute('aria-expanded','false');
   await explorerToggle.click();
@@ -797,7 +837,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   // Keep a rename draft and focus intact during an automatic listing update.
   await row('install.md').click({button:'right'});
   await page.getByRole('menuitem', {name:'Rename…', exact:true}).click();
-  const renameInput = dialog.getByRole('textbox', {name:'File name', exact:true});
+  const renameInput = sidebar.getByRole('textbox', {name:'File name', exact:true});
   await renameInput.fill('unfinished rename');
   // Freeze the notification version: only the periodic fallback can find this write.
   const frozenVersion = async route => route.fulfill({json:{version:'frozen-test-version'}});
@@ -806,13 +846,12 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await folderFixture.change('add');
   folderRequests.length = 0;
   await page.clock.fastForward(60_000);
-  // Modal semantics hide outside rows from the accessibility tree, while their DOM still updates.
-  await section.locator('.sidebar-tree-item').filter({hasText:/^external\.txt$/}).waitFor();
+  await row('external.txt').waitFor();
   assert(await renameInput.inputValue() === 'unfinished rename' && await renameInput.evaluate(n => n === document.activeElement),
     'Periodic refresh retains the rename draft and its keyboard focus');
   assert(folderRequests.every(path => path === folder || path === guidesPath), 'Automatic refresh reads only loaded listings');
-  await dialog.getByRole('button', {name:'Cancel', exact:true}).click();
-  await dialog.waitFor({state:'detached'});
+  await renameInput.press('Escape');
+  await expect(row('install.md')).toBeFocused();
   await folderFixture.change('remove');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await row('external.txt').waitFor({state:'detached'});
@@ -883,10 +922,9 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   result.keepsUnsavedWork = await current() === 'install.md' &&
     (await page.locator('[data-document-tab][data-active=true] .document-editor > .paragraph').first().innerText()).endsWith('Draft.');
   await item('New document…').click();
-  assert(await page.getByTestId('new-file-directory').inputValue() === guidesPath, 'New starts in the open document\'s folder');
-  await page.getByTestId('new-file-name').fill('blocked');
+  await filename.fill('blocked');
   assert(createRequests === 0 && await current() === 'install.md', 'Folder New preserves unsaved work without creating a file');
-  await dialog.getByRole('button', {name:'Cancel', exact:true}).click();
+  await filename.press('Escape');
   result.folderNewKeepsUnsavedWork = true;
   await page.getByRole('button', {name:'File actions', exact:true}).click();
   await page.getByRole('menuitem', {name:'Reload', exact:true}).click();
@@ -894,8 +932,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await page.getByRole('dialog').waitFor({state:'detached'});
   await ready();
 
-  // New starts in the open document's folder; with index.md that is the chosen folder itself,
-  // including at a narrow viewport.
+  // Root creation stays available at a narrow viewport.
   await row('index.md').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="current-file"]')?.title.endsWith('index.md'));
   await ready();
@@ -903,16 +940,17 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   if(await explorerToggle.getAttribute('aria-expanded') === 'false') await explorerToggle.click();
   await toggle.click();
   await item('New document…').click();
-  const filename = page.getByTestId('new-file-name');
-  assert(await page.getByTestId('new-file-directory').inputValue() === folder, 'Root folder is the creation destination');
+  await expect(filename).toBeFocused();
   await filename.fill('cancelled');
   await filename.press('Escape');
-  await dialog.waitFor({state:'detached'});
+  await expect(filename).toHaveCount(0);
   await item('New document…').click();
   assert(await filename.inputValue() === '', 'Reopening clears the cancelled name');
   await filename.fill('cancelled-again');
-  await dialog.getByRole('button', {name:'Cancel', exact:true}).click();
-  await dialog.waitFor({state:'detached'});
+  await page.locator('.app-brand').click();
+  await expect(filename).toHaveCount(0);
+  await expect(item('New document…')).toBeFocused();
+  await expect(explorerToggle).toHaveAttribute('aria-expanded','true');
   assert(createRequests === 0 && await current() === 'index.md', 'Cancel and Escape do not create or switch documents');
   result.folderNewCancels = true;
 
@@ -924,17 +962,25 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   }
   assert(createRequests === 0, 'Rejected names never reach file creation');
   result.folderNewRejectsPaths = true;
+  await filename.fill('');
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Input.imeSetComposition', {text:'한', selectionStart:1, selectionEnd:1});
+    await filename.dispatchEvent('keydown', {key:'Enter', code:'Enter', isComposing:true});
+    await expect(filename).toHaveValue('한');
+    assert(createRequests === 0, 'Enter during IME composition must not create a document');
+    await cdp.send('Input.insertText', {text:'한글'});
+    await expect(filename).toHaveValue('한글');
+  } finally { await cdp.detach(); }
   await filename.fill('added');
-  await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
-  const newBounds = await dialog.boundingBox();
-  const createBounds = await dialog.getByRole('button', {name:'Create', exact:true}).boundingBox();
-  assert(newBounds.x >= 0 && newBounds.x + newBounds.width <= 640 && newBounds.y >= 0 && newBounds.y + newBounds.height <= 812, 'New dialog fits the narrow viewport');
-  assert(createBounds.x >= newBounds.x && createBounds.x + createBounds.width <= newBounds.x + newBounds.width, 'Create remains reachable');
-  if (screenshots) await page.screenshot({path:'tmp/picker-capture/06-new-file.png'});
+  const newBounds = await filename.boundingBox();
+  assert(newBounds.x >= 0 && newBounds.x + newBounds.width <= 640 && newBounds.y >= 0 && newBounds.y + newBounds.height <= 812, 'Name field fits the narrow viewport');
   await filename.press('Enter');
-  await dialog.waitFor({state:'detached'});
+  await expect(filename).toHaveCount(0);
+  if (await explorerToggle.getAttribute('aria-expanded') === 'false') await explorerToggle.click();
   // Creating a document keeps its folder and newly listed file visible.
   await row('added.md').waitFor();
+  assert(createRequests === 1, 'Only the committed name reached the Host');
   result.listsCreated = await row('added.md').getAttribute('aria-current') === 'page';
   assert(await page.getByTestId('current-file').getAttribute('title') === [folder, 'added.md'].join(sep), 'Omitted extension creates a Markdown file in the chosen folder');
   await resizeViewport({width:1280, height:720});
@@ -950,6 +996,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
       await applyTheme(width === 640 ? 'dark' : 'light');
       await document.fonts.ready;
     }, width);
+    if (await explorerToggle.getAttribute('aria-expanded') === 'false') await explorerToggle.click();
     await row('guides').click({button:'right'});
     await context.waitFor();
     await page.screenshot({path:`tmp/picker-capture/context-child-${width}.png`});
@@ -964,11 +1011,10 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await row('guides').click({button:'right'});
   await context.waitFor();
   await context.getByRole('menuitem', {name:'New document…', exact:true}).click();
-  await dialog.waitFor();
-  assert(await page.getByTestId('new-file-directory').inputValue() === guidesPath, 'Child context New targets the clicked folder');
+  await expect(filename).toBeFocused();
+  await expect(row('guides')).toHaveAttribute('aria-expanded', 'true');
   await filename.fill('context-child');
-  await dialog.getByRole('button', {name:'Create', exact:true}).click();
-  await dialog.waitFor({state:'detached'});
+  await filename.press('Enter');
   await waitForActivePath(page, [guidesPath, 'context-child.md'].join(sep));
   await row('context-child.md').waitFor();
   await row('added.md').click();
@@ -978,27 +1024,46 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   const existingPath = [folder, 'index.md'].join(sep);
   const read = async path => (await page.request.get(`${origin}/api/document?path=${encodeURIComponent(path)}`, { headers: { Connection: "close" } })).json();
   const beforeExisting = await read(existingPath);
-  await item('New document…').click();
+  if (screenshots) {
+    await resizeViewport({width:1440, height:900});
+    await page.evaluate(async () => {
+      const { i18n } = await import('/src/i18n.ts');
+      await i18n.changeLanguage('ko');
+      await document.fonts.ready;
+    });
+  }
+  await item(screenshots ? '새 문서…' : 'New document…').click();
   await filename.fill('index.md');
   await filename.press('Enter');
-  await expect(filename).toHaveAccessibleDescription('file already exists');
+  const collision = screenshots ? '이름이 같은 파일이 이미 있습니다.' : 'file already exists';
+  await expect(filename).toHaveAccessibleDescription(collision);
+  await expect(filename).toBeFocused();
+  const errorLine = sidebar.getByRole('alert').filter({hasText:collision});
+  await expect(errorLine).toBeVisible();
+  const inputBounds = await filename.boundingBox(), errorBounds = await errorLine.boundingBox();
+  const nextBounds = await filename.locator('xpath=ancestor::li/following-sibling::li[1]').boundingBox();
+  assert(errorBounds.y >= inputBounds.y + inputBounds.height && errorBounds.y + errorBounds.height <= nextBounds.y,
+    'The message takes space below the input without covering the next row');
   assert((await read(existingPath)).revision === beforeExisting.revision && await current() === 'added.md', 'Existing file and current document survive a rejected creation');
-  await dialog.getByRole('button', {name:'Cancel', exact:true}).click();
+  await expect(filename).toHaveValue('index.md');
+  if (screenshots) {
+    await page.mouse.move(1438, 2);
+    await page.screenshot({path:'tmp/explorer-inline-2409/error-1440-light.png'});
+  }
+  await filename.press('Escape');
+  if (screenshots) await page.evaluate(async () => (await import('/src/i18n.ts')).i18n.changeLanguage('en'));
   result.folderNewKeepsExistingFile = true;
 
-  // The destination is chosen in the dialog, never from what was expanded: toggling a folder
-  // leaves the default at the open document's folder, and a collapsed sub-folder can be chosen.
+  // An explicitly chosen collapsed folder is expanded before inline creation.
   await row('guides').click();
   assert(await row('자료').getAttribute('aria-expanded') === 'false', 'The Korean sub-folder is collapsed');
-  await item('New document…').click();
-  const destination = page.getByTestId('new-file-directory');
-  assert(await destination.inputValue() === folder, 'Toggling a folder does not change the destination');
   const subFolder = [folder, '자료'].join(sep);
-  await destination.selectOption(subFolder);
-  assert(await destination.locator('option:checked').innerText() === ['folder-navigation', '자료'].join(sep), 'The destination is named from the chosen folder');
+  await row('자료').click({button:'right'});
+  await context.getByRole('menuitem', {name:'New document…', exact:true}).click();
+  await expect(row('자료')).toHaveAttribute('aria-expanded', 'true');
   await filename.fill('추가.md');
   await filename.press('Enter');
-  await dialog.waitFor({state:'detached'});
+  await expect(filename).toHaveCount(0);
   await row('추가.md').waitFor();
   const createdPath = [subFolder, '추가.md'].join(sep);
   assert(await page.getByTestId('current-file').getAttribute('title') === createdPath, 'The supplied .md extension is preserved');
@@ -1015,31 +1080,34 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     (await read(createdPath)).source.includes('Created in the displayed folder.'), 'Save and Reload preserve the actual new file');
   result.createsInSubFolderAndPersists = true;
 
-  // Sidebar New folder starts at the open document's folder; a collapsed destination is expanded
-  // to show the folder, which can take a new file at once. The open document stays.
+  // New folder shows the created row and focuses it while the open document stays.
   if (await row('guides').getAttribute('aria-expanded') === 'true') await row('guides').click();
   await toggle.click();
+  await item('New document…').click();
+  await filename.fill('replaced draft');
   await folderMenu('New folder…');
-  await dialog.getByRole('button', {name:'Cancel', exact:true}).click();
-  await dialog.waitFor({state:'detached'});
-  assert(await item('More actions').evaluate(node => node === document.activeElement) && await toggle.getAttribute('aria-expanded') === 'false',
-    'Cancelling menu New folder returns to More actions and keeps section collapse');
-  await folderMenu('New folder…');
-  const folderDestination = page.getByTestId('new-folder-directory');
-  assert(await folderDestination.inputValue() === subFolder, "New folder starts in the open document's folder");
-  await folderDestination.selectOption(guidesPath);
-  await page.getByTestId('new-folder-name').fill('chapter');
-  await page.getByTestId('new-folder-name').press('Enter');
-  await dialog.waitFor({state:'detached'});
+  await expect(filename).toHaveCount(0);
+  await expect(newFolderName).toBeFocused();
+  await newFolderName.press('Tab');
+  await expect(item('More actions')).toBeFocused();
+  await row('guides').click({button:'right'});
+  await context.getByRole('menuitem', {name:'New folder…', exact:true}).click();
+  await newFolderName.fill('chapter');
+  await newFolderName.press('Enter');
   await row('chapter').waitFor();
   assert(await row('guides').getAttribute('aria-expanded') === 'true' && await row('chapter').getAttribute('aria-level') === '2' &&
-    await current() === '추가.md' && await item('More actions').evaluate(node => node === document.activeElement), 'Sidebar New folder shows the created folder');
-  if (screenshots) await page.screenshot({path:'tmp/picker-capture/08-sidebar-new-folder.png'});
-  await item('New document…').click();
+    await current() === '추가.md', 'Sidebar New folder shows the created folder');
+  await expect(row('chapter')).toBeFocused();
   const chapterPath = [guidesPath, 'chapter'].join(sep);
-  assert((await destination.evaluate(select => [...select.options].map(option => option.value))).includes(chapterPath), 'A created folder is a New file destination');
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({state:'detached'});
+  await row('guides').click({button:'right'});
+  await context.getByRole('menuitem', {name:'New folder…', exact:true}).click();
+  await newFolderName.fill('chapter');
+  await newFolderName.press('Enter');
+  await expect(newFolderName).toHaveAccessibleDescription('a file or folder with that name already exists');
+  await expect(newFolderName).toHaveValue('chapter');
+  await expect(newFolderName).toBeFocused();
+  await newFolderName.press('Escape');
+  await expect(row('guides')).toBeFocused();
   result.sidebarCreatesFolder = true;
 
   // A folder created while choosing appears in the sidebar folder already listed; the second

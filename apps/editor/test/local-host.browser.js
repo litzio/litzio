@@ -106,15 +106,14 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   const row=page.getByRole('treeitem',{name:'document.md',exact:true});
   await row.click({button:'right'});
   await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
-  const rename=page.getByRole('dialog');
-  const fileName=rename.getByRole('textbox',{name:'File name',exact:true});
+  const fileName=page.getByTestId('sidebar').getByRole('textbox',{name:'File name',exact:true});
   await fileName.fill('must-not-rename');
-  await rename.getByRole('button',{name:'Rename',exact:true}).click();
+  await fileName.press('Enter');
   const staleConnection='The Host connection changed. This operation belongs to the previous connection; reopen it explicitly.';
   await expect(fileName).toHaveAccessibleDescription(staleConnection);
   await expect(page.getByRole('alert').filter({hasText:staleConnection})).toBeVisible();
   expect(replacementWrites).toBe(0);
   await expect(page.locator(`[data-document-tab="${originalTab}"]`)).toHaveCount(1);
-  await rename.getByRole('button',{name:'Cancel',exact:true}).click();
+  await fileName.press('Escape');
   await page.evaluate(async url=>(await import('/src/host-client.ts')).setDesktopHost(url),origin);
 }
