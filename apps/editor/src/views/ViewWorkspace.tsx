@@ -1,7 +1,7 @@
 import { ScreenFrame } from "../components/ui/task-header.tsx";
 import { NotificationScope, useNotifications } from "../components/ui/notification-center.tsx";
 import { PluginScreenCode, ScreenBoundary } from "./PluginScreenCode.tsx";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { desktopConnection } from "../desktop-connection.ts";
 import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
@@ -24,7 +24,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   onOpenScreen: ScreenOpenScreen;
   onCurrentFile?(path: string | null): void;
-  onUnsaved(unsaved: boolean, lifetime: AbortSignal): void;
+  onUnsaved: NonNullable<ComponentProps<typeof PluginScreenCode>["onUnsaved"]>;
 }) {
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const current = hostConnection.getScreenClient() === client;

@@ -9,7 +9,7 @@ export type ScreenSetCurrentFile = (path: string | null) => void;
 /** Latest observed revision of the current file. A null revision means the file could not be read. */
 export type ScreenFileRevision = Readonly<{ path: string; revision: string | null }>;
 /** Reports unsaved changes for this mounted screen, including while its tab is hidden. */
-export type ScreenSetUnsaved = (unsaved: boolean) => void;
+export type ScreenSetUnsaved = (unsaved: boolean, options?: { save?: () => boolean | Promise<boolean> }) => void;
 export type ScreenChannel = Readonly<{
   post(message: JsonValue): void;
   subscribe(handler: (message: JsonValue) => void): () => void;
