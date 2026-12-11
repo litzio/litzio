@@ -98,8 +98,8 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await bar.locator("[data-activity-id=explorer]").click();
   await bar.getByRole("button", { name: "회로", exact: true }).click();
   const childTab = name => child.getByRole("tab", { name, exact: true });
-  const detach = async () => {
-    await tab("파형").click({ button: "right" });
+  const detach = async (name = "파형") => {
+    await tab(name).click({ button: "right" });
     const popup = page.waitForEvent("popup");
     await page.getByRole("menuitem", { name: screenshots ? "새 창으로 옮기기" : "Move to new window", exact: true }).click();
     return popup;
@@ -176,6 +176,25 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await expect(tab("파형")).toBeVisible();
   expect(child.isClosed()).toBe(true);
   await expect(page.getByText("15 V", { exact: true })).toBeVisible();
+
+  const detachedCircuit = await detach("회로");
+  const detachedOpenMissingWaveform = detachedCircuit.getByRole("button", { name: "파형이 없으면 열기", exact: true });
+  const detachedResult = detachedCircuit.getByTestId("conditional-open-result");
+  await expect(detachedOpenMissingWaveform).toBeVisible();
+  await tab("a.md").click();
+  await page.locator('[data-document-tab][data-active=true] .document-editor p').first().click();
+  await page.keyboard.type(" Unsaved circuit note.");
+  await page.getByRole("tab", { name: /^a\.md(?:,|$)/ }).locator("..").locator(".document-tab-close").click();
+  const saveChanges = page.getByRole("dialog", { name: screenshots ? "변경 사항을 저장할까요?" : "Save changes?", exact: true });
+  await expect(saveChanges).toBeVisible();
+  await detachedOpenMissingWaveform.press("Enter");
+  await expect(detachedResult).toHaveText("true");
+  await expect(detachedOpenMissingWaveform).toBeFocused();
+  await expect(saveChanges).toBeVisible();
+  await saveChanges.getByRole("button", { name: screenshots ? "저장 안 함" : "Don't save", exact: true }).click();
+  await tab("파형").waitFor();
+  await detachedCircuit.getByRole("tab", { name: "회로", exact: true }).click({ button: "right" });
+  await clickAndWaitForPageClose(detachedCircuit.getByRole("menuitem", { name: screenshots ? "주 창으로 돌려보내기" : "Return to main window", exact: true }));
 
   const onRestart = await detach();
   await expect(onRestart.getByRole("tab", { name: "파형", exact: true })).toBeVisible();

@@ -284,6 +284,11 @@ function EditorApp() {
     const open = (event: Event) => { const screen = (event as CustomEvent<ViewScreen>).detail; openScreen(screen); };
     window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
   });
+  function findDetachedScreenTab(key: string) {
+    return [...detachedTabs.current.values()].find(item => item.target.kind === "screen" &&
+      screenTargetKey(item.target) === key && item.moved && !item.child.closed);
+  }
+
   function openScreen(screen: ViewScreen, options: {
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement; focusTab?: boolean; restore?: boolean;
     ifAbsent?: boolean; focusMainOnOpen?: boolean;
@@ -296,10 +301,8 @@ function EditorApp() {
     const target = screenTarget(screen, fileOpen);
     const key = screenTargetKey(target);
     const existing = findScreenTab(viewTabs, target);
-    const findChild = () => [...detachedTabs.current.values()].find(item => item.target.kind === "screen" &&
-      screenTargetKey(item.target) === key && item.moved && !item.child.closed);
-    const child = findChild();
-    if (ifAbsent && (existing || child || admittedScreenOpens.current.has(key))) return true;
+    const child = findDetachedScreenTab(key);
+    if (ifAbsent && admittedScreenOpens.current.has(key)) return true;
     const baseId = fileOpen ? `screen-file:${encodeURIComponent(key)}` : key;
     let id = existing?.id ?? child?.tabId ?? baseId;
     if (fileOpen && !existing && !child) {
@@ -332,7 +335,7 @@ function EditorApp() {
     if (destinationBusy()) return false;
     const admit = () => {
       // The ownership lookup can finish after another request admitted this tab.
-      if (ifAbsent && (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findChild())) return;
+      if (ifAbsent && (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findDetachedScreenTab(key))) return;
       admittedScreenOpens.current.add(key);
       if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
@@ -374,8 +377,7 @@ function EditorApp() {
 
   function openScreenInGroup(plugin: string | undefined, id: string, source: number | undefined,
     options?: Parameters<ScreenOpenScreen>[1], focusMainOnOpen?: boolean): boolean {
-    if (operationRef.current || fileOperationPending || continuation ||
-        screenCatalog?.client !== hostConnection.getScreenClient()) return false;
+    if (screenCatalog?.client !== hostConnection.getScreenClient()) return false;
     const screen = screens.find(screen => screen.plugin === plugin && screen.id === id);
     if (!screen || source === undefined) return false;
     const file = options?.file;
@@ -383,13 +385,17 @@ function EditorApp() {
     const fileTarget = file === undefined ? undefined : {
       actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths),
     };
-    const targetId = findScreenTab(viewTabs, screenTarget(screen, fileTarget))?.id ?? (fileTarget ? undefined : screenTabId(screen));
+    const target = screenTarget(screen, fileTarget);
+    const existingTab = findScreenTab(viewTabs, target);
+    const ifAbsent = options?.ifAbsent === true;
+    if (ifAbsent && (existingTab || findDetachedScreenTab(screenTargetKey(target)))) return true;
+    if (operationRef.current || fileOperationPending || continuation) return false;
+    const targetId = existingTab?.id ?? (fileTarget ? undefined : screenTabId(screen));
     const existing = targetId === undefined ? undefined : navigation.groups.find(group => group.tabs.includes(targetId));
     const group = existing?.id ?? (options?.beside && canSplit && !fullscreen
       ? navigation.groups.find(group => group.id !== source)?.id ?? rightGroup
       : source);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
-    const ifAbsent = options?.ifAbsent === true;
     if (!ifAbsent && active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
     return openScreen(screen, {
       fileOpen: fileTarget && { ...fileTarget, request: ++nextScreenOpen.current },
