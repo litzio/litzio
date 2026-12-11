@@ -16,6 +16,8 @@ const actionInputs = {
   start: z.strictObject({ id, input: z.record(z.string(), z.unknown()).optional() }),
   runs: z.strictObject({ id: id.optional() }),
   "run-show": z.strictObject({ run: id }),
+  approve: z.strictObject({ run: id, step: id }),
+  reject: z.strictObject({ run: id, step: id }),
   cancel: z.strictObject({ run: id }),
   retry: z.strictObject({ run: id }),
 } satisfies Record<WorkflowAction, z.ZodType>;
@@ -28,7 +30,8 @@ class Refusal extends Error {
 function summary(run: WorkflowRun): WorkflowRunSummary {
   const step = run.steps.find(step => step.state === "running") ?? (run.state === "succeeded" ? undefined : run.steps.find(step => step.state !== "succeeded" && step.state !== "queued"));
   return { id: run.id, workflow: run.workflow, name: run.definition.name, state: run.state, createdAt: run.createdAt, queuedAt: run.queuedAt,
-    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step ? { step: step.id } : {}) };
+    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step ? { step: step.id } : {}),
+    ...(step?.state === "waiting" ? { title: step.title, message: step.message, startedAt: step.startedAt } : {}) };
 }
 
 /** Steps call public plugin operations through the same path, checks and receipts as `operation invoke`. */
@@ -39,7 +42,7 @@ export function workflowPlugins(plugins: PluginService): WorkflowPlugins {
   };
 }
 
-/** Host operations `workflows.*`: register, list, show, remove and start workflows; list, show, cancel and retry runs. */
+/** Host operations `workflows.*` for definitions, runs and approval decisions. */
 export function createWorkflowService(directory: string, plugins: WorkflowPlugins, options: { pollMs?: number; warn?: (message: string) => void } = {}) {
   const store = new WorkflowStore(directory, options.warn);
   const definitions = new Map(store.readDefinitions().map(definition => [definition.id, definition]));
@@ -81,6 +84,8 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
         if (!found) throw new WorkflowRunError("run_not_found", "The workflow run was not found.", 404);
         return { run: found };
       }
+      case "approve":
+      case "reject": return { run: runner.decideApproval(input.run, input.step, action) };
       case "cancel": return { run: await runner.cancel(input.run) };
       case "retry": return { run: runner.retry(input.run) };
     }

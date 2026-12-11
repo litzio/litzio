@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import type { OperationReceipt } from "@litzio/plugin-sdk";
-import type { WorkflowDefinition, WorkflowFailure, WorkflowRun, WorkflowStepRecord } from "../../shared/workflows.ts";
-import { stepRefusal, substitute, type WorkflowOperationDeclaration, type WorkflowOperationLookup } from "./definition.ts";
+import type { WorkflowApprovalStep, WorkflowDefinition, WorkflowFailure, WorkflowPluginStep, WorkflowRun, WorkflowStepRecord } from "../../shared/workflows.ts";
+import { approvalTextSchema, stepRefusal, substitute, type WorkflowOperationDeclaration, type WorkflowOperationLookup } from "./definition.ts";
 import type { WorkflowStore } from "./store.ts";
 
 /** How often a running step asks its declared `status` operation whether the job ended. */
@@ -39,7 +39,7 @@ export class WorkflowRunner {
   constructor(private readonly store: WorkflowStore, private readonly plugins: WorkflowPlugins,
     private readonly options: { pollMs?: number; warn?: (message: string) => void } = {}) {}
 
-  /** A step that was running when the Host stopped stays `interrupted`; waiting runs keep their place. */
+  /** Restore queued runs to their lanes and leave pending approvals outside those lanes. */
   recover(runs: WorkflowRun[]) {
     for (const run of runs) {
       if (run.state === "running") {
@@ -65,7 +65,7 @@ export class WorkflowRunner {
     const at = now();
     const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger),
       state: "queued", createdAt: at, queuedAt: at,
-      steps: definition.steps.map(step => ({ id: step.id, operation: step.operation, state: "queued" })) };
+      steps: definition.steps.map(step => ({ id: step.id, ...(step.kind === "plugin" ? { operation: step.operation } : {}), state: "queued" })) };
     this.store.saveRun(run);
     this.runs.set(run.id, run);
     this.enqueue(run);
@@ -89,13 +89,33 @@ export class WorkflowRunner {
     return run;
   }
 
-  /** A waiting run ends at once; a running one stops after its current call, calling a declared `cancel` pair. */
+  decideApproval(id: string, stepId: string, decision: "approve" | "reject"): WorkflowRun {
+    this.assertOpen();
+    const run = this.find(id);
+    const waiting = run.state === "waiting" ? run.steps.find(step => step.id === stepId && step.state === "waiting") : undefined;
+    if (!waiting) throw new WorkflowRunError("approval_not_waiting", "This workflow step is not waiting for approval.", 409);
+
+    const at = now();
+    const resolved: WorkflowStepRecord = decision === "approve" ? { ...waiting, state: "succeeded", endedAt: at }
+      : { ...waiting, state: "cancelled", endedAt: at, error: { code: "approval_rejected", message: "The approval was rejected." } };
+    const steps = run.steps.map(step => step === waiting ? resolved : step);
+    const state = decision === "reject" ? "cancelled" : steps.every(step => step.state === "succeeded") ? "succeeded" : "queued";
+    const decided: WorkflowRun = { ...run, steps, state, ...(state === "queued" ? { queuedAt: at } : { endedAt: at }) };
+    this.store.saveRun(decided);
+    Object.assign(run, decided);
+    if (run.state === "queued") this.enqueue(run);
+    return run;
+  }
+
+  /** A queued run or pending approval ends at once; a running one stops after its current call. */
   async cancel(id: string): Promise<WorkflowRun> {
     const run = this.find(id);
     if (ENDED.has(run.state)) throw new WorkflowRunError("run_ended", `This run already ended (${run.state}).`, 409);
     const lane = this.lanes.get(run.workflow);
-    if (run.state === "queued") {
-      const cancelled: WorkflowRun = { ...run, state: "cancelled", endedAt: now() };
+    if (run.state === "queued" || run.state === "waiting") {
+      const at = now();
+      const cancelled: WorkflowRun = { ...run, state: "cancelled", endedAt: at,
+        steps: run.steps.map(step => step.state === "waiting" ? { ...step, state: "cancelled", endedAt: at } : step) };
       this.store.saveRun(cancelled);
       if (lane) lane.queue = lane.queue.filter(queued => queued !== id);
       Object.assign(run, cancelled);
@@ -162,7 +182,10 @@ export class WorkflowRunner {
     run.state = "running";
     for (let index = run.steps.findIndex(step => step.state !== "succeeded"); index >= 0 && index < run.steps.length; index++) {
       if (signal.aborted) break;
-      await this.step(run, index, signal);
+      const definition = run.definition.steps[index]!;
+      const values = { trigger: run.trigger, steps: Object.fromEntries(run.steps.slice(0, index).map(earlier => [earlier.id, earlier.result])) };
+      if (definition.kind === "approval") return this.waitForApproval(run, index, definition, values);
+      await this.step(run, index, definition, values, signal);
       if (run.steps[index]!.state !== "succeeded") break;
     }
     const failed = run.steps.find(step => step.state !== "succeeded");
@@ -170,6 +193,25 @@ export class WorkflowRunner {
     const state = !failed ? "succeeded" : failed.state === "failed" ? "failed" : stop === "cancel" ? "cancelled" : "interrupted";
     Object.assign(run, { state, endedAt: now() });
     this.save(run);
+  }
+
+  private waitForApproval(run: WorkflowRun, index: number, definition: WorkflowApprovalStep, values: Parameters<typeof substitute>[1]) {
+    const at = now();
+    const { title, message } = definition;
+    const resolved = substitute({ title, ...(message === undefined ? {} : { message }) }, values);
+    const text = "value" in resolved ? approvalTextSchema.safeParse(resolved.value) : undefined;
+    const steps = [...run.steps];
+    let next: WorkflowRun;
+    if (text?.success) {
+      steps[index] = { id: definition.id, state: "waiting", startedAt: at, ...text.data };
+      next = { ...run, state: "waiting", steps };
+    } else {
+      const error = "error" in resolved ? resolved.error
+        : { code: "invalid_value", message: "The approval needs a non-empty single-line title and an optional text message." };
+      steps[index] = { id: definition.id, state: "failed", startedAt: at, endedAt: at, error };
+      next = { ...run, state: "failed", endedAt: at, steps };
+    }
+    if (this.save(next)) Object.assign(run, next);
   }
 
   private async call(operation: string, input: unknown): Promise<Reply> {
@@ -186,8 +228,7 @@ export class WorkflowRunner {
     }
   }
 
-  private async step(run: WorkflowRun, index: number, signal: AbortSignal) {
-    const definition = run.definition.steps[index]!;
+  private async step(run: WorkflowRun, index: number, definition: WorkflowPluginStep, values: Parameters<typeof substitute>[1], signal: AbortSignal) {
     const step: WorkflowStepRecord = { id: definition.id, operation: definition.operation, state: "running", startedAt: now() };
     run.steps[index] = step;
     const end = (state: WorkflowStepRecord["state"], error?: WorkflowFailure) => {
@@ -196,7 +237,6 @@ export class WorkflowRunner {
     };
     // A call that fails because the Host is closing interrupts the step; it did not fail on its own.
     const failOrStop = (error: WorkflowFailure) => signal.reason === "close" ? end("interrupted") : end("failed", error);
-    const values = { trigger: run.trigger, steps: Object.fromEntries(run.steps.slice(0, index).map(earlier => [earlier.id, earlier.result])) };
     const resolved = substitute(definition.input ?? {}, values);
     if ("error" in resolved) return end("failed", resolved.error);
     step.input = resolved.value;

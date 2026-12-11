@@ -92,7 +92,7 @@ async function until(service: WorkflowService, run: string, done: (run: Workflow
   }
   throw new Error(`Run ${run} did not reach the expected state.`);
 }
-const ended = (run: WorkflowRun) => !["queued", "running"].includes(run.state);
+const ended = (run: WorkflowRun) => !["queued", "running", "waiting"].includes(run.state);
 
 const FLOW = { id: "meeting", name: "회의 정리", steps: [
   { id: "prepare", kind: "plugin", operation: "fixture.flow.prepare", input: { name: "{{trigger.name}}" } },
@@ -176,11 +176,27 @@ test("registration refuses invalid workflow files with every reason", async t =>
   assert.match(refused.issues[4].message, /"words" is not declared/);
   assert.match(refused.issues[6].message, /installed, enabled plugin/);
 
-  const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [], steps: [{ id: "ok", kind: "approval" }] } });
+  const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [], steps: [{ id: "ok", kind: "assistant" }] } });
   assert.deepEqual(later.issues, [
-    { path: "triggers", message: "\"triggers\" is not supported yet. Workflows start manually and have plugin steps only." },
-    { path: "steps[0].kind", message: "Step kind \"approval\" is not supported yet. Use \"plugin\"." },
+    { path: "triggers", message: "\"triggers\" is not supported yet. Workflows start manually." },
+    { path: "steps[0].kind", message: "Step kind \"assistant\" is not supported yet. Use \"plugin\" or \"approval\"." },
   ]);
+
+  const invalidTitle = await call(service, "register", { definition: { ...SHORT, steps: [
+    { id: "review", kind: "approval", title: "Review\nthis" },
+  ] } });
+  assert.equal(invalidTitle.status, 400);
+  assert.equal(invalidTitle.issues[0].path, "steps[0].title");
+
+  const approvalReferences = await call(service, "register", { definition: { ...SHORT, steps: [
+    { id: "review", kind: "approval", title: "{{steps.prepare.path}}", message: "{{steps.review.answer}}" },
+    { ...SHORT.steps[0], input: { name: "{{steps.review.answer}}" } },
+  ] } });
+  assert.equal(approvalReferences.status, 400);
+  assert.deepEqual(approvalReferences.issues.map((issue: { path: string }) => issue.path), [
+    "steps[0].title", "steps[0].message", "steps[1].input.name",
+  ]);
+  assert.match(approvalReferences.issues[2].message, /not declared in the result schema/);
 
   const pairs = openFixture(t, {
     declaration: async operation => operation === "fixture.flow.prepare"
@@ -318,6 +334,108 @@ test("failed run writes refuse the request or leave the run queued for recovery 
   assert.deepEqual(invoked, ["first", "after", "blocked", "after-restart"]);
 });
 
+test("approval frees the lane, survives recovery and resumes at the back of the lane", async t => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  t.after(() => release.resolve());
+  const invoked: string[] = [];
+  const { open } = openFixture(t, {
+    declaration: async () => ({ ...shortDeclaration, outputSchema: object({ path: text }) }),
+    invoke: async (_operation, input) => {
+      const { name } = input as { name: string };
+      invoked.push(name);
+      if (name === "hold") { entered.resolve(); await release.promise; }
+      return { result: { path: `${name}.md` } };
+    },
+  });
+  let service = open();
+  const start = (name: string) => call(service, "start", { id: SHORT.id, input: { name } });
+  const waitingAt = (id: string) => (run: WorkflowRun) => run.state === "waiting" && run.steps.some(step => step.id === id && step.state === "waiting");
+  assert.equal((await call(service, "register", { definition: { ...SHORT, steps: [
+    { ...SHORT.steps[0], input: { name: "{{trigger.name}}" } },
+    { id: "review", kind: "approval", title: "Review {{steps.prepare.path}}", message: "{{trigger.name}}" },
+    { ...SHORT.steps[0], id: "publish", input: { name: "publish {{steps.prepare.path}}" } },
+    { id: "confirm", kind: "approval", title: "Confirm" },
+  ] } })).status, 200);
+  const { run: first } = await start("first");
+  const initial = await until(service, first.id, waitingAt("review"));
+  const request = { run: first.id, step: "review" };
+  const { runs: [summary] } = await call(service, "runs");
+  assert.equal(summary.step, "review");
+  assert.equal(summary.title, "Review first.md");
+  assert.equal(summary.message, "first");
+  assert.equal(summary.startedAt, initial.steps[1]!.startedAt);
+  assert.ok(summary.startedAt);
+  assert.equal((await call(service, "retry", { run: first.id })).code, "run_not_retryable");
+  assert.deepEqual(invoked, ["first"]);
+
+  await service.close();
+  service = open();
+  assert.deepEqual((await call(service, "run-show", { run: first.id })).run, JSON.parse(JSON.stringify(initial)));
+  const { run: holding } = await start("hold");
+  await entered.promise;
+  const { run: ahead } = await start("ahead");
+  assert.equal((await call(service, "approve", { ...request, step: "confirm" })).status, 409);
+  assert.equal((await call(service, "approve", { ...request, run: "missing" })).status, 404);
+  const approved = await call(service, "approve", request);
+  assert.equal(approved.receipt.outcome, "success");
+  assert.equal(approved.run.state, "queued");
+  assert.deepEqual(invoked, ["first", "hold"]);
+
+  release.resolve();
+  await until(service, first.id, waitingAt("confirm"));
+  assert.deepEqual(invoked, ["first", "hold", "ahead", "publish first.md"]);
+  const duplicate = await call(service, "approve", request);
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.code, "approval_not_waiting");
+  assert.equal((await call(service, "approve", { ...request, step: "confirm" })).run.state, "succeeded");
+
+  const rejected = await call(service, "reject", { run: holding.id, step: "review" });
+  assert.equal(rejected.run.state, "cancelled");
+  assert.equal(rejected.run.steps[1].state, "cancelled");
+  assert.equal(rejected.run.steps[1].error.code, "approval_rejected");
+  assert.equal(rejected.run.steps[2].state, "queued");
+  assert.equal((await call(service, "reject", { run: holding.id, step: "review" })).code, "approval_not_waiting");
+  assert.equal((await call(service, "retry", { run: holding.id })).status, 200);
+  await until(service, holding.id, waitingAt("review"));
+  const cancelled = await call(service, "cancel", { run: ahead.id });
+  assert.equal(cancelled.run.state, "cancelled");
+  assert.equal(cancelled.run.steps[1].state, "cancelled");
+  assert.deepEqual(invoked, ["first", "hold", "ahead", "publish first.md"]);
+});
+
+test("approval answers that cannot be saved leave the approval waiting", async t => {
+  const { open, runFile } = openFixture(t);
+  const service = open();
+  assert.equal((await call(service, "register", { definition: { ...SHORT, steps: [
+    { id: "review", kind: "approval", title: "Confirm {{trigger.name}}" },
+  ] } })).status, 200);
+  const { run: missing } = await call(service, "start", { id: SHORT.id });
+  assert.equal((await until(service, missing.id, ended)).steps[0]!.error?.code, "missing_value");
+
+  const { run } = await call(service, "start", { id: SHORT.id, input: { name: "file" } });
+  await until(service, run.id, run => run.state === "waiting");
+  const file = runFile(run.id);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  renameSync(file, `${file}.saved`);
+  mkdirSync(file);
+  try {
+    for (const action of ["approve", "reject", "cancel"]) {
+      const result = await call(service, action, action === "cancel" ? { run: run.id } : { run: run.id, step: "review" });
+      assert.equal(result.status, 500);
+      assert.equal(result.receipt.outcome, "failure");
+      assert.deepEqual((await call(service, "run-show", { run: run.id })).run, saved);
+    }
+  } finally {
+    rmdirSync(file);
+    renameSync(`${file}.saved`, file);
+  }
+  await service.close();
+  const restarted = open();
+  assert.deepEqual((await call(restarted, "run-show", { run: run.id })).run, saved);
+  assert.equal((await call(restarted, "reject", { run: run.id, step: "review" })).run.state, "cancelled");
+});
+
 test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
   for (const state of ["cancelled", "interrupted"]) {
     const entered = Promise.withResolvers<void>();
@@ -411,16 +529,30 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
     finally { process.stdout.write = write; }
   };
   const file = path.join(root, "flow.json"), input = path.join(root, "input.json");
-  writeFileSync(file, "﻿" + JSON.stringify({ id: "short", name: "Short", steps: [FLOW.steps[0]] }));
+  writeFileSync(file, "﻿" + JSON.stringify({ id: "short", name: "Short", steps: [
+    FLOW.steps[0], { id: "review", kind: "approval", title: "Review {{steps.prepare.path}}" },
+  ] }));
   writeFileSync(input, JSON.stringify({ name: "cli" }));
   assert.equal((await cli("register", file)).code, 0);
   const started = await cli("start", "short", "--input", input);
   assert.equal(started.code, 0);
   assert.equal(started.value.target, origin);
+  await until(service, started.value.run.id, run => run.state === "waiting");
+  assert.equal((await cli("approve", started.value.run.id)).value.outcome, "failure");
+  const approved = await cli("approve", started.value.run.id, "review");
+  assert.equal(approved.code, 0);
+  assert.equal(approved.value.receipt.operation, "workflows.approve");
   const done = await until(service, started.value.run.id, ended);
   assert.deepEqual(done.steps[0]!.result, { path: "cli.md", count: 3 });
   const shown = await cli("run-show", started.value.run.id);
   assert.equal(shown.value.run.state, "succeeded");
+  assert.equal((await cli("approve", started.value.run.id, "review")).code, 1);
+  const second = await cli("start", "short", "--input", input);
+  await until(service, second.value.run.id, run => run.state === "waiting");
+  const rejected = await cli("reject", second.value.run.id, "review");
+  assert.equal(rejected.code, 0);
+  assert.equal(rejected.value.receipt.operation, "workflows.reject");
+  assert.equal(rejected.value.run.state, "cancelled");
   const refused = await cli("show", "missing");
   assert.equal(refused.code, 1);
   assert.equal(refused.value.code, "workflow_not_found");

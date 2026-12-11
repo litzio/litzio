@@ -5,7 +5,7 @@ import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/sh
 import { WORKFLOWS_API } from "../../../apps/editor/shared/workflows.ts";
 import { requestHostJson } from "./host-json-request.ts";
 
-export const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | cancel <run> | retry <run> --host <origin> --json";
+export const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run> --host <origin> --json";
 const READS = new Set(["list", "show", "runs", "run-show"]);
 // Commands that take one positional target, and the request field it fills.
 const TARGET: Record<string, "id" | "run" | "file"> = { register: "file", show: "id", remove: "id", start: "id", "run-show": "run", cancel: "run", retry: "run" };
@@ -22,11 +22,14 @@ function request(args: string[]) {
     throw new Error("Expected a Host origin.");
   }
   const field = command === undefined ? undefined : TARGET[command];
-  const valid = command === "list" ? targets.length === 0 : command === "runs" ? targets.length <= 1 : field !== undefined && targets.length === 1;
+  const decision = command === "approve" || command === "reject";
+  const valid = command === "list" ? targets.length === 0 : command === "runs" ? targets.length <= 1
+    : decision ? targets.length === 2 : field !== undefined && targets.length === 1;
   if (!valid || (values.input !== undefined && command !== "start")) throw new Error(WORKFLOWS_USAGE);
-  const [target] = targets;
+  const [target, step] = targets;
   const body: Record<string, unknown> = { action: command };
   if (field === "file") body.definition = readJson(target!);
+  else if (decision) Object.assign(body, { run: target, step });
   else if (field) body[field] = target;
   else if (target !== undefined) body.id = target;
   if (values.input !== undefined) body.input = readJson(values.input);
