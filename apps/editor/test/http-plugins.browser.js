@@ -201,7 +201,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await installedTab.click();
     await sourceTab.click();
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Close Settings", exact: true }).click();
+    await page.getByTestId("settings-dialog").getByRole("button", { name: "Close", exact: true }).click();
     await openSettings();
     await sourceTab.click();
     await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);

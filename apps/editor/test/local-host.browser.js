@@ -79,7 +79,7 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   await expect(sdk).toHaveCount(0);
   await page.getByRole('button',{name:'About & updates',exact:true}).click();
   await expect(sdkRow).toHaveCount(0);
-  await page.getByRole('button',{name:'Close Settings',exact:true}).click();
+  await page.getByTestId('settings-dialog').getByRole('button',{name:'Close',exact:true}).click();
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));
   await page.route('**/api/assistant/models*',route=>route.fulfill({json:{provider:'codex',models:[{id:'fixture',model:'fixture',displayName:'Fixture model',supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}]}}));
   await page.route('**/api/assistant/diagnostics*',route=>route.fulfill({json:{connected:true,account:'Fixture'}}));

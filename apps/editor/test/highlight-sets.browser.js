@@ -107,7 +107,7 @@ async (page, { openPath, expect, screenshots }) => {
     input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles:true}));
   });
-  const fileErrorCard = settings.getByRole('listitem').filter({hasText:'Could not read the highlight set file.'});
+  const fileErrorCard = page.getByTestId('settings-dialog').getByRole('listitem').filter({hasText:'Could not read the highlight set file.'});
   const fileError = fileErrorCard.getByRole('alert');
   const sizeError = 'Choose a UTF-8 JSON file under 1 MB.';
   await chooseLargeFile();
@@ -182,7 +182,7 @@ async (page, { openPath, expect, screenshots }) => {
       response.request().method() === 'POST' && response.status() === 409);
     await otherSettings.getByRole('button', {name:'Done'}).click();
     await conflict;
-    await expect(otherSettings.getByRole('alert')).toContainText('Highlight settings changed elsewhere');
+    await expect(other.getByTestId('settings-dialog').getByRole('alert')).toContainText('Highlight settings changed elsewhere');
     await expect(draft).toHaveValue('Second window draft');
     await expect(section('First saved name')).toBeVisible();
     await draft.fill('Requirements');

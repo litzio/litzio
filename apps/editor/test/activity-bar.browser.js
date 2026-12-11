@@ -109,7 +109,7 @@ async (page, { expect }) => {
     const chooseLabels = async choice => {
       await bar.getByRole('button', {name:'Settings', exact:true}).click();
       await page.getByTestId('activity-labels').selectOption(choice);
-      await page.getByRole('button', {name:'Close Settings', exact:true}).click();
+      await page.getByTestId('settings-dialog').getByRole('button', {name:'Close', exact:true}).click();
       await page.getByTestId('settings-dialog').waitFor({state:'detached'});
     };
     await expect(more).toBeVisible();

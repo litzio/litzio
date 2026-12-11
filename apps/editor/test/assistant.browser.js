@@ -1294,9 +1294,14 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(panel.getByText('대화를 시작하려면 Codex에 로그인하세요.', { exact: true })).toBeVisible();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/setup-640-dark-ko.png' });
-  await panel.getByRole('button', { name: '비서 설정 열기' }).click();
-  await expect(page.getByRole('heading', { name: '비서', exact: true }).last()).toBeVisible();
-  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+  const assistantSettings = panel.getByRole('button', { name: '비서 설정 열기' });
+  await assistantSettings.click();
+  const settingsModal = page.getByTestId('settings-dialog');
+  await expect(settingsModal.getByRole('heading', { name: '비서', exact: true })).toBeVisible();
+  await settingsModal.locator('[data-slot="dialog-close"]').click();
+  await expect(panel).toBeVisible();
+  await expect(assistantSettings).toBeFocused();
+  await panel.getByRole('button', { name: '비서 닫기' }).click();
   await expect(panel).toBeHidden();
   expect(await page.locator('.app-main').evaluate(element => element.inert)).toBe(false);
   const unavailableModels = route => route.fulfill({ status: 503, json: { error: 'Codex CLI is unavailable on the Host.' } });

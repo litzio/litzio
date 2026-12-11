@@ -56,6 +56,7 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
     await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
     await page.getByTestId('equation-latex').fill('x_{language} = 42');
     const before = await snapshot();
+    const tabCount = await page.getByRole('tab').count();
     const scrollBefore = await page.evaluate(() => document.querySelector('.document-scroll[data-active="true"]').scrollTop);
     await settings('en');
     const screen = page.getByTestId('settings-dialog');
