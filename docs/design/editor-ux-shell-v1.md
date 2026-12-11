@@ -1870,7 +1870,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
   status name instead. Both items stay in the top
   group, outside More.
-- **Middle group:** Template gallery, then each plugin's primary screen in the screen list's order.
+- **Middle group:** Template gallery, [Workflows](workflows-v1.md#editor의-업무-흐름), then each plugin's primary screen in the screen list's order.
   Choosing one opens or selects its task tab (the same handlers as Command Center); the item for the
   focused group's active tab uses the selected surface/text and `aria-current="page"`. Items are disabled
   during window-level operations like other task entries.
@@ -1912,7 +1912,7 @@ Tab stop (`role="toolbar"`, vertical): Up/Down move between items and wrap, Home
 last item, Enter/Space run the item, and the last focused item is the Tab stop. The connection status is
 not an item. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
-Command Center keeps its Explorer, screen, Template gallery and Settings commands, and has a matching
+Command Center keeps its Explorer, screen, Template gallery, Workflows and Settings commands, and has a matching
 Expand / Collapse Assistant roster command in the main window. Captures (Korean,
 synthetic documents and plugins): [1440 before](assets/activity-bar-1817/before-1440-light.png),
 [1440 light](assets/activity-bar-1817/after-1440-light.png), [1440 dark](assets/activity-bar-1817/after-1440-dark.png),

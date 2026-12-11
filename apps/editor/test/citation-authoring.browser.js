@@ -205,14 +205,17 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
       }, { signal: probe.events.signal });
     });
     await editor.locator('pre').filter({ hasText: 'Code.' }).click();
-    await page.waitForFunction(() => {
+    const alignedCaret = await page.waitForFunction(() => {
       const e = document.querySelector('[data-document-tab][data-active=true] .document-editor').editor;
       const native = getSelection();
       return e.state.selection.$from.parent.type.name === 'codeBlock' && native.isCollapsed &&
-        e.view.dom.contains(native.anchorNode) && e.view.posAtDOM(native.anchorNode, native.anchorOffset) === e.state.selection.from;
+        e.view.dom.contains(native.anchorNode) && e.view.posAtDOM(native.anchorNode, native.anchorOffset) === e.state.selection.from &&
+        { position: e.state.selection.from };
     });
-    const clickedCaret = await editor.evaluate(element => element.editor.state.selection.from);
+    // The readiness probe already captured the caret. Read its value after dispatching the shortcut.
     await page.keyboard.press('ControlOrMeta+/');
+    const { position: clickedCaret } = await alignedCaret.jsonValue();
+    await alignedCaret.dispose();
     const codeCenter = page.getByRole('dialog', { name: 'Command center', exact: true });
     await codeCenter.getByRole('combobox').waitFor();
     await editor.evaluate(element => {

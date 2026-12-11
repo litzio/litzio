@@ -29,7 +29,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
     if (request.url().includes('/api/document?')) documentReads++;
     const method = request.method();
     const route = request.url().split('?')[0];
-    // These two readers use POST. Other mutation-shaped requests remain forbidden during preview.
+    // These read operations use POST. Other mutation-shaped requests remain forbidden during preview.
     const connectionRead = method === 'POST' && route === origin + '/api/reviews'
       && ['generated-find','workspace-find'].includes(request.postDataJSON()?.action);
     const screenCatalog = method === 'POST' && route === origin + '/api/plugin-screens'
@@ -38,8 +38,10 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
       && Object.keys(screenCatalog).length === 2;
     const sourceList = method === 'POST' && route === origin + '/api/plugins'
       && request.postDataJSON()?.action === 'source-list';
+    const workflowRuns = method === 'POST' && route === origin + '/api/workflows'
+      && request.postDataJSON()?.action === 'runs';
     if (connectionRead) check(request.postDataJSON().root === root, 'Preview connection discovery escaped its opened folder');
-    else if (!screenCatalogRead && !sourceList && ['PUT','POST','DELETE'].includes(method)) writes.push(`${method} ${route.startsWith(origin + '/') ? route.slice(origin.length) : '(another origin)'}`);
+    else if (!screenCatalogRead && !sourceList && !workflowRuns && ['PUT','POST','DELETE'].includes(method)) writes.push(`${method} ${route.startsWith(origin + '/') ? route.slice(origin.length) : '(another origin)'}`);
     if (request.url().includes('preview-leak') || request.url().includes('svg11.dtd')) leaks++;
   });
   for (const name of ['archive.zip', 'README']) {

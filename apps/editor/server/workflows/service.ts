@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { OperationReceipt } from "@litzio/plugin-sdk";
 import { WORKFLOW_ACTIONS, type WorkflowAction, type WorkflowDefinition, type WorkflowIssue, type WorkflowRun, type WorkflowRunSummary } from "../../shared/workflows.ts";
-import { checkDefinition } from "./definition.ts";
+import { checkDefinition, workflowTriggerInputs } from "./definition.ts";
 import { WorkflowRunError, WorkflowRunner, type WorkflowPlugins } from "./runner.ts";
 import { WorkflowStore, type WorkflowTriggerState } from "./store.ts";
 import { WorkflowFolderArrivals } from "./folder-arrivals.ts";
@@ -130,8 +130,12 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
         return { workflow: listed(checked.definition), replaced };
       });
       case "list": return { workflows: [...definitions.values()].sort((a, b) => a.id.localeCompare(b.id))
-        .map(item => ({ ...listed(item), triggers: item.triggers ?? [], ...triggerStatus(item.id) })) };
-      case "show": return { workflow: definition(input.id), ...triggerStatus(input.id) };
+        .map(item => ({ ...listed(item), triggers: item.triggers ?? [], ...triggerStatus(item.id),
+          triggerInputs: workflowTriggerInputs(item) })) };
+      case "show": {
+        const workflow = definition(input.id);
+        return { workflow, ...triggerStatus(workflow.id), triggerInputs: workflowTriggerInputs(workflow) };
+      }
       case "remove": return serial(async () => {
         definition(input.id);
         store.removeDefinition(input.id);

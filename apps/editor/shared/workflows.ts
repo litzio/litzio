@@ -1,7 +1,7 @@
 import type { OperationReceipt } from "@litzio/plugin-sdk";
 import type { AiProvider, AssistantSettings } from "./assistant.ts";
 
-/** Host operations `workflows.<action>`; one JSON route shared by the CLI and later screens. */
+/** Host operations `workflows.<action>`; one JSON route shared by the CLI and Editor. */
 export const WORKFLOWS_API = "/api/workflows";
 export const WORKFLOW_REQUEST_BYTES = 1024 * 1024;
 export const WORKFLOW_ACTIONS = ["register", "list", "show", "remove", "enable", "disable", "start", "runs", "run-show", "approve", "reject", "cancel", "retry"] as const;
@@ -16,6 +16,9 @@ export const WORKFLOW_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat
 export type WorkflowScheduleTrigger = { kind: "interval"; minutes: number }
   | { kind: "daily"; time: string; days?: (typeof WORKFLOW_WEEKDAYS[number])[] };
 export type WorkflowDefinition = { id: string; name: string; triggers?: (WorkflowFolderTrigger | WorkflowScheduleTrigger)[]; steps: (WorkflowPluginStep | WorkflowApprovalStep | WorkflowAssistantStep)[] };
+export type WorkflowSummary = Pick<WorkflowDefinition, "id" | "name"> & {
+  steps: string[]; triggers: NonNullable<WorkflowDefinition["triggers"]>; enabled: boolean; nextRunAt?: string; triggerInputs: string[];
+};
 
 /** Words of ADR-0025 and the plugin job lookup convention; `queued` also marks a step not yet started. */
 export type WorkflowRunState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";

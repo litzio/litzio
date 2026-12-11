@@ -1,0 +1,20 @@
+.workflow-inputs, .workflow-input {
+  display: grid;
+  gap: var(--space-4);
+}
+.workflow-input { gap: var(--space-2); }
+.workflow-input > :is(input, button) { min-width: 0; }
+.workflow-actions, .workflow-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.workflow-surface .settings-label { min-width: 0; overflow-wrap: anywhere; }
+.workflow-clip { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workflow-approval-message { flex-basis: 100%; white-space: pre-wrap; }
+.workflow-run-link { padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
+.workflow-result { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.workflow-result-object { margin: 0; }
+.workflow-result-object dd { margin-inline-start: var(--space-3); }
+.workflow-result-list { margin: 0; padding-inline-start: var(--space-4); }
