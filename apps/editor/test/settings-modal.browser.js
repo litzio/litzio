@@ -35,7 +35,16 @@ async (page, { expect, screenshots }) => {
     expect(await tabState()).toEqual(originalTabs);
   }
 
-  // Create a real local recovery record so the destructive action is user-reachable.
+  await opener.click();
+  await expect(settings).toBeVisible();
+  await page.reload();
+  await expect(editor).toBeVisible();
+  await expect(opener).toBeEnabled();
+  await expect(settings).toHaveCount(0);
+  expect(await tabState()).toEqual(originalTabs);
+
+  // Create a real local recovery record so the destructive action is reachable.
+  await editor.click();
   await page.keyboard.type('Settings verification. ');
   await opener.click();
   const recovery = settings.getByRole('button', { name: 'Saving & recovery', exact: true });

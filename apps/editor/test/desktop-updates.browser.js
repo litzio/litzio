@@ -776,7 +776,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
         }));
         screenResults.push({language,width,category,...geometry,scrollState});
         await capture(`settings-${language}-${category}-${width}`);
-        const lastControl = dialog.locator('main button, main select, main input').last();
+        const lastControl = dialog.locator('.settings-content :is(button, select, input):visible').last();
         await lastControl.scrollIntoViewIfNeeded();
         check(await lastControl.isVisible(), `Last control unreachable at ${width}/${category}`);
         await dialog.locator('.settings-content').evaluate(n => n.scrollTop = 0);

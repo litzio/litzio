@@ -125,6 +125,7 @@ export const STABLE_SCENARIOS = [
   "assistant-history",
   "assistant-settings",
   "assistant-tabs",
+  "settings-modal",
 ];
 
 /** These scenarios inspect notification content, actions, history or stacking.
