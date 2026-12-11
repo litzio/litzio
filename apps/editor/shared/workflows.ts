@@ -3,21 +3,25 @@ import type { OperationReceipt } from "@litzio/plugin-sdk";
 /** Host operations `workflows.<action>`; one JSON route shared by the CLI and later screens. */
 export const WORKFLOWS_API = "/api/workflows";
 export const WORKFLOW_REQUEST_BYTES = 1024 * 1024;
-export const WORKFLOW_ACTIONS = ["register", "list", "show", "remove", "start", "runs", "run-show", "cancel", "retry"] as const;
+export const WORKFLOW_ACTIONS = ["register", "list", "show", "remove", "start", "runs", "run-show", "approve", "reject", "cancel", "retry"] as const;
 export type WorkflowAction = typeof WORKFLOW_ACTIONS[number];
 
 export type WorkflowPluginStep = { id: string; kind: "plugin"; operation: string; input?: Record<string, unknown> };
-export type WorkflowDefinition = { id: string; name: string; steps: WorkflowPluginStep[] };
+export type WorkflowApprovalStep = { id: string; kind: "approval"; title: string; message?: string };
+export type WorkflowDefinition = { id: string; name: string; steps: (WorkflowPluginStep | WorkflowApprovalStep)[] };
 
 /** Words of ADR-0025 and the plugin job lookup convention; `queued` also marks a step not yet started. */
-export type WorkflowRunState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
+export type WorkflowRunState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";
 export type WorkflowFailure = { code: string; message: string };
 export type WorkflowStepRecord = {
   id: string;
-  operation: string;
+  operation?: string;
   state: WorkflowRunState;
   startedAt?: string;
   endedAt?: string;
+  /** Resolved approval text, stored when the run reaches the approval step. */
+  title?: string;
+  message?: string;
   /** Input after `{{…}}` substitution, as sent to the operation. */
   input?: unknown;
   /** Output of a starting operation that declares a `status` pair. */
@@ -40,9 +44,10 @@ export type WorkflowRun = {
   endedAt?: string;
   steps: WorkflowStepRecord[];
 };
-export type WorkflowRunSummary = Pick<WorkflowRun, "id" | "workflow" | "state" | "createdAt" | "queuedAt" | "endedAt"> & {
+export type WorkflowRunSummary = Pick<WorkflowRun, "id" | "workflow" | "state" | "createdAt" | "queuedAt" | "endedAt">
+  & Pick<WorkflowStepRecord, "title" | "message" | "startedAt"> & {
   name: string;
-  /** The step that is running or ended the run. */
+  /** The step that is running, waiting for approval or ended the run. */
   step?: string;
 };
 export type WorkflowIssue = { path: string; message: string };

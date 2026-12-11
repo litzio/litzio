@@ -3,16 +3,27 @@ import path from "node:path";
 import { commitFile, createFile, decodeUtf8, prepareFileCreation, textRevision } from "@litzio/file-commit";
 import { z } from "zod";
 import type { WorkflowDefinition, WorkflowRun } from "../../shared/workflows.ts";
-import { definitionSchema } from "./definition.ts";
+import { approvalTextSchema, definitionSchema } from "./definition.ts";
 
 const DEFINITION_FILE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.json$/;
 const RUN_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/;
-const state = z.enum(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]);
+const state = z.enum(["queued", "running", "waiting", "succeeded", "failed", "cancelled", "interrupted"]);
 const runSchema = z.looseObject({
   id: z.string(), workflow: z.string(), definition: definitionSchema, trigger: z.record(z.string(), z.unknown()),
   state, createdAt: z.string(), queuedAt: z.string(), endedAt: z.string().optional(),
-  steps: z.array(z.looseObject({ id: z.string(), operation: z.string(), state })),
-}).refine(run => run.steps.length === run.definition.steps.length);
+  steps: z.array(z.looseObject({
+    id: z.string(), operation: z.string().optional(), state, startedAt: z.string().optional(),
+    title: approvalTextSchema.shape.title.optional(), message: approvalTextSchema.shape.message,
+  })),
+}).refine(run => {
+  if (run.steps.length !== run.definition.steps.length) return false;
+  const waiting = run.steps.filter(step => step.state === "waiting");
+  return waiting.length === (run.state === "waiting" ? 1 : 0) && run.steps.every((step, index) => {
+    const definition = run.definition.steps[index]!;
+    if (definition.kind === "plugin") return step.operation !== undefined && step.state !== "waiting";
+    return step.state !== "waiting" || (step.id === definition.id && step.title !== undefined && step.startedAt !== undefined);
+  });
+});
 
 /**
  * Host-owned workflow files: `definitions/<id>.json` (one readable file per workflow) and

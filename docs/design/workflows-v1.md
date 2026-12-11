@@ -1,9 +1,9 @@
 # 업무 흐름 v1
 
 - Status: Implemented
-- Last verified: 2026-12-11 — 합성 플러그인의 짧은 작업과 `status`·`cancel` 짝이 있는 오래 걸리는 작업으로 등록 거부, 값 넘기기, 단계 실패와 다시 실행, 차례 실행, 취소, Host 종료·재시작 뒤 `interrupted`를 Host 단위 검사와 CLI 검사로 확인했다([#2384](https://github.com/litzio/litzio/issues/2384)).
+- Last verified: 2026-12-11 — 합성 플러그인으로 수동 실행·취소·중단([#2384](https://github.com/litzio/litzio/issues/2384)), 승인 대기의 줄 처리·복원과 CLI 승인·거절([#2386](https://github.com/litzio/litzio/issues/2386))을 확인했다.
 - Authority: [ADR-0025](../adr/0025-workflows.md), [ADR-0015](../adr/0015-shared-host-operations.md)
-- Scope: Host가 보관하는 흐름의 등록과 수동 실행, 플러그인 단계, 공용 작업 `workflows.*`와 CLI `workflows`.
+- Scope: Host가 보관하는 흐름의 등록과 수동 실행, 플러그인·사람 승인 단계, 공용 작업 `workflows.*`와 CLI `workflows`.
 
 ## 흐름 파일
 
@@ -16,6 +16,8 @@
   "steps": [
     { "id": "transcribe", "kind": "plugin", "operation": "example.meeting-notes.transcribe",
       "input": { "path": "{{trigger.file}}" } },
+    { "id": "review", "kind": "approval", "title": "전사 확인",
+      "message": "{{steps.transcribe.path}}를 확인하고 승인하세요." },
     { "id": "rename", "kind": "plugin", "operation": "example.files.rename",
       "input": { "path": "{{steps.transcribe.path}}", "name": "{{trigger.name}}-전사" } }
   ]
@@ -23,18 +25,19 @@
 ```
 
 - 최상위 칸은 `id`, `name`, `steps`뿐이다. `id`와 단계 `id`는 영문 소문자와 숫자를 하이픈 하나로 잇고 영문자로 시작한다. `name`은 비어 있지 않은 한 줄이다. 단계는 한 개 이상이다.
-- 단계는 `{ "id", "kind": "plugin", "operation": "<pluginId>.<operationId>", "input"? }`이다. `input`은 그 작업의 입력 객체이며 생략하면 `{}`다.
-- 이 칸 밖의 최상위 칸(예: `triggers`)과 `plugin` 밖의 단계 종류는 "아직 지원하지 않는다"는 이유로 등록에서 거부한다.
+- 플러그인 단계의 형식은 `{ "id", "kind": "plugin", "operation": "<pluginId>.<operationId>", "input"? }`이다. `input`은 그 작업의 입력 객체이며 생략하면 `{}`다.
+- 사람 승인 단계의 형식은 `{ "id", "kind": "approval", "title", "message"? }`이다. `title`은 비어 있지 않은 한 줄이고 `message`는 선택 문자열이다.
+- 이 칸 밖의 최상위 칸(예: `triggers`)과 `plugin`·`approval` 외의 단계 종류는 "아직 지원하지 않는다"는 이유로 등록에서 거부한다.
 
 ### 값 넘기기
 
-`input`의 문자열 값에 `{{trigger.<이름>}}`(수동 실행 입력의 값)과 `{{steps.<단계 id>.<이름>}}`(앞 단계 결과의 값)을 쓴다. 단순 치환이며 식·함수·조건은 없다.
+`input`의 문자열 값과 승인 단계의 `title`·`message`에 `{{trigger.<이름>}}`(수동 실행 입력의 값)과 `{{steps.<단계 id>.<이름>}}`(앞 단계 결과의 값)을 쓴다. 단순 치환이며 식·함수·조건은 없다.
 
 - 문자열 전체가 참조 하나이면 그 값을 형식 그대로 넣는다(수·객체 포함).
 - 다른 글자와 섞이면 값의 글자 형태를 넣는다. 이때 값은 문자열·수·참·거짓이어야 하며, 아니면 그 단계는 `invalid_value`로 실패한다.
 - 이름은 결과의 최상위 칸 이름이다. 가리킨 값이 없으면 그 단계는 작업을 부르지 않고 `missing_value`로 실패한다.
 
-단계의 결과는 짝 없는 작업이면 그 작업의 출력, `status` 짝이 있는 작업이면 상태 작업이 `succeeded`와 함께 돌려준 `result`다([업무 흐름 단계](plugin-stage1-v1.md#업무-흐름-단계-2379)).
+플러그인 단계의 결과는 짝 없는 작업이면 그 작업의 출력, `status` 짝이 있는 작업이면 상태 작업이 `succeeded`와 함께 돌려준 `result`다([업무 흐름 단계](plugin-stage1-v1.md#업무-흐름-단계-2379)). 승인 단계는 결과 값을 내지 않는다. 승인 문구는 해당 단계가 시작될 때 치환한다. 치환된 값이 제목·메시지의 형식에 맞지 않으면 `invalid_value`로 실패한다.
 
 ## 등록
 
@@ -55,6 +58,7 @@
 `workflows.start`가 실행 하나를 만들고 줄에 세운다. 실행은 시작할 때의 흐름 정의와 수동 입력(`trigger`)을 함께 저장하므로, 그 뒤 흐름을 다시 등록하거나 지워도 그 실행은 저장된 정의로 이어 간다.
 
 - 같은 흐름 `id`의 실행은 한 번에 하나만 단계를 실행하고 나머지는 도착한 순서대로 기다린다. 다른 흐름은 따로 돈다.
+- 한 번에 작업 하나만 받는 플러그인을 여러 흐름이 함께 쓰면, 다른 작업이 진행 중일 때 시작을 요청한 흐름의 단계는 플러그인이 반환한 작업 오류로 실패하며 다시 실행해야 한다.
 - 단계는 위에서 아래로 하나씩 실행한다. 성공하면 다음 단계로 가고, 실패·취소되면 실행은 거기서 끝난다.
 - 플러그인 단계는 외부 CLI의 `operation invoke`와 같은 Host 공개 작업 호출 경로(입력·출력 검증과 receipt)를 쓰며 쓰기 작업도 부른다. 단계 기록의 `receipt`는 그 호출의 receipt다.
 - 짝 없는 작업은 출력이 결과다. `status` 짝이 있는 작업은 시작 출력을 `job`에 두고, 선언된 대응으로 상태 작업을 2초마다 조회한다. `queued`·`running`이면 계속 조회하고, `succeeded`면 `result`가 결과다. `failed`·`cancelled`·`not_found`는 `job_<state>` 코드와 상태 작업의 `message`로 단계 실패다. 조회 호출 자체의 실패는 `status_failed`로 단계 실패다. 전체 시간 한도와 자동 재시도는 없다.
@@ -62,19 +66,33 @@
 
 ### 상태
 
-실행과 단계의 상태는 `queued`·`running`·`succeeded`·`failed`·`cancelled`·`interrupted`다. 아직 시작하지 않은 단계도 `queued`다. 실행 기록은 `workflows/runs/<실행 id>.json`이며 단계마다 `state`, 시작·끝 시각(UTC ISO 8601), 치환한 `input`, `job`, `result`, `receipt`, 취소 작업의 `cancelReceipt`, 실패의 `error: {code, message}`를 담는다. 실행기가 기록을 소유하고 메모리의 값으로 파일을 교체하므로 실행 기록의 수동 편집은 지원하지 않는다. 기록을 지우는 정책은 없다.
+실행과 단계의 상태는 `queued`·`running`·`waiting`·`succeeded`·`failed`·`cancelled`·`interrupted`다. 아직 시작하지 않은 단계도 `queued`다. 실행 기록은 `workflows/runs/<실행 id>.json`이다. 단계 기록은 `state`, 시작·끝 시각(UTC ISO 8601), 플러그인 작업의 치환한 `input`·`job`·`result`·`receipt`·`cancelReceipt`, 승인 단계의 치환한 `title`·`message`, `error: {code, message}`를 해당하는 경우 담는다. 실행기가 기록을 소유하고 메모리의 값으로 파일을 교체하므로 실행 기록의 수동 편집은 지원하지 않는다. 기록을 지우는 정책은 없다.
 
 실행기는 `running` 상태를 디스크에 저장한 뒤 플러그인을 부른다. 시작 기록을 저장하지 못하면 경고를 남기고 플러그인을 호출하지 않으며, 해당 실행은 `queued` 상태로 남겨 둔 채 줄에서 빼고 다음 실행을 진행한다. 이 실행이 필요 없으면 `cancel`로 끝낼 수 있으며, 그대로 두면 다음 Host 시작 때 줄에 서서 실행된다.
 
-`start`·`retry`·대기 실행의 `cancel`이 요청한 변경을 저장하지 못하면 `failure` receipt를 반환한다. 이미 실행한 단계의 결과를 저장하지 못하면 경고를 남긴다.
+`start`·`retry`·`approve`·`reject`·대기 실행의 `cancel`은 요청한 변경을 저장한 뒤 조회에 반영한다. 저장하지 못하면 `failure` receipt를 반환한다. 실행 중 생긴 단계 결과나 대기 상태를 저장하지 못하면 현재 상태를 메모리에 유지하고 경고를 남긴다. 다음 공용 요청이 시작될 때와 Host가 종료될 때 저장에 실패한 실행의 최신 기록을 한 번씩 다시 저장한다.
+
+### 사람 승인
+
+승인 단계에 이르면 단계와 실행을 `waiting`으로 바꾸고 치환된 문구와 함께 저장을 시도한 뒤 같은 흐름의 줄에서 자리를 비운다. 저장에 실패해도 메모리의 대기는 승인·거절·취소를 받는다. `run-show`의 단계 기록과 `runs`의 요약에서 대기 단계의 ID, `title`, 선택적 `message`, 대기를 시작한 시각인 `startedAt`을 볼 수 있다. 대기 기한은 없다.
+
+- `workflows.approve`는 지정한 대기 단계를 `succeeded`로 끝낸다. 실행을 같은 흐름의 줄 뒤에 세워 다음 단계부터 이어 간다. 마지막 단계의 승인이면 실행도 바로 `succeeded`가 된다.
+- `workflows.reject`는 지정한 단계와 실행을 `cancelled`로 끝내고 단계에 `approval_rejected` 오류를 기록한다. `retry`하면 이 승인 단계부터 다시 시작한다.
+- 두 작업은 실행 ID와 단계 ID를 함께 받는다. 실행이 없으면 `run_not_found`(404), 요청한 단계가 승인 대기 중이 아니면 `approval_not_waiting`(409)을 반환한다.
+
+`retry`로 다시 열린 승인 대기는 같은 실행 ID와 단계 ID로 응답을 받는다. 다시 열리기 전에 준비한 승인·거절 요청도 새 대기에 적용된다.
 
 ### 취소
 
 `workflows.cancel`은 기다리던 실행을 바로 `cancelled`로 끝낸다. 플러그인 준비를 기다리는 동안 취소하면 작업을 부르기 전에 단계를 `cancelled`로 끝낸다. 실행 중이면 이미 보낸 작업 호출이 끝나기를 기다린다. 그 호출의 결과는 그대로 기록하고 다음 단계는 시작하지 않는다. 이미 보낸 마지막 짧은 작업이 성공하면 실행은 `succeeded`로 끝난다. 상태를 조회하던 단계에 `cancel` 짝이 있으면 선언된 대응으로 그 작업을 부르고 단계를 `cancelled`로 끝낸다. 실행은 `cancelled`다. `cancel` 짝이 없는 오래 걸리는 작업을 취소하면 흐름은 멈추지만 플러그인의 작업은 계속될 수 있다. 이미 끝난 실행의 취소는 `run_ended`로 거부한다.
 
+취소 요청은 실행이 끝나고 종료 기록이 저장된 경우에만 성공으로 응답한다. 종료 기록을 저장하지 못하면 `failure`를 반환한다.
+
 ### Host 종료와 재시작
 
-실행은 Host가 켜져 있는 동안에만 돈다. Host가 닫힐 때 실행 중이던 단계는 `interrupted`, 실행도 `interrupted`가 된다. 이미 보낸 작업 호출은 끝난 뒤 그 결과를 기록한다. Host가 강제로 끝나 기록이 `running`으로 남으면 다음 시작 때 그 단계와 실행을 `interrupted`로 바꾼다. 모든 단계가 이미 성공한 실행은 `succeeded`로 끝낸다. 중단된 실행은 다시 시작하지 않는다. 줄에서 기다리던 실행은 다음 시작 때 같은 순서로 다시 줄에 선다. 구조가 맞지 않는 흐름 정의나 실행 기록 파일은 디스크에 두고 경고와 함께 건너뛴다.
+단계 결과나 승인 대기를 저장하지 못한 채 Host가 꺼지면 다음 시작 때 디스크에 남은 기록을 기준으로 실행과 실행 중이던 단계를 `interrupted`로 복원한다. 다시 실행하면 결과가 저장되지 않은 단계의 작업이 다시 호출될 수 있다.
+
+실행은 Host가 켜져 있는 동안에만 돈다. Host가 닫힐 때 실행 중이던 단계는 `interrupted`, 실행도 `interrupted`가 된다. 이미 보낸 작업 호출은 끝난 뒤 그 결과를 기록한다. Host가 강제로 끝나 기록이 `running`으로 남으면 다음 시작 때 그 단계와 실행을 `interrupted`로 바꾼다. 모든 단계가 이미 성공한 실행은 `succeeded`로 끝낸다. 중단된 실행은 다시 시작하지 않는다. 줄에서 기다리던 실행은 다음 시작 때 같은 순서로 다시 줄에 선다. 승인 대기 중이던 실행은 줄에 서지 않고 `waiting` 상태로 복원되며 승인·거절·취소를 받을 수 있다. 구조가 맞지 않는 흐름 정의나 실행 기록 파일은 디스크에 두고 경고와 함께 건너뛴다.
 
 ### 다시 실행
 
@@ -91,8 +109,10 @@
 | `show <id>` | `{id}` | `{workflow}` — 등록한 정의 |
 | `remove <id>` | `{id}` | `{id}` |
 | `start <id> [--input <json-file>]` | `{id, input?}` | `{run}` — `input` 객체가 `trigger` |
-| `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, createdAt, queuedAt, endedAt?, step?}]}` — 최근 순 |
+| `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, createdAt, queuedAt, endedAt?, step?, title?, message?, startedAt?}]}` — 최근 순. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. |
 | `run-show <run>` | `{run}` | `{run}` |
+| `approve <run> <step>` | `{run, step}` | `{run}` |
+| `reject <run> <step>` | `{run, step}` | `{run}` |
 | `cancel <run>` | `{run}` | `{run}` |
 | `retry <run>` | `{run}` | `{run}` |
 
@@ -100,4 +120,4 @@ CLI는 `--host <origin> --json`이 필요하고 지정한 Host만 쓴다. 파일
 
 ## 검증
 
-`pnpm --filter @litzio/editor exec tsx --test test/workflows.test.ts`가 합성 플러그인으로 등록 거부, 값 넘기기, 단계 실패와 다시 실행, 차례 실행과 취소, Host 종료·재시작 뒤 `interrupted`, CLI의 Host 작업 호출을 확인한다. 실제 회의록 플러그인의 전사, 큰 실행 기록, 여러 Host 프로세스가 한 데이터 폴더를 함께 쓰는 경우는 확인하지 않았다.
+`pnpm --filter @litzio/editor exec tsx --test test/workflows.test.ts`가 합성 플러그인으로 등록 거부, 값 넘기기, 단계 실패와 다시 실행, 차례 실행과 취소, Host 종료·재시작 뒤 `interrupted`와 `waiting`의 복원, 승인 뒤 줄 순서, 거절·중복 처리·저장 실패, CLI의 Host 작업 호출을 확인한다. 실제 회의록 플러그인의 전사, 큰 실행 기록, 여러 Host 프로세스가 한 데이터 폴더를 함께 쓰는 경우는 확인하지 않았다.

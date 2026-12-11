@@ -16,7 +16,13 @@ export type WorkflowOperationLookup = (operation: string) => Promise<WorkflowOpe
 const SUPPORTED_KEYS = ["id", "name", "steps"];
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, "Use lowercase letters and digits separated by single hyphens, starting with a letter");
 const name = z.string().refine(value => value.trim().length > 0 && !/[\r\n]/u.test(value), "Expected a non-empty single-line name").transform(value => value.trim());
-const step = z.strictObject({ id, kind: z.literal("plugin"), operation: z.string().min(1), input: z.record(z.string(), z.unknown()).optional() });
+const plugin = z.strictObject({ id, kind: z.literal("plugin"), operation: z.string().min(1), input: z.record(z.string(), z.unknown()).optional() });
+export const approvalTextSchema = z.strictObject({
+  title: z.string().refine(value => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value), "Expected a non-empty single-line title"),
+  message: z.string().optional(),
+});
+const approval = z.strictObject({ id, kind: z.literal("approval"), ...approvalTextSchema.shape });
+const step = z.discriminatedUnion("kind", [plugin, approval]);
 export const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step") });
 
 const pathText = (parts: readonly PropertyKey[]) => parts.reduce<string>((text, part) =>
@@ -27,10 +33,12 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 /** Later slices add these; refuse them by name rather than ignoring them. */
 function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
   const issues = Object.keys(raw).filter(key => !SUPPORTED_KEYS.includes(key))
-    .map(key => ({ path: key, message: `"${key}" is not supported yet. Workflows start manually and have plugin steps only.` }));
+    .map(key => ({ path: key, message: `"${key}" is not supported yet. Workflows start manually.` }));
   if (Array.isArray(raw.steps)) raw.steps.forEach((value, index) => {
     const kind = record(value)?.kind;
-    if (typeof kind === "string" && kind !== "plugin") issues.push({ path: `steps[${index}].kind`, message: `Step kind "${kind}" is not supported yet. Use "plugin".` });
+    if (typeof kind === "string" && kind !== "plugin" && kind !== "approval") {
+      issues.push({ path: `steps[${index}].kind`, message: `Step kind "${kind}" is not supported yet. Use "plugin" or "approval".` });
+    }
   });
   return issues;
 }
@@ -73,7 +81,10 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
     if (names.has(current.id)) {
       issues.push({ path: `${at}.id`, message: `Step id "${current.id}" is used more than once.` });
     }
-    for (const found of references(current.input ?? {}, `${at}.input`)) {
+    const referenced = current.kind === "approval"
+      ? [...references(current.title, `${at}.title`), ...references(current.message, `${at}.message`)]
+      : references(current.input ?? {}, `${at}.input`);
+    for (const found of referenced) {
       const reference = found.reference;
       if (!reference) { issues.push({ path: found.path, message: `${found.text} is not a value reference. Use {{trigger.<name>}} or {{steps.<step id>.<name>}}.` }); continue; }
       if (reference.source !== "steps") continue; // Manual input is checked when a run reaches this step.
@@ -82,6 +93,10 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
       if (declared && !declared.includes(reference.name)) {
         issues.push({ path: found.path, message: `${found.text}: "${reference.name}" is not declared in the result schema of step "${reference.step}".` });
       }
+    }
+    if (current.kind === "approval") {
+      if (!names.has(current.id)) names.set(current.id, []);
+      continue;
     }
     const declaration = await lookup(current.operation);
     let available: string[] | undefined;
