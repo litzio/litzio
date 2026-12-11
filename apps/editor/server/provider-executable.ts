@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
 
 /** Adjustable: one diagnostics run reads the saved Windows PATH once; a later run reads it again. */
@@ -17,7 +17,7 @@ export function findExecutable(name: string, env: NodeJS.ProcessEnv = process.en
       const trimmed = directory.trim().replace(/^"|"$/g, "");
       if (!trimmed) continue;
       const file = path.join(trimmed, `${name}${extension}`);
-      if (existsSync(file)) return file;
+      if (existsSync(file) || windows && executionAlias(file)) return file;
     }
     return null;
   };
@@ -40,6 +40,11 @@ export function savedWindowsPath(env: NodeJS.ProcessEnv = process.env): string[]
   }).filter(entry => entry.trim());
   savedPath = { entries, readAt: Date.now() };
   return entries;
+}
+
+/** App execution aliases (winget in WindowsApps) are reparse points that stat cannot follow but a launch can. */
+function executionAlias(file: string) {
+  try { return !lstatSync(file).isDirectory(); } catch { return false; }
 }
 
 function expand(value: string, env: NodeJS.ProcessEnv) {

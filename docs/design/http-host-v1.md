@@ -18,6 +18,10 @@ AI는 daemon 공식 기능이며 현재 계약은 [비서 계약](main-agent-v1.
 
 An entry may include `activity: { status, summary, turnId? }`. The values of `status` are `waitingForUser`, `inProgress`, `failed`, and `completed`. Only `failed` and `completed` include the last turn's `turnId`. `summary` is a single line of up to 160 characters. The Host computes activity from its live conversations and omits the field when activity is unknown or inapplicable. Activity applies to the list response. See [Main agent](main-agent-v1.md#대화와-표시) for status priority and summary sources.
 
+## Assistant provider CLI runs (#1904, #2415)
+
+`/api/assistant/provider-update`, `/api/assistant/provider-install` and `/api/assistant/provider-login` share one daemon-memory run per executable (`codex` or `copilot`); `GET ?provider=` on any of them returns it with its `action` (`update`, `install` or `login`). `POST` starts the route's action (`{ provider }`; sign-in also takes `deviceCode: boolean`) and is refused while any run of that executable is in progress. Installation and sign-in accept only `copilot`; installation runs winget on a Windows Host and is refused elsewhere or when the CLI is already installed. `DELETE /api/assistant/provider-login` (`{ provider }`) ends a running sign-in. The matching CLI commands are `assistant provider-update|provider-install|provider-login <cli> … --host <origin>`. Behavior and screens follow the [Assistant contract](main-agent-v1.md#copilot-cli-설치와-로그인).
+
 ## Assistant provider approvals (#1536)
 
 The existing assistant conversations answer operation (HTTP and CLI) also responds

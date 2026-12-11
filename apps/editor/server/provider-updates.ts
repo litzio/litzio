@@ -1,13 +1,16 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import type { ProviderCli, ProviderUpdate, ProviderVersion } from "../shared/assistant.ts";
+import type { ProviderCli, ProviderCliAction, ProviderUpdate, ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
+import { findExecutable } from "./provider-executable.ts";
 
-/** Adjustable: a stalled CLI update is ended and reported as failed. */
+/** Adjustable: a stalled CLI update, installation or sign-in is ended and reported as failed. */
 const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
 /** Adjustable: latest-release reads are reused this long; the settings screen does not poll. */
 const LATEST_RELEASE_CACHE_MS = 10 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
+/** The Host installs only the Copilot CLI, with winget's official package. */
+export const COPILOT_WINGET_ARGS = ["install", "--id", "GitHub.Copilot", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
 
 /**
  * Executable differences. Both CLIs update themselves with `update` and resolve "latest" from these
@@ -43,17 +46,25 @@ function listsUpdate(bin: string): Promise<boolean> {
   return new Promise(resolve => execFile(command, ["--help"], { shell, windowsHide: true, timeout: 5000 }, (error, out) => resolve(!error && /^\s+update\s/m.test(out))));
 }
 
-/** Target Host owner of provider CLI updates, one run per executable; nothing here is persisted. */
+/** A run the Host starts for an executable: its own update, its installation or the Copilot sign-in. */
+export type ProviderCliRequest = { action: ProviderCliAction; deviceCode?: boolean };
+
+/**
+ * Target Host owner of a provider CLI's own runs: updates, installation and sign-in share one run per executable, so
+ * none of them replaces the executable while another uses it. Nothing here is persisted.
+ */
 export class ProviderUpdates {
   private runs = new Map<ProviderCli, ProviderUpdate>();
   private releases = new Map<ProviderCli, { version: string; checkedAt: number }>();
   private children = new Map<ProviderCli, { child: ChildProcessWithoutNullStreams; timer: ReturnType<typeof setTimeout> }>();
   private closed = false;
-  constructor(private executable: (provider: ProviderCli) => string | null, private options: { latest?: (provider: ProviderCli) => Promise<string>; timeoutMs?: number } = {}) {}
+  /** `installer`: the winget the Host installs with; tests and other platforms pass their own. */
+  constructor(private executable: (provider: ProviderCli) => string | null, private options: { latest?: (provider: ProviderCli) => Promise<string>; timeoutMs?: number; installer?: () => string | null; platform?: NodeJS.Platform } = {}) {}
 
+  private get installs() { return (this.options.platform ?? process.platform) === "win32"; }
   async version(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
     const bin = this.executable(provider);
-    if (!bin) return { versionStatus: "unknown", updateUnavailable: "missing" };
+    if (!bin) return { versionStatus: "unknown", updateUnavailable: "missing", ...(provider === "copilot" && this.installs ? { installable: true } : {}) };
     // The comparison serves the update command; without one, no release request is made.
     if (!await listsUpdate(bin)) return { versionStatus: "unknown", updateUnavailable: "unsupported" };
     const release = await this.release(provider);
@@ -77,13 +88,19 @@ export class ProviderUpdates {
   state(provider: ProviderCli): ProviderUpdate { return this.runs.get(provider) ?? { provider, status: "idle", output: "" }; }
 
   /**
-   * Runs the executable's own `update`. The run stays "running" until `finished` has re-read the Host state,
-   * so a screen that sees the result also sees the new version. `finished` reports whether a turn deferred the relaunch.
+   * Runs the executable's own `update`, installs it, or runs `copilot login`. The run stays "running" until `finished`
+   * has re-read the Host state, so a screen that sees the result also sees the new state. `finished` reports whether a
+   * turn deferred the relaunch.
    */
-  start(provider: ProviderCli, finished: (succeeded: boolean) => Promise<boolean>): ProviderUpdate {
+  start(provider: ProviderCli, finished: (succeeded: boolean) => Promise<boolean>, request: ProviderCliRequest = { action: "update" }): ProviderUpdate {
     if (this.closed) throw new Error("The Assistant Host is closing.");
-    if (this.runs.get(provider)?.status === "running") throw new Error(`An update of the ${provider} CLI is already running.`);
-    const state: ProviderUpdate = { provider, status: "running", startedAt: Date.now(), output: "" };
+    const { action } = request;
+    if (action !== "update" && provider !== "copilot") throw new Error(`The Host ${action === "install" ? "installs" : "signs in with"} only the copilot CLI.`);
+    if (action === "install" && !this.installs) throw new Error("Installing the CLI is not supported on this Host.");
+    const current = this.runs.get(provider);
+    if (current?.status === "running") throw new Error(`The ${provider} CLI is busy: its ${current.action ?? "update"} is already running.`);
+    if (action === "install" && this.executable(provider)) throw new Error(`The ${provider} CLI is already installed on the Host.`);
+    const state: ProviderUpdate = { provider, action, status: "running", startedAt: Date.now(), output: "", ...(action === "login" ? { loginMethod: request.deviceCode ? "device-code" : "browser" } : {}) };
     // The last run stays in daemon memory: reopening the screen shows its progress or result.
     this.runs.set(provider, state);
     void (async () => {
@@ -94,18 +111,44 @@ export class ProviderUpdates {
     })();
     return state;
   }
-  private async run(state: ProviderUpdate): Promise<boolean> {
+  /** Ends a running sign-in at a person's request; updates and installation have no cancel. */
+  async cancel(provider: ProviderCli) {
+    const state = this.runs.get(provider), running = this.children.get(provider);
+    if (state?.status !== "running" || state.action !== "login") throw new Error("No sign-in is running.");
+    state.cancelled = true;
+    if (running) await stopAgentProcess(running.child);
+    return state;
+  }
+  /** The process a run starts; updates and sign-in use the executable diagnostics found, never another one. */
+  private async command(state: ProviderUpdate): Promise<{ bin: string; args: string[] } | undefined> {
+    if (state.action === "install") {
+      const winget = (this.options.installer ?? (() => findExecutable("winget")))();
+      if (!winget) { state.error = "winget was not found on the Host."; return; }
+      return { bin: winget, args: COPILOT_WINGET_ARGS };
+    }
     const bin = this.executable(state.provider);
-    if (!bin) { state.error = "The CLI was not found on the Host."; return false; }
-    if (!await listsUpdate(bin)) { state.error = "This CLI version has no update command."; return false; }
-    if (this.closed) { state.error = "The Host closed before the update started."; return false; }
-    const { command, shell } = launcher(bin);
-    const child = spawn(command, ["update"], { shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    if (!bin) { state.error = "The CLI was not found on the Host."; return; }
+    if (state.action === "login") return { bin, args: ["login", ...(state.loginMethod === "device-code" ? ["--device-code"] : [])] };
+    if (!await listsUpdate(bin)) { state.error = "This CLI version has no update command."; return; }
+    return { bin, args: ["update"] };
+  }
+  private async run(state: ProviderUpdate): Promise<boolean> {
+    const run = await this.command(state);
+    if (!run) return false;
+    if (this.closed) { state.error = "The Host closed before the run started."; return false; }
+    if (state.cancelled) return false;
+    const { command, shell } = launcher(run.bin);
+    const child = spawn(command, run.args, { shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: process.env });
     child.stdin.end();
     const append = (decoder: StringDecoder) => (chunk: Buffer) => {
       // Progress control sequences are not readable output.
       const output = state.output + decoder.write(chunk).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
       if (output.length > OUTPUT_LIMIT) { state.output = output.slice(-OUTPUT_LIMIT); state.outputTruncated = true; } else state.output = output;
+      // The device flow prints where to go and the one-time code; the token itself stays in the CLI's own store.
+      if (state.loginMethod === "device-code" && !state.deviceCode) {
+        const url = state.output.match(/https:\/\/\S+\/login\/device\b\S*/)?.[0], code = state.output.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/)?.[0];
+        if (url && code) state.deviceCode = { url, code };
+      }
     };
     child.stdout.on("data", append(new StringDecoder("utf8")));
     child.stderr.on("data", append(new StringDecoder("utf8")));
@@ -115,13 +158,13 @@ export class ProviderUpdates {
     try {
       const [code, error] = await new Promise<[number | null, Error?]>(resolve => { child.once("error", error => resolve([null, error])); child.once("close", code => resolve([code])); });
       state.exitCode = code;
-      if (state.timedOut) state.error = `The update did not finish within ${Math.round(timeoutMs / 1000)} seconds.`;
-      else if (this.closed) state.error = "The Host closed during the update.";
+      if (state.timedOut) state.error = `The run did not finish within ${Math.round(timeoutMs / 1000)} seconds.`;
+      else if (this.closed) state.error = "The Host closed during the run.";
       else if (error) state.error = error.message;
-      return code === 0 && !state.timedOut && !this.closed;
+      return code === 0 && !state.timedOut && !this.closed && !state.cancelled;
     } finally { clearTimeout(timer); this.children.delete(state.provider); }
   }
-  /** Host shutdown ends running updates with the owned process tree and confirms their exit. */
+  /** Host shutdown ends running runs with the owned process tree and confirms their exit. */
   async close() {
     this.closed = true;
     const results = await Promise.allSettled([...this.children.values()].map(({ child, timer }) => { clearTimeout(timer); return stopAgentProcess(child); }));

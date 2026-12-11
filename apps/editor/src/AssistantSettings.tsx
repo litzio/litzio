@@ -3,7 +3,7 @@ import { Row, Section } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits } from "./AssistantAccountUsage.tsx";
-import { CliUpdateButton, CliUpdateResult, CliVersionStatus, useCliUpdate } from "./AssistantCliUpdate.tsx";
+import { CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, useCliUpdate } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { observeAssistantProvider } from "./assistant-api.ts";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -162,8 +162,8 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
     const status = (provider: AiProvider) => {
       const value = connections[provider];
       return !settings ? t("Checking…") : !value ? t("Checking…")
-        : /Codex .+ or later is required\./.test(value.error ?? "") ? t("Update required") : value.error ? t("Unavailable")
-        : value.account === null ? t("Login required") : value.connected && (providerEngine(provider) === "acp" || value.account) ? t("Available") : t("Unavailable");
+        : /Codex .+ or later is required\./.test(value.error ?? "") ? t("Update required") : value.account === null ? t("Login required")
+        : value.error ? t("Unavailable") : value.connected && (providerEngine(provider) === "acp" || value.account) ? t("Available") : t("Unavailable");
     };
     const date = (value?: number) => value ? new Date(value).toLocaleString() : t("Not checked");
     const filteredModels = models?.models.filter(item => `${item.displayName} ${item.model}`.toLowerCase().includes(search.toLowerCase()));
@@ -185,10 +185,11 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
           {ollama ? <>{ollamaAddress}
             {row(t("Connection"), ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics ? "Unavailable" : "Checking…")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliUpdateButton provider={providerCli(inspecting)} diagnostics={diagnostics} running={cliUpdate.update?.status === "running"} start={cliUpdate.start} /><code>{diagnostics?.path ?? "—"}</code></>)}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliActionButton provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /><code>{diagnostics?.path ?? "—"}</code></>)}
+          <CliDeviceCode run={cliUpdate.update} />
           <CliUpdateResult update={cliUpdate.update} problem={cliUpdate.problem} />
           {diagnostics?.storePowerShellOnly ? row("PowerShell 7", <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{t("Possible shell issue · Install standard PowerShell 7")}</TooltipTrigger><TooltipContent>{t("Only Microsoft Store PowerShell 7 was found. Codex may fail in restricted modes (CreateProcessAsUserW failed: 5). Replace it with the standard PowerShell 7 installer and run diagnostics again.")}</TooltipContent></Tooltip>) : null}
-          {ollama ? null : row(copilot ? "ACP" : "app-server", <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : "Unavailable")} reason={diagnostics?.error} />)}
+          {ollama ? null : row(copilot ? "ACP" : "app-server", <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : copilot && diagnostics?.account === null ? "Login required" : "Unavailable")} tone={copilot && diagnostics?.account === null ? "warning" : "error"} reason={diagnostics?.error} />)}
           {inspecting === "codex" ? <>{row(t("Account"), <>{diagnostics?.accountError ?? <AssistantAccount value={diagnostics} />}<code>account/read</code></>)}
           {row(t("Usage and limits"), <>{diagnostics?.rateLimitsError ?? <AssistantRateLimits value={diagnostics} />}<code>account/rateLimits/read</code></>)}
           {row(t("MCP servers"), <>{diagnostics?.mcpError ?? (diagnostics?.mcp?.length ? diagnostics.mcp.map(server => <div key={server.name}><p>{server.name} · {t(server.status === "connected" ? "Connected" : server.status === "starting" ? "Checking…" : "Unavailable")} · {t(server.authStatus === "oAuth" ? "oAuth" : server.authStatus === "bearerToken" ? "Token authentication" : server.authStatus === "notLoggedIn" ? "Login required" : server.authStatus === "unsupported" ? "No authentication" : "Not checked")}</p><details><summary>{t("Details")}</summary><code>{server.status} · {server.authStatus}</code></details></div>) : t("No MCP servers reported."))}<code>mcpServerStatus/list</code></>)}</> : null}
@@ -246,8 +247,8 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
 
 }
 
-function DiagnosticStatus({ label, reason }: { label: string; reason?: string }) {
+function DiagnosticStatus({ label, reason, tone = "error" }: { label: string; reason?: string; tone?: "error" | "warning" }) {
   return reason ? <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={reason} />}>
-    <Status variant="plain" tone="error" label={label} />
+    <Status variant="plain" tone={tone} label={label} />
   </TooltipTrigger><TooltipContent>{reason}</TooltipContent></Tooltip> : label;
 }

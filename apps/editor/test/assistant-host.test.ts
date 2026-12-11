@@ -405,6 +405,56 @@ test("provider CLI update is one Host run shared by HTTP and the explicit-Host C
   assert.equal(pids().length, 2, "the next send after the turn launches the updated CLI");
 });
 
+test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the explicit-Host CLI", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "litzio-provider-setup-"));
+  for (const folder of ["winget", "copilot", "bin"]) mkdirSync(path.join(root, folder));
+  const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124" });
+  const installed = path.join(root, "bin", path.basename(copilot.bin));
+  const winget = fakeProviderCli(path.join(root, "winget"), { version: "1", installFrom: copilot.bin, installTo: installed });
+  const agent = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: installed, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), "", "--fixture-auth-required"] });
+  // Found only once installed, as the Host's lookup would.
+  for (const acp of [agent.copilot, agent.ollama]) Object.defineProperty(acp, "executable", { get: () => existsSync(installed) ? installed : null });
+  useReleaseSource(agent, { latest: async () => "1.0.124", installer: () => winget.bin, platform: "win32" });
+  const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent });
+  const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
+  await listenForFetch(server);
+  const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
+  const request = (route: string, method: string, body?: unknown) => fetch(`${origin}${route}`, { method, headers: { "Content-Type": "application/json", Connection: "close" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const before = await (await request("/api/assistant/diagnostics?provider=copilot", "GET")).json() as any;
+  assert.deepEqual([before.path, before.installable], [null, true]);
+  const output: string[] = [], errors: string[] = [];
+  const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
+  const stderr = t.mock.method(process.stderr, "write", ((value: string) => { errors.push(value); return true; }) as typeof process.stderr.write);
+  try {
+    assert.equal(await runCliAsync(["assistant", "provider-install", "copilot", "--host", origin]), 0);
+    const install = JSON.parse(output.pop()!);
+    // The result carries diagnostics read again after the run: the CLI is found and asks for a sign-in.
+    assert.deepEqual([install.install.action, install.install.status, install.path, install.version], ["install", "succeeded", installed, "codex-cli 1.0.124"]);
+    const again = await request("/api/assistant/provider-install", "POST", { provider: "copilot" });
+    assert.equal(again.status, 400); assert.match((await again.json() as any).error, /already installed/);
+
+    const login = runCliAsync(["assistant", "provider-login", "copilot", "--device-code", "--host", origin]);
+    for (const deadline = Date.now() + 10_000; !errors.join("").includes("ABCD-1234");) {
+      if (Date.now() > deadline) throw new Error("The CLI did not print the device code.");
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.match(errors.join(""), /open https:\/\/github\.com\/login\/device and enter the code ABCD-1234/);
+    copilot.write({ approved: true });
+    assert.equal(await login, 0);
+    const signedIn = JSON.parse(output.pop()!);
+    assert.deepEqual([signedIn.login.status, signedIn.login.loginMethod, signedIn.loginRequired], ["succeeded", "device-code", true]);
+  } finally { stdout.mock.restore(); stderr.mock.restore(); }
+  // A person ends a browser sign-in; the run is not a failure to report.
+  copilot.write({ approved: false });
+  assert.equal((await request("/api/assistant/provider-login", "POST", { provider: "copilot" })).status, 200);
+  const cancelled = await (await request("/api/assistant/provider-login", "DELETE", { provider: "copilot" })).json() as any;
+  assert.equal(cancelled.cancelled, true);
+  let last: any;
+  while ((last = await (await request("/api/assistant/provider-login?provider=copilot", "GET")).json()).status === "running") await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepEqual([last.action, last.status, last.cancelled], ["login", "failed", true]);
+});
+
 test("question metadata and answers use the same HTTP and explicit-Host CLI conversation operations", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-question-http-"));
   const agent = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });

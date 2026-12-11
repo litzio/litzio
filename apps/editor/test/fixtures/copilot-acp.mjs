@@ -51,7 +51,9 @@ createInterface({ input: process.stdin }).on("line", line => {
   if (method === "initialize") { if (!hangInitialize) reply({ protocolVersion: 1, agentCapabilities: { loadSession: true }, agentInfo: { name: "fake-copilot", version: "1" } }); }
   else if (method === "session/new") {
     if (process.argv.includes("--fixture-session-error") || process.argv.includes("--fixture-session-error-once") && !existsSync(log + ".session")) {
-      if (log) writeFileSync(log + ".session", "failed"); send({ id, error: { code: -32000, message: "Copilot session fixture failure", data: { token: "must-not-be-displayed" } } }); return; }
+      if (log) writeFileSync(log + ".session", "failed"); send({ id, error: { code: -32603, message: "Copilot session fixture failure", data: { token: "must-not-be-displayed" } } }); return; }
+    // The Copilot CLI refuses a session with ACP's auth_required when no account is signed in.
+    if (process.argv.includes("--fixture-auth-required")) { send({ id, error: { code: -32000, message: "Authentication required" } }); return; }
     const sessionId = `copilot-${process.pid}-${++session}`;
     loaded.add(sessionId);
     // A later session (after the catalog) answers only once the test writes the release file.

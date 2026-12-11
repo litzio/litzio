@@ -37,6 +37,7 @@ export const ASSISTANT = {
   settingsRoute: "/api/assistant/settings",
   skillsRoute: "/api/assistant/skills", modelsRoute: "/api/assistant/models", diagnosticsRoute: "/api/assistant/diagnostics", environmentRoute: "/api/assistant/environment",
   conversationsRoute: "/api/assistant/conversations", providerUpdateRoute: "/api/assistant/provider-update",
+  providerInstallRoute: "/api/assistant/provider-install", providerLoginRoute: "/api/assistant/provider-login",
   conversationTitleLimit: 80,
 } as const;
 export type AssistantConversationInfo = { id: string; provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"]; permissionFallback?: boolean; title: string; folders: string[]; createdAt: number; updatedAt: number;
@@ -87,6 +88,7 @@ export type AiModels = { provider: AiProvider; models: AiModel[]; updatedAt: num
 export type AssistantEnvironment = { cwd: string; instructions: string; skills: string[] };
 export type AssistantDiagnostics = {
   provider: AiProvider; checkedAt: number; path: string | null; version: string | null; connected: boolean; error?: string;
+  /** Codex: the signed-in account. Copilot: null when the CLI refused a session because no one is signed in. */
   /** Ollama provider: its address, installed model count (null when unreachable) and why it cannot be used. */
   ollama?: { url: string; models: number | null; unavailable?: "unreachable" | "no-models" | "cli-missing" };
   account?: { type: string; email?: string | null; planType?: string } | null;
@@ -104,14 +106,22 @@ export type AssistantDiagnostics = {
 /** Installed CLI against its latest public release; a failed or late check is "unknown", never "current". */
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
   /** Why the CLI's own update command cannot run on this Host. */
-  updateUnavailable?: "missing" | "unsupported" };
-/** Daemon-memory state of a provider CLI's own update command; one run per executable at a time. */
-export type ProviderUpdate = { provider: ProviderCli; status: "idle" | "running" | "succeeded" | "failed";
+  updateUnavailable?: "missing" | "unsupported";
+  /** The CLI is missing and the Host can install it (the Copilot CLI with winget on Windows). */
+  installable?: true };
+/** What a provider CLI run does: the executable's own update, its installation, or the Copilot sign-in. */
+export type ProviderCliAction = "update" | "install" | "login";
+/** Daemon-memory state of a provider CLI run; one run per executable at a time, whatever its action. */
+export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction; status: "idle" | "running" | "succeeded" | "failed";
   startedAt?: number; finishedAt?: number; exitCode?: number | null; timedOut?: boolean; error?: string;
   /** Combined stdout and stderr in arrival order; only the last part is kept beyond the limit. */
   output: string; outputTruncated?: boolean;
   /** A turn was in progress: the running connection is kept and replaced at the next idle send. */
-  deferred?: boolean };
+  deferred?: boolean;
+  /** Sign-in: the browser flow or the device code flow, and the device flow's address and one-time code once printed. */
+  loginMethod?: "browser" | "device-code"; deviceCode?: { url: string; code: string };
+  /** A person ended the sign-in. */
+  cancelled?: boolean };
 /** Display-only subset of provider diagnostics; owned and cached by the target Host. */
 export type AssistantAccountUsage = Pick<AssistantDiagnostics, "provider" | "checkedAt" | "account" | "accountError" | "rateLimits" | "rateLimitsError">;
 

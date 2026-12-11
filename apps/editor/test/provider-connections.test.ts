@@ -21,6 +21,7 @@ import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-cli.ts";
 import { repeatLog } from "../server/daemon-log.ts";
 import { findExecutable, savedWindowsPath } from "../server/provider-executable.ts";
+import { ProviderUpdates } from "../server/provider-updates.ts";
 import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
 export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url));
@@ -1041,6 +1042,66 @@ test("provider CLI update runs the executable's own update once at a time, repor
   await connection.close();
   assert.throws(() => process.kill(cli.read().pid!, 0), /ESRCH/, "the update process is gone once the Host has closed");
   assert.equal((await settled(connection, "codex")).status, "failed");
+});
+
+test("the Copilot CLI's installation and sign-in share the executable's one run, re-read the Host and end on cancel", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "provider-cli-setup-"));
+  t.after(() => removeTestDirectory(root));
+  for (const folder of ["winget", "copilot", "bin"]) mkdirSync(path.join(root, folder));
+  const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124" });
+  const installed = path.join(root, "bin", path.basename(copilot.bin));
+  const winget = fakeProviderCli(path.join(root, "winget"), { version: "1.12", installFrom: copilot.bin, installTo: installed, install: "fail" });
+  let installer: string | null = null, reread = 0;
+  const updates = new ProviderUpdates(() => existsSync(installed) ? installed : null, { installer: () => installer, platform: "win32", latest: async () => "1.0.124" });
+  t.after(() => updates.close());
+  const run = async (request: Parameters<ProviderUpdates["start"]>[2]) => {
+    updates.start("copilot", async () => { reread++; return false; }, request);
+    while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+    return updates.state("copilot");
+  };
+
+  assert.deepEqual(await updates.version("copilot", null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
+  assert.equal((await new ProviderUpdates(() => null, { platform: "linux" }).version("copilot", null)).installable, undefined);
+  assert.throws(() => new ProviderUpdates(() => null, { platform: "linux" }).start("copilot", async () => false, { action: "install" }), /not supported on this Host/);
+  assert.throws(() => updates.start("codex", async () => false, { action: "install" }), /only the copilot CLI/);
+  // Without winget the run fails with the reason; the screen offers the command to copy.
+  assert.deepEqual((({ status, action, error }) => [status, action, error])(await run({ action: "install" })), ["failed", "install", "winget was not found on the Host."]);
+  installer = winget.bin;
+  const failed = await run({ action: "install" });
+  assert.deepEqual([failed.status, failed.exitCode, existsSync(installed)], ["failed", 1, false]);
+  assert.match(failed.output, /Installer failed/);
+  winget.write({ install: "ok" });
+  const succeeded = await run({ action: "install" });
+  assert.deepEqual([succeeded.status, succeeded.exitCode, existsSync(installed), reread], ["succeeded", 0, true, 3]);
+  assert.deepEqual(winget.read().args, ["install", "--id", "GitHub.Copilot", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
+  assert.throws(() => updates.start("copilot", async () => false, { action: "install" }), /already installed/);
+
+  // Sign-in runs the installed executable; nothing else may run on it meanwhile, and a person can end it.
+  const device = updates.start("copilot", async () => { reread++; return false; }, { action: "login", deviceCode: true });
+  while (!updates.state("copilot").deviceCode) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual([device.loginMethod, device.deviceCode], ["device-code", { url: "https://github.com/login/device", code: "ABCD-1234" }]);
+  assert.throws(() => updates.start("copilot", async () => false), /busy: its login is already running/);
+  await assert.rejects(updates.cancel("codex"), /No sign-in is running/);
+  await updates.cancel("copilot");
+  while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual([device.status, device.cancelled, copilot.read().args], ["failed", true, ["login", "--device-code"]]);
+  assert.throws(() => process.kill(copilot.read().pid!, 0), /ESRCH/, "the sign-in process is gone");
+
+  const browser = updates.start("copilot", async () => { reread++; return false; }, { action: "login" });
+  while (copilot.read().args?.length !== 1) await new Promise(resolve => setTimeout(resolve, 20));
+  copilot.write({ approved: true });
+  while (browser.status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual([browser.status, browser.loginMethod, browser.deviceCode, copilot.read().args, reread], ["succeeded", "browser", undefined, ["login"], 5]);
+});
+
+test("Copilot diagnostics report a needed sign-in when the CLI refuses a session with ACP's auth_required", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "copilot-auth-required-"));
+  const fixture = (flag: string) => new ProviderConnections(path.join(root, flag), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), "", flag] });
+  const signedOut = fixture("--fixture-auth-required"), failing = fixture("--fixture-session-error");
+  t.after(async () => { await signedOut.close(); await failing.close(); removeTestDirectory(root); });
+  const diagnostics = await signedOut.diagnostics("copilot");
+  assert.deepEqual([diagnostics.connected, diagnostics.account, diagnostics.error], [false, null, "Authentication required"]);
+  assert.equal((await failing.diagnostics("copilot")).account, undefined, "other session failures are not a sign-in");
 });
 
 test("a send already on its way to the provider defers the relaunch after an update", async t => {

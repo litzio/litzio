@@ -6,7 +6,11 @@ import type { ProviderConnections } from "../../server/provider-connections.ts";
 import type { ProviderCli } from "../../shared/assistant.ts";
 
 const dispatcher = fileURLToPath(new URL("../fixtures/provider-cli.mjs", import.meta.url));
-export type FakeCliState = { version: string; help?: boolean; update?: "ok" | "slow" | "fail" | "hang"; next?: string; updates?: number; pid?: number };
+export type FakeCliState = { version: string; help?: boolean; update?: "ok" | "slow" | "fail" | "hang"; next?: string; updates?: number; pid?: number;
+  /** A fake winget copies `installFrom` to `installTo`; `args` holds the last install or login arguments. */
+  install?: "ok" | "fail"; installFrom?: string; installTo?: string; args?: string[];
+  /** `login` waits until `approved`. */
+  login?: "fail"; approved?: boolean };
 
 /** An installed-CLI launcher (a .cmd on Windows) whose behavior the returned state file controls. */
 export function fakeProviderCli(root: string, state: FakeCliState) {
