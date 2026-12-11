@@ -113,6 +113,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 
 | Document | Status | Authority / description |
 | --- | --- | --- |
+| [Windows 비서 답변 이모지 재현 기록](reviews/assistant-emoji-2404.md) | Historical | #2404 Chrome과 Electron 소스 빌드의 합성 답변 렌더링 결과. |
 | [비서 완수 측정과 PowerShell 조사](reviews/2026-11-14-assistant-completion.md) | Historical | #1565 실제 Codex 13과제·Copilot 1회와 제한 실행 비교. |
 | [저장소 종합 정리 기록 2026-11-13~14](reviews/2026-11-14-repository-cleanup.md) | Historical | 삭제·보강·측정과 남은 확인 과제의 기록. 현재 계약이 아님. |
 | [#1462 원문 증거 대응 spike ①](reviews/1462-spike-evidence-match.md) | Historical | PDF 텍스트↔문서 양방향 후보 탐지. 주입 오류 탐지와 holdout 오경보 기준 미달을 보존한 오프라인 실험. |

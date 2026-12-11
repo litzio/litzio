@@ -23,15 +23,18 @@ export function RunStatus({ state }: { state: WorkflowRunState }) {
   return <Status variant="plain" label={i18n.t(label)} tone={tone} />;
 }
 
+export function formatWorkflowTime(start: Date) {
+  const today = start.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
+}
+
 function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
   const start = new Date(value);
-  const today = start.toDateString() === new Date().toDateString();
-  const text = new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
   const seconds = endedAt ? Math.max(0, Math.floor((Date.parse(endedAt) - start.getTime()) / 1000)) : undefined;
   const duration = seconds === undefined ? undefined : new Intl.NumberFormat(i18n.language, {
     style: "unit", unit: seconds < 60 ? "second" : "minute", unitDisplay: "short",
   }).format(seconds < 60 ? seconds : Math.floor(seconds / 60));
-  return <><time className="type-helper workflow-time" dateTime={value}>{text}</time>{duration && <span>{duration}</span>}</>;
+  return <><time className="type-helper workflow-time" dateTime={value}>{formatWorkflowTime(start)}</time>{duration && <span>{duration}</span>}</>;
 }
 
 export type ChangeRun = (change: WorkflowChange) => void;

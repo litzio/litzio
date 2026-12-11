@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageSquare } from "lucide-react";
 import type { HostClient } from "../host-client.ts";
 import type { createAssistantRequest } from "../assistant-api.ts";
 import type { AssistantLocalSubmission } from "./useAssistantConversation.ts";
@@ -83,6 +82,6 @@ export function conversationTabItems(tabs: readonly ConversationTab[], list: Ret
     const state = entry ? conversationState(entry, list.seen) : undefined;
     const title = entry?.title ?? tab.entry.title;
     return { id: tab.id, path: title, title, state: state && conversationStateLabel(state),
-      icon: state ? <StateMark state={state} /> : <MessageSquare aria-hidden="true" /> };
+      icon: <StateMark state={state} /> };
   });
 }

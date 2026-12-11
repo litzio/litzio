@@ -3759,9 +3759,9 @@ span.command-menu-icon { display: inline-flex; align-items: center; justify-cont
 
 /* Field feedback uses the shared portal and positioning, outside the form flow. */
 .field-error-positioner { pointer-events: none; }
-.field-error-popover[data-slot="popover-content"] {
+.field-error-popover[data-slot="popover-content"], .field-error-message {
   width: max-content;
-  max-width: min(24rem, var(--available-width));
+  max-width: min(24rem, var(--available-width, 100%));
   padding: var(--space-2) var(--space-3);
   border-color: var(--id-color-danger);
   background: var(--id-color-surface);

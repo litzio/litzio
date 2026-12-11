@@ -212,9 +212,11 @@ HTTP는 `GET /api/assistant/provider-update?provider=<codex|copilot>`(상태)와
 
 Host 목록은 사용자가 마지막으로 보낸 메시지의 접수 시각(`updatedAt`) 내림차순이다. 시각이 같으면 생성 시각 내림차순, 그다음 대화 ID 순이다. 공급자 출력·질문 이벤트로 색인을 다시 써도 이 정렬은 유지된다. `assistant conversations --host <origin>`은 보관된 대화를 포함해 같은 목록을 JSON으로 출력한다.
 
-행의 상태는 다섯 가지다. 나를 기다림(`waitingForUser`)은 경고 사각형, 작업 중(`inProgress`)은 진행 고리, 실패(`failed`)는 오류 점, 끝났고 안 봄(`completed`)은 포인트 색 채운 점이며 그 밖은 조용함으로 표시하지 않는다. 기존 plain Status를 쓰고, 표시가 없는 행도 같은 칸을 비워 제목 시작선을 맞춘다. 상태의 접근 가능한 이름과 hover 안내는 ‘확인·답변 필요’·‘작업 중…’·‘실패’·‘완료 (읽지 않음)’다. 근황은 보조 글씨 한 줄로 넘치면 말줄임하며, 실패는 색에 기대지 않도록 ‘실패 · 사유’(사유가 없으면 ‘실패’)로 쓴다. 작업 중 근황의 Host 작업 이름(`Run command`·`Edit files`·`Search`·`Tool`·`Plan`)은 UI 언어로 옮기고, 질문 문구·답변·오류 사유·도구 이름은 받은 그대로 보인다.
+행의 상태는 다섯 가지다. 나를 기다림(`waitingForUser`)은 경고 사각형, 작업 중(`inProgress`)은 진행 고리, 실패(`failed`)는 오류 점, 끝났고 안 봄(`completed`)은 포인트 색 채운 점이며 그 밖은 조용함이다. 명단·기록·빠른 비서 전환·대화 탭은 상태가 있으면 기존 plain Status를 쓰고, 조용한 대화에는 같은 칸에 보조 글씨 색의 Lucide MessageSquare를 표시한다. 제목 시작선은 유지하며, 조용한 대화의 아이콘은 장식이므로 접근 가능한 이름이나 hover 안내를 덧붙이지 않는다. 상태의 접근 가능한 이름과 hover 안내는 ‘확인·답변 필요’·‘작업 중…’·‘실패’·‘완료 (읽지 않음)’다. 근황은 보조 글씨 한 줄로 넘치면 말줄임하며, 실패는 색에 기대지 않도록 ‘실패 · 사유’(사유가 없으면 ‘실패’)로 쓴다. 작업 중 근황의 Host 작업 이름(`Run command`·`Edit files`·`Search`·`Tool`·`Plan`)은 UI 언어로 옮기고, 질문 문구·답변·오류 사유·도구 이름은 받은 그대로 보인다.
 
 실패와 끝났고 안 봄은 그 턴을 본 뒤 조용함이 된다. 패널이 열려 있거나 대화 탭이 그 그룹의 활성 탭이고 대화록이 그 대화의 맨 아래를 보이는 동안, 화면이 관찰한 대화의 마지막 턴이 끝났으면 이 브라우저의 localStorage에 대화 ID별 마지막으로 본 턴 ID를 기록하며 Host에는 보내지 않는다. 기록 목록이 대화록을 덮거나 위로 스크롤해 읽는 동안에는 기록하지 않고, 맨 아래로 내려오면 기록한다. 목록의 `turnId`만으로는 읽음으로 기록하지 않는다. 목록에 없는 대화의 기록은 지우고, 같은 PC의 다른 창이 바꾼 기록을 따른다. 나를 기다림과 작업 중은 읽음과 무관하게 답하거나 끝날 때까지 표시한다. 저장소를 쓸 수 없으면 읽음은 그 페이지 동안만 유지한다.
+
+명단과 기록의 상태 표시는 1440px 한국어 [라이트](assets/assistant-conversation-icon-2405/after-roster-1440-light.png)·[다크](assets/assistant-conversation-icon-2405/after-roster-1440-dark.png)와 [1920×1080 라이트](assets/assistant-conversation-icon-2405/after-roster-1920-light.png)에서 확인할 수 있다.
 
 [상태 목록 밝음 전](assets/assistant-conversation-status-2337/before-list-1440-light-ko.png) / [후](assets/assistant-conversation-status-2337/after-list-1440-light-ko.png) · [어두움](assets/assistant-conversation-status-2337/after-list-1440-dark-ko.png)
 
