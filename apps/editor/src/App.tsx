@@ -2857,6 +2857,8 @@ function EditorApp() {
             onFocusCapture={() => focusDocument("workflows")} onPointerDownCapture={() => focusDocument("workflows")}>
             <Suspense fallback={null}><WorkflowScreen client={workflowClient} data={workflowData}
               active={workflowsVisible}
+                openConversation={assistantAvailable ? (id, control) =>
+                  assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
               openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>
           </div> : null}
           {settingsGroup ? <div className="shell-tab settings-tab" role="tabpanel" tabIndex={-1} id="panel-settings" aria-labelledby="tab-settings"

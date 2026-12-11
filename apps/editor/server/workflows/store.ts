@@ -15,6 +15,7 @@ const runSchema = z.looseObject({
   steps: z.array(z.looseObject({
     id: z.string(), operation: z.string().optional(), state, startedAt: z.string().optional(),
     title: approvalTextSchema.shape.title.optional(), message: approvalTextSchema.shape.message,
+    assistant: z.strictObject({ conversationId: z.string().min(1), waitingFor: z.enum(["question", "permission"]).optional() }).optional(),
   })),
 }).refine(run => {
   if (run.steps.length !== run.definition.steps.length) return false;
@@ -22,6 +23,7 @@ const runSchema = z.looseObject({
   return waiting.length === (run.state === "waiting" ? 1 : 0) && run.steps.every((step, index) => {
     const definition = run.definition.steps[index]!;
     if (definition.kind === "plugin") return step.operation !== undefined && step.state !== "waiting";
+    if (definition.kind === "assistant") return step.state !== "waiting";
     return step.state !== "waiting" || (step.id === definition.id && step.title !== undefined && step.startedAt !== undefined);
   });
 });

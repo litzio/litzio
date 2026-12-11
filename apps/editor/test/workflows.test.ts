@@ -2,11 +2,14 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { createPluginService } from "../server/plugin-service.ts";
+import { createAssistantHost } from "../server/assistant-host.ts";
+import { ProviderConnections } from "../server/provider-connections.ts";
 import { createWorkflowService, workflowPlugins, type WorkflowService } from "../server/workflows/service.ts";
 import type { WorkflowPlugins } from "../server/workflows/runner.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
@@ -584,11 +587,16 @@ test("registration refuses invalid workflow files with every reason", async t =>
   assert.match(refused.issues[4].message, /"words" is not declared/);
   assert.match(refused.issues[6].message, /installed, enabled plugin/);
 
-  const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [{ kind: "schedule" }], steps: [{ id: "ok", kind: "assistant" }] } });
+  const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [{ kind: "schedule" }], steps: [{ id: "ok", kind: "unknown" }] } });
   assert.deepEqual(later.issues, [
     { path: "triggers[0].kind", message: "Trigger kind \"schedule\" is not supported yet. Use \"folder\", \"interval\" or \"daily\"." },
-    { path: "steps[0].kind", message: "Step kind \"assistant\" is not supported yet. Use \"plugin\" or \"approval\"." },
+    { path: "steps[0].kind", message: "Step kind \"unknown\" is not supported. Use \"plugin\", \"approval\" or \"assistant\"." },
   ]);
+  const invalidAssistant = await call(service, "register", { definition: { ...SHORT, steps: [
+    { id: "report", kind: "assistant", prompt: "Make a report", output: "{{trigger.output}}", provider: "unknown", permission: "write" },
+  ] } });
+  assert.equal(invalidAssistant.status, 400);
+  assert.deepEqual(invalidAssistant.issues.map((issue: { path: string }) => issue.path).sort(), ["steps[0].permission", "steps[0].provider"]);
 
   const invalidTitle = await call(service, "register", { definition: { ...SHORT, steps: [
     { id: "review", kind: "approval", title: "Review\nthis" },
@@ -617,6 +625,143 @@ test("registration refuses invalid workflow files with every reason", async t =>
   assert.equal(folderPairs.receipt.outcome, "refused");
   assert.deepEqual(folderPairs.issues.map((issue: { message: string }) => issue.message.match(/(status|cancel).*folder-scoped/)?.[1]), ["status", "cancel"]);
   assert.deepEqual((await call(service, "list")).workflows, []);
+});
+
+test("workflow assistant uses a normal conversation and its lane stays occupied across question and permission answers", async t => {
+  let close: (() => Promise<void>) | undefined;
+  t.after(() => close?.());
+  const root = testDirectory(t, "litzio-workflow-assistant-", fixtureRoot);
+  const directory = path.join(root, "workflows"), source = path.join(root, "source.md"), output = path.join(root, "report.md");
+  writeFileSync(source, "# Source\n");
+  const access = new RootAccess([root]);
+  const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath,
+    args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });
+  const assistant = createAssistantHost(access, path.join(root, "settings.json"), { agent: connection });
+  close = () => assistant.close();
+  const settings = await assistant.invoke("configure", { provider: "codex", permissionMode: "read-only", model: "gpt-6.1-sol", reasoningEffort: "medium" });
+  let prepareCount = 0;
+  const plugins: WorkflowPlugins = {
+    declaration: async () => ({ ...shortDeclaration, outputSchema: object({ path: text }) }),
+    invoke: async (_operation, input) => { prepareCount++; return { result: { path: (input as { name: string }).name } }; },
+  };
+  const open = () => createWorkflowService(directory, plugins, { access, assistant: () => assistant, pollMs: 10 });
+  let service = open();
+  close = async () => { try { await service.close(); } finally { await assistant.close(); } };
+  const definition = { id: "report", name: "Report", steps: [
+    { ...SHORT.steps[0], input: { name: "{{trigger.source}}" } },
+    { kind: "approval", id: "review", title: "Review source" },
+    { kind: "assistant", id: "write", permission: "opened-folders", folders: [root],
+      prompt: "Summarize {{steps.prepare.path}}", references: ["{{steps.prepare.path}}"], output: "{{trigger.output}}" },
+  ] };
+  const registration = await call(service, "register", { definition });
+  assert.equal(registration.status, 200, JSON.stringify(registration.issues));
+  const start = async () => (await call(service, "start", { id: definition.id, input: { source, output } })).run.id as string;
+  const approve = async (run: string) => {
+    await until(service, run, current => current.state === "waiting");
+    assert.equal((await call(service, "approve", { run, step: "review" })).status, 200);
+  };
+  const conversation = async (run: string) => assistant.workflowConversation(
+    (await until(service, run, current => !!current.steps[2]?.assistant)).steps[2]!.assistant!.conversationId);
+  const finish = (threadId: string) => connection.client.request("fixture/finish", { threadId });
+  const answer = async (id: string, value: string) => {
+    const { userInput } = assistant.workflowConversation(id);
+    assert.ok(userInput);
+    return assistant.invoke("assistantConversation", { action: "answer", id, requestId: userInput.requestId, turnId: userInput.turnId,
+      answers: { [userInput.questions[0]!.id]: { answers: [value] } } });
+  };
+
+  const run = await start();
+  await approve(run);
+  const first = await conversation(run);
+  assert.equal(first.permissionMode, "opened-folders");
+  assert.deepEqual(first.folders, [root]);
+  assert.equal(first.model, settings.model);
+  assert.equal(first.reasoningEffort, settings.reasoningEffort);
+  await finish(first.id);
+  assert.equal((await until(service, run, ended)).steps[2]?.error?.code, "assistant_output_missing");
+  assert.equal((await call(service, "retry", { run })).status, 200);
+  const retried = await conversation(run);
+  assert.notEqual(retried.id, first.id);
+  assert.equal(prepareCount, 1);
+
+  await connection.client.request("fixture/tool", { threadId: retried.id, tool: "request_litzio_user_input",
+    arguments: { questions: [{ title: "Which title?", options: ["Summary", "Decisions"] }] } });
+  await finish(retried.id);
+  const waitFor = (reason: "question" | "permission") => until(service, run, current => current.steps[2]?.assistant?.waitingFor === reason);
+  assert.equal((await waitFor("question")).state, "running");
+  const list = await assistant.invoke("assistantConversations");
+  const listed = list.find((item: { id: string }) => item.id === retried.id);
+  assert.equal(listed.title, "Report · write");
+  assert.deepEqual(listed.workflow, { workflowId: "report", workflowName: "Report", runId: run, stepId: "write" });
+  assert.equal(listed.activity.status, "waitingForUser");
+  assert.deepEqual((await call(service, "runs")).runs.find((item: { id: string }) => item.id === run).assistant,
+    { conversationId: retried.id, waitingFor: "question" });
+  const reopened = await assistant.invoke("assistantConversation", { action: "resume", id: retried.id });
+  assert.equal(reopened.permissionMode, "opened-folders");
+  assert.equal(reopened.userInput.questions[0].question, "Which title?");
+  await answer(retried.id, "Summary");
+  assert.equal(assistant.workflowConversation(retried.id).turns.at(-1)?.status, "inProgress");
+
+  await connection.client.request("fixture/approval", { threadId: retried.id, requestId: "fixture-shell",
+    method: "item/commandExecution/requestApproval", input: { command: "litzio open report.md" } });
+  await waitFor("permission");
+  const next = await start();
+  assert.equal((await call(service, "run-show", { run: next })).run.state, "queued");
+  assert.equal(prepareCount, 1);
+  await answer(retried.id, "Allow once");
+  const created = await connection.client.request("fixture/tool", { threadId: retried.id, tool: "create_document",
+    arguments: { path: output, title: "Summary", blocks: [{ type: "paragraph", text: "Fixture" }] } });
+  assert.equal(created.result?.success, true);
+  await finish(retried.id);
+  const successful = await until(service, run, ended);
+  assert.equal(successful.state, "succeeded");
+  assert.deepEqual(successful.steps[2]?.result, { output });
+  assert.match(readFileSync(output, "utf8"), /Summary/);
+
+  await approve(next);
+  const cancelled = await conversation(next);
+  await connection.client.request("fixture/approval", { threadId: cancelled.id, requestId: "cancel-shell",
+    method: "item/commandExecution/requestApproval", input: { command: "litzio open report.md" } });
+  await until(service, next, current => current.steps[2]?.assistant?.waitingFor === "permission");
+  assert.equal((await call(service, "cancel", { run: next })).run.state, "cancelled");
+  assert.equal(assistant.workflowConversation(cancelled.id).turns.at(-1)?.status, "interrupted");
+  assert.equal(assistant.workflowConversation(cancelled.id).userInput, undefined);
+
+  const oldOutputTime = new Date("2020-01-01T00:00:00Z");
+  utimesSync(output, oldOutputTime, oldOutputTime);
+  await t.test("a failed assistant turn fails the step even with a previous output", async () => {
+    const run = await start();
+    await approve(run);
+    const { id } = await conversation(run);
+    await connection.client.request("fixture/fail", { threadId: id });
+    assert.equal(assistant.workflowConversation(id).turns.at(-1)?.status, "failed");
+    const failed = await until(service, run, ended);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.steps[2]?.error?.code, "assistant_turn_failed");
+    assert.match(failed.steps[2]?.error?.message ?? "", /\bfailed\b/);
+    assert.equal(failed.steps[2]?.result, undefined);
+  });
+
+  await t.test("a completed assistant turn fails the step if it leaves the previous output untouched", async () => {
+    const run = await start();
+    await approve(run);
+    const { id } = await conversation(run);
+    await finish(id);
+    assert.equal(assistant.workflowConversation(id).turns.at(-1)?.status, "completed");
+    const failed = await until(service, run, ended);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.steps[2]?.error?.code, "assistant_output_missing");
+    assert.equal(failed.steps[2]?.result, undefined);
+  });
+
+  const interrupted = await start();
+  await approve(interrupted);
+  const previous = await conversation(interrupted);
+  await service.close();
+  service = open();
+  const restored = (await call(service, "run-show", { run: interrupted })).run;
+  assert.equal(restored.state, "interrupted");
+  assert.deepEqual(restored.steps[2].assistant, { conversationId: previous.id });
 });
 
 test("one run of a workflow executes at a time; cancel calls the cancel pair or drops a waiting run", async t => {

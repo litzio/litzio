@@ -542,6 +542,7 @@ export const en = {
   "No matching skills.": "No matching skills.",
 
   "Permission request": "Permission request",
+  "Assistant question": "Assistant question",
   "MCP request": "MCP request",
   "Allow": "Allow",
   "Allow once": "Allow once",
@@ -587,6 +588,7 @@ export const en = {
   "Document panel width": "Document panel width",
   "New conversation": "New conversation",
   "Conversation history": "Conversation history",
+  "Workflow {{name}} · step {{step}} · run {{run}}": "Workflow {{name}} · step {{step}} · run {{run}}",
   "Conversations": "Conversations",
   "Switch Assistant": "Switch Assistant",
   "Search conversations": "Search conversations",
@@ -2182,6 +2184,7 @@ export const ko: Record<keyof typeof en, string> = {
   "No matching skills.": "일치하는 스킬이 없습니다.",
 
   "Permission request": "권한 요청",
+  "Assistant question": "비서 질문",
   "MCP request": "MCP 요청",
   "Allow": "허용",
   "Allow once": "이번만 허용",
@@ -2227,6 +2230,7 @@ export const ko: Record<keyof typeof en, string> = {
   "Document panel width": "문서 패널 너비",
   "New conversation": "새 대화",
   "Conversation history": "대화 기록",
+  "Workflow {{name}} · step {{step}} · run {{run}}": "업무 흐름 {{name}} · 단계 {{step}} · 실행 {{run}}",
   "Conversations": "대화",
   "Switch Assistant": "비서 전환",
   "Search conversations": "대화 이름 검색",

@@ -17,7 +17,7 @@ import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, isAiProvider } from "../shared/assistant.ts";
-import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AiProvider } from "../shared/assistant.ts";
+import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AssistantWorkflowOrigin, AiProvider } from "../shared/assistant.ts";
 import type { ProviderConnections } from "./provider-connections.ts";
 import { AI_PROVIDERS, conversationProvider, providerEngine } from "./provider-engine.ts";
 import { ollamaModels, ollamaModel } from "./provider-connections.ts";
@@ -311,7 +311,9 @@ export class AssistantConversations {
         questions.push(question);
       }
     }
-    for (const turn of conversation.turns) if (turn.status !== "inProgress") this.expireQuestion(conversation, turn.id);
+    for (const turn of conversation.turns) if (turn.status !== "inProgress" || conversation.workflow) {
+      this.expireQuestion(conversation, turn.id, undefined, !!conversation.workflow);
+    }
     this.refreshQuestion(conversation);
     if (conversation.turns.some(turn => turn.items.some(item => item.question))) this.save(conversation);
   }
@@ -337,6 +339,9 @@ export class AssistantConversations {
     if (typeof id !== "string") throw new Error("Invalid conversation selection.");
     const info = this.list().find(entry => entry.id === id);
     if (!info) throw new Error("Conversation was not found.");
+    const live = this.conversations.get(id);
+    if (info.workflow && this.loaded.has(id) && live?.turns.some(turn => turn.items.some(({ question }) =>
+      question?.status === "pending" || question?.status === "sending"))) return this.current(id);
     // Only this Host's memory can retain a user-approved elevation. The cwd index
     // is assistant-writable and is never authority for a stronger grant.
     const grants = ["read-only", "opened-folders", "full-access"];
@@ -403,7 +408,7 @@ export class AssistantConversations {
     if (!(await ollamaModels(url)).includes(model)) throw new Error(`This conversation's model ${model} is not in Ollama.`);
     return { url, model };
   }
-  async send(input: AssistantConversationInput, settings: AssistantSettings) {
+  async send(input: AssistantConversationInput, settings: AssistantSettings, workflow?: AssistantWorkflowOrigin) {
     if (!input || typeof input.message !== "string" || (!input.message.trim() && !input.references?.length) ||
       typeof input.model !== "string" || typeof input.reasoningEffort !== "string" || !Array.isArray(input.folders)) throw new Error("Invalid conversation input.");
     const existing = input.id ? this.current(input.id) : undefined;
@@ -437,7 +442,7 @@ export class AssistantConversations {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
       if (providerEngine(settings.provider) === "acp") {
         if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
-        return await this.sendCopilot(input, settings, folders, references, conversation, attempt);
+        return await this.sendCopilot(input, settings, folders, references, conversation, attempt, workflow);
       }
       await this.connection.relaunchUpdated(settings.provider, this.busy(settings.provider, key));
       if (conversation && !this.loaded.has(conversation.id)) { attempt.stage = "resume"; attempt.session = "resumed"; conversation = await this.resume(conversation.id, settings, settings.permissionMode); attempt.stage = "prepare"; }
@@ -460,7 +465,8 @@ export class AssistantConversations {
         attempt.stage = "session";
         const result = await this.connection.client.request("thread/start", { model: input.model, cwd: this.connection.cwd,
           approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", ephemeral: false, dynamicTools: this.tools });
-        conversation = { id: result.thread.id, title: (input.message.trim() || [...references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
+        conversation = { id: result.thread.id, ...(workflow ? { workflow } : {}),
+          title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
           turns: [], provider: settings.provider, permissionMode: settings.permissionMode, model: input.model, reasoningEffort: input.reasoningEffort };
         this.conversations.set(conversation.id, conversation);
         this.loaded.add(conversation.id);
@@ -554,11 +560,11 @@ export class AssistantConversations {
     this.mcp.close();
 
   }
-  private expireQuestion(conversation: AssistantConversation, turnId?: string, requestId?: string | number) {
+  private expireQuestion(conversation: AssistantConversation, turnId?: string, requestId?: string | number, includeAsync = false) {
     let changed = false;
     for (const item of conversation.turns.flatMap(turn => turn.items)) {
       const q = item.question;
-      if (q?.status !== "pending" || q.delivery !== "blocking" || turnId !== undefined && q.turnId !== turnId || requestId !== undefined && q.requestId !== requestId) continue;
+      if (q?.status !== "pending" || !includeAsync && q.delivery !== "blocking" || turnId !== undefined && q.turnId !== turnId || requestId !== undefined && q.requestId !== requestId) continue;
       q.status = "expired"; changed = true;
       const key = this.answerKey(conversation.id, q.turnId, q.requestId);
       this.answers.delete(key);
@@ -569,7 +575,7 @@ export class AssistantConversations {
     return changed;
   }
   expireProviderQuestions(provider: AssistantSettings["provider"]) {
-    for (const conversation of this.conversations.values()) if (conversationProvider(conversation) === provider && this.expireQuestion(conversation)) this.save(conversation);
+    for (const conversation of this.conversations.values()) if (!conversation.workflow && conversationProvider(conversation) === provider && this.expireQuestion(conversation)) this.save(conversation);
   }
   answer(id: string, turnId: string, requestId: string | number, answers: AssistantUserInputAnswers) {
     const conversation = this.current(id), question = conversation.turns.find(turn => turn.id === turnId)?.items.find(item => item.question?.requestId === requestId)?.question;
@@ -602,7 +608,7 @@ export class AssistantConversations {
   }
   async interrupt(id: string) {
     const conversation = this.current(id), turn = conversation.turns.find(turn => turn.status === "inProgress");
-    this.expireQuestion(conversation);
+    this.expireQuestion(conversation, undefined, undefined, !!conversation.workflow);
     this.save(conversation);
 
     const provider = conversationProvider(conversation);
@@ -613,7 +619,7 @@ export class AssistantConversations {
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
-  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt) {
+  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin) {
     const acp = this.connection.acp(settings.provider);
     if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
     // Read the Ollama address once: validation and launch use the address this send started with.
@@ -652,7 +658,8 @@ export class AssistantConversations {
       if (!conversation) {
         attempt.stage = "session";
         const session = acp.remember(await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
-        conversation = { id: session.sessionId, provider: settings.provider, title: (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
+        conversation = { id: session.sessionId, provider: settings.provider, ...(workflow ? { workflow } : {}),
+          title: workflow ? workflowTitle(workflow) : (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
           folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: copilotOptions(session, !!acp.ollama) };
         this.conversations.set(conversation.id, conversation); this.loaded.add(conversation.id);
         attempt.conversation = conversation.id;
@@ -897,6 +904,10 @@ export class AssistantConversations {
     if ((method === "turn/completed" || method === "error" && !params.willRetry) && conversation.turns.some(turn => turn.items.some(item => item.question))) this.saveFromProviderEvent(conversation);
   }
 }
+function workflowTitle(workflow: AssistantWorkflowOrigin) {
+  return `${workflow.workflowName} · ${workflow.stepId}`;
+}
+
 function recordedAnswers(question: AssistantQuestionRecord, answers: AssistantUserInputAnswers): AssistantUserInputAnswers {
   return Object.fromEntries(question.questions.map(q => [q.id, { answers: q.isSecret ? ["••••"] : answers[q.id]!.answers }]));
 }
