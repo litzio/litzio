@@ -1,5 +1,5 @@
 // Production bundle, real HTTP and two independent allowed roots. No mocked file API.
-async (page, { closeSettingsDialog, openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, showNotifications, screenshots, expect, brand, clickAndWaitForPageClose }) => {
+async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, screenshots, expect, brand, clickAndWaitForPageClose }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const ready = () => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -132,14 +132,14 @@ async (page, { closeSettingsDialog, openFolderPicker, openPath, waitForActivePat
   check(await sidebar.getByTestId('folder').count() === 2, 'Opening a folder in another root adds it beside the first');
   await folderB.getByRole('button', {name:'More actions', exact:true}).click();
   await page.getByRole('menuitem', {name:'New folder…', exact:true}).click();
-  await page.getByRole('dialog', {name:'New folder', exact:true}).getByRole('textbox', {name:'New folder name'}).fill('created');
-  await page.getByRole('dialog', {name:'New folder', exact:true}).getByRole('button', {name:'Create', exact:true}).click();
-  await page.getByRole('dialog', {name:'New folder', exact:true}).waitFor({state:'detached'});
+  await folderB.getByTestId('new-folder-name').fill('created');
+  await folderB.getByTestId('new-folder-name').press('Enter');
   await folderB.getByRole('treeitem', {name:'created', exact:true}).waitFor();
   await folderB.getByRole('button', {name:'New document…', exact:true}).click();
   await page.getByTestId('new-file-name').fill('fresh');
-  await page.getByRole('dialog', {name:'New document'}).getByRole('button', {name:'Create', exact:true}).click();
-  await ready(); await page.getByRole('dialog', {name:'New document'}).waitFor({state:'detached'});
+  await folderB.getByTestId('new-file-name').press('Enter');
+  await folderB.getByTestId('new-file-name').waitFor({state:'detached'});
+  await ready();
   await editor.click(); await page.keyboard.type('Created over HTTP.');
   // Paste a genuine PNG file through the existing asset/insert path, without clipboard permissions.
   await editor.evaluate(async element => {
@@ -305,15 +305,15 @@ async (page, { closeSettingsDialog, openFolderPicker, openPath, waitForActivePat
       await child.locator('body').evaluate(body => delete body.dataset.focusRequested);
       const folderA = sidebar.locator(`[data-testid="folder"][data-root=${JSON.stringify(join(a, 'fixture'))}]`);
       await folderA.getByRole('button', {name:'New document…', exact:true}).click();
-      const newDocument = page.getByRole('dialog', {name:'New document', exact:true});
-      await page.getByTestId('new-file-name').fill('a');
-      await newDocument.getByRole('button', {name:'Create', exact:true}).click();
+      const newName = folderA.getByTestId('new-file-name');
+      await newName.fill('a');
+      await newName.press('Enter');
       await expect(page.getByTestId('new-file-name')).toHaveAccessibleDescription(/already open in another window/);
       await expect(child.locator('body')).toHaveAttribute('data-focus-requested', 'yes');
       await expect(mainTab).toHaveCount(0);
       const missing = await page.request.get(`${origin}/api/document?path=${encodeURIComponent(fileA)}`, {headers:{Connection:'close'}});
       expect(missing.ok()).toBe(false);
-      await newDocument.getByRole('button', {name:'Cancel', exact:true}).click();
+      await newName.press('Escape');
     } finally { httpHostFixture.moveDocument(false); }
     await childEditor.getByRole('link', {name:'the bibliography', exact:true}).click({modifiers:['ControlOrMeta']});
     await expect(page.getByRole('tab', {name:'bibliography.md', exact:true})).toHaveAttribute('aria-selected', 'true');
@@ -362,29 +362,13 @@ async (page, { closeSettingsDialog, openFolderPicker, openPath, waitForActivePat
     await page.getByRole('tab', {name:'bibliography.md', exact:true}).click();
     await sidebar.getByRole('treeitem', {name:'x.png', exact:true}).click({button:'right'});
     await page.getByRole('menuitem', {name:'Rename…', exact:true}).click();
-    const rename = page.getByRole('dialog', {name:'Rename file', exact:true});
-    await rename.getByRole('textbox', {name:'File name', exact:true}).fill('renamed-diagram');
-    if (screenshots) await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-before-1440.png'});
-    await rename.getByRole('button', {name:'Rename', exact:true}).click();
-    const guidance = page.locator('.notification-center').getByText(/Save the document in the other window or return it to the main window/);
-    await expect(guidance.first()).toBeVisible();
+    const rename = sidebar.getByRole('textbox', {name:'File name', exact:true});
+    await rename.fill('renamed-diagram');
+    await rename.press('Enter');
+    await expect(rename).toHaveAccessibleDescription(/Save the document in the other window or return it to the main window/);
     const unchanged = await preview('x.png');
     expect(unchanged.ok()).toBe(true);
-    if (screenshots) {
-      await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-1440.png'});
-      const configure = async (language, theme) => {
-        await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
-        await page.getByTestId('theme').selectOption(theme);
-        await page.getByTestId('ui-language').selectOption(language);
-        await closeSettingsDialog(page);
-      };
-      await configure('ko', 'dark');
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-      await showNotifications(page);
-      await expect(page.locator('.notification-center').getByText('다른 창의 문서를 저장하거나 주 창으로 돌려보낸 뒤 그림 이름을 바꾸세요.').first()).toBeVisible();
-      await page.screenshot({path:'tmp/http-host-capture/2222-detached-image-rename-1440-dark.png'});
-      await configure('en', 'light');
-    }
+    await rename.press('Escape');
     await childTab.click({button:'right'});
     await clickAndWaitForPageClose(child.getByRole('menuitem', {name:'Return to main window', exact:true}));
     await expect(mainTab).toHaveAccessibleName(/Unsaved changes/);

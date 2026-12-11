@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Archive, ArchiveRestore, Ellipsis, Pencil } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactElement } from "react";
+import { Archive, ArchiveRestore, Ellipsis, MessageSquare, Pencil } from "lucide-react";
 import { ASSISTANT, type AiProvider, type AssistantConversationInfo, type AssistantConversationListEntry } from "../../shared/assistant.ts";
 import { Status } from "@/components/ui/status.tsx";
 import type { ConversationState } from "./useAssistantConversationList.ts";
@@ -18,15 +18,24 @@ export const providerLabel = (provider: AiProvider | undefined) => provider === 
 
 const STATE_LABEL = { waiting: "Needs your attention", failed: "Failed", working: "Working…", unread: "Completed (unread)" } as const;
 export const conversationStateLabel = (state: ConversationState) => i18n.t(STATE_LABEL[state]);
+export function WorkflowConversationTooltip({ entry, side = "left", children }: {
+  entry: AssistantConversationInfo; side?: "left" | "right"; children: ReactElement;
+}) {
+  if (!entry.workflow) return children;
+  const { workflowName, stepId, runId } = entry.workflow;
+  return <Tooltip><TooltipTrigger render={children} />
+    <TooltipContent side={side}>{i18n.t("Workflow {{name}} · step {{step}} · run {{run}}", { name: workflowName, step: stepId, run: runId })}</TooltipContent>
+  </Tooltip>;
+}
 /** Host work names in the activity line; other activity text (questions, answers, errors, tool names) shows as received. */
 const WORK_NAMES = new Set(["Run command", "Edit files", "Search", "Tool", "Plan"]);
 export function activityLine(state: ConversationState, summary: string) {
   if (state === "failed") return summary ? i18n.t("Failed · {{reason}}", { reason: summary }) : i18n.t("Failed");
   return state === "working" && WORK_NAMES.has(summary) ? i18n.t(summary, { defaultValue: summary }) : summary;
 }
-/** One slot for every row so titles start on the same line; a quiet row leaves it empty. */
+/** One slot for the conversation icon or its current status. */
 export function StateMark({ state }: { state: ConversationState | undefined }) {
-  if (!state) return <span className="assistant-history-mark" aria-hidden="true" />;
+  if (!state) return <span className="assistant-history-mark" aria-hidden="true"><MessageSquare aria-hidden="true" /></span>;
   const label = conversationStateLabel(state);
   // A failed row names the state in its visible activity line.
   return <Tooltip><TooltipTrigger render={<span className="assistant-history-mark" data-state={state} />}>
@@ -87,12 +96,15 @@ export function AssistantHistory({ entries, state, pending, archiveUnavailable, 
         setRenaming(entry);
       }, move);
       return <ContextMenu key={entry.id} actions={actions} disabled={pending} trigger={<div className="assistant-history-row">
-        <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={event => onResume(entry, event.currentTarget)}>
-          <StateMark state={shown} />
-          <strong className="type-item-name">{entry.title}</strong>
-          {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
-          <span className="type-helper"><time dateTime={new Date(entry.updatedAt).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(entry.updatedAt)}</time>{" · "}{providerLabel(entry.provider)}</span>
-          {entry.folders.length ? <small className="type-helper" title={entry.folders.join("\n")}>{entry.folders.map(pathName).join(" · ")}</small> : null}</Button>
+        <WorkflowConversationTooltip entry={entry}>
+          <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={event => onResume(entry, event.currentTarget)}>
+            <StateMark state={shown} />
+            <strong className="type-item-name">{entry.title}</strong>
+            {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
+            <span className="type-helper"><time dateTime={new Date(entry.updatedAt).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(entry.updatedAt)}</time>{" · "}{providerLabel(entry.provider)}</span>
+            {entry.folders.length ? <small className="type-helper" title={entry.folders.join("\n")}>{entry.folders.map(pathName).join(" · ")}</small> : null}
+          </Button>
+        </WorkflowConversationTooltip>
         <ConversationMenu title={entry.title} actions={actions} pending={pending} />
       </div>} />;
     })}

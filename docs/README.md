@@ -59,7 +59,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [Filesystem Host boundary](design/filesystem-host-boundary-v1.md) | Implemented | Vite·Desktop·HTTP Host가 공유하는 파일·asset·folder 작업과 revision·공식 쓰기 경계를 정의한다. |
 | [플러그인 실행·제작 계약](design/plugin-stage1-v1.md) | Implemented | 플러그인 manifest·공개 작업·오류, Node 실행·신뢰·설치·reload·설정·secret·스킬·처리 코드 알림과 CLI·비서 제작 절차를 정의한다. |
 | [플러그인 화면 코드](design/plugin-screens-v1.md) | Implemented | React 화면 코드·공통 부품·invoke·receipt, 화면 저장소·피드백의 세 자리, 공식 새 문서 저장·DocumentView(구조를 잠근 내용 편집 포함)·연결 띠·파일/폴더 선택·문서 탭 열기와 비서에게 전달하는 화면이 다루는 파일을 정의한다. 화면은 단일 연결의 고정 client와 열린 폴더 범위를 사용한다. |
-| [업무 흐름](design/workflows-v1.md) | Implemented | 흐름 파일의 형식·등록 검증, 켜기·끄기와 폴더 도착·일정, 플러그인·승인 단계 실행과 복원, Host 공용 작업과 CLI, Editor의 흐름·실행 화면과 승인 대기 알림을 정의한다. |
+| [업무 흐름](design/workflows-v1.md) | Implemented | 흐름 파일의 형식·등록 검증, 켜기·끄기와 폴더 도착·일정, 플러그인·승인·비서 단계 실행과 복원, Host 공용 작업과 CLI, Editor의 흐름·실행 화면과 승인 대기 알림을 정의한다. |
 | [HTTP Host](design/http-host-v1.md) | Implemented | daemon CLI·탐색·수명·상태·버전·Root와 HTTP/Origin·프록시 경계, Desktop의 로컬 연결과 단방향 파일 열기를 정의한다. |
 | [Desktop distribution and updates](design/desktop-distribution-v1.md) | Implemented | Windows Electron/NSIS 패키징·Stable/Beta 업데이트·서명·게시와 로컬 daemon 연결·종료 보호를 정의한다. |
 | [Desktop app icon](design/app-icon-v1.md) | Implemented | 승인된 SVG 원본·크기별 ICO, 브랜드 통합·재생성과 픽셀 검사 및 Windows 검증 경계를 정의한다. |
@@ -113,6 +113,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 
 | Document | Status | Authority / description |
 | --- | --- | --- |
+| [Windows 비서 답변 이모지 재현 기록](reviews/assistant-emoji-2404.md) | Historical | #2404 Chrome과 Electron 소스 빌드의 합성 답변 렌더링 결과. |
 | [비서 완수 측정과 PowerShell 조사](reviews/2026-11-14-assistant-completion.md) | Historical | #1565 실제 Codex 13과제·Copilot 1회와 제한 실행 비교. |
 | [저장소 종합 정리 기록 2026-11-13~14](reviews/2026-11-14-repository-cleanup.md) | Historical | 삭제·보강·측정과 남은 확인 과제의 기록. 현재 계약이 아님. |
 | [#1462 원문 증거 대응 spike ①](reviews/1462-spike-evidence-match.md) | Historical | PDF 텍스트↔문서 양방향 후보 탐지. 주입 오류 탐지와 holdout 오경보 기준 미달을 보존한 오프라인 실험. |

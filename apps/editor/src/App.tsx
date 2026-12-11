@@ -74,6 +74,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
 import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
+import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
 import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
@@ -169,7 +170,6 @@ function EditorApp() {
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
   } = useShellLayout({ fileOperationPending, fullscreen, detached });
   const newFileButton = useRef<HTMLElement | null>(null);
-  const newFolderButton = useRef<HTMLElement>(null);
   // Open folder… returns focus to the control that opened it.
   const dialogReturnFocus = useRef<HTMLElement | null>(null);
   // Retain Host start information when the last tab closes.
@@ -238,7 +238,6 @@ function EditorApp() {
   const saveAsFocus = useRef<string | null>(null);
   const pendingScreenCopy = useRef<{ path: string; client: HostClient; file: ViewFileAction } | null>(null);
   const [newDirectory, setNewDirectory] = useState("");
-  const [newFolderDialog, setNewFolderDialog] = useState(false);
   const [undoConfirmation, setUndoConfirmation] = useState<{ name: string; resolve(value: boolean): void }>();
   const undoFocus = useRef<HTMLElement | null>(null);
   const [figureRenamePending, setFigureRenamePending] = useState(false);
@@ -260,9 +259,14 @@ function EditorApp() {
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const latestViewTabs = useRef(viewTabs);
   const admittedScreenOpens = useRef(new Set<string>());
+  const openingScreenFocus = useRef(new Map<string, Element | null>());
+  const finishOpeningScreen = useCallback((id: string) => { openingScreenFocus.current.delete(id); }, []);
   useLayoutEffect(() => {
     latestViewTabs.current = viewTabs;
     admittedScreenOpens.current.clear();
+    for (const id of openingScreenFocus.current.keys()) {
+      if (!viewTabs.some(tab => tab.id === id)) openingScreenFocus.current.delete(id);
+    }
   }, [viewTabs]);
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
@@ -294,9 +298,9 @@ function EditorApp() {
 
   function openScreen(screen: ViewScreen, options: {
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement; focusTab?: boolean; restore?: boolean;
-    ifAbsent?: boolean; focusMainOnOpen?: boolean;
+    ifAbsent?: boolean; focusMainOnOpen?: boolean; preserveFocus?: boolean;
   } = {}) {
-    const { fileOpen, notificationOpen, placement, focusTab, restore, ifAbsent, focusMainOnOpen } = options;
+    const { fileOpen, notificationOpen, placement, focusTab, restore, ifAbsent, focusMainOnOpen, preserveFocus } = options;
     if (detached) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
@@ -305,7 +309,7 @@ function EditorApp() {
     const key = screenTargetKey(target);
     const existing = findScreenTab(viewTabs, target);
     const child = findDetachedScreenTab(key);
-    if (ifAbsent && admittedScreenOpens.current.has(key)) return true;
+    if ((ifAbsent || preserveFocus && !existing) && admittedScreenOpens.current.has(key)) return true;
     const baseId = fileOpen ? `screen-file:${encodeURIComponent(key)}` : key;
     let id = existing?.id ?? child?.tabId ?? baseId;
     if (fileOpen && !existing && !child) {
@@ -317,6 +321,7 @@ function EditorApp() {
     const next: ScreenTab = { id, client, screen, fileTarget: target.file, fileOpen, notificationOpen,
       currentFile: fileOpen?.path, root: openedFolderPaths[0] ?? "", label: screen.title };
     if (child) {
+      if (preserveFocus) return true;
       const scope = hostConnection.screenScope(client);
       if (!scope) return false;
       if (targeted || child.screenClient !== client) {
@@ -338,8 +343,11 @@ function EditorApp() {
     if (destinationBusy()) return false;
     const admit = () => {
       // The ownership lookup can finish after another request admitted this tab.
-      if (ifAbsent && (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findDetachedScreenTab(key))) return;
-      admittedScreenOpens.current.add(key);
+      if ((ifAbsent || preserveFocus && !existingGroup) &&
+          (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findDetachedScreenTab(key))) return;
+      if (preserveFocus && !existingGroup && !splitAvailable.current) return;
+      if (!existing) admittedScreenOpens.current.add(key);
+      if (preserveFocus && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
       if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
         const existing = previous.find(tab => tab.id === id);
@@ -349,7 +357,7 @@ function EditorApp() {
           ...withScreenCurrentFile(tab, fileOpen?.path ?? tab.currentFile), fileTarget: target.file, fileOpen, notificationOpen,
         } : next) : tab);
       });
-      if (sidebarOverlay) closeSidebar();
+      if (sidebarOverlay && !preserveFocus) closeSidebar();
       if (focusTab) focusAfterClose.current = true;
       if (placement) placeTab(id, placement.group, placement);
       else if (group) activateTab(id);
@@ -360,9 +368,9 @@ function EditorApp() {
     if (existingGroup && !fileOpen && !restore) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
-      void findDetachedScreen(key, !ifAbsent && !restore && !fileOpen).then(held => {
+      void findDetachedScreen(key, !preserveFocus && !ifAbsent && !restore && !fileOpen).then(held => {
         if (client !== hostConnection.getScreenClient() || closingPrimary.current) return;
-        if (held && !ifAbsent && fileOpen && !restore) {
+        if (held && !preserveFocus && !ifAbsent && fileOpen && !restore) {
           setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
           return findDetachedScreen(key, true);
         }
@@ -389,22 +397,26 @@ function EditorApp() {
       actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths),
     };
     const target = screenTarget(screen, fileTarget);
+    const key = screenTargetKey(target);
     const existingTab = findScreenTab(viewTabs, target);
     const ifAbsent = options?.ifAbsent === true;
-    if (ifAbsent && (existingTab || findDetachedScreenTab(screenTargetKey(target)))) return true;
-    if (operationRef.current || fileOperationPending || continuation) return false;
+    const preserveFocus = options?.preserveFocus === true;
+    if (ifAbsent && existingTab || (ifAbsent || preserveFocus) && findDetachedScreenTab(key)) return true;
     const targetId = existingTab?.id ?? (fileTarget ? undefined : screenTabId(screen));
     const existing = targetId === undefined ? undefined : navigation.groups.find(group => group.tabs.includes(targetId));
-    const group = existing?.id ?? (options?.beside && canSplit && !fullscreen
+    if (preserveFocus && (existing?.id === source || !existing && admittedScreenOpens.current.has(key))) return true;
+    if (operationRef.current || fileOperationPending || continuation) return false;
+    if (preserveFocus && !existing && (!canSplit || fullscreen)) return false;
+    const group = existing?.id ?? ((options?.beside || preserveFocus) && canSplit && !fullscreen
       ? navigation.groups.find(group => group.id !== source)?.id ?? rightGroup
       : source);
     const active = navigation.groups.find(candidate => candidate.id === group)?.active;
     if (!ifAbsent && active && active !== targetId && sessions.current.get(active)?.busyRef.current) return false;
     return openScreen(screen, {
       fileOpen: fileTarget && { ...fileTarget, request: ++nextScreenOpen.current },
-      placement: fileTarget && existing ? undefined : { group },
-      focusTab: targetId !== activeId,
-      ifAbsent, focusMainOnOpen,
+      placement: fileTarget && existing && !preserveFocus ? undefined : { group, preserveFocus },
+      focusTab: !preserveFocus && targetId !== activeId,
+      ifAbsent, focusMainOnOpen, preserveFocus,
     });
   }
 
@@ -799,6 +811,7 @@ function EditorApp() {
     // Actual focus always follows a visible document, even while Open/Save is pending.
     // Switching a group's hidden tab still waits for that group's current operation.
     if (group.active !== id && (!explicit || group.active && sessions.current.get(group.active)?.busyRef.current)) return;
+    openingScreenFocus.current.delete(id);
     if (explicit || id !== activeId) rememberTabs();
     if (id === activeId) return;
     navigate({ type: "select", id });
@@ -811,6 +824,20 @@ function EditorApp() {
   activateTabRef.current = activateTab;
   const focusDocument = useCallback((id: string) => activateTabRef.current(id, false), []);
   const revealDocument = useCallback((id: string) => activateTabRef.current(id), []);
+  function focusViewTab(id: string, event: React.FocusEvent<HTMLDivElement>): void {
+    const openingFocus = openingScreenFocus.current.get(id);
+    if (openingFocus === undefined) {
+      focusDocument(id);
+      return;
+    }
+    // Screen code loads after the panel appears. Respect focus the user moved while it loaded.
+    const previous = event.relatedTarget ?? openingFocus;
+    const doc = event.currentTarget.ownerDocument;
+    if (doc.hasFocus() && (previous instanceof HTMLElement || previous instanceof SVGElement) &&
+        previous.isConnected && !event.currentTarget.contains(previous)) previous.focus({ preventScroll: true });
+    const focused = doc.activeElement;
+    if ((focused instanceof HTMLElement || focused instanceof SVGElement) && event.currentTarget.contains(focused)) focused.blur();
+  }
   useLayoutEffect(() => {
     if (focusAfterClose.current) {
       focusAfterClose.current = false;
@@ -1098,8 +1125,9 @@ function EditorApp() {
         if (!screenSource(token, child, scope)) return false;
         const source = detachedTabs.current.get(token)?.target;
         if (source?.kind !== "screen") return false;
-        if (options?.ifAbsent !== true) window.focus();
-        return openScreenInGroup(source.plugin, id, navigation.focused, options, options?.ifAbsent === true);
+        const preserveFocus = options?.preserveFocus === true;
+        if (!preserveFocus && options?.ifAbsent !== true) window.focus();
+        return openScreenInGroup(source.plugin, id, navigation.focused, options, !preserveFocus && options?.ifAbsent === true);
       },
       async openDocument(token, child, scope, path, signal) {
         const client = screenSource(token, child, scope);
@@ -1304,9 +1332,7 @@ function EditorApp() {
           [...detachedTabs.current.values()].some(item => item.moved && item.target.kind === "document" &&
             folderChain(root, item.target.path).length > 0 && childPendingWork(item.child))) {
         const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
-        if (figure) throw refusal;
-        setError(refusal);
-        return "";
+        throw refusal;
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
         ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
@@ -1318,7 +1344,7 @@ function EditorApp() {
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
       const refusal = saveFirstRefusal(result, isFolder, unsavedScreenPaths);
       if (refusal) throw refusal;
-      // The rename dialog remains modal throughout the request and reloads. No tab can
+      // The operation guard remains in place throughout the request and reloads. No tab can
       // accept new input between the dirty check and installing the new disk checkpoint.
       const reloadErrors: string[] = [];
       for (const current of openSessions()) {
@@ -1792,32 +1818,32 @@ function EditorApp() {
     }
   }
 
-  async function createFile(path: string, target?: { client: HostClient; root?: string }): Promise<string> {
+  async function createFile(path: string, explorer?: { client: HostClient; root: string }): Promise<string> {
     if (operationRef.current || busy || continuation) return i18n.t("Wait for the current operation to finish.");
     operationRef.current = true;
     setOperation("creating");
-    setError("");
+    if (!explorer) setError("");
     setNotice("");
     try {
-      const client = target?.client ?? newTemplate?.client ?? getHostClient();
+      const client = explorer?.client ?? newTemplate?.client ?? getHostClient();
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
-      const root = target ? target.root : folders.rootOf(path);
-      const file = await createDocumentRequests(client).requestDocument("PUT", path, root, !target && newTemplate ? { template: newTemplate.id, language: templateLanguage() } : undefined);
-      if (!await focusDetachedDocument(client, file.path)) acceptFile(file, client, navigation.focused);
+      const root = explorer?.root ?? folders.rootOf(path);
+      const file = await createDocumentRequests(client).requestDocument("PUT", path, root, !explorer && newTemplate ? { template: newTemplate.id, language: templateLanguage() } : undefined);
+      if (!await focusDetachedDocument(client, file.path)) {
+        acceptFile(file, client, navigation.focused);
+        if (explorer) {
+          if (sidebarOverlay) closeSidebar();
+          setCommandFileFocus(file.path);
+        }
+      }
       return "";
-    } catch (cause) { const message = messageOf(cause); setError(message); return message; }
+    } catch (cause) { const message = messageOf(cause); if (!explorer) setError(message); return message; }
     finally { operationRef.current = false; setOperation(""); }
   }
   /** New in an opened folder starts at the open document's folder when it is inside, else at the folder. */
   function newDirectoryIn(root: string): string {
     return folderChain(root, openedPath).at(-1) ?? root;
-  }
-  function newFile(root: string, exact = false, template?: TemplateSummary & { client: HostClient }): void {
-    if (busy || continuation) { setError({ key: "Wait for the current operation to finish." }); return; }
-    setNewTemplate(template);
-    setNewDirectory(exact ? root : newDirectoryIn(root));
-    setNewDialog(true);
   }
   function newDocument(returnFocus: HTMLElement | null, template?: TemplateSummary & { client: HostClient }): void {
     if (busy || continuation) return;
@@ -1825,8 +1851,10 @@ function EditorApp() {
     newFileButton.current = returnFocus;
     const roots = folders.roots;
     const root = roots.find(root => folderChain(root, openedPath).length > 0) ?? roots[0];
-    if (root) newFile(root, false, template);
-    else {
+    if (root) {
+      setNewDirectory(newDirectoryIn(root));
+      setNewDialog(true);
+    } else {
       dialogReturnFocus.current = returnFocus;
       setNewAfterFolder(true);
       setFolderDialog(true);
@@ -1953,6 +1981,24 @@ function EditorApp() {
       return messageOf(cause);
     }
   }
+
+  const createExplorerItem: CreateExplorerItem = async (kind, root, parent, name, client) => {
+    if (kind === "file") {
+      const error = await createFile(childPath(parent, name), { root, client });
+      if (error) throw new Error(error);
+      return;
+    }
+    if (operationRef.current || busy || continuation) throw new Error(i18n.t("Wait for the current operation to finish."));
+    operationRef.current = true;
+    setFileOperationPending(true);
+    try {
+      client.assertCurrent();
+      const { path } = await requestCreateFolder(parent, name, client);
+      client.assertCurrent();
+      folders.reveal(path);
+      return path;
+    } finally { operationRef.current = false; setFileOperationPending(false); }
+  };
 
   async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition, linkClient?: HostClient): Promise<boolean> {
     const message = await openFile(path, "", group, linkClient, undefined, false, position, !!linkClient);
@@ -2085,7 +2131,7 @@ function EditorApp() {
     if (!detached && (switchAssistant || COMMAND_CENTER_SHORTCUT.matches(event))) {
       event.preventDefault();
       if (globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}:not(.command-center-dialog)`) ||
-          folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
+          folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
       if (!event.repeat || !switchAssistant) openCommandCenter(switchAssistant ? "assistant" : "all");
       return;
     }
@@ -2094,7 +2140,7 @@ function EditorApp() {
     if (!closeShortcut && !reopenShortcut && (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
         (event.key.toLowerCase() !== "s" && event.code !== "KeyS"))) return;
     event.preventDefault();
-    if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER) || folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
+    if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER) || folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
     if (closeShortcut) {
       if (activeId && !event.repeat) closeTab(activeId);
     } else if (reopenShortcut) {
@@ -2567,19 +2613,12 @@ function EditorApp() {
         recent={visibleRecent}
         onNewDocument={newDocument}
         onOpenRecent={(folder) => void openFolder(folder).then((message) => { if (message) setError(message); })}
-        onNew={(root, button, exact) => {
-          newFileButton.current = button;
-          newFile(root, exact);
-        }}
-        onNewFolder={(root, button, exact) => {
-          newFolderButton.current = button;
-          setNewDirectory(exact ? root : newDirectoryIn(root));
-          setNewFolderDialog(true);
-        }}
+        onCreate={createExplorerItem}
         folders={folders.trees}
         focusFolder={folderFocus}
         onFolderFocused={() => setFolderFocus(null)}
         onToggleFolder={folders.toggle}
+        onExpandForCreation={folders.expandForCreation}
         onToggleSection={folders.toggleSection}
         onDragFile={tabDrag.startFile}
         fileDrop={tabDrag.explorerPreview}
@@ -2748,11 +2787,12 @@ function EditorApp() {
             return <div key={tab.id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
-              onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
+              onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
+                  onInitialDisplay={finishOpeningScreen}
                   currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}
                   newFileLocation={{
@@ -2793,6 +2833,8 @@ function EditorApp() {
             onFocusCapture={() => focusDocument("workflows")} onPointerDownCapture={() => focusDocument("workflows")}>
             <Suspense fallback={null}><WorkflowScreen client={workflowClient} data={workflowData}
               active={workflowsVisible}
+                openConversation={assistantAvailable ? (id, control) =>
+                  assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
               openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>
           </div> : null}
         </main>
@@ -2964,20 +3006,6 @@ function EditorApp() {
           ? undefined : () => void continueSession(true)}
         onDiscard={() => void continueSession(false)}
         onCancel={() => { if (!continuationRunning.current) advanceCloseRequest(); }}
-      />
-      <NewDialog
-        kind="folder"
-        open={newFolderDialog}
-        destinations={newLocations}
-        directory={newDirectory}
-        busy={false}
-        onCreate={async (directory, name) => {
-          const message = await createFolder(directory, name);
-          if (!message) folders.reveal(childPath(directory, name));
-          return message;
-        }}
-        returnFocus={newFolderButton}
-        onClose={() => setNewFolderDialog(false)}
       />
       <OpenRefusalDialog openRefusal={openRefusal} setOpenRefusal={setOpenRefusal} openRefusalReturnFocus={openRefusalReturnFocus} document={document} />
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />

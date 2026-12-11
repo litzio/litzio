@@ -72,9 +72,9 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
     if (fullscreen || !sidebarOverlay || !sidebarOpen || assistantOpen) return;
     const outside = (event: PointerEvent) => {
       const target = event.target;
-      // Portalled menus/dialogs belong to their own focus boundary, including Explorer actions.
+      // Nested Explorer interactions dismiss first so their return target stays visible.
       if (!(target instanceof Element) || target.closest('.sidebar, .activity-bar, .ui-portal, [role="dialog"], [role="menu"]')) return;
-      if ([...globalThis.document.querySelectorAll('[role="menu"], [role="dialog"]')].some(element => element.getClientRects().length)) return;
+      if ([...globalThis.document.querySelectorAll('[role="menu"], [role="dialog"], .sidebar .explorer-name-field')].some(element => element.getClientRects().length)) return;
       closeSidebar();
     };
     window.addEventListener("pointerdown", outside);

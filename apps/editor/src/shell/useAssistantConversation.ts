@@ -278,7 +278,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     setSubmissions(previous => previous.filter(item => item.receipt.id !== value.receipt.id));
   };
   /** Opens a history entry. `failed` leaves the shown conversation and reports the reason; a stale action returns nothing. */
-  const resume = async (entry: AssistantConversationInfo, isCurrent: () => boolean): Promise<"resumed" | "failed" | undefined> => {
+  const resume = async (entry: Pick<AssistantConversationInfo, "id" | "provider">, isCurrent: () => boolean): Promise<"resumed" | "failed" | undefined> => {
     let next: AssistantConversation;
     try { next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "resume", id: entry.id }); }
     catch (error) {

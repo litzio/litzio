@@ -130,8 +130,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
 
   const newDocumentButton = sidebar.getByRole("button", { name: "New document…", exact: true });
   await newDocumentButton.click();
-  const documentDialog = page.getByRole("dialog", { name: "New document", exact: true });
-  const documentName = documentDialog.getByRole("textbox", { name: "New document name" });
+  const documentName = sidebar.getByRole("textbox", { name: "New document name", exact: true });
   await documentName.fill("nested/circuit");
   await documentName.press("Enter");
   await expect(documentName).toHaveAccessibleDescription("Enter a file name without a directory path.");
@@ -152,11 +151,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       await circuitDialog.screenshot({ path: `tmp/new-file-picker-2098/plugin-1440-${theme}.png` });
       await page.keyboard.press("Escape");
       await expect(circuitDialog).toBeHidden();
-      await sidebar.getByRole("button", { name: "New document…", exact: true }).click();
-      const newDocument = page.getByRole("dialog", { name: "New document", exact: true });
-      await newDocument.screenshot({ path: `tmp/new-file-picker-2098/document-1440-${theme}.png` });
-      await page.keyboard.press("Escape");
-      await expect(newDocument).toBeHidden();
     }
     await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
   }

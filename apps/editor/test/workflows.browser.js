@@ -23,14 +23,76 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const card = center.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Open Workflows", exact: true }) });
   const waiting = panel.getByRole("region", { name: "Waiting for you", exact: true });
   const runs = panel.getByRole("region", { name: "Runs", exact: true });
-  const capture = async (name, width = 1440, height = 900, theme = "light") => {
+  const capture = async (name, width = 1440, height = 900, theme = "light", directory = "workflows-2390") => {
     if (!screenshots) return;
     await page.setViewportSize({ width, height });
     await page.locator("html").evaluate((html, mode) => { html.dataset.theme = mode; }, theme);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `tmp/workflows-2390/${name}.png`,
+    await page.screenshot({ path: `tmp/${directory}/${name}.png`,
       style: ".activity-bar-status { visibility: hidden !important; }" });
   };
+  const triggers = async () => {
+    const steps = [{ id: "review", kind: "approval", title: "Review" }];
+    const folder = { kind: "folder", folder: pluginFixture.folder, extensions: [".wav", ".m4a"] };
+    const arrival = { id: "arrival", name: "회의 녹음 정리", steps, triggers: [folder] };
+    const schedule = { id: "schedule", name: "정기 보고서 확인", steps, triggers: [{ kind: "interval", minutes: 30 }] };
+    const manual = { id: "manual", name: "수동 문서 검토", steps };
+    for (const definition of [arrival, schedule, manual]) await workflow({ action: "register", definition });
+    await workflow({ action: "enable", id: arrival.id });
+    if (screenshots) {
+      await page.evaluate(prefix => localStorage.setItem(prefix + ".uiLanguage", "ko"), brand.storagePrefix);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.reload();
+    }
+    const tabName = screenshots ? "업무 흐름" : "Workflows";
+    const tab = page.getByRole("tabpanel", { name: tabName, exact: true });
+    const row = name => tab.getByRole("region", { name, exact: true });
+    const toggle = name => row(name).getByRole("switch", { name: screenshots ? `${name} 자동 시작` : `Automatic start for ${name}`, exact: true });
+    await activity.getByRole("button", { name: tabName, exact: true }).click();
+    await expect(toggle(arrival.name)).toBeChecked();
+    await expect(row(manual.name).getByRole("switch")).toHaveCount(0);
+    const scheduled = toggle(schedule.name);
+    const nextRun = row(schedule.name).locator("time");
+    await expect(scheduled).not.toBeChecked();
+    await scheduled.click();
+    await expect(scheduled).toBeChecked();
+    await expect(nextRun).toHaveText(screenshots ? /^다음 실행 .+/ : /^Next run .+/);
+    if (screenshots) {
+      await capture("list-ko-1440-light", 1440, 900, "light", "workflows-2411");
+      await capture("list-ko-1440-dark", 1440, 900, "dark", "workflows-2411");
+      await capture("list-ko-1920-light", 1920, 1080, "light", "workflows-2411");
+      await capture("list-ko-640-dark", 640, 900, "dark", "workflows-2411");
+    } else {
+      await scheduled.click();
+      await expect(scheduled).not.toBeChecked();
+      await expect(scheduled).toBeEnabled();
+      await expect(nextRun).toHaveCount(0);
+    }
+
+    await workflow({ action: "register", definition: { ...arrival, triggers: [folder, { ...folder, extensions: [".mp3"] }] } });
+    const refused = toggle(arrival.name);
+    await expect(refused).not.toBeChecked();
+    const refusal = page.waitForResponse(response => response.url() === origin + "/api/workflows" &&
+      response.request().postDataJSON()?.action === "enable");
+    await refused.click();
+    const response = await refusal;
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "duplicate_trigger_folder", receipt: { outcome: "refused" } });
+    const reason = screenshots ? "이 흐름의 시작 조건이 같은 폴더를 가리킵니다." : "Multiple triggers in this workflow point to the same folder.";
+    await expect(row(arrival.name).getByRole("alert")).toHaveText(reason);
+    await expect(refused).not.toBeChecked();
+    await expect(refused).toHaveAccessibleDescription(reason);
+    await capture("refusal-ko-1440-light", 1440, 900, "light", "workflows-2411");
+
+    for (const definition of [arrival, schedule, manual]) await workflow({ action: "remove", id: definition.id });
+    if (screenshots) {
+      await page.evaluate(prefix => localStorage.removeItem(prefix + ".uiLanguage"), brand.storagePrefix);
+      await page.reload();
+    } else {
+      await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
+    }
+  };
+  await triggers();
   await page.setViewportSize({ width: 1440, height: 900 });
   await open.click();
   await expect(panel.getByText("No workflows", { exact: true })).toBeVisible();
@@ -97,6 +159,66 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(panel).toBeVisible();
   await expect(waiting.getByText(approval.title, { exact: true })).toBeVisible();
   await expect(card).toHaveCount(1);
+
+  const assistantStep = { id: "summary", kind: "assistant", permission: "read-only",
+    prompt: "Summarize {{trigger.topic}}", output: "{{trigger.output}}", references: ["{{trigger.source}}"] };
+  await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
+  await workflow({ action: "register", definition: { id: "summary", name: "Meeting summary", steps: [assistantStep] } });
+  await open.click();
+  await panel.getByRole("button", { name: "Run Meeting summary", exact: true }).click();
+  const assistantForm = page.getByRole("dialog", { name: "Run Meeting summary", exact: true });
+  for (const field of ["topic", "output", "source"]) {
+    await expect(assistantForm.getByRole("textbox", { name: field, exact: true })).toBeVisible();
+  }
+  await assistantForm.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // Supply a running assistant snapshot to check the UI handoff without launching a provider.
+  const assistantId = "7e725101-9d18-4ce6-97ea-7904ed2cd584";
+  const timestamp = new Date().toISOString();
+  const { runs: before, receipt } = await workflow({ action: "runs" });
+  const assistantRun = { id: "summary-run", workflow: "summary", name: "Meeting summary", step: "summary",
+    state: "running", createdAt: timestamp, queuedAt: timestamp, assistant: { conversationId: assistantId, waitingFor: "permission" } };
+  const mockRuns = route => route.request().postDataJSON().action === "runs"
+    ? route.fulfill({ json: { receipt, runs: [assistantRun, ...before] } }) : route.continue();
+  const assistantSettings = { provider: "codex", model: "gpt-6.1-sol", reasoningEffort: "medium", permissionMode: "read-only" };
+  const assistantModel = { id: assistantSettings.model, model: assistantSettings.model, displayName: "Codex",
+    defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }] };
+  const question = { requestId: "permission", turnId: "assistant-turn", delivery: "blocking", status: "pending", approval: true,
+    questions: [{ id: "decision", header: "Permission request", question: "Use the meeting notes?", isOther: false, isSecret: false,
+      options: [{ label: "Allow once", description: "" }, { label: "Reject", description: "" }] }] };
+  const conversation = { ...assistantSettings, id: assistantId, title: "Meeting summary · summary", folders: [],
+    createdAt: Date.now(), updatedAt: Date.now(), userInput: question,
+    turns: [{ id: question.turnId, status: "inProgress", items: [{ id: "permission", kind: "question", text: "", question }] }] };
+  const mockConversations = route => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ action: "resume", id: assistantId });
+      return route.fulfill({ json: conversation });
+    }
+    return route.fulfill({ json: route.request().url().includes("?id=") ? conversation : [] });
+  };
+  const mocks = [
+    ["**/api/workflows", mockRuns],
+    ["**/api/assistant/settings*", route => route.fulfill({ json: assistantSettings })],
+    ["**/api/assistant/models*", route => route.fulfill({ json: { provider: "codex", models: [assistantModel] } })],
+    ["**/api/assistant/diagnostics*", route => route.fulfill({ json: { provider: "codex", connected: true, account: { type: "chatgpt" } } })],
+    ["**/api/assistant/conversations*", mockConversations],
+  ];
+  for (const [route, handler] of mocks) await page.route(route, handler);
+  const assistantWait = waiting.getByRole("button", { name: "Open conversation", exact: true });
+  await expect(assistantWait).toBeVisible();
+  await expect(waiting.getByText("Permission request", { exact: true })).toBeVisible();
+  await expect(card).toHaveCount(1);
+  if (await center.getAttribute("data-presentation") !== "closed") await bell.click();
+  await capture("assistant-waiting-1440-light");
+  await capture("assistant-waiting-1440-dark", 1440, 900, "dark");
+  if (screenshots) await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
+  await assistantWait.click();
+  const assistantPanel = page.getByTestId("assistant-panel");
+  await expect(assistantPanel.getByText("Use the meeting notes?", { exact: true })).toBeVisible();
+  await assistantPanel.getByRole("button", { name: "Close assistant", exact: true }).click();
+  await page.unroute("**/api/workflows", mockRuns);
+  await expect(assistantWait).toBeHidden();
+  await workflow({ action: "remove", id: "summary" });
 
   const clean = async () => {
     await workflow({ action: "cancel", run: second.id });

@@ -256,17 +256,16 @@ async (page, { openFolderPicker }) => {
     // Wait for the last saved path's Host response and restoration without changing preferences.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await checkMemory(saved, 'Restoration only reduces the live list');
-    for (const kind of ['file', 'folder']) {
-      await section(a).getByRole('button', {name:kind === 'file' ? 'New document…' : 'More actions', exact:true}).click();
-      if (kind === 'folder') await page.getByRole('menuitem', {name:'New folder…', exact:true}).click();
-      const select = page.getByTestId(`new-${kind}-directory`);
-      const options = await select.locator('option').evaluateAll(nodes => nodes.map(node => ({path:node.value, label:node.textContent})));
-      check(new Set(options.map(option => option.path)).size === options.length, 'New destinations must be unique after nested restoration');
-      check(options.find(option => option.path === nested)?.label === ['folder-navigation', 'guides'].join(sep), 'Destination uses its surviving root label');
-      await select.selectOption(nested);
-      await page.getByRole('dialog').getByRole('button', {name:'Cancel', exact:true}).click();
-      await page.getByRole('dialog').waitFor({state:'detached'});
-    }
+    await page.keyboard.press('Control+Slash');
+    await page.getByRole('combobox', {name:'Search documents and commands'}).fill('> New document');
+    await page.getByRole('option', {name:'New document…', exact:true}).click();
+    const select = page.getByTestId('new-file-directory');
+    await select.selectOption(nested);
+    const options = await select.locator('option').evaluateAll(nodes => nodes.map(node => ({path:node.value, label:node.textContent})));
+    check(new Set(options.map(option => option.path)).size === options.length, 'New destinations must be unique after nested restoration');
+    check(options.find(option => option.path === nested)?.label === ['folder-navigation', 'guides'].join(sep), 'Destination uses its surviving root label');
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({state:'detached'});
     await startOpen(a);
     await page.getByRole('dialog').waitFor({state:'detached'});
     await checkMemory([a], 'Explicit navigation remembers the reduced roots');

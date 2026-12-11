@@ -596,10 +596,14 @@ test("pasting an image writes an asset; Open folder lists the folder and New cre
     await openFolderPicker(page);
     await page.getByTestId("folder-path").fill(folder);
     await page.getByTestId("folder-open").click();
-    await page.getByTestId("folder").getByRole("treeitem", { name: "doc.md" }).waitFor();
-    await page.getByRole("button", { name: "New document…", exact: true }).click();
-    await page.getByTestId("new-file-name").fill("created");
-    await page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }).click();
+    const section = page.getByTestId("folder");
+    await section.getByRole("treeitem", { name: "doc.md" }).waitFor();
+    await section.getByRole("button", { name: "New document…", exact: true }).click();
+    const name = section.getByRole("textbox", { name: "New document name", exact: true });
+    await expect(name).toBeFocused();
+    await name.fill("created");
+    await name.press("Enter");
+    await name.waitFor({ state: "detached" });
     await ready(page);
     assert.equal(existsSync(path.join(folder, "created.md")), true);
     assert.equal(await page.getByTestId("current-file").getAttribute("title"), path.join(folder, "created.md"));

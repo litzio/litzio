@@ -46,7 +46,9 @@ SDK 0.44.0 이상에서 `openScreen("waveform", {beside: true, file: fileOpen.pa
 
 다른 화면에서 `openScreen("main", {file})`을 호출하면 해당 파일로 열려 있는 대표 화면 탭을 활성화하고, 해당 탭이 없으면 파일 이름을 제목으로 한 대표 화면 탭을 연다.
 
-SDK 0.47.0 이상에서는 `openScreen("waveform", {beside: true, file: fileOpen.path, ifAbsent: true})`처럼 같은 탭이 없을 때만 열 수 있다. 이 창이나 떼어 낸 창에 같은 탭이 있으면 배치·그룹별 활성 탭·초점·`fileOpen`을 그대로 두고 `true`를 반환한다. `file`을 생략하면 같은 플러그인과 화면의 파일 없는 탭을 찾는다. 대상이 없으면 기존 `beside`와 초점 규칙으로 열며, 유효하지 않은 경로 등 거절하는 요청은 `false`를 반환한다. `ifAbsent`를 생략하거나 `false`로 두면 일반 열기를 사용한다. SDK 0.47.0 미만의 Host는 이 옵션을 무시하고 일반 열기를 적용한다. 이 옵션이 필수라면 신분증 `description`과 배포 안내에 SDK 0.47.0 이상을 적고 `--min-sdk 0.47.0` 이상으로 게시한다.
+SDK 0.47.0 이상에서는 `openScreen("waveform", {beside: true, file: fileOpen.path, ifAbsent: true})`처럼 같은 탭이 없을 때만 열 수 있다. 이 창이나 떼어 낸 창에 같은 탭이 있으면 배치·그룹별 활성 탭·초점·`fileOpen`을 그대로 두고 `true`를 반환한다. `file`을 생략하면 같은 플러그인과 화면의 파일 없는 탭을 찾는다. 대상이 없으면 요청에 지정한 배치와 초점 규칙으로 열며, 유효하지 않은 경로 등 거절하는 요청은 `false`를 반환한다. SDK 0.47.0 미만의 Host는 이 옵션을 무시하고 일반 열기를 적용한다. 이 옵션이 필수라면 신분증 `description`과 배포 안내에 SDK 0.47.0 이상을 적고 `--min-sdk 0.47.0` 이상으로 게시한다.
+
+SDK 0.48.0 이상에서 `openScreen("waveform", {file: fileOpen.path, preserveFocus: true})`를 쓰면 호출한 화면이 속한 그룹의 활성 탭과 키보드 초점을 유지한다. `beside`를 생략해도 새 탭은 다른 그룹에 열어 그 그룹에서 활성화한다. 다른 그룹이 없으면 분할할 수 있을 때 오른쪽에 만들며, 좁은 창이나 탭 전체화면처럼 새 탭을 다른 그룹에서 보여줄 수 없으면 `false`를 반환한다. 이미 열린 대상이 다른 그룹에 있으면 그곳에서 활성화하고, 같은 그룹이나 떼어 낸 창에 있으면 그대로 두고 `true`를 반환한다. `ifAbsent: true`를 함께 쓰면 기존 탭에 대한 `ifAbsent` 규칙이 우선한다. SDK 0.48.0 미만의 Host는 `preserveFocus`를 무시하고 지원하는 옵션으로 연다. 이 옵션이 필수라면 신분증 `description`과 배포 안내에 SDK 0.48.0 이상을 적고 `--min-sdk 0.48.0` 이상으로 게시한다.
 
 SDK 0.34부터 0.43까지는 `file` 옵션을 무시하고 파일 없는 탭을 연다. 파일별 탭이 필수인 플러그인은 신분증 `description`과 배포 안내에 SDK 0.44.0 이상을 적고 `--min-sdk 0.44.0` 이상으로 게시한다.
 
@@ -56,7 +58,7 @@ SDK 0.34부터 0.43까지는 `file` 옵션을 무시하고 파일 없는 탭을 
 
 대표 화면과 추가 화면의 탭 메뉴에서 **새 창으로 옮기기**와 **주 창으로 돌려보내기**를 쓴다. 주 창에서 화면 탭을 창 밖으로 끌어 놓아도 새 창으로 옮기며, 저장하지 않은 변경이 있으면 옮기지 않고 메뉴와 같은 안내를 알림 센터에 보인다([탭 이동](editor-ux-shell-v1.md#move-a-document-to-another-window-2221)). 같은 브라우저의 다른 주 창에서도 탭을 추가하기 전에 떼어낸 창의 소유권을 조회하고, 이미 떼어낸 화면을 다시 열면 기존 창을 앞으로 가져온다. 화면은 양방향 이동 때 새로 마운트되며, 플러그인이 처리 코드·저장소·파일에서 필요한 상태를 다시 읽는다. 떼어낸 화면도 비활성화·제거·다시 읽기·Host 교체 시 [연결 수명](#연결-수명)을 따른다.
 
-떼어낸 화면의 `openScreen`은 주 창의 현재 그룹을 기준으로 동작한다. `beside: true`이면 주 창에서 같은 분할 규칙을 적용하며, 일반 열기는 이미 열린 대상을 그 자리에서 활성화한다. `ifAbsent: true`이고 이미 열린 대상이 있으면 현재 창과 탭의 초점을 유지한다. `openDocument`와 저장 후 열기는 주 창의 열린 폴더와 탭을 사용한다. 새 파일 위치를 고르기 위해 폴더를 열 때도 주 창에서 폴더를 연다.
+떼어낸 화면의 `openScreen`은 주 창의 현재 그룹을 기준으로 동작한다. `beside: true`이면 주 창에서 같은 분할 규칙을 적용하며, 일반 열기는 이미 열린 대상을 그 자리에서 활성화한다. `ifAbsent: true`이고 이미 열린 대상이 있으면 현재 창과 탭의 초점을 유지한다. `preserveFocus: true`이면 주 창의 현재 그룹을 기준으로 다른 그룹 규칙을 적용하고, 떼어 낸 창에 키보드 초점을 유지한다. `openDocument`와 저장 후 열기는 주 창의 열린 폴더와 탭을 사용한다. 새 파일 위치를 고르기 위해 폴더를 열 때도 주 창에서 폴더를 연다.
 
 파일로 연 화면은 같은 화면 ID와 파일 경로를 함께 써서 떼어낸 창의 소유권을 확인한다. 일반 열기 요청의 대상 탭을 같은 브라우저의 다른 주 창이 떼어냈다면, 알림 센터에서 해당 주 창에서 파일을 열도록 안내한 뒤 떼어낸 창에 포커스를 요청한다. 떼어낸 화면의 진입 파일이나 화면이 `setCurrentFile`로 알린 현재 파일의 이름 변경·이동·삭제에는 문서 탭과 같은 주 창 복귀 안내를 사용한다. 떼어낸 탭의 시작 복원 기록에는 화면, 진입 파일 경로와 `actionId`를 기억한다. 시작 때 살아 있는 소유 창이 없고 화면과 파일을 사용할 수 있으면 주 창에 다시 연다. `actionId`가 있으면 일치하는 파일 동작도 사용할 수 있어야 한다. 복원한 화면은 기억한 `path`, `actionId`와 새 요청 번호를 `fileOpen`으로 받는다. 주 창에 복귀하거나 시작 복원이 성공하면 그 창이 기록을 지운다. 사용자가 떼어낸 창만 닫으면 자식 창을 소유한 주 창이 기록을 지운다.
 
@@ -180,7 +182,7 @@ SDK 0.41.0 이상 화면은 선택 prop `currentFileRevision`(타입 `ScreenFile
 
 기존 Button/Input/Select/DataTable/Chart/Slider/Toolbar/SummaryCard/ScreenLayout과 앱의 토큰을 재사용한다. 열어 보는 항목의 줄 목록은 [ui.ItemList](#공용-정보-부품)다. DataTable 행 타입은 DataTable 모듈이 소유하며 선언형 query 타입에 의존하지 않는다. 작업 탭의 틀은 템플릿 갤러리와 같은 surface·바깥 여백(`--space-6`)·[머리](#머리-구역과-작업-흐름)를 공유하며 전체 폭과 스크롤을 소유한다. 화면 제목은 manifest에서 한 번만 그리고 ScreenLayout의 title은 표시하지 않는다. ScreenLayout은 대상 정보·설명·상태·동작을 머리에, 내용을 본문에 그린다. 본문은 기본 전체 폭이며 narrow를 선택하면 기존 읽기 폭으로 가운데 정렬한다.
 
-ui.ContextMenu는 기존 공통 ContextMenu를 사용한다. trigger는 focus 가능한 ReactElement, actions는 `{id,label,icon,visible?,disabled?,disabledReason?,danger?,run}` 배열이며 전체 메뉴의 disabled도 받는다. icon은 ReactNode이고 글자만 쓰면 null로 둔다. 비활성 이유는 기존 hover·keyboard focus tooltip을 쓴다. 구분선·하위 메뉴는 지원하지 않는다. 우클릭·Shift+F10·메뉴 키로 열고 Esc·바깥 클릭으로 닫는다. 항목 실행 후 명시적으로 다른 곳으로 focus를 옮기지 않았으면 trigger로 복귀한다. 메뉴는 주 동작의 유일한 진입점이 아니며 같은 동작을 화면 버튼에도 둔다.
+ui.ContextMenu는 기존 공통 ContextMenu를 사용한다. trigger는 focus 가능한 ReactElement, actions는 `{id,label,icon,group?,visible?,disabled?,disabledReason?,danger?,run}` 배열이며 전체 메뉴의 disabled도 받는다. icon은 ReactNode이고 글자만 쓰면 null로 둔다. 비활성 이유는 기존 hover·keyboard focus tooltip을 쓴다. SDK 0.48.0 이상에서 선택 문자열 `group`을 지정하면, 보이는 항목 중 서로 인접한 두 항목의 `group` 값이 다를 때 공통 구분선을 표시한다. 모든 항목에서 `group`을 생략하면 구분선 없이 표시한다. 하위 메뉴는 지원하지 않는다. 우클릭·Shift+F10·메뉴 키로 열고 Esc·바깥 클릭으로 닫는다. 항목 실행 후 명시적으로 다른 곳으로 focus를 옮기지 않았으면 trigger로 복귀한다. 메뉴는 주 동작의 유일한 진입점이 아니며 같은 동작을 화면 버튼에도 둔다.
 
 ui.Button의 변형은 outline/default/ghost/destructive다. 생략 변형은 outline이며 주된 동작 하나에만 default를 명시한다. 과거 secondary 입력은 오류 없이 outline으로 그린다. Toolbar는 이름표가 달린 입력칸과 버튼을 아래쪽에 맞춘다. 요약 카드는 조작용과 별도의 Toolbar에 묶으며 같은 높이를 쓴다. DataTable은 공용 기본 밀도를 쓰며 폭은 내용에 맞추되 부모 폭을 넘으면 내부 가로 스크롤을 사용한다. 표 전체의 최소 폭은 두지 않고 셀은 기존 이름표 폭과 space-6의 합을 최소 폭, reading-preview-width를 최대 폭으로 사용한다. 긴 값은 셀 안에서 줄바꿈하며 fields의 number 열은 머리와 셀 모두 오른쪽 정렬한다. 정렬·필터 동작은 유지한다. 브라우저 기본 radio·checkbox·range·progress는 앱 루트의 포인트 색을 상속한다.
 
@@ -191,7 +193,7 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 
 제작자·비서에게 전달하는 디자인 안내의 단일 출처는 SDK의 SCREEN_UI_GUIDANCE다. authoring skill은 이 문자열을 그대로 포함한다. 제공 부품 사용을 강제하지 않으며 디자인 품질을 자동 보장하지 않는다. 저장된 문서를 보거나 블록 안의 내용을 고칠 때는 DocumentView를, 자료와 문서 블록을 대응해서 볼 때는 [LinkedDocumentView](#자료와-문서-블록의-연결-띠)를 사용한다.
 
-플러그인 부품 갤러리 1440px 수동 비교: Select [밝음 전](assets/plugin-screen-controls-1717/before-select-light.png)·[후](assets/plugin-screen-controls-1717/after-select-light.png), [어두움 전](assets/plugin-screen-controls-1717/before-select-dark.png)·[후](assets/plugin-screen-controls-1717/after-select-dark.png). ContextMenu [밝음](assets/plugin-screen-controls-1717/menu-light.png)·[어두움](assets/plugin-screen-controls-1717/menu-dark.png). 소유자 시각 승인은 포함하지 않는다.
+플러그인 부품 갤러리 1440px 수동 비교: Select [밝음 전](assets/plugin-screen-controls-1717/before-select-light.png)·[후](assets/plugin-screen-controls-1717/after-select-light.png), [어두움 전](assets/plugin-screen-controls-1717/before-select-dark.png)·[후](assets/plugin-screen-controls-1717/after-select-dark.png). ContextMenu [밝음](assets/plugin-screen-controls-1717/menu-light.png)·[어두움](assets/plugin-screen-controls-1717/menu-dark.png)·[항목 묶음 구분선](assets/plugin-context-menu-2403/grouped-1440-light.png). 소유자 시각 승인은 포함하지 않는다.
 
 ### 대화상자와 팝오버
 

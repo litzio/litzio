@@ -829,7 +829,7 @@ async (page, { openFolderPicker, openDocument, waitForEditorFocus, expect, scree
     await page.getByRole('dialog').waitFor({state:'detached'});
     await page.getByRole('button', {name:'New document…', exact:true}).click();
     await page.getByTestId('new-file-name').fill(emptyName);
-    await page.getByRole('dialog').getByRole('button', {name:'Create', exact:true}).click();
+    await page.getByTestId('new-file-name').press('Enter');
     await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     await page.locator('[data-document-tab][data-active=true] [data-testid="document-editor"] [contenteditable="true"]').click();
     await page.keyboard.type('/figure');

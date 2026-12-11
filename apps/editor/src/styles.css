@@ -401,6 +401,17 @@ button {
 .sidebar-tree-item { cursor: pointer; }
 .sidebar-tree-item--actions { padding-right: var(--size-control-compact); }
 .sidebar-tree-item--actions > button { position: absolute; top: 0; right: 0; }
+.sidebar-tree-item--input { cursor: default; align-items: start; padding-block: 0; }
+.sidebar-tree-item--input > .sidebar-tree-icon {
+  margin-block-start: calc((var(--size-control-compact) - var(--size-icon-slot)) / 2);
+}
+.explorer-name-field { grid-column: 3; min-width: 0; margin-inline-start: var(--space-1); }
+.explorer-name-field > input {
+  display: block;
+  height: calc(var(--size-control-compact) - var(--space-1));
+  margin-block: calc(var(--space-1) / 2);
+  padding-inline: var(--space-1);
+}
 .sidebar-folder-name { flex: 1; min-width: 0; margin: 0; padding-right: 0; }
 
 
@@ -3781,9 +3792,9 @@ span.command-menu-icon { display: inline-flex; align-items: center; justify-cont
 
 /* Field feedback uses the shared portal and positioning, outside the form flow. */
 .field-error-positioner { pointer-events: none; }
-.field-error-popover[data-slot="popover-content"] {
+.field-error-popover[data-slot="popover-content"], .field-error-message {
   width: max-content;
-  max-width: min(24rem, var(--available-width));
+  max-width: min(24rem, var(--available-width, 100%));
   padding: var(--space-2) var(--space-3);
   border-color: var(--id-color-danger);
   background: var(--id-color-surface);
@@ -3792,6 +3803,14 @@ span.command-menu-icon { display: inline-flex; align-items: center; justify-cont
   word-break: keep-all;
 }
 .field-error-popover :is(button, a) { pointer-events: auto; }
+.field-error-inline {
+  padding: var(--space-1) 0 var(--space-2);
+  color: var(--id-color-danger);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
 .in-place-status {
   padding: var(--space-2) var(--space-3);
   color: var(--id-color-text-muted);

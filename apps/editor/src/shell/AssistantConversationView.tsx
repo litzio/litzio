@@ -273,7 +273,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     leaveConversation();
     await startConversation(isCurrent);
   }, control ?? historyControl?.current ?? null, true);
-  const resumeHistory = (entry: AssistantConversationInfo, control: HTMLElement | null, fromOutsidePanel = false) => run(async isCurrent => {
+  const resumeHistory = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null, fromOutsidePanel = false) => run(async isCurrent => {
     const result = fromOutsidePanel && current.current?.id === entry.id ? "resumed" : await resume(entry, isCurrent);
     if (result === "failed") transcript.current?.scrollTo(0, 0);
     if (result !== "resumed") return;

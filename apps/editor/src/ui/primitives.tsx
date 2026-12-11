@@ -10,9 +10,9 @@ export function fieldErrorText(message: string) {
 }
 
 /** The input or action names this message with aria-describedby. */
-export function FieldError({ id, side = "bottom", align = "start", anchor, portalContainer, passive, children }: {
+export function FieldError({ id, side = "bottom", align = "start", anchor, portalContainer, passive, inline, children }: {
   id: string; side?: "top" | "bottom"; align?: "start" | "end"; anchor?: HTMLElement | null; portalContainer?: HTMLElement | null; children: ReactNode;
-  passive?: boolean;
+  passive?: boolean; inline?: boolean;
 }) {
   useTranslation();
   const shown = !!children;
@@ -29,6 +29,7 @@ export function FieldError({ id, side = "bottom", align = "start", anchor, porta
     };
   }, [anchor, id, shown]);
   if (!shown) return null;
+  if (inline) return <div id={id} role="alert" className="field-error-inline">{typeof children === "string" ? fieldErrorText(children) : children}</div>;
   const getAnchor = () => anchor ?? document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(id)}"]`);
   const message = <div id={id} role="alert">{typeof children === "string" ? fieldErrorText(children) : children}</div>;
   // A text-only hint inside a popup must not insert its own Tab guards.

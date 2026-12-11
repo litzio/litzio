@@ -4,6 +4,8 @@ import type { OperationReceipt } from "@litzio/plugin-sdk";
 import type { WorkflowApprovalStep, WorkflowDefinition, WorkflowFailure, WorkflowPluginStep, WorkflowRun, WorkflowStepRecord } from "../../shared/workflows.ts";
 import { approvalTextSchema, stepRefusal, substitute, type WorkflowOperationDeclaration, type WorkflowOperationLookup } from "./definition.ts";
 import type { WorkflowStore } from "./store.ts";
+import type { FileAccess } from "../file-access.ts";
+import { runAssistantStep, type WorkflowAssistant } from "./assistant-step.ts";
 
 /** How often a running step asks its declared `status` operation whether the job ended. */
 export const WORKFLOW_STATUS_POLL_MS = 2000;
@@ -37,7 +39,8 @@ export class WorkflowRunner {
   private closing?: Promise<void>;
 
   constructor(private readonly store: WorkflowStore, private readonly plugins: WorkflowPlugins,
-    private readonly options: { pollMs?: number; now?: () => number; warn?: (message: string) => void } = {}) {}
+    private readonly options: { pollMs?: number; now?: () => number; warn?: (message: string) => void;
+      access?: FileAccess; assistant?: () => WorkflowAssistant } = {}) {}
 
   private now() { return new Date(this.options.now?.() ?? Date.now()).toISOString(); }
 
@@ -175,7 +178,10 @@ export class WorkflowRunner {
 
   private interrupt(run: WorkflowRun) {
     const at = this.now();
-    for (const step of run.steps) if (step.state === "running") Object.assign(step, { state: "interrupted", endedAt: at });
+    for (const step of run.steps) if (step.state === "running") {
+      Object.assign(step, { state: "interrupted", endedAt: at });
+      if (step.assistant) delete step.assistant.waitingFor;
+    }
     const state = run.steps.every(step => step.state === "succeeded") ? "succeeded" : "interrupted";
     Object.assign(run, { state, endedAt: at });
     this.save(run);
@@ -213,12 +219,26 @@ export class WorkflowRunner {
       const definition = run.definition.steps[index]!;
       const values = { trigger: run.trigger, steps: Object.fromEntries(run.steps.slice(0, index).map(earlier => [earlier.id, earlier.result])) };
       if (definition.kind === "approval") return this.waitForApproval(run, index, definition, values);
-      await this.step(run, index, definition, values, signal);
+      if (definition.kind === "assistant") {
+        const startedAt = this.now();
+        const step: WorkflowStepRecord = { id: definition.id, state: "running", startedAt };
+        run.steps[index] = step;
+        this.save(run);
+        const end = await runAssistantStep(definition, run, values, {
+          assistant: this.options.assistant, access: this.options.access ?? null, signal, startedAt,
+          pollMs: this.options.pollMs ?? WORKFLOW_STATUS_POLL_MS, closing: () => !!this.closing,
+          update: progress => { step.assistant = progress; this.save(run); },
+        });
+        if (step.assistant) delete step.assistant.waitingFor;
+        Object.assign(step, end, { endedAt: this.now() });
+        this.save(run);
+      } else await this.step(run, index, definition, values, signal);
       if (run.steps[index]!.state !== "succeeded") break;
     }
     const failed = run.steps.find(step => step.state !== "succeeded");
     const stop = signal.reason as Stop | undefined;
-    const state = !failed ? "succeeded" : failed.state === "failed" ? "failed" : stop === "cancel" ? "cancelled" : "interrupted";
+    const state = !failed ? "succeeded" : failed.state === "failed" ? "failed"
+      : stop === "cancel" && failed.state !== "interrupted" ? "cancelled" : "interrupted";
     Object.assign(run, { state, endedAt: this.now() });
     this.save(run);
   }

@@ -332,10 +332,10 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   const renameFile = async (from, to) => {
     await row(from).click({ button: "right" });
     await action("Rename…").click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: "File name", exact: true }).fill(to);
-    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
+    const name = page.getByTestId("sidebar").getByRole("textbox", { name: "File name", exact: true });
+    await name.fill(to);
+    await name.press("Enter");
+    await row(from).waitFor({ state: "detached" });
   };
   await expect(viewed).toHaveText("Proposal.DOCX");
   expect(await sendViewed()).toEqual({ path: docx });

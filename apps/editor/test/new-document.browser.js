@@ -1,6 +1,6 @@
 // Real scratch file: New -> immediate typing -> undo/empty Save -> writing -> Save/Reload.
 // pnpm browser:test new-document
-async page => {
+async (page, { expect } = {}) => {
   await page.unrouteAll();
   const origin = page.url().split('/').slice(0, 3).join('/');
   const loaded = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
@@ -64,9 +64,11 @@ async page => {
     'When first-folder selection removes the empty-state New entry, Cancel must return to the visible Sidebar toggle');
   // The folder action now uses the opened folder without asking for a location again.
   await page.getByTestId('sidebar').getByRole('button', {name:'New document…',exact:true}).click();
-  await page.getByTestId('new-file-name').fill('new-document');
-  await page.getByRole('dialog').getByRole('button', {name:'Create', exact:true}).click();
-  await page.getByRole('dialog').waitFor({state:'detached'});
+  const inlineName = page.getByTestId('sidebar').getByRole('textbox', {name:'New document name', exact:true});
+  await expect(inlineName).toBeFocused();
+  await inlineName.fill('new-document');
+  await inlineName.press('Enter');
+  await inlineName.waitFor({state:'detached'});
   await ready();
   check(await page.getByTestId('current-file').getAttribute('title') === file, 'New did not open the created file');
   check(await focused(), 'New must focus the first paragraph without an editor click');
@@ -130,11 +132,12 @@ async page => {
   await page.keyboard.type('Browser-created paragraph');
 
   // New opens the name form without discarding this tab; Cancel retains input and focus.
-  await page.getByRole('button',{name:'Expand Explorer',exact:true}).click();
+  const expand = page.getByRole('button',{name:'Expand Explorer',exact:true});
+  if (await expand.isVisible()) await expand.click();
   await create.click();
   await page.getByTestId('new-file-name').fill('another-document');
   await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({state:'detached'});
+  await inlineName.waitFor({state:'detached'});
   check(await create.evaluate(element => element === document.activeElement), 'Cancelled New did not restore its opening control');
   check(await page.getByTestId('current-file').getAttribute('title') === file &&
     (await text()).trim() === 'Browser-created paragraph', 'New discarded unsaved work');
@@ -149,11 +152,11 @@ async page => {
   check((await text()).trim() === 'Browser-created paragraph' && !await hint(), 'Reload lost the saved text or showed the hint');
 
   // A later cancelled creation must not repeat the successful creation's focus handoff.
-  await page.getByRole('button',{name:'Expand Explorer',exact:true}).click();
+  if (await expand.isVisible()) await expand.click();
   await create.click();
-  await page.getByTestId('new-file-name').fill('cancelled');
-  await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({state:'detached'});
+  await inlineName.fill('cancelled');
+  await page.getByTestId('sidebar').getByText('Explorer', {exact:true}).click();
+  await inlineName.waitFor({state:'detached'});
   check(await create.evaluate(element => element === document.activeElement), 'Cancelled New stole editor focus');
   const listing = await (await page.request.get(`${origin}/api/folder?root=${encodeURIComponent(folder)}`, { headers: { Connection: "close" } })).json();
   check(listing.entries.every(entry => entry.kind === 'document' && entry.path === file) && listing.entries.length === 1,
