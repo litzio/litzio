@@ -220,11 +220,12 @@ export class WorkflowRunner {
       const values = { trigger: run.trigger, steps: Object.fromEntries(run.steps.slice(0, index).map(earlier => [earlier.id, earlier.result])) };
       if (definition.kind === "approval") return this.waitForApproval(run, index, definition, values);
       if (definition.kind === "assistant") {
-        const step: WorkflowStepRecord = { id: definition.id, state: "running", startedAt: this.now() };
+        const startedAt = this.now();
+        const step: WorkflowStepRecord = { id: definition.id, state: "running", startedAt };
         run.steps[index] = step;
         this.save(run);
         const end = await runAssistantStep(definition, run, values, {
-          assistant: this.options.assistant, access: this.options.access ?? null, signal,
+          assistant: this.options.assistant, access: this.options.access ?? null, signal, startedAt,
           pollMs: this.options.pollMs ?? WORKFLOW_STATUS_POLL_MS, closing: () => !!this.closing,
           update: progress => { step.assistant = progress; this.save(run); },
         });

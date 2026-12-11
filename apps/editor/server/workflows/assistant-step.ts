@@ -15,7 +15,7 @@ type End = { state: "succeeded"; result: { output: string } } | {
 
 export async function runAssistantStep(definition: WorkflowAssistantStep, run: WorkflowRun,
   values: Parameters<typeof substitute>[1], options: {
-    assistant?: () => WorkflowAssistant; access: FileAccess; signal: AbortSignal;
+    assistant?: () => WorkflowAssistant; access: FileAccess; signal: AbortSignal; startedAt: string;
     pollMs: number; closing(): boolean; update(progress: NonNullable<WorkflowStepRecord["assistant"]>): void;
   }): Promise<End> {
   const fail = (code: string, message: string): End => ({ state: "failed", error: { code, message } });
@@ -69,11 +69,15 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
           options.update({ conversationId: id, ...(waitingFor ? { waitingFor } : {}) });
         }
         if (!busy && !sending && !pending) {
-          if (!conversation.turns.length) return fail("assistant_submission_failed", reply.submission.error ?? "The assistant did not start a turn.");
+          const turn = conversation.turns.at(-1);
+          if (!turn) return fail("assistant_submission_failed", reply.submission.error ?? "The assistant did not start a turn.");
+          if (turn.status !== "completed") {
+            return fail("assistant_turn_failed", `The assistant turn ended as ${turn.status}.${turn.error ? ` ${turn.error}` : ""}`);
+          }
           options.access?.resolve(output, true, true);
           const file = statSync(output, { throwIfNoEntry: false });
-          return file?.isFile() ? { state: "succeeded", result: { output } }
-            : fail("assistant_output_missing", "The assistant did not produce the configured output file.");
+          return file?.isFile() && file.mtimeMs > Date.parse(options.startedAt) ? { state: "succeeded", result: { output } }
+            : fail("assistant_output_missing", "The assistant did not write the configured output file during this step.");
         }
       }
       await wait(options.pollMs, undefined, options.signal.aborted ? {} : { signal: options.signal })

@@ -2,7 +2,7 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -726,6 +726,33 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
   assert.equal((await call(service, "cancel", { run: next })).run.state, "cancelled");
   assert.equal(assistant.workflowConversation(cancelled.id).turns.at(-1)?.status, "interrupted");
   assert.equal(assistant.workflowConversation(cancelled.id).userInput, undefined);
+
+  const oldOutputTime = new Date("2020-01-01T00:00:00Z");
+  utimesSync(output, oldOutputTime, oldOutputTime);
+  await t.test("a failed assistant turn fails the step even with a previous output", async () => {
+    const run = await start();
+    await approve(run);
+    const { id } = await conversation(run);
+    await connection.client.request("fixture/fail", { threadId: id });
+    assert.equal(assistant.workflowConversation(id).turns.at(-1)?.status, "failed");
+    const failed = await until(service, run, ended);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.steps[2]?.error?.code, "assistant_turn_failed");
+    assert.match(failed.steps[2]?.error?.message ?? "", /\bfailed\b/);
+    assert.equal(failed.steps[2]?.result, undefined);
+  });
+
+  await t.test("a completed assistant turn fails the step if it leaves the previous output untouched", async () => {
+    const run = await start();
+    await approve(run);
+    const { id } = await conversation(run);
+    await finish(id);
+    assert.equal(assistant.workflowConversation(id).turns.at(-1)?.status, "completed");
+    const failed = await until(service, run, ended);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.steps[2]?.error?.code, "assistant_output_missing");
+    assert.equal(failed.steps[2]?.result, undefined);
+  });
 
   const interrupted = await start();
   await approve(interrupted);
