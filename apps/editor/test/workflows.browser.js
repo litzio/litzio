@@ -2,17 +2,9 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   if (!screenshots) {
     const session = await page.context().newCDPSession(page);
     await session.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
-    const clock = await page.evaluate(() => {
-      // Skew this page's clock while the Host and the shared browser context keep their own clocks.
-      const fixed = Date.UTC(2000, 0, 1);
-      globalThis.Date = new Proxy(Date, {
-        apply: target => new target(fixed).toString(),
-        construct: (target, args, constructor) => Reflect.construct(target, args.length ? args : [fixed], constructor),
-        get: (target, key, receiver) => key === "now" ? () => fixed : Reflect.get(target, key, receiver),
-      });
-      return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: new Date().toISOString() };
-    });
-    expect(clock).toEqual({ zone: "UTC", now: "2000-01-01T00:00:00.000Z" });
+    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("UTC");
+    // Earlier scenarios can move the persistent context's clock.
+    await page.clock.setSystemTime(Date.now());
   }
   const origin = await page.evaluate(() => location.origin);
   const post = async (route, data) => {

@@ -8,7 +8,7 @@ type Decision = { action: "approve" | "reject"; run: string; step: string };
 export type WorkflowChange = Start | Decision | { action: "cancel" | "retry"; run: string };
 type WorkflowRead =
   | [{ action: "list" }, { workflows: WorkflowSummary[] }]
-  | [{ action: "runs" }, { runs: WorkflowRunSummary[]; observedAt: string }]
+  | [{ action: "runs" }, { runs: WorkflowRunSummary[] }]
   | [{ action: "run-show"; run: string }, { run: WorkflowRun }];
 
 export class WorkflowRefusal extends Error {

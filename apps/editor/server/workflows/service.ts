@@ -130,7 +130,7 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
         return { id: found.id, enabled: false };
       });
       case "start": return { run: runner.start(definition(input.id), input.input ?? {}) };
-      case "runs": return { runs: runner.list(input.id).map(summary), observedAt: new Date().toISOString() };
+      case "runs": return { runs: runner.list(input.id).map(summary) };
       case "run-show": {
         const found = runner.get(input.run);
         if (!found) throw new WorkflowRunError("run_not_found", "The workflow run was not found.", 404);
