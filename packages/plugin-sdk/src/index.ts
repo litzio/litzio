@@ -23,7 +23,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.44.0";
+export const SDK_VERSION = "0.45.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);

@@ -57,7 +57,7 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
 export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation }: {
   code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
-  onUnsaved?(unsaved: boolean, lifetime: AbortSignal): void;
+  onUnsaved?(unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void;
   currentFileRevision?: ScreenFileRevision;
 }) {
   const language = React.useSyncExternalStore(subscribeScreenLanguage, screenLanguage, screenLanguage);
@@ -90,8 +90,8 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
           if (path !== null && !isScreenPath(path, latestRoots.current)) throw new Error("Choose a file inside this screen's opened folders.");
           latestCurrentFile.current?.(path === null ? null : screenPathSpelling(path, latestRoots.current));
         },
-        setUnsaved: unsaved => {
-          if (!controller.signal.aborted) latestUnsaved.current?.(unsaved, controller.signal);
+        setUnsaved: (unsaved, options) => {
+          if (!controller.signal.aborted) latestUnsaved.current?.(unsaved, controller.signal, options);
         },
       });
     }).catch(error => { if (!disposed) setError(String(error?.stack ?? error)); }).finally(() => URL.revokeObjectURL(url));

@@ -65,12 +65,24 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       h('output',{'aria-label':'Measurement revision','data-revision':observed},status),
       h('output',{'aria-label':'View range','data-signals':signals},viewRange));
   }`;
-  const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved}) {
+  const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved,pickPath,storage}) {
     const h = React.createElement;
     const [label,setLabel] = React.useState('');
+    const [response,setResponse] = React.useState('none');
+    const saves = {
+      none: undefined,
+      choose: async () => Boolean(await pickPath({kind:'newFile',extension:'.csv',title:'Save measurement',defaultName:'measurement'})),
+      decline: () => false,
+      fail: () => { throw new Error('Measurement could not be saved.'); },
+      succeed: () => true,
+      wait: async () => { await storage.set('measurement',label); return true; },
+    };
     const fieldName = language === 'ko' ? '측정 이름' : 'Measurement name';
     return h(ui.ScreenLayout,null,
       h('label',null,fieldName,h(ui.Input,{value:label,'data-reports-unsaved':typeof setUnsaved === 'function',onChange:event=>{setLabel(event.target.value);setUnsaved?.(true);}})),
+      label && h(ui.Select,{label:'Save response',value:response,
+        options:[['none','No save'],['choose','Choose location'],['decline','Decline'],['fail','Fail'],['succeed','Succeed'],['wait','Wait for storage']].map(([value,label])=>({value,label})),
+        onValueChange:value=>{setResponse(value);setUnsaved?.(true,{save:saves[value]});}}),
       h(ui.Button,{onClick:()=>setUnsaved?.(false)},language === 'ko' ? '변경 표시 지우기' : 'Clear unsaved state'));
   }}`;
   let probeDocumentPath;
@@ -173,6 +185,11 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     const dirtyScreen = page.getByRole('tab',{name:'Measurements, Unsaved changes',exact:true});
     const closeConfirmation = page.getByRole('dialog');
     const discardScreen = closeConfirmation.getByRole('button',{name:'Discard changes and close',exact:true});
+    const chooseSaveResponse = (response, windowPage = page) =>
+      windowPage.getByRole('combobox',{name:'Save response'}).selectOption({label:response});
+    const saveConfirmation = page.getByRole('dialog',{name:'Save changes?'});
+    const saveScreen = saveConfirmation.getByRole('button',{name:'Save',exact:true});
+    const dontSaveScreen = saveConfirmation.getByRole('button',{name:"Don't save",exact:true});
     const unloadProtected = () => page.evaluate(() => {
       const event = new Event('beforeunload',{cancelable:true});
       window.dispatchEvent(event);
@@ -225,6 +242,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     }
     await openMeasurements.click();
     await measurementName.fill('Voltage sweep');
+    await chooseSaveResponse('Succeed');
+    await chooseSaveResponse('No save');
     await closeMeasurements.click();
     await expect(discardScreen).toBeVisible();
     await expect(closeConfirmation.getByRole('button')).toHaveCount(2);
@@ -232,6 +251,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(closeMeasurements).toBeFocused();
     await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
     await expect(measurementName).toHaveValue('Voltage sweep');
+    await chooseSaveResponse('Succeed');
     expect(await unloadProtected()).toBe(true);
     const moveAction = (windowPage, name) => windowPage.getByRole('menuitem',{name,exact:true});
     const clearEdits = windowPage => windowPage.getByRole('button',{name:'Clear unsaved state',exact:true});
@@ -265,7 +285,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(page.locator('.notification-center')).toContainText('Save or discard changes before moving.');
     await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
     await closeMeasurements.click();
-    await discardScreen.click();
+    await dontSaveScreen.click();
     await expect(closeMeasurements).toHaveCount(0);
     expect(await unloadProtected()).toBe(false);
 
@@ -281,6 +301,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       const child = await popup;
       const childField = child.getByRole('textbox',{name:'Measurement name'});
       await childField.fill('Detached sweep');
+      await chooseSaveResponse('Succeed',child);
       await guardMove(child, 'Return to main window');
       await expect(childField).toHaveValue('Detached sweep');
       await clearEdits(child).click();
@@ -294,6 +315,43 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(closeMeasurements).toHaveCount(0);
     await expect(closeConfirmation).toHaveCount(0);
 
+    const saveError = page.locator('.notification-center').getByText('Measurement could not be saved.',{exact:true});
+    await openMeasurements.click();
+    await measurementName.fill('Keep on cancel');
+    await chooseSaveResponse('Choose location');
+    await closeMeasurements.click();
+    await expect(saveScreen).toBeVisible();
+    if (screenshots) {
+      await preference('uiLanguage','ko');
+      await expect(page.getByRole('dialog',{name:'변경 사항을 저장할까요?'})).toBeVisible();
+      await page.screenshot({path:'tmp/2388-screen-save-dialog-1440-ko-light.png',animations:'disabled',mask:[page.locator('.activity-bar-status')]});
+      await preference('uiLanguage','en');
+    }
+    await saveScreen.click();
+    const openSaveFolder = page.getByRole('dialog',{name:'Open folder',exact:true});
+    await openSaveFolder.getByRole('button',{name:'Edit path',exact:true}).click();
+    await openSaveFolder.getByTestId('folder-path').fill(probeDocumentPath.slice(0,-'a.md'.length));
+    await openSaveFolder.getByTestId('folder-open').click();
+    const saveLocation = page.getByRole('dialog',{name:'Save measurement',exact:true});
+    await expect(saveLocation).toBeVisible();
+    await saveLocation.getByRole('button',{name:'Cancel',exact:true}).click();
+    await expect(saveConfirmation).toHaveCount(0);
+    await expect(closeMeasurements).toBeFocused();
+    await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
+    await expect(measurementName).toHaveValue('Keep on cancel');
+    await expect(saveError).toHaveCount(0);
+    await chooseSaveResponse('Fail');
+    await closeMeasurements.click();
+    await saveScreen.click();
+    await expect(saveConfirmation).toHaveCount(0);
+    await expect(closeMeasurements).toBeFocused();
+    await expect(saveError).toHaveCount(1);
+    await expect(measurementName).toHaveValue('Keep on cancel');
+    await chooseSaveResponse('Succeed');
+    await closeMeasurements.click();
+    await saveScreen.click();
+    await expect(closeMeasurements).toHaveCount(0);
+
     await openMeasurements.click();
     await measurementName.fill('Previous revision');
     await expect(dirtyScreen).toBeVisible();
@@ -305,21 +363,66 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(measurementName).toHaveValue('');
     await expect(dirtyScreen).toHaveCount(0);
 
+    let finishStorage;
+    const storageGate = new Promise(resolve => { finishStorage = resolve; });
+    const holdStorage = async route => {
+      if (route.request().postDataJSON()?.action !== 'screen-storage') return route.fallback();
+      await storageGate;
+      await route.fulfill({json:{receipt:{outcome:'success'}}});
+    };
+    await page.route('**/api/plugins',holdStorage);
+    try {
+      await measurementName.fill('Saving previous revision');
+      await chooseSaveResponse('Wait for storage');
+      await closeMeasurements.click();
+      const saving = page.waitForRequest(request => request.url().endsWith('/api/plugins') &&
+        request.method() === 'POST' && request.postDataJSON()?.action === 'screen-storage');
+      await saveScreen.click();
+      const storage = await saving;
+      await expect(saveScreen).toBeDisabled();
+      await expect(dontSaveScreen).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(saveConfirmation).toBeVisible();
+      revision++;
+      await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+      await expect(closeConfirmation).toHaveCount(0);
+      await expect(measurementName).toHaveValue('');
+      await measurementName.fill('Replacement revision');
+      finishStorage();
+      expect((await storage.response()).ok()).toBe(true);
+      await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
+      await expect(measurementName).toHaveValue('Replacement revision');
+    } finally {
+      finishStorage();
+      await page.unroute('**/api/plugins',holdStorage);
+    }
+
     await measurementName.fill('Review together');
+    await chooseSaveResponse('Decline');
     await openPath(page,probeDocumentPath);
     await page.locator('.tiptap:visible').click();
     await page.keyboard.insertText(' mixed close draft');
     await openPath(page,shortcutDocumentPath);
     await page.getByRole('tab',{name:'figure-reference.md',exact:true}).click({button:'right'});
     await page.getByRole('menuitem',{name:'Close Others',exact:true}).click();
-    await expect(discardScreen).toBeVisible();
+    await expect(saveConfirmation).toContainText('Measurements');
     await expect(closeConfirmation).toContainText('Additional tabs to review: 1');
-    await discardScreen.click();
+    await saveScreen.click();
     await expect(closeConfirmation).toContainText('a.md');
-    await expect(closeConfirmation.getByRole('button',{name:'Save',exact:true})).toBeVisible();
+    await expect(saveScreen).toBeVisible();
+    if (screenshots) {
+      await preference('uiLanguage','ko');
+      await expect(page.getByRole('dialog',{name:'변경 사항을 저장할까요?'})).toBeVisible();
+      await page.screenshot({path:'tmp/2388-document-save-dialog-1440-ko-light.png',animations:'disabled',mask:[page.locator('.activity-bar-status')]});
+      await preference('uiLanguage','en');
+    }
     await closeConfirmation.getByRole('button',{name:"Don't save",exact:true}).click();
     await expect(closeConfirmation).toHaveCount(0);
     await expect(page.getByRole('tab',{name:/^a\.md/})).toHaveCount(0);
+    await expect(dirtyScreen).toHaveAttribute('aria-selected','false');
+    await expect(page.getByRole('tab',{name:'figure-reference.md',exact:true})).toHaveAttribute('aria-selected','true');
+    await closeMeasurements.click();
+    await dontSaveScreen.click();
     await page.getByRole('button',{name:'Close figure-reference.md',exact:true}).click();
 
     await enableFolderTrash();
@@ -328,6 +431,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     const reviewFile = page.getByRole('treeitem',{name:'review.csv',exact:true});
     await reviewFile.dblclick();
     await measurementName.fill('Keep the review');
+    await chooseSaveResponse('Succeed');
     const dirtyReview = page.getByRole('tab',{name:'review.csv, Unsaved changes',exact:true});
     await expect(dirtyReview).toBeVisible();
     const deleteFromExplorer = async (row, action) => {
@@ -357,7 +461,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(dirtyReview).toBeVisible();
     await expect(measurementName).toHaveValue('Keep the review');
     await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
-    await discardScreen.click();
+    await dontSaveScreen.click();
     await expect(dirtyReview).toHaveCount(0);
     await page.unroute('**/api/folder-trash');
     await page.unroute('**/api/host-capabilities');
