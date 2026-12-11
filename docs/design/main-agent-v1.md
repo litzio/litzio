@@ -216,6 +216,8 @@ Host 목록은 사용자가 마지막으로 보낸 메시지의 접수 시각(`u
 
 실패와 끝났고 안 봄은 그 턴을 본 뒤 조용함이 된다. 패널이 열려 있거나 대화 탭이 그 그룹의 활성 탭이고 대화록이 그 대화의 맨 아래를 보이는 동안, 화면이 관찰한 대화의 마지막 턴이 끝났으면 이 브라우저의 localStorage에 대화 ID별 마지막으로 본 턴 ID를 기록하며 Host에는 보내지 않는다. 기록 목록이 대화록을 덮거나 위로 스크롤해 읽는 동안에는 기록하지 않고, 맨 아래로 내려오면 기록한다. 목록의 `turnId`만으로는 읽음으로 기록하지 않는다. 목록에 없는 대화의 기록은 지우고, 같은 PC의 다른 창이 바꾼 기록을 따른다. 나를 기다림과 작업 중은 읽음과 무관하게 답하거나 끝날 때까지 표시한다. 저장소를 쓸 수 없으면 읽음은 그 페이지 동안만 유지한다.
 
+명단과 기록의 상태 표시는 1440px 한국어 [라이트](assets/assistant-conversation-icon-2405/after-roster-1440-light.png)·[다크](assets/assistant-conversation-icon-2405/after-roster-1440-dark.png)와 [1920×1080 라이트](assets/assistant-conversation-icon-2405/after-roster-1920-light.png)에서 확인할 수 있다.
+
 [상태 목록 밝음 전](assets/assistant-conversation-status-2337/before-list-1440-light-ko.png) / [후](assets/assistant-conversation-status-2337/after-list-1440-light-ko.png) · [어두움](assets/assistant-conversation-status-2337/after-list-1440-dark-ko.png)
 
 사이드바의 비서 명단 보기는 보관하지 않은 대화를 모두 기록과 같은 Host 순서로 묶음 제목 없이 한 목록에 보인다. 상태는 행의 표시로 구분한다. 각 행에는 상태 칸과 제목, 상태가 있으면 한 줄 근황을 둔다. 목록의 `activity.userInput`이 선택지 2~4개인 질문 하나이고 비밀 값 질문이 아니면 근황 아래에 선택지 단추를 둔다([명단에서 답하기](#질문과-사용량)). 명단에서 고른 대화는 오른쪽 패널에 열리며 같은 대화 위에 기록 목록이 있으면 대화록으로 돌아간다. 대화 탭이 있는 대화는 그 탭으로 간다. 행의 ⋯와 우클릭 메뉴는 이름 변경·보관 앞에 ‘탭으로 열기’·‘옆에 열기’를 구분선으로 나눠 둔다. 새 대화와 이름 변경·보관은 패널과 같은 동작을 사용한다.
