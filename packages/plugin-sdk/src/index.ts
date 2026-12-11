@@ -99,7 +99,7 @@ const fileAction = z.strictObject({
   icon: z.enum(SCREEN_ICONS).default("FileText"),
   extensions: z.array(z.string().regex(/^(?:\.[a-z0-9]+)+$/)).min(1)
     .refine(values => new Set(values).size === values.length, "Duplicate file extension"),
-  screenId: z.literal("main").default("main"),
+  screenId: id.default("main"),
   openByDefault: z.boolean().default(false),
 });
 const additionalScreen = z.strictObject({
@@ -143,6 +143,11 @@ export function validateManifest(input:unknown) {
  ];
  for(const values of [card.operations,card.secrets,card.skills,card.fileActions,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
  screenEntries(screens, card.entry);
+ for (const action of card.fileActions) {
+   if (!screens.some(screen => screen.id === action.screenId)) {
+     throw new Error(`File action "${action.id}" references unknown screen "${action.screenId}"`);
+   }
+ }
  const defaultExtensions = card.fileActions.filter(action => action.openByDefault).flatMap(action => action.extensions);
  if (new Set(defaultExtensions).size !== defaultExtensions.length) throw new Error("Only one default file action per extension is allowed in a plugin");
  if(Array.isArray(card.settingsSchema.required)&&card.settingsSchema.required.length)throw new Error("settingsSchema.required must be empty");
