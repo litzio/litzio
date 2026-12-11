@@ -116,6 +116,36 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await page.getByRole("menuitem", { name: item, exact: true }).click();
   };
   const save = () => panel.getByRole("button", { name: "Save workflow", exact: true }).click();
+  const imported = { id: "imported", name: "Imported flow", triggers: [
+    { kind: "interval", minutes: 15 }, { kind: "daily", time: "09:30", days: ["mon"] },
+  ], steps: [
+    { id: "summary", kind: "assistant", permission: "read-only", prompt: "Prepare notes", output: "/reports/notes.md",
+      provider: "codex", model: "fixture-model", effort: "low" },
+    { id: "review", kind: "approval", title: "Review notes" },
+  ] };
+  const registeredImport = pluginFixture.registerWorkflow ? pluginFixture.registerWorkflow(imported)
+    : await workflow({ action: "register", definition: imported });
+  expect(registeredImport.receipt.outcome).toBe("success");
+  await workflow({ action: "enable", id: imported.id });
+  const autoStart = panel.getByRole("switch", { name: "Automatic start for " + imported.name, exact: true });
+  await expect(autoStart).toBeChecked();
+  await editFlow(imported.name).click();
+  await expect(panel.getByRole("button", { name: "Save workflow", exact: true }))
+    .toHaveAccessibleDescription("Saving turns off automatic start.");
+  if (screenshots) {
+    await capture("automatic-start-640-dark", 640, 900, "dark", "workflows-2420");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
+  }
+  await panel.getByRole("button", { name: "2. Review notes", exact: false }).click();
+  await panel.getByRole("textbox", { name: "Approval title", exact: true }).fill("Review the summary");
+  await save();
+  await expect(editFlow(imported.name)).toBeVisible();
+  await expect(autoStart).not.toBeChecked();
+  const { workflow: editedImport } = await workflow({ action: "show", id: imported.id });
+  expect(editedImport).toEqual({ ...imported, steps: [imported.steps[0], { ...imported.steps[1], title: "Review the summary" }] });
+  await workflow({ action: "remove", id: imported.id });
+
   const buildName = "Recording summary";
   await panel.getByRole("button", { name: "New workflow", exact: true }).click();
   await expect(panel.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
@@ -129,6 +159,9 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(folderPicker).toBeHidden();
   await panel.getByRole("textbox", { name: "Extensions" }).fill(".wav, .m4a");
   await add("Add step", "Plugin operation");
+  await panel.getByRole("button", { name: "Choose plugin operation" }).click();
+  await page.getByRole("button", { name: "Draft notes", exact: true }).click();
+  await panel.getByRole("textbox", { name: "draftPath", exact: true }).fill("draft.md");
   await panel.getByRole("button", { name: "Choose plugin operation" }).click();
   await page.getByRole("textbox", { name: "Search operations" }).fill("normalize");
   await page.getByRole("button", { name: /Prepare recording/ }).click();
@@ -182,6 +215,11 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const output = panel.getByRole("textbox", { name: "Output path" });
   await output.fill("C:/Automation/Meeting notes and follow-up reports/{{trigger.name}}-summary.md");
   if (screenshots) {
+    await output.blur();
+    await page.setViewportSize({ width: 640, height: 900 });
+    await output.evaluate(element => element.scrollIntoView({ block: "center" }));
+    await editorCapture("references-640-dark", 640, 900, "dark");
+    await page.setViewportSize({ width: 1440, height: 900 });
     await folder.fill("C:/Automation/Meetings/Incoming recordings/Sample team/Weekly incoming materials");
     await panel.getByRole("button", { name: "3. Assistant step", exact: true }).click();
     const startCard = panel.getByRole("button", { name: /^Start condition/ });
@@ -204,7 +242,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const { id: builtId } = registered.find(item => item.name === buildName);
   const { workflow: built } = await workflow({ action: "show", id: builtId });
   expect(built.steps.map(step => step.kind)).toEqual(["plugin", "approval", "assistant"]);
-  expect(built.steps[0].input.name).toBe("{{trigger.name}}");
+  expect(built.steps[0].input).toEqual({ name: "{{trigger.name}}" });
   expect(built.steps[1].message).toMatch(/^Confirm the notes for \{\{steps\.[^.]+\.name\}\} before sending the summary\.$/);
   expect(built.steps[2].output).toContain("{{trigger.name}}");
   if (screenshots) {
@@ -247,26 +285,6 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await waiting.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(runs.getByRole("button", { name: buildName, exact: true })).toBeVisible();
   await expect.poll(async () => (await workflow({ action: "runs", id: builtId })).runs[0]?.state).toBe("succeeded");
-
-  const imported = { id: "imported", name: "Imported flow", triggers: [
-    { kind: "interval", minutes: 15 }, { kind: "daily", time: "09:30", days: ["mon"] },
-  ], steps: [
-    { id: "summary", kind: "assistant", permission: "read-only", prompt: "Prepare notes", output: "/reports/notes.md",
-      provider: "codex", model: "fixture-model", effort: "low" },
-    { id: "review", kind: "approval", title: "Review notes" },
-  ] };
-  const registeredImport = pluginFixture.registerWorkflow ? pluginFixture.registerWorkflow(imported)
-    : await workflow({ action: "register", definition: imported });
-  expect(registeredImport.receipt.outcome).toBe("success");
-  await editFlow(imported.name).click();
-  await panel.getByRole("button", { name: "2. Review notes", exact: false }).click();
-  await panel.getByRole("textbox", { name: "Approval title", exact: true }).fill("Review the summary");
-  await save();
-  await expect(editFlow(imported.name)).toBeVisible();
-  const { workflow: editedImport } = await workflow({ action: "show", id: imported.id });
-  expect(editedImport).toEqual({ ...imported, steps: [imported.steps[0], { ...imported.steps[1], title: "Review the summary" }] });
-  await workflow({ action: "remove", id: imported.id });
-
 
   await panel.getByRole("button", { name: "Run Meeting notes", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Run Meeting notes", exact: true });

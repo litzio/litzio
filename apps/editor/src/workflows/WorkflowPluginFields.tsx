@@ -37,7 +37,10 @@ export function WorkflowPluginFields({ step, path, operations, options, issue, o
             placeholder={i18n.t("Search operations")} onChange={event => setSearch(event.target.value)} />
           {filtered.length ? filtered.map(item => <Button key={item.id} type="button" size="sm" variant="ghost"
             className="workflow-option" onClick={() => {
-              if (item.id !== step.operation) onChange({ ...step, operation: item.id });
+              if (item.id !== step.operation) {
+                const { input: _, ...previous } = step;
+                onChange({ ...previous, operation: item.id });
+              }
               setPicking(false);
             }}>
             <span>{item.title}</span>

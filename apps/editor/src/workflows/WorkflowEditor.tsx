@@ -7,6 +7,7 @@ import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { ScreenLayout } from "../components/ui/screen-parts.tsx";
+import { Status } from "../components/ui/status.tsx";
 import type { HostClient } from "../host-client.ts";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import { messageText } from "../ui-message.ts";
@@ -19,8 +20,8 @@ import { WorkflowRefusal, changeWorkflow, readWorkflows } from "./workflow-reque
 const stepKinds = ["plugin", "approval", "assistant"] as const;
 const triggerKinds = ["folder", "interval", "daily"] as const;
 
-export function WorkflowEditor({ client, id, name, active, hasLiveRun, close, changed }: {
-  client: HostClient; id?: string; name?: string; active: boolean; hasLiveRun: boolean;
+export function WorkflowEditor({ client, id, name, active, autoStartEnabled, hasLiveRun, close, changed }: {
+  client: HostClient; id?: string; name?: string; active: boolean; autoStartEnabled: boolean; hasLiveRun: boolean;
   close(): void; changed(remove?: boolean): void;
 }) {
   const { t } = useTranslation();
@@ -126,13 +127,17 @@ export function WorkflowEditor({ client, id, name, active, hasLiveRun, close, ch
   }
 
   const startTriggers = definition?.triggers ?? [];
+  const automaticStartNotice = loaded && autoStartEnabled ? form + "-automatic-start" : undefined;
   return <ScreenLayout width="narrow" details={name || t("New workflow")}
     back={{ label: t("Flows"), disabled: !!pending, onBack: close }}
+    status={automaticStartNotice && <Status tone="warning" variant="plain"
+      label={<span id={automaticStartNotice}>{t("Saving turns off automatic start.")}</span>} />}
     actions={<div className="workflow-actions">
       {id && loaded && <Button ref={removeButton} size="sm" variant="destructive" type="button" disabled={!!pending} onClick={() => {
         setRemoveError(""); setRemoving(true);
       }}>{t("Remove workflow")}</Button>}
-      <Button size="sm" type="submit" form={form} disabled={!loaded || !!pending}>{t("Save workflow")}</Button>
+      <Button size="sm" type="submit" form={form} disabled={!loaded || !!pending}
+        aria-describedby={automaticStartNotice}>{t("Save workflow")}</Button>
     </div>}>
     {!definition ? <InPlaceStatus tone={loadError ? "error" : undefined}>{t(loadError ? "Workflow information is unavailable." : "Loading…")}</InPlaceStatus>
       : <form ref={editor} id={form} className="workflow-editor" noValidate onSubmit={event => void save(event)}>

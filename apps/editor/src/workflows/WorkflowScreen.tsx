@@ -112,6 +112,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
     <ScreenFrame title={i18n.t("Workflows")}>
       {editing ? <WorkflowEditor client={client} active={active} id={editing === "new" ? undefined : editing.id}
         name={editing === "new" ? undefined : editing.name}
+        autoStartEnabled={editing !== "new" && (definitions?.find(workflow => workflow.id === editing.id)?.enabled ?? editing.enabled)}
         hasLiveRun={editing !== "new" && !!runs?.some(run => run.workflow === editing.id && ["running", "queued", "waiting"].includes(run.state))}
         close={() => setEditing(undefined)} changed={removed => {
           definitionRead.current?.abort();

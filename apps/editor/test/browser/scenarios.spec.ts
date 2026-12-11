@@ -248,12 +248,14 @@ for (const name of scenarios) {
       writeFileSync(path.join(pluginFolder, "sample.wav"), "Synthetic recording.");
       writeCodePluginManifest(pluginDirectory, {
         id: "fixture.workflow", name: "Workflow fixture", entry: "host.mjs", screen: "screen.jsx",
-        operations: [{ id: "prepare", title: "Prepare recording", description: "Normalize the meeting input.", effect: "read", scope: "host", workflow: true,
-          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } } },
+        operations: [{ id: "draft", title: "Draft notes", workflow: true,
+          inputSchema: { type: "object", properties: { draftPath: { type: "string" } } }, outputSchema: { type: "object" } },
+        { id: "prepare", title: "Prepare recording", description: "Normalize the meeting input.", effect: "read", scope: "host", workflow: true,
+          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } }, additionalProperties: false },
           outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } } }],
       });
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate() {
-        return { operations: { prepare({name}) {
+        return { operations: { draft: () => ({}), prepare({name}) {
           if (name === "Unavailable recording") throw new Error("The recording could not be read.");
           return { name };
         } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
