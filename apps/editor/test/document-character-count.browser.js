@@ -1,5 +1,5 @@
 // The command counts applied edits without saving and shows the localized dialog.
-async (page, { openPath, expect, textFixture, screenshots }) => {
+async (page, { closeSettingsDialog, openPath, expect, textFixture, screenshots }) => {
   const origin = page.url().split("/").slice(0, 3).join("/");
   const initial = await (await page.request.get(origin + "/api/document", { headers: { Connection: "close" } })).json();
   const sep = initial.path.includes("\\") ? "\\" : "/";
@@ -56,7 +56,7 @@ async (page, { openPath, expect, textFixture, screenshots }) => {
       await page.getByRole("button", { name: /^(Settings|설정)$/ }).click();
       await page.getByTestId("ui-language").selectOption(language);
       await page.getByTestId("theme").selectOption(theme);
-      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+      await closeSettingsDialog(page);
       await page.evaluate(() => document.fonts.ready);
     };
     await page.setViewportSize({ width: 1920, height: 900 });

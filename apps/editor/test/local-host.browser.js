@@ -1,5 +1,5 @@
 // Local daemon observation remains usable after remote registration UI is removed.
-async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
+async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assistantFixture }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const health = await page.evaluate(async()=>({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL,productVersion:'test'}));
   await page.route('**/daemon/health',route=>route.fulfill({json:health}));
@@ -79,7 +79,7 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   await expect(sdk).toHaveCount(0);
   await page.getByRole('button',{name:'About & updates',exact:true}).click();
   await expect(sdkRow).toHaveCount(0);
-  await page.getByTestId('settings-dialog').getByRole('button',{name:'Close',exact:true}).click();
+  await closeSettingsDialog(page);
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));
   await page.route('**/api/assistant/models*',route=>route.fulfill({json:{provider:'codex',models:[{id:'fixture',model:'fixture',displayName:'Fixture model',supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}]}}));
   await page.route('**/api/assistant/diagnostics*',route=>route.fulfill({json:{connected:true,account:'Fixture'}}));

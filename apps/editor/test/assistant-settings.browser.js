@@ -1,4 +1,4 @@
-async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
+async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screenshots, brand }) => {
   // Regression: activate in Korean, then switch to English without reactivation.
   await page.evaluate(prefix => {
     localStorage.setItem(prefix + '.uiLanguage', 'ko');
@@ -37,7 +37,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+  await closeSettingsDialog(page);
   await openPath(page, assistantFixture.document);
   // #1025: one shell integration case complements the Assistant separator check below.
   // Real drag/keyboard input catches edge direction, bounds and independent remembered widths.

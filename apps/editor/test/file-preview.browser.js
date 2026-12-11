@@ -1,5 +1,5 @@
 // Actual folder/media Host requests; document state remains owned by the same editor instance.
-async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }) => {
+async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForExplorerLayout, brand }) => {
   page.setDefaultTimeout(10000);
   const longDialogFailures = [];
   const longDialogLayouts = [];
@@ -208,7 +208,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
       await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
       await page.getByTestId('theme').selectOption(theme);
       await page.getByTestId('ui-language').selectOption(language);
-      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+      await closeSettingsDialog(page);
       await page.getByRole('tab',{name:'reading.pdf',exact:true}).click();
       const collapse=page.getByRole('button',{name:'탐색기 접기',exact:true});
       if (width === 640 && await collapse.isVisible()) await collapse.click();
@@ -220,7 +220,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
     await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
     await page.getByTestId('theme').selectOption('light');
     await page.getByTestId('ui-language').selectOption('en');
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
   }
   await row('broken.pdf').dblclick();
   await expect(page.locator('.pdf-viewer:visible').getByRole('alert')).toContainText('The PDF could not be opened.');

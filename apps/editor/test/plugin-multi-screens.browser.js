@@ -1,4 +1,4 @@
-async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots }) => {
+async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots }) => {
   const origin = await page.evaluate(() => location.origin);
   const headers = { Connection: "close", Origin: origin };
   const install = await page.request.post(`${origin}/api/plugins`, { headers, data: { action: "install", directory: pluginFixture.directory } });
@@ -22,7 +22,7 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     await bar.locator("[data-open-settings]").click();
     await page.getByTestId("ui-language").selectOption("ko");
     await page.getByTestId("theme").selectOption("light");
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
   }
 

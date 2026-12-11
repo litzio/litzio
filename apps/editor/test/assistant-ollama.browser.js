@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, brand }) => {
+async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   // #1917: Ollama as the third AI provider — its settings row, diagnostics with the three reasons it cannot be used,
   // the address it is reached at, and the composer's provider choice. Synthetic Host values only.
   // An earlier scenario may leave its remembered conversation; this one starts with none.
@@ -134,7 +134,7 @@ async (page, { expect, screenshots, brand }) => {
   cliMissing = false;
 
   // The composer offers Ollama third; choosing it lists Ollama's models.
-  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+  await closeSettingsDialog(page);
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).first().click();
   const panel = page.getByTestId('assistant-panel');
   const choice = panel.getByRole('button', { name: 'AI 공급자 설정', exact: true });

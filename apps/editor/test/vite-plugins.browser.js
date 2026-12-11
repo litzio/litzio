@@ -1,10 +1,6 @@
-async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
+async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
   const settingsEntry = page.getByRole("button", { name: "Settings", exact: true });
   const settingsModal = page.getByTestId("settings-dialog");
-  const closeSettings = async () => {
-    await settingsModal.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(settingsModal).toHaveCount(0);
-  };
   await settingsEntry.click();
   const originalViewport = page.viewportSize();
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -39,7 +35,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(installedScreen).toHaveCount(0);
   await expect(installedPlugin).toHaveCount(0);
 
-  await closeSettings();
+  await closeSettingsDialog(page);
 
   // This scenario uses a real Host; preceding scenarios can remember mocked threads.
   const forgetConversation = () => page.evaluate(key => localStorage.removeItem(key), brand.storagePrefix + ".assistantConversation.v2");
@@ -56,7 +52,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await settingsEntry.click();
   await settingsModal.getByRole("button", { name: "Plugins", exact: true }).click();
   await expect(installedPlugin).toBeVisible();
-  await closeSettings();
+  await closeSettingsDialog(page);
   await expect(stop).toBeVisible(); // The fake provider leaves the turn running.
   await installedScreen.click();
   const workspace = page.getByTestId("view-workspace");

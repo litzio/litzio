@@ -2,7 +2,7 @@
 // update notifications and the restart check the Desktop app asks before installing. The browser
 // Editor without the bridge shows common recovery Settings only. Updater behavior itself is tested in apps/desktop.
 // pnpm browser:test desktop-updates
-async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForExplorerLayout, expect }) => {
+async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, openPath, brand, waitForExplorerLayout, expect }) => {
   page.setDefaultTimeout(15000);
   const check = (value, message) => { if (!value) throw new Error(message); };
   const ready = () => page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -315,7 +315,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
               await settings.click();
               await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').waitFor();
               check(await page.getByRole('button',{name:'About & updates',exact:true}).isVisible(), 'Rail opened different Desktop Settings');
-              if (theme === 'light') await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+              if (theme === 'light') await closeSettingsDialog(page);
               else await page.keyboard.press('Escape');
               await page.getByTestId('settings-dialog').waitFor({state:'detached'});
               await expect(settings).toBeFocused();
@@ -835,7 +835,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await expect(dialog).toBeVisible();
     check(await dialog.getByRole('button',{name:'Open document settings',exact:true}).count() === 0, 'Start offers document settings');
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
     await dialog.waitFor({state:'detached'});
     await push({phase:'downloaded', version:'0.3.0-beta.2', prerelease:true});
     await dot.waitFor();

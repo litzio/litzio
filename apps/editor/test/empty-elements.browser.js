@@ -1,6 +1,6 @@
 // Real Core-backed insertion, empty Save/Reload and localized display-only guidance.
 // --screenshots is a separate manual capture pass, usable before and after #574.
-async (page, { openPath, reloadDocument, expect, screenshots }) => {
+async (page, { closeSettingsDialog, openPath, reloadDocument, expect, screenshots }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const initial = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
   const separator = initial.path.includes('\\') ? '\\' : '/';
@@ -104,7 +104,7 @@ async (page, { openPath, reloadDocument, expect, screenshots }) => {
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   try {
     await page.getByTestId('ui-language').selectOption('ko');
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
     await prompts('수식을 입력하세요','알림 상자 내용을 입력하세요','인용문을 입력하세요','목록 항목을 입력하세요');
     expect(await snapshot()).toEqual(empty);
     expect(await read()).toBe(stored);

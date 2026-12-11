@@ -2,7 +2,7 @@
 // screen entry; plugin artwork is drawn in the bar's one color, an opaque picture keeps its named icon.
 // Plugin screens and icons are synthetic responses. Shell toggling, keyboard order and overlay geometry
 // stay in editor-shell, layout-rules and folder-navigation. Settings can hide the names (#1877).
-async (page, { expect }) => {
+async (page, { closeSettingsDialog, expect }) => {
   const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`;
   const artwork = {
     1: svg('<circle cx="12" cy="12" r="10" fill="#2f7fd1"/>'),
@@ -109,7 +109,7 @@ async (page, { expect }) => {
     const chooseLabels = async choice => {
       await bar.getByRole('button', {name:'Settings', exact:true}).click();
       await page.getByTestId('activity-labels').selectOption(choice);
-      await page.getByTestId('settings-dialog').getByRole('button', {name:'Close', exact:true}).click();
+      await closeSettingsDialog(page);
       await page.getByTestId('settings-dialog').waitFor({state:'detached'});
     };
     await expect(more).toBeVisible();

@@ -1,4 +1,4 @@
-async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, screenshots, brand, activeDocument, pluginFixture }) => {
+async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, fileActionsRoot, screenshots, brand, activeDocument, pluginFixture }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   await page.reload();
   const root = fileActionsRoot, sep = root.includes('\\') ? '\\' : '/';
@@ -129,7 +129,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
       await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
       await page.getByTestId('ui-language').selectOption('ko');
       await page.getByTestId('theme').selectOption(theme);
-      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+      await closeSettingsDialog(page);
       await page.screenshot({
         path: 'tmp/2301/after-1440-ko-' + theme + '.png',
         maskColor: theme === 'light' ? '#ececf0' : '#292c33',
@@ -147,7 +147,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
     await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await page.getByTestId('ui-language').selectOption('en');
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
   } else {
     await openWithPanelFocus();
     await openWhileEditing(1440);
@@ -249,7 +249,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
       await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
       await page.getByTestId('ui-language').selectOption('ko');
       await page.getByTestId('theme').selectOption(theme);
-      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+      await closeSettingsDialog(page);
       await references.last().scrollIntoViewIfNeeded();
       const capture = state => page.screenshot({
         path: 'tmp/2313/' + state + '-1440-ko-' + theme + '.png',
@@ -264,7 +264,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
     }
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await page.getByTestId('ui-language').selectOption('en');
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
   }
   for (const [index, folder] of ['file-actions', 'nested'].entries()) {
     const row = references.nth(index);
@@ -287,7 +287,7 @@ async (page, { expect, openFolderPicker, assistantFixture, fileActionsRoot, scre
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko');
   await page.getByTestId('theme').selectOption('dark');
-  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+  await closeSettingsDialog(page);
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   await page.setViewportSize({ width: 640, height: 1000 });

@@ -1,5 +1,5 @@
 // Heading depth is decorative chrome in Edit and opt-in comparison Read.
-async (page, { openPath, expect, screenshots }) => {
+async (page, { closeSettingsDialog, openPath, expect, screenshots }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const initial = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
   const sep = initial.path.includes('\\') ? '\\' : '/';
@@ -9,7 +9,7 @@ async (page, { openPath, expect, screenshots }) => {
     await page.getByRole('button', {name:/^(Settings|설정)$/}).click();
     await page.getByTestId('ui-language').selectOption(language);
     await page.getByTestId('theme').selectOption(theme);
-    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(page);
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
   };

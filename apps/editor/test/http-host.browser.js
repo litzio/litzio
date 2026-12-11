@@ -1,5 +1,5 @@
 // Production bundle, real HTTP and two independent allowed roots. No mocked file API.
-async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, showNotifications, screenshots, expect, brand, clickAndWaitForPageClose }) => {
+async (page, { closeSettingsDialog, openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, showNotifications, screenshots, expect, brand, clickAndWaitForPageClose }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const ready = () => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -376,7 +376,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
         await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
         await page.getByTestId('theme').selectOption(theme);
         await page.getByTestId('ui-language').selectOption(language);
-        await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+        await closeSettingsDialog(page);
       };
       await configure('ko', 'dark');
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

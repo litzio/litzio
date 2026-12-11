@@ -1,4 +1,4 @@
-async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
+async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
   const { folder, plugins: [converter, mail] } = pluginFixture.fileActions;
   const cli = pluginFixture.cli;
   const row = name => page.getByRole("treeitem", { name, exact: true });
@@ -30,7 +30,7 @@ async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolde
     await target.getByTestId("activity-bar").locator("[data-open-settings]").click();
     await target.getByTestId("theme").selectOption(theme);
     await target.getByTestId("ui-language").selectOption(language);
-    await target.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
+    await closeSettingsDialog(target);
   };
 
   await page.setViewportSize({ width: 1440, height: 900 });
