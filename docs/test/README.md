@@ -320,7 +320,7 @@ Windows Desktop CI는 artifact 전달 없는 독립 Windows runner에서 unit fo
 
 공개 0.0.4 Stable fixture는 `GH_TOKEN`이 있으면 GitHub Releases asset API에 인증하여 다운로드하고, 토큰이 없으면 공개 URL을 사용한다. 두 경로 모두 기존 크기·SHA-256·업데이트 SHA-512 검증과 HTTP 504 재시도 횟수를 유지한다. 인증 여부와 요청 URL은 Actions 로그에 남기며 토큰은 출력하지 않는다. 다운로드 캐시의 실제 경로·키·master 저장 정책은 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다.
 
-Packaged 테스트의 모든 직접 실행은 `--lang=en-US`로 Chromium UI 언어를 고정하여 OS 언어와 무관하게 영어 UI를 검증한다(#449). 이 인자는 `.md`가 아니므로 Desktop의 문서 인자 처리에서 무시된다. 업데이트 테스트는 설치기가 인자 없이 재실행해도 영어를 유지하도록 테스트 소유 profile의 `litzio.uiLanguage`도 `en`으로 저장한다. 공개 beta.4는 영어 전용이며, 해당 바이너리의 `Ready`와 현재 `ready` 상태 속성은 대소문자를 무시하여 기다린다.
+Packaged 테스트의 모든 직접 실행은 `--lang=en-US`로 Chromium UI 언어를 고정하여 OS 언어와 무관하게 영어 UI를 검증한다(#449). 이 인자는 `.md`가 아니므로 Desktop의 문서 인자 처리에서 무시된다. 업데이트 테스트는 설치기가 인자 없이 재실행해도 영어를 유지하도록 테스트 소유 profile의 `litzio.uiLanguage`도 `en`으로 저장한다. 당시 공개 설치본 `0.0.1-beta.4`는 영어 전용이었다. 업데이트 테스트의 상태 확인은 이 버전의 `Ready`와 현재 `ready`를 모두 인식한다.
 
 Windows x64에서 아래 명령 중 변경 영역의 tests/typecheck·browser 회귀를 선택한다. 패키지된 Desktop 검사 명령의 실행 기준은 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다. `package`와 아래 tests는 공개 Release를 만들지 않는다.
 
@@ -329,7 +329,7 @@ pnpm --filter @litzio/desktop test
 pnpm --filter @litzio/desktop typecheck
 pnpm --filter @litzio/desktop test:update
 pnpm --filter @litzio/desktop package
-pnpm --filter @litzio/desktop exec tsx scripts/verify-release.ts --tag v0.0.5-beta.4
+pnpm --filter @litzio/desktop exec tsx scripts/verify-release.ts --tag v0.0.5-beta.5
 pnpm --filter @litzio/desktop test:packaged
 pnpm browser:test desktop-updates
 ```
@@ -359,9 +359,9 @@ finally { Remove-Item Env:LITZIO_TEST_UPDATE_CHANNEL }
 
 ## Real GitHub Beta update
 
-최신 공개 Beta는 [`0.0.5-beta.4`](../releases/v0.0.5-beta.4.md), 직전 Beta는 [`0.0.5-beta.3`](../releases/v0.0.5-beta.3.md), 최신 공개 Stable/Latest는 [`0.0.4`](../releases/v0.0.4.md)다. 두 버전은 모두 공개됐으며 opt-in 검사는 Beta 채널에서 `0.0.5-beta.3 → 0.0.5-beta.4`를 검증한다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. IeumDoc beta.4는 Litzio로 자동 업데이트되지 않으며 새 설치가 필요하고 데이터·설정·복구 기록은 이전되지 않는다.
+최신 공개 Beta는 [`0.0.5-beta.4`](../releases/v0.0.5-beta.4.md), 직전 Beta는 [`0.0.5-beta.3`](../releases/v0.0.5-beta.3.md), 최신 공개 Stable/Latest는 [`0.0.4`](../releases/v0.0.4.md)다. [게시 대기 후보 `0.0.5-beta.5`](../releases/v0.0.5-beta.5.md)가 공개되면 opt-in 검사로 Beta 채널에서 `0.0.5-beta.4 → 0.0.5-beta.5`를 검증할 수 있다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. IeumDoc beta.4는 Litzio로 자동 업데이트되지 않으며 새 설치가 필요하고 데이터·설정·복구 기록은 이전되지 않는다.
 
-CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-beta.1 → 0.1.0-beta.2`이다. 릴리스 전 공개 설치본 회귀에서는 공개 `0.0.4` Stable을 설치하고 설정의 릴리스 채널에서 Beta를 선택한다. 선택이 반영되면 Beta 후보 `0.0.5-beta.4`로 업데이트해 Beta daemon·`beta.yml`, NSIS 설치와 시작, 저장한 채널과 사용자 데이터 보존을 검증한다.
+CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-beta.1 → 0.1.0-beta.2`이다. 릴리스 전 공개 설치본 회귀에서는 공개 `0.0.4` Stable을 설치하고 설정의 릴리스 채널에서 Beta를 선택한다. 선택이 반영되면 Beta 후보 `0.0.5-beta.5`로 업데이트해 Beta daemon·`beta.yml`, NSIS 설치와 시작, 저장한 채널과 사용자 데이터 보존을 검증한다.
 
 이 opt-in 검증은 두 버전의 공개 후 명시적 승인 범위에서 실행한다. 모의 Feed 성공은 이 검증의 성공이 아니다. 이미 설치된 Litzio나 사용자 데이터·cache를 삭제해서 실행하지 않는다. 별도 Windows 테스트 계정/VM을 권장한다. 테스트는 기존 설치, `%APPDATA%\litzio`, `%LOCALAPPDATA%\litzio-updater`, 기본 설치 폴더가 하나라도 있으면 거부한다. 이 검사 후에만 테스트가 소유하는 per-user 설치와 profile/cache를 만들고 정리한다. Markdown은 `tmp/desktop-update/documents/`에만 만든다.
 
@@ -369,7 +369,7 @@ CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-
 pnpm --filter @litzio/desktop test:update:github
 ```
 
-이 opt-in 경로는 두 버전이 공개됐는지 확인하고 두 버전의 `beta.yml`을 검증한다. 이어서 공식 `0.0.5-beta.3` 설치 파일을 HTTPS로 받아 GitHub SHA-256·메타데이터 SHA-512·크기를 대조한다. 설치본의 기본 채널이 Beta인지 확인한다. 이어 실제 GitHub Provider가 제공하는 `0.0.5-beta.4 (Beta)` 알림, 사용자 요청에 따른 다운로드와 검증, 일반 종료 시 설치 보류, IPC 실패 또는 미저장 문서가 있을 때 재시작 거부를 검사한다. 저장 후 설치·재실행하여 PE FileVersion, 실행 로그, 채널과 환경설정, 사용자 데이터와 Markdown 보존을 확인한다. 더 최신 버전이 제공되면 다른 버전을 설치하지 않고 실패한다. Release/tag/asset 변경 API는 호출하지 않는다.
+이 opt-in 경로는 두 버전이 공개됐는지 확인하고 두 버전의 `beta.yml`을 검증한다. 이어서 공식 `0.0.5-beta.4` 설치 파일을 HTTPS로 받아 GitHub SHA-256·메타데이터 SHA-512·크기를 대조한다. 설치본의 기본 채널이 Beta인지 확인한다. 이어 실제 GitHub Provider가 제공하는 `0.0.5-beta.5 (Beta)` 알림, 사용자 요청에 따른 다운로드와 검증, 일반 종료 시 설치 보류, IPC 실패 또는 미저장 문서가 있을 때 재시작 거부를 검사한다. 저장 후 설치·재실행하여 PE FileVersion, 실행 로그, 채널과 환경설정, 사용자 데이터와 Markdown 보존을 확인한다. 더 최신 버전이 제공되면 다른 버전을 설치하지 않고 실패한다. Release/tag/asset 변경 API는 호출하지 않는다.
 
 공개 버전 안내는 실제 게시 결과를 확인한 뒤 갱신한다. 서명 인증·SmartScreen reputation 검증은 이 unsigned 경로의 판정 범위가 아니다.
 
