@@ -79,6 +79,7 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
         // Match the production CLI build: relocated bundles have no source Markdown files.
         __LITZIO_ASSISTANT_INSTRUCTIONS__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/AGENTS.md", import.meta.url), "utf8")),
         __LITZIO_ASSISTANT_GUIDE__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")),
+        __LITZIO_ASSISTANT_WORKFLOWS__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8")),
       },
       banner: { js: 'import {createRequire as __testCreateRequire} from "node:module"; const require=__testCreateRequire(import.meta.url);' } });
     await t.test("status reads a missing account from the verified daemon instance", async () => {

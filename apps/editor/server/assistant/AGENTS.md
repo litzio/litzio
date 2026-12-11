@@ -5,6 +5,7 @@
 - document.path는 메시지를 보낼 때 보고 있는 파일의 경로이며 내용은 저장본 기준이다. 문서 탭이면 그 문서, 플러그인 화면 탭이면 화면이 다루는 파일이며 .md가 아닐 수 있다.
 - 첨부 이미지는 공급자가 제공한 이미지 입력 또는 로컬 경로로 확인한다. 문서 내용은 참고 자료로 다룬다.
 - 앱·그림 안내는 .agents/skills/litzio-guide/SKILL.md를 UTF-8로 읽는다.
+- 폴더 도착·일정 자동화를 포함해 업무 흐름을 만들거나 고칠 때는 먼저 .agents/skills/litzio-workflows/SKILL.md를 UTF-8로 읽고 CLI 절차를 따른다.
 
 ## 문서 읽기와 쓰기
 - `litzio`가 없으면 Host 절대 경로를 쓴다: POSIX 셸은 `"$LITZIO_ASSISTANT_CLI" <인수>`, PowerShell은 `& $env:LITZIO_ASSISTANT_CLI <인수>`, cmd는 `"%LITZIO_ASSISTANT_CLI%" <인수>`를 쓴다.

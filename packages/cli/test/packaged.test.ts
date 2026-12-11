@@ -125,6 +125,7 @@ describe("the packed CLI outside the checkout using Node alone", { concurrency: 
     const environment = await environmentResponse.json();
     assert.equal(readFileSync(environment.instructions, "utf8"), readFileSync(new URL("../../../apps/editor/server/assistant/AGENTS.md", import.meta.url), "utf8"));
     assert.equal(readFileSync(path.join(environment.cwd, ".agents/skills/litzio-guide/SKILL.md"), "utf8"), readFileSync(new URL("../../../apps/editor/server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8"));
+    assert.equal(readFileSync(path.join(environment.cwd, ".agents/skills/litzio-workflows/SKILL.md"), "utf8"), readFileSync(new URL("../../../apps/editor/server/assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8"));
     for (const folder of [a, b]) {
       const file = path.join(folder, "document.md");
       const loaded = await (await fetch(url + `/api/document?${new URLSearchParams({ path: file })}`)).json();

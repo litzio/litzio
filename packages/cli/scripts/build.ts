@@ -35,6 +35,7 @@ const result = await build({
     __LITZIO_CLI_BUILD__: JSON.stringify({ version: desktopVersion ?? manifest.version, desktop: desktopVersion !== undefined, commit }),
     __LITZIO_ASSISTANT_INSTRUCTIONS__: JSON.stringify(readFileSync(path.join(repo, "apps/editor/server/assistant/AGENTS.md"), "utf8")),
     __LITZIO_ASSISTANT_GUIDE__: JSON.stringify(readFileSync(path.join(repo, "apps/editor/server/assistant/litzio-guide/SKILL.md"), "utf8")),
+    __LITZIO_ASSISTANT_WORKFLOWS__: JSON.stringify(readFileSync(path.join(repo, "apps/editor/server/assistant/litzio-workflows/SKILL.md"), "utf8")),
   },
   banner: { js: 'import { createRequire as __litzioCreateRequire } from "node:module"; const require = __litzioCreateRequire(import.meta.url);' },
   legalComments: "linked", logLevel: "warning",

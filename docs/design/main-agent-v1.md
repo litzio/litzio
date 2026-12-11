@@ -246,6 +246,8 @@ ACP 연결(GitHub Copilot·Ollama)에서 기록을 다시 열면 사용자 텍�
 
 비서 지시문은 Host가 비서 작업 폴더에 쓰는 `AGENTS.md`이며, 공급자 CLI(Codex app-server·Copilot CLI)가 그 폴더의 지시 파일로 읽어 한 요청에 한 번 넣는다. Host는 메시지에 지시문을 붙이지 않는다. 메시지에는 사용자 글과 읽기 전용 맥락 JSON(권한·대화 ID·사용자 글·제출 ID·활성 문서 경로·참조)만 붙이며, ACP 연결(GitHub Copilot·Ollama)은 질문 도구 안내 한 줄을 더한다. 맥락 JSON의 사용자 글은 공급자 기록에서 대화를 다시 열 때 보낸 글과 참조를 되찾는 데 쓴다. 앱 사용 안내(`.agents/skills/litzio-guide/SKILL.md`)와 플러그인 제작 안내(`.agents/skills/litzio-authoring/SKILL.md`, 플러그인 기능이 있는 Host만)는 같은 폴더의 스킬 파일이며 메시지에 붙이지 않고 필요할 때 읽는다.
 
+업무 흐름을 만들거나 고칠 때는 같은 폴더의 `.agents/skills/litzio-workflows/SKILL.md`를 읽고, [업무 흐름 CLI](workflows-v1.md#공용-작업과-cli)로 검증·등록한다.
+
 비서는 창·탭·설정 조회, 탭·폴더 조작, 표시 설정 변경·되돌리기를 제공하지 않는다. 사용자가 직접 조작한다. 대화 관찰·질문·문서 변경 보기와 되돌리기는 유지한다.
 
 사용자 메시지는 오른쪽 말풍선, 비서 답변은 왼쪽 본문으로 표시하고 턴 끝에서 전체 답변을 복사한다. 클립보드 실패 시 수동 복사 안내를 실행한 단추에 붙인다.
