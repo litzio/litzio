@@ -1,8 +1,7 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { EventEmitter } from "node:events";
 import { StringDecoder } from "node:string_decoder";
+import { findExecutable } from "./provider-executable.ts";
 import { launch, processLog, type Launch, type ProviderDaemonLog } from "./provider-daemon-log.ts";
 
 type Message = { id?: number | string; method?: string; params?: any; result?: any; error?: { code?: number; message: string } };
@@ -20,14 +19,6 @@ export class LineDecoder {
     }
   }
 }
-function codexPath(): string | null {
-  const extensions = process.platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
-  for (const directory of (process.env.PATH ?? "").split(path.delimiter)) for (const extension of extensions) {
-    const file = path.join(directory.replace(/^"|"$/g, ""), `codex${extension}`);
-    if (existsSync(file)) return file;
-  }
-  return null;
-}
 function command(bin: string) {
   const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
   return { bin: shell ? `"${bin}"` : bin, shell };
@@ -44,7 +35,7 @@ export class CodexAppServer extends EventEmitter {
   private pending = new Map<number, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   /** `log`: the Host's daemon log; `busy`: whether a Codex turn is in progress, for an unexpected exit's line. */
   constructor(readonly cwd: string, private options: { bin?: string; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; log?: ProviderDaemonLog; busy?: () => boolean } = {}) { super(); }
-  get executable() { return this.options.bin ?? codexPath(); }
+  get executable() { return this.options.bin ?? findExecutable("codex"); }
   async version(): Promise<string | null> {
     const bin = this.executable; if (!bin) return null;
     const cmd = command(bin);

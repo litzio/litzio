@@ -136,6 +136,7 @@ loopback(127.* 또는 ::1) HTTP Host는 listen을 완료한 자신의 정규화�
 비서 CLI의 자동 주소 전달은 기존 HTTP 허용 목록을 바꾸지 않는다. non-loopback·wildcard·IPv4-mapped IPv6 bind에는 주소를 전달하지 않는다. 이 개발/검사용 구성에서는 자동 주소를 필요로 하는 비서의 Host 대상 CLI 호출만 주소 없음으로 분명히 실패하며, public-origin이나 다른 loopback 주소를 추측하지 않는다. 수동으로 명시한 CLI --host와 기존 HTTP 허용 판정은 유지한다.
 
 AI 공급자는 Codex·GitHub Copilot·Ollama 셋이고 사용자가 대화마다 고른다. 공급자는 실행 엔진 하나를 쓴다: Codex는 `codex app-server`, GitHub Copilot과 Ollama는 Copilot CLI의 `copilot --acp`다. 공급자→엔진 표는 [중립 타입](../../apps/editor/shared/assistant.ts) 한 곳에 있고 실행 엔진을 고르는 설정은 없다. 프로세스는 Host가 필요할 때 시작하며, GitHub Copilot과 Ollama는 같은 실행 파일의 별도 프로세스다. 쓰지 않는 공급자의 프로세스는 띄우지 않는다.
+Host는 실행 파일(`codex`·`copilot`)을 진단·실행할 때마다 daemon 프로세스의 PATH, Windows에 저장된 시스템·사용자 PATH(`%VAR%` 확장), winget 링크 폴더(`%LOCALAPPDATA%\Microsoft\WinGet\Links`) 순서로 찾는다. daemon이 시작된 뒤 설치한 CLI도 리치오를 다시 시작하지 않고 다시 진단만으로 찾는다.
 설정은 대상 Host의 기본 공급자(`codex`·`copilot`·`ollama`)·현재 카탈로그 모델·추론 강도·기본 언어·권한과 Ollama 주소를 저장한다. 저장된 설정 파일을 읽을 때 지금 버전에 없는 필드는 값 변환 없이 버리고 다음 저장 때 파일에서 사라지며, 새로 들어오는 설정 입력의 알 수 없는 필드는 거절한다.
 설정 UI는 변경을 순차 자동 저장하며, 대화별 선택은 전역 기본값을 바꾸지 않는다.
 같은 Host에 접수된 설정 변경은 앞 요청의 검증과 저장이 끝난 뒤 접수 순서대로 처리한다. 두 변경이 모두 성공하면 나중 요청의 설정 전체가 저장된다.

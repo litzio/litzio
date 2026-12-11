@@ -1,11 +1,10 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type NewSessionResponse, type SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { AiCopilotOptions } from "../shared/assistant.ts";
 import { stopAgentProcess, stoppedByHost } from "./codex-app-server.ts";
+import { findExecutable } from "./provider-executable.ts";
 import { launch, modelToken, ollamaAddress, processLog, type Launch, type ProviderDaemonLog } from "./provider-daemon-log.ts";
 
 /** Concrete Copilot stdio connection, following Paseo's copilot --acp integration. */
@@ -33,13 +32,7 @@ export class CopilotAcp extends EventEmitter {
    */
   constructor(readonly cwd: string, private options: { bin?: string; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean } = {}) { super(); }
   private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main"); }
-  get executable() {
-    if (this.options.bin) return this.options.bin;
-    for (const directory of (process.env.PATH ?? "").split(path.delimiter)) for (const ext of process.platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""]) {
-      const file = path.join(directory.replace(/^"|"$/g, ""), `copilot${ext}`); if (existsSync(file)) return file;
-    }
-    return null;
-  }
+  get executable() { return this.options.bin ?? findExecutable("copilot"); }
   /** First line only: later lines are the CLI's own update hint, which diagnostics show as a status. */
   installedVersion(): Promise<string | null> {
     const bin = this.executable; if (!bin) return Promise.resolve(null);

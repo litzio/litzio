@@ -20,6 +20,7 @@ import type { AddressInfo } from "node:net";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-cli.ts";
 import { repeatLog } from "../server/daemon-log.ts";
+import { findExecutable, savedWindowsPath } from "../server/provider-executable.ts";
 import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
 export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url));
@@ -1649,6 +1650,26 @@ test("PowerShell inventory warns only for Store-only installations", () => {
   assert.equal(onlyStorePowerShell(store), true);
   assert.equal(onlyStorePowerShell([...store, "C:/Program Files/PowerShell/7/pwsh.exe"]), false);
   assert.equal(onlyStorePowerShell([]), false);
+});
+
+test("a provider CLI installed after the daemon started is found in the saved Windows PATH or winget's link folder", { skip: process.platform !== "win32" }, t => {
+  const root = mkdtempSync(path.join(tmpdir(), "provider-executable-"));
+  t.after(() => removeTestDirectory(root));
+  const daemon = path.join(root, "daemon"), saved = path.join(root, "saved"), links = path.join(root, "Microsoft", "WinGet", "Links");
+  for (const directory of [daemon, saved, links]) mkdirSync(directory, { recursive: true });
+  const env = { PATH: daemon, LOCALAPPDATA: root };
+  let savedEntries: string[] = [];
+  const find = () => findExecutable("copilot", env, () => savedEntries);
+  assert.equal(find(), null);
+  writeFileSync(path.join(links, "copilot.exe"), "");
+  assert.equal(find(), path.join(links, "copilot.exe"), "winget's link folder");
+  writeFileSync(path.join(saved, "copilot.cmd"), "");
+  savedEntries = [path.join(saved)];
+  assert.equal(find(), path.join(saved, "copilot.cmd"), "the saved PATH comes before winget's link folder");
+  writeFileSync(path.join(daemon, "copilot.exe"), "");
+  assert.equal(find(), path.join(daemon, "copilot.exe"), "the daemon's own PATH comes first");
+  // The registry read is real and read-only: the machine PATH always holds System32, saved as %SystemRoot%\system32.
+  assert.ok(savedWindowsPath().some(entry => /\\system32\\?$/i.test(entry) && !entry.includes("%")), "saved PATH entries are expanded");
 });
 
 test("a Copilot disconnect cleans up only its own conversations while a Codex turn keeps running", async t => {
