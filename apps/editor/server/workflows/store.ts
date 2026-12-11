@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { commitFile, createFile, decodeUtf8, prepareFileCreation, textRevision } from "@litzio/file-commit";
+import { commitFile, createFile, decodeUtf8, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
 import { z } from "zod";
 import type { WorkflowDefinition, WorkflowRun } from "../../shared/workflows.ts";
 import { approvalTextSchema, definitionSchema } from "./definition.ts";
@@ -10,6 +10,7 @@ const RUN_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/;
 const state = z.enum(["queued", "running", "waiting", "succeeded", "failed", "cancelled", "interrupted"]);
 const runSchema = z.looseObject({
   id: z.string(), workflow: z.string(), definition: definitionSchema, trigger: z.record(z.string(), z.unknown()),
+  triggerKind: z.enum(["manual", "folder"]).optional(),
   state, createdAt: z.string(), queuedAt: z.string(), endedAt: z.string().optional(),
   steps: z.array(z.looseObject({
     id: z.string(), operation: z.string().optional(), state, startedAt: z.string().optional(),
@@ -24,6 +25,10 @@ const runSchema = z.looseObject({
     return step.state !== "waiting" || (step.id === definition.id && step.title !== undefined && step.startedAt !== undefined);
   });
 });
+const arrivalStateSchema = z.strictObject({ definitionRevision: z.string().regex(/^[0-9a-f]{64}$/),
+  enabled: z.boolean(), processed: z.array(z.string().refine(file => path.isAbsolute(file))) });
+export type WorkflowArrivalState = Pick<z.infer<typeof arrivalStateSchema>, "enabled" | "processed">;
+const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 
 /**
  * Host-owned workflow files: `definitions/<id>.json` (one readable file per workflow) and
@@ -34,9 +39,11 @@ export class WorkflowStore {
   private readonly revisions = new Map<string, string>();
   readonly definitions: string;
   readonly runs: string;
+  private readonly states: string;
   constructor(directory: string, private readonly warn: (message: string) => void = console.warn) {
     this.definitions = path.join(directory, "definitions");
     this.runs = path.join(directory, "runs");
+    this.states = path.join(directory, "states");
   }
 
   private read<T>(directory: string, pattern: RegExp, check: (value: T, name: string) => boolean): T[] {
@@ -49,7 +56,7 @@ export class WorkflowStore {
         const text = decodeUtf8(fs.readFileSync(file));
         const value = JSON.parse(text) as T;
         if (!check(value, name)) throw new Error("unexpected content");
-        if (directory === this.definitions) this.revisions.set(file, textRevision(text));
+        if (directory !== this.runs) this.revisions.set(file, textRevision(text));
         return [value];
       } catch (error) {
         // Keep the file for the user to inspect; it is not loaded.
@@ -67,8 +74,7 @@ export class WorkflowStore {
     return this.read<WorkflowRun>(this.runs, RUN_FILE, (value, name) => `${value?.id}.json` === name && runSchema.safeParse(value).success);
   }
 
-  private write(file: string, value: unknown) {
-    const text = JSON.stringify(value, null, 2) + "\n";
+  private write(file: string, text: string) {
     const revision = this.revisions.get(file);
     if (revision === undefined) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -77,12 +83,60 @@ export class WorkflowStore {
     this.revisions.set(file, textRevision(text));
   }
 
-  saveDefinition(definition: WorkflowDefinition) { this.write(path.join(this.definitions, `${definition.id}.json`), definition); }
+  private definitionFile(id: string) { return path.join(this.definitions, `${id}.json`); }
+  private stateFile(id: string, removing = false) { return path.join(this.states, removing ? `.${id}.removing.json` : `${id}.json`); }
+
+  readArrivalState(id: string): WorkflowArrivalState | undefined {
+    for (const file of [this.stateFile(id), this.stateFile(id, true)]) {
+      try {
+        const text = decodeUtf8(fs.readFileSync(file));
+        const parsed = arrivalStateSchema.parse(JSON.parse(text));
+        this.revisions.set(file, textRevision(text));
+        if (parsed.definitionRevision === this.revisions.get(this.definitionFile(id))) {
+          return { enabled: parsed.enabled, processed: parsed.processed };
+        }
+        return undefined;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        this.warn(`Workflow state for ${id} could not be read and was skipped: ${(error as Error).message}`);
+        return undefined;
+      }
+    }
+  }
+
+  private forgetFile(file: string) {
+    fs.rmSync(file, { force: true });
+    this.revisions.delete(file);
+  }
+
+  saveArrivalState(id: string, state: WorkflowArrivalState) {
+    const pending = this.stateFile(id, true);
+    const target = this.revisions.has(pending) ? pending : this.stateFile(id);
+    this.write(target, json({ definitionRevision: this.revisions.get(this.definitionFile(id)), ...state }));
+  }
+
+  saveDefinition(definition: WorkflowDefinition) {
+    const id = definition.id;
+    const file = this.definitionFile(id);
+    const text = json(definition);
+    const oldRevision = this.revisions.get(file);
+    const unchanged = oldRevision === textRevision(text);
+    const previous = this.readArrivalState(id);
+    // A changed definition invalidates the old state in the same file commit.
+    // A same-content registration has only the state file to commit.
+    if (unchanged) preflightFileCommit(file, text, oldRevision);
+    if (unchanged || !previous) {
+      for (const state of [this.stateFile(id), this.stateFile(id, true)]) {
+        if (this.revisions.has(state)) this.forgetFile(state);
+      }
+    }
+    if (!unchanged) this.write(file, text);
+  }
   saveRun(run: WorkflowRun) {
     fs.mkdirSync(this.runs, { recursive: true });
     const { target, temporary } = prepareFileCreation(path.join(this.runs, `${run.id}.json`));
     try {
-      fs.writeFileSync(temporary, JSON.stringify(run, null, 2) + "\n", { flag: "wx", mode: 0o600, flush: true });
+      fs.writeFileSync(temporary, json(run), { flag: "wx", mode: 0o600, flush: true });
       fs.renameSync(temporary, target);
     } finally {
       fs.rmSync(temporary, { force: true });
@@ -90,8 +144,20 @@ export class WorkflowStore {
   }
 
   removeDefinition(id: string) {
-    const file = path.join(this.definitions, `${id}.json`);
-    fs.rmSync(file, { force: true });
-    this.revisions.delete(file);
+    const current = this.stateFile(id);
+    const pending = this.stateFile(id, true);
+    // If deletion fails or the Host stops before it, a surviving definition
+    // still loads its state from the staged name.
+    try {
+      fs.renameSync(current, pending);
+      const revision = this.revisions.get(current);
+      this.revisions.delete(current);
+      if (revision !== undefined) this.revisions.set(pending, revision);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    this.forgetFile(this.definitionFile(id));
+    try { this.forgetFile(pending); }
+    catch (error) { this.warn(`Removed workflow ${id} has a state file awaiting cleanup: ${(error as Error).message}`); }
   }
 }

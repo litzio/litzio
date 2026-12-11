@@ -5,10 +5,10 @@ import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/sh
 import { WORKFLOWS_API } from "../../../apps/editor/shared/workflows.ts";
 import { requestHostJson } from "./host-json-request.ts";
 
-export const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run> --host <origin> --json";
+export const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | enable <id> | disable <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run> --host <origin> --json";
 const READS = new Set(["list", "show", "runs", "run-show"]);
 // Commands that take one positional target, and the request field it fills.
-const TARGET: Record<string, "id" | "run" | "file"> = { register: "file", show: "id", remove: "id", start: "id", "run-show": "run", cancel: "run", retry: "run" };
+const TARGET: Record<string, "id" | "run" | "file"> = { register: "file", show: "id", remove: "id", enable: "id", disable: "id", start: "id", "run-show": "run", cancel: "run", retry: "run" };
 // Windows editors may save a leading BOM.
 const readJson = (file: string): unknown => JSON.parse(decodeUtf8(readFileSync(file)).replace(/^﻿/u, ""));
 
