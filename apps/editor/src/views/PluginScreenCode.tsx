@@ -54,10 +54,11 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
-export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation }: {
+export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation, onInitialDisplay }: {
   code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
   onUnsaved?(unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void;
+  onInitialDisplay?(): void;
   currentFileRevision?: ScreenFileRevision;
 }) {
   const language = React.useSyncExternalStore(subscribeScreenLanguage, screenLanguage, screenLanguage);
@@ -72,6 +73,9 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
     Screen: React.ComponentType<ScreenProps>;
   }>();
   const [error, setError] = React.useState("");
+  React.useEffect(() => {
+    if (loaded || error) onInitialDisplay?.();
+  }, [loaded, error, onInitialDisplay]);
   React.useLayoutEffect(() => {
     let disposed = false;
     const controller = new AbortController(); lifetime.current = controller;
