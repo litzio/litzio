@@ -402,17 +402,17 @@ async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolde
   await expect(choices).toHaveCount(0);
   await expect(message).toBeFocused();
   await message.press("Space");
-  await choices.getByRole("button", { name: "Mail tools · Inspect message", exact: true }).click();
+  await choices.getByRole("button", { name: "Message viewer · Inspect message", exact: true }).click();
   await expect(output).toHaveText("Message.eml");
-  await expect(screenTab("Message.eml")).toHaveAttribute("aria-selected", "true");
+  await expect(screenTab("Message viewer · Message.eml")).toHaveAttribute("aria-selected", "true");
 
   await closeTab("Outline.md");
   await closeTab("Preview.pdf");
-  await closeTab("Message.eml", true);
+  await closeTab("Message viewer · Message.eml", true);
 
   await (await reopenCommand()).click();
   await expect(output).toHaveAttribute("title", await message.getAttribute("data-path"));
-  await expect(screenTab("Message.eml")).toHaveAttribute("aria-selected", "true");
+  await expect(screenTab("Message viewer · Message.eml")).toHaveAttribute("aria-selected", "true");
   await (await reopenCommand()).click();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".pdf-viewer .textLayer").first().getByText("Selectable PDF text", { exact: true })).toBeVisible();

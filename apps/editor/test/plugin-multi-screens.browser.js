@@ -159,9 +159,36 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   if (await tab("a.md").count()) await tab("a.md").locator("..").locator(".document-tab-close").click();
   const circuit = name => page.getByRole("treeitem", { name, exact: true });
   const panel = name => page.getByRole("tabpanel", { name, exact: true });
-  if (!await circuit("pfc.circuit").isVisible()) await bar.locator("[data-activity-id=explorer]").click();
+  if (!await circuit("pfc.sim.circuit").isVisible()) await bar.locator("[data-activity-id=explorer]").click();
   const waveformFile = page.getByTestId("waveform-file");
-  for (const name of ["pfc.circuit", "llc.circuit"]) {
+  const trace = circuit("sample.trace");
+  const tracePath = await trace.getAttribute("data-path");
+  const traceTab = tab("파형 · sample.trace");
+  await trace.click();
+  await expect(traceTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab")).toHaveCount(1);
+  await expect(waveformFile).toHaveAttribute("data-action", "open-trace");
+  await expect(waveformFile).toHaveAttribute("data-entry-path", tracePath);
+  await expect(waveformFile).toHaveAttribute("data-revision-path", tracePath);
+  const traceRequest = await waveformFile.getAttribute("data-request");
+  await trace.press("Enter");
+  await expect(waveformFile).not.toHaveAttribute("data-request", traceRequest);
+  await expect(page.getByRole("tab")).toHaveCount(1);
+  if (screenshots) {
+    await page.evaluate(() => document.documentElement.dataset.theme = "light");
+    await page.mouse.move(1000, 400);
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: "tmp/plugin-file-action-screen-1440-light.png", animations: "disabled",
+      mask: [bar.locator(".activity-bar-status")], maskColor: await bar.evaluate(node => getComputedStyle(node).backgroundColor) });
+  }
+  await traceTab.locator("..").locator(".document-tab-close").click();
+  await expect(traceTab).toHaveCount(0);
+  expect(pluginFixture.cli(["open", tracePath]).status).toBe("queued");
+  await expect(traceTab).toHaveAttribute("aria-selected", "true");
+  await expect(waveformFile).toHaveAttribute("data-action", "open-trace");
+  await traceTab.locator("..").locator(".document-tab-close").click();
+
+  for (const name of ["pfc.sim.circuit", "llc.circuit"]) {
     await circuit(name).click();
     await expect(tab(name)).toHaveAttribute("aria-selected", "true");
     await panel(name).getByRole("button", { name: "시뮬레이션 실행", exact: true }).click();
@@ -171,11 +198,24 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     await expect(panel(`파형 · ${name}`).getByTestId("waveform-file")).toHaveAttribute("data-action", "");
     await tab(name).click();
   }
-  await tab("pfc.circuit").click();
-  await panel("pfc.circuit").getByRole("button", { name: "파형 열기", exact: true }).click();
-  await expect(panel("파형 · pfc.circuit")).toHaveAttribute("data-active", "true");
-  await expect(tab("파형 · pfc.circuit")).toHaveCount(1);
+  await tab("pfc.sim.circuit").click();
+  await panel("pfc.sim.circuit").getByRole("button", { name: "파형 열기", exact: true }).click();
+  await expect(panel("파형 · pfc.sim.circuit")).toHaveAttribute("data-active", "true");
+  await expect(tab("파형 · pfc.sim.circuit")).toHaveCount(1);
   await expect(tab("파형 · llc.circuit")).toHaveCount(1);
+
+  // A file action delivers a fresh selection to the already mounted file-specific screen.
+  const pfcWaveform = panel("파형 · pfc.sim.circuit").getByTestId("waveform-file");
+  const pfcInstance = await pfcWaveform.getAttribute("data-instance");
+  const pfcRequest = await pfcWaveform.getAttribute("data-request");
+  await circuit("pfc.sim.circuit").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "파형으로 열기", exact: true }).click();
+  await expect(tab("파형 · pfc.sim.circuit")).toHaveCount(1);
+  await expect(tab("파형 · pfc.sim.circuit")).toHaveAttribute("aria-selected", "true");
+  await expect(pfcWaveform).toHaveAttribute("data-action", "open-waveform");
+  await expect(pfcWaveform).not.toHaveAttribute("data-request", pfcRequest);
+  await expect(pfcWaveform).toHaveAttribute("data-instance", pfcInstance);
+  await expect(pfcWaveform).toHaveAttribute("data-entry-path", await circuit("pfc.sim.circuit").getAttribute("data-path"));
 
   if (screenshots) {
     await page.mouse.move(1000, 400);
@@ -190,15 +230,15 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
 
   // Opening main from a waveform reuses the tab previously opened by the Explorer action.
   await page.getByRole("button", { name: "회로 열기", exact: true }).click();
-  await expect(panel("pfc.circuit")).toHaveAttribute("data-active", "true");
-  await expect(tab("pfc.circuit")).toHaveCount(1);
+  await expect(panel("pfc.sim.circuit")).toHaveAttribute("data-active", "true");
+  await expect(tab("pfc.sim.circuit")).toHaveCount(1);
   await expect(tab("회로")).toHaveCount(0);
-  await expect(panel("pfc.circuit").getByText("실행 1회 완료", { exact: true })).toBeVisible();
+  await expect(panel("pfc.sim.circuit").getByText("실행 1회 완료", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Control+/");
-  await page.getByRole("combobox").fill("파형 · pfc.circuit");
-  await page.getByRole("option", { name: /^파형 · pfc\.circuit/ }).click();
-  await tab("파형 · pfc.circuit").click({ button: "right" });
+  await page.getByRole("combobox").fill("파형 · llc.circuit");
+  await page.getByRole("option", { name: /^파형 · llc\.circuit/ }).click();
+  await tab("파형 · llc.circuit").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: screenshots ? "다른 이름으로 저장…" : "Save as…", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
@@ -244,27 +284,27 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     await expect(tab("llc-adjusted.circuit")).toHaveCount(0);
     await expect(circuit("llc-adjusted.circuit")).toHaveCount(0);
 
-    const request = await panel("파형 · pfc.circuit").getByTestId("waveform-file").getAttribute("data-request");
+    const request = await panel("파형 · pfc.sim.circuit").getByTestId("waveform-file").getAttribute("data-request");
     pluginFixture.editScreenForReload();
     await setPlugin("reload");
-    await expect(panel("파형 · pfc.circuit").getByText("출력 전압 (다시 읽음)", { exact: true })).toBeVisible();
-    await expect(panel("파형 · pfc.circuit").getByTestId("waveform-file")).toHaveAttribute("data-request", request);
+    await expect(panel("파형 · pfc.sim.circuit").getByText("출력 전압 (다시 읽음)", { exact: true })).toBeVisible();
+    await expect(panel("파형 · pfc.sim.circuit").getByTestId("waveform-file")).toHaveAttribute("data-request", request);
 
-    await tab("파형 · pfc.circuit").click({ button: "right" });
+    await tab("파형 · pfc.sim.circuit").click({ button: "right" });
     const popup = page.waitForEvent("popup");
     await page.getByRole("menuitem", { name: "새 창으로 옮기기", exact: true }).click();
     const detachedFile = await popup;
-    await expect(detachedFile.getByTestId("waveform-file")).toHaveText("pfc.circuit");
-    await tab("pfc.circuit").locator("..").locator(".document-tab-close").click();
-    await expect(tab("pfc.circuit")).toHaveCount(0);
+    await expect(detachedFile.getByTestId("waveform-file")).toHaveText("pfc.sim.circuit");
+    await tab("pfc.sim.circuit").locator("..").locator(".document-tab-close").click();
+    await expect(tab("pfc.sim.circuit")).toHaveCount(0);
     await detachedFile.getByRole("button", { name: "회로 열기", exact: true }).click();
-    await expect(panel("pfc.circuit")).toHaveAttribute("data-active", "true");
+    await expect(panel("pfc.sim.circuit")).toHaveAttribute("data-active", "true");
     await expect(tab("회로")).toHaveCount(0);
     const closed = detachedFile.waitForEvent("close");
     await page.reload();
     await closed;
-    await expect(waveformFile).toHaveText("pfc.circuit");
-    await expect(waveformFile).toHaveAttribute("data-action", "");
-    await expect(tab("pfc.circuit")).toHaveCount(0);
+    await expect(waveformFile).toHaveText("pfc.sim.circuit");
+    await expect(waveformFile).toHaveAttribute("data-action", "open-waveform");
+    await expect(tab("pfc.sim.circuit")).toHaveCount(0);
   }
 }
