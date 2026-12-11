@@ -114,9 +114,10 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
         name={editing === "new" ? undefined : editing.name}
         autoStartEnabled={editing !== "new" && (definitions?.find(workflow => workflow.id === editing.id)?.enabled ?? editing.enabled)}
         hasLiveRun={editing !== "new" && !!runs?.some(run => run.workflow === editing.id && ["running", "queued", "waiting"].includes(run.state))}
-        close={() => setEditing(undefined)} changed={removed => {
+        close={() => setEditing(undefined)} changed={({ removed, automaticStartDisabledFor } = {}) => {
           definitionRead.current?.abort();
           if (removed && editing !== "new") setDefinitions(previous => previous?.filter(workflow => workflow.id !== editing.id));
+          if (automaticStartDisabledFor) data.noteAutomaticStartDisabled(automaticStartDisabledFor);
           refreshDefinitions();
           setEditing(undefined);
         }} /> : <ScreenLayout back={selected ? { label: i18n.t("Runs"), onBack: () => setSelected(undefined) } : undefined}

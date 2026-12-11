@@ -131,8 +131,9 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(autoStart).toBeChecked();
   await editFlow(imported.name).click();
   await expect(panel.getByRole("button", { name: "Save workflow", exact: true }))
-    .toHaveAccessibleDescription("Saving turns off automatic start.");
+    .toHaveAccessibleDescription("Saving turns off automatic start. Turn it back on in the flow list.");
   if (screenshots) {
+    await capture("automatic-start-1440-light", 1440, 900, "light", "workflows-2420");
     await capture("automatic-start-640-dark", 640, 900, "dark", "workflows-2420");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
@@ -142,6 +143,9 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await save();
   await expect(editFlow(imported.name)).toBeVisible();
   await expect(autoStart).not.toBeChecked();
+  const saveNotice = center.getByRole("listitem").filter({ hasText: "Workflow saved. Automatic start is off." });
+  await expect(saveNotice).toBeVisible();
+  await saveNotice.getByRole("button", { name: "Dismiss notification" }).click();
   const { workflow: editedImport } = await workflow({ action: "show", id: imported.id });
   expect(editedImport).toEqual({ ...imported, steps: [imported.steps[0], { ...imported.steps[1], title: "Review the summary" }] });
   await workflow({ action: "remove", id: imported.id });
@@ -158,16 +162,22 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await folderPicker.getByTestId("folder-open").click();
   await expect(folderPicker).toBeHidden();
   await panel.getByRole("textbox", { name: "Extensions" }).fill(".wav, .m4a");
+  const folder = panel.getByRole("textbox", { name: "Folder", exact: true });
+  const folderPath = await folder.inputValue();
   await add("Add step", "Plugin operation");
   const operationPicker = panel.getByRole("button", { name: "Choose plugin operation" });
   await operationPicker.click();
   await page.getByRole("button", { name: "Draft notes", exact: true }).click();
   await expect(operationPicker).toBeFocused();
   await panel.getByRole("textbox", { name: "draftPath", exact: true }).fill("draft.md");
+  if (screenshots) await folder.fill("C:/Automation/Meetings/Incoming recordings");
   await operationPicker.click();
   await page.getByRole("textbox", { name: "Search operations" }).fill("normalize");
+  await expect(page.getByRole("button", { name: /Prepare recording/ })).toBeVisible();
+  await capture("operations-1440-light", 1440, 900, "light", "workflows-2420");
   await page.getByRole("button", { name: /Prepare recording/ }).click();
   await expect(operationPicker).toBeFocused();
+  if (screenshots) await folder.fill(folderPath);
   const plugin = panel.getByRole("region", { name: /^1\. Prepare recording/ });
   const pluginName = plugin.getByRole("textbox", { name: "name", exact: true });
   await pluginName.click();
@@ -175,8 +185,6 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const values = page.getByRole("dialog", { name: "Insert value", exact: true });
   await expect(values.getByRole("button", { name: "Start · name", exact: true })).toBeVisible();
   const editorCapture = (name, width, height, theme) => capture(name, width, height, theme, "workflows-2420");
-  const folder = panel.getByRole("textbox", { name: "Folder", exact: true });
-  const folderPath = await folder.inputValue();
   if (screenshots) {
     await values.getByRole("button", { name: "Start · name", exact: true }).click();
     await folder.fill("C:/Automation/Meetings/Incoming recordings");

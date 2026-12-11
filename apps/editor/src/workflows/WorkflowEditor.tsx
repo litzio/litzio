@@ -22,7 +22,7 @@ const triggerKinds = ["folder", "interval", "daily"] as const;
 
 export function WorkflowEditor({ client, id, name, active, autoStartEnabled, hasLiveRun, close, changed }: {
   client: HostClient; id?: string; name?: string; active: boolean; autoStartEnabled: boolean; hasLiveRun: boolean;
-  close(): void; changed(remove?: boolean): void;
+  close(): void; changed(result?: { removed?: boolean; automaticStartDisabledFor?: string }): void;
 }) {
   const { t } = useTranslation();
   const [definition, setDefinition] = useState<WorkflowDefinition | undefined>(() => id ? undefined
@@ -91,7 +91,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
     setGeneral([]);
     try {
       await changeWorkflow(client, { action: "register", definition });
-      changed();
+      changed(autoStartEnabled ? { automaticStartDisabledFor: definition.name.trim() } : undefined);
     } catch (error) {
       const fields = Array.from(editor.current?.querySelectorAll<HTMLElement>("[data-workflow-field]") ?? []);
       const messages = new Map<string, string>();
@@ -121,7 +121,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
     setRemoveError("");
     try {
       await changeWorkflow(client, { action: "remove", id });
-      changed(true);
+      changed({ removed: true });
     } catch (error) { setRemoveError(messageText(error instanceof Error ? error : String(error))); }
     finally { setPending(undefined); }
   }
@@ -131,7 +131,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   return <ScreenLayout width="narrow" details={name || t("New workflow")}
     back={{ label: t("Flows"), disabled: !!pending, onBack: close }}
     status={automaticStartNotice && <Status tone="warning" variant="plain"
-      label={<span id={automaticStartNotice}>{t("Saving turns off automatic start.")}</span>} />}
+      label={<span id={automaticStartNotice}>{t("Saving turns off automatic start. Turn it back on in the flow list.")}</span>} />}
     actions={<div className="workflow-actions">
       {id && loaded && <Button ref={removeButton} size="sm" variant="destructive" type="button" disabled={!!pending} onClick={() => {
         setRemoveError(""); setRemoving(true);
