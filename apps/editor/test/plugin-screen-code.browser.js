@@ -107,8 +107,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     const [anchor,setAnchor] = React.useState(null);
     return h(ui.ScreenLayout, {width:'narrow'},
       h(ui.ContextMenu,{trigger:h(ui.Button,null,'Menu target'),actions:[
-        {id:'blocked',label:'Unavailable action',icon:null,disabled:true,disabledReason:'Not available yet',run:()=>setValue('Unexpected')},
-        {id:'run',label:'Run action',icon:null,run:()=>setValue('Done')},
+        {id:'blocked',label:'Unavailable action',icon:null,group:'preview',disabled:true,disabledReason:'Not available yet',run:()=>setValue('Unexpected')},
+        {id:'run',label:'Run action',icon:null,group:'execute',run:()=>setValue('Done')},
       ]}),
       h('output',null,value),
       h('form',{onSubmit:event=>{event.preventDefault();if (!query.trim()) setError('측정 그룹 이름을 입력한 뒤 다시 확인하세요.');}},
@@ -608,7 +608,21 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(page.locator('.command-center-trigger')).toBeHidden();
   await target.click({button:'right'});
   await expect(page.getByRole('menuitem',{name:'Run action'})).toBeVisible();
-  const bounds = await page.getByRole('menu').boundingBox();
+  const menu = page.getByRole('menu');
+  const separator = menu.getByRole('separator');
+  await expect(separator).toBeVisible();
+  const itemY = async name => (await menu.getByRole('menuitem',{name,exact:true}).boundingBox()).y;
+  const separatorY = (await separator.boundingBox()).y;
+  expect(separatorY).toBeGreaterThan(await itemY('Unavailable action'));
+  expect(separatorY).toBeLessThan(await itemY('Run action'));
+  if (screenshots) {
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await page.screenshot({path:'tmp/plugin-context-menu-1440-light.png',animations:'disabled'});
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await page.screenshot({path:'tmp/plugin-context-menu-1440-dark.png',animations:'disabled'});
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  }
+  const bounds = await menu.boundingBox();
   expect(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 1440 && bounds.y + bounds.height <= 1000).toBe(true);
   await page.getByRole('menuitem',{name:'Unavailable action'}).click({force:true});
   await expect(workspace.locator('output')).toHaveText('Ready');
