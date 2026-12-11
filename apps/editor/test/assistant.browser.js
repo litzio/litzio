@@ -1363,7 +1363,9 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(page.getByLabel('Reasoning effort', { exact: true })).toHaveValue('medium');
   await expect(page.getByText('Litzio skills', { exact: true })).toHaveCount(0);
   await expect.poll(() => settingsWrites.length).toBe(writesBeforeProvider + 1);
-  // Official default changes preserve the current conversation and turn.
+  // Official default changes preserve the current conversation and turn behind Settings.
+  await expect(panel.locator('.assistant-turn[data-status="inProgress"]')).toBeVisible();
+  await settingsModal.locator('[data-slot="dialog-close"]').click();
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeVisible();
   await panel.getByRole('button', { name: 'Stop response' }).click();
   await panel.getByRole('button', { name: 'New conversation' }).click();
@@ -1397,15 +1399,17 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.mouse.move(0, 0);
   await expect(panel.getByRole('alert')).toHaveCount(0);
   if (screenshots) {
-    await page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button', { name: 'Appearance & language', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByTestId('ui-language').selectOption('ko'); await page.getByTestId('theme').selectOption('dark');
+    await settingsModal.locator('[data-slot="dialog-close"]').click();
     for (const width of [1440, 640]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.screenshot({ path: `tmp/1181/evidence/copilot-${width}-dark-ko.png` });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole('button', { name: '설정', exact: true }).click();
     await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-    await page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button', { name: 'Assistant', exact: true }).click();
+    await settingsModal.locator('[data-slot="dialog-close"]').click();
   }
   await expect(panel.getByRole('button', { name: 'Reasoning effort settings', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Stop response', exact: true }).click();
@@ -1486,9 +1490,11 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(message).toHaveValue('Separate draft after restart');
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
 
-  if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/copilot-1440-light-en.png' });
   if (screenshots) {
-    await page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button', { name: 'Appearance & language', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settingsModal.getByRole('button', { name: 'Assistant', exact: true }).click();
+    await page.screenshot({ path: 'tmp/880-evidence/copilot-1440-light-en.png' });
+    await settingsModal.getByRole('button', { name: 'Appearance & language', exact: true }).click();
     await page.getByTestId('ui-language').selectOption('ko'); await page.getByTestId('theme').selectOption('dark');
     await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
     await expect(page.getByLabel('기본 AI 공급자', { exact: true })).toHaveValue('copilot');
@@ -1509,9 +1515,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
       await page.keyboard.press('Escape');
     }
     await panel.getByRole('button', { name: '비서 닫기' }).click();
-    await page.getByRole('button', { name: '설정', exact: true }).click();
   }
-  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   // Admission is already known even when the provider's user row is late (#1522).
   await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
@@ -1566,22 +1570,23 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     await providerRecheckGate;
     await route.fulfill({ json: { provider: 'codex', connected: true, account: null, checkedAt: 1793590000001 } });
   });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button', { name: 'Assistant', exact: true }).click();
-  const codexRow = page.getByRole('button', { name: 'Codex models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
-  await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).first().click();
-  const defaultModel = page.getByLabel('Model', { exact: true });
+  const codexRow = settingsModal.getByRole('button', { name: 'Codex models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
+  const defaultModel = settingsModal.getByLabel('Model', { exact: true });
   try {
+    await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).first().click();
+    await expect(message).toBeEnabled();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settingsModal.getByRole('button', { name: 'Assistant', exact: true }).click();
     await expect(codexRow).toContainText('Available');
     await expect(defaultModel).toHaveValue(settings.model);
-    await expect(message).toBeEnabled();
-    await page.getByLabel('AI default language', { exact: true }).selectOption('ko');
+    await settingsModal.getByLabel('AI default language', { exact: true }).selectOption('ko');
   } finally { releaseProviderRecheck(); }
   await expect(codexRow).toContainText('Login required');
-  await expect(panel.getByText('Choose a model and reasoning effort from the available list.', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('AI default language', { exact: true })).toHaveValue('ko');
+  await expect(settingsModal.getByLabel('AI default language', { exact: true })).toHaveValue('ko');
   await expect(defaultModel).toHaveValue(settings.model);
   await expect(defaultModel.locator('option[value="replacement"]')).toHaveCount(1);
+  await settingsModal.locator('[data-slot="dialog-close"]').click();
+  await expect(panel.getByText('Choose a model and reasoning effort from the available list.', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Model settings', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Replacement model', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Model settings', exact: true })).toHaveText('Replacement model');
