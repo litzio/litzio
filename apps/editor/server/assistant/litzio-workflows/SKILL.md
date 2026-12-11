@@ -14,6 +14,8 @@ description: 새 파일이 폴더에 들어오거나 일정이 되면 시작하�
 6. 수동으로 한 번 확인할지 제안한다. 실제 파일을 처리한다면 실행 전에 대상 파일과 작업을 말한다. `litzio workflows show <id>`의 `triggerInputs`에 나온 값을 JSON 객체에 담아 `litzio workflows start <id> --input <json-file>`로 시작한다. 시작 값이 없으면 `--input`을 생략한다. 폴더 도착 흐름의 `file`은 파일의 절대 경로, `name`은 확장자를 뺀 이름이다. `litzio workflows runs <id>`와 `litzio workflows run-show <run>`으로 실행 상태와 단계 결과를 확인한다. 시작 응답의 `run.id`로 실행을 찾는다.
 7. 등록한 이름과 자동 시작 상태를 알린다. 작업 막대나 명령 센터에서 **업무 흐름**을 열면 **흐름**에서 실행하고 **실행**에서 결과를 볼 수 있다.
 
+- 사용자가 흐름을 지우려면 `litzio workflows remove <id>`를 쓴다. 실행 기록은 남고 진행 중이거나 대기 중인 실행은 시작할 때의 정의로 이어진다.
+
 Host 호출마다 `--host <LITZIO_HOST_ORIGIN 값> --json`을 붙인다. PowerShell 예시는 `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`이다. 주소가 없으면 비서 지시문에 따른다. 필드와 명령은 `litzio workflows --help`에서 확인한다.
 
 ## 흐름 파일 예시

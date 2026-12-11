@@ -101,6 +101,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
 
   const approval = { id: "review", kind: "approval", title: "Approve the meeting notes", message: "Check the draft before passing it on." };
   const operation = "fixture.workflow.prepare";
+  const separator = pluginFixture.folder.includes("\\") ? "\\" : "/";
   const definition = { id: "meeting", name: "Meeting notes", steps: [
     { id: "prepare", kind: "plugin", operation, input: { name: "{{trigger.name}}", file: "{{trigger.file}}" } },
     approval,
@@ -108,6 +109,165 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await post("/api/plugins", { action: "install", directory: pluginFixture.directory });
   await workflow({ action: "register", definition });
   await open.click();
+  // Build through the Editor, including a non-executed Assistant step.
+  const editFlow = name => panel.getByRole("region", { name, exact: true }).getByRole("button", { name, exact: true });
+  const add = async (label, item) => {
+    await panel.getByRole("button", { name: label, exact: true }).last().click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  const save = () => panel.getByRole("button", { name: "Save workflow", exact: true }).click();
+  const buildName = "Recording summary";
+  await panel.getByRole("button", { name: "New workflow", exact: true }).click();
+  await expect(panel.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+  await panel.getByRole("textbox", { name: "Name", exact: true }).fill(buildName);
+  await add("Add condition", "Folder arrival");
+  await panel.getByRole("button", { name: "Choose folder", exact: true }).click();
+  const folderPicker = page.getByRole("dialog", { name: "Choose folder", exact: true });
+  await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).fill(pluginFixture.folder + separator);
+  await folderPicker.getByTestId("folder-open").click();
+  await expect(folderPicker).toBeHidden();
+  await panel.getByRole("textbox", { name: "Extensions" }).fill(".wav, .m4a");
+  await add("Add step", "Plugin operation");
+  await panel.getByRole("button", { name: "Choose plugin operation" }).click();
+  await page.getByRole("textbox", { name: "Search operations" }).fill("normalize");
+  await page.getByRole("button", { name: /Prepare recording/ }).click();
+  const plugin = panel.getByRole("region", { name: /^1\. Prepare recording/ });
+  const pluginName = plugin.getByRole("textbox", { name: "name", exact: true });
+  await pluginName.pressSequentially("{");
+  const values = page.getByRole("dialog", { name: "Insert value", exact: true });
+  await expect(values.getByRole("button", { name: "Start · name", exact: true })).toBeVisible();
+  const editorCapture = (name, width, height, theme) => capture(name, width, height, theme, "workflows-2420");
+  const folder = panel.getByRole("textbox", { name: "Folder", exact: true });
+  const folderPath = await folder.inputValue();
+  if (screenshots) {
+    await values.getByRole("button", { name: "Start · name", exact: true }).click();
+    await folder.fill("C:/Automation/Meetings/Incoming recordings");
+    await pluginName.press("End");
+    await pluginName.pressSequentially("{");
+    await editorCapture("values-1440-light");
+    await page.keyboard.press("Escape");
+    await pluginName.fill("{{trigger.name}}");
+    await folder.fill(folderPath);
+  } else await values.getByRole("button", { name: "Start · name", exact: true }).click();
+  await expect(pluginName).toHaveValue("{{trigger.name}}");
+
+  await add("Add step", "Approval step");
+  const approvalText = panel.getByRole("textbox", { name: "Approval message" });
+  await approvalText.fill("Confirm the notes for  before sending the summary.");
+  await approvalText.press("Home");
+  for (let i = 0; i < "Confirm the notes for ".length; i++) await approvalText.press("ArrowRight");
+  const field = panel.locator(".workflow-input").filter({ has: page.getByRole("textbox", { name: "Approval message" }) });
+  await field.getByRole("button", { name: "Insert value", exact: true }).click();
+  await values.getByRole("button", { name: "1. Prepare recording · name", exact: true }).click();
+  await expect(approvalText).toHaveValue(/^Confirm the notes for \{\{steps\.[^.]+\.name\}\} before sending the summary\.$/);
+  await save();
+  const approvalTitle = panel.getByRole("textbox", { name: "Approval title", exact: true });
+  await expect(approvalTitle).toHaveAttribute("aria-invalid", "true");
+  await expect(approvalTitle).toHaveAccessibleDescription("Expected a non-empty single-line title");
+  if (screenshots) {
+    await folder.fill("C:/Automation/Meetings/Incoming recordings");
+    await approvalTitle.scrollIntoViewIfNeeded();
+    await editorCapture("validation-1440-light");
+    await folder.fill(folderPath);
+  }
+  await approvalTitle.fill("Check recording");
+  await add("Add step", "Assistant step");
+  const newAssistantCard = panel.getByRole("region", { name: /^3\. Assistant step/ });
+  await newAssistantCard.getByRole("button", { name: "Move step up" }).press("Enter");
+  const movedAssistantCard = panel.getByRole("region", { name: /^2\. Assistant step/ });
+  await expect(movedAssistantCard.getByRole("button", { name: "2. Assistant step", exact: true })).toBeFocused();
+  await movedAssistantCard.getByRole("button", { name: "Move step down" }).press("Enter");
+  await panel.getByRole("textbox", { name: "Instructions" }).fill("Summarize the reviewed meeting notes.");
+  const output = panel.getByRole("textbox", { name: "Output path" });
+  await output.fill("C:/Automation/Meeting notes and follow-up reports/{{trigger.name}}-summary.md");
+  if (screenshots) {
+    await folder.fill("C:/Automation/Meetings/Incoming recordings/Sample team/Weekly incoming materials");
+    await panel.getByRole("button", { name: "3. Assistant step", exact: true }).click();
+    const startCard = panel.getByRole("button", { name: /^Start condition/ });
+    await startCard.click();
+    await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
+    await editorCapture("editor-1440-light");
+    await editorCapture("editor-1440-dark", 1440, 900, "dark");
+    await editorCapture("editor-1920-light", 1920, 1080);
+    await editorCapture("editor-640-light", 640, 900);
+    await pluginName.focus();
+    await editorCapture("editor-640-dark", 640, 900, "dark");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
+    await startCard.click();
+    await folder.fill(folderPath);
+  }
+  await save();
+  await expect(editFlow(buildName)).toBeVisible();
+  const { workflows: registered } = await workflow({ action: "list" });
+  const { id: builtId } = registered.find(item => item.name === buildName);
+  const { workflow: built } = await workflow({ action: "show", id: builtId });
+  expect(built.steps.map(step => step.kind)).toEqual(["plugin", "approval", "assistant"]);
+  expect(built.steps[0].input.name).toBe("{{trigger.name}}");
+  expect(built.steps[1].message).toMatch(/^Confirm the notes for \{\{steps\.[^.]+\.name\}\} before sending the summary\.$/);
+  expect(built.steps[2].output).toContain("{{trigger.name}}");
+  if (screenshots) {
+    await page.evaluate(prefix => localStorage.setItem(prefix + ".uiLanguage", "ko"), brand.storagePrefix);
+    await page.reload();
+    await activity.getByRole("button", { name: "업무 흐름", exact: true }).click();
+    const koreanEditor = page.getByRole("tabpanel", { name: "업무 흐름" });
+    await koreanEditor.getByRole("region", { name: buildName, exact: true }).getByRole("button", { name: buildName, exact: true }).click();
+    await koreanEditor.getByRole("textbox", { name: "폴더", exact: true }).fill("C:/Automation/Meetings/Incoming recordings");
+    await koreanEditor.getByRole("button", { name: /^1\. Prepare recording/ }).click();
+    await koreanEditor.getByRole("button", { name: /^2\. Check recording/ }).click();
+    await editorCapture("editor-ko-640-light", 640, 900);
+    await editorCapture("editor-ko-640-dark", 640, 900, "dark");
+    await page.evaluate(prefix => localStorage.removeItem(prefix + ".uiLanguage"), brand.storagePrefix);
+    await page.reload();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open.click();
+  }
+
+  // Remove the Assistant step, then exercise the two remaining steps through the normal run flow.
+  await editFlow(buildName).click();
+  const assistantCard = panel.getByRole("region", { name: /^3\. Assistant step/ });
+  await assistantCard.getByRole("button", { name: "Remove step" }).press("Enter");
+  await save();
+  const buildRun = panel.getByRole("button", { name: "Run " + buildName, exact: true });
+  await expect(buildRun).toBeVisible();
+  await buildRun.click();
+  const runDialog = page.getByRole("dialog", { name: "Run " + buildName, exact: true });
+  await runDialog.getByRole("textbox", { name: "Name", exact: true }).fill("Monday");
+  await runDialog.getByRole("button", { name: "Run workflow", exact: true }).click();
+  await expect(waiting.getByText("Check recording", { exact: true })).toBeVisible();
+  await expect(waiting.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
+  await editFlow(buildName).click();
+  await panel.getByRole("button", { name: "Remove workflow", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Remove “" + buildName + "”?" });
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(confirm).toContainText("Active runs continue with the definition they started with.");
+  await confirm.getByRole("button", { name: "Remove workflow" }).click();
+  await expect(editFlow(buildName)).toBeHidden();
+  await waiting.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(runs.getByRole("button", { name: buildName, exact: true })).toBeVisible();
+  await expect.poll(async () => (await workflow({ action: "runs", id: builtId })).runs[0]?.state).toBe("succeeded");
+
+  const imported = { id: "imported", name: "Imported flow", triggers: [
+    { kind: "interval", minutes: 15 }, { kind: "daily", time: "09:30", days: ["mon"] },
+  ], steps: [
+    { id: "summary", kind: "assistant", permission: "read-only", prompt: "Prepare notes", output: "/reports/notes.md",
+      provider: "codex", model: "fixture-model", effort: "low" },
+    { id: "review", kind: "approval", title: "Review notes" },
+  ] };
+  const registeredImport = pluginFixture.registerWorkflow ? pluginFixture.registerWorkflow(imported)
+    : await workflow({ action: "register", definition: imported });
+  expect(registeredImport.receipt.outcome).toBe("success");
+  await editFlow(imported.name).click();
+  await panel.getByRole("button", { name: "2. Review notes", exact: false }).click();
+  await panel.getByRole("textbox", { name: "Approval title", exact: true }).fill("Review the summary");
+  await save();
+  await expect(editFlow(imported.name)).toBeVisible();
+  const { workflow: editedImport } = await workflow({ action: "show", id: imported.id });
+  expect(editedImport).toEqual({ ...imported, steps: [imported.steps[0], { ...imported.steps[1], title: "Review the summary" }] });
+  await workflow({ action: "remove", id: imported.id });
+
+
   await panel.getByRole("button", { name: "Run Meeting notes", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Run Meeting notes", exact: true });
   await expect(form.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
@@ -115,7 +275,6 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await form.getByRole("button", { name: "File Choose file", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose file", exact: true });
   await picker.getByRole("button", { name: "Edit path", exact: true }).click();
-  const separator = pluginFixture.folder.includes("\\") ? "\\" : "/";
   await picker.getByRole("combobox", { name: "File path" }).fill(pluginFixture.folder + separator);
   await picker.getByRole("option", { name: /sample\.wav/ }).click();
   await picker.getByTestId("folder-open").click();
@@ -127,9 +286,10 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(runs.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   await expect(runs.getByRole("button", { name: "Reject", exact: true })).toHaveCount(0);
   await expect(runs.getByRole("button", { name: "Cancel run", exact: true })).toBeVisible();
-  await expect(runs.locator("time")).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
+  const meetingRun = runs.locator(".shared-row").filter({ has: page.getByRole("button", { name: "Meeting notes", exact: true }) });
+  await expect(meetingRun.locator("time")).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
   await expect(card).toHaveCount(1);
-  const { runs: started } = await workflow({ action: "runs" });
+  const { runs: started } = await workflow({ action: "runs", id: definition.id });
   const { run } = await workflow({ action: "run-show", run: started[0].id });
   expect(run.trigger).toEqual({ name: "Weekly review", file: pluginFixture.folder + separator + "sample.wav" });
   await bell.click();
@@ -137,7 +297,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await capture("list-1440-dark", 1440, 900, "dark");
   await capture("list-1920-light", 1920, 1080);
   await waiting.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(runs.getByText("Succeeded", { exact: true })).toBeVisible();
+  await expect(meetingRun.getByText("Succeeded", { exact: true })).toBeVisible();
   await expect(waiting).toBeHidden();
   await expect(bell).toHaveAccessibleDescription("Notifications: none");
   await runs.getByRole("button", { name: "Meeting notes", exact: true }).click();

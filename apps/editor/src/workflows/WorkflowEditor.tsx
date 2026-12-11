@@ -1,0 +1,273 @@
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type { WorkflowDefinition, WorkflowIssue } from "../../shared/workflows.ts";
+import { Button } from "../components/ui/button.tsx";
+import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { ScreenLayout } from "../components/ui/screen-parts.tsx";
+import type { HostClient } from "../host-client.ts";
+import { InPlaceStatus } from "../ui/primitives.tsx";
+import { messageText } from "../ui-message.ts";
+import { WorkflowApprovalFields, WorkflowAssistantFields, WorkflowTriggerFields, triggerLabel } from "./WorkflowFields.tsx";
+import { WorkflowPluginFields } from "./WorkflowPluginFields.tsx";
+import { WorkflowField } from "./WorkflowValueInput.tsx";
+import { newStep, newTrigger, readWorkflowOperations, stepKindLabel, stepName, valueOptions, type Step, type Trigger, type WorkflowOperation } from "./workflow-editor-model.ts";
+import { WorkflowRefusal, changeWorkflow, readWorkflows } from "./workflow-requests.ts";
+
+const stepKinds = ["plugin", "approval", "assistant"] as const;
+const triggerKinds = ["folder", "interval", "daily"] as const;
+
+export function WorkflowEditor({ client, id, name, active, hasLiveRun, close, changed }: {
+  client: HostClient; id?: string; name?: string; active: boolean; hasLiveRun: boolean;
+  close(): void; changed(remove?: boolean): void;
+}) {
+  const { t } = useTranslation();
+  const [definition, setDefinition] = useState<WorkflowDefinition | undefined>(() => id ? undefined
+    : { id: "flow-" + crypto.randomUUID(), name: "", steps: [] });
+  const [triggers, setTriggerKeys] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [operations, setOperations] = useState<WorkflowOperation[]>([]);
+  const [operationsUnavailable, setOperationsUnavailable] = useState(false);
+  const [pending, setPending] = useState<"save" | "remove">();
+  const [issues, setIssues] = useState(new Map<string, string>());
+  const [general, setGeneral] = useState<WorkflowIssue[]>([]);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState("");
+  const [openCards, setOpenCards] = useState(new Set(["triggers"]));
+  const [focusCard, setFocusCard] = useState<string>();
+  const editor = useRef<HTMLFormElement>(null);
+  const firstControl = useRef<HTMLInputElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const form = useId();
+  const loaded = !!definition;
+  useEffect(() => {
+    if (!id || loaded) return;
+    const abort = new AbortController();
+    void readWorkflows(client, { action: "show", id }, abort.signal).then(({ workflow }) => {
+      if (abort.signal.aborted) return;
+      setDefinition(workflow);
+      setTriggerKeys((workflow.triggers ?? []).map(() => crypto.randomUUID()));
+    }).catch(() => { if (!abort.signal.aborted) setLoadError(true); });
+    return () => abort.abort();
+  }, [id, client, loaded]);
+
+  useEffect(() => {
+    if (!active) return;
+    const abort = new AbortController();
+    void readWorkflowOperations(client, abort.signal).then(operations => {
+      if (!abort.signal.aborted) { setOperations(operations); setOperationsUnavailable(false); }
+    }).catch(() => { if (!abort.signal.aborted) setOperationsUnavailable(true); });
+    return () => abort.abort();
+  }, [active, client]);
+  useLayoutEffect(() => { if (loaded) firstControl.current?.focus(); }, [loaded]);
+  useLayoutEffect(() => {
+    if (!focusCard) return;
+    editor.current?.querySelector<HTMLElement>(`[data-workflow-card="${CSS.escape(focusCard)}"]`)?.focus();
+    setFocusCard(undefined);
+  }, [focusCard]);
+
+  function change(next: WorkflowDefinition, path?: string) {
+    setDefinition(next);
+    if (!path) { setIssues(new Map()); setGeneral([]); }
+    else setIssues(previous => new Map([...previous].filter(([key]) => !within(key, path))));
+  }
+  function expand(key: string) { setOpenCards(previous => new Set([...previous, key])); }
+  const issue = (path: string) => issues.get(path);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!definition || pending) return;
+    const invalid = editor.current?.querySelector("[data-workflow-invalid]");
+    if (invalid) {
+      const card = invalid.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
+      if (card) { expand(card); setFocusCard(card); }
+      return;
+    }
+    setPending("save");
+    setIssues(new Map());
+    setGeneral([]);
+    try {
+      await changeWorkflow(client, { action: "register", definition });
+      changed();
+    } catch (error) {
+      const fields = Array.from(editor.current?.querySelectorAll<HTMLElement>("[data-workflow-field]") ?? []);
+      const messages = new Map<string, string>();
+      const unmatched: WorkflowIssue[] = [];
+      const cards = new Set<string>();
+      const failures = error instanceof WorkflowRefusal && error.issues.length ? error.issues
+        : [{ path: "$", message: messageText(error instanceof Error ? error : String(error)) }];
+      for (const failure of failures) {
+        const field = fields.filter(field => within(failure.path, field.dataset.workflowField!))
+          .sort((a, b) => b.dataset.workflowField!.length - a.dataset.workflowField!.length)[0];
+        const path = field?.dataset.workflowField;
+        const card = field?.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
+        if (card) cards.add(card);
+        if (path) messages.set(path, [messages.get(path), failure.message].filter(Boolean).join(" "));
+        else unmatched.push(failure);
+      }
+      setIssues(messages);
+      setGeneral(unmatched);
+      setOpenCards(previous => new Set([...previous, ...cards]));
+      if (cards.size) setFocusCard(cards.values().next().value);
+    } finally { setPending(undefined); }
+  }
+
+  async function remove() {
+    if (!id || pending) return;
+    setPending("remove");
+    setRemoveError("");
+    try {
+      await changeWorkflow(client, { action: "remove", id });
+      changed(true);
+    } catch (error) { setRemoveError(messageText(error instanceof Error ? error : String(error))); }
+    finally { setPending(undefined); }
+  }
+
+  const startTriggers = definition?.triggers ?? [];
+  return <ScreenLayout width="narrow" details={name || t("New workflow")}
+    back={{ label: t("Flows"), disabled: !!pending, onBack: close }}
+    actions={<div className="workflow-actions">
+      {id && loaded && <Button ref={removeButton} size="sm" variant="destructive" type="button" disabled={!!pending} onClick={() => {
+        setRemoveError(""); setRemoving(true);
+      }}>{t("Remove workflow")}</Button>}
+      <Button size="sm" type="submit" form={form} disabled={!loaded || !!pending}>{t("Save workflow")}</Button>
+    </div>}>
+    {!definition ? <InPlaceStatus tone={loadError ? "error" : undefined}>{t(loadError ? "Workflow information is unavailable." : "Loading…")}</InPlaceStatus>
+      : <form ref={editor} id={form} className="workflow-editor" noValidate onSubmit={event => void save(event)}>
+        {general.length > 0 && <InPlaceStatus tone="error">
+          <ul className="workflow-issues">{general.map(({ path, message }, index) => <li key={index}>{path === "$" ? message : path + " · " + message}</li>)}</ul>
+        </InPlaceStatus>}
+        <fieldset className="workflow-editor-fields" disabled={!!pending}>
+          <WorkflowField label={t("Name")} path="name" error={issue("name")}>
+            {control => <Input {...control} ref={firstControl} value={definition.name} onChange={event => change({ ...definition, name: event.target.value }, "name")} />}
+          </WorkflowField>
+          <Card cardKey="triggers" title={t("Start condition")} summary={startTriggers.length
+            ? startTriggers.map(trigger => triggerLabel(trigger.kind)).join(" · ") : t("Manual")} open={openCards.has("triggers")} toggle={toggle}
+            hasIssue={hasIssue("triggers")}>
+            {startTriggers.map((trigger, index) => {
+              const path = "triggers[" + index + "]";
+              return <div className="workflow-trigger-fields" key={triggers[index]}>
+                <div className="workflow-card-heading">
+                  <h3>{triggerLabel(trigger.kind)}</h3>
+                  <Button size="icon-sm" variant="ghost" type="button" title={t("Remove condition")} aria-label={t("Remove condition")} onClick={() => {
+                    setTriggerKeys(triggers.filter((_, at) => at !== index));
+                    change({ ...definition, triggers: startTriggers.filter((_, at) => at !== index) });
+                    setFocusCard("triggers");
+                  }}><Trash2 /></Button>
+                </div>
+                <WorkflowTriggerFields client={client} trigger={trigger} path={path} issue={issue} onChange={next =>
+                  change({ ...definition, triggers: startTriggers.map((item, at) => at === index ? next : item) }, path)} />
+              </div>;
+            })}
+            {!startTriggers.length && <p className="text-muted-foreground">{t("Manual")}</p>}
+            <AddMenu label={t("Add condition")} items={triggerKinds.map(kind => ({ kind, label: triggerLabel(kind) }))}
+              onAdd={kind => {
+                setTriggerKeys([...triggers, crypto.randomUUID()]);
+                change({ ...definition, triggers: [...startTriggers, newTrigger(kind)] }, "triggers");
+              }} />
+          </Card>
+          {definition.steps.map((step, index) => {
+            const path = "steps[" + index + "]";
+            const options = valueOptions(definition, operations, index);
+            const changeStep = (next: Step) => change({ ...definition, steps: definition.steps.map((item, at) => at === index ? next : item) }, path);
+            return <Fragment key={step.id}>
+              {addStep(index)}
+              <Card cardKey={step.id} title={(index + 1) + ". " + stepName(step, operations)}
+                summary={step.kind === "approval" && step.title ? t("Approval step") : undefined}
+                open={openCards.has(step.id)} toggle={toggle} hasIssue={hasIssue(path)}
+                actions={<div className="workflow-actions">
+                  <Button size="icon-sm" variant="ghost" type="button" title={t("Move step up")} aria-label={t("Move step up")}
+                    disabled={index === 0} onClick={() => moveStep(index, -1)}><ArrowUp /></Button>
+                  <Button size="icon-sm" variant="ghost" type="button" title={t("Move step down")} aria-label={t("Move step down")}
+                    disabled={index === definition.steps.length - 1} onClick={() => moveStep(index, 1)}><ArrowDown /></Button>
+                  <Button size="icon-sm" variant="ghost" type="button" title={t("Remove step")} aria-label={t("Remove step")}
+                    onClick={() => {
+                      change({ ...definition, steps: definition.steps.filter((_, at) => at !== index) });
+                      setFocusCard(definition.steps[index + 1]?.id ?? definition.steps[index - 1]?.id ?? "add-step");
+                    }}><Trash2 /></Button>
+                </div>}>
+                {step.kind === "plugin" ? <WorkflowPluginFields step={step} path={path} options={options} operations={operations}
+                  issue={issue} onChange={changeStep} unavailable={operationsUnavailable} />
+                  : step.kind === "approval" ? <WorkflowApprovalFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />
+                    : <WorkflowAssistantFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />}
+              </Card>
+            </Fragment>;
+          })}
+          {addStep(definition.steps.length, "add-step")}
+        </fieldset>
+      </form>}
+    {removing && <DangerConfirmation title={t("Remove “{{name}}”?", { name: name ?? definition?.name ?? "" })}
+      description={t("Run history is kept.") + (hasLiveRun ? " " + t("Active runs continue with the definition they started with.") : "")}
+      action={t("Remove workflow")} pending={pending === "remove"} error={removeError} returnFocus={removeButton}
+      onConfirm={() => void remove()} onClose={() => setRemoving(false)} />}
+  </ScreenLayout>;
+
+  function hasIssue(path: string) { return [...issues.keys()].some(key => within(key, path)); }
+
+  function toggle(key: string) {
+    setOpenCards(previous => {
+      const next = new Set(previous);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  function addStep(index: number, key?: string) {
+    return <AddMenu label={t("Add step")} cardKey={key} items={stepKinds.map(kind => ({ kind, label: stepKindLabel(kind) }))} onAdd={kind => {
+      if (!definition) return;
+      const step = newStep(kind);
+      const steps = definition.steps.slice();
+      steps.splice(index, 0, step);
+      change({ ...definition, steps });
+      expand(step.id);
+      setFocusCard(step.id);
+    }} />;
+  }
+
+  function moveStep(index: number, offset: number) {
+    if (!definition) return;
+    const steps = definition.steps.slice();
+    const [step] = steps.splice(index, 1);
+    steps.splice(index + offset, 0, step!);
+    change({ ...definition, steps });
+    setFocusCard(step!.id);
+  }
+}
+
+function within(path: string, field: string) {
+  return path === field || path.startsWith(field + ".") || path.startsWith(field + "[");
+}
+
+function Card({ cardKey, title, summary, open, hasIssue, toggle, actions, children }: {
+  cardKey: string; title: string; summary?: string; open: boolean; hasIssue: boolean;
+  toggle(key: string): void; actions?: ReactNode; children: ReactNode;
+}) {
+  const id = useId();
+  const { t } = useTranslation();
+  return <section className="workflow-card" aria-labelledby={id + "-title"} data-card-key={cardKey} data-invalid={hasIssue || undefined}>
+    <div className="workflow-card-heading">
+      <Button id={id + "-title"} data-workflow-card={cardKey} variant="ghost" type="button" className="workflow-card-toggle"
+        aria-expanded={open} aria-controls={id} onClick={() => toggle(cardKey)}>
+        {open ? <ChevronDown /> : <ChevronRight />}
+        <span className="workflow-clip" title={title}>{title}</span>
+        {!open && summary && <span className="workflow-clip text-muted-foreground" title={summary}>{summary}</span>}
+        {!open && hasIssue && <span className="sr-only">{t("Check the highlighted fields.")}</span>}
+      </Button>
+      {actions}
+    </div>
+    <div id={id} className="workflow-card-fields" hidden={!open}>{children}</div>
+  </section>;
+}
+
+function AddMenu<Kind extends string>({ label, items, onAdd, cardKey }: {
+  label: string; items: { kind: Kind; label: string }[]; onAdd(kind: Kind): void; cardKey?: string;
+}) {
+  return <div className="workflow-add">
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button data-workflow-card={cardKey} type="button" size="sm" variant="outline" />}><Plus />{label}</DropdownMenuTrigger>
+      <DropdownMenuContent>{items.map(item => <DropdownMenuItem key={item.kind} onClick={() => onAdd(item.kind)}>{item.label}</DropdownMenuItem>)}</DropdownMenuContent>
+    </DropdownMenu>
+  </div>;
+}

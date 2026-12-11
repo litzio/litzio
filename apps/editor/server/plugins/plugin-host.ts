@@ -62,7 +62,8 @@ class MissingPluginManifestError extends Error {
 function publicOperation(pluginId: string, op: PluginManifest["contributes"]["operations"][number]) {
   const pair = (value: NonNullable<typeof op.status>) => ({ operation: `${pluginId}.${value.operation}`, input: value.input });
   return { id: `${pluginId}.${op.id}`, ...op.title !== undefined && { title: op.title }, ...op.description !== undefined && { description: op.description },
-    effect: op.effect, assistant: op.assistant, workflow: op.workflow, inputSchema: op.inputSchema,
+    effect: op.effect, scope: op.scope, assistant: op.assistant, workflow: op.workflow,
+    inputSchema: op.inputSchema, outputSchema: op.outputSchema,
     ...op.status && { status: pair(op.status) }, ...op.cancel && { cancel: pair(op.cancel) } };
 }
 function validationDiagnostics(error: unknown, file: string, syntaxKind = "JSON syntax error"): ValidationDiagnostic[] {

@@ -1767,7 +1767,8 @@ test("authoring: scaffold, nonexecuting validation, attach, invoke and fresh rel
     assert.equal(listed.enabled, false);
     const [greet] = JSON.parse(manifest).operations;
     assert.deepEqual(listed.operations, [{
-      id: `${id}.greet`, effect: "read", assistant: true, workflow: false, inputSchema: greet.inputSchema,
+      id: `${id}.greet`, effect: "read", scope: "host", assistant: true, workflow: false,
+      inputSchema: greet.inputSchema, outputSchema: greet.outputSchema,
     }]);
     const trust = async () => host.invoke("trust", { id, registrationId: (await host.list())[0]!.registrationId });
     await trust(); await host.invoke("enable", { id });
