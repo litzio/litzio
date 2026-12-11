@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Archive, ArchiveRestore, Ellipsis, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, Ellipsis, MessageSquare, Pencil } from "lucide-react";
 import { ASSISTANT, type AiProvider, type AssistantConversationInfo, type AssistantConversationListEntry } from "../../shared/assistant.ts";
 import { Status } from "@/components/ui/status.tsx";
 import type { ConversationState } from "./useAssistantConversationList.ts";
@@ -24,9 +24,9 @@ export function activityLine(state: ConversationState, summary: string) {
   if (state === "failed") return summary ? i18n.t("Failed · {{reason}}", { reason: summary }) : i18n.t("Failed");
   return state === "working" && WORK_NAMES.has(summary) ? i18n.t(summary, { defaultValue: summary }) : summary;
 }
-/** One slot for every row so titles start on the same line; a quiet row leaves it empty. */
+/** One slot for the conversation icon or its current status. */
 export function StateMark({ state }: { state: ConversationState | undefined }) {
-  if (!state) return <span className="assistant-history-mark" aria-hidden="true" />;
+  if (!state) return <span className="assistant-history-mark" aria-hidden="true"><MessageSquare aria-hidden="true" /></span>;
   const label = conversationStateLabel(state);
   // A failed row names the state in its visible activity line.
   return <Tooltip><TooltipTrigger render={<span className="assistant-history-mark" data-state={state} />}>
