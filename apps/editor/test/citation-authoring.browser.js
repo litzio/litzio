@@ -196,28 +196,54 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
   // held engine post-focus check. Observe restoration within the focus event,
   // before a later selectionchange or timer could hide a missing synchronous write.
   const codeFocusCases = [];
+  const code = editor.locator('pre').filter({ hasText: 'Code.' });
+  const codeCenter = page.getByRole('dialog', { name: 'Command center', exact: true });
+  const codeBox = await code.boundingBox();
+  assert(codeBox, 'The focus regression code block is visible');
+  let clickAtCenter = true;
   for (const holdCheck of [false, true]) {
-    await editor.evaluate(element => {
-      const probe = window.codeFocusProbe = { events: new AbortController() };
-      element.addEventListener('pointerdown', () => { probe.clicked = performance.now(); }, { signal: probe.events.signal });
-      element.addEventListener('keydown', event => {
-        if ((event.ctrlKey || event.metaKey) && event.key === '/') probe.openClickAge = performance.now() - probe.clicked;
-      }, { signal: probe.events.signal });
-    });
-    await editor.locator('pre').filter({ hasText: 'Code.' }).click();
-    const alignedCaret = await page.waitForFunction(() => {
-      const e = document.querySelector('[data-document-tab][data-active=true] .document-editor').editor;
-      const native = getSelection();
-      return e.state.selection.$from.parent.type.name === 'codeBlock' && native.isCollapsed &&
-        e.view.dom.contains(native.anchorNode) && e.view.posAtDOM(native.anchorNode, native.anchorOffset) === e.state.selection.from &&
-        { position: e.state.selection.from };
-    });
-    // The readiness probe already captured the caret. Read its value after dispatching the shortcut.
-    await page.keyboard.press('ControlOrMeta+/');
-    const { position: clickedCaret } = await alignedCaret.jsonValue();
-    await alignedCaret.dispose();
-    const codeCenter = page.getByRole('dialog', { name: 'Command center', exact: true });
-    await codeCenter.getByRole('combobox').waitFor();
+    const clickAges = [];
+    let clickedCaret;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await editor.evaluate(element => {
+        const probe = window.codeFocusProbe = { events: new AbortController() };
+        element.addEventListener('pointerdown', () => { probe.clicked = performance.now(); }, { signal: probe.events.signal });
+        element.addEventListener('keydown', event => {
+          if ((event.ctrlKey || event.metaKey) && event.key === '/') probe.openClickAge = performance.now() - probe.clicked;
+        }, { signal: probe.events.signal });
+      });
+      // Separate consecutive clicks so ProseMirror does not interpret a retry as a multi-click.
+      await code.click(clickAtCenter ? undefined : { position: { x: codeBox.width / 2 + 16, y: codeBox.height / 2 } });
+      clickAtCenter = !clickAtCenter;
+      const alignedCaret = await page.waitForFunction(() => {
+        const e = document.querySelector('[data-document-tab][data-active=true] .document-editor').editor;
+        const native = getSelection();
+        return e.state.selection.$from.parent.type.name === 'codeBlock' && native.isCollapsed &&
+          e.view.dom.contains(native.anchorNode) && e.view.posAtDOM(native.anchorNode, native.anchorOffset) === e.state.selection.from &&
+          { position: e.state.selection.from };
+      });
+      // The readiness probe already captured the caret. Read its value after dispatching the shortcut.
+      await page.keyboard.press('ControlOrMeta+/');
+      const { position } = await alignedCaret.jsonValue();
+      await alignedCaret.dispose();
+      await codeCenter.getByRole('combobox').waitFor();
+      const age = await page.evaluate(() => window.codeFocusProbe.openClickAge);
+      assert(Number.isFinite(age), 'Code focus regression did not record the click and shortcut');
+      clickAges.push(age);
+      if (age < 300) {
+        clickedCaret = position;
+        break;
+      }
+
+      // An out-of-window shortcut cannot exercise this regression.
+      await page.evaluate(() => window.codeFocusProbe.events.abort());
+      await page.keyboard.press('Escape');
+      await codeCenter.waitFor({ state: 'detached' });
+      await waitForEditorFocus(page);
+    }
+    assert(clickedCaret !== undefined,
+      'Code focus regression missed the upstream 300ms click window on all attempts (held check: ' +
+      holdCheck + ', pointerdown -> Ctrl+/ ms: ' + clickAges.join(', ') + ')');
     await editor.evaluate(element => {
       const view = element.editor.view, probe = window.codeFocusProbe;
       const snapshot = () => {
@@ -268,7 +294,7 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
         text: element.editor.state.selection.$from.parent.textContent,
       }));
       const menus = await page.getByRole('menu', { name: 'Insert block', exact: true }).count();
-      codeFocusCases.push({ holdCheck, ...returned, ...typed, menus });
+      codeFocusCases.push({ holdCheck, clickAges, ...returned, ...typed, menus });
     } finally {
       await page.evaluate(() => {
         const probe = window.codeFocusProbe;
@@ -280,10 +306,6 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
     await page.keyboard.press('Escape');
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Backspace');
-  }
-  for (const { holdCheck, openClickAge } of codeFocusCases) {
-    assert(Number.isFinite(openClickAge) && openClickAge < 300,
-      `Code focus regression missed the upstream 300ms click window: pointerdown -> Ctrl+/ took ${openClickAge}ms (held check: ${holdCheck})`);
   }
   assert(codeFocusCases.every(c => c.sameFocusEvent && c.beforeFocus?.native === 1 &&
     c.beforeFocus.parent === 'codeBlock' && c.beforeFocus.from === c.clickedCaret && c.beforeFocus.to === c.clickedCaret),
