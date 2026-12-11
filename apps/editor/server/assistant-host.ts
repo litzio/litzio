@@ -198,7 +198,9 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     const defaults = settings();
     checkHistory();
     return submitConversation({ action: "send", submissionId,
-      message: `${input.prompt}\n\nWorkflow output path: ${JSON.stringify(input.output)}. Save the result at this path. Workflow runs have no originating window. Use the file link in your final reply.`,
+      message: `${input.prompt}\n\nWorkflow output path: ${JSON.stringify(input.output)}. Save the result at this path. `
+        + "If you create the output by copying or moving a file, update the output file's modification time to the current time as your final step. "
+        + "Workflow runs have no originating window. Use the file link in your final reply.",
       folders: input.folders ?? [], references: input.references, permissionMode: input.permission,
       provider: input.provider ?? defaults.provider, model: input.model ?? defaults.model, reasoningEffort: input.effort ?? defaults.reasoningEffort,
     }, workflow);
