@@ -246,18 +246,20 @@ for (const name of scenarios) {
       mkdirSync(pluginDirectory, { recursive: true });
       mkdirSync(pluginFolder, { recursive: true });
       writeFileSync(path.join(pluginFolder, "sample.wav"), "Synthetic recording.");
+      const workflowOutput = path.join(pluginFolder, "meeting-notes.md");
+      writeFileSync(workflowOutput, "# Meeting notes\n\nSynthetic workflow output.\n");
       writeCodePluginManifest(pluginDirectory, {
         id: "fixture.workflow", name: "Workflow fixture", entry: "host.mjs", screen: "screen.jsx",
         operations: [{ id: "draft", title: "Draft notes", workflow: true,
           inputSchema: { type: "object", properties: { draftPath: { type: "string" } } }, outputSchema: { type: "object" } },
         { id: "prepare", title: "Prepare recording", description: "Normalize the meeting input.", effect: "read", scope: "host", workflow: true,
           inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } }, additionalProperties: false },
-          outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } } }],
+          outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, report: { type: "string" } } } }],
       });
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate() {
         return { operations: { draft: () => ({}), prepare({name}) {
           if (name === "Unavailable recording") throw new Error("The recording could not be read.");
-          return { name };
+          return name === "Monday" ? { name, report: ${JSON.stringify(workflowOutput)} } : { name };
         } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
       }`);
     }

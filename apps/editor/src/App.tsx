@@ -2833,6 +2833,7 @@ function EditorApp() {
             onFocusCapture={() => focusDocument("workflows")} onPointerDownCapture={() => focusDocument("workflows")}>
             <Suspense fallback={null}><WorkflowScreen client={workflowClient} data={workflowData}
               active={workflowsVisible}
+              openOutput={path => { void openFolderDocument(path, workflowGroup.id, undefined, workflowClient).catch(cause => setError(messageOf(cause))); }}
                 openConversation={assistantAvailable ? (id, control) =>
                   assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
               openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { WorkflowDefinition, WorkflowIssue } from "../../shared/workflows.ts";
+import type { WorkflowDefinition, WorkflowIssue, WorkflowRun } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
@@ -12,16 +12,23 @@ import type { HostClient } from "../host-client.ts";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import { messageText } from "../ui-message.ts";
 import { WorkflowApprovalFields, WorkflowAssistantFields, WorkflowTriggerFields, triggerLabel } from "./WorkflowFields.tsx";
+import { WorkflowMap } from "./WorkflowMap.tsx";
 import { WorkflowPluginFields } from "./WorkflowPluginFields.tsx";
-import { WorkflowField } from "./WorkflowValueInput.tsx";
-import { newStep, newTrigger, readWorkflowOperations, stepKindLabel, stepName, valueOptions, type Step, type Trigger, type WorkflowOperation } from "./workflow-editor-model.ts";
+import { LastStepResult } from "./WorkflowRuns.tsx";
+import { InspectValue, WorkflowField } from "./WorkflowValueInput.tsx";
+import { newStep, newTrigger, readWorkflowOperations, stepKindLabel, stepName, valueConnections, valueOptions, valueSource, type Step, type Trigger, type WorkflowOperation } from "./workflow-editor-model.ts";
 import { WorkflowRefusal, changeWorkflow, readWorkflows } from "./workflow-requests.ts";
 
 const stepKinds = ["plugin", "approval", "assistant"] as const;
 const triggerKinds = ["folder", "interval", "daily"] as const;
+const startCardKey = "$triggers";
+const addStepKey = "$add-step";
 
-export function WorkflowEditor({ client, id, name, active, autoStartEnabled, hasLiveRun, close, changed }: {
+type Inspection = { token: string; source: number; target: number } | { index: number };
+
+export function WorkflowEditor({ client, id, name, active, autoStartEnabled, hasLiveRun, lastRun, openOutput, close, changed }: {
   client: HostClient; id?: string; name?: string; active: boolean; autoStartEnabled: boolean; hasLiveRun: boolean;
+  lastRun?: WorkflowRun; openOutput(path: string): void;
   close(): void; changed(result?: { removed?: boolean; automaticStartDisabledFor?: string }): void;
 }) {
   const { t } = useTranslation();
@@ -36,8 +43,10 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   const [general, setGeneral] = useState<WorkflowIssue[]>([]);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
-  const [openCards, setOpenCards] = useState(new Set(["triggers"]));
-  const [focusCard, setFocusCard] = useState<string>();
+  const [openCards, setOpenCards] = useState(new Set([startCardKey]));
+  const [cardFocus, setCardFocus] = useState<{ key: string; scroll?: boolean }>();
+  const [hoverInspection, setHoverInspection] = useState<Inspection>();
+  const [focusInspection, setFocusInspection] = useState<Inspection>();
   const editor = useRef<HTMLFormElement>(null);
   const firstControl = useRef<HTMLInputElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
@@ -64,10 +73,12 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   }, [active, client]);
   useLayoutEffect(() => { if (loaded) firstControl.current?.focus(); }, [loaded]);
   useLayoutEffect(() => {
-    if (!focusCard) return;
-    editor.current?.querySelector<HTMLElement>(`[data-workflow-card="${CSS.escape(focusCard)}"]`)?.focus();
-    setFocusCard(undefined);
-  }, [focusCard]);
+    if (!cardFocus) return;
+    const control = editor.current?.querySelector<HTMLElement>(`[data-workflow-card="${CSS.escape(cardFocus.key)}"]`);
+    if (cardFocus.scroll) control?.scrollIntoView({ block: "center", inline: "nearest" });
+    control?.focus({ preventScroll: cardFocus.scroll });
+    setCardFocus(undefined);
+  }, [cardFocus]);
 
   function change(next: WorkflowDefinition, path?: string) {
     setDefinition(next);
@@ -83,7 +94,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
     const invalid = editor.current?.querySelector("[data-workflow-invalid]");
     if (invalid) {
       const card = invalid.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
-      if (card) { expand(card); setFocusCard(card); }
+      if (card) { expand(card); setCardFocus({ key: card }); }
       return;
     }
     setPending("save");
@@ -111,7 +122,8 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
       setIssues(messages);
       setGeneral(unmatched);
       setOpenCards(previous => new Set([...previous, ...cards]));
-      if (cards.size) setFocusCard(cards.values().next().value);
+      const [first] = cards;
+      if (first) setCardFocus({ key: first });
     } finally { setPending(undefined); }
   }
 
@@ -127,6 +139,22 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   }
 
   const startTriggers = definition?.triggers ?? [];
+  const startLabel = startTriggers.length ? startTriggers.map(trigger => triggerLabel(trigger.kind)).join(" · ") : t("Manual");
+  const inspection = hoverInspection ?? focusInspection;
+  const highlight = new Set<number>();
+  if (definition && inspection) {
+    if ("token" in inspection) {
+      highlight.add(inspection.source);
+      highlight.add(inspection.target);
+    }
+    for (const { source, target, token } of valueConnections(definition.steps)) {
+      if ("token" in inspection ? inspection.token === token : inspection.index === source || inspection.index === target) {
+        highlight.add(source);
+        highlight.add(target);
+      }
+    }
+  }
+  const results = new Map(lastRun?.steps.map(step => [step.id, step]));
   const automaticStartNotice = loaded && autoStartEnabled ? form + "-automatic-start" : undefined;
   return <ScreenLayout width="narrow" details={name || t("New workflow")}
     back={{ label: t("Flows"), disabled: !!pending, onBack: close }}
@@ -145,11 +173,18 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
           <ul className="workflow-issues">{general.map(({ path, message }, index) => <li key={index}>{path === "$" ? message : path + " · " + message}</li>)}</ul>
         </InPlaceStatus>}
         <fieldset className="workflow-editor-fields" disabled={!!pending}>
+          <WorkflowMap start={startLabel} highlight={highlight}
+            steps={definition.steps.map(step => ({ id: step.id, kind: step.kind, label: stepName(step, operations) }))}
+            openCard={id => {
+              const key = id ?? startCardKey;
+              expand(key);
+              setCardFocus({ key, scroll: true });
+            }}
+            onInspect={(source, index) => inspect(source, index === undefined ? undefined : { index })} />
           <WorkflowField label={t("Name")} path="name" error={issue("name")}>
             {control => <Input {...control} ref={firstControl} value={definition.name} onChange={event => change({ ...definition, name: event.target.value }, "name")} />}
           </WorkflowField>
-          <Card cardKey="triggers" title={t("Start condition")} summary={startTriggers.length
-            ? startTriggers.map(trigger => triggerLabel(trigger.kind)).join(" · ") : t("Manual")} open={openCards.has("triggers")} toggle={toggle}
+          <Card cardKey={startCardKey} title={t("Start condition")} summary={startLabel} open={openCards.has(startCardKey)} toggle={toggle}
             hasIssue={hasIssue("triggers")}>
             {startTriggers.map((trigger, index) => {
               const path = "triggers[" + index + "]";
@@ -159,7 +194,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
                   <Button size="icon-sm" variant="ghost" type="button" title={t("Remove condition")} aria-label={t("Remove condition")} onClick={() => {
                     setTriggerKeys(triggers.filter((_, at) => at !== index));
                     change({ ...definition, triggers: startTriggers.filter((_, at) => at !== index) });
-                    setFocusCard("triggers");
+                    setCardFocus({ key: startCardKey });
                   }}><Trash2 /></Button>
                 </div>
                 <WorkflowTriggerFields client={client} trigger={trigger} path={path} issue={issue} onChange={next =>
@@ -177,11 +212,13 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
             const path = "steps[" + index + "]";
             const options = valueOptions(definition, operations, index);
             const changeStep = (next: Step) => change({ ...definition, steps: definition.steps.map((item, at) => at === index ? next : item) }, path);
+            const result = results.get(step.id);
             return <Fragment key={step.id}>
               {addStep(index)}
               <Card cardKey={step.id} title={(index + 1) + ". " + stepName(step, operations)}
                 summary={step.kind === "approval" && step.title ? t("Approval step") : undefined}
                 open={openCards.has(step.id)} toggle={toggle} hasIssue={hasIssue(path)}
+                footer={result && <LastStepResult key={lastRun?.id} step={result} openOutput={openOutput} />}
                 actions={<div className="workflow-actions">
                   <Button size="icon-sm" variant="ghost" type="button" title={t("Move step up")} aria-label={t("Move step up")}
                     disabled={index === 0} onClick={() => moveStep(index, -1)}><ArrowUp /></Button>
@@ -190,17 +227,22 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
                   <Button size="icon-sm" variant="ghost" type="button" title={t("Remove step")} aria-label={t("Remove step")}
                     onClick={() => {
                       change({ ...definition, steps: definition.steps.filter((_, at) => at !== index) });
-                      setFocusCard(definition.steps[index + 1]?.id ?? definition.steps[index - 1]?.id ?? "add-step");
+                      setCardFocus({ key: definition.steps[index + 1]?.id ?? definition.steps[index - 1]?.id ?? addStepKey });
                     }}><Trash2 /></Button>
                 </div>}>
-                {step.kind === "plugin" ? <WorkflowPluginFields step={step} path={path} options={options} operations={operations}
-                  issue={issue} onChange={changeStep} unavailable={operationsUnavailable} />
-                  : step.kind === "approval" ? <WorkflowApprovalFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />
-                    : <WorkflowAssistantFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />}
+                <InspectValue.Provider value={{
+                  source: token => valueSource(token, definition.steps, index),
+                  inspect: (mode, value) => inspect(mode, value && { ...value, target: index + 1 }),
+                }}>
+                  {step.kind === "plugin" ? <WorkflowPluginFields step={step} path={path} options={options} operations={operations}
+                    issue={issue} onChange={changeStep} unavailable={operationsUnavailable} />
+                    : step.kind === "approval" ? <WorkflowApprovalFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />
+                      : <WorkflowAssistantFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />}
+                </InspectValue.Provider>
               </Card>
             </Fragment>;
           })}
-          {addStep(definition.steps.length, "add-step")}
+          {addStep(definition.steps.length, addStepKey)}
         </fieldset>
       </form>}
     {removing && <DangerConfirmation title={t("Remove “{{name}}”?", { name: name ?? definition?.name ?? "" })}
@@ -210,6 +252,11 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   </ScreenLayout>;
 
   function hasIssue(path: string) { return [...issues.keys()].some(key => within(key, path)); }
+
+  function inspect(source: "pointer" | "focus", current?: Inspection) {
+    if (source === "pointer") setHoverInspection(current);
+    else setFocusInspection(current);
+  }
 
   function toggle(key: string) {
     setOpenCards(previous => {
@@ -227,7 +274,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
       steps.splice(index, 0, step);
       change({ ...definition, steps });
       expand(step.id);
-      setFocusCard(step.id);
+      setCardFocus({ key: step.id });
     }} />;
   }
 
@@ -237,7 +284,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
     const [step] = steps.splice(index, 1);
     steps.splice(index + offset, 0, step!);
     change({ ...definition, steps });
-    setFocusCard(step!.id);
+    setCardFocus({ key: step!.id });
   }
 }
 
@@ -245,9 +292,9 @@ function within(path: string, field: string) {
   return path === field || path.startsWith(field + ".") || path.startsWith(field + "[");
 }
 
-function Card({ cardKey, title, summary, open, hasIssue, toggle, actions, children }: {
+function Card({ cardKey, title, summary, open, hasIssue, toggle, actions, footer, children }: {
   cardKey: string; title: string; summary?: string; open: boolean; hasIssue: boolean;
-  toggle(key: string): void; actions?: ReactNode; children: ReactNode;
+  toggle(key: string): void; actions?: ReactNode; footer?: ReactNode; children: ReactNode;
 }) {
   const id = useId();
   const { t } = useTranslation();
@@ -263,6 +310,7 @@ function Card({ cardKey, title, summary, open, hasIssue, toggle, actions, childr
       {actions}
     </div>
     <div id={id} className="workflow-card-fields" hidden={!open}>{children}</div>
+    {footer}
   </section>;
 }
 
