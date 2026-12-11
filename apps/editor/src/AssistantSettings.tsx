@@ -192,7 +192,8 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
           {ollama ? <>{ollamaAddress}
             {row(t("Connection"), ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics ? "Unavailable" : "Checking…")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliActionButton provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /><code>{diagnostics?.path ?? "—"}</code></>)}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliActionButton provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /></>)}
+          {row(t("Location"), <code>{diagnostics?.path ?? "—"}</code>)}
           <CliDeviceCode run={cliUpdate.update} />
           <CliUpdateResult update={cliUpdate.update} problem={cliUpdate.problem} />
           {diagnostics?.storePowerShellOnly ? row("PowerShell 7", <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{t("Possible shell issue · Install standard PowerShell 7")}</TooltipTrigger><TooltipContent>{t("Only Microsoft Store PowerShell 7 was found. Codex may fail in restricted modes (CreateProcessAsUserW failed: 5). Replace it with the standard PowerShell 7 installer and run diagnostics again.")}</TooltipContent></Tooltip>) : null}

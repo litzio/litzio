@@ -157,8 +157,9 @@ async (page, { expect, screenshots, brand }) => {
 
   await login.click();
   await page.getByRole('menuitem', { name: '브라우저로 로그인', exact: true }).click();
-  await expect(login).toHaveText('브라우저에서 승인을 기다리는 중…');
-  await expect(login).toBeDisabled();
+  const waiting = page.getByTestId('assistant-cli-login-waiting');
+  await expect(waiting).toContainText('브라우저 승인 대기 중');
+  await expect(login).toHaveCount(0);
   await expect(page.getByTestId('assistant-cli-update-output')).toHaveCount(0);
   await setup('browser-waiting-1440-light-ko');
   // A person ends the wait; nothing is reported as a failure.
@@ -169,7 +170,7 @@ async (page, { expect, screenshots, brand }) => {
 
   await login.click();
   await page.getByRole('menuitem', { name: '장치 코드로 로그인', exact: true }).click();
-  await expect(login).toHaveText('장치 코드 입력을 기다리는 중…');
+  await expect(waiting).toContainText('장치 코드 입력 대기 중');
   const code = page.getByTestId('assistant-cli-device-code');
   await expect(code).toContainText('ABCD-1234');
   await expect(code.getByRole('button', { name: '주소 열기', exact: true })).toBeVisible();

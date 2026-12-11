@@ -73,10 +73,11 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
 export function CliActionButton({ provider, diagnostics, run, start, cancel }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
   start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
-  if (running === "login") return <>
-    <Button variant="outline" size="sm" data-testid="assistant-cli-login" disabled>{i18n.t(run?.loginMethod === "device-code" ? "Waiting for the device code…" : "Waiting for approval in the browser…")}</Button>
+  // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
+  if (running === "login") return <span className="agent-cli-run" data-testid="assistant-cli-login-waiting">
+    <Status variant="plain" tone="progress" label={i18n.t(run?.loginMethod === "device-code" ? "Waiting for the device code" : "Waiting for browser approval")} />
     <Button variant="ghost" size="sm" data-testid="assistant-cli-login-cancel" onClick={cancel}>{i18n.t("Cancel")}</Button>
-  </>;
+  </span>;
   if (running === "install" || !running && diagnostics?.installable) return <Tooltip><TooltipTrigger render={<span />}>
     <Button variant="outline" size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
   </TooltipTrigger><TooltipContent>{i18n.t("Runs {{command}} on the Host.", { command: INSTALL_COMMAND })}</TooltipContent></Tooltip>;
