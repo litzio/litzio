@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DiffBudgetError, recoveryDiff } from "../src/recovery-diff.ts";
 
-test("unified line and word changes retain both exact sources, numbering and region counts", () => {
+test("unified line and word changes retain both exact sources, numbering and region counts", (t) => {
+  // recoveryDiff uses performance.now and jsdiff uses Date.now for its own timeouts.
+  t.mock.method(performance, "now", () => 0);
+  t.mock.method(Date, "now", () => 0);
   const before = "old title\r\n\r\nremoved\r\n\r\nkept\r\n";
   const after = "new title\r\n\r\n\r\nkept\r\n\r\nadded";
   const diff = recoveryDiff(before, after);
@@ -20,6 +23,21 @@ test("unified line and word changes retain both exact sources, numbering and reg
     assert.equal(row.words?.map(word => word.value).join(""), row.line);
     assert.ok(row.words?.some(word => word.added || word.removed));
   }
+});
+
+test("an exhausted word comparison timeout omits highlighting and retains the complete line diff", (t) => {
+  t.mock.method(performance, "now", () => 0);
+  // Expire jsdiff's 10ms word timeout at its first check, within the 500ms line timeout.
+  let now = 0;
+  t.mock.method(Date, "now", () => now += 11);
+
+  const diff = recoveryDiff("old title", "new title");
+  assert.equal(diff.wordsOmitted, true);
+  assert.equal(diff.count, 1);
+  assert.deepEqual(diff.groups.flatMap(group => group.rows), [
+    { line: "old title", old: 1, next: undefined },
+    { line: "new title", old: undefined, next: 1 },
+  ]);
 });
 
 test("the reviewer's 50 × 1000-word input retains every line within 500ms and omits word highlighting", () => {

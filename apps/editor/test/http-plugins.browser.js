@@ -155,6 +155,9 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     cli("publish", plugin.directory, "--to", sourceFixture.source, ...(plugin.name === "Layout preview" ? ["--platform", "unsupported-cpu"] : []));
   }
   await openSettings();
+  await expect(installedTab).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Official source", exact: true })).toBeVisible();
+  await expect(sourceTab).toBeVisible();
   await installedTab.focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
