@@ -301,7 +301,10 @@ for (const name of scenarios) {
           <ui.Button onClick={() => openScreen("main", { beside: true, file: fileOpen?.path, ifAbsent: true })}>회로가 없으면 열기</ui.Button>
           <ui.Button onClick={() => openDocument({ path: ${JSON.stringify(path.join(pluginFolder, "a.md"))} })}>시험 문서 열기</ui.Button>
         </>}>
-          <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
+          <ui.Section title="출력 전압">
+            <ui.Input aria-label="Filter waveforms" autoFocus />
+            <output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output>
+          </ui.Section>
           {fileOpen && <output data-testid="waveform-file" data-action={fileOpen.actionId} data-request={fileOpen.request}
             data-entry-path={fileOpen.path} data-revision-path={currentFileRevision?.path} data-instance={instance}>
             {fileName}

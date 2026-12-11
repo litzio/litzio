@@ -257,9 +257,14 @@ function EditorApp() {
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const latestViewTabs = useRef(viewTabs);
   const admittedScreenOpens = useRef(new Set<string>());
+  const openingScreenFocus = useRef(new Map<string, Element | null>());
+  const finishOpeningScreen = useCallback((id: string) => { openingScreenFocus.current.delete(id); }, []);
   useLayoutEffect(() => {
     latestViewTabs.current = viewTabs;
     admittedScreenOpens.current.clear();
+    for (const id of openingScreenFocus.current.keys()) {
+      if (!viewTabs.some(tab => tab.id === id)) openingScreenFocus.current.delete(id);
+    }
   }, [viewTabs]);
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
@@ -340,6 +345,7 @@ function EditorApp() {
           (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findDetachedScreenTab(key))) return;
       if (preserveFocus && !existingGroup && !splitAvailable.current) return;
       if (!existing) admittedScreenOpens.current.add(key);
+      if (preserveFocus && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
       if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
         const existing = previous.find(tab => tab.id === id);
@@ -799,6 +805,7 @@ function EditorApp() {
     // Actual focus always follows a visible document, even while Open/Save is pending.
     // Switching a group's hidden tab still waits for that group's current operation.
     if (group.active !== id && (!explicit || group.active && sessions.current.get(group.active)?.busyRef.current)) return;
+    openingScreenFocus.current.delete(id);
     if (explicit || id !== activeId) rememberTabs();
     if (id === activeId) return;
     navigate({ type: "select", id });
@@ -811,6 +818,20 @@ function EditorApp() {
   activateTabRef.current = activateTab;
   const focusDocument = useCallback((id: string) => activateTabRef.current(id, false), []);
   const revealDocument = useCallback((id: string) => activateTabRef.current(id), []);
+  function focusViewTab(id: string, event: React.FocusEvent<HTMLDivElement>): void {
+    const openingFocus = openingScreenFocus.current.get(id);
+    if (openingFocus === undefined) {
+      focusDocument(id);
+      return;
+    }
+    // Screen code loads after the panel appears. Respect focus the user moved while it loaded.
+    const previous = event.relatedTarget ?? openingFocus;
+    const doc = event.currentTarget.ownerDocument;
+    if (doc.hasFocus() && (previous instanceof HTMLElement || previous instanceof SVGElement) &&
+        previous.isConnected && !event.currentTarget.contains(previous)) previous.focus({ preventScroll: true });
+    const focused = doc.activeElement;
+    if ((focused instanceof HTMLElement || focused instanceof SVGElement) && event.currentTarget.contains(focused)) focused.blur();
+  }
   useLayoutEffect(() => {
     if (focusAfterClose.current) {
       focusAfterClose.current = false;
@@ -2769,11 +2790,12 @@ function EditorApp() {
             return <div key={tab.id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
-              onFocusCapture={() => focusDocument(tab.id)} onPointerDownCapture={() => focusDocument(tab.id)}>
+              onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
+                  onInitialDisplay={finishOpeningScreen}
                   currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}
                   newFileLocation={{
