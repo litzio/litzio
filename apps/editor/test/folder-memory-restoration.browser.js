@@ -260,10 +260,10 @@ async (page, { openFolderPicker }) => {
     await page.getByRole('combobox', {name:'Search documents and commands'}).fill('> New document');
     await page.getByRole('option', {name:'New document…', exact:true}).click();
     const select = page.getByTestId('new-file-directory');
+    await select.selectOption(nested);
     const options = await select.locator('option').evaluateAll(nodes => nodes.map(node => ({path:node.value, label:node.textContent})));
     check(new Set(options.map(option => option.path)).size === options.length, 'New destinations must be unique after nested restoration');
     check(options.find(option => option.path === nested)?.label === ['folder-navigation', 'guides'].join(sep), 'Destination uses its surviving root label');
-    await select.selectOption(nested);
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({state:'detached'});
     await startOpen(a);
