@@ -34,6 +34,7 @@ export class WorkflowRunError extends Error {
 export class WorkflowRunner {
   private readonly runs = new Map<string, WorkflowRun>();
   private readonly lanes = new Map<string, { active?: Active; queue: string[] }>();
+  private readonly unsavedRuns = new Set<string>();
   private closing?: Promise<void>;
 
   constructor(private readonly store: WorkflowStore, private readonly plugins: WorkflowPlugins,
@@ -42,14 +43,8 @@ export class WorkflowRunner {
   /** Restore queued runs to their lanes and leave pending approvals outside those lanes. */
   recover(runs: WorkflowRun[]) {
     for (const run of runs) {
-      if (run.state === "running") {
-        const at = now();
-        for (const step of run.steps) if (step.state === "running") Object.assign(step, { state: "interrupted", endedAt: at });
-        const state = run.steps.every(step => step.state === "succeeded") ? "succeeded" : "interrupted";
-        Object.assign(run, { state, endedAt: at });
-        this.save(run);
-      }
       this.runs.set(run.id, run);
+      if (run.state === "running") this.interrupt(run);
     }
     for (const run of [...this.runs.values()].filter(run => run.state === "queued").sort((a, b) => a.queuedAt.localeCompare(b.queuedAt))) this.enqueue(run);
   }
@@ -66,7 +61,7 @@ export class WorkflowRunner {
     const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger),
       state: "queued", createdAt: at, queuedAt: at,
       steps: definition.steps.map(step => ({ id: step.id, ...(step.kind === "plugin" ? { operation: step.operation } : {}), state: "queued" })) };
-    this.store.saveRun(run);
+    this.persist(run);
     this.runs.set(run.id, run);
     this.enqueue(run);
     return run;
@@ -83,7 +78,7 @@ export class WorkflowRunner {
     if (from < 0) throw new WorkflowRunError("run_not_retryable", "Every step of this run already succeeded.", 409);
     const queued: WorkflowRun = { ...run, state: "queued", queuedAt: now(), endedAt: undefined,
       steps: run.steps.map((step, index) => index < from ? step : { id: step.id, operation: step.operation, state: "queued" }) };
-    this.store.saveRun(queued);
+    this.persist(queued);
     Object.assign(run, queued);
     this.enqueue(run);
     return run;
@@ -101,7 +96,7 @@ export class WorkflowRunner {
     const steps = run.steps.map(step => step === waiting ? resolved : step);
     const state = decision === "reject" ? "cancelled" : steps.every(step => step.state === "succeeded") ? "succeeded" : "queued";
     const decided: WorkflowRun = { ...run, steps, state, ...(state === "queued" ? { queuedAt: at } : { endedAt: at }) };
-    this.store.saveRun(decided);
+    this.persist(decided);
     Object.assign(run, decided);
     if (run.state === "queued") this.enqueue(run);
     return run;
@@ -109,24 +104,30 @@ export class WorkflowRunner {
 
   /** A queued run or pending approval ends at once; a running one stops after its current call. */
   async cancel(id: string): Promise<WorkflowRun> {
+    this.assertOpen();
     const run = this.find(id);
     if (ENDED.has(run.state)) throw new WorkflowRunError("run_ended", `This run already ended (${run.state}).`, 409);
     const lane = this.lanes.get(run.workflow);
-    if (run.state === "queued" || run.state === "waiting") {
+    const active = lane?.active;
+    if (run.state !== "running" || active?.run !== id) {
       const at = now();
       const cancelled: WorkflowRun = { ...run, state: "cancelled", endedAt: at,
-        steps: run.steps.map(step => step.state === "waiting" ? { ...step, state: "cancelled", endedAt: at } : step) };
-      this.store.saveRun(cancelled);
+        steps: run.steps.map(step => step.state === "waiting" || step.state === "running"
+          ? { ...step, state: "cancelled", endedAt: at } : step) };
+      this.persist(cancelled);
       if (lane) lane.queue = lane.queue.filter(queued => queued !== id);
       Object.assign(run, cancelled);
       return run;
     }
-    const active = lane?.active;
-    if (active?.run === id) {
-      if (!active.controller.signal.aborted) active.controller.abort("cancel" satisfies Stop);
-      await active.done;
-    }
+    if (!active.controller.signal.aborted) active.controller.abort("cancel" satisfies Stop);
+    await active.done;
+    if (this.unsavedRuns.has(id)) throw new Error("The workflow run ended but its record could not be saved.");
     return run;
+  }
+
+  /** Retry the latest in-memory record once at the start of a public request. */
+  flushPendingRuns() {
+    for (const id of this.unsavedRuns) this.save(this.runs.get(id)!);
   }
 
   /** Stops every running step as `interrupted`. Plugin calls already sent finish first. */
@@ -135,6 +136,7 @@ export class WorkflowRunner {
       const running = [...this.lanes.values()].flatMap(lane => lane.active ? [lane.active] : []);
       for (const active of running) if (!active.controller.signal.aborted) active.controller.abort("close" satisfies Stop);
       await Promise.all(running.map(active => active.done));
+      this.flushPendingRuns();
     })();
   }
 
@@ -148,12 +150,26 @@ export class WorkflowRunner {
     return run;
   }
 
+  private persist(run: WorkflowRun) {
+    this.store.saveRun(run);
+    this.unsavedRuns.delete(run.id);
+  }
+
+  /** Autonomous transitions reflect what happened even if a record write fails. */
   private save(run: WorkflowRun) {
-    try { this.store.saveRun(run); return true; }
+    try { this.persist(run); }
     catch (error) {
+      this.unsavedRuns.add(run.id);
       (this.options.warn ?? console.warn)(`Workflow run ${run.id} could not be saved: ${(error as Error).message}`);
-      return false;
     }
+  }
+
+  private interrupt(run: WorkflowRun) {
+    const at = now();
+    for (const step of run.steps) if (step.state === "running") Object.assign(step, { state: "interrupted", endedAt: at });
+    const state = run.steps.every(step => step.state === "succeeded") ? "succeeded" : "interrupted";
+    Object.assign(run, { state, endedAt: at });
+    this.save(run);
   }
 
   private enqueue(run: WorkflowRun) {
@@ -173,12 +189,15 @@ export class WorkflowRunner {
     const active: Active = { run: run.id, controller, done: Promise.resolve() };
     lane.active = active;
     active.done = this.execute(run, controller.signal)
-      .catch(error => (this.options.warn ?? console.warn)(`Workflow run ${run.id} stopped unexpectedly: ${(error as Error).message}`))
+      .catch(error => {
+        (this.options.warn ?? console.warn)(`Workflow run ${run.id} stopped unexpectedly: ${(error as Error).message}`);
+        if (run.state === "running") this.interrupt(run);
+      })
       .finally(() => { lane.active = undefined; this.pump(workflow); });
   }
 
   private async execute(run: WorkflowRun, signal: AbortSignal) {
-    if (!this.save({ ...run, state: "running" })) return;
+    this.persist({ ...run, state: "running" });
     run.state = "running";
     for (let index = run.steps.findIndex(step => step.state !== "succeeded"); index >= 0 && index < run.steps.length; index++) {
       if (signal.aborted) break;
@@ -211,7 +230,8 @@ export class WorkflowRunner {
       steps[index] = { id: definition.id, state: "failed", startedAt: at, endedAt: at, error };
       next = { ...run, state: "failed", endedAt: at, steps };
     }
-    if (this.save(next)) Object.assign(run, next);
+    Object.assign(run, next);
+    this.save(run);
   }
 
   private async call(operation: string, input: unknown): Promise<Reply> {

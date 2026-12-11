@@ -102,6 +102,7 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
         const { action: _, ...rest } = raw;
         const parsed = actionInputs[action].safeParse(rest);
         if (!parsed.success) throw new Refusal("invalid_input", parsed.error.issues.map(issue => `${issue.path.join(".") || "$"}: ${issue.message}`).join(" "), 400);
+        runner.flushPendingRuns();
         return { status: 200, body: { ...await run(action, parsed.data), receipt: receipt("success") } };
       } catch (error) {
         if (error instanceof Refusal || error instanceof WorkflowRunError) {

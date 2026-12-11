@@ -94,6 +94,12 @@ async function until(service: WorkflowService, run: string, done: (run: Workflow
 }
 const ended = (run: WorkflowRun) => !["queued", "running", "waiting"].includes(run.state);
 
+function obstructRunWrite(file: string) {
+  renameSync(file, `${file}.saved`);
+  mkdirSync(file);
+  return () => { rmdirSync(file); renameSync(`${file}.saved`, file); };
+}
+
 const FLOW = { id: "meeting", name: "회의 정리", steps: [
   { id: "prepare", kind: "plugin", operation: "fixture.flow.prepare", input: { name: "{{trigger.name}}" } },
   { id: "transcribe", kind: "plugin", operation: "fixture.flow.transcribe", input: { path: "{{steps.prepare.path}}" } },
@@ -296,12 +302,7 @@ test("failed run writes refuse the request or leave the run queued for recovery 
   const { run: after } = await start("after");
   const stored = (id: string) => JSON.parse(readFileSync(runFile(id), "utf8")) as WorkflowRun;
   const queued = [stored(blocked.id), stored(dropped.id)];
-  const obstruct = (id: string) => {
-    const file = runFile(id);
-    renameSync(file, `${file}.saved`);
-    mkdirSync(file);
-    return () => { rmdirSync(file); renameSync(`${file}.saved`, file); };
-  };
+  const obstruct = (id: string) => obstructRunWrite(runFile(id));
   const restoreBlocked = obstruct(blocked.id);
   const restoreDropped = obstruct(dropped.id);
   failure(await call(service, "cancel", { run: blocked.id }));
@@ -417,8 +418,7 @@ test("approval answers that cannot be saved leave the approval waiting", async t
   await until(service, run.id, run => run.state === "waiting");
   const file = runFile(run.id);
   const saved = JSON.parse(readFileSync(file, "utf8"));
-  renameSync(file, `${file}.saved`);
-  mkdirSync(file);
+  const restore = obstructRunWrite(file);
   try {
     for (const action of ["approve", "reject", "cancel"]) {
       const result = await call(service, action, action === "cancel" ? { run: run.id } : { run: run.id, step: "review" });
@@ -427,8 +427,7 @@ test("approval answers that cannot be saved leave the approval waiting", async t
       assert.deepEqual((await call(service, "run-show", { run: run.id })).run, saved);
     }
   } finally {
-    rmdirSync(file);
-    renameSync(`${file}.saved`, file);
+    restore();
   }
   await service.close();
   const restarted = open();
@@ -436,13 +435,72 @@ test("approval answers that cannot be saved leave the approval waiting", async t
   assert.equal((await call(restarted, "reject", { run: run.id, step: "review" })).run.state, "cancelled");
 });
 
+test("an unsaved approval wait is visible and its complete record can be recovered on the next request", async t => {
+  const invoked: string[] = [];
+  let release = Promise.withResolvers<void>();
+  let failedWrites = 0;
+  let approvalWriteFailed = Promise.withResolvers<void>();
+  const { open, runFile } = openFixture(t, {
+    invoke: async (_operation, input) => {
+      const { name } = input as { name: string };
+      invoked.push(name);
+      if (name === "prepare") await release.promise;
+      return { result: {} };
+    },
+  }, () => { if (++failedWrites === 2) approvalWriteFailed.resolve(); });
+  t.after(() => release.resolve());
+  let service = open();
+  assert.equal((await call(service, "register", { definition: { ...SHORT, steps: [
+    { ...SHORT.steps[0], input: { name: "prepare" } },
+    { id: "review", kind: "approval", title: "Review" },
+    { ...SHORT.steps[0], id: "publish", input: { name: "publish" } },
+  ] } })).status, 200);
+  const stored = (id: string) => JSON.parse(readFileSync(runFile(id), "utf8")) as WorkflowRun;
+  const startBlockedWait = async () => {
+    release = Promise.withResolvers<void>();
+    failedWrites = 0;
+    approvalWriteFailed = Promise.withResolvers<void>();
+    const { run: { id } } = await call(service, "start", { id: SHORT.id });
+    const restore = obstructRunWrite(runFile(id));
+    try {
+      release.resolve();
+      await approvalWriteFailed.promise;
+      const { run } = await call(service, "run-show", { run: id });
+      assert.equal(run.state, "waiting");
+      assert.deepEqual(run.steps.map((step: { state: string }) => step.state), ["succeeded", "waiting", "queued"]);
+    } finally { restore(); }
+    return id as string;
+  };
+
+  const approvedId = await startBlockedWait();
+  assert.equal(stored(approvedId).state, "running");
+  assert.equal((await call(service, "runs")).runs[0].state, "waiting");
+  const saved = stored(approvedId);
+  assert.equal(saved.state, "waiting");
+  assert.equal(saved.steps[0]!.state, "succeeded");
+  await service.close();
+  service = open();
+  assert.deepEqual((await call(service, "run-show", { run: approvedId })).run, saved);
+  assert.equal((await call(service, "approve", { run: approvedId, step: "review" })).receipt.outcome, "success");
+  assert.equal((await until(service, approvedId, ended)).state, "succeeded");
+  assert.deepEqual(invoked, ["prepare", "publish"]);
+
+  const cancelledId = await startBlockedWait();
+  assert.equal((await call(service, "cancel", { run: cancelledId })).receipt.outcome, "success");
+  assert.equal(stored(cancelledId).state, "cancelled");
+  const shown = (await call(service, "run-show", { run: cancelledId })).run;
+  assert.equal(shown.state, "cancelled");
+  assert.equal(shown.steps[1].state, "cancelled");
+  assert.deepEqual(invoked, ["prepare", "publish", "prepare"]);
+});
+
 test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
-  for (const state of ["cancelled", "interrupted"]) {
+  for (const [state, blockWrite] of [["cancelled", false], ["cancelled", true], ["interrupted", false]] as const) {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<typeof shortDeclaration>();
     let registered = false;
     const invoked: string[] = [];
-    const { open } = openFixture(t, {
+    const { open, runFile } = openFixture(t, {
       declaration: async () => {
         if (!registered) return shortDeclaration;
         entered.resolve();
@@ -455,9 +513,20 @@ test("a cancellation or shutdown during plugin lookup prevents the pending call"
     registered = true;
     const { run } = await call(service, "start", { id: SHORT.id });
     await entered.promise;
-    const stopped = state === "cancelled" ? call(service, "cancel", { run: run.id }) : service.close();
-    release.resolve(shortDeclaration);
-    await stopped;
+    const file = runFile(run.id);
+    const restore = blockWrite ? obstructRunWrite(file) : undefined;
+    try {
+      const stopped = state === "cancelled" ? call(service, "cancel", { run: run.id }) : service.close();
+      release.resolve(shortDeclaration);
+      const result = await stopped;
+      if (state === "cancelled") {
+        assert.equal(result!.receipt.outcome, blockWrite ? "failure" : "success");
+        assert.equal(result!.status, blockWrite ? 500 : 200);
+      }
+      if (blockWrite) assert.equal(JSON.parse(readFileSync(`${file}.saved`, "utf8")).state, "running");
+    } finally { restore?.(); }
+    if (blockWrite) await service.close();
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).state, state);
     const shown = (await call(service, "run-show", { run: run.id })).run;
     assert.deepEqual(invoked, []);
     assert.equal(shown.state, state);
