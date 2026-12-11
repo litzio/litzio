@@ -110,9 +110,10 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
       case "enable": return serial(async () => {
         const found = definition(input.id);
         if (!arrivals.isEnabled(found.id)) {
-          let processed: string[];
+          let processed: string[] | undefined;
           try { processed = await arrivals.baseline(found); }
           catch { throw new Refusal("folder_unavailable", "A workflow trigger folder does not exist or could not be read.", 400); }
+          if (!processed) throw new Refusal("duplicate_trigger_folder", "Two or more triggers in this workflow point to the same folder.", 400);
           assertOpen();
           store.saveArrivalState(found.id, { enabled: true, processed });
           arrivals.restore(found, processed);

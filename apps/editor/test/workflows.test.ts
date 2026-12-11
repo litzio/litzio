@@ -2,7 +2,7 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -239,16 +239,22 @@ test("arrival state survives Host restart, and failed state or run writes leave 
   unlinkSync(runs);
   renameSync(savedRuns, runs);
   await second.pollFolderArrivals();
+  writeFileSync(path.join(folder, "during-storage-failure.wav"), "");
+  await second.pollFolderArrivals();
   await second.pollFolderArrivals();
   assert.equal((await call(second, "runs")).runs.length, 2);
   assert.ok(warnings.some(message => message.includes("arrival memory could not be saved")));
   restoreState();
   await second.pollFolderArrivals();
+  assert.equal((await call(second, "runs")).runs.length, 2);
+  await second.pollFolderArrivals();
+  await second.pollFolderArrivals();
+  assert.equal((await call(second, "runs")).runs.length, 3);
   await second.close();
   const third = open();
   await third.pollFolderArrivals();
   await third.pollFolderArrivals();
-  assert.equal((await call(third, "runs")).runs.length, 2);
+  assert.equal((await call(third, "runs")).runs.length, 3);
   const restoreDefinition = obstructRunWrite(path.join(root, "definitions", "short.json"));
   assert.equal((await call(third, "remove", { id: "short" })).receipt.outcome, "failure");
   assert.equal((await call(third, "show", { id: "short" })).enabled, true);
@@ -261,6 +267,23 @@ test("arrival state survives Host restart, and failed state or run writes leave 
   assert.deepEqual((await call(fourth, "list")).workflows, []);
   await fourth.close();
   assert.equal((await call(open(), "show", { id: "short" })).status, 404);
+});
+
+test("enable refuses two triggers that resolve to the same folder", async t => {
+  const { root, open } = openFixture(t);
+  const folder = path.join(root, "inbox");
+  const alias = path.join(root, "alias");
+  mkdirSync(folder);
+  symlinkSync(folder, alias, process.platform === "win32" ? "junction" : "dir");
+  const service = open();
+  const flow = folderFlow(folder);
+  flow.triggers.push({ ...flow.triggers[0]!, folder: alias });
+  assert.equal((await call(service, "register", { definition: flow })).status, 200);
+  const refused = await call(service, "enable", { id: flow.id });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.code, "duplicate_trigger_folder");
+  assert.match(refused.error, /same folder/);
+  assert.equal((await call(service, "show", { id: flow.id })).enabled, false);
 });
 
 test("folder enable respects Host roots and polling warns once during a missing-folder episode", async t => {

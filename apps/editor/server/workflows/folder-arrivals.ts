@@ -1,4 +1,4 @@
-import { lstat, open, readdir } from "node:fs/promises";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { WorkflowDefinition } from "../../shared/workflows.ts";
 import type { WorkflowArrivalState } from "./store.ts";
@@ -56,8 +56,12 @@ export class WorkflowFolderArrivals {
   }
 
   async baseline(definition: WorkflowDefinition) {
-    const files = await Promise.all([...foldersFor(definition)].map(async ([folder, watched]) => {
-      const names = await matchingNames(await this.resolveFolder(folder), watched.extensions);
+    const folders = await Promise.all([...foldersFor(definition)].map(async ([folder, watched]) => ({
+      folder, watched, directory: await realpath(await this.resolveFolder(folder)),
+    })));
+    if (new Set(folders.map(({ directory }) => directory)).size !== (definition.triggers?.length ?? 0)) return undefined;
+    const files = await Promise.all(folders.map(async ({ folder, watched, directory }) => {
+      const names = await matchingNames(directory, watched.extensions);
       return names.map(name => path.join(folder, name));
     }));
     return [...new Set(files.flat())];
@@ -81,7 +85,12 @@ export class WorkflowFolderArrivals {
 
   async poll() {
     await Promise.all([...this.enabled.values()].flatMap(workflow => {
-      this.flush(workflow);
+      if (workflow.dirty) {
+        this.flush(workflow);
+        // Earlier scans may still be awaiting I/O. Resume arrivals with a fresh poll.
+        if (!workflow.dirty) workflow.folders = new Map(workflow.folders);
+        return [];
+      }
       return [...workflow.folders].map(([folder, watched]) => this.scan(workflow, folder, watched));
     }));
   }
@@ -101,13 +110,14 @@ export class WorkflowFolderArrivals {
     if (watched.reading) return;
     watched.reading = true;
     const id = workflow.definition.id;
-    const current = () => !this.closed && this.enabled.get(id) === workflow;
+    const folders = workflow.folders;
+    const current = () => !this.closed && this.enabled.get(id) === workflow && workflow.folders === folders;
     try {
       const directory = await this.resolveFolder(folder);
-      if (!current()) return;
+      if (!current() || workflow.dirty) return;
       const names = await matchingNames(directory, watched.extensions);
       const files = new Set(names.map(name => path.join(folder, name)));
-      if (!current()) return;
+      if (!current() || workflow.dirty) return;
       watched.warned = false;
       for (const file of workflow.processed) {
         if (path.dirname(file) === folder && !files.has(file)) {
@@ -116,12 +126,14 @@ export class WorkflowFolderArrivals {
         }
       }
       for (const file of watched.candidates.keys()) if (!files.has(file)) watched.candidates.delete(file);
+      this.flush(workflow);
+      if (workflow.dirty) return;
       for (const file of files) {
         if (workflow.processed.has(file)) continue;
         const target = path.join(directory, path.basename(file));
         try {
           const info = await lstat(target);
-          if (!current()) return;
+          if (!current() || workflow.dirty) return;
           if (!info.isFile()) { watched.candidates.delete(file); continue; }
           const size = info.size;
           const previous = watched.candidates.get(file);
@@ -136,7 +148,7 @@ export class WorkflowFolderArrivals {
           try { await (await open(target, "r")).close(); }
           catch { continue; }
         }
-        if (!current()) return;
+        if (!current() || workflow.dirty) return;
         try {
           this.start(workflow.definition, target, path.basename(file, path.extname(file)));
           watched.candidates.delete(file);
@@ -145,8 +157,9 @@ export class WorkflowFolderArrivals {
         } catch (error) {
           this.warn(`Workflow ${id} could not start for ${file}: ${(error as Error).message}`);
         }
+        this.flush(workflow);
+        if (workflow.dirty) return;
       }
-      if (current()) this.flush(workflow);
     } catch (error) {
       watched.candidates.clear();
       if (current() && !watched.warned) {
