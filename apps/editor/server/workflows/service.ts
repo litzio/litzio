@@ -72,8 +72,8 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
       case "list": return { workflows: [...definitions.values()].sort((a, b) => a.id.localeCompare(b.id))
         .map(item => ({ ...listed(item), triggerInputs: workflowTriggerInputs(item) })) };
       case "show": {
-        const item = definition(input.id);
-        return { workflow: { ...item, triggerInputs: workflowTriggerInputs(item) } };
+        const workflow = definition(input.id);
+        return { workflow, triggerInputs: workflowTriggerInputs(workflow) };
       }
       case "remove": return serial(async () => {
         definition(input.id);

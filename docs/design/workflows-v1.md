@@ -106,7 +106,7 @@
 | --- | --- | --- |
 | `register <file>` | `{definition}` | `{workflow: {id, name, steps}, replaced}` |
 | `list` | `{}` | `{workflows: [{id, name, steps, triggerInputs}]}` |
-| `show <id>` | `{id}` | `{workflow}` — 등록한 정의와 `triggerInputs` |
+| `show <id>` | `{id}` | `{workflow, triggerInputs}` — `workflow`는 그대로 다시 등록할 수 있는 정의 |
 | `remove <id>` | `{id}` | `{id}` |
 | `start <id> [--input <json-file>]` | `{id, input?}` | `{run}` — `input` 객체가 `trigger` |
 | `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, createdAt, queuedAt, endedAt?, step?, title?, message?, startedAt?}]}` — 최근 순. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. |
