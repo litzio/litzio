@@ -7,6 +7,7 @@ import path from "node:path";
 import { createServer, createLogger } from "vite";
 import { ResetGuard } from "../server/reset-guard.ts";
 import { once } from "node:events";
+import { SDK_VERSION } from "@litzio/plugin-sdk";
 
 test("Vite development HTTP Host activates an external artifact with the Host SDK without import warnings", async t => {
   const root = testDirectory(t, "litzio-vite-plugins-");
@@ -44,7 +45,7 @@ export function activate(){return {operations:{},status:()=>({available:true,mes
     await manage({ action: "trust", id: "fixture.vite", registrationId: registered.plugins.find((p: any) => p.id === "fixture.vite").registrationId });
     const enabled = await manage({ action: "enable", id: "fixture.vite" });
     assert.equal(enabled.plugins.find((p: any) => p.id === "fixture.vite").running, true);
-    assert.equal(enabled.plugins.find((p: any) => p.id === "fixture.vite").status.message, "0.46.0");
+    assert.equal(enabled.plugins.find((p: any) => p.id === "fixture.vite").status.message, SDK_VERSION);
     await manage({ action: "disable", id: "fixture.vite" });
     assert.deepEqual(warnings.filter(message => message.includes("dynamic import cannot be analyzed")), []);
   } finally {
