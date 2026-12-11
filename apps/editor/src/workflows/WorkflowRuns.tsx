@@ -23,9 +23,9 @@ export function RunStatus({ state }: { state: WorkflowRunState }) {
   return <Status variant="plain" label={i18n.t(label)} tone={tone} />;
 }
 
-function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
+function WorkflowTime({ value, endedAt, localDay }: { value: string; endedAt?: string; localDay: string | undefined }) {
   const start = new Date(value);
-  const today = start.toDateString() === new Date().toDateString();
+  const today = start.toDateString() === localDay;
   const text = new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
   const seconds = endedAt ? Math.max(0, Math.floor((Date.parse(endedAt) - start.getTime()) / 1000)) : undefined;
   const duration = seconds === undefined ? undefined : new Intl.NumberFormat(i18n.language, {
@@ -54,18 +54,20 @@ export function RunActions({ run, change, disabled, approvalOnly = false }: {
   </>;
 }
 
-export function WaitingList({ runs, change, disabled }: { runs: WorkflowRunSummary[]; change: ChangeRun; disabled: boolean }) {
+export function WaitingList({ runs, localDay, change, disabled }: {
+  runs: WorkflowRunSummary[]; localDay: string | undefined; change: ChangeRun; disabled: boolean;
+}) {
   const waiting = runs.filter(run => run.state === "waiting");
   return waiting.length ? <Section title={i18n.t("Waiting for you")}>{waiting.map(run =>
     <Row key={run.id} label={run.title || i18n.t("Waiting for approval")} description={
-      <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} />}
+      <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} localDay={localDay} />}
         {run.message && <span className="workflow-approval-message">{run.message}</span>}</div>
     }><div className="workflow-actions"><RunActions run={run} change={change} disabled={disabled} approvalOnly /></div></Row>
   )}</Section> : null;
 }
 
-export function RunRow({ run, client, active, change, disabled, open }: {
-  run: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
+export function RunRow({ run, localDay, client, active, change, disabled, open }: {
+  run: WorkflowRunSummary; localDay: string | undefined; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
   open(control: HTMLButtonElement): void;
 }) {
   const { id, state, endedAt } = run;
@@ -89,7 +91,7 @@ export function RunRow({ run, client, active, change, disabled, open }: {
     <RunStatus state={run.state} />
     {detail && <Tooltip><TooltipTrigger render={<span className="workflow-clip" tabIndex={0} />}>{detail}</TooltipTrigger>
       <TooltipContent>{detail}</TooltipContent></Tooltip>}
-    <WorkflowTime value={run.createdAt} />
+    <WorkflowTime value={run.createdAt} localDay={localDay} />
   </div>}><div className="workflow-actions"><RunActions run={run} change={change} disabled={disabled} /></div></Row>;
 }
 
@@ -101,13 +103,13 @@ function ResultValue({ value }: { value: unknown }) {
   return <span>{String(value)}</span>;
 }
 
-export function RunDetails({ run }: { run: WorkflowRun }) {
+export function RunDetails({ run, localDay }: { run: WorkflowRun; localDay: string | undefined }) {
   return <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
     const definition = run.definition.steps[index];
     return <Row key={step.id} label={step.title ?? (definition?.kind === "approval" ? definition.title : step.id)}
       description={<div className="workflow-meta">
         <RunStatus state={step.state} />
-        {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
+        {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} localDay={localDay} />}
         {step.error && <span className="workflow-approval-message">{step.error.message}</span>}
         {step.message && <span className="workflow-approval-message">{step.message}</span>}
       </div>}>{step.result !== undefined && <div className="workflow-result type-body">

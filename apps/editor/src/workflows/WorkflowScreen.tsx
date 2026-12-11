@@ -19,7 +19,7 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
   openAssistant?: (control: HTMLElement) => void;
 }) {
   useTranslation();
-  const { runs, unavailable, revision, perform, pending } = data;
+  const { runs, localDay, unavailable, revision, perform, pending } = data;
   const [definitions, setDefinitions] = useState<WorkflowSummary[]>();
   const [definitionError, setDefinitionError] = useState(false);
   const [selected, setSelected] = useState<string>();
@@ -71,7 +71,7 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
         actions={selected && summary ? <div className="workflow-actions"><RunActions run={summary} change={change} disabled={disabled} /></div> : undefined}>
         <div className="workflow-content" hidden={Boolean(selected)}>
           {unavailable ? <InPlaceStatus tone="error">{i18n.t("Workflow information is unavailable.")}</InPlaceStatus> : null}
-          <WaitingList runs={runs ?? []} change={change} disabled={disabled} />
+          <WaitingList runs={runs ?? []} localDay={localDay} change={change} disabled={disabled} />
           {definitionError ? <InPlaceStatus tone="error">{i18n.t("The workflow list is unavailable.")}</InPlaceStatus>
             : definitions?.length ? <Section title={i18n.t("Flows")}>{definitions.map(workflow =>
               <Row key={workflow.id} label={workflow.name} description={i18n.t("{{count}} steps", { count: workflow.steps.length })}>
@@ -85,7 +85,7 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
               action={openAssistant && <Button size="sm" variant="outline" onClick={event => openAssistant(event.currentTarget)}>{i18n.t("Open Assistant")}</Button>} />
             : !unavailable ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}
           {runs && (runs.length > 0 || Boolean(definitions?.length)) && <Section title={i18n.t("Runs")}>
-            {runs.length ? runs.map(run => <RunRow key={run.id} run={run} client={client} active={active && !selected}
+            {runs.length ? runs.map(run => <RunRow key={run.id} run={run} localDay={localDay} client={client} active={active && !selected}
               change={change} disabled={disabled} open={control => {
                 lastRow.current = control;
                 listPosition.current = surface.current?.scrollTop ?? 0;
@@ -98,7 +98,7 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
         {selected && <div className="workflow-content">
           <h2 ref={detailHeading} tabIndex={-1} className="sr-only">{i18n.t("Run details")}</h2>
           {unavailable || detailError ? <InPlaceStatus tone="error">{i18n.t("Run details are unavailable.")}</InPlaceStatus>
-            : detail?.id === selected ? <RunDetails run={detail} /> : <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus>}
+            : detail?.id === selected ? <RunDetails run={detail} localDay={localDay} /> : <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus>}
         </div>}
       </ScreenLayout>
       {starting && <WorkflowStartDialog workflow={starting.workflow} opener={starting.opener} client={client}
