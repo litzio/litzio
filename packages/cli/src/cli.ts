@@ -172,7 +172,7 @@ const COMMANDS: CommandSpec[] = [
       "Steps call public plugin operations like operation invoke, including writes. Retry continues from the step that did not succeed; a retried write step may write twice, so check its target first.",
       "Uses only the named Host. No automatic retry or local fallback."] },
   { name: "assistant", group: "Serve", summary: "Read or configure official Assistant settings",
-    usage: `${brand.cliCommand} assistant import-image <document> --source <absolute-image-path> | assistant delete <id> --host <origin> | assistant rename <id> --title <text> --host <origin> | assistant archive <id> --host <origin> | assistant unarchive <id> --host <origin> | assistant settings | assistant configure --file <json-file> | assistant provider-log <id> <codex|copilot|ollama> --host <origin> | assistant provider-update <codex|copilot> [--check] --host <origin> | assistant conversations --host <origin> | assistant conversation <id> --host <origin> | assistant answer <id> --file <json-file> --host <origin>`, details: ["configure takes the complete Assistant settings snapshot; validation errors name the field and allowed values or reason. Uses the same Host operation as HTTP; failures exit nonzero.", "rename, archive and unarchive change only the history entry; archive keeps everything and hides the conversation from the default history, and sending a message unarchives it. conversations lists the target Host history and known activity in last-send order; a conversation waiting on a plain question the Host can still deliver an answer to lists it as activity.userInput (turnId, requestId, questions), the values answer takes; permission approvals and secret forms list the summary and an opaque request ID when available. Read their full requests with conversation. conversation explicitly reopens the target Host snapshot without starting a turn. answer takes { turnId, requestId, answers } and uses the same question validation and provider delivery as the chat. No local fallback or automatic retry.", "provider-update takes the executable (copilot also runs the Ollama provider) and runs its own update command on the target Host, waits for it and prints the run (status, exitCode, output) with the re-read version; it fails when the update fails or another update of that CLI is running. --check only prints the installed version, the latest public release status (current, available or unknown) and the last run."] },
+    usage: `${brand.cliCommand} assistant import-image <document> --source <absolute-image-path> | assistant delete <id> --host <origin> | assistant rename <id> --title <text> --host <origin> | assistant archive <id> --host <origin> | assistant unarchive <id> --host <origin> | assistant settings | assistant configure --file <json-file> | assistant provider-log <id> <codex|copilot|ollama> --host <origin> | assistant provider-update <codex|copilot> [--check] --host <origin> | assistant provider-install copilot --host <origin> | assistant provider-login copilot [--device-code|--cancel] --host <origin> | assistant conversations --host <origin> | assistant conversation <id> --host <origin> | assistant answer <id> --file <json-file> --host <origin>`, details: ["configure takes the complete Assistant settings snapshot; validation errors name the field and allowed values or reason. Uses the same Host operation as HTTP; failures exit nonzero.", "rename, archive and unarchive change only the history entry; archive keeps everything and hides the conversation from the default history, and sending a message unarchives it. conversations lists the target Host history and known activity in last-send order; a conversation waiting on a plain question the Host can still deliver an answer to lists it as activity.userInput (turnId, requestId, questions), the values answer takes; permission approvals and secret forms list the summary and an opaque request ID when available. Read their full requests with conversation. conversation explicitly reopens the target Host snapshot without starting a turn. answer takes { turnId, requestId, answers } and uses the same question validation and provider delivery as the chat. No local fallback or automatic retry.", "provider-update takes the executable (copilot also runs the Ollama provider) and runs its own update command on the target Host, waits for it and prints the run (status, exitCode, output) with the re-read version; it fails when the update fails or another update of that CLI is running. --check only prints the installed version, the latest public release status (current, available or unknown) and the last run; a sign-in's device code appears only in provider-login.", "provider-install installs the missing Copilot CLI on a Windows Host with winget (winget install --id GitHub.Copilot --exact), waits for it and prints the run with the re-read path and version; it fails when winget is missing or fails, and is refused when the CLI is already installed or the Host is not Windows.", "provider-login runs copilot login on the Host with the executable diagnostics found and waits until it ends: the browser flow opens the Host's default browser; --device-code prints the address and one-time code to stderr. It prints the run with whether the Host still needs a sign-in. --cancel ends a running sign-in. The CLI keeps its token in its own store; Litzio never reads it. Update, installation and sign-in share one run per executable."] },
   {
     name: "apply-batch",
     group: "Edit — batch",
@@ -1619,29 +1619,38 @@ export async function runCliAsync(args: string[]): Promise<number> {
       if (!response.ok) throw new Error(result.error ?? "Provider log lookup failed.");
       process.stdout.write(JSON.stringify(result) + "\n"); return result.available === false ? 1 : 0;
     }
-    if (operation === "provider-update") {
-      const check = args[3] === "--check";
-      if (args.length !== (check ? 6 : 5) || args[args.length - 2] !== "--host" || !PROVIDER_CLIS.includes(args[2] as ProviderCli)) throw new Error(commandHelp("assistant"));
+    if (operation === "provider-update" || operation === "provider-install" || operation === "provider-login") {
+      const options: string[] = { "provider-update": ["--check"], "provider-install": [], "provider-login": ["--device-code", "--cancel"] }[operation];
+      const option = options.includes(args[3]) ? args[3] : undefined;
+      if (args.length !== (option ? 6 : 5) || args[args.length - 2] !== "--host" || !PROVIDER_CLIS.includes(args[2] as ProviderCli)) throw new Error(commandHelp("assistant"));
       const origin = new URL(args[args.length - 1]);
       if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
-      const call = async (route: string, method: "GET" | "POST" = "GET") => {
+      const call = async (route: string, method: "GET" | "POST" | "DELETE" = "GET") => {
         const url = new URL(route, origin);
         if (method === "GET") url.searchParams.set("provider", args[2]);
         const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
         const signal = AbortSignal.timeout(60_000);
-        const response = method === "POST"
-          ? await requestHostJson(url, { provider: args[2] }, { method, headers, signal })
+        const response = method !== "GET"
+          ? await requestHostJson(url, { provider: args[2], ...(option === "--device-code" ? { deviceCode: true } : {}) }, { method, headers, signal })
           : await fetch(url, { method, headers: { "Content-Type": "application/json", ...headers }, signal });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Provider update request failed.");
+        if (!response.ok) throw new Error(result.error ?? "Provider CLI request failed.");
         return result;
       };
-      // The Host owns the run and its time limit; the CLI only follows it.
-      let update = await call("/api/assistant/provider-update", check ? "GET" : "POST");
-      while (!check && update.status === "running") { await new Promise(resolve => setTimeout(resolve, 1000)); update = await call("/api/assistant/provider-update"); }
-      const { path, version, versionStatus, latestVersion, updateUnavailable } = await call("/api/assistant/diagnostics");
-      process.stdout.write(JSON.stringify({ provider: args[2], path, version, versionStatus, latestVersion, updateUnavailable, update }) + "\n");
-      return !check && update.status === "failed" ? 1 : 0;
+      // The Host owns the run and its time limit; the CLI only follows it. Update, installation and sign-in share it.
+      const route = `/api/assistant/${operation}`, check = option === "--check";
+      let run = await call(route, check ? "GET" : option === "--cancel" ? "DELETE" : "POST"), shown = false;
+      for (;;) {
+        // The device flow's address and code are for the person running the command; the token never reaches the CLI.
+        if (run.deviceCode && !shown) { process.stderr.write(`To sign in, open ${run.deviceCode.url} and enter the code ${run.deviceCode.code}.\n`); shown = true; }
+        if (check || run.status !== "running") break;
+        await new Promise(resolve => setTimeout(resolve, 1000)); run = await call(route);
+      }
+      const diagnostics = await call("/api/assistant/diagnostics");
+      const { path, version, versionStatus, latestVersion, updateUnavailable } = diagnostics;
+      const result = operation === "provider-login" ? { connected: diagnostics.connected, loginRequired: diagnostics.account === null } : { path, version, versionStatus, latestVersion, updateUnavailable };
+      process.stdout.write(JSON.stringify({ provider: args[2], ...result, [operation.slice("provider-".length)]: run }) + "\n");
+      return !check && run.status === "failed" && !run.cancelled ? 1 : 0;
     }
     if (operation === "settings" ? args.length !== 2 : operation !== "configure" || args.length !== 4 || args[2] !== "--file") throw new Error(commandHelp("assistant"));
     const host = createAssistantHost();

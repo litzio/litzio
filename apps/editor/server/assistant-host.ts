@@ -7,6 +7,7 @@ import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProv
 import type { WorkflowAssistantStep } from "../shared/workflows.ts";
 import { createAssistantSettings, checkedAssistantSettings } from "./assistant-settings.ts";
 import { ProviderConnections } from "./provider-connections.ts";
+import type { ProviderCliRequest } from "./provider-updates.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { AssistantConversations, AssistantModelUnavailable, conversationForDisplay } from "./assistant-conversations.ts";
 import { conversationField, errorFields } from "./provider-daemon-log.ts";
@@ -110,6 +111,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (!PROVIDER_CLIS.includes(value as ProviderCli)) throw new Error("Invalid AI provider CLI.");
     return value as ProviderCli;
   };
+  const startCli = (selected: ProviderCli, request: ProviderCliRequest) =>
+    providerConnection().updateCli(selected, () => { for (const value of AI_PROVIDERS) if (providerCli(value) === selected) recheckProvider(value); }, request);
   const assistantOperations = {
     assistantSkills: async (args?: { provider?: AiProvider }) => {
       if (providerEngine(provider(args)) !== "codex") throw new Error("Skill selection is available only with Codex.");
@@ -132,10 +135,17 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     assistantEnvironment: () => providerConnection().environment(),
     /** A provider CLI's own update on this Host; the run outlives the screen and is one per executable. */
     assistantProviderUpdate: (args?: { provider?: string }) => providerConnection().updates.state(cli(args)),
-    startProviderUpdate: (args?: { provider?: string }) => {
-      const selected = cli(args);
-      return providerConnection().updateCli(selected, () => { for (const value of AI_PROVIDERS) if (providerCli(value) === selected) recheckProvider(value); });
+    startProviderUpdate: (args?: { provider?: string }) => startCli(cli(args), { action: "update" }),
+    /** The Copilot CLI's installation with winget; it shares the executable's one run with updates and sign-in. */
+    startProviderInstall: (args?: { provider?: string }) => startCli(cli(args), { action: "install" }),
+    /** `copilot login` on the Host; the CLI keeps the token in its own store and Litzio never reads it. */
+    startProviderLogin: (args?: { provider?: string; deviceCode?: unknown }) => {
+      if (args?.deviceCode !== undefined && typeof args.deviceCode !== "boolean") throw new Error("Provider login deviceCode: expected true or false.");
+      return startCli(cli(args), { action: "login", deviceCode: args?.deviceCode === true });
     },
+    /** The sign-in's own read: only here, and only while it runs, does the run carry the device code. */
+    assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),
+    cancelProviderLogin: (args?: { provider?: string }) => providerConnection().updates.cancel(cli(args)),
     assistantConversations: (args: any) => {
       if (args.submissionId) return history().submission(args.submissionId);
       if (!args.id) {
@@ -179,7 +189,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
           const status = await readDiagnostics.read(selected).catch(error => { recheckProvider(selected); refused(errorFields(error)); throw error; });
           if (!status.connected || selected === "codex" && !status.account) {
             recheckProvider(selected);
-            refused(`error=${status.ollama?.unavailable ?? (status.connected ? "signed-out" : "unavailable")}`);
+            refused(`error=${status.ollama?.unavailable ?? (status.connected || status.account === null ? "signed-out" : "unavailable")}`);
             throw new Error(`AI provider ${selected} is unavailable: ${status.error ?? status.accountError ?? "Sign in on the Host."}`);
           }
           if (closed) throw new Error("The Assistant Host is closing.");
@@ -249,7 +259,10 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   const route = (url: string): Record<string, string> | undefined => {
     if (url === ASSISTANT.settingsRoute) return { GET: "settings", PUT: "configure" };
     if (url === ASSISTANT.conversationsRoute) return { GET: "assistantConversations", POST: "assistantConversation" };
+    // Update, installation and sign-in share the executable's one run; each GET reads it.
     if (url === ASSISTANT.providerUpdateRoute) return { GET: "assistantProviderUpdate", POST: "startProviderUpdate" };
+    if (url === ASSISTANT.providerInstallRoute) return { GET: "assistantProviderUpdate", POST: "startProviderInstall" };
+    if (url === ASSISTANT.providerLoginRoute) return { GET: "assistantProviderLogin", POST: "startProviderLogin", DELETE: "cancelProviderLogin" };
     const operation = { [ASSISTANT.skillsRoute]: "assistantSkills", [ASSISTANT.modelsRoute]: "assistantModels", [ASSISTANT.diagnosticsRoute]: "assistantDiagnostics", [ASSISTANT.environmentRoute]: "assistantEnvironment" }[url];
     return operation ? { GET: operation } : undefined;
   };

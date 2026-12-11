@@ -20,6 +20,8 @@ import type { AddressInfo } from "node:net";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-cli.ts";
 import { repeatLog } from "../server/daemon-log.ts";
+import { findExecutable, savedWindowsPath } from "../server/provider-executable.ts";
+import { ProviderUpdates } from "../server/provider-updates.ts";
 import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
 export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url));
@@ -1045,6 +1047,72 @@ test("provider CLI update runs the executable's own update once at a time, repor
   assert.equal((await settled(connection, "codex")).status, "failed");
 });
 
+test("the Copilot CLI's installation and sign-in share the executable's one run, re-read the Host and end on cancel", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "provider-cli-setup-"));
+  t.after(() => removeTestDirectory(root));
+  for (const folder of ["winget", "copilot", "bin"]) mkdirSync(path.join(root, folder));
+  const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124" });
+  const installed = path.join(root, "bin", path.basename(copilot.bin));
+  const winget = fakeProviderCli(path.join(root, "winget"), { version: "1.12", installFrom: copilot.bin, installTo: installed, install: "fail" });
+  let installer: string | null = null, reread = 0;
+  const updates = new ProviderUpdates(() => existsSync(installed) ? installed : null, { installer: () => installer, platform: "win32", latest: async () => "1.0.124" });
+  t.after(() => updates.close());
+  const run = async (request: Parameters<ProviderUpdates["start"]>[2]) => {
+    updates.start("copilot", async () => { reread++; return false; }, request);
+    while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+    return updates.state("copilot");
+  };
+
+  assert.deepEqual(await updates.version("copilot", null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
+  assert.equal((await new ProviderUpdates(() => null, { platform: "linux" }).version("copilot", null)).installable, undefined);
+  assert.throws(() => new ProviderUpdates(() => null, { platform: "linux" }).start("copilot", async () => false, { action: "install" }), /not supported on this Host/);
+  assert.throws(() => updates.start("codex", async () => false, { action: "install" }), /only the copilot CLI/);
+  // Without winget the run fails with the reason; the screen offers the command to copy.
+  assert.deepEqual((({ status, action, error }) => [status, action, error])(await run({ action: "install" })), ["failed", "install", "winget was not found on the Host."]);
+  installer = winget.bin;
+  const failed = await run({ action: "install" });
+  assert.deepEqual([failed.status, failed.exitCode, existsSync(installed)], ["failed", 1, false]);
+  assert.match(failed.output, /Installer failed/);
+  winget.write({ install: "ok" });
+  const succeeded = await run({ action: "install" });
+  assert.deepEqual([succeeded.status, succeeded.exitCode, existsSync(installed), reread], ["succeeded", 0, true, 3]);
+  assert.deepEqual(winget.read().args, ["install", "--id", "GitHub.Copilot", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
+  assert.throws(() => updates.start("copilot", async () => false, { action: "install" }), /already installed/);
+
+  // Sign-in runs the installed executable; nothing else may run on it meanwhile, and a person can end it.
+  updates.start("copilot", async () => { reread++; return false; }, { action: "login", deviceCode: true });
+  while (!updates.state("copilot", true).deviceCode) await new Promise(resolve => setTimeout(resolve, 20));
+  const device = updates.state("copilot", true);
+  assert.deepEqual([device.loginMethod, device.deviceCode, device.output], ["device-code", { url: "https://github.com/login/device", code: "ABCD-1234" }, ""]);
+  // The one-time code reaches only the sign-in's own read: not an update check, the cancel receipt or the finished run.
+  assert.deepEqual([updates.state("copilot").status, updates.state("copilot").deviceCode], ["running", undefined]);
+  assert.throws(() => updates.start("copilot", async () => false), /busy: its login is already running/);
+  await assert.rejects(updates.cancel("codex"), /No sign-in is running/);
+  const receipt = await updates.cancel("copilot");
+  assert.deepEqual([receipt.cancelled, receipt.deviceCode, updates.state("copilot", true).deviceCode], [true, undefined, undefined]);
+  while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  const cancelled = updates.state("copilot", true);
+  assert.deepEqual([cancelled.status, cancelled.cancelled, cancelled.deviceCode, cancelled.output, copilot.read().args], ["failed", true, undefined, "", ["login", "--device-code"]]);
+  assert.throws(() => process.kill(copilot.read().pid!, 0), /ESRCH/, "the sign-in process is gone");
+
+  updates.start("copilot", async () => { reread++; return false; }, { action: "login" });
+  while (copilot.read().args?.length !== 1) await new Promise(resolve => setTimeout(resolve, 20));
+  copilot.write({ approved: true });
+  while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  const browser = updates.state("copilot", true);
+  assert.deepEqual([browser.status, browser.loginMethod, browser.deviceCode, browser.output, copilot.read().args, reread], ["succeeded", "browser", undefined, "", ["login"], 5]);
+});
+
+test("Copilot diagnostics report a needed sign-in when the CLI refuses a session with ACP's auth_required", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "copilot-auth-required-"));
+  const fixture = (flag: string) => new ProviderConnections(path.join(root, flag), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), "", flag] });
+  const signedOut = fixture("--fixture-auth-required"), failing = fixture("--fixture-session-error");
+  t.after(async () => { await signedOut.close(); await failing.close(); removeTestDirectory(root); });
+  const diagnostics = await signedOut.diagnostics("copilot");
+  assert.deepEqual([diagnostics.connected, diagnostics.account, diagnostics.error], [false, null, "Authentication required"]);
+  assert.equal((await failing.diagnostics("copilot")).account, undefined, "other session failures are not a sign-in");
+});
+
 test("a send already on its way to the provider defers the relaunch after an update", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "provider-cli-pending-")), log = path.join(root, "rpc.jsonl");
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "slow", next: "0.151.0" });
@@ -1652,6 +1720,40 @@ test("PowerShell inventory warns only for Store-only installations", () => {
   assert.equal(onlyStorePowerShell(store), true);
   assert.equal(onlyStorePowerShell([...store, "C:/Program Files/PowerShell/7/pwsh.exe"]), false);
   assert.equal(onlyStorePowerShell([]), false);
+});
+
+test("a provider CLI installed after the daemon started is found in the saved Windows PATH or winget's link folder", { skip: process.platform !== "win32" }, async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "provider-executable-"));
+  t.after(() => removeTestDirectory(root));
+  const daemon = path.join(root, "daemon"), saved = path.join(root, "saved"), links = path.join(root, "Microsoft", "WinGet", "Links");
+  for (const directory of [daemon, saved, links]) mkdirSync(directory, { recursive: true });
+  const env = { PATH: daemon, LOCALAPPDATA: root };
+  let savedEntries: string[] = [];
+  const find = () => findExecutable("copilot", env, () => savedEntries);
+  assert.equal(find(), null);
+  writeFileSync(path.join(links, "copilot.exe"), "");
+  assert.equal(find(), path.join(links, "copilot.exe"), "winget's link folder");
+  writeFileSync(path.join(saved, "copilot.cmd"), "");
+  savedEntries = [path.join(saved)];
+  assert.equal(find(), path.join(saved, "copilot.cmd"), "the saved PATH comes before winget's link folder");
+  // VS Code's Copilot launcher yields to a real CLI anywhere in the search, and is used only when it is alone.
+  const shim = path.join(root, "Microsoft VS Code", "bin", "copilot-shim");
+  mkdirSync(shim, { recursive: true });
+  writeFileSync(path.join(shim, "copilot.cmd"), "@echo GitHub Copilot CLI was not found. 1>&2\r\n@exit /b 127\r\n");
+  env.PATH = [shim, daemon].join(path.delimiter);
+  assert.equal(find(), path.join(saved, "copilot.cmd"), "a saved CLI comes before VS Code's launcher");
+  savedEntries = [];
+  rmSync(path.join(links, "copilot.exe"));
+  assert.equal(find(), path.join(shim, "copilot.cmd"), "VS Code's launcher when nothing else is found");
+  // Without a terminal the launcher answers 127 when no CLI is behind it: the CLI counts as missing and can be installed.
+  const updates = new ProviderUpdates(() => find(), { platform: "win32", latest: async () => "1.0.124" });
+  assert.deepEqual(await updates.version("copilot", null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
+  writeFileSync(path.join(shim, "copilot.cmd"), "@echo 1.0.124\r\n");
+  assert.equal((await updates.version("copilot", "1.0.124")).updateUnavailable, "unsupported", "a launcher answering a version is used as the CLI");
+  writeFileSync(path.join(daemon, "copilot.exe"), "");
+  assert.equal(find(), path.join(daemon, "copilot.exe"), "the daemon's own PATH comes first");
+  // The registry read is real and read-only: the machine PATH always holds System32, saved as %SystemRoot%\system32.
+  assert.ok(savedWindowsPath().some(entry => /\\system32\\?$/i.test(entry) && !entry.includes("%")), "saved PATH entries are expanded");
 });
 
 test("a Copilot disconnect cleans up only its own conversations while a Codex turn keeps running", async t => {

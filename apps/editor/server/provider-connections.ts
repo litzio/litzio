@@ -4,7 +4,7 @@ import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
 import { DEFAULT_OLLAMA_URL, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
 import { CodexAppServer } from "./codex-app-server.ts";
-import { ProviderUpdates } from "./provider-updates.ts";
+import { ProviderUpdates, type ProviderCliRequest } from "./provider-updates.ts";
 import { CopilotAcp, COPILOT_EFFORTS, copilotReasoning, copilotChoices, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
@@ -21,6 +21,8 @@ export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ =
 export function assistantDirectory() {
   return hostPaths().assistant;
 }
+/** ACP's error code for a request that needs a signed-in account. */
+const ACP_AUTH_REQUIRED = -32000;
 /** Provider connections share the official Assistant Host's daemon lifetime. */
 export class ProviderConnections {
   readonly client: CodexAppServer;
@@ -62,18 +64,19 @@ export class ProviderConnections {
     return provider === "ollama" ? this.ollama : this.copilot;
   }
   /**
-   * Runs an executable's own update on this Host, once for every connection that uses it.
-   * `reread` re-reads diagnostics once each connection's relaunch decision is made.
+   * Runs an executable's own update, its installation or the Copilot sign-in on this Host, once for every connection
+   * that uses it. `reread` re-reads diagnostics once each connection's relaunch decision is made.
    */
-  updateCli(cli: ProviderCli, reread: () => void) {
+  updateCli(cli: ProviderCli, reread: () => void, request: ProviderCliRequest = { action: "update" }) {
     return this.updates.start(cli, async succeeded => {
-      const providers = AI_PROVIDERS.filter(provider => providerCli(provider) === cli);
+      // A sign-in concerns the GitHub account connection only; Ollama runs without one.
+      const providers = request.action === "login" ? ["copilot" as const] : AI_PROVIDERS.filter(provider => providerCli(provider) === cli);
       if (succeeded) for (const provider of providers) this.updated.add(provider);
       // Each connection relaunches when it alone is idle; a busy one defers only itself.
       const relaunched = succeeded ? await Promise.all(providers.map(provider => this.relaunchUpdated(provider))) : [];
       reread();
       return relaunched.includes(false);
-    });
+    }, request);
   }
   /**
    * After an update, the next idle moment launches the new executable; an admitted turn or a send on its way is never
@@ -204,7 +207,11 @@ export class ProviderConnections {
       this.environment();
       const acp = this.acp(provider);
       const result: AssistantDiagnostics = { provider, checkedAt: Date.now(), path: acp.executable, version: null, connected: false, ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
-      try { result.version = await acp.diagnose(); result.connected = true; } catch (error) { result.error = (error as Error).message; }
+      try { result.version = await acp.diagnose(); result.connected = true; } catch (error) {
+        result.error = (error as Error).message;
+        // ACP's auth_required: the CLI runs, but no GitHub account is signed in.
+        if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) result.account = null;
+      }
       result.version ??= await acp.installedVersion();
       return Object.assign(result, await this.updates.version("copilot", result.version));
     }

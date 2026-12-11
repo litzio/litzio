@@ -12,6 +12,7 @@ export function unavailableReason(diagnostics: AssistantDiagnostics) {
 }
 export function providerIssue(status: AssistantDiagnostics) {
   if (status.provider === "ollama" && !status.connected) return unavailableReason(status) || "Ollama is unreachable. Check the address and that Ollama is running.";
+  if (status.provider === "copilot" && status.account === null) return "Sign in to GitHub Copilot to start a conversation.";
   if (!status.connected) return status.error ?? (status.provider === "copilot" ? "GitHub Copilot is unavailable on the Host." : "Codex CLI is unavailable on the Host.");
   if (status.provider === "codex" && !status.account) return "Sign in to Codex to start a conversation.";
   return "";

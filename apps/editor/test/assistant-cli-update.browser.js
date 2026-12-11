@@ -1,20 +1,39 @@
 async (page, { expect, screenshots, brand }) => {
   // #1904: provider CLI release status and the Host-run update in Assistant diagnostics. Synthetic Host values only.
+  // #2415: the Copilot CLI line's next step: install it, sign in, then the usual update.
   await page.evaluate(prefix => { localStorage.setItem(prefix + '.uiLanguage', 'ko'); localStorage.setItem(prefix + '.theme', 'light'); }, brand.storagePrefix);
   const settings = { provider: 'codex', model: 'gpt-6-luna', reasoningEffort: 'low', permissionMode: 'full-access', responseLanguage: 'ko', ollamaUrl: 'http://localhost:11434' };
   const model = { id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', description: '', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: '' }] };
   let version = { version: 'codex-cli 0.171.0', versionStatus: 'available', latestVersion: '0.172.0', latestCheckedAt: 1793590000000 }, reads = 0;
   let update = { provider: 'codex', status: 'idle', output: '' }, started = 0;
+  let copilot = { path: null, version: null, connected: false, error: 'Copilot CLI is unavailable on the Host.', versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
+  let copilotRun = { provider: 'copilot', status: 'idle', output: '' }, copilotStarts = [];
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: route.request().url().includes('provider=copilot') ? 'copilot' : 'codex', updatedAt: 1, models: [model] } }));
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:\\Example\\assistant', instructions: 'C:\\Example\\assistant\\AGENTS.md', skills: [] } }));
   await page.route('**/api/assistant/diagnostics*', route => {
     if (!route.request().url().includes('cache=prefer')) reads++;
-    return route.fulfill({ json: { provider: route.request().url().includes('provider=copilot') ? 'copilot' : 'codex', checkedAt: 1793590000000, path: 'C:\\Example\\bin\\codex.exe', connected: true, account: { type: 'apiKey' }, mcp: [], rateLimits: [], ...version } });
+    if (route.request().url().includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, ...copilot } });
+    return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, path: 'C:\\Example\\bin\\codex.exe', connected: true, account: { type: 'apiKey' }, mcp: [], rateLimits: [], ...version } });
   });
-  await page.route('**/api/assistant/provider-update*', route => {
-    if (route.request().method() === 'POST') { started++; update = { provider: 'codex', status: 'running', startedAt: 1, output: 'Updating Codex…\n==> Resolved version: 0.172.0\n' }; }
-    return route.fulfill({ json: update });
+  // Update, installation and sign-in share the executable's one run; each route reads it.
+  await page.route('**/api/assistant/provider-*', route => {
+    const request = route.request(), url = request.url(), body = request.method() === 'GET' ? undefined : request.postDataJSON();
+    if (!url.includes('provider=copilot') && body?.provider !== 'copilot') {
+      if (request.method() === 'POST') { started++; update = { provider: 'codex', status: 'running', startedAt: 1, output: 'Updating Codex…\n==> Resolved version: 0.172.0\n' }; }
+      return route.fulfill({ json: update });
+    }
+    if (request.method() === 'DELETE') copilotRun = { ...copilotRun, status: 'failed', cancelled: true, exitCode: null, finishedAt: Date.now(), deviceCode: undefined };
+    else if (request.method() === 'POST') {
+      const action = url.includes('provider-install') ? 'install' : url.includes('provider-login') ? 'login' : 'update';
+      copilotStarts.push(action + (body.deviceCode ? ':device-code' : ''));
+      copilotRun = action === 'install' ? { provider: 'copilot', action, status: 'running', startedAt: Date.now(), output: 'Found GitHub Copilot CLI [GitHub.Copilot] Version 1.0.124\nDownloading https://github.com/github/copilot-cli/releases/download/v1.0.124/copilot-win32-x64.zip\n' }
+        : { provider: 'copilot', action, status: 'running', startedAt: Date.now(), loginMethod: body.deviceCode ? 'device-code' : 'browser',
+          output: '',
+          ...(body.deviceCode ? { deviceCode: { url: 'https://github.com/login/device', code: 'ABCD-1234' } } : {}) };
+    }
+    // As the Host does: only the sign-in's own read carries the device code.
+    return route.fulfill({ json: url.includes('provider-login') ? copilotRun : { ...copilotRun, deviceCode: undefined } });
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
@@ -88,4 +107,86 @@ async (page, { expect, screenshots, brand }) => {
   await button.locator('..').hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('이 CLI 버전에는 업데이트 명령이 없습니다.');
   await capture('unsupported-1440-light-ko');
+
+  // #2415 Copilot: missing → [Install] → [Sign in] → waiting for approval → connected (then [Update] as above).
+  const setup = async name => { if (screenshots) { await page.mouse.move(0, 999); await page.getByTestId('settings-dialog').screenshot({ path: `tmp/2415/${name}.png` }); } };
+  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  // The settings' background check already found it missing: the list row offers the same first step.
+  await expect(page.getByTestId('assistant-cli-install')).toHaveText('설치');
+  await setup('list-missing-1440-light-ko');
+  await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).nth(1).click();
+  await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
+  const install = page.getByTestId('assistant-cli-install');
+  await expect(install).toHaveText('설치');
+  await expect(page.getByTestId('assistant-cli-update')).toHaveCount(0);
+  // A missing CLI has no version to compare.
+  await expect(page.getByTestId('assistant-cli-version-status')).toHaveCount(0);
+  // The button appeared where [Diagnostics] was clicked; enter it again as a person would.
+  await page.mouse.move(0, 999);
+  await install.hover();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id GitHub.Copilot');
+  await setup('missing-1440-light-ko');
+  if (screenshots) {
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; });
+    await setup('missing-1440-dark-ko');
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
+  }
+  // Without winget the reason is reported and the command to run by hand can be copied.
+  await install.click();
+  await expect(install).toHaveText('설치 중…');
+  await expect(install).toBeDisabled();
+  await expect(page.getByTestId('assistant-cli-update-output')).toContainText('GitHub.Copilot');
+  await setup('installing-1440-light-ko');
+  copilotRun = { ...copilotRun, status: 'failed', exitCode: null, error: 'winget was not found on the Host.', output: '', finishedAt: Date.now() };
+  await expect(result).toContainText('설치하지 못했습니다. Host에서 winget을 찾지 못했습니다.');
+  await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id GitHub.Copilot');
+  await setup('install-failed-1440-light-ko');
+  await install.click();
+  await expect(install).toHaveText('설치 중…');
+  const installed = reads;
+  copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: false, account: null, error: 'Authentication required', versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
+  copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), output: copilotRun.output + 'Successfully installed\n' };
+  await expect(result).toContainText('Copilot CLI를 설치했습니다.');
+  // Found without restarting: the screen re-reads diagnostics, which now ask for a sign-in.
+  const login = page.getByTestId('assistant-cli-login');
+  await expect(login).toHaveText('로그인');
+  expect(reads).toBeGreaterThan(installed);
+  await expect(page.getByTestId('assistant-cli-install-command')).toHaveCount(0);
+  await expect(page.getByTestId('settings-dialog').getByText('로그인 필요', { exact: true })).toBeVisible();
+  await setup('login-required-1440-light-ko');
+
+  await login.click();
+  await page.getByRole('menuitem', { name: '브라우저로 로그인', exact: true }).click();
+  const waiting = page.getByTestId('assistant-cli-login-waiting');
+  await expect(waiting).toContainText('브라우저 승인 대기 중');
+  await expect(login).toHaveCount(0);
+  await expect(page.getByTestId('assistant-cli-update-output')).toHaveCount(0);
+  await setup('browser-waiting-1440-light-ko');
+  // A person ends the wait; nothing is reported as a failure.
+  const notices = await result.count();
+  await page.getByTestId('assistant-cli-login-cancel').click();
+  await expect(login).toHaveText('로그인');
+  await expect(result).toHaveCount(notices);
+
+  await login.click();
+  await page.getByRole('menuitem', { name: '장치 코드로 로그인', exact: true }).click();
+  await expect(waiting).toContainText('장치 코드 입력 대기 중');
+  const code = page.getByTestId('assistant-cli-device-code');
+  await expect(code).toContainText('ABCD-1234');
+  await expect(code.getByRole('button', { name: '주소 열기', exact: true })).toBeVisible();
+  await expect(code.getByRole('button', { name: '코드 복사', exact: true })).toBeVisible();
+  await setup('device-code-1440-light-ko');
+  if (screenshots) {
+    await page.setViewportSize({ width: 640, height: 900 });
+    expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await setup('device-code-640-light-ko');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+  copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: true, versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
+  copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), deviceCode: undefined };
+  await expect(result).toContainText('GitHub Copilot에 로그인했습니다.');
+  await expect(code).toHaveCount(0);
+  await expect(login).toHaveCount(0);
+  await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
+  expect(copilotStarts).toEqual(['install', 'install', 'login', 'login:device-code']);
 }

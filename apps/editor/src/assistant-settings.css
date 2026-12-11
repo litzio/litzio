@@ -20,3 +20,7 @@
 .agent-cli-update-result { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-2); }
 .agent-cli-update-output { margin: var(--space-2) 0 0; padding: var(--space-2); max-height: var(--layout-agent-cli-output-height); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--font-family-mono); font-size: var(--font-size-xs); color: var(--id-color-text-muted); background: var(--id-color-surface-muted); border-radius: var(--id-radius-sm); }
+/* The device flow's one-time code, and the install command a person runs when the Host cannot. */
+.agent-cli-run { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.agent-cli-device-code { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.shared-row .agent-cli-device-code > code { font-size: var(--font-size-md); }
