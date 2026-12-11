@@ -136,10 +136,10 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
           await screen.locator('.settings-navigation nav button').nth(index).click();
           if(category === 'appearance') check(await screen.getByText('이 기기에 기억하며 문서에는 저장하지 않습니다.',{exact:true}).count() === 0, 'Appearance guidance is still always visible');
           if(category === 'assistant') await page.waitForFunction(()=>!!document.querySelector('.agent-settings select:not(:disabled)'));
-          await screen.locator('.settings-body').evaluate(n=>n.scrollTop=0);
+          await screen.locator('.settings-content').evaluate(n=>n.scrollTop=0);
           await page.evaluate(()=>document.fonts.ready);
-          await screen.screenshot({path:`docs/design/assets/settings-parts-1685/after-settings-${category}-${captureWidth}-${theme}.png`});
-          if(category === 'about' && captureWidth === 1440) await page.screenshot({path:`docs/design/assets/settings-parts-1685/merged-panel-settings-1440-${theme}.png`,mask:[page.locator('.activity-bar-status'),page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
+          await screen.screenshot({path:`tmp/settings-parts-1685/after-settings-${category}-${captureWidth}-${theme}.png`});
+          if(category === 'about' && captureWidth === 1440) await page.screenshot({path:`tmp/settings-parts-1685/settings-with-panels-1440-${theme}.png`,mask:[page.locator('.activity-bar-status'),page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
         }
       }
       await page.setViewportSize({width:1440,height:1000});
@@ -226,7 +226,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   await page.evaluate(() => window.__cli.state = {status:'off',conflict:'C:\\Another CLI\\litzio.cmd'});
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'About & updates',exact:true}).click();
-  await page.locator('#notification-list').getByRole('alert').filter({ hasText: /Another command or file conflicts/ }).waitFor();
+  await page.getByTestId('settings-dialog').getByRole('alert').filter({ hasText: /Another command or file conflicts/ }).waitFor();
   check(await cli.getByRole('button',{name:'Turn on',exact:true}).isDisabled(), 'Foreign command can be overwritten');
   await page.evaluate(() => window.__cli.state = {status:'off'});
   await cli.getByRole('button',{name:'Refresh status',exact:true}).click();
@@ -313,12 +313,12 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
             if (collapsed && [1440,640].includes(width) && reserved === 138 && !panelOpen) {
               const settings = page.getByTestId('activity-bar').getByRole('button',{name:'Settings',exact:true});
               await settings.click();
-              await page.locator('[data-tab-id="settings"] .document-tab-close').waitFor();
+              await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').waitFor();
               check(await page.getByRole('button',{name:'About & updates',exact:true}).isVisible(), 'Rail opened different Desktop Settings');
-              if (theme === 'light') await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+              if (theme === 'light') await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
               else await page.keyboard.press('Escape');
               await page.getByTestId('settings-dialog').waitFor({state:'detached'});
-              check(await (theme === 'light' ? page.getByRole('tab',{selected:true}) : settings).evaluate(node => node === document.activeElement), 'Settings close focus did not follow tab/Escape ownership');
+              await expect(settings).toBeFocused();
             }
             separatorGeometry.push({width, theme, reserved, panelOpen, collapsed, ...geometry});
             if (!geometry.aligned || !geometry.branded || !geometry.continuous || !geometry.singleLine || geometry.blocked.length || geometry.tabsTop - geometry.barBottom > 1 || geometry.drag !== 'drag' ||
@@ -357,7 +357,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
     await page.getByRole('button', {name:'Settings', exact:true}).click();
     const settingsScreen = page.getByTestId('settings-dialog');
     await settingsScreen.waitFor();
-    check(await page.locator('.app-titlebar').isVisible() && await page.getByRole('tab',{name:'Settings',exact:true}).isVisible(), 'Settings must keep the shared titlebar and tab row');
+    check(await page.locator('.app-titlebar').isVisible() && await page.locator('.document-tab-row').isVisible(), 'Settings changed the workbench title or tab row');
     check(await settingsScreen.evaluate(node => getComputedStyle(node).getPropertyValue('app-region') === 'no-drag'), 'Settings content must not drag the window');
     await page.keyboard.press('Escape');
     await settingsScreen.waitFor({state:'detached'});
@@ -430,7 +430,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
   check(await settings.evaluate(node => node === document.activeElement), 'ArrowDown from Template gallery did not reach Settings');
   await page.keyboard.press('Enter');
   await dialog.waitFor();
-  await page.getByRole('tab',{name:'Settings',exact:true}).and(page.locator(':focus')).waitFor();
+  await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();
   await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
   check(await page.getByTestId('app-version').innerText() === '0.2.0', 'About does not show the version');
   const stable = page.getByRole('combobox', {name:'Release channel',exact:true});
@@ -454,7 +454,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
 
   // One Settings dot acknowledges the viewed version, with Explorer expanded or collapsed and across reloads.
   const dot = page.getByTestId('settings-update-dot');
-  const bell = page.getByRole('button', {name:'Notifications', exact:true});
+  const bell = page.locator('.shell-notifications .notification-center > button');
   const updateNotification = message => page.getByRole('status').filter({hasText: message});
   const expectUpdateCount = count =>
     expect(bell).toHaveAttribute('aria-description', count ? `Notifications: Information, ${count}` : 'Notifications: none');
@@ -735,13 +735,13 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
           const nav = n.querySelector('.settings-navigation').getBoundingClientRect();
           const main = n.querySelector('.settings-content').getBoundingClientRect();
           return {x:box.x,y:box.y,width:box.width,height:box.height,
-            overflow:n.scrollWidth > n.clientWidth || n.querySelector('.settings-body').scrollWidth > n.querySelector('.settings-body').clientWidth,
+            overflow:n.scrollWidth > n.clientWidth || n.querySelector('.settings-content').scrollWidth > n.querySelector('.settings-content').clientWidth,
             bounded:content.width <= parseFloat(getComputedStyle(n.querySelector('.settings-content-inner')).maxWidth) + 1,
-            stacked:main.top >= nav.bottom, dpr:devicePixelRatio, zoom:visualViewport.scale};
+            columns:Math.abs(main.top - nav.top) < 1 && main.left >= nav.right, dpr:devicePixelRatio, zoom:visualViewport.scale};
         });
         check(geometry.x >= 0 && geometry.y > 0 && geometry.width <= width && geometry.y + geometry.height <= 901,
           `Settings is outside its shell area: ${JSON.stringify(geometry)}`);
-        check(!geometry.overflow && geometry.bounded && (width >= 768 || geometry.stacked),
+        check(!geometry.overflow && geometry.bounded && geometry.columns,
           `Settings layout failed at ${language}/${width}/${category}: ${JSON.stringify(geometry)}`);
         if(category === 'about' && width === 1440) {
           await page.waitForFunction(()=>!!document.querySelector('[data-testid="cli-integration"] button'));
@@ -779,7 +779,7 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
         const lastControl = dialog.locator('main button, main select, main input').last();
         await lastControl.scrollIntoViewIfNeeded();
         check(await lastControl.isVisible(), `Last control unreachable at ${width}/${category}`);
-        await dialog.locator('.settings-body').evaluate(n => n.scrollTop = 0);
+        await dialog.locator('.settings-content').evaluate(n => n.scrollTop = 0);
       }
       // Resizing Settings keeps its Sidebar opener available at every supported width.
       await page.setViewportSize({width:width === 1440 ? 640 : 1440,height:900});
@@ -825,9 +825,9 @@ async (page, { screenshots = false, fullLayout = true, openPath, brand, waitForE
     await page.reload();
     await page.getByTestId('document-start').waitFor();
     await page.getByRole('button',{name:'Settings',exact:true}).click();
-    check(await page.getByRole('tab',{name:'Settings',exact:true}).isVisible(), 'Settings must open a task tab from start');
+    await expect(dialog).toBeVisible();
     check(await dialog.getByRole('button',{name:'Open document settings',exact:true}).count() === 0, 'Start offers document settings');
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await dialog.waitFor({state:'detached'});
     await push({phase:'downloaded', version:'0.3.0-beta.2', prerelease:true});
     await dot.waitFor();

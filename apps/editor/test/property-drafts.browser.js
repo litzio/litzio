@@ -148,10 +148,10 @@ async (page, { openPath, expect }) => {
       if (kind === 'table') await settingsEntry.click();
       else await activate(settingsEntry);
       const settings = page.getByTestId('settings-dialog');
-      await page.getByRole('tab',{name:'Settings',exact:true}).and(page.locator(':focus')).waitFor();
+      await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();
       await settings.getByRole('button',{name:'Saving & recovery',exact:true}).click();
       expect(await page.locator(`[data-document-tab="${ownerId}"] .document-editor`).evaluate(element => JSON.stringify(element.editor.getJSON()))).toBe(before);
-      await page.getByRole('tab',{name:'Settings',exact:true}).press('Escape');
+      await page.keyboard.press('Escape');
       await settings.waitFor({state:'detached'});
       await page.getByRole('button',{name:'Settings',exact:true}).and(page.locator(':focus')).waitFor();
       await retained('Settings Escape');

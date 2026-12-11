@@ -56,7 +56,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByRole('button', { name: '표시·언어', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   // A committed dirty recovery record can outlive Save's asynchronous cleanup.
   // Hold only this session's deletion through reload: Saved must be sufficient
@@ -291,7 +291,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await panel.getByRole('button', {name: 'Close assistant', exact: true}).click();
   await page.getByRole('button', {name: 'Settings', exact: true}).click();
   await page.getByRole('navigation', {name: 'Settings categories'}).getByRole('button', {name: 'Assistant', exact: true}).click();
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await page.getByRole('button', {name: /^Assistant(?: — |$)/}).click();
   await expect(message).toBeEnabled();
   const defaultWrites = settingsWrites.length;
@@ -555,7 +555,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: /^(Settings|설정)$/, exact: true }).click();
       await page.getByTestId('ui-language').selectOption('ko'); await page.getByTestId('theme').selectOption(theme);
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       await panel.locator('textarea').focus();
       await assertDraftNames(true);
       await assertChipFlow();
@@ -567,7 +567,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     await page.setViewportSize({ width:1440,height:1000 });
     await page.getByRole('button', { name:'설정',exact:true }).click();
     await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   }
   sendGate = new Promise(resolve => { releaseSend = resolve; });
   sendReplyGate = new Promise(resolve => { releaseSendReply = resolve; });
@@ -1126,7 +1126,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await page.getByTestId('theme').selectOption(theme);
       await page.getByTestId('ui-language').selectOption('ko');
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       await page.keyboard.press('Control+Shift+Y');
       for (const width of [1440, 640]) {
         await page.setViewportSize({ width, height: 1000 });
@@ -1147,7 +1147,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
       await panel.getByRole('button', { name: '비서 닫기' }).click();
       await page.getByRole('button', { name: '설정', exact: true }).click();
       await page.getByTestId('ui-language').selectOption('en');
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       await page.keyboard.press('Control+Shift+Y');
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -1191,7 +1191,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Appearance & language', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko'); await page.getByTestId('theme').selectOption('dark');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await page.setViewportSize({ width: 640, height: 1000 });
   await editor.locator('p').first().click();
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
@@ -1296,7 +1296,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/setup-640-dark-ko.png' });
   await panel.getByRole('button', { name: '비서 설정 열기' }).click();
   await expect(page.getByRole('heading', { name: '비서', exact: true }).last()).toBeVisible();
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await expect(panel).toBeHidden();
   expect(await page.locator('.app-main').evaluate(element => element.inert)).toBe(false);
   const unavailableModels = route => route.fulfill({ status: 503, json: { error: 'Codex CLI is unavailable on the Host.' } });
@@ -1320,7 +1320,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
   await page.getByTestId('page-background').selectOption('paper');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await editor.locator('p').first().click(); await page.keyboard.press('End'); await page.keyboard.type(' display settings draft');
   const documentBeforeDisplay = await editor.textContent();
   await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
@@ -1338,7 +1338,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
   await expect(page.getByTestId('page-background')).toHaveValue('paper');
   if(screenshots){await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:'docs/design/assets/single-host-connection/after-1440-light.png',mask:[page.locator('.activity-bar-status'),page.locator('.document-location'),page.locator('.sidebar-folder-header')]});}
   await page.getByTestId('ui-language').selectOption('ko');await page.getByTestId('theme').selectOption('dark');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await expect(editor).toHaveText(documentBeforeDisplay);
   await panel.getByRole('button', {name:'새 대화'}).click();
   await panel.getByRole('button', {name:'비서 닫기'}).click();
@@ -1494,7 +1494,7 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/copilot-640-dark-ko.png' });
     await page.getByLabel('AI 기본 언어', { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'tmp/880-evidence/copilot-640-dark-ko-scrolled.png' });
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
     await panel.getByRole('button', { name: '새 대화', exact: true }).click();
     for (const width of [1440, 640]) {
@@ -1506,11 +1506,11 @@ async (page, { expect, openPath, openDocument, reloadDocument, assistantFixture,
     await panel.getByRole('button', { name: '비서 닫기' }).click();
     await page.getByRole('button', { name: '설정', exact: true }).click();
   }
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   // Admission is already known even when the provider's user row is late (#1522).
   await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
   if (await panel.getByRole('button', { name: 'Stop response', exact: true }).isVisible()) await panel.getByRole('button', { name: 'Stop response', exact: true }).click();
   await panel.getByRole('button', { name: 'New conversation', exact: true }).click();

@@ -30,7 +30,7 @@ async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolde
     await target.getByTestId("activity-bar").locator("[data-open-settings]").click();
     await target.getByTestId("theme").selectOption(theme);
     await target.getByTestId("ui-language").selectOption(language);
-    await target.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await target.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   };
 
   await page.setViewportSize({ width: 1440, height: 900 });

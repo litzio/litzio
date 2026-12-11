@@ -224,7 +224,7 @@ async (page, { openDocument, expect, screenshots, brand }) => {
       await page.getByRole('button', { name: '개요', exact: true }).click();
       await page.getByRole('button', { name: '설정', exact: true }).click();
       await page.getByTestId('theme').selectOption('dark');
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       await page.getByRole('button', { name: '개요', exact: true }).click();
       await page.screenshot({ path: 'tmp/panel-after-640-ko-dark.png' });
     }

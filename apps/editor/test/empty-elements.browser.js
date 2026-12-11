@@ -104,7 +104,7 @@ async (page, { openPath, reloadDocument, expect, screenshots }) => {
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   try {
     await page.getByTestId('ui-language').selectOption('ko');
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await prompts('수식을 입력하세요','알림 상자 내용을 입력하세요','인용문을 입력하세요','목록 항목을 입력하세요');
     expect(await snapshot()).toEqual(empty);
     expect(await read()).toBe(stored);

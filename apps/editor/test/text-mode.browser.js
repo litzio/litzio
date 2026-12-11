@@ -27,7 +27,7 @@ async (page, { openPath, activeDocument, expect, recoveryRecords, screenshots, t
     await page.getByTestId('theme').selectOption(theme);
     await page.getByTestId('page-background').selectOption(pageStyle);
     await page.getByTestId('ui-language').selectOption(language);
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await page.getByTestId('settings-dialog').waitFor({state:'detached'});
     await page.evaluate(async () => { await document.fonts.ready; });
   };

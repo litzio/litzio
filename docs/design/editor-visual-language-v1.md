@@ -135,7 +135,7 @@ Ordinary links, resolved `{numref}`, `{ref}` and `{eq}` chips, complete limited 
 | Light Paper | Gentle `--shadow-paper: 0 2px 8px rgb(32 36 44 / 6%)`, quieter than overlays |
 | Dark Paper | One step brighter than canvas, visible edge, zero elevation (`0 0 0 transparent`) |
 | Floating menus/dialogs/properties | Themed `surface`, shared border/radius and `--shadow-overlay`; fields use control roles |
-| Settings | Task-tab frame follows [DESIGN.md — Layout](../../DESIGN.md#layout); category navigation and content columns use subtle separators, without popup corners/shadow or a floating close button |
+| Settings | Large [Dialog](editor-ux-shell-v1.md#settings-modal-2410) with common backdrop, corners, shadow and close button; category navigation and content columns use subtle separators |
 | Start without a document | Canvas with product mark/title, muted explanation and surface cards with subtle edges; never paper |
 | Figure/Equation rest | Transparent; captions remain readable; metadata reserves no space |
 | Callout | Kind icon, label, surface and side rule, no full outline. Note uses Info and info, Tip uses Lightbulb and success, Important uses Star and violet accent, Warning uses TriangleAlert and warning, Danger uses ShieldAlert and danger. Hint follows Tip. See also follows Note. Attention and Caution follow Warning. Error follows Danger. |

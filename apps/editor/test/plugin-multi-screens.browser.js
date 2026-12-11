@@ -22,7 +22,7 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     await bar.locator("[data-open-settings]").click();
     await page.getByTestId("ui-language").selectOption("ko");
     await page.getByTestId("theme").selectOption("light");
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
   }
 

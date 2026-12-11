@@ -4,13 +4,13 @@ import { brand } from "../../../../brand.ts";
 import { PluginSettings } from "../PluginSettings.tsx";
 import { ResetSettings } from "./ResetSettings.tsx";
 import { AssistantSettings } from "../AssistantSettings.tsx";
-import { useNativeHistoryBoundary } from "../ui/use-native-history-boundary.ts";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { DaemonStatus } from "./DesktopDaemon.tsx";
 import { useTableWrapDefault, setTableWrapDefault } from "../table-wrap.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { FileText, Highlighter, Info, Palette, History, Server } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
 import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import type { CliIntegrationState, DesktopBridge, DesktopInfo, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
-import { useNotifications } from "../components/ui/notification-center.tsx";
+import { NotificationProvider, SettingsNotifications, useNotifications } from "../components/ui/notification-center.tsx";
 import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
 import { hostConnection } from "../host-client.ts";
 import { applyPageBackground } from "../theme.ts";
@@ -150,11 +150,30 @@ type SettingsDialogProps = {
   onInstall(): Promise<string>;
 };
 
-/** Shared local recovery settings; About and update controls require the Desktop bridge. */
-export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, onOfficialPluginsOpened, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps) {
+export function SettingsDialog({ open, onClose, finalFocus, ...settings }: SettingsDialogProps & {
+  open: boolean;
+  onClose(): void;
+  finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
+}) {
   useTranslation();
-  const [screen, setScreen] = useState<HTMLDivElement | null>(null);
-  useNativeHistoryBoundary(screen);
+  const categoryControl = useRef<HTMLButtonElement>(null);
+  return <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
+    <DialogContent size="large" className="settings-modal grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
+      data-testid="settings-dialog" initialFocus={categoryControl} finalFocus={finalFocus}>
+      <NotificationProvider>
+        <DialogHeader className="settings-modal-header">
+          <DialogTitle>{i18n.t("Settings")}</DialogTitle>
+          <SettingsNotifications />
+        </DialogHeader>
+        <SettingsBody {...settings} categoryControl={categoryControl} />
+      </NotificationProvider>
+    </DialogContent>
+  </Dialog>;
+}
+
+/** Shared local recovery settings; About and update controls require the Desktop bridge. */
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, onOfficialPluginsOpened, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+  useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
   const [clearing, setClearing] = useState(false);
@@ -216,148 +235,145 @@ export function SettingsDialog({ onAssistantSaved, assistantProviderRevision, th
   ] as const;
 
   return (
-    <div ref={setScreen} className="settings-screen" data-testid="settings-dialog">
-        <div className="settings-body">
-          <aside className="settings-navigation">
-            <h1>{i18n.t("Settings")}</h1>
-            <nav aria-label={i18n.t("Settings categories")}>
-              {categories.map(({ id, label, icon: Icon }) => <Button key={id} variant="ghost"
-                aria-current={category === id ? "page" : undefined} onClick={() => onCategoryChange(id)}>
-                <Icon aria-hidden="true" />{label}
-              </Button>)}
-            </nav>
-          </aside>
-          <main className="settings-content" aria-labelledby={`settings-category-${category}`}>
-            <div className="settings-content-inner">
-              <header className="settings-category-header">
-                <div className="settings-category-title">
-                  <h2 id={`settings-category-${category}`}>{categories.find(item => item.id === category)?.label}</h2>
-                  {category === "plugins" ? <DetailsTip label={i18n.t("Plugin access details")}>
-                    {i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}
-                  </DetailsTip> : null}
-                </div>
-                {category === "plugins" && pluginSdkVersion ? <p className="type-helper">{i18n.t("Plugin SDK {{version}}", { version: pluginSdkVersion })}</p> : null}
-              </header>
-              {category === "plugins" ? <PluginSettings desktop={desktop} browseOfficialPlugins={browseOfficialPlugins} onOfficialPluginsOpened={onOfficialPluginsOpened} /> : null}
-              {category === "highlights" ? <HighlightSetSettings /> : null}
-              {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} /> : null}
-              {category === "appearance" ? <>
-                <SettingsSelect label={i18n.t("Theme")} testId="theme"
-                  error={themeProblem ? i18n.t("Theme could not be saved. This choice applies until you close this page.") : undefined}
-                  value={theme} onChange={value => {
-                      onThemeChange(value as ThemePreference);
-                    }} options={THEMES.map(value => ({ value, label: i18n.t(THEME_LABELS[value]) }))} />
-
-                <SettingsSelect label={i18n.t("Page style")} testId="page-background"
-                  error={pageProblem ? i18n.t("Page style could not be saved. This choice applies until you close this page.") : undefined}
-                  value={page} onChange={value => {
-                      const choice = value as PageBackground;
-                      applyPageBackground(choice);
-                      setPage(choice);
-                      setPageProblem(!writePageBackground(choice));
-                    }} options={PAGE_BACKGROUNDS.map(value => ({ value, label: i18n.t(PAGE_LABELS[value]) }))} />
-
-                <SettingsSelect label={<span title={i18n.t("Default for documents without a remembered choice on this device.")}>{i18n.t("Tables in new documents")}</span>} testId="table-wrap-default"
-                  error={tableWrapProblem ? i18n.t("This choice could not be saved. It applies until you close this page.") : undefined}
-                  value={String(tableWrapDefault)} onChange={value => setTableWrapProblem(!setTableWrapDefault(value === "true"))} options={[{ value: "true", label: i18n.t("Wrap long text") }, { value: "false", label: i18n.t("Single line") }]} />
-
-                <SettingsSelect label={<span title={i18n.t("Remembered here; never saved in the document.")}>{i18n.t("Display language")}</span>} testId="ui-language"
-                  error={languageProblem ? i18n.t("Language preference could not be saved. This choice applies until you close this page.") : undefined}
-                  value={i18n.resolvedLanguage ?? i18n.language} onChange={value => {
-                      const language = value as UiLanguage;
-                      void i18n.changeLanguage(language);
-                      setLanguageProblem(!writeUiLanguage(language));
-                    }} options={[{ value: "ko", label: "한국어", lang: "ko" }, { value: "en", label: "English", lang: "en" }]} />
-
-                <SettingsRow label={<span title={i18n.t("Remembered here; never saved in the document.")}>{i18n.t("Accent color")}</span>}>
-                  <div className="settings-accent-control">
-                    <ColorSwatches colors={ACCENT_COLORS} value={accent} label={i18n.t("Accent color")} testId="accent-color"
-                      describedBy={accentProblem ? accentErrorId : undefined}
-                      colorLabel={color => i18n.t(ACCENT_LABELS[color])} colorValue={color => `var(--id-color-accent-${color})`}
-                      onChange={color => {
-                        document.documentElement.dataset.accent = color;
-                        setAccent(color);
-                        setAccentProblem(!writeAccentColor(color));
-                      }} />
-                    <span className="settings-accent-name">{i18n.t(ACCENT_LABELS[accent])}</span>
-                    <FieldError id={accentErrorId} side="top">{accentProblem ? i18n.t("Accent color could not be saved. This choice applies until you close this page.") : null}</FieldError>
-                  </div>
-                </SettingsRow>
-
-                <SettingsSelect label={i18n.t("Activity bar labels")} testId="activity-labels"
-                  error={activityLabelsProblem ? i18n.t("Activity bar labels could not be saved. This choice applies until you close this page.") : undefined}
-                  value={activityLabels} onChange={value => {
-                      const choice = value as ActivityLabels;
-                      document.documentElement.dataset.activityLabels = choice;
-                      setActivityLabels(choice);
-                      setActivityLabelsProblem(!writeActivityLabels(choice));
-                    }} options={ACTIVITY_LABELS.map(value => ({ value, label: i18n.t(ACTIVITY_LABEL_CHOICES[value]) }))} />
-
-              </> : null}
-              {category === "recovery" ? <Section title={i18n.t("Local recovery")}>
-                <Row label={<>{i18n.t("Recovery records")}<DetailsTip label={i18n.t("Recovery records details")}>{i18n.t("Applied edits are recorded on this device in this browser or app profile. Records are separate from your original files and are not shared with other devices or browsers.")}</DetailsTip></>}>
-                  <span className="type-body">{storageProblem || i18n.t("recoveryCount", { count: recoveryCount })}</span>
-                  <Button ref={clearButton} size="sm" variant="outline" onClick={() => setClearConfirm(true)}>{i18n.t("Clear all recovery records…")}</Button>
-                </Row>
-                <Row kind="fact" label={<>{i18n.t("What is kept")}<DetailsTip label={i18n.t("What is kept details")}>
-                    <p>{i18n.t("Records expire 10 days after the last recording, at the next startup or cleanup. Closing a window keeps them. A clean Save, a tab's Don't save, a successful Reload, or Delete record removes that session's record.")}</p>
-                    <p>{i18n.t("Unapplied property drafts, Undo history, selection, pending requests and image files are not backed up. Recording may fail; changes after the last record may be lost. Saving the original and recording recovery are separate operations.")}</p>
-                  </DetailsTip></>} />
-                <RecoveryDeleteDialog open={clearConfirm} pending={clearing} finalFocus={clearButton}
-                  onCancel={() => setClearConfirm(false)} onDelete={() => {
-                    setClearing(true); setRecoveryProblem("");
-                    void onClearRecovery?.().then(() => setClearConfirm(false)).catch(error => setRecoveryProblem(String(error))).finally(() => { setClearConfirm(false); setClearing(false); });
-                  }} />
-                {desktop ? <ResetSettings desktop={desktop} /> : null}
-              </Section> : null}
-              {category === "about" && info && desktop ? (
-                <>
-                  <Section title={i18n.t("Local background service")}>
-                    <DaemonStatus desktop={desktop}>
-                    <Row label={i18n.t("Log folder")}>
-                      <Button size="sm" variant="outline" disabled={logBusy} onClick={async () => {
-                      setLogBusy(true); setLogProblem(false);
-                      try { await desktop.openLogFolder(); }
-                      catch { setLogProblem(true); }
-                      finally { setLogBusy(false); }
-                    }}>{i18n.t("Open log folder")}</Button>
-
-                    </Row>
-                    </DaemonStatus>
-                  </Section>
-                  <Section title={i18n.t("Updates")}>
-                  <div className={highlightUpdate ? "settings-update-highlight" : undefined} data-testid="settings-update-section"
-                    ref={highlightUpdate ? node => node?.scrollIntoView({ block: "nearest" }) : undefined}>
-                    <Row kind="fact" label={i18n.t("Version")} description={<>
-                      {updateStatusLabel(info.update) ? <><Status variant="plain" tone={state?.phase === "error" ? "error" : state?.phase === "checking" || busy ? "progress" : state?.phase === "up-to-date" || state?.phase === "downloaded" ? "ok" : state?.phase === "available" ? "warning" : "neutral"} label={updateStatusLabel(info.update)} />{" "}</> : null}
-                      <span role={state?.phase === "idle" ? undefined : "status"} data-testid="update-status" data-phase={state?.phase}>{updateStatusText(info)}</span>
-                    </>}>
-                      <span data-testid="app-version">{info.version}</span>
-                      {state?.phase === "available" || (state?.phase === "error" && state.during === "download") ? (
-                        <Button size="sm" onClick={() => run(() => desktop.downloadUpdate())}>{i18n.t("Download update")}</Button>
-                      ) : state?.phase === "downloaded" ? (
-                        <Button size="sm" onClick={() => run(async () => { const reason = await onInstall(); if (reason) setProblem(reason); })}>{i18n.t("Restart to update")}</Button>
-                      ) : (
-                        <Button size="sm" variant="outline" disabled={!info.updatesSupported || state?.phase === "checking" || busy}
-                          onClick={() => run(() => desktop.checkForUpdates())}>{i18n.t("Check for updates")}</Button>
-                      )}
-                      <Button size="sm" variant="ghost" onClick={() => run(() => desktop.openReleaseNotes(offered?.version))}>{i18n.t("Release notes")}</Button>
-                    </Row>
-                    {state?.phase === "downloading" ? (
-                      <SettingsProgress max={100} value={state.percent} aria-label={i18n.t("Update download")} />
-                    ) : null}
-                  </div>
-                  {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
-                  <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
-                    description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
-                    options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
-                  </Section>
-                  <CliSettings desktop={desktop} />
-                </>
-              ) : category === "about" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
+    <div className="settings-body">
+      <aside className="settings-navigation">
+        <nav aria-label={i18n.t("Settings categories")}>
+          {categories.map(({ id, label, icon: Icon }) => <Button key={id} variant="ghost"
+            ref={category === id ? categoryControl : undefined} aria-current={category === id ? "page" : undefined} onClick={() => onCategoryChange(id)}>
+            <Icon aria-hidden="true" />{label}
+          </Button>)}
+        </nav>
+      </aside>
+      <section key={category} className="settings-content" tabIndex={0} aria-labelledby={`settings-category-${category}`}>
+        <div className="settings-content-inner">
+          <header className="settings-category-header">
+            <div className="settings-category-title">
+              <h2 id={`settings-category-${category}`}>{categories.find(item => item.id === category)?.label}</h2>
+              {category === "plugins" ? <DetailsTip label={i18n.t("Plugin access details")}>
+                {i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}
+              </DetailsTip> : null}
             </div>
-          </main>
+            {category === "plugins" && pluginSdkVersion ? <p className="type-helper">{i18n.t("Plugin SDK {{version}}", { version: pluginSdkVersion })}</p> : null}
+          </header>
+          {category === "plugins" ? <PluginSettings desktop={desktop} browseOfficialPlugins={browseOfficialPlugins} onOfficialPluginsOpened={onOfficialPluginsOpened} /> : null}
+          {category === "highlights" ? <HighlightSetSettings /> : null}
+          {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} /> : null}
+          {category === "appearance" ? <>
+            <SettingsSelect label={i18n.t("Theme")} testId="theme"
+              error={themeProblem ? i18n.t("Theme could not be saved. This choice applies until you close this page.") : undefined}
+              value={theme} onChange={value => {
+                  onThemeChange(value as ThemePreference);
+                }} options={THEMES.map(value => ({ value, label: i18n.t(THEME_LABELS[value]) }))} />
+
+            <SettingsSelect label={i18n.t("Page style")} testId="page-background"
+              error={pageProblem ? i18n.t("Page style could not be saved. This choice applies until you close this page.") : undefined}
+              value={page} onChange={value => {
+                  const choice = value as PageBackground;
+                  applyPageBackground(choice);
+                  setPage(choice);
+                  setPageProblem(!writePageBackground(choice));
+                }} options={PAGE_BACKGROUNDS.map(value => ({ value, label: i18n.t(PAGE_LABELS[value]) }))} />
+
+            <SettingsSelect label={<span title={i18n.t("Default for documents without a remembered choice on this device.")}>{i18n.t("Tables in new documents")}</span>} testId="table-wrap-default"
+              error={tableWrapProblem ? i18n.t("This choice could not be saved. It applies until you close this page.") : undefined}
+              value={String(tableWrapDefault)} onChange={value => setTableWrapProblem(!setTableWrapDefault(value === "true"))} options={[{ value: "true", label: i18n.t("Wrap long text") }, { value: "false", label: i18n.t("Single line") }]} />
+
+            <SettingsSelect label={<span title={i18n.t("Remembered here; never saved in the document.")}>{i18n.t("Display language")}</span>} testId="ui-language"
+              error={languageProblem ? i18n.t("Language preference could not be saved. This choice applies until you close this page.") : undefined}
+              value={i18n.resolvedLanguage ?? i18n.language} onChange={value => {
+                  const language = value as UiLanguage;
+                  void i18n.changeLanguage(language);
+                  setLanguageProblem(!writeUiLanguage(language));
+                }} options={[{ value: "ko", label: "한국어", lang: "ko" }, { value: "en", label: "English", lang: "en" }]} />
+
+            <SettingsRow label={<span title={i18n.t("Remembered here; never saved in the document.")}>{i18n.t("Accent color")}</span>}>
+              <div className="settings-accent-control">
+                <ColorSwatches colors={ACCENT_COLORS} value={accent} label={i18n.t("Accent color")} testId="accent-color"
+                  describedBy={accentProblem ? accentErrorId : undefined}
+                  colorLabel={color => i18n.t(ACCENT_LABELS[color])} colorValue={color => `var(--id-color-accent-${color})`}
+                  onChange={color => {
+                    document.documentElement.dataset.accent = color;
+                    setAccent(color);
+                    setAccentProblem(!writeAccentColor(color));
+                  }} />
+                <span className="settings-accent-name">{i18n.t(ACCENT_LABELS[accent])}</span>
+                <FieldError id={accentErrorId} side="top">{accentProblem ? i18n.t("Accent color could not be saved. This choice applies until you close this page.") : null}</FieldError>
+              </div>
+            </SettingsRow>
+
+            <SettingsSelect label={i18n.t("Activity bar labels")} testId="activity-labels"
+              error={activityLabelsProblem ? i18n.t("Activity bar labels could not be saved. This choice applies until you close this page.") : undefined}
+              value={activityLabels} onChange={value => {
+                  const choice = value as ActivityLabels;
+                  document.documentElement.dataset.activityLabels = choice;
+                  setActivityLabels(choice);
+                  setActivityLabelsProblem(!writeActivityLabels(choice));
+                }} options={ACTIVITY_LABELS.map(value => ({ value, label: i18n.t(ACTIVITY_LABEL_CHOICES[value]) }))} />
+
+          </> : null}
+          {category === "recovery" ? <Section title={i18n.t("Local recovery")}>
+            <Row label={<>{i18n.t("Recovery records")}<DetailsTip label={i18n.t("Recovery records details")}>{i18n.t("Applied edits are recorded on this device in this browser or app profile. Records are separate from your original files and are not shared with other devices or browsers.")}</DetailsTip></>}>
+              <span className="type-body">{storageProblem || i18n.t("recoveryCount", { count: recoveryCount })}</span>
+              <Button ref={clearButton} size="sm" variant="outline" onClick={() => setClearConfirm(true)}>{i18n.t("Clear all recovery records…")}</Button>
+            </Row>
+            <Row kind="fact" label={<>{i18n.t("What is kept")}<DetailsTip label={i18n.t("What is kept details")}>
+                <p>{i18n.t("Records expire 10 days after the last recording, at the next startup or cleanup. Closing a window keeps them. A clean Save, a tab's Don't save, a successful Reload, or Delete record removes that session's record.")}</p>
+                <p>{i18n.t("Unapplied property drafts, Undo history, selection, pending requests and image files are not backed up. Recording may fail; changes after the last record may be lost. Saving the original and recording recovery are separate operations.")}</p>
+              </DetailsTip></>} />
+            <RecoveryDeleteDialog open={clearConfirm} pending={clearing} finalFocus={clearButton}
+              onCancel={() => setClearConfirm(false)} onDelete={() => {
+                setClearing(true); setRecoveryProblem("");
+                void onClearRecovery?.().then(() => setClearConfirm(false)).catch(error => setRecoveryProblem(String(error))).finally(() => { setClearConfirm(false); setClearing(false); });
+              }} />
+            {desktop ? <ResetSettings desktop={desktop} /> : null}
+          </Section> : null}
+          {category === "about" && info && desktop ? (
+            <>
+              <Section title={i18n.t("Local background service")}>
+                <DaemonStatus desktop={desktop}>
+                <Row label={i18n.t("Log folder")}>
+                  <Button size="sm" variant="outline" disabled={logBusy} onClick={async () => {
+                  setLogBusy(true); setLogProblem(false);
+                  try { await desktop.openLogFolder(); }
+                  catch { setLogProblem(true); }
+                  finally { setLogBusy(false); }
+                }}>{i18n.t("Open log folder")}</Button>
+
+                </Row>
+                </DaemonStatus>
+              </Section>
+              <Section title={i18n.t("Updates")}>
+              <div className={highlightUpdate ? "settings-update-highlight" : undefined} data-testid="settings-update-section"
+                ref={highlightUpdate ? node => node?.scrollIntoView({ block: "nearest" }) : undefined}>
+                <Row kind="fact" label={i18n.t("Version")} description={<>
+                  {updateStatusLabel(info.update) ? <><Status variant="plain" tone={state?.phase === "error" ? "error" : state?.phase === "checking" || busy ? "progress" : state?.phase === "up-to-date" || state?.phase === "downloaded" ? "ok" : state?.phase === "available" ? "warning" : "neutral"} label={updateStatusLabel(info.update)} />{" "}</> : null}
+                  <span role={state?.phase === "idle" ? undefined : "status"} data-testid="update-status" data-phase={state?.phase}>{updateStatusText(info)}</span>
+                </>}>
+                  <span data-testid="app-version">{info.version}</span>
+                  {state?.phase === "available" || (state?.phase === "error" && state.during === "download") ? (
+                    <Button size="sm" onClick={() => run(() => desktop.downloadUpdate())}>{i18n.t("Download update")}</Button>
+                  ) : state?.phase === "downloaded" ? (
+                    <Button size="sm" onClick={() => run(async () => { const reason = await onInstall(); if (reason) setProblem(reason); })}>{i18n.t("Restart to update")}</Button>
+                  ) : (
+                    <Button size="sm" variant="outline" disabled={!info.updatesSupported || state?.phase === "checking" || busy}
+                      onClick={() => run(() => desktop.checkForUpdates())}>{i18n.t("Check for updates")}</Button>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => run(() => desktop.openReleaseNotes(offered?.version))}>{i18n.t("Release notes")}</Button>
+                </Row>
+                {state?.phase === "downloading" ? (
+                  <SettingsProgress max={100} value={state.percent} aria-label={i18n.t("Update download")} />
+                ) : null}
+              </div>
+              {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
+              <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
+                description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
+                options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
+              </Section>
+              <CliSettings desktop={desktop} />
+            </>
+          ) : category === "about" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
         </div>
+      </section>
     </div>
   );
 }

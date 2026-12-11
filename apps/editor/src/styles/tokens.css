@@ -131,6 +131,8 @@
   --layout-document-settings-label-width-narrow: 7.5rem;
   --space-document-settings-after: var(--space-5);
   /* Dedicated Settings: bounded reading column and aligned controls. */
+  --layout-dialog-large-width: 60rem;
+  --layout-dialog-large-height: 45rem;
   --layout-settings-content-width: 42.5rem;
   --layout-settings-control-width: 15rem;
   /* Minimum usable body in a fill-height plugin tab. */

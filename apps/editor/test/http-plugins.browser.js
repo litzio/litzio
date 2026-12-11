@@ -905,7 +905,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.route("**/api/plugins", route => route.request().postDataJSON()?.action === "check-updates"
     ? route.fulfill({ status: 400, json: { error: listFailure } }) : route.continue());
   await checkUpdates.click();
-  const failureCard = page.locator("#notification-list").getByRole("listitem").filter({ hasText: listFailure });
+  const failureCard = page.getByTestId("settings-dialog").getByRole("listitem").filter({ hasText: listFailure });
   await expect(failureCard).toBeVisible();
   await expect(pluginList.getByRole("alert")).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });

@@ -79,7 +79,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
   await dialog().getByRole('button', { name: 'Browse official plugins', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Official source', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
   const direct = await page.context().newPage();
   try {
     await direct.goto(`${page.url().split('/').slice(0,3).join('/')}/api/file-preview?root=${encodeURIComponent(root)}&path=${encodeURIComponent(root + sep + 'active.svg')}`);
@@ -127,7 +127,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
   await dialog().getByRole('alert').waitFor();
   await page.keyboard.press('Escape'); await dialog().waitFor({state:'detached'});
   await page.unroute('**/api/file-preview?*', damaged);
-  await activate(page.getByRole('button',{name:'Settings',exact:true})); await page.getByRole('tab',{name:'Settings',exact:true}).and(page.locator(':focus')).waitFor();
+  await activate(page.getByRole('button',{name:'Settings',exact:true})); await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();
   await page.getByTestId('ui-language').selectOption('ko');
   await page.keyboard.press('Escape'); await dialog().waitFor({state:'detached'});
   await activateRow('diagram.svg');
@@ -208,7 +208,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
       await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
       await page.getByTestId('theme').selectOption(theme);
       await page.getByTestId('ui-language').selectOption(language);
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       await page.getByRole('tab',{name:'reading.pdf',exact:true}).click();
       const collapse=page.getByRole('button',{name:'탐색기 접기',exact:true});
       if (width === 640 && await collapse.isVisible()) await collapse.click();
@@ -220,7 +220,7 @@ async (page, { openDocument, screenshots, expect, waitForExplorerLayout, brand }
     await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
     await page.getByTestId('theme').selectOption('light');
     await page.getByTestId('ui-language').selectOption('en');
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   }
   await row('broken.pdf').dblclick();
   await expect(page.locator('.pdf-viewer:visible').getByRole('alert')).toContainText('The PDF could not be opened.');

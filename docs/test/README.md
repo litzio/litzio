@@ -265,7 +265,7 @@ captures under `tmp/read-view-849/`. Its browser uses the checkout's persistent 
 
 `folder-memory`는 root 섹션의 접힘·펼침 기억, 현재 문서의 Reload, Close 후 다시 열기, 지연된 복원 중 접힘 변경과 최근 폴더 Open 경합을 검증한다(#425, #370). `folder-memory-restoration`은 열린 경로의 복원과 Open·Close 경합, 오래된 기억의 정리, 두 탭의 마지막 동작과 reveal 기억, 중첩 root의 새 문서·폴더 목적지를 검사한다. 하위 펼침과 listing은 저장하지 않는다.
 
-`document-tabs`는 탭별 편집·Undo·Save/Reload, 문서가 삭제된 뒤 활성화와 너비·키보드 동작을 검사한다. `document-tab-memory`는 Reload의 순서·활성 탭과 복구 기록, 설정 탭과 문서 탭의 관계를 검증한다. `document-tab-startup`은 명시 경로와 기본 문서의 우선순위, 일부만 복원되었을 때의 기억, 지연된 문서 열기와 취소·시간 제한, 저장소가 차단된 경우의 탐색을 검증한다.
+`document-tabs`는 탭별 편집·Undo·Save/Reload, 문서가 삭제된 뒤 활성화와 너비·키보드 동작을 검사한다. `document-tab-memory`는 Reload의 순서·활성 탭과 복구 기록을 검증한다. `settings-modal`은 작업 막대·명령 찾기 진입, 열고 닫을 때 탭 불변과 초점 복귀, 분류로 바로 열기, 하위 확인의 Escape 경계와 640px 배치를 검증한다. `--screenshots`는 한국어 기준 화면을 `tmp/settings-modal-2410/`에 저장한다. `document-tab-startup`은 명시 경로와 기본 문서의 우선순위, 일부만 복원되었을 때의 기억, 지연된 문서 열기와 취소·시간 제한, 저장소가 차단된 경우의 탐색을 검증한다.
 
 `editor-shell`은 인라인 문서 설정의 키보드 진입·접기·포커스 복귀와 편집기/selection/history/draft 보존, 작업 막대의 화살표 이동·탐색기 접기/펼치기·Tooltip, File actions → Reload 취소를 검증한다. `folder-navigation`은 설정 열기와 접기 전후 트리 펼침·스크롤·키보드 위치를, `outline`은 문서 설정의 제목 번호 변경·Undo/Redo·실제 Save/Reload를 검증한다. `layout-rules`는 문서 탭 작업의 넓게 보기에서 문서/dirty 상태 불변과 기기별 유지, 1920/1440/1280/1024/768/390/375px 인라인 문서 설정의 화면 경계와 포커스 복귀를 확인한다. 문서 없음·저장 진행·Source에서 문서 설정 진입 제한은 기존 시나리오에서 확인한다. `command-center`는 정확한 명령 이름을 선택해 문서 설정의 양 언어 별칭·펼치기·포커스 이동과 넓게 보기 전환·복원·문서 상태 불변을, `bibliography-connection`은 기존 연결·Save/Reload와 원래 설정 진입점으로의 포커스 복귀를 검증한다. `quiet-document --screenshots`는 기존 동일 상태 비교와 문서 설정을 함께 촬영한다.
 `activity-bar`는 합성 플러그인 화면 12개로 낮은 창에서 넘친 항목이 '더 보기'로 모이는지, 숨은 항목이 보이지도 키보드로 닿지도 않는지, 목록의 검색·Enter 실행·현재 화면 표시·Escape 복귀와 막대 안 단색 아이콘(투명한 부분이 없는 그림은 이름 아이콘)을 검사한다. 탐색기 토글·키보드 순서·overlay 위치는 `editor-shell`·`layout-rules`·`folder-navigation`이 맡는다.
@@ -286,7 +286,7 @@ The `cross-reference` record-removal wait and #407 observation are retained in [
 
 `citations`는 세 명시적 role과 bibliography 선언이 있는 문서에서 실제 타이핑·인용 잘라내기/붙여넣기·Undo/Redo·번호 갱신·Save/Reload·반복 Save와 한국어/영어 상태 표시를 검증한다. `.bib` 요청이 없는지도 확인한다. 의미·경로 거부 규칙은 Core 테스트가 담당한다. `citations --screenshots`는 1440/375px 수동 검토 자료를 추가하며, 현재 계약과 대표 캡처는 [Citations](../design/citations-v1.md)에 있다. `citation-authoring`은 공통 폴더에서 연 문서에서 슬래시 검색 삽입, 인용 폼의 role·키 그룹·잘못된 키 거부·목록에 없는 키, Escape 취소·Apply·Remove, Undo/Redo, Save → Reload와 `.bib` 바이트 불변을 검증한다.
 
-`desktop-updates`는 mock bridge와 실제 Editor 상태로 Settings, notification, Draft/dirty/Save/Source/asset restart refusal을 검증한다. 키보드로 Settings를 열면 첫 언어 컨트롤의 실제 포커스를 기다린다. 대화상자 표시만으로 Base UI의 비동기 초기 포커스 완료를 가정하지 않으며, 검사에서 포커스를 강제로 이동하지 않는다. 포커스가 오지 않으면 5초 안에 실패한다(#342). `--screenshots`로 UI 비교를 저장할 수 있다. 업데이트 버전/feed/checksum은 Desktop의 real `NsisUpdater` + mock GitHub integration에서 검증하며 동일 의미 사례를 브라우저에 반복하지 않는다.
+`desktop-updates`는 mock bridge와 실제 Editor 상태로 Settings, notification, Draft/dirty/Save/Source/asset restart refusal을 검증한다. 키보드로 Settings를 열면 선택된 분류의 실제 포커스를 기다린다. 대화상자 표시만으로 Base UI의 비동기 초기 포커스 완료를 가정하지 않으며, 검사에서 포커스를 강제로 이동하지 않는다. 포커스가 오지 않으면 5초 안에 실패한다(#342). `--screenshots`로 UI 비교를 저장할 수 있다. 업데이트 버전/feed/checksum은 Desktop의 real `NsisUpdater` + mock GitHub integration에서 검증하며 동일 의미 사례를 브라우저에 반복하지 않는다.
 
 ## 편집 세션과 저장 검증
 

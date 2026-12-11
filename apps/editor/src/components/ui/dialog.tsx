@@ -48,11 +48,13 @@ function DialogContent({
   ref,
   finalFocus,
   keepMounted,
+  size = "default",
   preserveOutsideFocus,
   showCloseButton = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
   keepMounted?: boolean
+  size?: "default" | "large"
   showCloseButton?: boolean
   /** Guard a return target. A predicate can let an operation's focus handoff take precedence. */
   preserveOutsideFocus?: boolean | (() => boolean)
@@ -79,6 +81,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] overflow-y-auto w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground border border-border shadow-[var(--shadow-overlay)] outline-none sm:max-w-sm",
+          size === "large" && "h-[var(--layout-dialog-large-height)] sm:max-w-[min(var(--layout-dialog-large-width),calc(100%-2rem))]",
           className
         )}
         ref={preserveOutsideFocus ? setPopup : ref}

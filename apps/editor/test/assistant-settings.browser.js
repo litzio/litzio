@@ -37,7 +37,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await openPath(page, assistantFixture.document);
   // #1025: one shell integration case complements the Assistant separator check below.
   // Real drag/keyboard input catches edge direction, bounds and independent remembered widths.
@@ -165,9 +165,10 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.getByLabel('Reasoning effort', { exact: true }).selectOption('high');
   await expect.poll(() => settings.reasoningEffort).toBe('high');
   const writesBeforeSwitch = settingsWrites.length;
-  const documentTab = page.getByRole('tab').filter({hasNotText:'Settings'}).first();
-  await documentTab.click();
-  await page.getByRole('tab',{name:'Settings',exact:true}).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await categories.getByRole('button', { name: 'Assistant', exact: true }).click();
   await expect(page.getByLabel('Reasoning effort',{exact:true})).toHaveValue('high');
   expect(settingsWrites.length).toBe(writesBeforeSwitch);
 

@@ -478,7 +478,7 @@ async (page, { openPath, openFolderPicker, screenshots, expect }) => {
       await page.getByRole('button',{name:/^(Settings|설정)$/}).click();
       await page.getByTestId('ui-language').selectOption(language);
       await page.getByTestId('theme').selectOption(theme);
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       await page.evaluate(() => document.fonts.ready);
     };
     await configure('ko','dark');

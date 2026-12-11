@@ -29,7 +29,7 @@ async (page, { openPath, expect, screenshots }) => {
     await page.getByRole('button', {name:/^(Settings|설정)$/}).click();
     await page.getByTestId('ui-language').selectOption(language);
     await page.getByTestId('theme').selectOption(theme);
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
   };
@@ -107,7 +107,7 @@ async (page, { openPath, expect, screenshots }) => {
     input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles:true}));
   });
-  const fileErrorCard = page.locator('#notification-list').getByRole('listitem').filter({hasText:'Could not read the highlight set file.'});
+  const fileErrorCard = settings.getByRole('listitem').filter({hasText:'Could not read the highlight set file.'});
   const fileError = fileErrorCard.getByRole('alert');
   const sizeError = 'Choose a UTF-8 JSON file under 1 MB.';
   await chooseLargeFile();
@@ -182,13 +182,13 @@ async (page, { openPath, expect, screenshots }) => {
       response.request().method() === 'POST' && response.status() === 409);
     await otherSettings.getByRole('button', {name:'Done'}).click();
     await conflict;
-    await expect(other.locator('#notification-list').getByRole('alert')).toContainText('Highlight settings changed elsewhere');
+    await expect(otherSettings.getByRole('alert')).toContainText('Highlight settings changed elsewhere');
     await expect(draft).toHaveValue('Second window draft');
     await expect(section('First saved name')).toBeVisible();
     await draft.fill('Requirements');
     await otherSettings.getByRole('button', {name:'Done'}).click();
     await expect(otherSettings.getByRole('heading', {name:'Requirements', exact:true})).toBeVisible();
-    await other.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await other.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
     await openPath(other, file('requirements.md'));
     const theirHighlighter = other.locator('section[data-focused="true"]').getByTestId('highlight-set-button');
     const catalog = await hostChange({action:'read'});
@@ -208,7 +208,7 @@ async (page, { openPath, expect, screenshots }) => {
   await page.getByRole('dialog').getByRole('button', {name:'Delete set'}).click();
   await expect(section('Review')).toHaveCount(0);
   await shot('settings-1440-light');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
 
   // The tab row chooses a set for this document; words show in Edit with their colors, not in code.
   await button().click();
@@ -385,7 +385,7 @@ async (page, { openPath, expect, screenshots }) => {
   await shot('settings-1440-dark');
   await page.setViewportSize({width: 1920, height: 1080});
   await shot('settings-1920-dark');
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await page.setViewportSize({width: 1920, height: 1080});
   await openPath(page, file('requirements.md'));
   check(await fits(), '1920 tab row overlaps');
@@ -411,7 +411,7 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(settings.getByRole('button', {name:'파일에서 세트 가져오기'})).toBeInViewport({ratio:1});
   await section('English standards').getByRole('button', {name:'세트 내보내기'}).scrollIntoViewIfNeeded();
   await expect(section('English standards').getByRole('button', {name:'세트 내보내기'})).toBeInViewport({ratio:1});
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
 
   // Deleting a set turns it off wherever it was chosen or a folder default.
   await page.setViewportSize({width: 1440, height: 900});
@@ -421,7 +421,7 @@ async (page, { openPath, expect, screenshots }) => {
   await section('Requirements').getByRole('button', {name:'Delete set'}).click();
   await page.getByRole('dialog').getByRole('button', {name:'Delete set'}).click();
   await expect(section('Requirements')).toHaveCount(0);
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await expect(words()).toHaveCount(0);
   await expect(button()).toHaveAccessibleName('Highlights: off');
   await clean();

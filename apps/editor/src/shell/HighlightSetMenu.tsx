@@ -1,4 +1,5 @@
 import { Check, Highlighter, Settings2 } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
@@ -15,8 +16,9 @@ function HighlightSetColors({ set }: { set: HighlightSet }) {
 }
 
 /** The document's highlight set (#2020) in its tab row: the set's colors and name while one is on. */
-export function HighlightSetMenu({ path, compact, onManage }: { path: string; compact: boolean; onManage(): void }) {
+export function HighlightSetMenu({ path, compact, onManage }: { path: string; compact: boolean; onManage(returnFocus: HTMLElement | null): void }) {
   useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
   const state = useHighlightState();
   const active = activeHighlightSet(path, state);
   const choice = documentHighlightChoice(path, state);
@@ -27,7 +29,7 @@ export function HighlightSetMenu({ path, compact, onManage }: { path: string; co
   const tip = `${label} — ${i18n.t("Shared on this Host. Stored outside the document.")}`;
   return <DropdownMenu>
     <Tooltip>
-      <TooltipTrigger render={<DropdownMenuTrigger render={<Button type="button" variant="ghost" size={active ? "sm" : "icon-sm"}
+      <TooltipTrigger render={<DropdownMenuTrigger render={<Button ref={trigger} type="button" variant="ghost" size={active ? "sm" : "icon-sm"}
         className="highlight-set-button" data-active={active ? "" : undefined} data-testid="highlight-set-button" aria-label={label} />} />}>
         <Highlighter aria-hidden="true" />
         {active ? <HighlightSetColors set={active.set} /> : null}
@@ -57,7 +59,7 @@ export function HighlightSetMenu({ path, compact, onManage }: { path: string; co
         <span className="highlight-set-menu-mark">{active && folderDefault === active.set.id ? <Check aria-hidden="true" /> : null}</span>
         <span className="highlight-set-menu-name">{i18n.t("Default for this folder")}</span>
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onManage}>
+      <DropdownMenuItem onClick={() => onManage(trigger.current)}>
         <span className="highlight-set-menu-mark"><Settings2 aria-hidden="true" /></span>
         <span className="highlight-set-menu-name">{i18n.t("Manage sets…")}</span>
       </DropdownMenuItem>

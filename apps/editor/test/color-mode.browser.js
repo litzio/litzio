@@ -2,7 +2,7 @@
 async (page, { expect, screenshots = false }) => {
   const settings = () => page.getByTestId('activity-bar').locator('[data-open-settings]');
   const mode = () => page.getByRole('button',{name:/^(Color mode|색상 모드):/});
-  const closeSettings = async () => { await page.locator('[data-tab-id="settings"] .document-tab-close').click(); await page.getByTestId('settings-dialog').waitFor({state:'detached'}); };
+  const closeSettings = async () => { await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click(); await page.getByTestId('settings-dialog').waitFor({state:'detached'}); };
   const configure = async (language, theme) => {
     await settings().click();
     await page.getByTestId('theme').selectOption(theme);

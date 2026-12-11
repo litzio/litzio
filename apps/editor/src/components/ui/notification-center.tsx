@@ -45,6 +45,12 @@ export function ShellNotificationCenter({ ref, fullscreen, panelWidth, documentP
   return <div ref={ref} className="shell-notifications" data-fullscreen={fullscreen || undefined} onKeyDown={onKeyDown} style={{ "--notification-panel-width": panelWidth, "--document-panel-width": documentPanelWidth ? `${documentPanelWidth}px` : undefined } as CSSProperties}><NotificationCenter items={useContext(Items)} /></div>;
 }
 
+/** Settings reports its own operation errors inside the modal focus boundary. */
+export function SettingsNotifications() {
+  const items = useContext(Items);
+  return items.length ? <div className="settings-notifications"><NotificationCenter items={items} inSettings /></div> : null;
+}
+
 /** Callbacks read the latest source render, while registry updates follow observable content. */
 export function useNotifications(items: Notification[]) {
   const register = useContext(Registry);
@@ -77,8 +83,10 @@ function expandsAutomatically(item: Notification) {
 }
 
 /** Warnings/errors and explicitly named actions expand once without moving focus. */
-export function NotificationCenter({ items }: { items: RegisteredNotification[] }) {
+export function NotificationCenter({ items, inSettings = false }: { items: RegisteredNotification[]; inSettings?: boolean }) {
   useTranslation();
+  const scopedListId = useId();
+  const listId = inSettings ? scopedListId : "notification-list";
   const toggle = useRef<HTMLButtonElement>(null);
   const [outlet, setOutlet] = useState<HTMLElement | null>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -155,7 +163,7 @@ export function NotificationCenter({ items }: { items: RegisteredNotification[] 
     previous.current = ids;
   }, [causes]);
   const contents = (
-    <ul ref={list} hidden={!expanded && !manualMounted} id="notification-list" aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
+    <ul ref={list} hidden={!expanded && !manualMounted} id={listId} aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
       const rows = entries.map(item => <li key={item.id} data-severity={item.severity} data-ending-style={!visible.some(next => next.id === item.id) ? "" : undefined} inert={!visible.some(next => next.id === item.id)} aria-hidden={!visible.some(next => next.id === item.id) || undefined}>
       <NotificationSeverity severity={item.severity} />
       <div className="notification-content">
@@ -192,13 +200,13 @@ export function NotificationCenter({ items }: { items: RegisteredNotification[] 
     }} onOpenChangeComplete={next => { if (!next) setManualMounted(false); }} modal={false}>
     <aside ref={setOutlet} className="notification-center" data-severity={visible.length ? severity : undefined} aria-label={i18n.t("Notifications")} data-presentation={presentation}>
     <Tooltip><TooltipTrigger render={<PopoverPrimitive.Trigger
-      aria-expanded={expanded} aria-controls={expanded ? "notification-list" : undefined}
+      aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
       aria-haspopup={presentation === "automatic" ? false : "dialog"}
       render={<Button ref={toggle} size="icon-sm" variant="ghost"
         aria-label={i18n.t("Notifications")} aria-description={accessibleLabel} />} />}>
       <Bell />{visible.length ? <span className="notification-count" aria-hidden="true">{visible.length}</span> : null}
     </TooltipTrigger><TooltipContent side="right">{i18n.t("Notifications")}</TooltipContent></Tooltip>
-    {presentation === "manual" || manualMounted ? <PopoverContent anchor={toggle} portalContainer={outlet} side="right" align="end"
+    {presentation === "manual" || manualMounted ? <PopoverContent anchor={toggle} portalContainer={outlet} side={inSettings ? "bottom" : "right"} align="end"
       // The shell aligns the list with the automatic cards: its offset clears the Activity bar edge.
       sideOffset={() => parseFloat(outlet ? getComputedStyle(outlet).getPropertyValue("--notification-list-offset") : "") || 8}
       collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}

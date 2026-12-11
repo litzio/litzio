@@ -56,25 +56,10 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
     await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
     await page.getByTestId('equation-latex').fill('x_{language} = 42');
     const before = await snapshot();
-    const tabCount = await page.getByRole('tab').count();
     const scrollBefore = await page.evaluate(() => document.querySelector('.document-scroll[data-active="true"]').scrollTop);
     await settings('en');
     const screen = page.getByTestId('settings-dialog');
-    await page.getByRole('tab', {name:'Settings',exact:true}).and(page.locator(':focus')).waitFor();
-    check(await page.getByRole('tab').count() === tabCount + 1, 'Settings is not a task tab');
-    check(await page.getByTestId('save').count() === 0, 'Settings must not expose a hidden document Save');
-    await page.keyboard.press('Tab'); // Tab close.
-    await page.keyboard.press('Tab');
-    const tabActions = page.getByRole('button', {name:'Tab actions',exact:true});
-    await tabActions.and(page.locator(':focus')).waitFor();
-    await page.keyboard.press('Enter');
-    const fullScreenAction = page.getByRole('menuitem',{name:'View full screen',exact:true});
-    await fullScreenAction.waitFor();
-    await page.keyboard.press('Escape');
-    await fullScreenAction.waitFor({state:'hidden'});
-    await tabActions.and(page.locator(':focus')).waitFor();
-    await page.keyboard.press('Tab');
-    check(await screen.getByRole('button',{name:'Appearance & language',exact:true}).evaluate(n => n === document.activeElement), 'Tab does not lead to category navigation');
+    await screen.getByRole('button',{name:'Appearance & language',exact:true}).and(page.locator(':focus')).waitFor();
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); // Past Highlight sets.
     check(await screen.getByRole('heading',{name:'Local recovery',exact:true}).isVisible(), 'Keyboard cannot select recovery');
     await screen.getByRole('button',{name:'Appearance & language',exact:true}).click();
@@ -91,13 +76,13 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
         await page.getByTestId('theme').selectOption(theme);
         for (const width of [1440,640]) {
           await page.setViewportSize({width,height:900});
-          await page.evaluate(async () => { await document.fonts.ready; document.activeElement?.blur(); document.querySelector('.settings-body').scrollTop = 0; });
+          await page.evaluate(async () => { await document.fonts.ready; document.activeElement?.blur(); document.querySelector('.settings-content').scrollTop = 0; });
           await page.mouse.move(0,0);
           await page.screenshot({path:`tmp/settings-617/${theme}-${width}.png`});
           captureMetadata.push(await page.evaluate(() => ({theme:document.documentElement.dataset.theme,
             width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scale:visualViewport.scale,
             zoom:getComputedStyle(document.documentElement).zoom,font:getComputedStyle(document.querySelector('.settings-content')).fontFamily,
-            scroll:document.querySelector('.settings-body').scrollTop,userAgent:navigator.userAgent})));
+            scroll:document.querySelector('.settings-content').scrollTop,userAgent:navigator.userAgent})));
         }
       }
       await page.setViewportSize({width:1280,height:720});
@@ -186,10 +171,10 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
           ? style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 2 && parseFloat(style.outlineOffset) >= 2
           : style.outlineStyle === 'none';
       })), 'Only the selected accent must show an offset selection ring');
-      await page.locator(`#tab-${documentTabId}`).click();
+      await closeSettings();
       const saveColor = await page.getByTestId('save').evaluate(button => getComputedStyle(button).backgroundColor);
       check(saveColor === colors.interaction, `${theme}/${preset}: document Save did not use the accent`);
-      await page.getByRole('tab',{name:'Settings',exact:true}).click();
+      await settings('en');
       accentResults.push({...colors, save: saveColor});
     }
     check(new Set(accentResults.filter(r => r.theme === theme).map(result => result.interaction)).size === presets.length, 'Presets must produce distinct colors');

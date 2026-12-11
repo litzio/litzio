@@ -376,7 +376,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
         await page.getByTestId('activity-bar').locator('[data-open-settings]').click();
         await page.getByTestId('theme').selectOption(theme);
         await page.getByTestId('ui-language').selectOption(language);
-        await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+        await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
       };
       await configure('ko', 'dark');
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

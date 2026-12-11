@@ -238,11 +238,21 @@ test("started without a document, it opens none; the sample opens with its figur
     // Keep the caption edge on-screen even if a CI monitor is narrower than 1440px.
     // #647 places docked Outline below the full-width strip; cover both docked states.
     const captionFailures: Error[] = [];
-    const inspectCaption = async (name: string, surface: "settings" | "document", oldHeight = false) => {
-      try { await captionPixels(app, page, path.join(work, "caption-pixels", name), surface, oldHeight); }
+    const inspectCaption = async (name: string, oldHeight = false) => {
+      try { await captionPixels(app, page, path.join(work, "caption-pixels", name), oldHeight); }
       catch (error) { captionFailures.push(new Error(`${name}: ${String(error)}`, { cause: error })); }
     };
-    // #694 keeps both surfaces, the old-height negative control and live maximize/restore in every scope.
+    // Keep the native negative control and check modal bounds on live maximize/restore.
+    const assertSettingsBounds = async () => {
+      const modal = page.getByTestId("settings-dialog");
+      const close = modal.locator('[data-slot="dialog-close"]');
+      await expect(close).toBeInViewport();
+      const bounds = await modal.boundingBox();
+      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      assert.ok(bounds && bounds.x > 0 && bounds.y > 0 &&
+        bounds.x + bounds.width < viewport.width && bounds.y + bounds.height < viewport.height,
+        "Settings fits within the viewport and caption area");
+    };
     const fullLayout = process.env.LITZIO_TEST_LAYOUT_SCOPE !== "representative";
     const captionStates = fullLayout
       ? [{ width: 1440, outline: false }, { width: 1440, outline: true },
@@ -267,7 +277,7 @@ test("started without a document, it opens none; the sample opens with its figur
           viewport.scrollTop = Math.min(200, Math.max(0, viewport.scrollHeight - viewport.clientHeight));
         });
         await page.getByRole("button", { name: "Settings", exact: true }).click();
-        await expect(page.getByRole("tab", { name: "Settings", exact: true })).toBeFocused();
+        await expect(page.getByTestId("settings-dialog").locator("nav button[aria-current=page]")).toBeFocused();
         await page.getByTestId("theme").selectOption(theme);
         await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(theme);
         // Wait for the appearance IPC, including the native color update, before OS sampling.
@@ -278,17 +288,16 @@ test("started without a document, it opens none; the sample opens with its figur
           });
         });
         const name = `${state.width || "maximized"}-${theme}-${state.outline ? "open" : "closed"}`;
-        await inspectCaption(`${name}-settings`, "settings",
-          state.width === 1440 && theme === "light" && !state.outline);
-        const scrollBeforeWheel = await page.evaluate(() => document.querySelector<HTMLElement>('.document-scroll:not(.settings-tab)')!.scrollTop);
+        await assertSettingsBounds();
+        const scrollBeforeWheel = await page.evaluate(() => document.querySelector<HTMLElement>('.document-scroll[data-active="true"]')!.scrollTop);
         await page.mouse.wheel(0, 300);
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-        assert.equal(await page.evaluate(() => document.querySelector<HTMLElement>('.document-scroll:not(.settings-tab)')!.scrollTop), scrollBeforeWheel, "Settings wheel input does not scroll the document behind it");
+        assert.equal(await page.evaluate(() => document.querySelector<HTMLElement>('.document-scroll[data-active="true"]')!.scrollTop), scrollBeforeWheel, "Settings wheel input does not scroll the document behind it");
         if (state.width === 1440 && theme === "light" && !state.outline) {
           // Exercise the native inset change while the Settings surface stays open.
           await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.maximize());
           await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true);
-          await inspectCaption("open-resize-maximized-settings", "settings");
+          await assertSettingsBounds();
           await app.evaluate(({ BrowserWindow, screen }) => {
             const window = BrowserWindow.getAllWindows()[0]!;
             window.unmaximize(); window.setContentSize(1440, 900);
@@ -296,11 +305,11 @@ test("started without a document, it opens none; the sample opens with its figur
             window.setPosition(area.x + area.width - bounds.width - 16, area.y + 16);
           });
           await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1440);
-          await inspectCaption("open-resize-restored-settings", "settings");
+          await assertSettingsBounds();
         }
         await page.keyboard.press("Escape");
         await page.getByTestId("settings-dialog").waitFor({ state: "detached" });
-        await inspectCaption(`${name}-document`, "document");
+        await inspectCaption(`${name}-document`, state.width === 1440 && theme === "light" && !state.outline);
       }
     }
     if (captionFailures.length) throw new AggregateError(captionFailures, "Native caption pixel regressions (all captures retained)");

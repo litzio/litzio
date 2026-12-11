@@ -134,7 +134,7 @@ async (page, { expect, screenshots, brand }) => {
   cliMissing = false;
 
   // The composer offers Ollama third; choosing it lists Ollama's models.
-  await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+  await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').click();
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).first().click();
   const panel = page.getByTestId('assistant-panel');
   const choice = panel.getByRole('button', { name: 'AI 공급자 설정', exact: true });
