@@ -6,7 +6,7 @@ async (page, { expect, screenshots, brand }) => {
   const model = { id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', description: '', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: '' }] };
   let version = { version: 'codex-cli 0.171.0', versionStatus: 'available', latestVersion: '0.172.0', latestCheckedAt: 1793590000000 }, reads = 0;
   let update = { provider: 'codex', status: 'idle', output: '' }, started = 0;
-  let copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: true, versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
+  let copilot = { path: null, version: null, connected: false, error: 'Copilot CLI is unavailable on the Host.', versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
   let copilotRun = { provider: 'copilot', status: 'idle', output: '' }, copilotStarts = [];
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: route.request().url().includes('provider=copilot') ? 'copilot' : 'codex', updatedAt: 1, models: [model] } }));
@@ -109,8 +109,10 @@ async (page, { expect, screenshots, brand }) => {
 
   // #2415 Copilot: missing → [Install] → [Sign in] → waiting for approval → connected (then [Update] as above).
   const setup = async name => { if (screenshots) { await page.mouse.move(0, 999); await page.getByTestId('settings-dialog').screenshot({ path: `tmp/2415/${name}.png` }); } };
-  copilot = { path: null, version: null, connected: false, error: 'Copilot CLI is unavailable on the Host.', versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
   await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  // The settings' background check already found it missing: the list row offers the same first step.
+  await expect(page.getByTestId('assistant-cli-install')).toHaveText('설치');
+  await setup('list-missing-1440-light-ko');
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).nth(1).click();
   await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
   const install = page.getByTestId('assistant-cli-install');

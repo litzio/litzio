@@ -141,8 +141,15 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       void loadModels(savedProvider).catch(report);
       for (const provider of AI_PROVIDERS) void loadDiagnostics(provider).catch(report);
     }, [savedProvider, providerReadRevision]);
-    // One run per executable: the Copilot CLI's update shows in both the Copilot and the Ollama diagnostics.
-    const cliUpdate = useCliUpdate(providerCli(inspecting), request, () => void loadDiagnostics(inspecting, false).catch(report));
+    // One run per executable: the Copilot CLI's run shows in the Copilot list row and in the Copilot and Ollama diagnostics.
+    const copilotRun = useCliUpdate("copilot", request, () => {
+      void loadDiagnostics("copilot", false).catch(report);
+      if (inspecting === "ollama") void loadDiagnostics("ollama", false).catch(report);
+    });
+    const codexRun = useCliUpdate("codex", request, () => void loadDiagnostics("codex", false).catch(report));
+    const cliUpdate = providerCli(inspecting) === "copilot" ? copilotRun : codexRun;
+    // The list row offers only a first-use step (install, sign-in) or the run in progress; updates stay in diagnostics.
+    const copilotStep = copilotRun.update?.status === "running" || !!connections.copilot?.installable || connections.copilot?.account === null;
     useNotifications(problem ? [{ id: `assistant-settings:${problem}`, message: problem, severity: "error" }] : []);
     const copilot = inspecting === "copilot", ollama = inspecting === "ollama";
     const ollamaModelCount = diagnostics?.ollama?.models ?? 0;
@@ -203,8 +210,11 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
           <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>
             <Status variant="plain" tone={status(provider) === t("Checking…") ? "progress" : status(provider) === t("Available") ? "ok" : status(provider) === t("Unavailable") ? "error" : "warning"} label={status(provider)} />
           </TooltipTrigger><TooltipContent>{provider === "ollama" && connections.ollama?.error ? <p>{unavailableReason(connections.ollama)}</p> : null}{t("Last checked")}: {date(connections[provider]?.checkedAt)}</TooltipContent></Tooltip>
+          {provider === "copilot" && copilotStep ? <CliActionButton provider="copilot" diagnostics={connections.copilot} run={copilotRun.update} start={copilotRun.start} cancel={copilotRun.cancel} /> : null}
           <Button variant="ghost" onClick={() => { setInspecting(provider); void loadDiagnostics(provider).catch(report); setView("diagnostics"); }}>{t("Diagnostics")}</Button>
         </Row>)}
+        <CliDeviceCode run={copilotRun.update} />
+        <CliUpdateResult update={copilotRun.update} problem={copilotRun.problem} output={false} />
         </Section>
         <Section title={t("Defaults")} description={t("Changes apply to the next task.")}>
         <SettingsSelect label={t("Default provider")} value={settings?.provider ?? "codex"} disabled={!settings || selectingProvider}

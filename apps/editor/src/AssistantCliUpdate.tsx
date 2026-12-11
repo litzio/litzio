@@ -116,8 +116,8 @@ const RESULTS = {
   login: { succeeded: "Signed in to GitHub Copilot.", failed: "Could not sign in.", exit: "Could not sign in (exit code {{code}}).", timedOut: "It did not finish within the time limit." },
 } as const;
 
-/** Result and output of the last run in this daemon session; a cancelled sign-in reports nothing. */
-export function CliUpdateResult({ update, problem }: { update?: ProviderUpdate; problem: string }) {
+/** Result and output of the last run in this daemon session; a cancelled sign-in reports nothing. Without output, only the result and the manual install. */
+export function CliUpdateResult({ update, problem, output: showOutput = true }: { update?: ProviderUpdate; problem: string; output?: boolean }) {
   const finished = update?.status === "succeeded" || update?.status === "failed";
   const texts = RESULTS[update?.action ?? "update"];
   const failure = update?.timedOut ? i18n.t(texts.timedOut) : update?.error ? i18n.t(update.error as never) : "";
@@ -132,7 +132,7 @@ export function CliUpdateResult({ update, problem }: { update?: ProviderUpdate; 
   const manual = update?.action === "install" && update.status === "failed" ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-device-code">
     <code>{INSTALL_COMMAND}</code><CopyButton text={INSTALL_COMMAND} label={i18n.t("Copy command")} iconOnly />
   </span></Row> : null;
-  if (!update?.output) return manual;
+  if (!update?.output || !showOutput) return manual;
   const output = <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre>;
   // A sign-in in progress shows its state on the button and its code above; its output is for afterwards.
   if (!finished) return update.action === "login" ? null : output;
