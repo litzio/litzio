@@ -121,6 +121,7 @@ export const STABLE_SCENARIOS = [
   "document-tab-startup",
   "folder-memory-restoration",
   "assistant-notifications",
+  "workflows",
   "assistant-history",
   "assistant-settings",
   "assistant-tabs",
@@ -130,6 +131,7 @@ export const STABLE_SCENARIOS = [
  * All others assume the floating center is absent (#1003 owner decision).
  */
 export const NOTIFICATION_SCENARIOS = [
+  "workflows",
   "assistant-cli-update",
   "http-plugins",
   "http-host",
@@ -211,7 +213,7 @@ export function selectBrowserScenarios(args: readonly string[]): {
       shard: `${index}/${count}`,
     };
   }
-  if (screenshots && (requested.length !== 1 || !["admonition-authoring", "assistant-notifications", "panel-headers-assistant", "metadata-popover-capture", "plugin-settings-tabs", "local-host", "vite-plugins", "provider-session-log", "save-session", "numbering-mode", "document-scroll", "heading-levels", "brand-config", "assistant", "assistant-history", "assistant-settings", "assistant-tabs", "assistant-question", "assistant-result", "assistant-cli-update", "assistant-ollama", "read-view", "text-mode", "draft-notice-layout", "color-mode", "selection-toolbar", "ui-prose-wrap", "short-field-errors", "reference-preview", "image-link-preview", "document-title", "list-format", "link-authoring", "panel-lists", "pre-save-diff", "external-change", "reveal-folder", "save-error", "mermaid-authoring", "image-assets", "inline-math-authoring", "empty-elements", "inline-document-settings", "file-actions", "file-move", "save-as", "table-caption", "table-cell-editing", "table-authoring", "figure-authoring", "source-view", "cross-reference", "command-center", "localized-samples", "file-preview", "html-preview", "ui-language", "quiet-document", "folder-navigation", "desktop-updates", "open-files", "document-tabs", "editor-groups", "recovery", "recovery-structure", "footnotes", "citations", "bibliography", "bibliography-connection", "ui-gallery", "linked-document-view", "document-find", "heading-folding", "highlight-sets", "document-character-count", ...HTTP_SCENARIOS].includes(requested[0]!))) {
+  if (screenshots && (requested.length !== 1 || !["admonition-authoring", "workflows", "assistant-notifications", "panel-headers-assistant", "metadata-popover-capture", "plugin-settings-tabs", "local-host", "vite-plugins", "provider-session-log", "save-session", "numbering-mode", "document-scroll", "heading-levels", "brand-config", "assistant", "assistant-history", "assistant-settings", "assistant-tabs", "assistant-question", "assistant-result", "assistant-cli-update", "assistant-ollama", "read-view", "text-mode", "draft-notice-layout", "color-mode", "selection-toolbar", "ui-prose-wrap", "short-field-errors", "reference-preview", "image-link-preview", "document-title", "list-format", "link-authoring", "panel-lists", "pre-save-diff", "external-change", "reveal-folder", "save-error", "mermaid-authoring", "image-assets", "inline-math-authoring", "empty-elements", "inline-document-settings", "file-actions", "file-move", "save-as", "table-caption", "table-cell-editing", "table-authoring", "figure-authoring", "source-view", "cross-reference", "command-center", "localized-samples", "file-preview", "html-preview", "ui-language", "quiet-document", "folder-navigation", "desktop-updates", "open-files", "document-tabs", "editor-groups", "recovery", "recovery-structure", "footnotes", "citations", "bibliography", "bibliography-connection", "ui-gallery", "linked-document-view", "document-find", "heading-folding", "highlight-sets", "document-character-count", ...HTTP_SCENARIOS].includes(requested[0]!))) {
     throw new Error("Use: pnpm browser:test reference-preview|image-link-preview|document-title|list-format|panel-lists|mermaid-authoring|image-assets|figure-authoring|source-view|quiet-document|folder-navigation|desktop-updates|open-files|document-tabs|footnotes|citations|bibliography|bibliography-connection|http-host --screenshots");
   }
   return { scenarios: requested.length ? requested : [...STABLE_SCENARIOS], screenshots };

@@ -10,6 +10,7 @@ async (page, { expect }) => {
   };
   const names = ['Requirements review', 'Quality check', 'Process analysis', 'Supply documents', 'Project status report', 'References',
     'Drawing list', 'Release check', 'Meeting notes', 'Schedule', 'Glossary', 'Change history'];
+  const screenNames = ['Template gallery', 'Workflows', ...names];
   const code = title => `export default function(React){return function Screen(){return React.createElement('p',null,${JSON.stringify(`${title} screen`)});}}`;
   await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:names.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
     icon:i === 1 ? 'Table' : '', ...(artwork[i + 1] ? {iconDigest:`d${i + 1}`} : {}), primary:true, code:code(title), codeRevision:'1'})), receipt:{outcome:'success'}}}));
@@ -35,7 +36,7 @@ async (page, { expect }) => {
         labelsClamped:[...node.querySelectorAll('.activity-bar-label')].every(label => label.scrollWidth <= label.clientWidth + 1 && label.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(label).lineHeight) + 0.5)};
     });
     expect(layout).toMatchObject({beforeMore:true, aboveBottom:true, hiddenInert:true, labelsClamped:true});
-    expect(layout.shown + layout.hidden).toBe(names.length + 1);
+    expect(layout.shown + layout.hidden).toBe(screenNames.length);
     expect(layout.hidden).toBeGreaterThan(0);
     // Keyboard order skips hidden entries: More follows the last shown entry. Explorer and Assistant stay above every screen entry.
     const assistant = bar.locator('[data-activity-id="assistant"]');
@@ -59,7 +60,7 @@ async (page, { expect }) => {
     const search = page.getByRole('textbox', {name:'Search screens', exact:true});
     await expect(search).toBeFocused();
     const list = page.locator('.activity-more-list');
-    await expect(list.getByRole('button')).toHaveCount(names.length + 1);
+    await expect(list.getByRole('button')).toHaveText(screenNames);
     await search.fill('glossary');
     await expect(list.getByRole('button')).toHaveText(['Glossary']);
     await search.fill('nothing like this');
@@ -93,8 +94,8 @@ async (page, { expect }) => {
       });
       expect(reach, `More is whole and on top at 640x${height}`).toEqual({top:true, bottom:true, hit:true});
     }
-    // A tall window shows every entry without More.
-    await page.setViewportSize({width:1440, height:1200});
+    // The two built-in rows and twelve fixture screens all fit at this height.
+    await page.setViewportSize({width:1440, height:1280});
     await expect(more).toHaveCount(0);
     await expect(bar.getByRole('button', {name:'Change history', exact:true})).toBeVisible();
     // Names hidden in Settings: a narrower icon-only bar keeps accessible names, shows each name as a

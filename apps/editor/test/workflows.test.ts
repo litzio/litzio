@@ -125,6 +125,8 @@ test("a run passes values through short and long steps, stops at a failed step a
   assert.equal(registered.status, 200, JSON.stringify(registered));
   assert.deepEqual(registered.workflow, { id: "meeting", name: "회의 정리", steps: ["prepare", "transcribe", "label"] });
   assert.equal(registered.receipt.operation, "workflows.register");
+  assert.deepEqual((await call(service, "list")).workflows, [{ ...registered.workflow, triggerInputs: ["name"] }]);
+  assert.deepEqual((await call(service, "show", { id: FLOW.id })).workflow, { ...FLOW, triggerInputs: ["name"] });
 
   const { run: started } = await call(service, "start", { id: "meeting", input: { name: "weekly" } });
   const done = await until(service, started.id, ended);

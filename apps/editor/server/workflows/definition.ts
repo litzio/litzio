@@ -65,6 +65,22 @@ function references(value: unknown, at: string, found: { path: string; text: str
   return found;
 }
 
+function stepReferences(step: WorkflowDefinition["steps"][number], at: string) {
+  return step.kind === "approval"
+    ? [...references(step.title, `${at}.title`), ...references(step.message, `${at}.message`)]
+    : references(step.input ?? {}, `${at}.input`);
+}
+
+export function workflowTriggerInputs(definition: WorkflowDefinition): string[] {
+  const names = new Set<string>();
+  for (const [index, step] of definition.steps.entries()) {
+    for (const { reference } of stepReferences(step, `steps[${index}]`)) {
+      if (reference?.source === "trigger") names.add(reference.name);
+    }
+  }
+  return [...names];
+}
+
 /** Checks the format before comparing the definition with the current plugin declarations. */
 export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLookup): Promise<{ definition: WorkflowDefinition } | { issues: WorkflowIssue[] }> {
   const object = record(raw);
@@ -81,10 +97,7 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
     if (names.has(current.id)) {
       issues.push({ path: `${at}.id`, message: `Step id "${current.id}" is used more than once.` });
     }
-    const referenced = current.kind === "approval"
-      ? [...references(current.title, `${at}.title`), ...references(current.message, `${at}.message`)]
-      : references(current.input ?? {}, `${at}.input`);
-    for (const found of referenced) {
+    for (const found of stepReferences(current, at)) {
       const reference = found.reference;
       if (!reference) { issues.push({ path: found.path, message: `${found.text} is not a value reference. Use {{trigger.<name>}} or {{steps.<step id>.<name>}}.` }); continue; }
       if (reference.source !== "steps") continue; // Manual input is checked when a run reaches this step.

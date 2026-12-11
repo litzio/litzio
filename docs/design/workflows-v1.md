@@ -1,9 +1,9 @@
 # 업무 흐름 v1
 
 - Status: Implemented
-- Last verified: 2026-12-11 — 합성 플러그인으로 수동 실행·취소·중단([#2384](https://github.com/litzio/litzio/issues/2384)), 승인 대기의 줄 처리·복원과 CLI 승인·거절([#2386](https://github.com/litzio/litzio/issues/2386))을 확인했다.
+- Last verified: 2026-12-11 — 합성 플러그인으로 수동 실행·취소·중단, 승인 대기의 줄 처리·복원과 CLI 승인·거절, 브라우저에서 시작 값 입력·승인·알림 카드의 탭 열기를 확인했다.
 - Authority: [ADR-0025](../adr/0025-workflows.md), [ADR-0015](../adr/0015-shared-host-operations.md)
-- Scope: Host가 보관하는 흐름의 등록과 수동 실행, 플러그인·사람 승인 단계, 공용 작업 `workflows.*`와 CLI `workflows`.
+- Scope: Host가 보관하는 흐름의 등록과 수동 실행, 플러그인·사람 승인 단계, 공용 작업 `workflows.*`와 CLI `workflows`, Editor의 업무 흐름 화면과 승인 대기 알림.
 
 ## 흐름 파일
 
@@ -105,8 +105,8 @@
 | CLI `litzio workflows …` | 작업 입력 | 결과 |
 | --- | --- | --- |
 | `register <file>` | `{definition}` | `{workflow: {id, name, steps}, replaced}` |
-| `list` | `{}` | `{workflows: [{id, name, steps}]}` |
-| `show <id>` | `{id}` | `{workflow}` — 등록한 정의 |
+| `list` | `{}` | `{workflows: [{id, name, steps, triggerInputs}]}` |
+| `show <id>` | `{id}` | `{workflow}` — 등록한 정의와 `triggerInputs` |
 | `remove <id>` | `{id}` | `{id}` |
 | `start <id> [--input <json-file>]` | `{id, input?}` | `{run}` — `input` 객체가 `trigger` |
 | `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, createdAt, queuedAt, endedAt?, step?, title?, message?, startedAt?}]}` — 최근 순. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. |
@@ -118,6 +118,23 @@
 
 CLI는 `--host <origin> --json`이 필요하고 지정한 Host만 쓴다. 파일 입력의 UTF-8 BOM은 무시한다. 출력은 `{target, …응답}`이며 receipt가 `success`가 아니면 종료 코드 1이다. 보낸 뒤 응답을 받지 못한 쓰기 명령은 `outcome: "uncertain"`이다. 자동 재시도와 로컬 실행 전환은 없다.
 
+Host는 플러그인 입력과 승인 제목·메시지에 쓰인 시작 값 참조를 정의 검증과 같은 규칙으로 읽는다. `triggerInputs`에는 참조한 이름을 처음 나타난 순서대로 한 번씩 담는다.
+
+## Editor의 업무 흐름
+
+작업 막대 가운데 묶음에서 템플릿 갤러리 다음의 업무 흐름 항목이나 명령 센터의 **업무 흐름**으로 연다. 창에 하나인 작업 탭은 에디터 그룹 사이에서 이동할 수 있다. 닫은 탭 다시 열기는 작업 막대와 같은 진입점을 쓴다. 탭을 떼어내거나 새로고침 뒤 복원하는 동작은 설정 탭과 같은 수명을 따른다.
+
+**기다리는 것**은 승인 대기가 있을 때 나타난다. 승인 제목, 흐름 이름, 대기가 시작된 현지 시각과 메시지를 읽고 승인하거나 거절한다. **흐름**은 등록된 이름과 단계 수를 보이고 각 흐름에서 실행한다. 시작 값이 있으면 먼저 대화상자에서 받는다. `file`은 Host의 파일 선택 창으로 고르고, `name`도 요구하면 확장자를 뺀 파일 이름을 채운 뒤 고칠 수 있다. 나머지 값은 이름이 붙은 한 줄 입력으로 받는다. 파일 선택 창은 Host가 열람할 수 있는 폴더의 일반 파일을 보여 준다.
+
+**실행**은 최근 순이며 흐름 이름, 상태, 단계 또는 실패 이유와 시작 시각을 보인다. 흐름 이름을 고르면 실행 상세에서 단계별 상태와 시각, 승인 문구, 실패 이유와 플러그인 결과 값을 본다. 머리의 돌아가기 버튼은 실행 목록으로 돌아간다. 진행 중인 실행은 취소, 승인 대기는 승인·거절, 실패·중단·취소된 실행은 다시 실행을 제공한다. 다른 곳에서 먼저 승인하거나 거절했으면 목록을 갱신한다. 저장 실패는 공용 알림 센터에 표시한다.
+
+주 창은 Host에 연결돼 있는 동안 약 2초마다 실행 목록을 읽는다. 업무 흐름 화면과 알림 센터는 그 목록을 함께 쓰고 화면에서 한 작업 직후 목록을 다시 읽는다. 승인 대기는 탭을 닫은 동안에도 흐름 이름과 승인 제목을 담은 경고 카드로 나타난다. 카드의 **업무 흐름 열기**로 탭을 연다. 같은 대기는 한 항목으로 유지하고 승인이 처리되거나 실행이 취소되면 제거한다. 대기 알림은 주 창에 표시한다.
+
+1440px 밝음 [목록](assets/workflows-2390/list-1440-light.png) · [실패 상세](assets/workflows-2390/detail-failed-1440-light.png) · [시작 값](assets/workflows-2390/inputs-1440-light.png) · [승인 대기 알림](assets/workflows-2390/notification-1440-light.png) · [빈 상태](assets/workflows-2390/empty-1440-light.png).
+[1440px 어두움](assets/workflows-2390/list-1440-dark.png) · [1920×1080 밝음](assets/workflows-2390/list-1920-light.png) · [640px 한국어 어두움](assets/workflows-2390/list-ko-640-dark.png).
+
 ## 검증
+
+`pnpm browser:test workflows`는 브라우저에서 파일을 골라 시작 값을 입력하고, 승인 대기를 승인해 실행을 끝낸 뒤, 탭을 닫은 상태에서 새 승인 대기가 카드로 들어오는 과정과 카드에서 탭 열기를 검증한다.
 
 `pnpm --filter @litzio/editor exec tsx --test test/workflows.test.ts`가 합성 플러그인으로 등록 거부, 값 넘기기, 단계 실패와 다시 실행, 차례 실행과 취소, Host 종료·재시작 뒤 `interrupted`와 `waiting`의 복원, 승인 뒤 줄 순서, 거절·중복 처리·저장 실패, CLI의 Host 작업 호출을 확인한다. 실제 회의록 플러그인의 전사, 큰 실행 기록, 여러 Host 프로세스가 한 데이터 폴더를 함께 쓰는 경우는 확인하지 않았다.

@@ -242,6 +242,23 @@ for (const name of scenarios) {
       { id: "fixture.convert", name: "Document tools", label: "Convert document", extensions: [".docx", ".eml", ".pdf", ".md", ".excalidraw.svg"] },
       { id: "fixture.mail", name: "Mail tools", label: "Inspect message", extensions: [".eml", ".svg"] },
     ].map(plugin => ({ ...plugin, directory: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", plugin.id) }));
+    if (name === "workflows") {
+      mkdirSync(pluginDirectory, { recursive: true });
+      mkdirSync(pluginFolder, { recursive: true });
+      writeFileSync(path.join(pluginFolder, "sample.wav"), "Synthetic recording.");
+      writeCodePluginManifest(pluginDirectory, {
+        id: "fixture.workflow", name: "Workflow fixture", entry: "host.mjs", screen: "screen.jsx",
+        operations: [{ id: "prepare", title: "Prepare recording", effect: "read", scope: "host", workflow: true,
+          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } } },
+          outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } } }],
+      });
+      writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate() {
+        return { operations: { prepare({name}) {
+          if (name === "Unavailable recording") throw new Error("The recording could not be read.");
+          return { name };
+        } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
+      }`);
+    }
     if (name === "plugin-multi-screens") {
       mkdirSync(pluginDirectory, { recursive: true });
       mkdirSync(pluginFolder, { recursive: true });

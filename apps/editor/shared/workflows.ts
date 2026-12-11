@@ -9,6 +9,7 @@ export type WorkflowAction = typeof WORKFLOW_ACTIONS[number];
 export type WorkflowPluginStep = { id: string; kind: "plugin"; operation: string; input?: Record<string, unknown> };
 export type WorkflowApprovalStep = { id: string; kind: "approval"; title: string; message?: string };
 export type WorkflowDefinition = { id: string; name: string; steps: (WorkflowPluginStep | WorkflowApprovalStep)[] };
+export type WorkflowSummary = Pick<WorkflowDefinition, "id" | "name"> & { steps: string[]; triggerInputs: string[] };
 
 /** Words of ADR-0025 and the plugin job lookup convention; `queued` also marks a step not yet started. */
 export type WorkflowRunState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";

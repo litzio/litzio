@@ -1,0 +1,112 @@
+import { useEffect, useState } from "react";
+import type { WorkflowRun, WorkflowRunState, WorkflowRunSummary } from "../../shared/workflows.ts";
+import { Button } from "../components/ui/button.tsx";
+import { Row, Section } from "../components/ui/row.tsx";
+import { Status } from "../components/ui/status.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
+import type { HostClient } from "../host-client.ts";
+import { i18n } from "../i18n.ts";
+import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
+
+const states = {
+  queued: ["Queued", "neutral"],
+  running: ["Running", "progress"],
+  waiting: ["Waiting for approval", "warning"],
+  succeeded: ["Succeeded", "ok"],
+  failed: ["Failed", "error"],
+  cancelled: ["Cancelled", "neutral"],
+  interrupted: ["Interrupted", "warning"],
+} as const satisfies Record<WorkflowRunState, readonly [string, string]>;
+
+export function RunStatus({ state }: { state: WorkflowRunState }) {
+  const [label, tone] = states[state];
+  return <Status variant="plain" label={i18n.t(label)} tone={tone} />;
+}
+
+export function WorkflowTime({ value }: { value: string }) {
+  const text = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return <time className="type-helper workflow-time" dateTime={value}>{text}</time>;
+}
+
+export type ChangeRun = (change: WorkflowChange) => void;
+
+export function RunActions({ run, change, disabled, approvalOnly = false }: {
+  run: WorkflowRunSummary; change: ChangeRun; disabled: boolean; approvalOnly?: boolean;
+}) {
+  const { id, step, state } = run;
+  const approval = state === "waiting" && step;
+  const cancellable = state === "queued" || state === "running" || state === "waiting";
+  const retryable = state === "failed" || state === "cancelled" || state === "interrupted";
+  return <>{approval && <>
+    <Button variant="outline" size="sm" disabled={disabled} onClick={() => change({ action: "approve", run: id, step })}>{i18n.t("Approve")}</Button>
+    <Button variant="outline" size="sm" disabled={disabled} onClick={() => change({ action: "reject", run: id, step })}>{i18n.t("Reject")}</Button>
+  </>}
+    {!approvalOnly && cancellable && <Button variant="outline" size="sm" disabled={disabled}
+      onClick={() => change({ action: "cancel", run: id })}>{i18n.t("Cancel run")}</Button>}
+    {!approvalOnly && retryable && <Button variant="outline" size="sm" disabled={disabled}
+      onClick={() => change({ action: "retry", run: id })}>{i18n.t("Run again")}</Button>}
+  </>;
+}
+
+export function WaitingList({ runs, change, disabled }: { runs: WorkflowRunSummary[]; change: ChangeRun; disabled: boolean }) {
+  const waiting = runs.filter(run => run.state === "waiting");
+  return waiting.length ? <Section title={i18n.t("Waiting for you")}>{waiting.map(run =>
+    <Row key={run.id} label={run.title || i18n.t("Waiting for approval")} description={
+      <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} />}
+        {run.message && <span className="workflow-approval-message">{run.message}</span>}</div>
+    }><div className="workflow-actions"><RunActions run={run} change={change} disabled={disabled} approvalOnly /></div></Row>
+  )}</Section> : null;
+}
+
+export function RunRow({ run, client, active, change, disabled, open }: {
+  run: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
+  open(control: HTMLButtonElement): void;
+}) {
+  const { id, state, endedAt } = run;
+  const [failure, setFailure] = useState<{ endedAt?: string; message?: string }>();
+  useEffect(() => {
+    if (!active || state !== "failed" || (failure && failure.endedAt === endedAt)) return;
+    const abort = new AbortController();
+    // The run summary carries the failing step. Read the work's error from its durable detail once.
+    void readWorkflows(client, { action: "run-show", run: id }, abort.signal).then(({ run }) => {
+      if (!abort.signal.aborted && run.endedAt === endedAt) {
+        setFailure({ endedAt, message: run.steps.find(step => step.state === "failed")?.error?.message });
+      }
+    }).catch(() => {});
+    return () => abort.abort();
+  }, [active, client, endedAt, failure, id, state]);
+  const reason = state === "failed" && failure?.endedAt === endedAt ? failure?.message : undefined;
+  const detail = reason || run.title || run.step;
+  return <Row label={<Button variant="ghost" size="sm" className="workflow-run-link" onClick={event => open(event.currentTarget)}>
+    {run.name}
+  </Button>} description={<div className="workflow-meta">
+    <RunStatus state={run.state} />
+    {detail && <Tooltip><TooltipTrigger render={<span className="workflow-clip" tabIndex={0} />}>{detail}</TooltipTrigger>
+      <TooltipContent>{detail}</TooltipContent></Tooltip>}
+    <WorkflowTime value={run.createdAt} />
+  </div>}><div className="workflow-actions"><RunActions run={run} change={change} disabled={disabled} /></div></Row>;
+}
+
+function ResultValue({ value }: { value: unknown }) {
+  if (value === null) return <span>{i18n.t("No value")}</span>;
+  if (Array.isArray(value)) return <ul className="workflow-result-list">{value.map((item, index) => <li key={index}><ResultValue value={item} /></li>)}</ul>;
+  if (typeof value === "object" && value) return <dl className="workflow-result-object">{Object.entries(value).map(([key, item]) =>
+    <div key={key}><dt className="type-value-name">{key}</dt><dd><ResultValue value={item} /></dd></div>)}</dl>;
+  return <span>{String(value)}</span>;
+}
+
+export function RunDetails({ run }: { run: WorkflowRun }) {
+  return <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
+    const definition = run.definition.steps[index];
+    return <Row key={step.id} label={step.title ?? (definition?.kind === "approval" ? definition.title : step.id)}
+      description={<div className="workflow-meta">
+        <RunStatus state={step.state} />
+        {step.startedAt && <WorkflowTime value={step.startedAt} />}
+        {step.endedAt && <WorkflowTime value={step.endedAt} />}
+        {step.error && <span className="workflow-approval-message">{step.error.message}</span>}
+        {step.message && <span className="workflow-approval-message">{step.message}</span>}
+      </div>}>{step.result !== undefined && <div className="workflow-result type-body">
+        <span className="type-value-name">{i18n.t("Step result")}</span><ResultValue value={step.result} />
+      </div>}</Row>;
+  })}</Section>;
+}

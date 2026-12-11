@@ -65,6 +65,7 @@
 - `packages/cli/` — `@litzio/core`의 얇은 명령줄 인터페이스. 문서 의미나 AST 처리 로직을 구현하지 않는다.
 - `packages/plugin-sdk/` — 플러그인의 공통 manifest·schema·Host SDK와 제작 계약.
 - `apps/editor/src/views/` — 플러그인의 React 화면 코드·단일 연결의 화면 수명·공통 부품·새 문서 저장. [화면 코드 계약](docs/design/plugin-screens-v1.md)을 따른다.
+- `apps/editor/src/workflows/` — 업무 흐름 탭의 목록·상세·시작 값, 창의 실행 목록 조회와 승인 대기 알림을 소유한다. [업무 흐름 계약](docs/design/workflows-v1.md)을 따른다.
 - `packages/file-commit/` — CLI와 Editor Host가 공유하는 Node 전용 파일 교체(revision 확인, temporary sibling, rename). 문서 의미를 알지 않는다.
 - `apps/editor/server` — 공용 HTTP Host handler. [ADR-0017](docs/adr/0017-bundled-client-and-official-ai.md)에 따라 AI는 daemon 공식 기능이며 AI 수명은 daemon을 따른다. `assistant-host.ts`가 공식 AI를 직접 구성하고 `shared/assistant.ts`가 중립 계약을 소유한다. `plugins/`는 대상 Host의 플러그인 실행·reload·secret·제작 작업을, `workflows/`는 업무 흐름의 정의 검증·보관·실행기·공용 작업을 소유한다. 자산·비서 모듈은 라우터인 `document-api.ts`를 가져오지 않고 `document-reader.ts`·`document-path.ts`에서 가져온다.
 - `apps/editor/server/assistant-conversations.ts` — 대화·제출·질문·권한 scope와 이벤트 처리의 메모리 수명. `assistant-provider-items.ts`·`assistant-conversation-display.ts`·`assistant-references.ts`·`assistant-conversation-index.ts`는 각각 공급자 값 변환·표시용 축약·참조 검증·metadata 파일 I/O를 소유한다.
