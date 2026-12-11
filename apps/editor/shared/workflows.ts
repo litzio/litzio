@@ -13,6 +13,9 @@ export const WORKFLOW_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat
 export type WorkflowScheduleTrigger = { kind: "interval"; minutes: number }
   | { kind: "daily"; time: string; days?: (typeof WORKFLOW_WEEKDAYS[number])[] };
 export type WorkflowDefinition = { id: string; name: string; triggers?: (WorkflowFolderTrigger | WorkflowScheduleTrigger)[]; steps: (WorkflowPluginStep | WorkflowApprovalStep)[] };
+export type WorkflowSummary = Pick<WorkflowDefinition, "id" | "name"> & {
+  steps: string[]; triggers: NonNullable<WorkflowDefinition["triggers"]>; enabled: boolean; nextRunAt?: string; triggerInputs: string[];
+};
 
 /** Words of ADR-0025 and the plugin job lookup convention; `queued` also marks a step not yet started. */
 export type WorkflowRunState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";
