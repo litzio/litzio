@@ -156,6 +156,15 @@ const COMMANDS: CommandSpec[] = [
       "Create file: {name, words?: [{text, color}], path?: absoluteDocumentPath}. The optional application is saved with the set.",
       "Update file: {name?, words?: [{text, color}]}. Use color:null to remove the entry. All writes accept --if-revision.",
       "Uses absolute Host paths and only the named Host. Re-read after uncertainty. No dry run or automatic retry."] },
+  { name: "workflows", group: "Serve", summary: "Register and run workflows on a target Host",
+    usage: `${brand.cliCommand} workflows <command> --host <origin> --json`,
+    details: ["register <file> | list | show <id> | remove <id> | start <id> [--input <json-file>]",
+      "runs [<id>] | run-show <run> | cancel <run> | retry <run>",
+      "Workflow file: {id, name, steps: [{id, kind: \"plugin\", operation: \"<pluginId>.<operationId>\", input?}]}. Steps run in order; a failed or cancelled step ends the run.",
+      "Step input may use {{trigger.<name>}} for start --input values and {{steps.<step id>.<name>}} for an earlier step's result.",
+      "Registration refuses unknown operations, operations without workflow: true, folder-scoped operations and undeclared result names, listing each issue. Registering an existing ID replaces it; runs keep the definition they started with.",
+      "Steps call public plugin operations like operation invoke, including writes. Retry continues from the step that did not succeed; a retried write step may write twice, so check its target first.",
+      "Uses only the named Host. No automatic retry or local fallback."] },
   { name: "assistant", group: "Serve", summary: "Read or configure official Assistant settings",
     usage: `${brand.cliCommand} assistant import-image <document> --source <absolute-image-path> | assistant delete <id> --host <origin> | assistant rename <id> --title <text> --host <origin> | assistant archive <id> --host <origin> | assistant unarchive <id> --host <origin> | assistant settings | assistant configure --file <json-file> | assistant provider-log <id> <codex|copilot|ollama> --host <origin> | assistant provider-update <codex|copilot> [--check] --host <origin> | assistant conversations --host <origin> | assistant conversation <id> --host <origin> | assistant answer <id> --file <json-file> --host <origin>`, details: ["configure takes the complete Assistant settings snapshot; validation errors name the field and allowed values or reason. Uses the same Host operation as HTTP; failures exit nonzero.", "rename, archive and unarchive change only the history entry; archive keeps everything and hides the conversation from the default history, and sending a message unarchives it. conversations lists the target Host history and known activity in last-send order; a conversation waiting on a plain question the Host can still deliver an answer to lists it as activity.userInput (turnId, requestId, questions), the values answer takes; permission approvals and secret forms list the summary and an opaque request ID when available. Read their full requests with conversation. conversation explicitly reopens the target Host snapshot without starting a turn. answer takes { turnId, requestId, answers } and uses the same question validation and provider delivery as the chat. No local fallback or automatic retry.", "provider-update takes the executable (copilot also runs the Ollama provider) and runs its own update command on the target Host, waits for it and prints the run (status, exitCode, output) with the re-read version; it fails when the update fails or another update of that CLI is running. --check only prints the installed version, the latest public release status (current, available or unknown) and the last run."] },
   {
@@ -1562,6 +1571,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
   }
   if (args[0] === "app-reset" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./app-reset.ts")).appResetCli(args.slice(1));
   if (args[0] === "highlight-sets" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./highlight-sets.ts")).highlightSetsCli(args.slice(1));
+  if (args[0] === "workflows" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./workflows.ts")).workflowsCli(args.slice(1));
   if (["plugins", "operation"].includes(args[0]) && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./plugins.ts")).pluginCli(args);
   if (args[0] !== "assistant" || args.includes("--version") || isCommandHelpRequest(args.slice(1))) return runCli(args);
   try {

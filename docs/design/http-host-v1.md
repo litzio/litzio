@@ -310,7 +310,7 @@ If choosing an authenticated proxy, configure it to authenticate **every path** 
 
 The listener accepts only configured Host authorities and exact origins. Writes require Origin; cross-site API/media requests are rejected except for the exact bundled Desktop origin above. It emits no wildcard CORS headers and does not infer trust from `Forwarded`/`X-Forwarded-*`. JSON routes require `application/json`. Malformed/duplicated query parameters and malformed encoded paths are rejected. GET/HEAD with bodies are rejected; unknown routes fail without SPA fallback.
 
-For HTTP POST requests and file moves made with `--host`, the CLI sends the target Host's exact origin in the `Origin` header. This covers file operations, Assistant conversation and provider operations, highlight sets, and plugins.
+For HTTP POST requests and file moves made with `--host`, the CLI sends the target Host's exact origin in the `Origin` header. This covers file operations, Assistant conversation and provider operations, highlight sets, plugins and workflows.
 
 | Limit | Value |
 | --- | --- |
@@ -372,6 +372,10 @@ The requested file must exist within the receiving window's opened folders and t
 The existing Explorer `GET /api/folder-version` poll carries the window ID (`openWindow`), opened root paths and identities (`openRoots`), and `openTake=1` when visible. It delivers `openFiles` to the requesting window alone and drops queued items for closed folders. Hidden windows with opened folders refresh their scope without taking requests. Closing the last folder sends one empty scope update and stops the Explorer poll. Window scopes expire after 90 seconds without a poll. Scope, submission-to-window association and pending requests live only in the running Host. See [Assistant presentation](main-agent-v1.md#결과물-자동-열기-2327) for tab placement.
 
 While a window has subscribed plugin screens, it can request `screenSignals` in the same check, including with an empty Explorer. Each entry identifies a subscribed plugin and the window's last observed cursor. The response is uncached and reading it does not consume the signals. See [plugin screen channels](plugin-screens-v1.md#화면-사이-신호-2208).
+
+## Workflows (#2384)
+
+`POST /api/workflows` carries the Host operations `workflows.register|list|show|remove|start|runs|run-show|cancel|retry` as `{action, …}` JSON (1 MiB body limit). Every response has a Host-scope receipt; refusals return `{error, code, issues?, receipt}` with 400, 404 or 409. CLI `litzio workflows <command> --host <origin> --json` sends the same requests to the named Host only. Inputs, results, run states and the files kept under the Host data folder's `workflows/` are defined in the [workflow contract](workflows-v1.md).
 
 ## Read-only document comparison (#1201)
 

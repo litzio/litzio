@@ -50,6 +50,16 @@
 | Host가 보관하는 자격 증명 | 비밀값 | Secret | secrets |
 | 비서에게 제공하는 지침 | 스킬 | Skill | skills |
 
+## 업무 흐름
+
+현재 계약은 [ADR-0025](../adr/0025-workflows.md)와 [업무 흐름 계약](../design/workflows-v1.md)을 따른다.
+
+| 개념 | 한국어 | 영어 | 코드 |
+|---|---|---|---|
+| 차례로 하는 일의 정의 하나 | 흐름 | Workflow | `workflows`, `WorkflowDefinition` |
+| 흐름 안의 일 하나 | 단계 | Step | `steps` |
+| 흐름을 한 번 돌린 기록 | 실행 | Run | `WorkflowRun`, `runs` |
+
 ## 비서의 활성 문서 (#1360)
 
 활성 문서는 메시지를 보낼 때 보고 있는 파일의 경로이며 내용은 저장본 기준이다. 문서 탭이면 그 문서, 플러그인 화면 탭이면 [화면이 다루는 파일](../design/plugin-screens-v1.md#화면이-다루는-파일-2236)이다. 문서 참조 칩, 권한 scope, 대화 관찰과 문서 변경 보기·되돌리기와 구별한다.

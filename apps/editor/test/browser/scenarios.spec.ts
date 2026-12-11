@@ -276,7 +276,10 @@ for (const name of scenarios) {
         const [voltage, setVoltage] = React.useState();
         const key = fileOpen?.path ?? "voltage";
         React.useEffect(() => {
-          const read = () => storage.get(key).then(setVoltage);
+          const read = () => storage.get(key).then(setVoltage).catch(error => {
+            // Closing the tab can cancel this screen's pending read.
+            if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
+          });
           const stop = channel.subscribe(message => { if (message.type === "updated") void read(); });
           void read();
           return stop;

@@ -22,6 +22,7 @@ import { SDK_VERSION } from "@litzio/plugin-sdk";
 import type { HostServices } from "./host-services.ts";
 import { HIGHLIGHT_API, HIGHLIGHT_REQUEST_BYTES } from "../shared/highlight-sets.ts";
 import { HighlightError, supportsHighlightPath } from "./highlight-sets.ts";
+import { WORKFLOW_REQUEST_BYTES, WORKFLOWS_API } from "../shared/workflows.ts";
 import { MAX_ASSET_BYTES } from "../shared/asset-policy.ts";
 import { ImageValidationError, validateImage } from "./image-validation.ts";
 import fs, { readFileSync, statSync } from "node:fs";
@@ -288,6 +289,15 @@ export async function handleDocumentRequest(
       if (error instanceof HighlightError) sendJson(res, error.status, { error: error.message, code: error.code });
       else failure(error);
     }
+    return;
+  }
+  if (url === WORKFLOWS_API && services?.workflows) {
+    if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+    try {
+      const input: unknown = JSON.parse(decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, WORKFLOW_REQUEST_BYTES))));
+      const { status, body } = await services.workflows.execute(input);
+      sendJson(res, status, body);
+    } catch (error) { failure(error); }
     return;
   }
   if (url === "/api/local-write-statistics" || url === "/api/local-write-status") {
