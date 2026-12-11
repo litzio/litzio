@@ -205,9 +205,7 @@ When both Web Locks and SharedWorker are unavailable, **Move to new window** is 
 
 Both directions hand off the applied content, saved baseline and path-based recovery record after the destination can accept it. Pending document operations and unapplied property drafts must finish first. The receiving editor starts its own selection and Undo history. Opening the same normalized document in the main window asks the detached window to come forward. Relative file links from the detached document use the main window's existing file-opening flow and opened-folder scope. Moving or deleting the document through Explorer requires returning its tab first.
 
-Creating a document at a path owned by a detached window is refused and asks that window to come forward. The main window also checks the Host's normalized path before opening the created file. Explorer and Figure properties refuse to rename an image when a document detached from that window has unsaved work in the same Root. Explorer asks the user to save the document or return it to the main window through the notification center. [Figure properties](figure-authoring-v1.md) keeps the drafts and shows the guidance in the form.
-
-The image rename interaction at 1440px shows the [rename dialog](assets/detached-document-windows-2221/2222-detached-image-rename-before-1440.png) and the refusal in the notification center in [English light](assets/detached-document-windows-2221/2222-detached-image-rename-1440.png) and [Korean dark](assets/detached-document-windows-2221/2222-detached-image-rename-1440-dark.png).
+Creating a document at a path owned by a detached window is refused and asks that window to come forward. The main window also checks the Host's normalized path before opening the created file. Explorer and Figure properties refuse to rename an image when a document detached from that window has unsaved work in the same Root. The Explorer name input shows the save or return guidance beneath the filename. [Figure properties](figure-authoring-v1.md) keeps the drafts and shows the guidance in the form.
 
 The detached document tab close button uses the existing Save, Don’t save and Cancel dialog. Window controls use the platform unload prompt. Closing a detached screen window closes its screen tab. A browser main window checks its detached documents before unloading, then requests each child to close through its own unload guard. A child that stays open keeps its tab. A newly opened main window checks the live detached owners before restoring a tab. Browsers use Web Locks for that check, or a same-origin SharedWorker on plain HTTP where Web Locks are unavailable. Desktop asks each detached window to close before closing the main window. Only the main window writes open-tab preferences. Restarting restores remembered documents and available plugin screens as main-window tabs when their detached windows have closed during shutdown. See [Desktop windows](desktop-distribution-v1.md#detached-document-windows-2221).
 
@@ -482,13 +480,12 @@ toolbar, F2 or Delete entries. Target-local data supplies IDs, labels, icons, vi
 there is no global registry. Separators distinguish opening, chat and information, plugin
 actions, path copying, and duplicate/rename/delete. The shared ContextMenu inserts a separator only
 between adjacent visible action groups. Keyboard menu navigation is independent of tree arrows; Escape
-restores the target row. Choosing an action hands focus to its shared dialog.
+restores the target row. Choosing Rename hands focus to its name input. Choosing Delete hands focus to its confirmation dialog.
 
-Rename uses a small dialog with the selected stem and a separate immutable extension, matching
-New file shell controls. Cancel/Escape/outside dismissal restores the row. Invalid names and
-collisions retain input and show the reason. Image rename updates saved native Figure references
+[Rename](#explorer-name-input-2409) edits the existing file row and selects its stem.
+Image rename updates saved native Figure references
 under the opened folder. Dirty referring tabs in this window refuse with document names and
-save-first guidance; clean affected tabs reload before the dialog closes. Skipped unreadable or
+save-first guidance; clean affected tabs reload before the name input closes. Skipped unreadable or
 non-native Markdown files are named in a notice. [Host checking and rollback](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b)
 include saved and applied unsaved work; [session behavior](editing-session-save-v1.md#referenced-image-rename-504)
 defines the same-window boundary and other-window Save conflicts.
@@ -504,14 +501,14 @@ Rename updates open tab paths, session locators and matching recovery record/sna
 without rereading the file or replacing its Tiptap editor. Unsaved content, property drafts, selection
 and Undo/Redo remain. Existing Figure NodeViews, future image uploads and asset callbacks read
 the new locator. Both operations update remembered tab navigation and loaded parent listings.
-After Rename, focus returns to the renamed row, including when it first appears as the dialog
+After Rename, focus returns to the renamed row, including when it first appears as the name input
 closes. The file-operation inert guard is removed in the same DOM commit, before the Explorer's
 layout focus restoration (#999).
 Recovery storage failure after a completed disk operation is reported explicitly for manual review.
 
 ### Image rename guidance (#504)
 
-The rename dialog names unsaved referring tabs and asks the user to save them. [Referenced image rename](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b) owns preflight and rollback.
+The name input’s error names unsaved referring tabs and asks the user to save them. [Referenced image rename](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b) owns preflight and rollback.
 
 ### Explorer file move (#2201)
 
@@ -535,11 +532,11 @@ Duplicate in a file row's context menu copies the file into its own folder as
 `<name> (사본).<ext>`, then `(사본 2)` and so on. Folders do not offer it. The copy is made from the
 saved file; an open tab's unsaved changes stay in that tab and are not copied. The menu item's
 hover/keyboard-focus Tooltip says the copy uses the saved content. The Explorer lists and focuses
-the copy and opens the existing Rename dialog for it without opening a tab. Cancel keeps the copy
-name. Failures use the notification center. [Host operation](filesystem-host-boundary-v1.md#file-duplicate-2237).
+the copy and focuses its inline Rename input without opening a tab. Cancel keeps the copy
+with its generated name. Failures before the copy exists use the notification center. [Host operation](filesystem-host-boundary-v1.md#file-duplicate-2237).
 
 1440px 한국어 밝은 화면에서 [메뉴와 안내](assets/explorer-duplicate-2237/menu-1440-ko-light.png) ·
-[사본의 이름 바꾸기](assets/explorer-duplicate-2237/rename-1440-ko-light.png)를 확인한다.
+[사본의 이름 바꾸기](assets/explorer-inline-2409/duplicate-rename-1440-ko-light.png)를 확인한다.
 
 ## Document settings placement (#554)
 
@@ -716,19 +713,26 @@ being opened automatically from disk. Restoration alone does not rewrite prefere
 user Open/New, Close, recovery Restore or tab selection remembers the current list. An empty list
 keeps the start screen. See [startup precedence and recovery](editing-session-save-v1.md#tab-navigation-memory-383).
 
-A folder heading's `+` opens the New filename form without work-loss confirmation. Its Location field shows the destination and lists the
-opened folders and every sub-folder their trees have listed, each named from its opened folder
-(`docs`, `docs\guides`). Overlapping trees contribute each Host-normalized path only once: the first
-occurrence in opened-folder order, then tree order, supplies its position and label. It starts at the open document's folder when that is inside the
-heading's folder, otherwise at that folder. Expanding or collapsing folders never changes it.
-New asks for a filename, adds `.md` if omitted and uses the existing creation checks; success
-opens the document in a new tab and lists its folder again. When the modal closes after successful creation,
-focus moves to the first paragraph for immediate typing. Cancel/Escape, including after a
-rejected creation, returns focus to the New button.
-The start screen, Files area and command center also enter this same creation flow (#553).
+### Explorer name input (#2409)
+
+A folder heading's `+` starts a document at that root. Folder menus start a document
+or folder as the first child of their target, expanding it as needed. File Rename
+replaces the name in its existing row. The original filename is filled and the
+stem is selected. The Host preserves the extension. Enter confirms, and submitting
+the original name closes the input without a write. A composing Enter belongs to
+the IME, and navigation keys edit the input while it has focus.
+
+Esc, leaving the input or clicking outside cancels the draft before submission and
+returns focus to the invoking button or row. Only one name input is active per
+Explorer. After Enter the input waits for the Host result. A rejected name or
+request keeps the value and focus and shows [FieldError](ui-patterns-v1.md#p07-입력-오류와-알림-센터)
+below the input, taking space within the tree. Successful creation focuses the
+new document's first paragraph or the new folder row. Successful rename focuses
+the renamed row. The same row and controls work in the narrow Explorer overlay.
 See [Folder New](folder-picker-v1.md#new-document-in-a-sidebar-folder).
-The folder menu's New folder… uses the same Location and starting destination for a folder name;
-success shows the folder in the tree; creation and cancellation return focus to the same More actions trigger. See [New folder](folder-picker-v1.md#new-folder).
+
+1440px 한국어 밝은 화면에서 [이름 바꾸기](assets/explorer-inline-2409/rename-1440-light.png)와
+[같은 이름 오류](assets/explorer-inline-2409/error-1440-light.png)를 확인한다.
 
 ### New document entry (#553)
 
@@ -747,8 +751,7 @@ no document. Both cancellations return focus to the invoking control, or the Sid
 in the picker; a failed creation stays in the filename form.
 
 With opened folders, the common entry defaults to the current document's containing folder in
-its opened tree, or the first opened folder if none contains that document. The per-folder `+`
-retains its section-specific default. The form is titled **New document / 새 문서** and explains
+its opened tree, or the first opened folder if none contains that document. The form is titled **New document / 새 문서** and explains
 the `.md` suffix once. All entries reuse Host/Core creation and the existing tab/focus protections;
 no temporary untitled document, autosave, new semantic operation or CLI command is introduced.
 
@@ -2215,8 +2218,8 @@ File activation (including PDF), task navigation (Settings, Template
 gallery and plugin screens), outside pointer and Escape dismiss the
 overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
 to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
-control may take focus through its normal action. Portalled menus/dialogs keep their
-own dismissal boundary and do not collapse Explorer underneath their return target.
+control may take focus through its normal action. Portalled menus, dialogs and the
+Explorer name input dismiss first, keeping their return targets visible.
 The tree stays mounted; folder expansion and scroll state remain. Wide-window user
 collapse/expand choices survive narrow-window use; overlay choices do not replace them.
 Both navigation overlays reuse z-index 4; the later-painted right Document panel wins

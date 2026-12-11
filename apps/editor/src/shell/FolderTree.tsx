@@ -2,12 +2,12 @@ import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
-import { FileActionDialog, type DuplicateFileHandler, type FileAction, type FileActionHandler } from "./FileActionDialog.tsx";
+import { FileActionDialog, type DuplicateFileHandler, type FileActionHandler } from "./FileActionDialog.tsx";
 import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, FileArchive, FileAudio, FileChartColumn, FileCode, FileSpreadsheet, FileText, FileType, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
@@ -21,6 +21,7 @@ import { treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "
 import { EXPLORER_SORTS, type ExplorerSort } from "./explorer-sort.ts";
 import type { TabPlacement } from "../document-tabs.ts";
 import type { StartFileDrag } from "./useEditorTabDrag.ts";
+import { ExplorerNameInput, type CreateExplorerItem, type ExplorerNameEdit, type ExplorerNameTarget } from "./ExplorerNameInput.tsx";
 
 type FolderTreeProps = {
   onCopyPath?(path: string): void;
@@ -45,8 +46,10 @@ type FolderTreeProps = {
   dropFolder?: string;
   onOpenRight?(path: string): void;
   openRightDisabled?: boolean;
-  onNew?(button: HTMLElement, path?: string): void;
-  onNewFolder?(button: HTMLElement, path?: string): void;
+  nameEdit?: ExplorerNameEdit;
+  onStartName(target: ExplorerNameTarget, origin: HTMLElement, client?: HostClient): void;
+  onCloseName(edit: ExplorerNameEdit, restoreFocus: boolean): void;
+  onCreate: CreateExplorerItem;
   onOpenFolder(returnFocus: HTMLElement | null): void;
   onRevealFolder?(path: string): void;
   onRefresh(): void;
@@ -85,7 +88,9 @@ function fileIconKind(entry: TreeItem["entry"], html: boolean): keyof typeof fil
 }
 
 /** Shared folder actions; child rows select only operations supported for their path. */
-export function folderActions(props: Pick<FolderTreeProps, "onCopyPath" | "onNew" | "onNewFolder" | "onOpenFolder" | "onRevealFolder" | "onRefresh" | "onClose">,
+export function folderActions(props: Pick<FolderTreeProps, "onCopyPath" | "onOpenFolder" | "onRevealFolder" | "onRefresh" | "onClose"> & {
+  onNew?: (origin: HTMLElement) => void; onNewFolder?: (origin: HTMLElement) => void;
+},
   root: string, button: () => HTMLElement | null): ContextMenuAction[] {
   return [
     { id: "new", group: "create", visible: !!props.onNew, label: i18n.t("New document…"), icon: <Plus aria-hidden="true" />, run: () => { const target = button(); if (target) props.onNew?.(target); } },
@@ -109,13 +114,16 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
   const moreActions = useRef<HTMLButtonElement>(null);
-  const actions = folderActions({ onCopyPath, onNew, onNewFolder, onOpenFolder, onRevealFolder, onRefresh, onClose }, tree.root, () => moreActions.current);
-  const [fileAction, setFileAction] = useState<{ action: FileAction; item: TreeItem; client: HostClient }>();
+  const create = (kind: "file" | "folder", origin: HTMLElement, parent = tree.root) => onStartName({ kind, parent }, origin);
+  const actions = folderActions({ onCopyPath,
+    onNew: origin => create("file", origin), onNewFolder: origin => create("folder", origin),
+    onOpenFolder, onRevealFolder, onRefresh, onClose }, tree.root, () => moreActions.current);
+  const [fileAction, setFileAction] = useState<{ item: TreeItem; client: HostClient }>();
   const actionReturn = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<string | null>(null);
   // Host paths are resolved, so only a filesystem root ends in a separator; it shows as itself.
@@ -134,25 +142,42 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
       onFolderFocused?.();
     }
   }, [focusFolder, tree, onFolderFocused]);
-  // A copy opens in Rename only once its row is listed and focused: the dialog then returns
-  // focus to the copy, never to its source row, which outlives the Rename.
+  // A copy starts its name edit only once it is listed and the request guard is gone.
   const renameCopy = useRef<{ path: string; client: HostClient } | undefined>(undefined);
   useLayoutEffect(() => {
-    if (pendingFocus.current && !fileAction) {
+    if (pendingFocus.current && !fileAction && !nameEdit) {
       const target = rows.current.get(pendingFocus.current);
       const copy = renameCopy.current?.path === pendingFocus.current ? renameCopy.current : undefined;
       // The duplicate request keeps the Explorer inert until its guard is removed.
-      if (target && !(copy && fileActionsDisabled)) {
+      if (target && !fileActionsDisabled) {
         actionReturn.current = target; target.focus(); pendingFocus.current = null;
         renameCopy.current = undefined;
         const item = copy && items.find(item => item.entry.path === copy.path);
-        if (item) setFileAction({ action: "rename", item, client: copy.client });
+        if (item) onStartName({ kind: "rename", entry: item.entry }, target, copy.client);
       }
     }
-  }, [tree, fileAction, fileActionsDisabled]);
+  }, [items, fileAction, fileActionsDisabled, nameEdit, onStartName]);
   const [focused, setFocused] = useState<string>();
   // One tab stop: the item last focused, else the open document, else the first item.
   const tabStop = [focused, documentPath].find(path => items.some(item => item.entry.path === path)) ?? items[0]?.entry.path;
+  const editInput = (edit: ExplorerNameEdit) => <ExplorerNameInput key={edit.id} edit={edit}
+    disabled={fileActionsDisabled}
+    submit={name => edit.kind === "rename"
+      ? onFileAction("rename", tree.root, edit.entry, name, undefined, edit.client)
+      : onCreate(edit.kind, tree.root, edit.parent, name, edit.client)}
+    finish={path => { pendingFocus.current = path || null; onCloseName(edit, false); }}
+    cancel={() => onCloseName(edit, true)} />;
+  const creationRow = (parent: string, depth: number) => {
+    if (!nameEdit || nameEdit.kind === "rename" || nameEdit.parent !== parent) return null;
+    const Icon = nameEdit.kind === "file" ? NotebookText : Folder;
+    return <li className="sidebar-tree-item sidebar-tree-item--input" role="treeitem"
+      aria-level={depth} style={{ "--tree-depth": depth } as CSSProperties}>
+      <span className="sidebar-tree-guides" aria-hidden="true" />
+      <Icon className="sidebar-tree-icon" aria-hidden="true"
+        style={nameEdit.kind === "file" ? { "--tree-file-color": "var(--id-color-explorer-file-document)" } as CSSProperties : undefined} />
+      {editInput(nameEdit)}
+    </li>;
+  };
 
   /** Focus the copy at its sorted position and open Rename. */
   async function duplicate(item: TreeItem) {
@@ -198,7 +223,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
           }}>{folderName}</span>
         </p>
         <div className="sidebar-folder-actions">
-          <Button hidden={!onNew} variant="ghost" size="icon-xs" aria-label={i18n.t("New document…")} title={i18n.t("New document…")} onClick={event => onNew?.(event.currentTarget)}>
+          <Button variant="ghost" size="icon-xs" aria-label={i18n.t("New document…")} title={i18n.t("New document…")} onClick={event => create("file", event.currentTarget)}>
             <Plus />
           </Button>
           <DropdownMenu>
@@ -222,19 +247,21 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
         </div>
       </div>} />
       <ul id={treeId} className="sidebar-tree" role="tree" aria-label={folderName} hidden={!tree.sectionExpanded} onKeyDown={keyDown}>
+        {creationRow(tree.root, 1)}
         {items.map(item => {
           const { entry } = item;
           const folder = entry.kind === "folder";
-          const choose = (action: FileAction) => {
+          const editing = nameEdit?.kind === "rename" && nameEdit.entry.path === entry.path ? nameEdit : undefined;
+          const chooseDelete = () => {
             actionReturn.current = rows.current.get(entry.path) ?? null;
-            setFileAction({ action, item, client: getHostClient() });
+            setFileAction({ item, client: getHostClient() });
           };
           const trashUnavailable = fileDeletion() !== "trash";
           const deleteFolder: ContextMenuAction = { id: "delete-folder", group: "remove", label: i18n.t("Delete folder…"), icon: <Trash2 aria-hidden="true" />, danger: true,
-            disabled: fileActionsDisabled || trashUnavailable, disabledReason: trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.") : undefined, run: () => choose("delete") };
+            disabled: fileActionsDisabled || trashUnavailable, disabledReason: trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.") : undefined, run: chooseDelete };
           const folderMenu = folderActions({
-            onNew: onNew ? target => onNew(target, entry.path) : undefined,
-            onNewFolder: onNewFolder ? target => onNewFolder(target, entry.path) : undefined,
+            onNew: origin => create("file", origin, entry.path),
+            onNewFolder: origin => create("folder", origin, entry.path),
             onOpenFolder, onRevealFolder, onRefresh, onClose,
           }, entry.path, () => rows.current.get(entry.path) ?? null)
             .filter(action => action.id === "new" || action.id === "new-folder" || action.id === "reveal")
@@ -244,7 +271,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
           const pluginActions = folder ? [] : viewFileActions(pluginScreens, entry.path);
           const html = entry.kind === "file" && isHtmlPreviewFile(entry.path);
           const usesPlugin = !folder && defaultFilePluginActions(pluginScreens, entry).length > 0;
-          const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder);
+          const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder && !editing);
           const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
           const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const iconKind = folder ? undefined : fileIconKind(entry, html);
@@ -254,12 +281,12 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               key={entry.path}
               ref={row => { if (row) rows.current.set(entry.path, row); else rows.current.delete(entry.path); }}
               role="treeitem"
-              className={`sidebar-tree-item${folder ? " sidebar-tree-item--actions" : ""}`}
+              className={`sidebar-tree-item${folder ? " sidebar-tree-item--actions" : ""}${editing ? " sidebar-tree-item--input" : ""}`}
               data-path={entry.path}
               data-destination-folder={folder ? entry.path : undefined}
               data-file-drop={folder && dropFolder === entry.path || undefined}
               style={{ "--tree-depth": item.depth + 1 } as CSSProperties}
-              tabIndex={entry.path === tabStop ? 0 : -1}
+              tabIndex={!editing && entry.path === tabStop ? 0 : -1}
               title={description ? `${entry.path}\n${description}` : entry.path}
               aria-description={description}
               aria-label={folder ? entry.name : undefined}
@@ -272,13 +299,13 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               draggable={draggable}
               onDragStart={draggable ? event => onDragFile?.(event, entry, tree.root, opensInDocument ? placement => activateRef.current(item, placement) : undefined) : undefined}
               onFocus={() => setFocused(entry.path)}
-              onClick={event => { if (folder || event.detail <= 1) activate(item); }}
+              onClick={event => { if (!editing && (folder || event.detail <= 1)) activate(item); }}
             >
               <span className="sidebar-tree-guides" aria-hidden="true" />
               {folder && <span className="sidebar-tree-chevron" aria-hidden="true"><ChevronRight /></span>}
               <Icon className="sidebar-tree-icon" aria-hidden="true"
                 style={iconKind ? { "--tree-file-color": `var(--id-color-explorer-file-${iconKind})` } as CSSProperties : undefined} />
-              <span className="sidebar-tree-name">{entry.name}</span>
+              {editing ? editInput(editing) : <span className="sidebar-tree-name">{entry.name}</span>}
               {folder ? <DropdownMenu>
                 <DropdownMenuTrigger tabIndex={-1} render={<Button variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: entry.name })} />}
                   onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}><Ellipsis /></DropdownMenuTrigger>
@@ -294,7 +321,10 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               </DropdownMenu> : null}
             </li>
           );
-          if (folder) return <ContextMenu key={entry.path} trigger={row} actions={folderMenu} disabled={fileActionsDisabled} />;
+          if (folder) return [
+            <ContextMenu key={entry.path} trigger={row} actions={folderMenu} disabled={fileActionsDisabled} />,
+            <Fragment key={`create-${entry.path}`}>{expanded ? creationRow(entry.path, item.depth + 2) : null}</Fragment>,
+          ];
           const actions: ContextMenuAction[] = [
             ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
             ...(onAddToChat ? [{ id: "add-to-chat", group: "info", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
@@ -307,24 +337,27 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
             ...pathActions(entry.path, tree.root, onCopyPath),
             ...(onDuplicateFile ? [{ id: "duplicate", group: "edit", label: i18n.t("Duplicate"), icon: <CopyPlus aria-hidden="true" />,
               hint: i18n.t("Creates a copy from the saved content."), run: () => void duplicate(item) }] : []),
-            { id: "rename", group: "edit", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => choose("rename") },
-            { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: () => choose("delete") },
+            { id: "rename", group: "edit", label: i18n.t("Rename…"), icon: <Pencil aria-hidden="true" />, run: () => {
+              const origin = rows.current.get(entry.path);
+              if (origin) onStartName({ kind: "rename", entry }, origin);
+            } },
+            { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: chooseDelete },
           ];
           return <ContextMenu key={entry.path} trigger={row} actions={actions} disabled={fileActionsDisabled} />;
         })}
       </ul>
-      {fileAction ? <FileActionDialog action={fileAction.action} entry={fileAction.item.entry}
+      {fileAction ? <FileActionDialog entry={fileAction.item.entry}
         root={tree.root} client={fileAction.client}
         trash={fileDeletion() === "trash"} dirty={isFileDirty(fileAction.item.entry.path)}
-        returnFocus={actionReturn} onClose={() => setFileAction(undefined)} onExecute={async (name, identity) => {
+        returnFocus={actionReturn} onClose={() => setFileAction(undefined)} onExecute={async (identity) => {
           const index = items.findIndex(item => item.entry.path === fileAction.item.entry.path);
-          const next = await onFileAction(fileAction.action, tree.root, fileAction.item.entry, name, identity, fileAction.client);
+          await onFileAction("delete", tree.root, fileAction.item.entry, undefined, identity, fileAction.client);
           const surviving = items.filter(item => item.entry.path !== fileAction.item.entry.path && !item.entry.path.startsWith(fileAction.item.entry.path + (fileAction.item.entry.path.includes("\\") ? "\\" : "/")));
-          const focus = fileAction.action === "rename" ? next : (surviving.find(item => items.indexOf(item) > index) ?? surviving.at(-1))?.entry.path;
+          const focus = (surviving.find(item => items.indexOf(item) > index) ?? surviving.at(-1))?.entry.path;
           actionReturn.current = focus ? rows.current.get(focus) ?? null : section.current?.querySelector<HTMLButtonElement>(".sidebar-folder-toggle") ?? null;
           pendingFocus.current = focus ?? null;
         }} /> : null}
-      {tree.nodes.get(tree.root)?.entries.length === 0 ? <p className="sidebar-folder-empty" hidden={!tree.sectionExpanded}>{i18n.t("No files or folders")}</p> : null}
+      {tree.nodes.get(tree.root)?.entries.length === 0 && !nameEdit ? <p className="sidebar-folder-empty" hidden={!tree.sectionExpanded}>{i18n.t("No files or folders")}</p> : null}
     </section>
   );
 }

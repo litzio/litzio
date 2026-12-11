@@ -74,6 +74,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
 import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
+import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
 import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
@@ -170,7 +171,6 @@ function EditorApp() {
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
   } = useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly: settingsFocused && !split });
   const newFileButton = useRef<HTMLElement | null>(null);
-  const newFolderButton = useRef<HTMLElement>(null);
   // Open folder… returns focus to the control that opened it.
   const dialogReturnFocus = useRef<HTMLElement | null>(null);
   // Retain Host start information when the last tab closes.
@@ -238,7 +238,6 @@ function EditorApp() {
   const saveAsFocus = useRef<string | null>(null);
   const pendingScreenCopy = useRef<{ path: string; client: HostClient; file: ViewFileAction } | null>(null);
   const [newDirectory, setNewDirectory] = useState("");
-  const [newFolderDialog, setNewFolderDialog] = useState(false);
   const [undoConfirmation, setUndoConfirmation] = useState<{ name: string; resolve(value: boolean): void }>();
   const undoFocus = useRef<HTMLElement | null>(null);
   const [figureRenamePending, setFigureRenamePending] = useState(false);
@@ -1336,9 +1335,7 @@ function EditorApp() {
           [...detachedTabs.current.values()].some(item => item.moved && item.target.kind === "document" &&
             folderChain(root, item.target.path).length > 0 && childPendingWork(item.child))) {
         const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
-        if (figure) throw refusal;
-        setError(refusal);
-        return "";
+        throw refusal;
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path,
         ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
@@ -1350,7 +1347,7 @@ function EditorApp() {
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
       const refusal = saveFirstRefusal(result, isFolder, unsavedScreenPaths);
       if (refusal) throw refusal;
-      // The rename dialog remains modal throughout the request and reloads. No tab can
+      // The operation guard remains in place throughout the request and reloads. No tab can
       // accept new input between the dirty check and installing the new disk checkpoint.
       const reloadErrors: string[] = [];
       for (const current of openSessions()) {
@@ -1845,32 +1842,32 @@ function EditorApp() {
     }
   }
 
-  async function createFile(path: string, target?: { client: HostClient; root?: string }): Promise<string> {
+  async function createFile(path: string, explorer?: { client: HostClient; root: string }): Promise<string> {
     if (operationRef.current || busy || continuation) return i18n.t("Wait for the current operation to finish.");
     operationRef.current = true;
     setOperation("creating");
-    setError("");
+    if (!explorer) setError("");
     setNotice("");
     try {
-      const client = target?.client ?? newTemplate?.client ?? getHostClient();
+      const client = explorer?.client ?? newTemplate?.client ?? getHostClient();
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
-      const root = target ? target.root : folders.rootOf(path);
-      const file = await createDocumentRequests(client).requestDocument("PUT", path, root, !target && newTemplate ? { template: newTemplate.id, language: templateLanguage() } : undefined);
-      if (!await focusDetachedDocument(client, file.path)) acceptFile(file, client, navigation.focused);
+      const root = explorer?.root ?? folders.rootOf(path);
+      const file = await createDocumentRequests(client).requestDocument("PUT", path, root, !explorer && newTemplate ? { template: newTemplate.id, language: templateLanguage() } : undefined);
+      if (!await focusDetachedDocument(client, file.path)) {
+        acceptFile(file, client, navigation.focused);
+        if (explorer) {
+          if (sidebarOverlay) closeSidebar();
+          setCommandFileFocus(file.path);
+        }
+      }
       return "";
-    } catch (cause) { const message = messageOf(cause); setError(message); return message; }
+    } catch (cause) { const message = messageOf(cause); if (!explorer) setError(message); return message; }
     finally { operationRef.current = false; setOperation(""); }
   }
   /** New in an opened folder starts at the open document's folder when it is inside, else at the folder. */
   function newDirectoryIn(root: string): string {
     return folderChain(root, openedPath).at(-1) ?? root;
-  }
-  function newFile(root: string, exact = false, template?: TemplateSummary & { client: HostClient }): void {
-    if (busy || continuation) { setError({ key: "Wait for the current operation to finish." }); return; }
-    setNewTemplate(template);
-    setNewDirectory(exact ? root : newDirectoryIn(root));
-    setNewDialog(true);
   }
   function newDocument(returnFocus: HTMLElement | null, template?: TemplateSummary & { client: HostClient }): void {
     if (busy || continuation) return;
@@ -1878,8 +1875,10 @@ function EditorApp() {
     newFileButton.current = returnFocus;
     const roots = folders.roots;
     const root = roots.find(root => folderChain(root, openedPath).length > 0) ?? roots[0];
-    if (root) newFile(root, false, template);
-    else {
+    if (root) {
+      setNewDirectory(newDirectoryIn(root));
+      setNewDialog(true);
+    } else {
       dialogReturnFocus.current = returnFocus;
       setNewAfterFolder(true);
       setFolderDialog(true);
@@ -2006,6 +2005,24 @@ function EditorApp() {
       return messageOf(cause);
     }
   }
+
+  const createExplorerItem: CreateExplorerItem = async (kind, root, parent, name, client) => {
+    if (kind === "file") {
+      const error = await createFile(childPath(parent, name), { root, client });
+      if (error) throw new Error(error);
+      return;
+    }
+    if (operationRef.current || busy || continuation) throw new Error(i18n.t("Wait for the current operation to finish."));
+    operationRef.current = true;
+    setFileOperationPending(true);
+    try {
+      client.assertCurrent();
+      const { path } = await requestCreateFolder(parent, name, client);
+      client.assertCurrent();
+      folders.reveal(path);
+      return path;
+    } finally { operationRef.current = false; setFileOperationPending(false); }
+  };
 
   async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition, linkClient?: HostClient): Promise<boolean> {
     const message = await openFile(path, "", group, linkClient, undefined, false, position, !!linkClient);
@@ -2143,7 +2160,7 @@ function EditorApp() {
     if (!detached && (switchAssistant || COMMAND_CENTER_SHORTCUT.matches(event))) {
       event.preventDefault();
       if (globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}:not(.command-center-dialog)`) ||
-          folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
+          folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
       if (!event.repeat || !switchAssistant) openCommandCenter(switchAssistant ? "assistant" : "all");
       return;
     }
@@ -2152,7 +2169,7 @@ function EditorApp() {
     if (!closeShortcut && !reopenShortcut && (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
         (event.key.toLowerCase() !== "s" && event.code !== "KeyS"))) return;
     event.preventDefault();
-    if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER) || folderDialog || newDialog || newFolderDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
+    if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER) || folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
     if (closeShortcut) {
       if (activeId && !event.repeat) closeTab(activeId);
     } else if (reopenShortcut) {
@@ -2630,19 +2647,12 @@ function EditorApp() {
         recent={visibleRecent}
         onNewDocument={newDocument}
         onOpenRecent={(folder) => void openFolder(folder).then((message) => { if (message) setError(message); })}
-        onNew={(root, button, exact) => {
-          newFileButton.current = button;
-          newFile(root, exact);
-        }}
-        onNewFolder={(root, button, exact) => {
-          newFolderButton.current = button;
-          setNewDirectory(exact ? root : newDirectoryIn(root));
-          setNewFolderDialog(true);
-        }}
+        onCreate={createExplorerItem}
         folders={folders.trees}
         focusFolder={folderFocus}
         onFolderFocused={() => setFolderFocus(null)}
         onToggleFolder={folders.toggle}
+        onExpandForCreation={folders.expandForCreation}
         onToggleSection={folders.toggleSection}
         onDragFile={tabDrag.startFile}
         fileDrop={tabDrag.explorerPreview}
@@ -3036,20 +3046,6 @@ function EditorApp() {
           ? undefined : () => void continueSession(true)}
         onDiscard={() => void continueSession(false)}
         onCancel={() => { if (!continuationRunning.current) advanceCloseRequest(); }}
-      />
-      <NewDialog
-        kind="folder"
-        open={newFolderDialog}
-        destinations={newLocations}
-        directory={newDirectory}
-        busy={false}
-        onCreate={async (directory, name) => {
-          const message = await createFolder(directory, name);
-          if (!message) folders.reveal(childPath(directory, name));
-          return message;
-        }}
-        returnFocus={newFolderButton}
-        onClose={() => setNewFolderDialog(false)}
       />
       <OpenRefusalDialog openRefusal={openRefusal} setOpenRefusal={setOpenRefusal} openRefusalReturnFocus={openRefusalReturnFocus} document={document} />
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />

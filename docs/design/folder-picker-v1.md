@@ -48,52 +48,32 @@ choosing a folder is interface/Host navigation, not a document semantic operatio
 
 ## New document in a sidebar folder
 
-- Start-screen, empty Files and command-center **New document…**, reuse this
-  filename form (#553). Without an opened folder, the existing folder picker (including New
-  folder) first selects and opens the location; after it closes, the filename form starts in
-  that Host-normalized folder. Cancelling the picker opens nothing; cancelling the filename
-  creates nothing and keeps the selected folder open. With opened folders, the common entry
-  starts at the current document's folder in its opened tree, otherwise the first opened folder.
-  The per-folder `+` retains its own section-specific default. See
-  [New document entry](editor-ux-shell-v1.md#new-document-entry-553).
-- The sidebar folder heading has a `+` (New document…) beside its `⋯` menu (New folder…, Open folder…, Refresh and Close folder).
-- `+` opens the filename form without an unsaved-work confirmation. Success adds a new tab; existing
-  sessions and drafts remain. Cancelling or failed creation adds nothing. The shared **Save / Don't
-  save / Cancel** confirmation belongs to closing a dirty tab. See
-  [Switching and recovery](editing-session-save-v1.md#switching-and-recovery).
-- The New dialog's Location field shows and chooses the destination: all opened folders and
-  every sub-folder listed in their trees so far, expanded or not. Each Host-normalized path appears
-  once. In opened-folder order, then tree order, the first occurrence supplies its position and label
-  (named from that opened folder). Opened roots do not overlap (#702).
-  It starts at the open document's folder when that is inside the chosen folder, otherwise at
-  the chosen folder. No hidden state chooses it: expanding or collapsing folders does not.
-  A folder deeper than the tree has listed appears once its parent is expanded.
-- The dialog accepts a single filename.
-  An omitted `.md` suffix is added; separators and `.`/`..` are rejected so this
-  entry point cannot choose another directory. All New entries reuse this form. See the [sidebar structure](editor-ux-shell-v1.md#structure).
-- Creation uses the existing Host API and Core's canonical empty Markdown. Success
-  opens a new document tab and lists its folder again, so it appears in the tree. On close, a successful
-  New focuses its first paragraph; Cancel/Escape or a rejected New returns focus to the New button
-  (see [New document entry](editor-ux-shell-v1.md#new-document-entry-553)). Existing files, pending
-  operations keep their existing protections. Cancel/Escape in the filename form creates nothing.
-- No workspace state or new Core/CLI operation is needed:
-  this change supplies a destination to the existing document-creation flow.
+The opened folder heading's `+` creates at that root. New document… in a
+folder menu creates inside the folder that opened the menu. The Explorer expands
+the destination and focuses a name input above its first child. It adds `.md` if
+omitted and rejects separators and `.`/`..`. The Host creates the canonical empty
+document exclusively. Success lists the new document, opens its tab and focuses
+its first paragraph. Existing sessions and drafts stay open.
 
-Folder New coverage includes root/sub-folder creation, cancellation, rejected names, existing-file protection, unsaved work, real-file Save → Reload and narrow-layout reachability.
+[Explorer name input](editor-ux-shell-v1.md#explorer-name-input-2409) defines
+cancellation, focus and field feedback. Start-screen, empty Explorer and command
+center entry points use the [New document dialog](editor-ux-shell-v1.md#new-document-entry-553).
+
+한국어 새 문서 입력 화면은 [1440 밝음](assets/explorer-inline-2409/new-1440-light.png),
+[1440 어두움](assets/explorer-inline-2409/new-1440-dark.png),
+[1920 밝음](assets/explorer-inline-2409/new-1920-light.png),
+[640 어두움](assets/explorer-inline-2409/new-640-dark.png)이다.
 
 ## New folder
 
-- Both entry points create one folder directly inside an existing folder through the
-  [Host folder creation](filesystem-host-boundary-v1.md#folder-creation-v1). Nothing is replaced:
-  an existing file or folder of that name is an error. The name is a single portable name (rules
-  in the Host contract); the dialogs reject separators and `.`/`..` before asking the Host.
-- The sidebar menu's New folder… uses the New dialog form: the same Location choices and starting
-  destination as New file, then a folder name. Success expands the folders above the new folder
-  and lists them again, so it appears (collapsed) and is at once a New file destination. The open
-  document, unsaved work and drafts are untouched, so New folder is not blocked by them. Closing
-  returns focus to the same More actions trigger after creation or cancellation.
-- No Core operation or CLI command: a folder holds documents but is not document content.
-  Headless creation is the shell's `mkdir`, as for [folder listing](filesystem-host-boundary-v1.md#folder-listing-v1-112).
+Both Explorer and picker creation use [Host folder creation](filesystem-host-boundary-v1.md#folder-creation-v1)
+with a single portable name. The Host rejects existing names, and the input rejects
+separators and `.`/`..` before sending a request.
+
+The Explorer's New folder… menu action expands its target and puts the name input
+at the top of that folder's children. Success shows and focuses the created folder
+row. The open document and its draft remain. The folder picker's New folder action
+selects the new folder within the picker on success.
 
 ## Verification
 

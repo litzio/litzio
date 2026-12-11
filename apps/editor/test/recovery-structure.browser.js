@@ -1,4 +1,4 @@
-async (page, { openFolderPicker, openDocument, reloadDocument, screenshots }) => {
+async (page, { openFolderPicker, openDocument, reloadDocument, screenshots, expect }) => {
   page.setDefaultTimeout(15000);
   if (screenshots) await page.setViewportSize({width:1280,height:1000});
   await page.unrouteAll();
@@ -14,8 +14,9 @@ async (page, { openFolderPicker, openDocument, reloadDocument, screenshots }) =>
   await page.getByRole('dialog').waitFor({state:'detached'});
   await page.getByRole('button', {name:'New document…', exact:true}).click();
   await page.getByTestId('new-file-name').fill(`recovery-${Date.now()}`);
-  await page.getByRole('dialog').getByRole('button', {name:'Create', exact:true}).click();
-  await page.getByRole('dialog').waitFor({state:'detached'});
+  await page.getByTestId('new-file-name').press('Enter');
+  await expect(page.getByTestId('new-file-name')).toHaveCount(0);
+  await expect(page.locator('[data-document-tab][data-active=true] .document-editor')).toBeFocused();
   await page.keyboard.type('Opening paragraph');
   await page.locator('[data-document-tab][data-active=true]').getByRole('textbox',{name:'Title',exact:true}).click();
   await page.keyboard.type('Recovery paper');
