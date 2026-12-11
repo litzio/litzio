@@ -5,7 +5,9 @@ import { WORKFLOW_ACTIONS, type WorkflowAction, type WorkflowDefinition, type Wo
 import { checkDefinition, workflowTriggerInputs } from "./definition.ts";
 import { WorkflowRunError, WorkflowRunner, type WorkflowPlugins } from "./runner.ts";
 import { WorkflowStore } from "./store.ts";
+import { WorkflowFolderArrivals } from "./folder-arrivals.ts";
 import type { PluginService } from "../plugin-service.ts";
+import type { FileAccess } from "../file-access.ts";
 
 const id = z.string().min(1);
 const actionInputs = {
@@ -13,6 +15,8 @@ const actionInputs = {
   list: z.strictObject({}),
   show: z.strictObject({ id }),
   remove: z.strictObject({ id }),
+  enable: z.strictObject({ id }),
+  disable: z.strictObject({ id }),
   start: z.strictObject({ id, input: z.record(z.string(), z.unknown()).optional() }),
   runs: z.strictObject({ id: id.optional() }),
   "run-show": z.strictObject({ run: id }),
@@ -30,6 +34,7 @@ class Refusal extends Error {
 function summary(run: WorkflowRun): WorkflowRunSummary {
   const step = run.steps.find(step => step.state === "running") ?? (run.state === "succeeded" ? undefined : run.steps.find(step => step.state !== "succeeded" && step.state !== "queued"));
   return { id: run.id, workflow: run.workflow, name: run.definition.name, state: run.state, createdAt: run.createdAt, queuedAt: run.queuedAt,
+    triggerKind: run.triggerKind ?? "manual",
     ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step ? { step: step.id } : {}),
     ...(step?.state === "waiting" ? { title: step.title, message: step.message, startedAt: step.startedAt } : {}) };
 }
@@ -43,14 +48,35 @@ export function workflowPlugins(plugins: PluginService): WorkflowPlugins {
 }
 
 /** Host operations `workflows.*` for definitions, runs and approval decisions. */
-export function createWorkflowService(directory: string, plugins: WorkflowPlugins, options: { pollMs?: number; warn?: (message: string) => void } = {}) {
+export function createWorkflowService(directory: string, plugins: WorkflowPlugins,
+  options: { access?: FileAccess; pollMs?: number; folderPollMs?: number | false; warn?: (message: string) => void } = {}) {
   const store = new WorkflowStore(directory, options.warn);
   const definitions = new Map(store.readDefinitions().map(definition => [definition.id, definition]));
   const runner = new WorkflowRunner(store, plugins, options);
   runner.recover(store.readRuns());
-  // Registration reads current plugin declarations; serialize it with removal so one file has one writer.
+  const warn = options.warn ?? console.warn;
+  const arrivals = new WorkflowFolderArrivals(
+    (id, state) => store.saveArrivalState(id, state),
+    (definition, file, name) => runner.start(definition, { file, name }, "folder"),
+    async folder => options.access ? options.access.resolveDirectory(folder) : folder,
+    warn,
+  );
+  for (const definition of definitions.values()) {
+    const saved = store.readArrivalState(definition.id);
+    if (saved?.enabled) arrivals.restore(definition, saved.processed);
+  }
+  if (options.folderPollMs !== false) arrivals.startPolling(options.folderPollMs);
+  let closed = false;
+  const assertOpen = () => {
+    if (closed) throw new WorkflowRunError("host_closing", "The Host is closing.", 503);
+  };
+  // Serialize definition and enablement changes, including the asynchronous enable baseline.
   let pending: Promise<unknown> = Promise.resolve();
-  const serial = <T>(work: () => Promise<T>) => { const next = pending.then(work); pending = next.catch(() => {}); return next; };
+  const serial = <T>(work: () => Promise<T>) => {
+    const next = pending.then(() => { assertOpen(); return work(); });
+    pending = next.catch(() => {});
+    return next;
+  };
 
   const definition = (workflow: string) => {
     const found = definitions.get(workflow);
@@ -64,22 +90,44 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
       case "register": return serial(async () => {
         const checked = await checkDefinition(input.definition, plugins.declaration);
         if ("issues" in checked) throw new Refusal("invalid_workflow", "The workflow file was refused. See issues.", 400, checked.issues);
+        assertOpen();
         const replaced = definitions.has(checked.definition.id);
         store.saveDefinition(checked.definition);
         definitions.set(checked.definition.id, checked.definition);
+        arrivals.forget(checked.definition.id);
         return { workflow: listed(checked.definition), replaced };
       });
       case "list": return { workflows: [...definitions.values()].sort((a, b) => a.id.localeCompare(b.id))
-        .map(item => ({ ...listed(item), triggerInputs: workflowTriggerInputs(item) })) };
+        .map(item => ({ ...listed(item), triggers: item.triggers ?? [], enabled: arrivals.isEnabled(item.id),
+          triggerInputs: workflowTriggerInputs(item) })) };
       case "show": {
         const workflow = definition(input.id);
-        return { workflow, triggerInputs: workflowTriggerInputs(workflow) };
+        return { workflow, enabled: arrivals.isEnabled(workflow.id), triggerInputs: workflowTriggerInputs(workflow) };
       }
       case "remove": return serial(async () => {
         definition(input.id);
         store.removeDefinition(input.id);
         definitions.delete(input.id);
+        arrivals.forget(input.id);
         return { id: input.id };
+      });
+      case "enable": return serial(async () => {
+        const found = definition(input.id);
+        if (!arrivals.isEnabled(found.id)) {
+          let processed: string[] | undefined;
+          try { processed = await arrivals.baseline(found); }
+          catch { throw new Refusal("folder_unavailable", "A workflow trigger folder does not exist or could not be read.", 400); }
+          if (!processed) throw new Refusal("duplicate_trigger_folder", "Two or more triggers in this workflow point to the same folder.", 400);
+          assertOpen();
+          store.saveArrivalState(found.id, { enabled: true, processed });
+          arrivals.restore(found, processed);
+        }
+        return { id: found.id, enabled: true };
+      });
+      case "disable": return serial(async () => {
+        const found = definition(input.id);
+        arrivals.disable(found.id);
+        return { id: found.id, enabled: false };
       });
       case "start": return { run: runner.start(definition(input.id), input.input ?? {}) };
       case "runs": return { runs: runner.list(input.id).map(summary) };
@@ -117,7 +165,14 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
         return { status: 500, body: { error: "The workflow operation could not be completed. Check the Host data folder.", code: "storage_failed", receipt: receipt("failure") } };
       }
     },
-    close: () => runner.close(),
+    pollFolderArrivals: () => arrivals.poll(),
+    close() {
+      if (!closed) {
+        closed = true;
+        arrivals.close();
+      }
+      return runner.close();
+    },
   };
 }
 export type WorkflowService = ReturnType<typeof createWorkflowService>;

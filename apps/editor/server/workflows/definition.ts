@@ -1,3 +1,4 @@
+import path from "node:path";
 import { z } from "zod";
 import type { WorkflowDefinition, WorkflowFailure, WorkflowIssue } from "../../shared/workflows.ts";
 
@@ -13,7 +14,7 @@ export type WorkflowOperationDeclaration = {
 };
 export type WorkflowOperationLookup = (operation: string) => Promise<WorkflowOperationDeclaration | undefined>;
 
-const SUPPORTED_KEYS = ["id", "name", "steps"];
+const SUPPORTED_KEYS = ["id", "name", "steps", "triggers"];
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, "Use lowercase letters and digits separated by single hyphens, starting with a letter");
 const name = z.string().refine(value => value.trim().length > 0 && !/[\r\n]/u.test(value), "Expected a non-empty single-line name").transform(value => value.trim());
 const plugin = z.strictObject({ id, kind: z.literal("plugin"), operation: z.string().min(1), input: z.record(z.string(), z.unknown()).optional() });
@@ -23,7 +24,14 @@ export const approvalTextSchema = z.strictObject({
 });
 const approval = z.strictObject({ id, kind: z.literal("approval"), ...approvalTextSchema.shape });
 const step = z.discriminatedUnion("kind", [plugin, approval]);
-export const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step") });
+const absoluteFolder = (value: string) => path.isAbsolute(value) && !value.includes("\0")
+  && (process.platform !== "win32" || path.parse(value).root.length > 1);
+const folderTrigger = z.strictObject({
+  kind: z.literal("folder"),
+  folder: z.string().refine(absoluteFolder, "Expected an absolute Host folder path"),
+  extensions: z.array(z.string().regex(/^\.[^./\\\0]+$/u, "Expected a file extension beginning with a dot")).min(1),
+});
+export const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step"), triggers: z.array(folderTrigger).optional() });
 
 const pathText = (parts: readonly PropertyKey[]) => parts.reduce<string>((text, part) =>
   typeof part === "number" ? `${text}[${part}]` : text ? `${text}.${String(part)}` : String(part), "") || "$";
@@ -33,7 +41,13 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 /** Later slices add these; refuse them by name rather than ignoring them. */
 function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
   const issues = Object.keys(raw).filter(key => !SUPPORTED_KEYS.includes(key))
-    .map(key => ({ path: key, message: `"${key}" is not supported yet. Workflows start manually.` }));
+    .map(key => ({ path: key, message: `"${key}" is not supported yet.` }));
+  if (Array.isArray(raw.triggers)) raw.triggers.forEach((value, index) => {
+    const kind = record(value)?.kind;
+    if (typeof kind === "string" && kind !== "folder") {
+      issues.push({ path: `triggers[${index}].kind`, message: `Trigger kind "${kind}" is not supported yet. Use "folder".` });
+    }
+  });
   if (Array.isArray(raw.steps)) raw.steps.forEach((value, index) => {
     const kind = record(value)?.kind;
     if (typeof kind === "string" && kind !== "plugin" && kind !== "approval") {

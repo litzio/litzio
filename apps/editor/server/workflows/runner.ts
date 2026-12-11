@@ -55,10 +55,10 @@ export class WorkflowRunner {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  start(definition: WorkflowDefinition, trigger: Record<string, unknown>): WorkflowRun {
+  start(definition: WorkflowDefinition, trigger: Record<string, unknown>, triggerKind: WorkflowRun["triggerKind"] = "manual"): WorkflowRun {
     this.assertOpen();
     const at = now();
-    const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger),
+    const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger), triggerKind,
       state: "queued", createdAt: at, queuedAt: at,
       steps: definition.steps.map(step => ({ id: step.id, ...(step.kind === "plugin" ? { operation: step.operation } : {}), state: "queued" })) };
     this.persist(run);
