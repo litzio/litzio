@@ -12,6 +12,17 @@
 }
 .workflow-surface .settings-label { min-width: 0; overflow-wrap: anywhere; }
 .workflow-clip { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workflow-definition { border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
+.workflow-definition > .shared-row { border-bottom: 0; }
+.workflow-definition-meta { display: flex; align-items: baseline; gap: var(--space-2); }
+.workflow-definition-meta > :not(.workflow-clip) { flex-shrink: 0; }
+.workflow-trigger-tooltip { overflow-wrap: anywhere; }
+.workflow-switch-space { flex: 0 0 var(--size-control); }
+.workflow-trigger-error {
+  margin-block-end: var(--space-4);
+  border: var(--border-width) solid;
+  border-radius: var(--id-radius-lg);
+}
 .workflow-approval-message { flex-basis: 100%; white-space: pre-wrap; }
 .workflow-run-link { padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
 .workflow-result { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

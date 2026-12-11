@@ -11,10 +11,18 @@ function FieldRow({ label, description, children, id, testId }: SettingsRowProps
   </Row>;
 }
 
+/** The shared switch without the settings row. */
+export function Switch({ onCheckedChange, ...props }: Omit<ComponentProps<"input">, "onChange" | "type"> & {
+  onCheckedChange(checked: boolean): void;
+}) {
+  return <input {...props} className="settings-switch" type="checkbox" role="switch"
+    onChange={event => onCheckedChange(event.target.checked)} />;
+}
+
 export function SettingsSwitch({ checked, onChange, disabled, invalid, describedBy, ...row }: SettingsSwitchProps) {
   const id = useId();
-  return <FieldRow {...row} id={id}><input id={id} className="settings-switch" type="checkbox" role="switch" checked={checked} disabled={disabled}
-    aria-invalid={invalid} aria-describedby={[row.description ? `${id}-description` : "", describedBy].filter(Boolean).join(" ") || undefined} onChange={event => onChange(event.target.checked)} /></FieldRow>;
+  return <FieldRow {...row} id={id}><Switch id={id} checked={checked} disabled={disabled}
+    aria-invalid={invalid} aria-describedby={[row.description ? `${id}-description` : "", describedBy].filter(Boolean).join(" ") || undefined} onCheckedChange={onChange} /></FieldRow>;
 }
 
 /** Shared control; callers own label placement. */
