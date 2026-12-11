@@ -92,7 +92,19 @@ export function processStart(pid: number): string | undefined {
     // Keep mandatory identity queries working when optional CLI cleanup has a damaged
     // SystemRoot; never repair the caller's own environment.
     const windows = process.env.WINDIR ?? "C:\\Windows";
-    const value = execFileSync(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", `$p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}' -ErrorAction Stop; if ($p) { $p.CreationDate.ToUniversalTime().Ticks }`], { encoding: "utf8", windowsHide: true, env: { ...process.env, SystemRoot: windows } }).trim();
+    // Keep the exact microsecond identity used by existing records and the installer's CIM snapshot.
+    // If the process exits during lookup or StartTime is inaccessible, retain CIM's outcome.
+    const lookup = `
+      $ErrorActionPreference = 'Stop'
+      try {
+        $ticks = (Get-Process -Id ${pid}).StartTime.ToUniversalTime().Ticks
+        $ticks - ($ticks % 10)
+      } catch {
+        $p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'
+        if ($p) { $p.CreationDate.ToUniversalTime().Ticks }
+      }
+    `;
+    const value = execFileSync(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", lookup], { encoding: "utf8", windowsHide: true, env: { ...process.env, SystemRoot: windows } }).trim();
     return value || undefined;
   }
   if (process.platform === "linux") {
