@@ -126,6 +126,8 @@ const folderFlow = (folder: string, id = SHORT.id) => ({ ...SHORT, id,
 });
 
 const intervalTrigger = { kind: "interval", minutes: 5 };
+const scheduledApproval = { ...SHORT, triggers: [intervalTrigger],
+  steps: [{ id: "review", kind: "approval", title: "Review" }] };
 const localTime = (day: number, hour: number, minute: number) => new Date(2026, 0, day, hour, minute).getTime();
 const iso = (at: number) => new Date(at).toISOString();
 
@@ -242,6 +244,37 @@ test("schedule skips queued, running and waiting work regardless of its origin",
     restored.pollSchedule();
     assert.equal((await call(restored, "runs")).runs.filter((run: WorkflowRun) => run.triggerKind === "schedule").length, 1);
   } finally { release(); }
+});
+
+test("schedule skips an occurrence if a run finishes between its due time and the poll", async t => {
+  let now = localTime(5, 9, 0);
+  const service = openFixture(t, {}, undefined, () => now).open();
+  await call(service, "register", { definition: scheduledApproval });
+  await call(service, "enable", { id: scheduledApproval.id });
+  const manual = (await call(service, "start", { id: scheduledApproval.id })).run;
+  await until(service, manual.id, run => run.state === "waiting");
+
+  now = localTime(5, 9, 5) + 1000;
+  const approved = await call(service, "approve", { run: manual.id, step: "review" });
+  assert.equal(approved.run.endedAt, iso(now));
+  service.pollSchedule();
+  assert.deepEqual((await call(service, "runs")).runs.map((run: WorkflowRun) => run.id), [manual.id]);
+  assert.equal((await call(service, "show", { id: scheduledApproval.id })).nextRunAt, iso(localTime(5, 9, 10)));
+});
+
+test("schedule starts an occurrence if manual work starts between its due time and the poll", async t => {
+  let now = localTime(5, 9, 0);
+  const service = openFixture(t, {}, undefined, () => now).open();
+  await call(service, "register", { definition: scheduledApproval });
+  await call(service, "enable", { id: scheduledApproval.id });
+
+  now = localTime(5, 9, 5) + 1000;
+  const manual = (await call(service, "start", { id: scheduledApproval.id })).run;
+  assert.equal(manual.createdAt, iso(now));
+  await until(service, manual.id, run => run.state === "waiting");
+  service.pollSchedule();
+  const runs = (await call(service, "runs")).runs as WorkflowRun[];
+  assert.deepEqual(runs.map(run => run.triggerKind).sort(), ["manual", "schedule"]);
 });
 
 test("schedule retries saving the run before recording a recurrence and pauses when that memory cannot be saved", async t => {

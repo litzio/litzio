@@ -43,7 +43,7 @@ export class WorkflowSchedule {
 
   constructor(private readonly now: () => number,
     private readonly save: (id: string, state: WorkflowScheduleState) => void,
-    private readonly startIfIdle: (definition: WorkflowDefinition) => void,
+    private readonly startOccurrence: (definition: WorkflowDefinition, occurrenceAt: number) => void,
     private readonly warn: (message: string) => void) {}
 
   restore(definition: WorkflowDefinition, state: WorkflowScheduleState) {
@@ -84,7 +84,7 @@ export class WorkflowSchedule {
       }
       if (latest === lastHandledAt) continue;
       try {
-        this.startIfIdle(workflow.definition);
+        this.startOccurrence(workflow.definition, latest);
       } catch (error) {
         this.warn(`Workflow ${workflow.definition.id} could not start on schedule: ${(error as Error).message}`);
         continue;

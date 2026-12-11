@@ -73,9 +73,7 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
   );
   const schedule = new WorkflowSchedule(now,
     (id, schedule) => saveState(id, { ...enabled.get(id)!, schedule }),
-    definition => {
-      if (!runner.hasUnfinishedRun(definition.id)) runner.start(definition, {}, "schedule");
-    },
+    (definition, occurrenceAt) => runner.startScheduled(definition, occurrenceAt),
     warn,
   );
   const restoreTriggers = (definition: WorkflowDefinition, state: WorkflowTriggerState) => {
