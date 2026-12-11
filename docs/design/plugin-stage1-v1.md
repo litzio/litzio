@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-11 — 공개 작업의 업무 흐름 단계 선언(`title`·`description`·`workflow`·`status`·`cancel`)과 그 검증·목록 노출을 SDK 신분증 검사와 Host 목록 검사로 확인했다([#2379](https://github.com/litzio/litzio/issues/2379)). 나머지 절은 2026-12-08에 코드와 정적으로 대조한 내용을 유지한다.
+- Last verified: 2026-12-11 — 조건부 화면 열기의 최소 SDK를 배포 버전·공개 타입과 대조하고 지원 Host의 동작을 `plugin-multi-screens` production HTTP 브라우저 검사에서 확인했다.
 
 ## 현재 범위
 
@@ -48,6 +48,7 @@
 | 화면에서 지정 파일의 탭 열기 | 0.44.0 | `openScreen(id, {file})`. [화면을 파일별로 열기](plugin-screens-v1.md#화면을-파일별로-열기-2380)를 따른다. |
 | 파일 동작으로 추가 화면 열기 | 0.45.0 | `fileActions[].screenId`에 같은 신분증의 `screens[].id`를 지정한다. [파일 동작](#파일-동작-2018)을 따른다. |
 | 미저장 화면 탭 닫기에서 저장 | 0.46.0 | `setUnsaved(true, { save })`. SDK 0.40~0.45 Host는 둘째 인자를 무시한다. [화면의 미저장 변경](plugin-screens-v1.md#화면의-미저장-변경-2316)을 따른다. |
+| 화면 탭이 없을 때만 열기 | 0.47.0 | `openScreen(id, {ifAbsent: true})`. 이전 Host는 옵션을 무시하고 일반 열기를 적용한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |

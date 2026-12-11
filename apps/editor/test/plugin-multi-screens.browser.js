@@ -14,6 +14,7 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   const bar = page.getByTestId("activity-bar");
   const tab = name => page.getByRole("tab", { name, exact: true });
   const openWaveform = page.getByRole("button", { name: "파형 열기", exact: true });
+  const openMissingWaveform = page.getByRole("button", { name: "파형이 없으면 열기", exact: true });
   const run = page.getByRole("button", { name: "시뮬레이션 실행", exact: true });
   const box = async locator => (await locator.boundingBox()).x;
 
@@ -61,6 +62,19 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     }
   }
 
+  const moveWaveformToOtherGroup = async waveform => {
+    await waveform.click({ button: "right" });
+    await page.getByRole("menuitem", { name: screenshots ? "다른 그룹으로 이동" : "Move to other group", exact: true }).click();
+  };
+  const groupWith = activeTab => page.getByRole("tablist").filter({ has: activeTab });
+  await moveWaveformToOtherGroup(tab("파형"));
+  await tab("회로").click();
+  await openMissingWaveform.press("Enter");
+  await expect(page.getByTestId("conditional-open-result")).toHaveText("true");
+  await expect(tab("회로")).toHaveAttribute("aria-selected", "true");
+  await expect(groupWith(tab("회로")).getByRole("tab", { name: "파형", exact: true })).toHaveAttribute("aria-selected", "false");
+  await expect(openMissingWaveform).toBeFocused();
+
   await tab("파형").locator("..").locator(".document-tab-close").click();
   await expect(tab("파형")).toHaveCount(0);
   await run.click();
@@ -105,6 +119,9 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await run.click();
   await expect(child.getByText("15 V", { exact: true })).toBeVisible();
   await child.evaluate(() => { window.focus = () => { document.body.dataset.focusRequested = "true"; }; });
+  await openMissingWaveform.press("Enter");
+  await expect(openMissingWaveform).toBeFocused();
+  await expect(child.locator("body")).not.toHaveAttribute("data-focus-requested", "true");
   await openWaveform.click();
   await expect(child.locator("body")).toHaveAttribute("data-focus-requested", "true");
   await expect(tab("파형")).toHaveCount(0);
@@ -126,9 +143,21 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
     }
   }
 
+  await page.evaluate(() => {
+    const focus = window.focus.bind(window);
+    window.focus = () => {
+      document.body.dataset.focusRequested = "true";
+      focus();
+    };
+  });
+  const childOpenMissingCircuit = child.getByRole("button", { name: "회로가 없으면 열기", exact: true });
+  await childOpenMissingCircuit.press("Enter");
+  await expect(childOpenMissingCircuit).toBeFocused();
+  await expect(page.locator("body")).not.toHaveAttribute("data-focus-requested", "true");
   await tab("회로").locator("..").locator(".document-tab-close").click();
-  await child.getByRole("button", { name: "회로 열기", exact: true }).click();
+  await childOpenMissingCircuit.press("Enter");
   await expect(tab("회로")).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-focus-requested", "true");
   await expect(childTab("회로")).toHaveCount(0);
   await child.getByRole("button", { name: "시험 문서 열기", exact: true }).click();
   await expect(tab("a.md")).toBeVisible();
@@ -205,7 +234,7 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await expect(tab("파형 · llc.circuit")).toHaveCount(1);
 
   // A file action delivers a fresh selection to the already mounted file-specific screen.
-  const pfcWaveform = panel("파형 · pfc.sim.circuit").getByTestId("waveform-file");
+  const pfcWaveform = page.getByRole("tabpanel", { name: "파형 · pfc.sim.circuit", exact: true, includeHidden: true }).getByTestId("waveform-file");
   const pfcInstance = await pfcWaveform.getAttribute("data-instance");
   const pfcRequest = await pfcWaveform.getAttribute("data-request");
   await circuit("pfc.sim.circuit").click({ button: "right" });
@@ -234,6 +263,43 @@ async (page, { clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker
   await expect(tab("pfc.sim.circuit")).toHaveCount(1);
   await expect(tab("회로")).toHaveCount(0);
   await expect(panel("pfc.sim.circuit").getByText("실행 1회 완료", { exact: true })).toBeVisible();
+
+  if (!screenshots) {
+    const pfcCircuitTab = tab("pfc.sim.circuit");
+    const pfcWaveformTab = tab("파형 · pfc.sim.circuit");
+    const llcWaveformTab = tab("파형 · llc.circuit");
+    const fileActionRequest = await pfcWaveform.getAttribute("data-request");
+    await openMissingWaveform.press("Enter");
+    await expect(openMissingWaveform).toBeFocused();
+    await expect(pfcCircuitTab).toHaveAttribute("aria-selected", "true");
+    await expect(pfcWaveformTab).toHaveAttribute("aria-selected", "true");
+
+    await llcWaveformTab.click();
+    await moveWaveformToOtherGroup(pfcWaveformTab);
+    await pfcCircuitTab.click();
+    await openMissingWaveform.press("Enter");
+    await expect(openMissingWaveform).toBeFocused();
+    await expect(pfcCircuitTab).toHaveAttribute("aria-selected", "true");
+    await expect(groupWith(pfcCircuitTab).getByRole("tab", { name: "파형 · pfc.sim.circuit", exact: true })).toHaveAttribute("aria-selected", "false");
+    await expect(llcWaveformTab).toHaveAttribute("aria-selected", "true");
+
+    await page.keyboard.press("F11");
+    await expect(bar).toBeHidden();
+    await openMissingWaveform.press("Enter");
+    await expect(openMissingWaveform).toBeFocused();
+    await expect(panel("pfc.sim.circuit")).toBeVisible();
+    await page.keyboard.press("F11");
+    await expect(pfcWaveform).toHaveAttribute("data-request", fileActionRequest);
+    await expect(pfcWaveform).toHaveAttribute("data-action", "open-waveform");
+
+    await pfcWaveformTab.locator("..").locator(".document-tab-close").click();
+    await expect(pfcWaveformTab).toHaveCount(0);
+    await openMissingWaveform.press("Enter");
+    await expect(groupWith(llcWaveformTab).getByRole("tab", { name: "파형 · pfc.sim.circuit", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(pfcCircuitTab).toHaveAttribute("aria-selected", "true");
+    await expect(pfcWaveform).toHaveAttribute("data-action", "");
+    await expect(pfcWaveform).not.toHaveAttribute("data-request", fileActionRequest);
+  }
 
   await page.keyboard.press("Control+/");
   await page.getByRole("combobox").fill("파형 · llc.circuit");
