@@ -125,7 +125,7 @@ type ClosedTab =
   | { kind: "file"; path: string }
   | ({ kind: "screen" } & ScreenTarget)
   | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
-  | { kind: "settings" | "templates" | "workflows" };
+  | { kind: "templates" | "workflows" };
 
 const CLOSED_TAB_LIMIT = 10;
 
@@ -161,7 +161,6 @@ function EditorApp() {
   const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
   const focusedGroup = navigation.groups[focusedGroupIndex]!;
   const activeId = focusedGroup.active;
-  const settingsFocused = activeId === "settings";
   const split = navigation.groups.length === 2;
   const {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
@@ -169,7 +168,7 @@ function EditorApp() {
     sidebarView, showSidebarView, toggleSidebarView, assistantToggle,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
-  } = useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly: settingsFocused && !split });
+  } = useShellLayout({ fileOperationPending, fullscreen, detached });
   const newFileButton = useRef<HTMLElement | null>(null);
   // Open folder… returns focus to the control that opened it.
   const dialogReturnFocus = useRef<HTMLElement | null>(null);
@@ -216,6 +215,7 @@ function EditorApp() {
   const commandReturnFocus = useRef<HTMLElement | null>(null);
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
   const [browseOfficialPlugins, setBrowseOfficialPlugins] = useState(false);
   const shortcutsReturnFocus = useRef<HTMLElement | null>(null);
@@ -437,8 +437,6 @@ function EditorApp() {
   useEffect(() => {
     if (!activeId && fullscreen) setTabFullscreen(false);
   }, [activeId, fullscreen]);
-  const settingsGroup = navigation.groups.find(group => group.tabs.includes("settings"));
-  const settingsOpen = settingsGroup?.active === "settings";
   const galleryGroup = navigation.groups.find(group => group.tabs.includes("templates"));
   const galleryOpen = galleryGroup?.active === "templates";
   const galleryFocused = activeId === "templates";
@@ -458,8 +456,7 @@ function EditorApp() {
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
     title: screenTabTitle(tab),
   })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []),
-    ...(workflowGroup ? [{ id: "workflows", path: "workflows", title: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> }] : []),
-    ...(settingsGroup ? [{ id: "settings", path: "settings", title: i18n.t("Settings") }] : [])];
+    ...(workflowGroup ? [{ id: "workflows", path: "workflows", title: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> }] : [])];
   const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
   useEffect(() => {
     const query = matchMedia("(max-width: 64rem)");
@@ -717,7 +714,7 @@ function EditorApp() {
     } } });
   const allTabs = [...taskTabs, ...conversationTabItems(assistant.tabs.open, assistant.list), ...tabs];
   // Show Outline only beside a native document while retaining the user's docking choice.
-  const documentPanelOpen = panelOpen && !settingsFocused && !galleryFocused && !activeViewTab && session?.kind === "native";
+  const documentPanelOpen = panelOpen && !galleryFocused && !activeViewTab && session?.kind === "native";
   const { splitLeftFocus, splitLeftDockedPanel, panelHeld } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });
@@ -745,11 +742,11 @@ function EditorApp() {
   const highlightState = useHighlightState();
   const highlightProblem = useHighlightSaveProblem();
   useEffect(() => {
-    if (activeId === "settings") return;
+    if (settingsOpen) return;
     if (highlightProblem === "conflict") setError({ key: HIGHLIGHT_CONFLICT });
     if (highlightProblem === "rejected") setError({ key: "The Host rejected the highlight change. Refresh the settings and try again." });
     if (highlightProblem === "uncertain") setError({ key: "The highlight change could not be confirmed. Check the settings before trying again." });
-  }, [activeId, highlightProblem, setError]);
+  }, [settingsOpen, highlightProblem, setError]);
   const highlightPath = activeViewTab?.pdf ?? tableWrapPath;
   const activeHighlight = activeHighlightSet(highlightPath, highlightState);
   const busy = Boolean(operation || fileOperationPending || session?.busy || continuationPending);
@@ -1603,10 +1600,9 @@ function EditorApp() {
       if (closed) rememberClosedTab({ kind: "conversation", ...closed });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
-    if (id === "settings" || id === "templates" || id === "workflows") {
+    if (id === "templates" || id === "workflows") {
       if (busy || continuation) return false;
       rememberClosedTab({ kind: id });
-      if (id === "settings") setHighlightUpdate(false);
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
     const owner = sessions.current.get(id);
@@ -1634,35 +1630,18 @@ function EditorApp() {
         screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
   }, [continuation, screenUnsaved]);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
-  const settingsFocusRequested = useRef(false);
-  const settingsReturnTab = useRef<string | null>(null);
-  function openSettingsTab(): void {
-    if (operationRef.current || settingsDisabled) return;
-    if (sidebarOverlay) closeSidebar();
-    if (activeId !== "settings") settingsReturnTab.current = activeId;
-    if (assistantOverlay) setAssistantOpen(false);
-    settingsFocusRequested.current = true;
-    if (settingsGroup) {
-      settingsFocusRequested.current = false;
-      navigate({ type: "select", id: "settings" });
-      globalThis.document.getElementById("tab-settings")?.focus();
-    } else placeTab("settings");
-  }
-  function openHighlightSettings(): void {
-    setSettingsCategory("highlights");
-    openSettingsTab();
-  }
-  useLayoutEffect(() => {
-    if (settingsFocusRequested.current) {
-      settingsFocusRequested.current = false;
-      globalThis.document.getElementById("tab-settings")?.focus();
-    }
-  }, [navigation]);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
-  function closeSettingsTab(): void {
-    closeTab("settings");
-    if (settingsReturnTab.current && navigation.groups.some(group => group.tabs.includes(settingsReturnTab.current!))) navigate({ type: "select", id: settingsReturnTab.current });
-    requestAnimationFrame(() => { const target = shellReturnFocus(settingsReturnFocus.current); if (target !== true) target.focus(); });
+  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; officialPlugins?: boolean }): void {
+    if (operationRef.current || settingsDisabled) return;
+    if (!settingsOpen) settingsReturnFocus.current = returnFocus;
+    setSettingsCategory(category);
+    setHighlightUpdate(options?.highlightUpdate ?? false);
+    setBrowseOfficialPlugins(options?.officialPlugins ?? false);
+    setSettingsOpen(true);
+    if (category === "appearance" || category === "about") void refreshRecovery();
+  }
+  function openHighlightSettings(returnFocus: HTMLElement | null): void {
+    openSettings("highlights", returnFocus);
   }
 
   useEffect(() => {
@@ -1829,9 +1808,6 @@ function EditorApp() {
           closedTabs.current.push(tab);
           setError({ key: "Wait for the current operation to finish." });
         }
-      } else if (tab.kind === "settings") {
-        focusAfterClose.current = true;
-        openSettingsTab();
       } else if (tab.kind === "workflows") openWorkflows();
       else openTemplateGallery();
     } catch (cause) {
@@ -2126,15 +2102,10 @@ function EditorApp() {
   // never applies. Modal dialogs cover the Save button, so the shortcut waits for them too.
   const saveShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
   saveShortcut.current = (event) => {
-    // Interactive child surfaces get Escape first. Field errors leave Settings' shortcut available.
-    if (event.key === "Escape" && !event.isComposing && activeId === "settings" &&
-        !(event.target instanceof Element && event.target.closest('.assistant-panel, .notification-center')) &&
-        !globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [role="menu"], [data-slot="popover-content"][data-open]:not(.field-error-popover)`)) {
-      event.preventDefault(); event.stopPropagation(); closeSettingsTab(); return;
-    }
     if (!detached && event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
       event.preventDefault();
       if (!event.repeat) {
+        if (settingsOpen) return;
         if (fullscreen) setTabFullscreen(false);
         else if (!fileOperationPending && !hasVisiblePopup()) enterFullscreen();
       }
@@ -2174,7 +2145,7 @@ function EditorApp() {
       if (activeId && !event.repeat) closeTab(activeId);
     } else if (reopenShortcut) {
       if (!event.repeat) void reopenClosedTab();
-    } else if (!settingsFocused) void save();
+    } else void save();
   };
   useEffect(() => {
     // Capture, so inputs inside node views (Equation, Figure, code language) cannot swallow it.
@@ -2191,7 +2162,7 @@ function EditorApp() {
     const target = event.target;
     if (!(target instanceof HTMLElement) || (target !== globalThis.document.body && !shell.current?.contains(target) && !target.closest('.notification-center')) ||
         target.closest('input, textarea, select, .document-editor, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"]') ||
-        target.closest('.settings-screen') || globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [aria-modal="true"], dialog[open]`)) return;
+        globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [aria-modal="true"], dialog[open]`)) return;
     const action = EDITOR_SHORTCUTS.undo.matches(event) ? "undo"
       : EDITOR_SHORTCUTS.redo.matches(event) || EDITOR_SHORTCUTS.redoAlternative.matches(event) ? "redo" : undefined;
     const editor = editorRef.current;
@@ -2263,12 +2234,7 @@ function EditorApp() {
   const [highlightUpdate, setHighlightUpdate] = useState(false);
 
   function openSettingsFromActivityBar(returnFocus: HTMLElement | null): void {
-    if (operationRef.current || settingsDisabled) return;
-    settingsReturnFocus.current = returnFocus;
-    setSettingsCategory(unseenUpdate ? "about" : "appearance");
-    setHighlightUpdate(!!unseenUpdate);
-    openSettingsTab();
-    void refreshRecovery();
+    openSettings(unseenUpdate ? "about" : "appearance", returnFocus, { highlightUpdate: !!unseenUpdate });
   }
 
   // Viewing the offered version acknowledges it, including an offer arriving while About is open.
@@ -2499,7 +2465,7 @@ function EditorApp() {
       label: i18n.t("Refresh folder"), detail: tree.root, icon: RotateCw,
       keywords: ["refresh folder", "폴더 새로고침"], run: () => folders.refreshRoot(tree.root) })),
     { id: "save", kind: "command", label: i18n.t("Save"), icon: Save, disabled: !session || busy || view === "read",
-      keywords: ["save", "저장"], shortcut: SAVE_SHORTCUT.label, run: () => { if (!settingsFocused) void save(); } },
+      keywords: ["save", "저장"], shortcut: SAVE_SHORTCUT.label, run: () => void save() },
     { id: "save-comparison", kind: "command", label: i18n.t("Changes before saving"), icon: FileDiff,
       disabled: !document || !(documentDirty || draftActive || nativeSession?.normalizationPending) || busy, takesFocus: true, keywords: ["diff compare save preview", "저장 전 변경 내용 보기"],
       run: () => compareBeforeSave(commandReturnFocus.current) },
@@ -2540,7 +2506,7 @@ function EditorApp() {
       run: () => { chooseHighlightSet(highlightPath, "off", highlightState.revision); } },
     { id: "highlight-settings", kind: "command", label: i18n.t("Manage highlight sets"), icon: Highlighter, takesFocus: true,
       disabled: settingsDisabled, keywords: ["highlight", "강조", "settings", "설정"],
-      run: () => { settingsReturnFocus.current = commandReturnFocus.current; openHighlightSettings(); } },
+      run: () => openHighlightSettings(commandReturnFocus.current) },
     { id: "width", kind: "command", label: i18n.t(documentWidth === "wide" ? "Standard document width" : "Wide document"), icon: documentWidth === "wide" ? Columns3 : StretchHorizontal, disabled: session?.kind === "text",
       keywords: ["document width", "문서 너비"], run: toggleDocumentWidth },
     ...THEMES.map(value => ({ id: `theme-${value}`, kind: "command" as const,
@@ -2548,7 +2514,7 @@ function EditorApp() {
       keywords: ["color mode", "theme", "색상 모드", "테마", THEME_LABELS[value], { light: "라이트", dark: "다크" }[value]],
       run: () => changeTheme(value) })),
     { id: "settings", kind: "command", label: i18n.t("Settings"), icon: Settings2, takesFocus: true, disabled: settingsDisabled,
-      keywords: ["settings", "설정"], run: () => { settingsReturnFocus.current = commandReturnFocus.current; setSettingsCategory("appearance"); openSettingsTab(); void refreshRecovery(); } },
+      keywords: ["settings", "설정"], run: () => openSettings("appearance", commandReturnFocus.current) },
     { id: "document-settings", kind: "command", label: i18n.t("Document settings…"), icon: SlidersHorizontal,
       disabled: historyDisabled, takesFocus: true, keywords: ["document settings", "문서 설정"],
       run: () => editorRef.current?.openDocumentSettings() },
@@ -2609,7 +2575,7 @@ function EditorApp() {
         return true;
       } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
     },
-    onSettings: () => { settingsReturnFocus.current = globalThis.document.activeElement as HTMLElement; setSettingsCategory("assistant"); openSettingsTab(); },
+    onSettings: () => openSettings("assistant", globalThis.document.activeElement as HTMLElement),
   };
 
   return (<>
@@ -2621,7 +2587,7 @@ function EditorApp() {
         assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistant.status, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
         items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
-        settingsActive={settingsFocused} settingsDisabled={settingsDisabled}
+        settingsActive={settingsOpen} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
         onSettings={openSettingsFromActivityBar} />
@@ -2785,7 +2751,7 @@ function EditorApp() {
           if (event.button === 0 && event.target instanceof HTMLElement && event.target.classList.contains("document-column") && (owner?.kind === "text" || owner?.view === "visual") &&
             owner.editorRef.current?.focusEnd(event.clientY)) event.preventDefault();
         }}>
-          {tabs.length === 0 && !settingsGroup && !galleryGroup && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
+          {tabs.length === 0 && !galleryGroup && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
               mark={productMark} darkMark={darkIcon}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
@@ -2871,26 +2837,6 @@ function EditorApp() {
                   assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
               openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>
           </div> : null}
-          {settingsGroup ? <div className="shell-tab settings-tab" role="tabpanel" tabIndex={-1} id="panel-settings" aria-labelledby="tab-settings"
-            hidden={focusOnly ? !settingsFocused : !settingsOpen} inert={focusOnly ? !settingsFocused : !settingsOpen} data-document-tab="settings" data-active={settingsFocused ? "true" : "false"}
-            data-group-index={navigation.groups.indexOf(settingsGroup)}
-            onFocusCapture={() => focusDocument("settings")} onPointerDownCapture={() => focusDocument("settings")}>
-            <SettingsDialog onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision}
-                theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
-                category={settingsCategory}
-                browseOfficialPlugins={browseOfficialPlugins}
-                onOfficialPluginsOpened={() => setBrowseOfficialPlugins(false)}
-                highlightUpdate={highlightUpdate}
-                onCategoryChange={(category) => { setSettingsCategory(category); setHighlightUpdate(false); }}
-                recoveryCount={recoveryRecords.length}
-                recoveryProblem={recoveryProblem}
-                onClearRecovery={() => deleteRecovery()}
-                desktop={desktop}
-                info={desktopInfo}
-                onInfo={setDesktopInfo}
-                onInstall={installUpdate}
-              />
-          </div> : null}
         </main>
       </div>
 
@@ -2906,14 +2852,28 @@ function EditorApp() {
             outlineToggle.current?.focus();
           }}
         />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)}
+        finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
+        onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision}
+        theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
+        category={settingsCategory}
+        browseOfficialPlugins={browseOfficialPlugins}
+        onOfficialPluginsOpened={() => setBrowseOfficialPlugins(false)}
+        highlightUpdate={highlightUpdate}
+        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); }}
+        recoveryCount={recoveryRecords.length}
+        recoveryProblem={recoveryProblem}
+        onClearRecovery={() => deleteRecovery()}
+        desktop={desktop}
+        info={desktopInfo}
+        onInfo={setDesktopInfo}
+        onInstall={installUpdate}
+      />
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
         onOpenPluginFile={openPluginFile} onBrowseOfficialPlugins={() => {
           if (operationRef.current || settingsDisabled) return;
-          settingsReturnFocus.current = fileOpenDialog.returnFocus;
+          openSettings("plugins", fileOpenDialog.returnFocus, { officialPlugins: true });
           setFileOpenDialog(undefined);
-          setSettingsCategory("plugins");
-          setBrowseOfficialPlugins(true);
-          openSettingsTab();
         }} onClose={() => setFileOpenDialog(undefined)} /> : null}
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
         action={i18n.t("Restore and discard changes")} pending={false} error="" returnFocus={undoFocus}

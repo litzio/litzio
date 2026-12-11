@@ -86,7 +86,7 @@ type DocumentActionsProps = PluginFileMenuProps & {
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
   /** Present for documents that show highlight sets (#2020); opens their Settings. */
-  onManageHighlights?(): void;
+  onManageHighlights?(returnFocus: HTMLElement | null): void;
 };
 
 /** Actions and status of this tab row's active document. */

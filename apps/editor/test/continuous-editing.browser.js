@@ -152,8 +152,8 @@ async (page, { expect, showNotifications, openDocument }) => {
   await page.setViewportSize({width:1440,height:1000});
   const outline = page.getByRole('button',{name:'Outline',exact:true});
   if (await outline.getAttribute('aria-pressed') === 'true') await outline.click();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('tab',{name:'Settings',exact:true}).click({button:'right'});
+  await page.getByRole('button',{name:'Template gallery',exact:true}).click();
+  await page.getByRole('tab',{name:'Template gallery',exact:true}).click({button:'right'});
   await page.getByRole('menuitem',{name:'Open to the right',exact:true}).click();
   await page.getByRole('menu').waitFor({state:'detached'});
   // Enter the intended document through its keyboard path: focusing the other
@@ -193,7 +193,7 @@ async (page, { expect, showNotifications, openDocument }) => {
   // #831: browser history must not escape a modal into an unapplied source form.
   await page.getByRole('button', {name:'Settings',exact:true}).click();
   await settings.waitFor();
-  assert(await page.getByTestId('equation-latex').isVisible(), 'The outside source draft must remain visible beside Settings');
+  assert(await page.getByTestId('equation-latex').isVisible(), 'The outside source draft must remain mounted behind Settings');
   await settings.locator('nav button[aria-current=page]').focus();
   const settingsHistory = [];
   // Native history is document-wide even when the key starts in a modal input.

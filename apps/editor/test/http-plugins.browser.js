@@ -1,4 +1,4 @@
-async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocument, reloadDocument, waitForExplorerLayout }) => {
+async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFolderPicker, openDocument, reloadDocument, waitForExplorerLayout }) => {
   const secretSaves = [];
   const secretInput = page.getByLabel("Access token", { exact: true });
   const expectSecretState = async status => {
@@ -201,7 +201,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await installedTab.click();
     await sourceTab.click();
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Close Settings", exact: true }).click();
+    await closeSettingsDialog(page);
     await openSettings();
     await sourceTab.click();
     await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);
@@ -216,6 +216,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await confirmInstall("Notes export");
     await expect(row("Notes export").getByText("Installed", { exact: true })).toBeVisible();
   }
+  await closeSettingsDialog(page);
   await openScreen("Catalog screen fixture");
   const catalogWorkspace = page.getByTestId("view-workspace");
   await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toBeVisible();
@@ -245,6 +246,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const installedCatalog = page.getByRole("region", { name: "Catalog screen fixture", exact: true });
   await expect(installedCatalog.getByText("Team plugins", { exact: true })).toBeVisible();
   await captureSource("installed");
+  await closeSettingsDialog(page);
   await openScreen("Catalog screen fixture");
   await expect(catalogWorkspace.getByText("Catalog screen second", { exact: true })).toBeVisible();
   await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toHaveCount(0);
@@ -905,7 +907,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await page.route("**/api/plugins", route => route.request().postDataJSON()?.action === "check-updates"
     ? route.fulfill({ status: 400, json: { error: listFailure } }) : route.continue());
   await checkUpdates.click();
-  const failureCard = page.locator("#notification-list").getByRole("listitem").filter({ hasText: listFailure });
+  const failureCard = page.getByTestId("settings-dialog").getByRole("listitem").filter({ hasText: listFailure });
   await expect(failureCard).toBeVisible();
   await expect(pluginList.getByRole("alert")).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
@@ -1054,9 +1056,10 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   };
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(startupStatus).toHaveText("Loading");
-  await expect(startupEntry).toHaveAccessibleDescription("Loading");
   await expect(startupRow.getByRole("button", { name: "Restart" })).toHaveCount(0);
   await captureLoading("loading-1440-light");
+  await closeSettingsDialog(page);
+  await expect(startupEntry).toHaveAccessibleDescription("Loading");
   await startupEntry.hover();
   await expect(page.getByText("Fixture screen · Loading", { exact: true })).toBeVisible();
   await captureLoading("activity-1440-light");
@@ -1077,6 +1080,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await startupRow.getByRole("button", { name: "Restart", exact: true }).click();
   await expect(startupStatus).toHaveText("Running");
   expect(restartActions).toEqual(["disable", "enable"]);
+  await closeSettingsDialog(page);
   await startupEntry.click();
   await expect(workspace.getByText("Fixture screen ready", { exact: true })).toBeVisible();
   await openSettings();

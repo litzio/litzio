@@ -609,17 +609,15 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   await page.keyboard.press('Escape'); await center().waitFor({state:'detached'});
   result.shortcutAndImeOwnership = true;
 
-  // Settings is a task tab; Command Center can reopen over it without duplicating it.
+  // Settings keeps document and Command Center shortcuts behind the modal.
   await editor().focus();
   const folderReturnTarget = await page.evaluateHandle(() => document.activeElement);
   const settingsMatches = await run('Settings');
   check(settingsMatches.includes('Refresh folder'), 'Settings search did not exercise a matching folder path');
   await page.getByTestId('settings-dialog').waitFor();
-  await page.getByRole('tab',{name:'Settings',exact:true}).and(page.locator(':focus')).waitFor();
+  await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Control+Slash');
-  await center().waitFor();
-  check(await page.getByRole('tab',{name:'Settings',exact:true,includeHidden:true}).count()===1, 'Settings was duplicated');
-  await page.keyboard.press('Escape'); await center().waitFor({state:'detached'});
+  await expect(center()).toHaveCount(0);
   await page.keyboard.press('Control+Quote');
   check(await page.getByTestId('link-form').count()===0, 'Link form opened over Settings');
   await page.keyboard.press('Escape');

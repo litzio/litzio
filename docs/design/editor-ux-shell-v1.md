@@ -215,7 +215,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, plugin screens, Settings, Template gallery and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, plugin screens, Template gallery and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -270,7 +270,7 @@ The title strip keeps the Full screen and Assistant buttons at the same coordina
 
 The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The available area below the title actions shows the active tab of each group in a split window when both groups fit. The resize separator and ratio work the same way there. When only one group fits, the focused tab fills the area. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
 
-Settings retains its existing Escape close behavior, including selecting the originating tab when it is still open. Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
+Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
 
 ## 문서 글자 수 (#2041)
 
@@ -354,7 +354,7 @@ document's existing trailing inset, before docked navigation or at each split gr
 edge ([geometry and captures](editor-layout-rules-v1.md#alignment-and-ownership)). The root does
 not scroll; the DOM title strip and its bottom boundary extend across the whole viewport.
 This removes interruption caused by the root scrollbar. Browser geometry/captures do not
-verify native window-control overlay painting; overlay height, Settings gutter and native
+verify native window-control overlay painting; overlay height and native
 pixel verification belong to [#694](https://github.com/litzio/litzio/issues/694). Its content keeps
 the existing Sidebar/Document panel insets, centered column, paper dimensions and measured
 header clearance. No scrollbar width is added to shell columns or panel offsets;
@@ -594,24 +594,6 @@ Current document settings examples:
 [640px no status collapsed](assets/document-settings-1721/after-none-ko-dark-640-collapsed.png),
 [bibliography connection](assets/document-settings-1721/after-bibliography-ko-dark-640.png).
 
-## Dedicated Settings screen (#594)
-
-The Settings button normally opens Appearance. An update notice's View opens About,
-the tab row's Manage sets… opens [Highlight sets](#highlight-sets-2020), and Browse
-official plugins opens [Official source](#plugin-settings-2125). Theme, page style, language,
-accent and [Activity bar labels](#activity-bar-671--1817) changes apply immediately, with profile-local preference storage and failure notices.
-Theme/page roles, startup choice and display transitions follow [Visual Language](editor-visual-language-v1.md#surfaces-and-themes); preference storage and failure behavior follow [Adjustable values and preferences](editor-visual-language-v1.md#adjustable-values-and-preferences).
-Recovery retains its explanation, count and confirmed Clear all; individual records stay
-on the start screen. Desktop channel, status, release notes and update actions keep their
-existing bridge and restart guards. Settings search remains outside the implemented scope;
-Wide document stays in the document tab-row actions (#695).
-
-When Settings is the active tab in a single group, the docked Explorer temporarily
-collapses without animation (#2240). Leaving or closing Settings restores the
-Explorer's prior open or collapsed state. Reopening Explorer from the Activity bar
-applies only to the current Settings visit. Focus inside Explorer returns to its
-Activity bar item on collapse.
-
 ## Sidebar and native title bar (#582 / #605)
 
 The approved explorer layout puts only **Explorer / 탐색기** in the header; the Activity bar owns collapse and expand.
@@ -655,7 +637,7 @@ native window and retain native double-click maximize; controls use no-drag. Sha
 portal popups, positioners and dialog backdrops also use no-drag, including Command Center
 and Recovery. Dropdown/context menus retain Base UI's outside interaction without an added
 full-screen pointer-catching backdrop. While any shared menu is open, the title strip and
-TopBar themselves use no-drag; closing it restores dragging. Settings uses the shared title strip and its caption reservation; its body is no-drag. Existing surface-subtle and
+TopBar themselves use no-drag; closing it restores dragging. Settings uses the shared no-drag dialog and backdrop. Existing surface-subtle and
 native caption color synchronization remain unchanged. Native drag/double-click behavior
 requires packaged Desktop verification; browser mocks inspect geometry and CSS boundaries.
 
@@ -666,7 +648,7 @@ operation or CLI parity command is needed.
 
 ## Structure
 
-The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [dedicated Settings screen](#dedicated-settings-screen-594). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides About and update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
+The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides About and update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
 
 Each document tab keeps one Tiptap/ProseMirror document state owning selection, history and editing; typed blocks use NodeViews and overlays.
 
@@ -680,7 +662,7 @@ The shell has three responsibilities: the Sidebar on the left browses opened fol
 | TopBar | Shared single-row brand/search/caption strip; document actions and compact status belong to their owning tab row. See [#695](#title-strip-and-tab-row-actions-695) for responsive search, menu guards and status. Save, Source, Compare, Reload/discard, Copy path and layout preferences retain their existing operations and shortcuts. |
 | Document tabs | Fixed second row below the title strip, with a flat current accent marker (#581). Filename, dirty dot, close button and full-path tooltip; same-named files show the distinguishing parent folder. Only the tablist scrolls; its active-document actions remain fixed to its right (#695). Accessible tablist/tab/tabpanel relationships, Left/Right/Home/End switching and Delete to close remain. Closing selects the right neighbour, else left; an inactive close keeps the current tab. |
 #1994: the window NotificationCenter button is in the Activity bar's bottom group,
-directly above Settings, on document, plugin and Settings tabs. Its manual popover
+directly above Settings, across workbench tabs. Its manual popover
 opens to the button's right; automatic cards rise from the window's lower edge just
 right of the Activity bar, without covering title-strip or tab-row actions.
 Both are temporary overlays;
@@ -2004,54 +1986,41 @@ labels, dirty state, close, move and open-right operations remain unchanged.
 At 640px the existing minimum-group-width rule merges groups; overflow is also
 verified independently in two groups at 1280px, without changing that rule.
 
-## Settings task tab (#1032)
+## Settings modal (#2410)
 
-Owner decision [#1026](https://github.com/litzio/litzio/issues/1026) replaces the
-Back to document screen with a single Host-owned Settings task tab. Explorer
-remains available from the [Activity bar](#activity-bar-671--1817) while
-[temporarily collapsed](#dedicated-settings-screen-594). The title strip and ordinary
-document tabs remain accessible. The Activity bar and Command
-Center open it in the focused group; reopening selects its existing group without
-moving or duplicating it. The ordinary tab context menu moves it to the right or
-the other group. The same narrow-area merge rule applies. During window-level document loading,
-file navigation/operations or a pending continuation, Settings entry is disabled in the Activity bar,
-Command Center and the Assistant setup action, consistently with other task entries.
-Settings opens only after those controls become available; clicks are not queued.
-Tab-owned Save/Source work retains the existing ability to open Settings diagnostics
-and have restart refused by the live pending-work guard.
+The Activity bar and Command Center open Settings over the current workbench. The normal
+entry opens Appearance. The update notice and the Activity bar's unseen-update cue open
+About & updates. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
+action opens Assistant, and Browse official plugins opens the [Official source](#plugin-settings-2125).
+Opening an already open Settings changes its category in place. Window-level loading, file operations
+and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
+diagnostics, with restart controlled by the pending-work guard.
 
-Command Center provides keyboard entry. Tab-row arrows/Home/End switch between
-Settings and documents. Tab reaches its close control, the tab actions menu and category navigation.
-Delete or the close button closes the tab and focuses the neighboring tab.
-Escape from Settings content or its tab closes it, selects the still-open task
-from which Settings was entered, and returns focus to the connected opener (or
-the Activity bar Explorer item). If that task has closed, the ordinary neighboring tab remains. Nested dialogs retain their own Escape boundary.
-Opening Settings dismisses the narrow Assistant overlay so the task tab is
-reachable; the wide docked Assistant remains available and keeps its own Escape.
-Settings does not trap focus or own document Save/Undo. Ctrl+S while Settings owns
-focus does not save a hidden document; a visible document in the other group keeps
-its own Save and editing operations. Settings and Dialog reuse the same native
-`beforeinput` history boundary: an Undo/Redo started in Settings may modify its own
-inputs, but cannot transfer focus or history edits into a document draft in the
-other visible group. This does not trap focus or prevent normal document editing.
+Settings uses the shared Dialog with a title and close button above category navigation and
+a scrollable detail pane. The shell keeps its current tab, groups and panel layout under the
+backdrop. Focus starts on the selected category and stays in the modal. Escape, the close
+button and the backdrop dismiss it and return focus to the opener, with the Activity bar
+Explorer item as fallback when the opener is gone. A nested confirmation handles its own
+Escape and outside press first. The shared Dialog blocks document shortcuts and keeps
+native input Undo/Redo within the active modal. Assistant and Host work keep running.
 
-Like Plugin tabs, Settings has no document session, dirty indicator, recovery
-record or startup restoration. Switching away keeps its mounted category and
-unsaved settings drafts; closing discards view-local drafts. Applied app preferences
-remain stored independently. Assistant settings save changes sequentially and automatically, separately from document Save ([current contract](main-agent-v1.md#연결과-설정)). Metadata outside-pointer completion excludes the Settings tab and Activity bar entry.
-Ordinary document-tab pointer switching retains its existing outside-apply behavior;
-keyboard switching retains drafts. Closing Settings selects its ordinary neighbor.
-Document input, drafts and Undo history stay with their mounted
-editing sessions and are never saved by opening or closing Settings.
+Theme, page style, language, accent and [Activity bar labels](#activity-bar-671--1817)
+apply immediately through the [profile-local preference paths](editor-visual-language-v1.md#adjustable-values-and-preferences).
+Saving & recovery shows the local record count and confirmed Clear all. Individual records
+are reviewed from the start screen. Desktop channel, release notes and update actions use
+the [Desktop bridge](desktop-distribution-v1.md). [Assistant settings](main-agent-v1.md#연결과-설정)
+save automatically in order. Closing discards local settings drafts and reopening starts a fresh
+visit. Document selection, Undo history and unapplied metadata stay with their editor session.
+Settings opens only through an explicit entry in the current window. Errors from settings
+operations use the shared notification controls within the modal focus boundary.
 
-Task-tab frame ownership follows [DESIGN.md — Layout](../../DESIGN.md#layout). Settings owns category navigation, scroll and its bounded content column; built-in and contributed categories supply content inside it. Existing
-Button, select, Input and settings styles are reused. The tab row consistently uses the existing compact gap/inset tokens, keeping
-label widths independent of the overflow button's visibility;
-otherwise adding the short Korean Settings label could repeatedly toggle overflow
-and move its close target. No public Plugin API or
-common settings-row blocks are added (#1033 owns those). Container width, including
-split groups, selects the stacked layout. Redundant return-document and category
-explanation prose is removed; document identity/dirty state remains in its tab.
+Korean reference captures:
+[1440 light](assets/settings-modal-2410/ko-1440-light.png),
+[1440 dark](assets/settings-modal-2410/ko-1440-dark.png),
+[1920 light](assets/settings-modal-2410/ko-1920-light.png),
+[640 light](assets/settings-modal-2410/ko-640-light.png),
+[640 dark](assets/settings-modal-2410/ko-640-dark.png),
+[recovery confirmation](assets/settings-modal-2410/ko-1440-confirm.png).
 
 ### Plugin settings (#2125)
 
@@ -2104,7 +2073,7 @@ absent, the version label and value are omitted.
 | 공식 배포처 | [보기](assets/plugin-settings-2194/after-official-1440-light.png) | [보기](assets/plugin-settings-2194/after-official-1440-dark.png) |
 | 기타 배포처 | [보기](assets/plugin-sources-2198/after-1440-light.png) | [보기](assets/plugin-sources-2198/after-1440-dark.png) |
 
-공식 배포처 화면은 시험용 폴더를 연 상태에서 설정 탭으로 이동한 모습이다.
+공식 배포처 캡처는 시험용 폴더를 사용한다.
 [1920×1080 한국어 밝음](assets/plugin-settings-2194/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-settings-2194/after-official-640-dark.png)
 
 [배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
@@ -2214,7 +2183,7 @@ it overlays the document beside the Activity bar, from the title strip to the bo
 existing width, surface and shadow. The document keeps all space beside the 72px Activity bar (568px at
 the minimum 640px window); Explorer expansion consumes no extra document width.
 
-File activation (including PDF), task navigation (Settings, Template
+File activation (including PDF), task navigation (Template
 gallery and plugin screens), outside pointer and Escape dismiss the
 overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
 to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside

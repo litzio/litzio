@@ -279,18 +279,17 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expectDockedOutlineIn('right');
   // When Outline was hidden in the previously focused group (a task tab), pressing into the left
   // document places Outline in the left group immediately rather than flashing it on the right edge.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Template gallery', exact: true }).click();
   await expect(panel).toBeHidden();
   const leftEditorBox = await surface(bid).locator('.document-editor p').first().boundingBox();
   await page.mouse.move(leftEditorBox.x + 24, leftEditorBox.y + 8);
   await page.mouse.down();
   try {
-    await expectDockedOutlineIn('left', 'settings');
+    await expectDockedOutlineIn('left', 'templates');
   } finally {
     await page.mouse.up();
   }
-  await page.locator('#tab-settings').focus();
-  await page.keyboard.press('Delete');
+  await page.locator('#tab-templates').press('Delete');
   await expect(surface(aid)).toBeVisible();
   await surface(bid).evaluate(n=>n.scrollTop=180);
   await surface(aid).evaluate(n=>n.scrollTop=420);

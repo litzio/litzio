@@ -1,5 +1,7 @@
-async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
+  const settingsEntry = page.getByRole("button", { name: "Settings", exact: true });
+  const settingsModal = page.getByTestId("settings-dialog");
+  await settingsEntry.click();
   const originalViewport = page.viewportSize();
   await page.setViewportSize({ width: 1440, height: 900 });
   const origin = await page.evaluate(() => location.origin);
@@ -10,7 +12,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     expect((await response.json()).receipt.outcome).toBe("success");
   };
   const activityBar = page.getByTestId("activity-bar");
-  const installedScreen = activityBar.getByRole("button", { name: "Vite fixture", exact: true });
+  const installedScreen = activityBar.getByRole("button", { name: "Vite fixture", exact: true, includeHidden: true });
   const installedPlugin = page.getByRole("region", { name: "Vite fixture", exact: true });
   const initialPlugins = page.waitForResponse(response => response.url() === origin + "/api/plugins" && response.request().method() === "GET");
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
@@ -33,6 +35,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(installedScreen).toHaveCount(0);
   await expect(installedPlugin).toHaveCount(0);
 
+  await closeSettingsDialog(page);
+
   // This scenario uses a real Host; preceding scenarios can remember mocked threads.
   const forgetConversation = () => page.evaluate(key => localStorage.removeItem(key), brand.storagePrefix + ".assistantConversation.v2");
   await forgetConversation();
@@ -45,7 +49,10 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await expect(stop).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(origin + "/api/plugins", { headers })).json()).plugins.some(plugin => plugin.id === "fixture.vite" && plugin.enabled)).toBe(true);
   await expect(installedScreen).toBeVisible();
+  await settingsEntry.click();
+  await settingsModal.getByRole("button", { name: "Plugins", exact: true }).click();
   await expect(installedPlugin).toBeVisible();
+  await closeSettingsDialog(page);
   await expect(stop).toBeVisible(); // The fake provider leaves the turn running.
   await installedScreen.click();
   const workspace = page.getByTestId("view-workspace");

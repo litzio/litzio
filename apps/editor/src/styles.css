@@ -9,6 +9,7 @@
   accent-color: var(--id-color-interaction);
   /* Native caption-button geometry, zero in ordinary browser tabs. */
   --window-controls-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+  --window-controls-height: env(titlebar-area-height, 0px);
   color: var(--id-color-text);
   background: var(--id-color-canvas);
   font-family: var(--font-family-sans);
@@ -1109,17 +1110,40 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   app-region: no-drag;
 }
 
-/* Host-owned task content uses ordinary two-group shell geometry. */
-.settings-tab { container-type: inline-size; }
-.settings-screen { app-region: no-drag; display: flex; height: 100%; min-width: 0; background: var(--id-color-surface); overflow: hidden; }
-.settings-body { app-region: no-drag; display: grid; grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr); flex: 1; min-height: 0; overflow-y: auto; }
-.settings-navigation { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6) var(--space-3) var(--space-4); border-right: var(--border-width) solid var(--id-color-border); }
-.settings-navigation h1 { margin: 0; padding-inline: var(--space-3); }
+.settings-modal { container-type: size; }
+.settings-modal-header {
+  justify-content: center;
+  min-height: calc(var(--size-control) + var(--space-3));
+  padding: var(--space-3) var(--space-12) var(--space-3) var(--space-5);
+  border-bottom: var(--border-width) solid var(--id-color-border);
+}
+.settings-notifications .notification-center {
+  position: absolute;
+  inset: var(--space-2) var(--space-12) auto auto;
+  --notification-list-offset: var(--space-2);
+}
+.settings-notifications .notification-auto {
+  position: absolute;
+  inset: calc(100% + var(--space-2)) 0 auto auto;
+  width: min(28rem, calc(100vw - var(--space-16) - var(--space-8)));
+  max-height: 60dvh;
+}
+.settings-body {
+  display: grid;
+  grid-template-columns: var(--layout-sidebar-width-narrow) minmax(0, 1fr);
+  min-height: 0;
+}
+.settings-body > .settings-navigation {
+  padding: var(--space-5) var(--space-3);
+  border-right: var(--border-width) solid var(--id-color-border);
+  background: var(--id-color-surface-subtle);
+}
 .settings-navigation nav { display: grid; gap: var(--space-1); }
 .settings-navigation nav button { justify-content: start; width: 100%; }
 .settings-navigation nav button[aria-current="page"] { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); font-weight: var(--font-weight-semibold); }
 .settings-navigation nav button[aria-current="page"]:hover { background: var(--id-color-surface-selected-hover); }
-.settings-content { min-width: 0; padding: var(--space-8) var(--space-16); }
+.settings-content { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-5) var(--space-8); }
+.settings-content:focus-visible { outline: var(--border-width) solid var(--id-color-border-focus); outline-offset: calc(-1 * var(--border-width)); }
 .settings-content-inner { max-width: var(--layout-settings-content-width); }
 .settings-category-header { margin-bottom: var(--space-6); }
 .settings-category-title { display: flex; align-items: center; }
@@ -1180,11 +1204,20 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .settings-details-tip-content p { margin: 0; }
 
 @container (width < 48rem) {
-  .settings-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .settings-navigation { gap: var(--space-3); border-right: 0; border-bottom: var(--border-width) solid var(--id-color-border); padding-block: var(--space-4); }
-  .settings-content { padding: var(--space-6); }
+  .settings-content { padding-inline: var(--space-5); }
   .settings-section:not(.shared-row) { grid-template-columns: minmax(0, 1fr); }
   .settings-section:not(.settings-section--stacked) > .settings-actions { justify-content: flex-start; }
+}
+
+@container (width < 35rem) {
+  .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-body > .settings-navigation { border-right: 0; border-bottom: var(--border-width) solid var(--id-color-border); padding-block: var(--space-2); }
+  .settings-navigation nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-navigation nav button { white-space: normal; text-align: start; height: auto; min-height: var(--size-control); }
+}
+
+@container (height < 21rem) {
+  .settings-body > .settings-navigation { overflow-y: auto; }
 }
 
 .settings-heading {

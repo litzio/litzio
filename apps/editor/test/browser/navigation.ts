@@ -14,6 +14,13 @@ export async function clickAndWaitForPageClose(locator: Locator): Promise<void> 
   ]);
 }
 
+/** Wait for the workbench to regain its controls after the settings close transition. */
+export async function closeSettingsDialog(page: Page): Promise<void> {
+  const dialog = page.getByTestId("settings-dialog");
+  await dialog.locator('[data-slot="dialog-close"]').click();
+  await dialog.waitFor({ state: "detached" });
+}
+
 /** Resize completion may precede matchMedia delivery and the responsive React commit. */
 export async function waitForExplorerLayout(page: Page): Promise<void> {
   await page.waitForFunction(() => {

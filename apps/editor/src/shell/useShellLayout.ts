@@ -19,8 +19,8 @@ const navigationOverlayLayout = () => `(width < ${getComputedStyle(globalThis.do
  * the Sidebar (and the view it shows), Document panel and Assistant, their widths and the layout DOM refs.
  * `fileOperationPending` joins the overlaid Assistant in making the rest of the shell inert.
  */
-export function useShellLayout({ fileOperationPending, fullscreen, detached, settingsOnly }: {
-  fileOperationPending: boolean; fullscreen: boolean; detached: boolean; settingsOnly: boolean;
+export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
+  fileOperationPending: boolean; fullscreen: boolean; detached: boolean;
 }) {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [splitRatio, setSplitRatio] = useRememberedSize("splitRatio", 1);
@@ -36,16 +36,9 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached, set
   };
   const sidebarOverlay = assistantOverlay;
   const sidebarLayout = useRef(sidebarOverlay);
-  const [layoutSidebarOpen, setSidebarOpen] = useState(() => !matchMedia(navigationOverlayLayout()).matches);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !matchMedia(navigationOverlayLayout()).matches);
   const dockedSidebarOpen = useRef(true);
-  const [settingsSidebarOpen, setSettingsSidebarOpen] = useState<boolean>();
-  const dockedInSettings = settingsOnly && !sidebarOverlay;
-  const sidebarOpen = dockedInSettings ? settingsSidebarOpen ?? layoutSidebarOpen : layoutSidebarOpen;
   const chooseSidebarOpen = (open: boolean) => {
-    if (dockedInSettings) {
-      setSettingsSidebarOpen(open);
-      return;
-    }
     if (!sidebarOverlay) dockedSidebarOpen.current = open;
     setSidebarOpen(open);
   };
@@ -60,13 +53,6 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached, set
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const assistantToggle = useRef<HTMLButtonElement>(null);
   const sidebarFocus = useRef<"sidebar" | null>(null);
-  // Capture focus before the temporary collapse hides Explorer and removes its resize control.
-  useLayoutEffect(() => {
-    if (settingsOnly && globalThis.document.activeElement?.closest(".sidebar:not(.sidebar--overlay)")) {
-      sidebarFocus.current = "sidebar";
-    }
-    setSettingsSidebarOpen(settingsOnly ? false : undefined);
-  }, [settingsOnly]);
   const closeSidebar = () => { if (!fullscreen) { sidebarFocus.current = "sidebar"; setSidebarOpen(false); } };
   useEffect(() => {
     const media = matchMedia(navigationOverlayLayout());

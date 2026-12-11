@@ -966,8 +966,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(fullscreenConfirmation).toBeHidden();
   await expect(fullscreen).toBeVisible();
   await command('>Settings', 'Settings');
-  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  const settingsModal = page.getByTestId('settings-dialog');
+  await expect(settingsModal.getByRole('button', {name:'Appearance & language',exact:true})).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(settingsModal).toHaveCount(0);
   await expect(workspace).toBeVisible();
   await expect(fullscreen).toBeVisible();
   await command('a.md');

@@ -6,7 +6,7 @@
 - Pattern targets: UI 작업 전 [UI 패턴](ui-patterns-v1.md)의 사용처·확정 목표·불일치를 확인한다.
 - [Visual Language](editor-visual-language-v1.md) owns color, typography, surfaces and state expression.
 
-- Viewport alignment: The shell uses a fixed title strip and tab row. Search becomes icon-only below a 22rem available title container; Wide document folds into ⋯ at viewport widths up to 1024px. Settings, Sidebar and Outline docking breakpoints remain unchanged.
+- Viewport alignment: The shell uses a fixed title strip and tab row. Search becomes icon-only below a 22rem available title container; Wide document folds into ⋯ at viewport widths up to 1024px. Sidebar and Outline docking breakpoints remain unchanged.
 
 This document owns alignment axes, spacing, control dimensions and deliberate geometry exceptions. UI principles and decision rules follow [DESIGN.md](../../DESIGN.md).
 
@@ -94,10 +94,10 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
 - Explorer name input uses the same 28px row band, indentation and item icon slot. Its input keeps space for the focus ring inside that band. A field error below the input grows only that row and leaves the next item's name and actions visible.
 - Each opened folder is its own accessible section in the order opened (#235), visually continuous with its child rows and the next root, without extra heading or section gaps. One opened folder keeps its heading in place while its tree scrolls; with several, the Explorer panel scrolls them together as one list, so every heading and item stays reachable without overlapping.
 - Each opened root folder is presented as a depth-zero folder row, using the same chevron, folder icon and name, 14px regular type, 20px line height, 28px row height and icon/label gaps as child folder rows. Its New document / More actions group stays at the right of the same row, with 4px before the group and no gaps between its 28px ghost buttons. The root name uses the same single-line ellipsis as tree entries; its full path remains in `title` and its full name in accessible section/disclosure/tree labels. This owner-approved #582 revision supersedes #218's full root-name wrapping. Child entries start one visual indentation step below the root, retaining the existing 12px step/cap. This visual depth does not change the section, disclosure button, tree/treeitem roles, ARIA levels or #425 state. Tab order follows disclosure, New document, More actions, then the tree's retained keyboard stop.
-- The full-width title strip and Settings header are always `--layout-header-row` (40px). Explorer and docked Document navigation align with the tab row: `--layout-document-tab-height` (32px) plus a 1px bottom boundary. Search shrinks or becomes icon-only; title/status/actions never wrap into extra rows.
+- The full-width title strip is always `--layout-header-row` (40px). Explorer and docked Document navigation align with the tab row: `--layout-document-tab-height` (32px) plus a 1px bottom boundary. Search shrinks or becomes icon-only; title/status/actions never wrap into extra rows.
 - The document tab row sits below the title strip, including when no document is open. Its 32px tablist scrolls within the space left by fixed active-document actions; the wrapper owns the 1px structural boundary. Activation fills the token height, close remains 28px and focus rings fit inside. Tabs ellipsize and retain horizontal keyboard reveal. Save stays outside the scroller at the right. Header measurement uses the tab row for navigation clearance and overlay bounds. Draft context takes no header/document height (#839): the owning tab row shows a focusable informational status immediately left of Save, separately from the dirty dot. At 1440px it shows the short label; at 640px and in compact groups it uses a centered 16px icon in a 28px slot. Hover/focus reveals the full Save/Source explanation, also included in the accessible name. Both views retain the same position and native scroll when the status appears/disappears; no blank row is reserved without a draft.
 - The title strip has one 1px bottom separator across the full viewport, including the native caption reservation in every Outline state (#635/#636/#647). The document scrolls below the header, keeping the scrollbar clear of the title strip. The reservation reduces the search container's usable content width; it does not shorten the separator. The brand occupies the current Explorer width, showing the existing Desktop SVG at 28px with the configured product-name text, or only the icon when collapsed. The Explorer header and docked Outline tabs share the document tabs' top and bottom boundaries. Expand remains in the second-row rail, preserving its target and Explorer focus path.
-- Windows native overlay paint ends before that separator: its height is `--layout-header-row` minus `--border-width` (39px), while both title strip and Settings retain 40px overall (#694). The main-process value is checked against resolved CSS tokens and OS-composed pixels by Windows packaged CI; DOM border geometry alone cannot detect native occlusion. See [Desktop title-bar contract](desktop-distribution-v1.md#integrated-windows-title-bar-605).
+- Windows native overlay paint ends before that separator: its height is `--layout-header-row` minus `--border-width` (39px), while the title strip retains 40px overall (#694). The main-process value is checked against resolved CSS tokens and OS-composed pixels by Windows packaged CI; DOM border geometry alone cannot detect native occlusion. See [Desktop title-bar contract](desktop-distribution-v1.md#integrated-windows-title-bar-605).
 - TopBar retains its 20px inline inset. Search is centered in the remaining title-strip area with a 28rem cap and a 32px control; below 22rem available width it becomes a 32px icon button. Location yields before shortcut, then the action label. The full path/shortcut remain in tooltips. The scrolling tablist uses 4px inline insets; tab-row actions use 8px inline insets, 12px between view/file groups and 4px within groups. A fixed 16px status slot beside Save retains the complete live text and tooltip without moving controls.
 - Document settings sits above the title, outside ProseMirror (#580); TopBar has no document-settings button. View controls (Visual/Source, Wide document, Outline) and file action groups keep their order, separated by 12px between groups and 4px within groups. Visual/Source is one segmented control: a 28px track with 2px padding holding two 24px segments. Visual/Source raised faces and shadows do not affect layout; document tabs instead use a flat surface with a bottom accent marker (#581). Both retain independent inset focus rings; tab text stays at 0px movement. Current Explorer/Outline/+·slash rows intentionally use 600 semibold as a non-color cue, so glyph widths may change. Explorer retains ellipsis; Outline reserves its semibold text extent with a hidden copy and keeps single-line ellipsis to avoid row-height jumps. Hover/focus preserve the current weight and existing insets.
 - The document column centers in the area remaining between the sidebar and the Document panel. Its maximum width is `--layout-content-width` (928px), or `--layout-content-width-wide` (1280px) with the Wide document preference, with 16px outer insets; it never exceeds the available area. Both values are [adjustable values](editor-visual-language-v1.md#adjustable-values-and-preferences). Wide changes only the column width: the content axis, 80px gutter and block rules stay the same.
@@ -176,24 +176,18 @@ Document scrolling belongs to the active tab's viewport below the measured tab r
 header (#488 phase 0, #694 follow-up). Its native scrollbar stays at the window's right edge
 only below that header. The DOM title-strip border spans the viewport, removing the root
 scrollbar interruption; scrollbar width is reserved only in the lower layout. Native window-control
-overlay height and actual Windows pixels in document/Settings are verified by [#694](https://github.com/litzio/litzio/issues/694).
+overlay height and actual Windows pixels in the workbench are verified by [#694](https://github.com/litzio/litzio/issues/694).
 Navigation clearance is
 the viewport's top plus the target's scroll margin, preserving the existing physical header
 clearance. Sidebar and Outline retain their independent scroll regions. See the
 [scroll contract](editor-ux-shell-v1.md#document-scroll-container-488).
 
-- The [Settings task tab](editor-ux-shell-v1.md#settings-task-tab-1032) retains the shell title strip
-  and task tabs. The docked Explorer [temporarily collapses](editor-ux-shell-v1.md#dedicated-settings-screen-594)
-  while Settings is active in a single group. Settings has a 240px category navigation and a bounded
-  680px content column (`--layout-settings-content-width`) inside its editor group.
-  The task-tab frame follows [DESIGN.md — Layout](../../DESIGN.md#layout). Label/description and control columns share row axes; selectors use the adjustable
-  `--layout-settings-control-width` (240px) and existing 32px control tokens. Content uses
-  the 64px inline/32px block spacing scale; below 768px the named category list stacks above
-  content with 24px content insets and single-column rows. The body scrolls inside the
-  task content area, keeping the shell tabs reachable. #488 keeps the root viewport locked and places document
-  scrolling below the header; Base UI respects that lock without a reserved root gutter.
-  Settings and document separators must both reach the window edge. #694 changes neither
-  the lock nor document scrolling, and its OS pixel checks allow no gutter exception.
+- The [Settings modal](editor-ux-shell-v1.md#settings-modal-2410) uses the large Dialog
+  variant, up to 960 × 720px with 16px margins inside the viewport below any native caption overlay. The title and close control stay
+  above the body. The category rail uses the 200px narrow navigation width at the 640px
+  supported viewport. The detail pane scrolls inside the border, with its 680px
+  content maximum and shared row controls. At smaller container widths the categories
+  can stack above the detail pane.
   Accent choices (#617) use one row of six 20px circles (compact control size minus
   space-2), 28px radio targets with 8px between circles. Only the current color name appears to
   the right, in 12/16px muted text with an 8px gap. This fits the 240px control axis
