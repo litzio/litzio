@@ -410,8 +410,6 @@ function EditorApp() {
   const galleryFocused = activeId === "templates";
   const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
   const workflowsFocused = activeId === "workflows";
-  const workflowClient = getHostClient();
-  const workflowData = useWorkflowRuns(workflowClient, hostConnection.get().state === "connected" && (!detached || Boolean(workflowGroup?.active === "workflows")));
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
   const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.pdf ?? activeViewTab?.html;
   const screenFiles = [...new Set(viewTabs.flatMap(tab => tab.fileTarget ? [tab.fileTarget.path] : []))];
@@ -441,6 +439,9 @@ function EditorApp() {
   const canSplit = mainWidth >= SPLIT_MIN_WIDTH;
   const showSplit = split && canSplit;
   const focusOnly = fullscreen && !showSplit;
+  const workflowsVisible = focusOnly ? workflowsFocused : workflowGroup?.active === "workflows";
+  const workflowClient = getHostClient();
+  const workflowData = useWorkflowRuns(workflowClient, hostConnection.get().state === "connected" && (!detached || workflowsVisible), workflowsVisible);
   const splitWidth = mainWidth - SPLIT_DIVIDER_WIDTH;
   const maxLeftWidth = splitWidth - SPLIT_GROUP_MIN_WIDTH;
   const leftWidth = Math.max(SPLIT_GROUP_MIN_WIDTH, Math.min(maxLeftWidth, splitRatio * splitWidth));
@@ -2799,11 +2800,11 @@ function EditorApp() {
               onCreate={(item, focus, client) => newDocument(focus, { ...item, client })} onOpenFolder={openFolder} /></Suspense>
           </div> : null}
           {workflowGroup ? <div className="shell-tab" role="tabpanel" tabIndex={-1} id="panel-workflows" aria-labelledby="tab-workflows"
-            hidden={focusOnly ? !workflowsFocused : workflowGroup.active !== "workflows"} inert={focusOnly ? !workflowsFocused : workflowGroup.active !== "workflows"}
+            hidden={!workflowsVisible} inert={!workflowsVisible}
             data-document-tab="workflows" data-active={workflowsFocused ? "true" : "false"} data-group-index={navigation.groups.indexOf(workflowGroup)}
             onFocusCapture={() => focusDocument("workflows")} onPointerDownCapture={() => focusDocument("workflows")}>
             <Suspense fallback={null}><WorkflowScreen client={workflowClient} data={workflowData}
-              active={focusOnly ? workflowsFocused : workflowGroup.active === "workflows"}
+              active={workflowsVisible}
               openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>
           </div> : null}
           {settingsGroup ? <div className="shell-tab settings-tab" role="tabpanel" tabIndex={-1} id="panel-settings" aria-labelledby="tab-settings"

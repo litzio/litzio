@@ -23,9 +23,15 @@ export function RunStatus({ state }: { state: WorkflowRunState }) {
   return <Status variant="plain" label={i18n.t(label)} tone={tone} />;
 }
 
-export function WorkflowTime({ value }: { value: string }) {
-  const text = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-  return <time className="type-helper workflow-time" dateTime={value}>{text}</time>;
+function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
+  const start = new Date(value);
+  const today = start.toDateString() === new Date().toDateString();
+  const text = new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
+  const seconds = endedAt ? Math.max(0, Math.floor((Date.parse(endedAt) - start.getTime()) / 1000)) : undefined;
+  const duration = seconds === undefined ? undefined : new Intl.NumberFormat(i18n.language, {
+    style: "unit", unit: seconds < 60 ? "second" : "minute", unitDisplay: "short",
+  }).format(seconds < 60 ? seconds : Math.floor(seconds / 60));
+  return <><time className="type-helper workflow-time" dateTime={value}>{text}</time>{duration && <span>{duration}</span>}</>;
 }
 
 export type ChangeRun = (change: WorkflowChange) => void;
@@ -34,7 +40,7 @@ export function RunActions({ run, change, disabled, approvalOnly = false }: {
   run: WorkflowRunSummary; change: ChangeRun; disabled: boolean; approvalOnly?: boolean;
 }) {
   const { id, step, state } = run;
-  const approval = state === "waiting" && step;
+  const approval = approvalOnly && state === "waiting" && step;
   const cancellable = state === "queued" || state === "running" || state === "waiting";
   const retryable = state === "failed" || state === "cancelled" || state === "interrupted";
   return <>{approval && <>
@@ -101,8 +107,7 @@ export function RunDetails({ run }: { run: WorkflowRun }) {
     return <Row key={step.id} label={step.title ?? (definition?.kind === "approval" ? definition.title : step.id)}
       description={<div className="workflow-meta">
         <RunStatus state={step.state} />
-        {step.startedAt && <WorkflowTime value={step.startedAt} />}
-        {step.endedAt && <WorkflowTime value={step.endedAt} />}
+        {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
         {step.error && <span className="workflow-approval-message">{step.error.message}</span>}
         {step.message && <span className="workflow-approval-message">{step.message}</span>}
       </div>}>{step.result !== undefined && <div className="workflow-result type-body">

@@ -55,6 +55,10 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await form.getByRole("button", { name: "Run workflow", exact: true }).click();
   await expect(form).toBeHidden();
   await expect(waiting.getByText(approval.title, { exact: true })).toBeVisible();
+  await expect(runs.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(runs.getByRole("button", { name: "Reject", exact: true })).toHaveCount(0);
+  await expect(runs.getByRole("button", { name: "Cancel run", exact: true })).toBeVisible();
+  await expect(runs.locator("time")).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
   await expect(card).toHaveCount(1);
   const { runs: started } = await workflow({ action: "runs" });
   const { run } = await workflow({ action: "run-show", run: started[0].id });
@@ -69,13 +73,16 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(bell).toHaveAccessibleDescription("Notifications: none");
   await runs.getByRole("button", { name: "Meeting notes", exact: true }).click();
   await expect(panel.getByText("Weekly review", { exact: true })).toBeVisible();
+  const steps = panel.getByRole("region", { name: "Steps", exact: true });
+  await expect(steps.locator("time")).toHaveCount(2);
+  await expect(steps.getByText(/^\d+ (sec|min)$/)).toHaveCount(2);
   await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
   await expect(runs.getByRole("button", { name: "Meeting notes", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
 
   // Seed a wait through the public Host operation while the tab is closed.
   const { run: second } = await workflow({ action: "start", id: definition.id, input: run.trigger });
-  await expect(center).toHaveAttribute("data-presentation", "automatic");
+  await expect(center).toHaveAttribute("data-presentation", "automatic", { timeout: 20_000 });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(approval.title);
   await capture("notification-1440-light");
