@@ -142,6 +142,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args?.deviceCode !== undefined && typeof args.deviceCode !== "boolean") throw new Error("Provider login deviceCode: expected true or false.");
       return startCli(cli(args), { action: "login", deviceCode: args?.deviceCode === true });
     },
+    /** The sign-in's own read: only here, and only while it runs, does the run carry the device code. */
+    assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),
     cancelProviderLogin: (args?: { provider?: string }) => providerConnection().updates.cancel(cli(args)),
     assistantConversations: (args: any) => {
       if (args.submissionId) return history().submission(args.submissionId);
@@ -245,7 +247,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     // Update, installation and sign-in share the executable's one run; each GET reads it.
     if (url === ASSISTANT.providerUpdateRoute) return { GET: "assistantProviderUpdate", POST: "startProviderUpdate" };
     if (url === ASSISTANT.providerInstallRoute) return { GET: "assistantProviderUpdate", POST: "startProviderInstall" };
-    if (url === ASSISTANT.providerLoginRoute) return { GET: "assistantProviderUpdate", POST: "startProviderLogin", DELETE: "cancelProviderLogin" };
+    if (url === ASSISTANT.providerLoginRoute) return { GET: "assistantProviderLogin", POST: "startProviderLogin", DELETE: "cancelProviderLogin" };
     const operation = { [ASSISTANT.skillsRoute]: "assistantSkills", [ASSISTANT.modelsRoute]: "assistantModels", [ASSISTANT.diagnosticsRoute]: "assistantDiagnostics", [ASSISTANT.environmentRoute]: "assistantEnvironment" }[url];
     return operation ? { GET: operation } : undefined;
   };

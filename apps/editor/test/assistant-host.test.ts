@@ -440,10 +440,15 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.match(errors.join(""), /open https:\/\/github\.com\/login\/device and enter the code ABCD-1234/);
+    // Only the sign-in's own command shows the one-time code: an update check meanwhile and the receipt do not carry it.
+    const shown = errors.length;
+    assert.equal(await runCliAsync(["assistant", "provider-update", "copilot", "--check", "--host", origin]), 0);
+    assert.doesNotMatch(output.pop()! + errors.slice(shown).join(""), /ABCD-1234/);
     copilot.write({ approved: true });
     assert.equal(await login, 0);
-    const signedIn = JSON.parse(output.pop()!);
+    const receipt = output.pop()!, signedIn = JSON.parse(receipt);
     assert.deepEqual([signedIn.login.status, signedIn.login.loginMethod, signedIn.loginRequired], ["succeeded", "device-code", true]);
+    assert.doesNotMatch(receipt, /ABCD-1234/);
   } finally { stdout.mock.restore(); stderr.mock.restore(); }
   // A person ends a browser sign-in; the run is not a failure to report.
   copilot.write({ approved: false });

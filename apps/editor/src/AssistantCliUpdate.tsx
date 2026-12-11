@@ -41,18 +41,20 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
   const cancel = useRef<() => Promise<void>>(async () => {}), onFinished = useRef(finished);
   onFinished.current = finished;
   useEffect(() => {
-    let alive = true, timer: ReturnType<typeof setTimeout> | undefined, running = false;
+    let alive = true, timer: ReturnType<typeof setTimeout> | undefined, running = false, route: string = ASSISTANT.providerUpdateRoute;
     setUpdate(undefined); setProblem("");
     const show = (value: ProviderUpdate) => {
       if (!alive) return;
       // The Host re-read diagnostics before it reported the result.
       if (running && value.status !== "running") onFinished.current();
       running = value.status === "running"; setUpdate(value);
+      // Only the sign-in's own read carries its device code.
+      route = running && value.action === "login" ? ASSISTANT.providerLoginRoute : ASSISTANT.providerUpdateRoute;
       clearTimeout(timer);
       if (running) timer = setTimeout(() => void follow(), POLL_MS);
     };
     const fail = (error: Error) => { if (alive) setProblem(error.message); };
-    const follow = () => request<ProviderUpdate>(`${ASSISTANT.providerUpdateRoute}?provider=${provider}`).then(show, fail);
+    const follow = () => request<ProviderUpdate>(`${route}?provider=${provider}`).then(show, fail);
     void follow();
     start.current = async (action, deviceCode) => {
       setProblem("");
@@ -134,7 +136,6 @@ export function CliUpdateResult({ update, problem, output: showOutput = true }: 
   </span></Row> : null;
   if (!update?.output || !showOutput) return manual;
   const output = <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre>;
-  // A sign-in in progress shows its state on the button and its code above; its output is for afterwards.
-  if (!finished) return update.action === "login" ? null : output;
+  if (!finished) return output;
   return <>{manual}<details className="agent-cli-update-result"><summary>{i18n.t("Output")}</summary>{output}</details></>;
 }

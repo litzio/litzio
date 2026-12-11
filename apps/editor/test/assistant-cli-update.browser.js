@@ -23,16 +23,17 @@ async (page, { expect, screenshots, brand }) => {
       if (request.method() === 'POST') { started++; update = { provider: 'codex', status: 'running', startedAt: 1, output: 'Updating Codex…\n==> Resolved version: 0.172.0\n' }; }
       return route.fulfill({ json: update });
     }
-    if (request.method() === 'DELETE') copilotRun = { ...copilotRun, status: 'failed', cancelled: true, exitCode: null, finishedAt: Date.now() };
+    if (request.method() === 'DELETE') copilotRun = { ...copilotRun, status: 'failed', cancelled: true, exitCode: null, finishedAt: Date.now(), deviceCode: undefined };
     else if (request.method() === 'POST') {
       const action = url.includes('provider-install') ? 'install' : url.includes('provider-login') ? 'login' : 'update';
       copilotStarts.push(action + (body.deviceCode ? ':device-code' : ''));
       copilotRun = action === 'install' ? { provider: 'copilot', action, status: 'running', startedAt: Date.now(), output: 'Found GitHub Copilot CLI [GitHub.Copilot] Version 1.0.124\nDownloading https://github.com/github/copilot-cli/releases/download/v1.0.124/copilot-win32-x64.zip\n' }
         : { provider: 'copilot', action, status: 'running', startedAt: Date.now(), loginMethod: body.deviceCode ? 'device-code' : 'browser',
-          output: body.deviceCode ? 'To authenticate, visit https://github.com/login/device and enter code ABCD-1234\nWaiting for authorization...\n' : 'Waiting for authorization...\n',
+          output: '',
           ...(body.deviceCode ? { deviceCode: { url: 'https://github.com/login/device', code: 'ABCD-1234' } } : {}) };
     }
-    return route.fulfill({ json: copilotRun });
+    // As the Host does: only the sign-in's own read carries the device code.
+    return route.fulfill({ json: url.includes('provider-login') ? copilotRun : { ...copilotRun, deviceCode: undefined } });
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
@@ -181,7 +182,7 @@ async (page, { expect, screenshots, brand }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
   copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: true, versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
-  copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), output: copilotRun.output + 'Signed in successfully\n' };
+  copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), deviceCode: undefined };
   await expect(result).toContainText('GitHub Copilot에 로그인했습니다.');
   await expect(code).toHaveCount(0);
   await expect(login).toHaveCount(0);

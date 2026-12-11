@@ -2,7 +2,7 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child
 import { StringDecoder } from "node:string_decoder";
 import type { ProviderCli, ProviderCliAction, ProviderUpdate, ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
-import { findExecutable } from "./provider-executable.ts";
+import { findExecutable, shimWithoutCli, vsCodeCopilotShim } from "./provider-executable.ts";
 
 /** Adjustable: a stalled CLI update, installation or sign-in is ended and reported as failed. */
 const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
@@ -64,7 +64,8 @@ export class ProviderUpdates {
   private get installs() { return (this.options.platform ?? process.platform) === "win32"; }
   async version(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
     const bin = this.executable(provider);
-    if (!bin) return { versionStatus: "unknown", updateUnavailable: "missing", ...(provider === "copilot" && this.installs ? { installable: true } : {}) };
+    // VS Code's launcher alone is not an installed CLI when it answers that none was found.
+    if (!bin || installed === null && await shimWithoutCli(bin)) return { versionStatus: "unknown", updateUnavailable: "missing", ...(provider === "copilot" && this.installs ? { installable: true } : {}) };
     // The comparison serves the update command; without one, no release request is made.
     if (!await listsUpdate(bin)) return { versionStatus: "unknown", updateUnavailable: "unsupported" };
     const release = await this.release(provider);
@@ -85,7 +86,16 @@ export class ProviderUpdates {
     } catch { return undefined; }
   }
 
-  state(provider: ProviderCli): ProviderUpdate { return this.runs.get(provider) ?? { provider, status: "idle", output: "" }; }
+  /**
+   * The run as a caller reads it. A sign-in's one-time code belongs to the person signing in: it travels only on the
+   * sign-in's own reads (`signIn`) while that sign-in runs, never in update checks, receipts or a finished run.
+   */
+  state(provider: ProviderCli, signIn = false): ProviderUpdate {
+    const run = this.runs.get(provider);
+    if (!run) return { provider, status: "idle", output: "" };
+    const { deviceCode, ...rest } = run;
+    return signIn && run.status === "running" && !run.cancelled && deviceCode ? { ...rest, deviceCode } : rest;
+  }
 
   /**
    * Runs the executable's own `update`, installs it, or runs `copilot login`. The run stays "running" until `finished`
@@ -99,7 +109,8 @@ export class ProviderUpdates {
     if (action === "install" && !this.installs) throw new Error("Installing the CLI is not supported on this Host.");
     const current = this.runs.get(provider);
     if (current?.status === "running") throw new Error(`The ${provider} CLI is busy: its ${current.action ?? "update"} is already running.`);
-    if (action === "install" && this.executable(provider)) throw new Error(`The ${provider} CLI is already installed on the Host.`);
+    const installed = action === "install" ? this.executable(provider) : null;
+    if (installed && !vsCodeCopilotShim(installed)) throw new Error(`The ${provider} CLI is already installed on the Host.`);
     const state: ProviderUpdate = { provider, action, status: "running", startedAt: Date.now(), output: "", ...(action === "login" ? { loginMethod: request.deviceCode ? "device-code" : "browser" } : {}) };
     // The last run stays in daemon memory: reopening the screen shows its progress or result.
     this.runs.set(provider, state);
@@ -109,7 +120,7 @@ export class ProviderUpdates {
       catch (error) { state.error ??= (error as Error).message; }
       finally { state.finishedAt = Date.now(); state.status = succeeded ? "succeeded" : "failed"; }
     })();
-    return state;
+    return this.state(provider, action === "login");
   }
   /** Ends a running sign-in at a person's request; updates and installation have no cancel. */
   async cancel(provider: ProviderCli) {
@@ -117,11 +128,14 @@ export class ProviderUpdates {
     if (state?.status !== "running" || state.action !== "login") throw new Error("No sign-in is running.");
     state.cancelled = true;
     if (running) await stopAgentProcess(running.child);
-    return state;
+    return this.state(provider);
   }
   /** The process a run starts; updates and sign-in use the executable diagnostics found, never another one. */
   private async command(state: ProviderUpdate): Promise<{ bin: string; args: string[] } | undefined> {
     if (state.action === "install") {
+      // VS Code's launcher answering with a version has a CLI behind it.
+      const current = this.executable(state.provider);
+      if (current && !await shimWithoutCli(current)) { state.error = `The ${state.provider} CLI is already installed on the Host.`; return; }
       const winget = (this.options.installer ?? (() => findExecutable("winget")))();
       if (!winget) { state.error = "winget was not found on the Host."; return; }
       return { bin: winget, args: COPILOT_WINGET_ARGS };
@@ -140,15 +154,21 @@ export class ProviderUpdates {
     const { command, shell } = launcher(run.bin);
     const child = spawn(command, run.args, { shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: process.env });
     child.stdin.end();
+    let signIn = "";
     const append = (decoder: StringDecoder) => (chunk: Buffer) => {
       // Progress control sequences are not readable output.
-      const output = state.output + decoder.write(chunk).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
-      if (output.length > OUTPUT_LIMIT) { state.output = output.slice(-OUTPUT_LIMIT); state.outputTruncated = true; } else state.output = output;
-      // The device flow prints where to go and the one-time code; the token itself stays in the CLI's own store.
-      if (state.loginMethod === "device-code" && !state.deviceCode) {
-        const url = state.output.match(/https:\/\/\S+\/login\/device\b\S*/)?.[0], code = state.output.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/)?.[0];
+      const text = decoder.write(chunk).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+      if (state.action === "login") {
+        // A sign-in's output carries its one-time code: it is read for that code and not kept as the run's output.
+        // The device flow prints where to go and the code; the token itself stays in the CLI's own store.
+        if (state.loginMethod !== "device-code" || state.deviceCode) return;
+        signIn = (signIn + text).slice(-OUTPUT_LIMIT);
+        const url = signIn.match(/https:\/\/\S+\/login\/device\b\S*/)?.[0], code = signIn.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/)?.[0];
         if (url && code) state.deviceCode = { url, code };
+        return;
       }
+      const output = state.output + text;
+      if (output.length > OUTPUT_LIMIT) { state.output = output.slice(-OUTPUT_LIMIT); state.outputTruncated = true; } else state.output = output;
     };
     child.stdout.on("data", append(new StringDecoder("utf8")));
     child.stderr.on("data", append(new StringDecoder("utf8")));
