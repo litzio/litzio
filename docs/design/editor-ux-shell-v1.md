@@ -168,7 +168,7 @@ wrap or scroll within the group. It observes that viewport as well as the overla
 window resize, group resize/movement and document scrolling refit the same controls.
 Single-group mode retains the previous window/header bounds and CSS size limits.
 
-The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Unsaved document and plugin screen tabs share the same unsaved indicator and are reviewed in order, with the remaining review count. Document tabs offer Save, Don’t save and Cancel. [Plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316) offer Discard changes and close and Cancel in the same dialog. Cancelling keeps the tab and its state and returns focus to the close action's origin. Unsaved screen tabs also take part in the existing detached-window and window/app exit protection. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
+The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Unsaved document and plugin screen tabs share the same unsaved indicator and are reviewed in order, with the remaining review count. Document tabs and [plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316) with a registered save function offer Save, Don’t save and Cancel in the same dialog. Screen tabs without a save function offer Discard changes and close and Cancel. Cancelling keeps the tab and its state and returns focus to the close action's origin. Unsaved screen tabs also take part in the existing detached-window and window/app exit protection. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
 
 ### Save as (#775)
 
@@ -971,17 +971,17 @@ The image picker remains independent. HTML and HTM dispatch to [read-only HTML t
 An Explorer file's context menu and the owning file tab group's **File actions** menu show matching
 actions from enabled, trusted plugins. The file menu includes read-only PDF tabs when a plugin
 contributes a matching action. Both menus use the declared label and icon and disambiguate duplicate
-labels with the plugin name. Choosing an action opens a screen tab for that file or
+labels with the target screen title. Choosing an action opens the declared screen tab for that file or
 activates the existing tab for the same screen and file. Each file tab keeps its
-screen state when hidden or moved to the other group. File tabs show the filename
-and plugin icon.
+screen state when hidden or moved to the other group. File tabs show the filename and screen icon.
+For additional screens, the tab also shows the screen title before the filename.
 
 A click, Enter or Space first attempts the existing document, text, PDF or HTML tab path.
 For other files, matching default plugins are narrowed to the most specific matched extension (most dot-separated segments); for image files, only compound extensions (two or more segments, such as `.excalidraw.svg`) take precedence over the built-in read-only image preview.
-One surviving default plugin opens directly, multiple surviving default plugins open the **Choose a
+One surviving default action opens directly, multiple surviving default actions open the **Choose a
 plugin to open this file** dialog, and no surviving candidate opens read-only image preview or file information. For a file with a default
 plugin, **Read-only image preview** (for image files) or **File information** (for other files) is also available in the Explorer context menu. The second click of a
-double-click never delivers the action again. The dialog lists the file name and the plugin/action
+double-click never delivers the action again. The dialog lists the file name and the screen/action
 buttons. Escape or Cancel returns focus to the Explorer row.
 
 If no plugin action supports the file and the Host has an official source, **File information**

@@ -262,18 +262,23 @@ for (const name of scenarios) {
     if (name === "plugin-multi-screens") {
       mkdirSync(pluginDirectory, { recursive: true });
       mkdirSync(pluginFolder, { recursive: true });
-      writeFileSync(path.join(pluginFolder, "pfc.circuit"), "PFC circuit");
+      writeFileSync(path.join(pluginFolder, "pfc.sim.circuit"), "PFC circuit");
       writeFileSync(path.join(pluginFolder, "llc.circuit"), "LLC circuit");
+      writeFileSync(path.join(pluginFolder, "sample.trace"), "Synthetic waveform result");
       writeFileSync(path.join(pluginDirectory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
       writeCodePluginManifest(pluginDirectory, {
         id: "fixture.circuit", name: "회로", icon: "LayoutDashboard", entry: "host.mjs", screen: "screen.jsx",
         screens: [{ id: "waveform", title: "파형", icon: "ChartColumn", entry: "waveform.jsx" }],
-        fileActions: [{ id: "open", label: "Open circuit", extensions: [".circuit"], openByDefault: true }],
+        fileActions: [
+          { id: "open", label: "Open circuit", extensions: [".circuit"], openByDefault: true },
+          { id: "open-trace", label: "Open trace", extensions: [".trace"], screenId: "waveform", openByDefault: true },
+          { id: "open-waveform", label: "파형으로 열기", extensions: [".sim.circuit"], screenId: "waveform" },
+        ],
       });
       writeFileSync(path.join(pluginDirectory, "screen.jsx"), `export default function Screen({ React, ui, storage, openScreen, channel, fileOpen, currentFileRevision }) {
         const instance = React.useId();
         const [runs, setRuns] = React.useState(0);
-        const key = fileOpen?.path ?? "voltage";
+        const key = fileOpen ? fileOpen.path.replaceAll(String.fromCharCode(92), "/").split("/").at(-1) : "voltage";
         const calculate = async () => {
           await storage.set(key, (runs + 1) * 5);
           channel.post({ type: "updated" });
@@ -291,7 +296,8 @@ for (const name of scenarios) {
       writeFileSync(path.join(pluginDirectory, "waveform.jsx"), `export default function Screen({ React, ui, storage, channel, openScreen, openDocument, fileOpen, currentFileRevision }) {
         const instance = React.useId();
         const [voltage, setVoltage] = React.useState();
-        const key = fileOpen?.path ?? "voltage";
+        const fileName = fileOpen?.path.replaceAll(String.fromCharCode(92), "/").split("/").at(-1);
+        const key = fileName ?? "voltage";
         React.useEffect(() => {
           const read = () => storage.get(key).then(setVoltage).catch(error => {
             // Closing the tab can cancel this screen's pending read.
@@ -308,7 +314,7 @@ for (const name of scenarios) {
           <ui.Section title="출력 전압"><output>{voltage === undefined ? "측정값 없음" : voltage + " V"}</output></ui.Section>
           {fileOpen && <output data-testid="waveform-file" data-action={fileOpen.actionId} data-request={fileOpen.request}
             data-entry-path={fileOpen.path} data-revision-path={currentFileRevision?.path} data-instance={instance}>
-            {fileOpen.path.replaceAll(String.fromCharCode(92), "/").split("/").at(-1)}
+            {fileName}
           </output>}
         </ui.ScreenLayout>;
       }`);
@@ -328,8 +334,10 @@ for (const name of scenarios) {
             <p data-testid="current-file-refusal">{refusal}</p>
             <output title={fileOpen?.path} data-request={fileOpen?.request} data-action={fileOpen?.actionId}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
         }`);
+        const mailScreen = id === "fixture.mail" ? { id: "message", title: "Message viewer", entry: "screen.jsx" } : undefined;
         writeCodePluginManifest(directory, { id, name, entry: "host.mjs", screen: "screen.jsx",
-          fileActions: [{ id: "open", label, extensions, openByDefault: true }] });
+          ...(mailScreen && { screens: [mailScreen] }),
+          fileActions: [{ id: "open", label, extensions, openByDefault: true, screenId: mailScreen?.id }] });
       }
     }
     if (name === "vite-plugins") {
@@ -466,8 +474,13 @@ export async function activate(context){
       });
       writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate() { return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}; }");
     }
-    const cliArgs = (args: string[]) => [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args,
-      ...(args[0] === "inspect" ? ["--format", "json"] : ["--host", url, "--json"])];
+    const cliArgs = (args: string[]) => {
+      const command = [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args];
+      if (args[0] === "inspect") return [...command, "--format", "json"];
+      command.push("--host", url);
+      if (args[0] !== "open") command.push("--json");
+      return command;
+    };
     const cli = (args: string[]) => JSON.parse(execFileSync(process.execPath, cliArgs(args), { encoding: "utf8", windowsHide: true }));
     const pluginFixture = { document: path.join(pluginFolder, "a.md"), directory: pluginDirectory, folder: pluginFolder, otherFolder: otherPluginFolder, otherJobInput,
       measurementPath: path.join(pluginFolder, "measurements.CSV"),

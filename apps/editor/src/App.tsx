@@ -17,7 +17,7 @@ import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-a
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
 import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
-import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen } from "@litzio/plugin-sdk";
+import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen, ScreenSetUnsaved } from "@litzio/plugin-sdk";
 import { switchableConversations } from "./shell/useAssistantConversationList.ts";
 import { useAssistantWindow } from "./shell/useAssistantWindow.ts";
 import { findScreenTab, SCREEN_OPEN_WITHOUT_ACTION, screenFileTabTitle, screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
@@ -139,6 +139,7 @@ type SaveAsSource = { id: string; client: HostClient; path: string; extension: s
 type SaveAsForm = SaveAsSource & { root: string; directory: string; name: string };
 type CloseRequest = { id: string; kind: "document"; session: EditorSession }
   | { id: string; kind: "screen"; title: string; lifetime: AbortSignal };
+type ScreenUnsaved = { lifetime: AbortSignal } & NonNullable<Parameters<ScreenSetUnsaved>[1]>;
 
 export function App() {
   return <NotificationProvider><EditorApp /></NotificationProvider>;
@@ -647,17 +648,21 @@ function EditorApp() {
   const [continuationPending, setContinuationPending] = useState(false);
   const continuationRunning = useRef(false);
   const continuationReturnFocus = useRef<HTMLElement | null>(null);
-  const [screenUnsaved, setScreenUnsaved] = useState(() => new Map<string, AbortSignal>());
-  // Window-close handlers must see the latest report even before React commits the tab indicator.
-  const screenUnsavedRef = useRef(screenUnsaved);
-  function reportScreenUnsaved(id: string, unsaved: boolean, lifetime: AbortSignal): void {
+  // Close handlers read the latest report, including reports made before React renders the indicator.
+  const screenUnsavedRef = useRef(new Map<string, ScreenUnsaved>());
+  const screenUnsaved = screenUnsavedRef.current;
+  function reportScreenUnsaved(id: string, unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void {
     const previous = screenUnsavedRef.current;
-    if (unsaved ? previous.get(id) === lifetime : previous.get(id) !== lifetime) return;
+    const report = previous.get(id);
+    const save = options?.save;
+    if (unsaved ? report?.lifetime === lifetime && report.save === save : report?.lifetime !== lifetime) return;
     const next = new Map(previous);
-    if (unsaved) next.set(id, lifetime);
+    if (unsaved) next.set(id, { lifetime, save });
     else next.delete(id);
     screenUnsavedRef.current = next;
-    setScreenUnsaved(next);
+    // Screens can register a fresh callback on every render. Only dirty state, lifetime and
+    // Save availability change the shell, so a callback replacement cannot trigger another render.
+    if (!unsaved || report?.lifetime !== lifetime || Boolean(report.save) !== Boolean(save)) refreshShell();
   }
   const emptyEditorRef = useRef<DocumentEditorHandle>(null);
   const emptyImageRef = useRef<HTMLElement | null>(null);
@@ -1534,7 +1539,7 @@ function EditorApp() {
     const viewTab = viewTabs.find(tab => tab.id === id);
     if (viewTab) {
       if (busy || continuation) return false;
-      const lifetime = screenUnsavedRef.current.get(id);
+      const lifetime = screenUnsavedRef.current.get(id)?.lifetime;
       if (lifetime && viewTab.screen) {
         return requestClose({ id, kind: "screen", title: taskTabs.find(tab => tab.id === id)?.title ?? viewTab.screen.title, lifetime }, protectedTabs);
       }
@@ -1572,11 +1577,12 @@ function EditorApp() {
   }
   function advanceCloseRequest(): void {
     remainingCloseRequests.current = remainingCloseRequests.current.filter(request =>
-      request.kind === "document" || screenUnsavedRef.current.get(request.id) === request.lifetime);
+      request.kind === "document" || screenUnsavedRef.current.get(request.id)?.lifetime === request.lifetime);
     setContinuation(remainingCloseRequests.current.shift() ?? null);
   }
   useLayoutEffect(() => {
-    if (continuation?.kind === "screen" && screenUnsaved.get(continuation.id) !== continuation.lifetime) advanceCloseRequest();
+    if (!continuationRunning.current && continuation?.kind === "screen" &&
+        screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
   }, [continuation, screenUnsaved]);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
   const settingsFocusRequested = useRef(false);
@@ -1851,8 +1857,36 @@ function EditorApp() {
     if (!continuation || continuationRunning.current || busy) return;
     if (continuation.kind === "screen") {
       const tab = viewTabs.find(tab => tab.id === continuation.id);
-      if (tab && screenUnsavedRef.current.get(tab.id) === continuation.lifetime) closeViewTab(tab);
-      advanceCloseRequest();
+      const report = screenUnsavedRef.current.get(continuation.id);
+      const { lifetime } = continuation;
+      if (!tab || lifetime.aborted || report?.lifetime !== lifetime) {
+        advanceCloseRequest();
+        return;
+      }
+      if (!shouldSave) {
+        closeViewTab(tab);
+        advanceCloseRequest();
+        return;
+      }
+      if (!report.save) return;
+      const save = report.save;
+      continuationRunning.current = true;
+      setContinuationPending(true);
+      // End the close request on unmount, even if the plugin never settles its save.
+      let abort!: () => void;
+      const unmounted = new Promise<false>(resolve => { abort = () => resolve(false); });
+      lifetime.addEventListener("abort", abort, { once: true });
+      try {
+        const saved = await Promise.race([unmounted, save()]);
+        if (!lifetime.aborted && saved === true) closeViewTab(tab);
+      } catch (cause) {
+        if (!lifetime.aborted) setError(messageOf(cause) || { key: "Save failed" });
+      } finally {
+        lifetime.removeEventListener("abort", abort);
+        advanceCloseRequest();
+        setContinuationPending(false);
+        continuationRunning.current = false;
+      }
       return;
     }
     const owner = sessions.current.get(continuation.id);
@@ -2744,7 +2778,7 @@ function EditorApp() {
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
                     : openViewDocument(path, tab.client, signal)}
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
-                  onUnsaved={(unsaved, lifetime) => reportScreenUnsaved(tab.id, unsaved, lifetime)}
+                  onUnsaved={(unsaved, lifetime, options) => reportScreenUnsaved(tab.id, unsaved, lifetime, options)}
                   onCurrentFile={path => setViewTabs(previous => previous.map(current =>
                     current.id === tab.id && current.client === tab.client ? withScreenCurrentFile(current, path ?? undefined) : current))} /> : null}
 
@@ -2943,7 +2977,8 @@ function EditorApp() {
         readOnly={documentClose?.kind === "native" && documentClose.view === "read"}
         finalFocus={() => continuationReturnFocus.current?.isConnected ? continuationReturnFocus.current
           : (activeId ? globalThis.document.getElementById(`tab-${activeId}`) : globalThis.document.querySelector<HTMLElement>('[data-testid="document-start"] button')) ?? true}
-        onSave={continuation?.kind === "screen" ? undefined : () => void continueSession(true)}
+        onSave={continuation?.kind === "screen" && !screenUnsaved.get(continuation.id)?.save && !continuationPending
+          ? undefined : () => void continueSession(true)}
         onDiscard={() => void continueSession(false)}
         onCancel={() => { if (!continuationRunning.current) advanceCloseRequest(); }}
       />

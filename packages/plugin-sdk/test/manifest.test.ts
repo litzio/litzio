@@ -50,20 +50,25 @@ test('file actions validate the screen and unambiguous default opens', () => {
  assert.deepEqual(validateManifest({...card, fileActions: [action]}).contributes.fileActions, [
    {...action, label: 'Convert', icon: 'FileText', screenId: 'main', openByDefault: false},
  ]);
+ const screens = [{ id: 'preview', title: 'Preview', entry: 'preview.jsx' }];
+ assert.equal(validateManifest({...card, screens, fileActions: [{...action, screenId: 'preview'}]})
+   .contributes.fileActions[0]?.screenId, 'preview');
+ assert.throws(() => validateManifest({...card, screens, fileActions: [{...action, screenId: 'missing'}]}),
+   /references unknown screen "missing"/);
  assert.equal(validateManifest({...card, fileActions: [{...action, extensions: ['.a.b.c']}]}).contributes.fileActions[0]?.extensions[0], '.a.b.c');
  for (const change of [
    {extensions: []}, {extensions: ['docx']}, {extensions: ['.PDF']}, {extensions: ['.pdf', '.pdf']},
    {extensions: ['..svg']}, {extensions: ['.svg.']}, {extensions: ['.excalidraw..svg']}, {extensions: ['.excalidraw.SVG']},
    {extensions: ['.excalidraw-svg']}, {extensions: ['excalidraw.svg']}, {extensions: ['.excalidraw.svg', '.excalidraw.svg']},
-   {screenId: 'missing'}, {label: ' '}, {icon: 'icon.svg'}, {condition: '*.pdf'},
+   {label: ' '}, {icon: 'icon.svg'}, {condition: '*.pdf'},
  ]) assert.throws(() => validateManifest({...card, fileActions: [{...action, ...change}]}));
  assert.throws(() => validateManifest({...card, fileActions: [action, action]}), /Duplicate identity/);
  const primary = {...action, openByDefault: true};
- const other = {...primary, id: 'inspect', extensions: ['.pdf']};
- assert.throws(() => validateManifest({...card, fileActions: [primary, other]}), /one default file action/);
+ const other = {...primary, id: 'inspect', extensions: ['.pdf'], screenId: 'preview'};
+ assert.throws(() => validateManifest({...card, screens, fileActions: [primary, other]}), /one default file action/);
  assert.throws(() => validateManifest({...card, fileActions: [primary, {...primary, id: 'draw', extensions: ['.excalidraw.svg']}]}), /one default file action/);
  assert.equal(validateManifest({...card, fileActions: [primary, {...primary, id: 'svg', extensions: ['.svg']}]}).contributes.fileActions.length, 2);
- assert.equal(validateManifest({...card, fileActions: [primary, {...other, openByDefault: false}]}).contributes.fileActions.length, 2);
+ assert.equal(validateManifest({...card, screens, fileActions: [primary, {...other, openByDefault: false}]}).contributes.fileActions.length, 2);
 });
 test('workflow steps declare a title and status/cancel pairs that follow the job lookup convention', () => {
  const job = {type:'object',required:['id'],properties:{id:{type:'string'}}};
