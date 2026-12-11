@@ -2,12 +2,13 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createPluginService } from "../server/plugin-service.ts";
 import { createWorkflowService, workflowPlugins, type WorkflowService } from "../server/workflows/service.ts";
+import type { WorkflowPlugins } from "../server/workflows/runner.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
 import { DAEMON_PROTOCOL } from "../shared/daemon-version.ts";
 import type { WorkflowRun } from "../shared/workflows.ts";
@@ -16,6 +17,8 @@ import { workflowsCli } from "../../../packages/cli/src/workflows.ts";
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", required, properties });
 const text = { type: "string" };
 const JOB_STATES = ["queued", "running", "succeeded", "failed", "cancelled", "not_found"];
+const fixtureRoot = path.resolve(import.meta.dirname, "../../../tmp");
+mkdirSync(fixtureRoot, { recursive: true });
 
 /**
  * A short write (`prepare`) and a long write (`transcribe`) with status and cancel pairs.
@@ -34,7 +37,7 @@ export function activate() { return { operations: {
     if (job.path.includes("slow") || job.path.includes("hold") && holding) return { id, state: "running", message: "Working." };
     if (job.path.includes("flaky") && !failedOnce.has(job.path)) { failedOnce.add(job.path); return { id, state: "failed", message: "The recorder was busy." }; }
     if (++job.polls < 2) return { id, state: "running", message: "Working." };
-    return { id, state: "succeeded", message: "Done.", result: { path: job.path.replace(".md", ".txt"), words: 3 } };
+    return { id, state: "succeeded", message: "Done.", result: job.path === "next.md" ? null : { path: job.path.replace(".md", ".txt"), words: 3 } };
   },
   "job-cancel": ({ id }) => { const job = jobs.get(id); if (job) job.cancelled = true; log.push("cancel:" + id); return {}; },
   release: () => { holding = false; return {}; },
@@ -44,7 +47,7 @@ export function activate() { return { operations: {
 }, status: () => ({ available: true, message: "Ready" }), dispose() {} }; }`;
 
 async function fixture(t: TestContext) {
-  const root = testDirectory(t, "litzio-workflows-");
+  const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
   const directory = path.join(root, "artifact");
   mkdirSync(directory);
   writeCodePluginManifest(directory, { id: "fixture.flow", name: "Flow", entry: "host.js", screen: "screen.jsx", operations: [
@@ -52,7 +55,7 @@ async function fixture(t: TestContext) {
     { id: "transcribe", title: "Transcribe", effect: "write", workflow: true, inputSchema: object({ path: text }, ["path"]), outputSchema: object({ id: text }, ["id"]),
       status: { operation: "job-status", input: { id: "id" } }, cancel: { operation: "job-cancel", input: { id: "id" } } },
     { id: "job-status", inputSchema: object({ id: text }, ["id"]), outputSchema: object({ id: text, state: { enum: JOB_STATES }, message: text,
-      result: object({ path: text, words: { type: "number" } }) }, ["id", "state", "message"]) },
+      result: { ...object({ path: text, words: { type: "number" } }), type: ["object", "null"] } }, ["id", "state", "message"]) },
     { id: "job-cancel", effect: "write", inputSchema: object({ id: text }, ["id"]), outputSchema: { type: "object" } },
     { id: "release", effect: "write", outputSchema: { type: "object" } },
     { id: "log", outputSchema: object({ log: { type: "array" } }) },
@@ -96,6 +99,18 @@ const FLOW = { id: "meeting", name: "회의 정리", steps: [
   { id: "transcribe", kind: "plugin", operation: "fixture.flow.transcribe", input: { path: "{{steps.prepare.path}}" } },
   { id: "label", kind: "plugin", operation: "fixture.flow.prepare", input: { name: "{{steps.transcribe.path}} ({{steps.prepare.count}})" } },
 ] };
+
+const SHORT = { id: "short", name: "Short", steps: [{ id: "prepare", kind: "plugin" as const, operation: "fixture.flow.prepare" }] };
+const shortDeclaration = { pluginId: "fixture.flow", id: "prepare", scope: "host" as const, workflow: true, outputSchema: {} };
+const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn = (_message: string) => {}) => {
+  const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
+  const open = () => {
+    const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks }, { warn });
+    t.after(() => service.close());
+    return service;
+  };
+  return { root, open, runFile: (id: string) => path.join(root, "runs", `${id}.json`) };
+};
 
 test("a run passes values through short and long steps, stops at a failed step and retries from it", async t => {
   const { open, log } = await fixture(t);
@@ -166,16 +181,29 @@ test("registration refuses invalid workflow files with every reason", async t =>
     { path: "triggers", message: "\"triggers\" is not supported yet. Workflows start manually and have plugin steps only." },
     { path: "steps[0].kind", message: "Step kind \"approval\" is not supported yet. Use \"plugin\"." },
   ]);
+
+  const pairs = openFixture(t, {
+    declaration: async operation => operation === "fixture.flow.prepare"
+      ? { ...shortDeclaration, status: { operation: "status", input: {} }, cancel: { operation: "cancel", input: {} } }
+      : { ...shortDeclaration, scope: "folder" },
+    invoke: async () => assert.fail("Registration must not invoke operations"),
+  }).open();
+  const folderPairs = await call(pairs, "register", { definition: SHORT });
+  assert.equal(folderPairs.status, 400);
+  assert.equal(folderPairs.receipt.outcome, "refused");
+  assert.deepEqual(folderPairs.issues.map((issue: { message: string }) => issue.message.match(/(status|cancel).*folder-scoped/)?.[1]), ["status", "cancel"]);
   assert.deepEqual((await call(service, "list")).workflows, []);
 });
 
 test("one run of a workflow executes at a time; cancel calls the cancel pair or drops a waiting run", async t => {
-  const { open, log } = await fixture(t);
+  const { root, open, log } = await fixture(t);
   const service = open();
   await call(service, "register", { definition: { id: "transcribe", name: "Transcribe", steps: [{ ...FLOW.steps[1]!, input: { path: "{{trigger.path}}" } }] } });
   const [slow, next, dropped] = await Promise.all(["slow.md", "next.md", "dropped.md"].map(async path => (await call(service, "start", { id: "transcribe", input: { path } })).run as WorkflowRun));
   await until(service, slow!.id, run => run.steps[0]!.job !== undefined);
   assert.equal((await call(service, "run-show", { run: next!.id })).run.state, "queued");
+  const nextFile = path.join(root, "workflows", "runs", `${next!.id}.json`);
+  appendFileSync(nextFile, "\n");
   const cancelledWaiting = await call(service, "cancel", { run: dropped!.id });
   assert.equal(cancelledWaiting.run.state, "cancelled");
 
@@ -184,6 +212,9 @@ test("one run of a workflow executes at a time; cancel calls the cancel pair or 
   assert.equal(cancelled.run.steps[0].state, "cancelled");
   assert.equal(cancelled.run.steps[0].cancelReceipt.operation, "fixture.flow.job-cancel");
   assert.equal((await until(service, next!.id, ended)).state, "succeeded");
+  const stored = JSON.parse(readFileSync(nextFile, "utf8"));
+  assert.equal(stored.state, "succeeded", "the runner replaces external edits to its record");
+  assert.equal(stored.steps[0].result, null);
   assert.deepEqual((await log()).filter(entry => !entry.startsWith("prepare")), ["transcribe:slow.md", "cancel:1", "transcribe:next.md"]);
   assert.equal((await call(service, "cancel", { run: slow!.id })).code, "run_ended");
 });
@@ -214,6 +245,132 @@ test("a Host restart leaves the running step interrupted; retry continues from i
   const finished = await until(restarted, run.id, ended);
   assert.equal(finished.state, "succeeded");
   assert.deepEqual((await log()).filter(entry => entry.includes("hold")), ["prepare:hold", "transcribe:hold.md", "transcribe:hold.md", "prepare:hold.txt (4)"]);
+});
+
+test("failed run writes refuse the request or stop the run before a plugin call", async t => {
+  const unblock = Promise.withResolvers<void>();
+  t.after(() => unblock.resolve());
+  const invoked: string[] = [];
+  const { root, open, runFile } = openFixture(t, { invoke: async (_operation, input) => {
+    const { name } = input as { name: string };
+    invoked.push(name);
+    if (name === "first") {
+      await unblock.promise;
+      return { error: "Failed" };
+    }
+    return { result: {} };
+  } });
+  const service = open();
+  await call(service, "register", { definition: { ...SHORT, steps: [{ ...SHORT.steps[0], input: { name: "{{trigger.name}}" } }] } });
+  const start = (name: string) => call(service, "start", { id: SHORT.id, input: { name } });
+  const failure = (reply: Awaited<ReturnType<typeof call>>) => {
+    assert.equal(reply.status, 500);
+    assert.equal(reply.receipt.outcome, "failure");
+  };
+  const runs = path.join(root, "runs");
+  writeFileSync(runs, "Not a directory");
+  const refused = await start("refused");
+  failure(refused);
+  assert.deepEqual((await call(service, "runs")).runs, []);
+  renameSync(runs, `${runs}.blocked`);
+
+  const { run: first } = await start("first");
+  const { run: blocked } = await start("blocked");
+  const { run: after } = await start("after");
+  const obstruct = (id: string) => {
+    const file = runFile(id);
+    renameSync(file, `${file}.saved`);
+    mkdirSync(file);
+    return () => { rmdirSync(file); renameSync(`${file}.saved`, file); };
+  };
+  const restoreBlocked = obstruct(blocked.id);
+  failure(await call(service, "cancel", { run: blocked.id }));
+  assert.equal((await call(service, "run-show", { run: blocked.id })).run.state, "queued");
+  unblock.resolve();
+  assert.equal((await until(service, after.id, ended)).state, "succeeded");
+  assert.equal((await call(service, "run-show", { run: blocked.id })).run.state, "failed");
+  restoreBlocked();
+
+  const restoreFirst = obstruct(first.id);
+  failure(await call(service, "retry", { run: first.id }));
+  assert.equal((await call(service, "run-show", { run: first.id })).run.state, "failed");
+  restoreFirst();
+  assert.deepEqual(invoked, ["first", "after"]);
+});
+
+test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
+  for (const state of ["cancelled", "interrupted"]) {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<typeof shortDeclaration>();
+    let registered = false;
+    const invoked: string[] = [];
+    const { open } = openFixture(t, {
+      declaration: async () => {
+        if (!registered) return shortDeclaration;
+        entered.resolve();
+        return release.promise;
+      },
+      invoke: async operation => { invoked.push(operation); return { result: {} }; },
+    });
+    const service = open();
+    assert.equal((await call(service, "register", { definition: SHORT })).status, 200);
+    registered = true;
+    const { run } = await call(service, "start", { id: SHORT.id });
+    await entered.promise;
+    const stopped = state === "cancelled" ? call(service, "cancel", { run: run.id }) : service.close();
+    release.resolve(shortDeclaration);
+    await stopped;
+    const shown = (await call(service, "run-show", { run: run.id })).run;
+    assert.deepEqual(invoked, []);
+    assert.equal(shown.state, state);
+    assert.equal(shown.steps[0].state, state);
+  }
+});
+
+test("opening the workflow service skips malformed definitions and run records", async t => {
+  const warnings: string[] = [];
+  const { root, open, runFile } = openFixture(t, {}, message => warnings.push(message));
+  const service = open();
+  await call(service, "register", { definition: SHORT });
+  const { run } = await call(service, "start", { id: SHORT.id });
+  const finished = await until(service, run.id, ended);
+  await service.close();
+
+  const brokenDefinition = path.join(root, "definitions", "broken.json");
+  const brokenId = "00000000-0000-0000-0000-000000000001";
+  const badDefinition = JSON.stringify({ ...SHORT, id: "broken", steps: [null] });
+  const badRun = JSON.stringify({ ...finished, id: brokenId, state: "running", steps: [null] });
+  writeFileSync(brokenDefinition, badDefinition);
+  writeFileSync(runFile(brokenId), badRun);
+  const recovered = open();
+  assert.deepEqual((await call(recovered, "list")).workflows.map((workflow: { id: string }) => workflow.id), [SHORT.id]);
+  assert.deepEqual((await call(recovered, "runs")).runs.map((run: WorkflowRun) => run.id), [run.id]);
+  assert.ok(warnings.some(message => message.includes("broken.json")));
+  assert.ok(warnings.some(message => message.includes(`${brokenId}.json`)));
+  assert.equal(readFileSync(brokenDefinition, "utf8"), badDefinition);
+  assert.equal(readFileSync(runFile(brokenId), "utf8"), badRun);
+});
+
+test("recovery completes a run with only successful steps and retry never replays those steps", async t => {
+  const invoked: string[] = [];
+  const { open, runFile } = openFixture(t, { invoke: async operation => { invoked.push(operation); return { result: {} }; } });
+  const service = open();
+  await call(service, "register", { definition: SHORT });
+  const { run } = await call(service, "start", { id: SHORT.id });
+  await until(service, run.id, ended);
+  await service.close();
+  const finished = JSON.parse(readFileSync(runFile(run.id), "utf8")) as WorkflowRun;
+
+  const interruptedId = "00000000-0000-0000-0000-000000000002";
+  writeFileSync(runFile(run.id), JSON.stringify({ ...finished, state: "running", endedAt: undefined }));
+  writeFileSync(runFile(interruptedId), JSON.stringify({ ...finished, id: interruptedId, state: "interrupted" }));
+  const recovered = open();
+  const completed = (await call(recovered, "run-show", { run: run.id })).run;
+  assert.equal(completed.state, "succeeded");
+  assert.deepEqual(completed.steps, finished.steps);
+  assert.equal(JSON.parse(readFileSync(runFile(run.id), "utf8")).state, "succeeded");
+  assert.equal((await call(recovered, "retry", { run: interruptedId })).code, "run_not_retryable");
+  assert.deepEqual(invoked, [SHORT.steps[0]!.operation]);
 });
 
 test("CLI workflows commands use the Host operation and exit nonzero on refusal", async t => {

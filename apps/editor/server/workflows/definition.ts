@@ -17,7 +17,7 @@ const SUPPORTED_KEYS = ["id", "name", "steps"];
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, "Use lowercase letters and digits separated by single hyphens, starting with a letter");
 const name = z.string().refine(value => value.trim().length > 0 && !/[\r\n]/u.test(value), "Expected a non-empty single-line name").transform(value => value.trim());
 const step = z.strictObject({ id, kind: z.literal("plugin"), operation: z.string().min(1), input: z.record(z.string(), z.unknown()).optional() });
-const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step") });
+export const definitionSchema = z.strictObject({ id, name, steps: z.array(step).min(1, "A workflow needs at least one step") });
 
 const pathText = (parts: readonly PropertyKey[]) => parts.reduce<string>((text, part) =>
   typeof part === "number" ? `${text}[${part}]` : text ? `${text}.${String(part)}` : String(part), "") || "$";
@@ -57,18 +57,7 @@ function references(value: unknown, at: string, found: { path: string; text: str
   return found;
 }
 
-/** Result value names a later step may read: the status pair's `result`, or the operation's own output. */
-async function resultNames(declaration: WorkflowOperationDeclaration, lookup: WorkflowOperationLookup): Promise<string[] | undefined> {
-  let schema: unknown = declaration.outputSchema;
-  if (declaration.status) {
-    const status = await lookup(`${declaration.pluginId}.${declaration.status.operation}`);
-    if (!status) return undefined;
-    schema = record(record(status.outputSchema.properties)?.result);
-  }
-  return Object.keys(record(record(schema)?.properties) ?? {});
-}
-
-/** Format, then the plugins' current declarations. Every issue is reported with its path. */
+/** Checks the format before comparing the definition with the current plugin declarations. */
 export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLookup): Promise<{ definition: WorkflowDefinition } | { issues: WorkflowIssue[] }> {
   const object = record(raw);
   if (!object) return { issues: [{ path: "$", message: "Expected a JSON object." }] };
@@ -100,8 +89,16 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
     else if (!declaration.workflow) issues.push({ path: `${at}.operation`, message: `"${current.operation}" is not offered to workflows (workflow: true).` });
     else if (declaration.scope === "folder") issues.push({ path: `${at}.operation`, message: `"${current.operation}" is folder-scoped; folder-scoped operations are not supported.` });
     else {
-      available = await resultNames(declaration, lookup);
-      if (!available) issues.push({ path: `${at}.operation`, message: `The status operation of "${current.operation}" is unavailable.` });
+      const status = declaration.status && await lookup(`${declaration.pluginId}.${declaration.status.operation}`);
+      const cancel = declaration.cancel && await lookup(`${declaration.pluginId}.${declaration.cancel.operation}`);
+      for (const [kind, pair] of [["status", status], ["cancel", cancel]] as const) {
+        if (pair?.scope === "folder") issues.push({ path: `${at}.operation`, message: `The ${kind} operation of "${current.operation}" is folder-scoped.` });
+      }
+      if (declaration.status && !status) issues.push({ path: `${at}.operation`, message: `The status operation of "${current.operation}" is unavailable.` });
+      else {
+        const schema = status ? record(record(status.outputSchema.properties)?.result) : declaration.outputSchema;
+        available = Object.keys(record(schema?.properties) ?? {});
+      }
     }
     // An unresolved step still counts as earlier; its value names are not checked twice.
     if (!names.has(current.id)) names.set(current.id, available);

@@ -38,12 +38,12 @@
 
 ## 등록
 
-`workflows.register`는 파일을 검증해 Host 데이터 폴더 `workflows/definitions/<id>.json`에 둔다. 같은 `id`를 다시 등록하면 바꾸고 결과에 `replaced: true`를 담는다. 검증은 형식(SDK와 같은 zod schema 검증)과 현재 플러그인 선언을 함께 보고, 찾은 이유를 모두 `issues: [{path, message}]`로 돌려준다.
+`workflows.register`는 파일을 검증해 Host 데이터 폴더 `workflows/definitions/<id>.json`에 둔다. 같은 `id`를 다시 등록하면 바꾸고 결과에 `replaced: true`를 담는다. 형식 검증에는 SDK와 같은 Zod를 쓴다. 형식에 문제가 있으면 형식 거부 사유를 `issues: [{path, message}]`로 돌려준다. 형식을 통과하면 현재 플러그인 선언과 대조한 거부 사유를 같은 형식으로 돌려준다.
 
 - 단계 `id`가 겹친다.
 - 작업이 설치·활성 플러그인의 공개 작업이 아니다(켜는 중인 플러그인은 준비를 기다린다).
 - 작업 선언이 `workflow: true`가 아니다.
-- 작업이 `scope: "folder"`다.
+- 시작 작업이나 선언된 `status`·`cancel` 짝 작업이 `scope: "folder"`다.
 - `{{steps.…}}`가 앞 단계가 아닌 단계를 가리킨다.
 - 가리킨 이름이 그 단계의 결과 schema에 없다. 짝이 있으면 상태 작업 출력 schema의 `properties.result.properties`, 없으면 그 작업 출력 schema의 `properties`에서 찾는다.
 - `{{…}}`가 위 두 참조 형태가 아니다.
@@ -62,23 +62,25 @@
 
 ### 상태
 
-실행과 단계의 상태는 `queued`·`running`·`succeeded`·`failed`·`cancelled`·`interrupted`다. 아직 시작하지 않은 단계도 `queued`다. 실행 기록은 `workflows/runs/<실행 id>.json`이며 단계마다 `state`, 시작·끝 시각(UTC ISO 8601), 치환한 `input`, `job`, `result`, `receipt`, 취소 작업의 `cancelReceipt`, 실패의 `error: {code, message}`를 담는다. 기록은 상태가 바뀔 때마다 `@litzio/file-commit`의 revision 확인 교체로 쓴다. 기록을 지우는 정책은 없다.
+실행과 단계의 상태는 `queued`·`running`·`succeeded`·`failed`·`cancelled`·`interrupted`다. 아직 시작하지 않은 단계도 `queued`다. 실행 기록은 `workflows/runs/<실행 id>.json`이며 단계마다 `state`, 시작·끝 시각(UTC ISO 8601), 치환한 `input`, `job`, `result`, `receipt`, 취소 작업의 `cancelReceipt`, 실패의 `error: {code, message}`를 담는다. 실행기가 기록을 소유하고 메모리의 값으로 파일을 교체하므로 실행 기록의 수동 편집은 지원하지 않는다. 기록을 지우는 정책은 없다.
+
+실행기는 `running` 상태를 디스크에 저장한 뒤 플러그인을 부른다. `running` 저장에 실패하면 실행을 `failed`로 끝낸다. `start`·`retry`·대기 실행의 `cancel`이 요청한 변경을 저장하지 못하면 `failure` receipt를 반환한다. 이미 실행한 단계의 결과를 저장하지 못하면 경고를 남긴다.
 
 ### 취소
 
-`workflows.cancel`은 기다리던 실행을 바로 `cancelled`로 끝낸다. 실행 중이면 이미 보낸 작업 호출이 끝나기를 기다린다. 그 호출의 결과는 그대로 기록하고 다음 단계는 시작하지 않는다. 상태를 조회하던 단계에 `cancel` 짝이 있으면 선언된 대응으로 그 작업을 부르고 단계를 `cancelled`로 끝낸다. 실행은 `cancelled`다. 이미 끝난 실행의 취소는 `run_ended`로 거부한다.
+`workflows.cancel`은 기다리던 실행을 바로 `cancelled`로 끝낸다. 플러그인 준비를 기다리는 동안 취소하면 작업을 부르기 전에 단계를 `cancelled`로 끝낸다. 실행 중이면 이미 보낸 작업 호출이 끝나기를 기다린다. 그 호출의 결과는 그대로 기록하고 다음 단계는 시작하지 않는다. 이미 보낸 마지막 짧은 작업이 성공하면 실행은 `succeeded`로 끝난다. 상태를 조회하던 단계에 `cancel` 짝이 있으면 선언된 대응으로 그 작업을 부르고 단계를 `cancelled`로 끝낸다. 실행은 `cancelled`다. `cancel` 짝이 없는 오래 걸리는 작업을 취소하면 흐름은 멈추지만 플러그인의 작업은 계속될 수 있다. 이미 끝난 실행의 취소는 `run_ended`로 거부한다.
 
 ### Host 종료와 재시작
 
-실행은 Host가 켜져 있는 동안에만 돈다. Host가 닫힐 때 실행 중이던 단계는 `interrupted`, 실행도 `interrupted`가 된다. 이미 보낸 작업 호출은 끝난 뒤 그 결과를 기록한다. Host가 강제로 끝나 기록이 `running`으로 남으면 다음 시작 때 그 단계와 실행을 `interrupted`로 바꾼다. 중단된 실행은 다시 시작하지 않는다. 줄에서 기다리던 실행은 다음 시작 때 같은 순서로 다시 줄에 선다.
+실행은 Host가 켜져 있는 동안에만 돈다. Host가 닫힐 때 실행 중이던 단계는 `interrupted`, 실행도 `interrupted`가 된다. 이미 보낸 작업 호출은 끝난 뒤 그 결과를 기록한다. Host가 강제로 끝나 기록이 `running`으로 남으면 다음 시작 때 그 단계와 실행을 `interrupted`로 바꾼다. 모든 단계가 이미 성공한 실행은 `succeeded`로 끝낸다. 중단된 실행은 다시 시작하지 않는다. 줄에서 기다리던 실행은 다음 시작 때 같은 순서로 다시 줄에 선다. 구조가 맞지 않는 흐름 정의나 실행 기록 파일은 디스크에 두고 경고와 함께 건너뛴다.
 
 ### 다시 실행
 
-`workflows.retry`는 `failed`·`interrupted`·`cancelled` 실행을 성공하지 못한 첫 단계부터 같은 실행으로 이어 간다. 앞 단계의 결과는 그대로 쓰고, 그 단계와 뒤 단계의 기록은 비운 뒤 실행을 줄 뒤에 세운다. 다른 상태의 실행은 `run_not_retryable`로 거부한다. 자동 재시도는 없다. 중단된 쓰기 단계를 다시 실행하면 같은 쓰기가 두 번 될 수 있으므로 대상을 확인하는 것은 사람의 몫이다(공개 쓰기 실패의 no-replay 원칙과 같다).
+`workflows.retry`는 `failed`·`interrupted`·`cancelled` 실행을 성공하지 못한 첫 단계부터 같은 실행으로 이어 간다. 앞 단계의 결과는 그대로 쓰고, 그 단계와 뒤 단계의 기록은 비운 뒤 실행을 줄 뒤에 세운다. 다른 상태의 실행과 모든 단계가 성공한 실행은 `run_not_retryable`로 거부한다. 자동 재시도는 없다. 중단된 쓰기 단계를 다시 실행하면 같은 쓰기가 두 번 될 수 있으므로 대상을 확인하는 것은 사람의 몫이다(공개 쓰기 실패의 no-replay 원칙과 같다).
 
 ## 공용 작업과 CLI
 
-`POST /api/workflows`는 `{action, …}`를 받는 공용 작업 `workflows.<action>`이다. 모든 응답은 `receipt: {requestId, operation: "workflows.<action>", version: 1, scope: "host", outcome}`를 담는다. 거부는 `{error, code, issues?, receipt}`와 HTTP 400(입력·검증), 404(없는 흐름·실행), 409(상태가 맞지 않음)이고 outcome은 `refused`다. 저장 실패는 500과 `failure`다. 요청 본문은 1 MiB까지다.
+`POST /api/workflows`는 `{action, …}`를 받는 공용 작업 `workflows.<action>`이다. 요청 본문은 1 MiB까지이며 크기 초과와 JSON 파싱 오류에는 공용 HTTP 파서 응답을 반환한다. 흐름 작업 처리에 도달한 요청의 응답에는 `receipt: {requestId, operation: "workflows.<action>", version: 1, scope: "host", outcome}`가 포함된다. 거부는 `{error, code, issues?, receipt}`와 HTTP 400(입력·검증), 404(없는 흐름·실행), 409(상태가 맞지 않음)이고 outcome은 `refused`다. 작업 요청의 저장 실패는 500과 `failure`다.
 
 | CLI `litzio workflows …` | 작업 입력 | 결과 |
 | --- | --- | --- |

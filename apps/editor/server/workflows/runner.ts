@@ -45,7 +45,8 @@ export class WorkflowRunner {
       if (run.state === "running") {
         const at = now();
         for (const step of run.steps) if (step.state === "running") Object.assign(step, { state: "interrupted", endedAt: at });
-        Object.assign(run, { state: "interrupted", endedAt: at });
+        const state = run.steps.every(step => step.state === "succeeded") ? "succeeded" : "interrupted";
+        Object.assign(run, { state, endedAt: at });
         this.save(run);
       }
       this.runs.set(run.id, run);
@@ -65,7 +66,7 @@ export class WorkflowRunner {
     const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger),
       state: "queued", createdAt: at, queuedAt: at,
       steps: definition.steps.map(step => ({ id: step.id, operation: step.operation, state: "queued" })) };
-    this.save(run);
+    this.store.saveRun(run);
     this.runs.set(run.id, run);
     this.enqueue(run);
     return run;
@@ -79,9 +80,11 @@ export class WorkflowRunner {
       throw new WorkflowRunError("run_not_retryable", `Only a failed, interrupted or cancelled run can be retried; this run is ${run.state}.`, 409);
     }
     const from = run.steps.findIndex(step => step.state !== "succeeded");
-    run.steps = run.steps.map((step, index) => index < from ? step : { id: step.id, operation: step.operation, state: "queued" });
-    Object.assign(run, { state: "queued", queuedAt: now(), endedAt: undefined });
-    this.save(run);
+    if (from < 0) throw new WorkflowRunError("run_not_retryable", "Every step of this run already succeeded.", 409);
+    const queued: WorkflowRun = { ...run, state: "queued", queuedAt: now(), endedAt: undefined,
+      steps: run.steps.map((step, index) => index < from ? step : { id: step.id, operation: step.operation, state: "queued" }) };
+    this.store.saveRun(queued);
+    Object.assign(run, queued);
     this.enqueue(run);
     return run;
   }
@@ -92,9 +95,10 @@ export class WorkflowRunner {
     if (ENDED.has(run.state)) throw new WorkflowRunError("run_ended", `This run already ended (${run.state}).`, 409);
     const lane = this.lanes.get(run.workflow);
     if (run.state === "queued") {
+      const cancelled: WorkflowRun = { ...run, state: "cancelled", endedAt: now() };
+      this.store.saveRun(cancelled);
       if (lane) lane.queue = lane.queue.filter(queued => queued !== id);
-      Object.assign(run, { state: "cancelled", endedAt: now() });
-      this.save(run);
+      Object.assign(run, cancelled);
       return run;
     }
     const active = lane?.active;
@@ -125,8 +129,11 @@ export class WorkflowRunner {
   }
 
   private save(run: WorkflowRun) {
-    try { this.store.saveRun(run); }
-    catch (error) { (this.options.warn ?? console.warn)(`Workflow run ${run.id} could not be saved: ${(error as Error).message}`); }
+    try { this.store.saveRun(run); return true; }
+    catch (error) {
+      (this.options.warn ?? console.warn)(`Workflow run ${run.id} could not be saved: ${(error as Error).message}`);
+      return false;
+    }
   }
 
   private enqueue(run: WorkflowRun) {
@@ -151,8 +158,14 @@ export class WorkflowRunner {
   }
 
   private async execute(run: WorkflowRun, signal: AbortSignal) {
-    Object.assign(run, { state: "running" });
-    this.save(run);
+    run.state = "running";
+    if (!this.save(run)) {
+      const endedAt = now();
+      const step = run.steps.find(step => step.state !== "succeeded");
+      if (step) Object.assign(step, { state: "failed", endedAt, error: { code: "storage_failed", message: "The run could not be saved before starting." } });
+      Object.assign(run, { state: "failed", endedAt });
+      return;
+    }
     for (let index = run.steps.findIndex(step => step.state !== "succeeded"); index >= 0 && index < run.steps.length; index++) {
       if (signal.aborted) break;
       await this.step(run, index, signal);
@@ -195,6 +208,7 @@ export class WorkflowRunner {
     step.input = resolved.value;
     this.save(run);
     const declaration = await this.plugins.declaration(definition.operation).catch(() => undefined);
+    if (signal.aborted) return end(signal.reason === "cancel" ? "cancelled" : "interrupted");
     const refusal = stepRefusal(definition.operation, declaration);
     if (refusal) return failOrStop(refusal);
     const started = await this.call(definition.operation, step.input);
@@ -231,7 +245,7 @@ export class WorkflowRunner {
       const job = record(reply.result);
       const state = job?.state;
       if (state === "succeeded") {
-        step.result = job!.result ?? {};
+        step.result = job!.result;
         return end("succeeded");
       }
       if (typeof state === "string" && JOB_ENDS.has(state)) {

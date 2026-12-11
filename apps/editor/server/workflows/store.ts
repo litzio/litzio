@@ -1,15 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
-import { commitFile, createFile, decodeUtf8, textRevision } from "@litzio/file-commit";
+import { commitFile, createFile, decodeUtf8, prepareFileCreation, textRevision } from "@litzio/file-commit";
+import { z } from "zod";
 import type { WorkflowDefinition, WorkflowRun } from "../../shared/workflows.ts";
+import { definitionSchema } from "./definition.ts";
 
 const DEFINITION_FILE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.json$/;
 const RUN_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/;
+const state = z.enum(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]);
+const runSchema = z.looseObject({
+  id: z.string(), workflow: z.string(), definition: definitionSchema, trigger: z.record(z.string(), z.unknown()),
+  state, createdAt: z.string(), queuedAt: z.string(), endedAt: z.string().optional(),
+  steps: z.array(z.looseObject({ id: z.string(), operation: z.string(), state })),
+}).refine(run => run.steps.length === run.definition.steps.length);
 
 /**
  * Host-owned workflow files: `definitions/<id>.json` (one readable file per workflow) and
- * `runs/<run id>.json`. One runtime per Host data folder replaces each file through
- * `@litzio/file-commit` with the revision it last read or wrote.
+ * `runs/<run id>.json`. The runner owns its records and replaces them atomically.
+ * Definitions use the revision the Host last read or wrote.
  */
 export class WorkflowStore {
   private readonly revisions = new Map<string, string>();
@@ -30,7 +38,7 @@ export class WorkflowStore {
         const text = decodeUtf8(fs.readFileSync(file));
         const value = JSON.parse(text) as T;
         if (!check(value, name)) throw new Error("unexpected content");
-        this.revisions.set(file, textRevision(text));
+        if (directory === this.definitions) this.revisions.set(file, textRevision(text));
         return [value];
       } catch (error) {
         // Keep the file for the user to inspect; it is not loaded.
@@ -41,11 +49,11 @@ export class WorkflowStore {
   }
 
   readDefinitions(): WorkflowDefinition[] {
-    return this.read<WorkflowDefinition>(this.definitions, DEFINITION_FILE, (value, name) => `${value?.id}.json` === name && Array.isArray(value.steps));
+    return this.read<WorkflowDefinition>(this.definitions, DEFINITION_FILE, (value, name) => `${value?.id}.json` === name && definitionSchema.safeParse(value).success);
   }
 
   readRuns(): WorkflowRun[] {
-    return this.read<WorkflowRun>(this.runs, RUN_FILE, (value, name) => `${value?.id}.json` === name && Array.isArray(value.steps) && !!value.definition);
+    return this.read<WorkflowRun>(this.runs, RUN_FILE, (value, name) => `${value?.id}.json` === name && runSchema.safeParse(value).success);
   }
 
   private write(file: string, value: unknown) {
@@ -59,7 +67,16 @@ export class WorkflowStore {
   }
 
   saveDefinition(definition: WorkflowDefinition) { this.write(path.join(this.definitions, `${definition.id}.json`), definition); }
-  saveRun(run: WorkflowRun) { this.write(path.join(this.runs, `${run.id}.json`), run); }
+  saveRun(run: WorkflowRun) {
+    fs.mkdirSync(this.runs, { recursive: true });
+    const { target, temporary } = prepareFileCreation(path.join(this.runs, `${run.id}.json`));
+    try {
+      fs.writeFileSync(temporary, JSON.stringify(run, null, 2) + "\n", { flag: "wx", mode: 0o600, flush: true });
+      fs.renameSync(temporary, target);
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
+  }
 
   removeDefinition(id: string) {
     const file = path.join(this.definitions, `${id}.json`);
