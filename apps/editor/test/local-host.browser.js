@@ -1,5 +1,5 @@
 // Local daemon observation remains usable after remote registration UI is removed.
-async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
+async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assistantFixture }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const health = await page.evaluate(async()=>({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL,productVersion:'test'}));
   await page.route('**/daemon/health',route=>route.fulfill({json:health}));
@@ -79,7 +79,7 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   await expect(sdk).toHaveCount(0);
   await page.getByRole('button',{name:'About & updates',exact:true}).click();
   await expect(sdkRow).toHaveCount(0);
-  await page.getByRole('button',{name:'Close Settings',exact:true}).click();
+  await closeSettingsDialog(page);
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));
   await page.route('**/api/assistant/models*',route=>route.fulfill({json:{provider:'codex',models:[{id:'fixture',model:'fixture',displayName:'Fixture model',supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}]}}));
   await page.route('**/api/assistant/diagnostics*',route=>route.fulfill({json:{connected:true,account:'Fixture'}}));
@@ -106,15 +106,14 @@ async (page, { expect, screenshots, brand, openPath, assistantFixture }) => {
   const row=page.getByRole('treeitem',{name:'document.md',exact:true});
   await row.click({button:'right'});
   await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
-  const rename=page.getByRole('dialog');
-  const fileName=rename.getByRole('textbox',{name:'File name',exact:true});
+  const fileName=page.getByTestId('sidebar').getByRole('textbox',{name:'File name',exact:true});
   await fileName.fill('must-not-rename');
-  await rename.getByRole('button',{name:'Rename',exact:true}).click();
+  await fileName.press('Enter');
   const staleConnection='The Host connection changed. This operation belongs to the previous connection; reopen it explicitly.';
   await expect(fileName).toHaveAccessibleDescription(staleConnection);
   await expect(page.getByRole('alert').filter({hasText:staleConnection})).toBeVisible();
   expect(replacementWrites).toBe(0);
   await expect(page.locator(`[data-document-tab="${originalTab}"]`)).toHaveCount(1);
-  await rename.getByRole('button',{name:'Cancel',exact:true}).click();
+  await fileName.press('Escape');
   await page.evaluate(async url=>(await import('/src/host-client.ts')).setDesktopHost(url),origin);
 }

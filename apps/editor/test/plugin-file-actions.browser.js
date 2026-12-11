@@ -1,4 +1,4 @@
-async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
+async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots, waitForExplorerLayout }) => {
   const { folder, plugins: [converter, mail] } = pluginFixture.fileActions;
   const cli = pluginFixture.cli;
   const row = name => page.getByRole("treeitem", { name, exact: true });
@@ -30,7 +30,7 @@ async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolde
     await target.getByTestId("activity-bar").locator("[data-open-settings]").click();
     await target.getByTestId("theme").selectOption(theme);
     await target.getByTestId("ui-language").selectOption(language);
-    await target.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await closeSettingsDialog(target);
   };
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -332,10 +332,10 @@ async (page, { brand, clickAndWaitForPageClose, expect, pluginFixture, openFolde
   const renameFile = async (from, to) => {
     await row(from).click({ button: "right" });
     await action("Rename…").click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: "File name", exact: true }).fill(to);
-    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
+    const name = page.getByTestId("sidebar").getByRole("textbox", { name: "File name", exact: true });
+    await name.fill(to);
+    await name.press("Enter");
+    await row(from).waitFor({ state: "detached" });
   };
   await expect(viewed).toHaveText("Proposal.DOCX");
   expect(await sendViewed()).toEqual({ path: docx });

@@ -49,6 +49,8 @@
 | 파일 동작으로 추가 화면 열기 | 0.45.0 | `fileActions[].screenId`에 같은 신분증의 `screens[].id`를 지정한다. [파일 동작](#파일-동작-2018)을 따른다. |
 | 미저장 화면 탭 닫기에서 저장 | 0.46.0 | `setUnsaved(true, { save })`. SDK 0.40~0.45 Host는 둘째 인자를 무시한다. [화면의 미저장 변경](plugin-screens-v1.md#화면의-미저장-변경-2316)을 따른다. |
 | 화면 탭이 없을 때만 열기 | 0.47.0 | `openScreen(id, {ifAbsent: true})`. 이전 Host는 옵션을 무시하고 일반 열기를 적용한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
+| 초점을 유지하며 화면 탭 열기 | 0.48.0 | `openScreen(id, {preserveFocus: true})`. 새 탭은 다른 그룹에만 연다. 이전 Host는 이 옵션을 무시한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
+| 화면 우클릭 메뉴 항목 묶음 | 0.48.0 | `ui.ContextMenu`의 `actions[].group`으로 지정한 서로 다른 묶음 사이에 공통 구분선을 표시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |

@@ -1,13 +1,12 @@
 // Activity bar toggle, shared Settings/commands and persistence; captures are manual only.
-async (page, { expect, screenshots = false }) => {
+async (page, { closeSettingsDialog, expect, screenshots = false }) => {
   const settings = () => page.getByTestId('activity-bar').locator('[data-open-settings]');
   const mode = () => page.getByRole('button',{name:/^(Color mode|색상 모드):/});
-  const closeSettings = async () => { await page.locator('[data-tab-id="settings"] .document-tab-close').click(); await page.getByTestId('settings-dialog').waitFor({state:'detached'}); };
   const configure = async (language, theme) => {
     await settings().click();
     await page.getByTestId('theme').selectOption(theme);
     await page.getByTestId('ui-language').selectOption(language);
-    await closeSettings();
+    await closeSettingsDialog(page);
   };
   const assertChoice = async value => {
     await expect(page.locator('html')).toHaveAttribute('data-theme',value);
@@ -51,7 +50,7 @@ async (page, { expect, screenshots = false }) => {
     expect(await page.getByTestId('theme').locator('option').evaluateAll(nodes => nodes.map(n=>n.value))).toEqual(['light','dark']);
     await expect(page.getByTestId('theme')).toHaveValue(theme);
     if (screenshots) await page.screenshot({path:`tmp/theme-1042/after-${width}-settings.png`});
-    await closeSettings();
+    await closeSettingsDialog(page);
   }
   for (const [language, labels] of [['en',['Light','Dark']],['ko',['라이트','다크']]]) {
     await configure(language,'light');
@@ -69,7 +68,7 @@ async (page, { expect, screenshots = false }) => {
   }
   await page.reload();
   await assertChoice('dark');
-  await settings().click(); await expect(page.getByTestId('theme')).toHaveValue('dark'); await closeSettings();
+  await settings().click(); await expect(page.getByTestId('theme')).toHaveValue('dark'); await closeSettingsDialog(page);
   // Storage refusal must preserve the live choice and expose the existing localized error.
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
@@ -82,7 +81,7 @@ async (page, { expect, screenshots = false }) => {
   await settings().click();
   await expect(page.getByTestId('theme')).toHaveValue('light');
   await expect(page.getByRole('alert').filter({hasText:'테마를 저장하지 못했습니다.'})).toBeVisible();
-  await closeSettings();
+  await closeSettingsDialog(page);
   await page.evaluate(() => window.__restoreThemeStorage());
   await mode().click();
   await expect(page.getByText('테마를 저장하지 못했습니다. 이 페이지를 닫을 때까지 적용됩니다.',{exact:true})).toHaveCount(0);

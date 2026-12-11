@@ -49,7 +49,7 @@ export function MetadataProperties({ editor, anchor, target, initialFocus, kind,
     // Other dialogs own their clicks, including Cancel/Back that unmount the
     // dialog during this event. Its composed path still records that owner.
     const switchingView = details.event.composedPath().some(target => target instanceof Element &&
-      target.matches('[data-testid="view-read"], .command-center-trigger, [data-tab-id="settings"], [data-open-settings]'));
+      target.matches('[data-testid="view-read"], .command-center-trigger, [data-open-settings]'));
     const inDialog = details.event.composedPath().some(target => target instanceof Element && target.getAttribute("role") === "dialog");
     // This object's own tool row is not "outside": each of its buttons states what it does.
     const block = target();

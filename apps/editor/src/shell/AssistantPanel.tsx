@@ -41,7 +41,7 @@ type Props = {
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string };
   onReferenceConsumed(request: { path: string }): void;
-  conversationRequest?: { entry: AssistantConversationInfo; control: HTMLElement | null };
+  conversationRequest?: { entry: Pick<AssistantConversationInfo, "id" | "provider">; control: HTMLElement | null };
   onConversationRequestConsumed(control: HTMLElement | null): void;
   /** The window's conversation tabs: a conversation open in a tab is chosen there, and opening one as a tab takes it from the panel. */
   tabs: {
@@ -67,7 +67,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [rosterNavigation, setRosterNavigation] = useState<{ entry?: AssistantConversationInfo; control: HTMLElement | null }>();
+  const [rosterNavigation, setRosterNavigation] = useState<{ entry?: Pick<AssistantConversationInfo, "id" | "provider">; control: HTMLElement | null }>();
   const historyControl = useRef<HTMLButtonElement>(null);
   const moreControl = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -99,7 +99,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     roster?.onOpen(control);
     navigateToConversation(control, entry);
   };
-  const navigateToConversation = (control: HTMLElement | null, entry?: AssistantConversationInfo) => {
+  const navigateToConversation = (control: HTMLElement | null, entry?: Pick<AssistantConversationInfo, "id" | "provider">) => {
     if (open) void (entry ? view.resumeHistory(entry, control, true) : view.newConversation(control));
     else setRosterNavigation({ entry, control });
   };

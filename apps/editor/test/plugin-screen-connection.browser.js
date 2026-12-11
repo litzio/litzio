@@ -94,10 +94,10 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   const renameFile = async (from, to) => {
     await row(from).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: "File name", exact: true }).fill(to);
-    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
+    const name = page.getByTestId("sidebar").getByRole("textbox", { name: "File name", exact: true });
+    await name.fill(to);
+    await name.press("Enter");
+    await row(from).waitFor({ state: "detached" });
   };
   await workspace.getByRole("button", { name: "Work on README", exact: true }).click();
   await expect(viewed).toHaveText("README");
@@ -184,16 +184,15 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   await page.route("**/api/file", heldRename);
   await row("README").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
-  const renameDialog = page.getByRole("dialog");
-  await renameDialog.getByRole("textbox", { name: "File name", exact: true }).fill("README-2236");
-  await renameDialog.getByRole("button", { name: "Rename", exact: true }).click();
+  const renameName = page.getByTestId("sidebar").getByRole("textbox", { name: "File name", exact: true });
+  await renameName.fill("README-2236");
+  await renameName.press("Enter");
   await page.route("**/daemon/health", route => route.fulfill({ json: {
     protocolVersion: "4", productVersion, instanceId: "replacement-instance",
   } }), { times: 1 });
   await expect(workspace.getByText("Unavailable", { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(workspace.getByRole("button", { name: "Save sample" })).toHaveCount(0);
   releaseRename();
-  await renameDialog.waitFor({ state: "hidden" });
   await row("README-2236").waitFor();
   await expect(viewed).toHaveText("README");
   expect(await sendViewed()).toEqual({ path: readme });

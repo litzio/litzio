@@ -205,9 +205,7 @@ When both Web Locks and SharedWorker are unavailable, **Move to new window** is 
 
 Both directions hand off the applied content, saved baseline and path-based recovery record after the destination can accept it. Pending document operations and unapplied property drafts must finish first. The receiving editor starts its own selection and Undo history. Opening the same normalized document in the main window asks the detached window to come forward. Relative file links from the detached document use the main window's existing file-opening flow and opened-folder scope. Moving or deleting the document through Explorer requires returning its tab first.
 
-Creating a document at a path owned by a detached window is refused and asks that window to come forward. The main window also checks the Host's normalized path before opening the created file. Explorer and Figure properties refuse to rename an image when a document detached from that window has unsaved work in the same Root. Explorer asks the user to save the document or return it to the main window through the notification center. [Figure properties](figure-authoring-v1.md) keeps the drafts and shows the guidance in the form.
-
-The image rename interaction at 1440px shows the [rename dialog](assets/detached-document-windows-2221/2222-detached-image-rename-before-1440.png) and the refusal in the notification center in [English light](assets/detached-document-windows-2221/2222-detached-image-rename-1440.png) and [Korean dark](assets/detached-document-windows-2221/2222-detached-image-rename-1440-dark.png).
+Creating a document at a path owned by a detached window is refused and asks that window to come forward. The main window also checks the Host's normalized path before opening the created file. Explorer and Figure properties refuse to rename an image when a document detached from that window has unsaved work in the same Root. The Explorer name input shows the save or return guidance beneath the filename. [Figure properties](figure-authoring-v1.md) keeps the drafts and shows the guidance in the form.
 
 The detached document tab close button uses the existing Save, Don’t save and Cancel dialog. Window controls use the platform unload prompt. Closing a detached screen window closes its screen tab. A browser main window checks its detached documents before unloading, then requests each child to close through its own unload guard. A child that stays open keeps its tab. A newly opened main window checks the live detached owners before restoring a tab. Browsers use Web Locks for that check, or a same-origin SharedWorker on plain HTTP where Web Locks are unavailable. Desktop asks each detached window to close before closing the main window. Only the main window writes open-tab preferences. Restarting restores remembered documents and available plugin screens as main-window tabs when their detached windows have closed during shutdown. See [Desktop windows](desktop-distribution-v1.md#detached-document-windows-2221).
 
@@ -217,7 +215,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, plugin screens, Settings, Template gallery and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, plugin screens, Template gallery and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -272,7 +270,7 @@ The title strip keeps the Full screen and Assistant buttons at the same coordina
 
 The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The available area below the title actions shows the active tab of each group in a split window when both groups fit. The resize separator and ratio work the same way there. When only one group fits, the focused tab fills the area. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
 
-Settings retains its existing Escape close behavior, including selecting the originating tab when it is still open. Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
+Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
 
 ## 문서 글자 수 (#2041)
 
@@ -356,7 +354,7 @@ document's existing trailing inset, before docked navigation or at each split gr
 edge ([geometry and captures](editor-layout-rules-v1.md#alignment-and-ownership)). The root does
 not scroll; the DOM title strip and its bottom boundary extend across the whole viewport.
 This removes interruption caused by the root scrollbar. Browser geometry/captures do not
-verify native window-control overlay painting; overlay height, Settings gutter and native
+verify native window-control overlay painting; overlay height and native
 pixel verification belong to [#694](https://github.com/litzio/litzio/issues/694). Its content keeps
 the existing Sidebar/Document panel insets, centered column, paper dimensions and measured
 header clearance. No scrollbar width is added to shell columns or panel offsets;
@@ -482,13 +480,12 @@ toolbar, F2 or Delete entries. Target-local data supplies IDs, labels, icons, vi
 there is no global registry. Separators distinguish opening, chat and information, plugin
 actions, path copying, and duplicate/rename/delete. The shared ContextMenu inserts a separator only
 between adjacent visible action groups. Keyboard menu navigation is independent of tree arrows; Escape
-restores the target row. Choosing an action hands focus to its shared dialog.
+restores the target row. Choosing Rename hands focus to its name input. Choosing Delete hands focus to its confirmation dialog.
 
-Rename uses a small dialog with the selected stem and a separate immutable extension, matching
-New file shell controls. Cancel/Escape/outside dismissal restores the row. Invalid names and
-collisions retain input and show the reason. Image rename updates saved native Figure references
+[Rename](#explorer-name-input-2409) edits the existing file row and selects its stem.
+Image rename updates saved native Figure references
 under the opened folder. Dirty referring tabs in this window refuse with document names and
-save-first guidance; clean affected tabs reload before the dialog closes. Skipped unreadable or
+save-first guidance; clean affected tabs reload before the name input closes. Skipped unreadable or
 non-native Markdown files are named in a notice. [Host checking and rollback](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b)
 include saved and applied unsaved work; [session behavior](editing-session-save-v1.md#referenced-image-rename-504)
 defines the same-window boundary and other-window Save conflicts.
@@ -504,14 +501,14 @@ Rename updates open tab paths, session locators and matching recovery record/sna
 without rereading the file or replacing its Tiptap editor. Unsaved content, property drafts, selection
 and Undo/Redo remain. Existing Figure NodeViews, future image uploads and asset callbacks read
 the new locator. Both operations update remembered tab navigation and loaded parent listings.
-After Rename, focus returns to the renamed row, including when it first appears as the dialog
+After Rename, focus returns to the renamed row, including when it first appears as the name input
 closes. The file-operation inert guard is removed in the same DOM commit, before the Explorer's
 layout focus restoration (#999).
 Recovery storage failure after a completed disk operation is reported explicitly for manual review.
 
 ### Image rename guidance (#504)
 
-The rename dialog names unsaved referring tabs and asks the user to save them. [Referenced image rename](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b) owns preflight and rollback.
+The name input’s error names unsaved referring tabs and asks the user to save them. [Referenced image rename](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b) owns preflight and rollback.
 
 ### Explorer file move (#2201)
 
@@ -535,11 +532,11 @@ Duplicate in a file row's context menu copies the file into its own folder as
 `<name> (사본).<ext>`, then `(사본 2)` and so on. Folders do not offer it. The copy is made from the
 saved file; an open tab's unsaved changes stay in that tab and are not copied. The menu item's
 hover/keyboard-focus Tooltip says the copy uses the saved content. The Explorer lists and focuses
-the copy and opens the existing Rename dialog for it without opening a tab. Cancel keeps the copy
-name. Failures use the notification center. [Host operation](filesystem-host-boundary-v1.md#file-duplicate-2237).
+the copy and focuses its inline Rename input without opening a tab. Cancel keeps the copy
+with its generated name. Failures before the copy exists use the notification center. [Host operation](filesystem-host-boundary-v1.md#file-duplicate-2237).
 
 1440px 한국어 밝은 화면에서 [메뉴와 안내](assets/explorer-duplicate-2237/menu-1440-ko-light.png) ·
-[사본의 이름 바꾸기](assets/explorer-duplicate-2237/rename-1440-ko-light.png)를 확인한다.
+[사본의 이름 바꾸기](assets/explorer-inline-2409/duplicate-rename-1440-ko-light.png)를 확인한다.
 
 ## Document settings placement (#554)
 
@@ -597,24 +594,6 @@ Current document settings examples:
 [640px no status collapsed](assets/document-settings-1721/after-none-ko-dark-640-collapsed.png),
 [bibliography connection](assets/document-settings-1721/after-bibliography-ko-dark-640.png).
 
-## Dedicated Settings screen (#594)
-
-The Settings button normally opens Appearance. An update notice's View opens About,
-the tab row's Manage sets… opens [Highlight sets](#highlight-sets-2020), and Browse
-official plugins opens [Official source](#plugin-settings-2125). Theme, page style, language,
-accent and [Activity bar labels](#activity-bar-671--1817) changes apply immediately, with profile-local preference storage and failure notices.
-Theme/page roles, startup choice and display transitions follow [Visual Language](editor-visual-language-v1.md#surfaces-and-themes); preference storage and failure behavior follow [Adjustable values and preferences](editor-visual-language-v1.md#adjustable-values-and-preferences).
-Recovery retains its explanation, count and confirmed Clear all; individual records stay
-on the start screen. Desktop channel, status, release notes and update actions keep their
-existing bridge and restart guards. Settings search remains outside the implemented scope;
-Wide document stays in the document tab-row actions (#695).
-
-When Settings is the active tab in a single group, the docked Explorer temporarily
-collapses without animation (#2240). Leaving or closing Settings restores the
-Explorer's prior open or collapsed state. Reopening Explorer from the Activity bar
-applies only to the current Settings visit. Focus inside Explorer returns to its
-Activity bar item on collapse.
-
 ## Sidebar and native title bar (#582 / #605)
 
 The approved explorer layout puts only **Explorer / 탐색기** in the header; the Activity bar owns collapse and expand.
@@ -658,7 +637,7 @@ native window and retain native double-click maximize; controls use no-drag. Sha
 portal popups, positioners and dialog backdrops also use no-drag, including Command Center
 and Recovery. Dropdown/context menus retain Base UI's outside interaction without an added
 full-screen pointer-catching backdrop. While any shared menu is open, the title strip and
-TopBar themselves use no-drag; closing it restores dragging. Settings uses the shared title strip and its caption reservation; its body is no-drag. Existing surface-subtle and
+TopBar themselves use no-drag; closing it restores dragging. Settings uses the shared no-drag dialog and backdrop. Existing surface-subtle and
 native caption color synchronization remain unchanged. Native drag/double-click behavior
 requires packaged Desktop verification; browser mocks inspect geometry and CSS boundaries.
 
@@ -669,7 +648,7 @@ operation or CLI parity command is needed.
 
 ## Structure
 
-The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [dedicated Settings screen](#dedicated-settings-screen-594). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides About and update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
+The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides About and update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
 
 Each document tab keeps one Tiptap/ProseMirror document state owning selection, history and editing; typed blocks use NodeViews and overlays.
 
@@ -683,7 +662,7 @@ The shell has three responsibilities: the Sidebar on the left browses opened fol
 | TopBar | Shared single-row brand/search/caption strip; document actions and compact status belong to their owning tab row. See [#695](#title-strip-and-tab-row-actions-695) for responsive search, menu guards and status. Save, Source, Compare, Reload/discard, Copy path and layout preferences retain their existing operations and shortcuts. |
 | Document tabs | Fixed second row below the title strip, with a flat current accent marker (#581). Filename, dirty dot, close button and full-path tooltip; same-named files show the distinguishing parent folder. Only the tablist scrolls; its active-document actions remain fixed to its right (#695). Accessible tablist/tab/tabpanel relationships, Left/Right/Home/End switching and Delete to close remain. Closing selects the right neighbour, else left; an inactive close keeps the current tab. |
 #1994: the window NotificationCenter button is in the Activity bar's bottom group,
-directly above Settings, on document, plugin and Settings tabs. Its manual popover
+directly above Settings, across workbench tabs. Its manual popover
 opens to the button's right; automatic cards rise from the window's lower edge just
 right of the Activity bar, without covering title-strip or tab-row actions.
 Both are temporary overlays;
@@ -716,19 +695,26 @@ being opened automatically from disk. Restoration alone does not rewrite prefere
 user Open/New, Close, recovery Restore or tab selection remembers the current list. An empty list
 keeps the start screen. See [startup precedence and recovery](editing-session-save-v1.md#tab-navigation-memory-383).
 
-A folder heading's `+` opens the New filename form without work-loss confirmation. Its Location field shows the destination and lists the
-opened folders and every sub-folder their trees have listed, each named from its opened folder
-(`docs`, `docs\guides`). Overlapping trees contribute each Host-normalized path only once: the first
-occurrence in opened-folder order, then tree order, supplies its position and label. It starts at the open document's folder when that is inside the
-heading's folder, otherwise at that folder. Expanding or collapsing folders never changes it.
-New asks for a filename, adds `.md` if omitted and uses the existing creation checks; success
-opens the document in a new tab and lists its folder again. When the modal closes after successful creation,
-focus moves to the first paragraph for immediate typing. Cancel/Escape, including after a
-rejected creation, returns focus to the New button.
-The start screen, Files area and command center also enter this same creation flow (#553).
+### Explorer name input (#2409)
+
+A folder heading's `+` starts a document at that root. Folder menus start a document
+or folder as the first child of their target, expanding it as needed. File Rename
+replaces the name in its existing row. The original filename is filled and the
+stem is selected. The Host preserves the extension. Enter confirms, and submitting
+the original name closes the input without a write. A composing Enter belongs to
+the IME, and navigation keys edit the input while it has focus.
+
+Esc, leaving the input or clicking outside cancels the draft before submission and
+returns focus to the invoking button or row. Only one name input is active per
+Explorer. After Enter the input waits for the Host result. A rejected name or
+request keeps the value and focus and shows [FieldError](ui-patterns-v1.md#p07-입력-오류와-알림-센터)
+below the input, taking space within the tree. Successful creation focuses the
+new document's first paragraph or the new folder row. Successful rename focuses
+the renamed row. The same row and controls work in the narrow Explorer overlay.
 See [Folder New](folder-picker-v1.md#new-document-in-a-sidebar-folder).
-The folder menu's New folder… uses the same Location and starting destination for a folder name;
-success shows the folder in the tree; creation and cancellation return focus to the same More actions trigger. See [New folder](folder-picker-v1.md#new-folder).
+
+1440px 한국어 밝은 화면에서 [이름 바꾸기](assets/explorer-inline-2409/rename-1440-light.png)와
+[같은 이름 오류](assets/explorer-inline-2409/error-1440-light.png)를 확인한다.
 
 ### New document entry (#553)
 
@@ -747,8 +733,7 @@ no document. Both cancellations return focus to the invoking control, or the Sid
 in the picker; a failed creation stays in the filename form.
 
 With opened folders, the common entry defaults to the current document's containing folder in
-its opened tree, or the first opened folder if none contains that document. The per-folder `+`
-retains its section-specific default. The form is titled **New document / 새 문서** and explains
+its opened tree, or the first opened folder if none contains that document. The form is titled **New document / 새 문서** and explains
 the `.md` suffix once. All entries reuse Host/Core creation and the existing tab/focus protections;
 no temporary untitled document, autosave, new semantic operation or CLI command is introduced.
 
@@ -2001,54 +1986,41 @@ labels, dirty state, close, move and open-right operations remain unchanged.
 At 640px the existing minimum-group-width rule merges groups; overflow is also
 verified independently in two groups at 1280px, without changing that rule.
 
-## Settings task tab (#1032)
+## Settings modal (#2410)
 
-Owner decision [#1026](https://github.com/litzio/litzio/issues/1026) replaces the
-Back to document screen with a single Host-owned Settings task tab. Explorer
-remains available from the [Activity bar](#activity-bar-671--1817) while
-[temporarily collapsed](#dedicated-settings-screen-594). The title strip and ordinary
-document tabs remain accessible. The Activity bar and Command
-Center open it in the focused group; reopening selects its existing group without
-moving or duplicating it. The ordinary tab context menu moves it to the right or
-the other group. The same narrow-area merge rule applies. During window-level document loading,
-file navigation/operations or a pending continuation, Settings entry is disabled in the Activity bar,
-Command Center and the Assistant setup action, consistently with other task entries.
-Settings opens only after those controls become available; clicks are not queued.
-Tab-owned Save/Source work retains the existing ability to open Settings diagnostics
-and have restart refused by the live pending-work guard.
+The Activity bar and Command Center open Settings over the current workbench. The normal
+entry opens Appearance. The update notice and the Activity bar's unseen-update cue open
+About & updates. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
+action opens Assistant, and Browse official plugins opens the [Official source](#plugin-settings-2125).
+Opening an already open Settings changes its category in place. Window-level loading, file operations
+and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
+diagnostics, with restart controlled by the pending-work guard.
 
-Command Center provides keyboard entry. Tab-row arrows/Home/End switch between
-Settings and documents. Tab reaches its close control, the tab actions menu and category navigation.
-Delete or the close button closes the tab and focuses the neighboring tab.
-Escape from Settings content or its tab closes it, selects the still-open task
-from which Settings was entered, and returns focus to the connected opener (or
-the Activity bar Explorer item). If that task has closed, the ordinary neighboring tab remains. Nested dialogs retain their own Escape boundary.
-Opening Settings dismisses the narrow Assistant overlay so the task tab is
-reachable; the wide docked Assistant remains available and keeps its own Escape.
-Settings does not trap focus or own document Save/Undo. Ctrl+S while Settings owns
-focus does not save a hidden document; a visible document in the other group keeps
-its own Save and editing operations. Settings and Dialog reuse the same native
-`beforeinput` history boundary: an Undo/Redo started in Settings may modify its own
-inputs, but cannot transfer focus or history edits into a document draft in the
-other visible group. This does not trap focus or prevent normal document editing.
+Settings uses the shared Dialog with a title and close button above category navigation and
+a scrollable detail pane. The shell keeps its current tab, groups and panel layout under the
+backdrop. Focus starts on the selected category and stays in the modal. Escape, the close
+button and the backdrop dismiss it and return focus to the opener, with the Activity bar
+Explorer item as fallback when the opener is gone. A nested confirmation handles its own
+Escape and outside press first. The shared Dialog blocks document shortcuts and keeps
+native input Undo/Redo within the active modal. Assistant and Host work keep running.
 
-Like Plugin tabs, Settings has no document session, dirty indicator, recovery
-record or startup restoration. Switching away keeps its mounted category and
-unsaved settings drafts; closing discards view-local drafts. Applied app preferences
-remain stored independently. Assistant settings save changes sequentially and automatically, separately from document Save ([current contract](main-agent-v1.md#연결과-설정)). Metadata outside-pointer completion excludes the Settings tab and Activity bar entry.
-Ordinary document-tab pointer switching retains its existing outside-apply behavior;
-keyboard switching retains drafts. Closing Settings selects its ordinary neighbor.
-Document input, drafts and Undo history stay with their mounted
-editing sessions and are never saved by opening or closing Settings.
+Theme, page style, language, accent and [Activity bar labels](#activity-bar-671--1817)
+apply immediately through the [profile-local preference paths](editor-visual-language-v1.md#adjustable-values-and-preferences).
+Saving & recovery shows the local record count and confirmed Clear all. Individual records
+are reviewed from the start screen. Desktop channel, release notes and update actions use
+the [Desktop bridge](desktop-distribution-v1.md). [Assistant settings](main-agent-v1.md#연결과-설정)
+save automatically in order. Closing discards local settings drafts and reopening starts a fresh
+visit. Document selection, Undo history and unapplied metadata stay with their editor session.
+Settings opens only through an explicit entry in the current window. Errors from settings
+operations use the shared notification controls within the modal focus boundary.
 
-Task-tab frame ownership follows [DESIGN.md — Layout](../../DESIGN.md#layout). Settings owns category navigation, scroll and its bounded content column; built-in and contributed categories supply content inside it. Existing
-Button, select, Input and settings styles are reused. The tab row consistently uses the existing compact gap/inset tokens, keeping
-label widths independent of the overflow button's visibility;
-otherwise adding the short Korean Settings label could repeatedly toggle overflow
-and move its close target. No public Plugin API or
-common settings-row blocks are added (#1033 owns those). Container width, including
-split groups, selects the stacked layout. Redundant return-document and category
-explanation prose is removed; document identity/dirty state remains in its tab.
+Korean reference captures:
+[1440 light](assets/settings-modal-2410/ko-1440-light.png),
+[1440 dark](assets/settings-modal-2410/ko-1440-dark.png),
+[1920 light](assets/settings-modal-2410/ko-1920-light.png),
+[640 light](assets/settings-modal-2410/ko-640-light.png),
+[640 dark](assets/settings-modal-2410/ko-640-dark.png),
+[recovery confirmation](assets/settings-modal-2410/ko-1440-confirm.png).
 
 ### Plugin settings (#2125)
 
@@ -2101,7 +2073,7 @@ absent, the version label and value are omitted.
 | 공식 배포처 | [보기](assets/plugin-settings-2194/after-official-1440-light.png) | [보기](assets/plugin-settings-2194/after-official-1440-dark.png) |
 | 기타 배포처 | [보기](assets/plugin-sources-2198/after-1440-light.png) | [보기](assets/plugin-sources-2198/after-1440-dark.png) |
 
-공식 배포처 화면은 시험용 폴더를 연 상태에서 설정 탭으로 이동한 모습이다.
+공식 배포처 캡처는 시험용 폴더를 사용한다.
 [1920×1080 한국어 밝음](assets/plugin-settings-2194/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-settings-2194/after-official-640-dark.png)
 
 [배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
@@ -2211,12 +2183,12 @@ it overlays the document beside the Activity bar, from the title strip to the bo
 existing width, surface and shadow. The document keeps all space beside the 72px Activity bar (568px at
 the minimum 640px window); Explorer expansion consumes no extra document width.
 
-File activation (including PDF), task navigation (Settings, Template
+File activation (including PDF), task navigation (Template
 gallery and plugin screens), outside pointer and Escape dismiss the
 overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
 to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
-control may take focus through its normal action. Portalled menus/dialogs keep their
-own dismissal boundary and do not collapse Explorer underneath their return target.
+control may take focus through its normal action. Portalled menus, dialogs and the
+Explorer name input dismiss first, keeping their return targets visible.
 The tree stays mounted; folder expansion and scroll state remain. Wide-window user
 collapse/expand choices survive narrow-window use; overlay choices do not replace them.
 Both navigation overlays reuse z-index 4; the later-painted right Document panel wins

@@ -3,7 +3,7 @@
 // reloads a real file, and checks that cross-references stay read-only and invalid links fail
 // closed. The file is a scratch copy under the repository's ignored tmp/ directory; prepare it
 // first (see docs/test/TEST_GUIDE.md). The scenario writes that copy only.
-async (page, { openPath, openFolderPicker, screenshots, expect }) => {
+async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, expect }) => {
   page.setDefaultTimeout(15000);
   const problems = [];
   page.on('console', message => { if (message.type() === 'error') problems.push(message.text()); });
@@ -478,7 +478,7 @@ async (page, { openPath, openFolderPicker, screenshots, expect }) => {
       await page.getByRole('button',{name:/^(Settings|설정)$/}).click();
       await page.getByTestId('ui-language').selectOption(language);
       await page.getByTestId('theme').selectOption(theme);
-      await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+      await closeSettingsDialog(page);
       await page.evaluate(() => document.fonts.ready);
     };
     await configure('ko','dark');

@@ -57,14 +57,23 @@ export function RunActions({ run, change, disabled, approvalOnly = false }: {
   </>;
 }
 
-export function WaitingList({ runs, change, disabled }: { runs: WorkflowRunSummary[]; change: ChangeRun; disabled: boolean }) {
-  const waiting = runs.filter(run => run.state === "waiting");
-  return waiting.length ? <Section title={i18n.t("Waiting for you")}>{waiting.map(run =>
-    <Row key={run.id} label={run.title || i18n.t("Waiting for approval")} description={
+export function WaitingList({ runs, change, disabled, openConversation }: {
+  runs: WorkflowRunSummary[]; change: ChangeRun; disabled: boolean;
+  openConversation?: (id: string, control: HTMLElement) => void;
+}) {
+  const waiting = runs.filter(run => run.state === "waiting" || run.state === "running" && run.assistant?.waitingFor);
+  return waiting.length ? <Section title={i18n.t("Waiting for you")}>{waiting.map(run => {
+    const assistant = run.state === "running" ? run.assistant : undefined;
+    const title = assistant ? i18n.t(assistant.waitingFor === "permission" ? "Permission request" : "Assistant question")
+      : run.title || i18n.t("Waiting for approval");
+    return <Row key={run.id} label={title} description={
       <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} />}
         {run.message && <span className="workflow-approval-message">{run.message}</span>}</div>
-    }><div className="workflow-actions"><RunActions run={run} change={change} disabled={disabled} approvalOnly /></div></Row>
-  )}</Section> : null;
+    }><div className="workflow-actions">{assistant
+      ? <Button variant="outline" size="sm" disabled={disabled || !openConversation}
+        onClick={event => openConversation?.(assistant.conversationId, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
+      : <RunActions run={run} change={change} disabled={disabled} approvalOnly />}</div></Row>;
+  })}</Section> : null;
 }
 
 export function RunRow({ run, client, active, change, disabled, open }: {

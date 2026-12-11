@@ -15,9 +15,10 @@ import { WorkflowStartDialog } from "./WorkflowStartDialog.tsx";
 import { VISIBLE_POLL_INTERVAL, type useWorkflowRuns } from "./useWorkflowRuns.ts";
 import "./workflows.css";
 
-export function WorkflowScreen({ client, active, data, openAssistant }: {
+export function WorkflowScreen({ client, active, data, openAssistant, openConversation }: {
   client: HostClient; active: boolean; data: ReturnType<typeof useWorkflowRuns>;
   openAssistant?: (control: HTMLElement) => void;
+  openConversation?: (id: string, control: HTMLElement) => void;
 }) {
   useTranslation();
   const { runs, unavailable, revision, perform, pending } = data;
@@ -96,7 +97,7 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
         actions={selected && summary ? <div className="workflow-actions"><RunActions run={summary} change={change} disabled={disabled} /></div> : undefined}>
         <div className="workflow-content" hidden={Boolean(selected)}>
           {unavailable ? <InPlaceStatus tone="error">{i18n.t("Workflow information is unavailable.")}</InPlaceStatus> : null}
-          <WaitingList runs={runs ?? []} change={change} disabled={disabled} />
+          <WaitingList runs={runs ?? []} change={change} disabled={disabled} openConversation={openConversation} />
           {definitionError && <InPlaceStatus tone="error">{i18n.t("The workflow list is unavailable.")}</InPlaceStatus>}
           {definitions?.length ? <Section title={i18n.t("Flows")}>{definitions.map(workflow =>
               <WorkflowDefinitionRow key={workflow.id} workflow={workflow} runDisabled={disabled || definitionError}

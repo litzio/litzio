@@ -249,7 +249,7 @@ Windows persistent Chrome, Korean, Plum, 100% zoom, 1000px height; 1440px Light
 and 640px Dark. The ordinary document view demonstrates the new sidebar entry;
 the gallery is a new surface with no previous product counterpart. Manual review
 checked row centers, control padding, Korean wrapping, internal scrolling,
-viewport clipping, dark contrast and the Settings task-tab conventions.
+viewport clipping, dark contrast and the workbench task-tab conventions.
 The reading preview removes the unused empty title slot and table authoring-tool
 gutters locally (the regression first failed with a 76px heading-to-table gap); normal document rendering remains unchanged. At the Ratings
 heading, the table keeps the ordinary block gap instead of the extra 60px gutter.

@@ -40,7 +40,9 @@ export const ASSISTANT = {
   providerInstallRoute: "/api/assistant/provider-install", providerLoginRoute: "/api/assistant/provider-login",
   conversationTitleLimit: 80,
 } as const;
+export type AssistantWorkflowOrigin = { workflowId: string; workflowName: string; runId: string; stepId: string };
 export type AssistantConversationInfo = { id: string; provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"]; permissionFallback?: boolean; title: string; folders: string[]; createdAt: number; updatedAt: number;
+  workflow?: AssistantWorkflowOrigin;
   /** Set while archived; history hides the conversation by default. Sending a message clears it. */
   archivedAt?: number };
 export type AssistantConversationActivity = { summary: string } & (

@@ -473,6 +473,11 @@ export function useFolderTrees(request: (root: string, path?: string, background
       dispatch({ type: "expand", root, path });
       load(root, path);
     },
+    /** The creation row stays reachable if listing fails. Its submit reports the Host refusal. */
+    expandForCreation(root: string, path: string) {
+      dispatch({ type: "expand", root, path });
+      load(root, path, true, true);
+    },
     /**
      * Shows the document just opened or created, or a folder just created, in every opened folder
      * containing it; the folders above it are expanded and listed again, so a new item appears.

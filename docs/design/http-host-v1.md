@@ -168,6 +168,8 @@ remains a failure; the client never replays the stop request. Identity/version c
 
 Discovery and health also carry launcher (`desktop`, `cli-start`, `cli-run`), OS creation identity, unrestricted/Root scope and non-loopback flag, daemon home, executable path and log path when present. Status offers a table and `--json`; Desktop shows the same information in its existing settings surface. `LITZIO_DATA_DIR` isolates the shared Host data base for tests; public `.litzio` is not used by these tests.
 
+On Windows, the process creation identity uses UTC ticks truncated to microsecond precision so `Get-Process` and CIM yield the same identity for a live process. When `Get-Process` cannot read the creation time, the lookup uses CIM.
+
 Desktop invokes the same local `run`/lock path with a private IPC pipe (`LITZIO_DESKTOP_DAEMON=1`, requiring an IPC parent). Its daemon exits when that pipe disconnects, including parent crash. CLI `start`/`run` have no Desktop parent lifetime. Normal Desktop close stops only its spawned generation and waits for its process exit as well as discovery removal. Update/removal gates and CLI-daemon refusal follow the [Desktop installation contract](desktop-distribution-v1.md#update-and-removal-daemon-gate-1164). Explicit Desktop Stop uses the existing confirmed identity-checked stop RPC regardless of launcher. See [Desktop contract](desktop-distribution-v1.md#shared-daemon-desktop).
 
 ### Daemon log (#1915)
@@ -380,6 +382,8 @@ While a window has subscribed plugin screens, it can request `screenSignals` in 
 ## Workflows (#2384)
 
 `POST /api/workflows` carries the Host operations `workflows.register|list|show|remove|enable|disable|start|runs|run-show|approve|reject|cancel|retry` as `{action, …}` JSON (1 MiB body limit). Every response has a Host-scope receipt. Refusals return `{error, code, issues?, receipt}` with 400, 404 or 409. Folder triggers observe the Host's operator roots when configured. Interval and daily triggers use the Host clock, and enabled workflows with a schedule expose `nextRunAt` in `list` and `show` as a UTC ISO 8601 string. CLI `litzio workflows <command> --host <origin> --json` sends the same requests to the named Host only. Inputs, results, run states and the files kept under the Host data folder's `workflows/` are defined in the [workflow contract](workflows-v1.md).
+
+`runs` and the step records in `run-show` expose an assistant step's `assistant.conversationId` and, while it awaits a question or permission response, `assistant.waitingFor`. The run stays `running`. Read and answer the request through the existing Assistant conversation operations. Workflow-originated conversations appear in Assistant history with their `workflow` metadata.
 
 ## Read-only document comparison (#1201)
 

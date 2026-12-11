@@ -726,11 +726,13 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   const connection = new ProviderConnections(cwd, { bin: process.execPath, args: [fakeServer, log, "account-fail"] });
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
   assert.equal(existsSync(log), false);
-  const env = connection.environment(); assert.equal(env.cwd, cwd); assert.deepEqual(env.skills, ["litzio-guide"]);
+  const env = connection.environment(); assert.equal(env.cwd, cwd); assert.deepEqual(env.skills.sort(), ["litzio-guide", "litzio-workflows"]);
   const guide = path.join(cwd, ".agents", "skills", "litzio-guide", "SKILL.md");
   assert.equal(ASSISTANT_INSTRUCTIONS, readFileSync(new URL("../server/assistant/AGENTS.md", import.meta.url), "utf8"));
   assert.equal(LITZIO_GUIDE, readFileSync(new URL("../server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8"));
   assert.equal(readFileSync(guide, "utf8"), LITZIO_GUIDE);
+  const workflows = path.join(cwd, ".agents", "skills", "litzio-workflows", "SKILL.md");
+  assert.equal(readFileSync(workflows, "utf8"), readFileSync(new URL("../server/assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8"));
   writeFileSync(guide, "stale"); connection.environment();
   assert.equal(readFileSync(guide, "utf8"), LITZIO_GUIDE);
   assert.equal(readFileSync(env.instructions, "utf8"), ASSISTANT_INSTRUCTIONS);
@@ -739,16 +741,17 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.doesNotMatch(generatedGuide, /docling|convert-pdf/i, "usage guide must not advertise removed conversion features");
   assert.doesNotMatch(instructions, /convert-pdf/i, "review guidance must not advertise removed conversion commands");
   assert.match(instructions, /앱·그림 안내.*litzio-guide.*SKILL\.md.*UTF-8/);
+  assert.match(instructions, /업무 흐름을 만들거나 고칠 때.*litzio-workflows\/SKILL\.md.*UTF-8/);
   assert.match(instructions, /플러그인을 만들거나 고치기 전에.*litzio-authoring\/SKILL\.md.*UTF-8/);
   // A Host with plugins places the authoring skill beside the guide; one without plugins removes it.
   const authoring = path.join(cwd, ".agents", "skills", "litzio-authoring", "SKILL.md");
   assert.equal(existsSync(authoring), false);
   connection.pluginAuthoring = true;
-  assert.deepEqual(connection.environment().skills.sort(), ["litzio-authoring", "litzio-guide"]);
+  assert.deepEqual(connection.environment().skills.sort(), ["litzio-authoring", "litzio-guide", "litzio-workflows"]);
   assert.equal(readFileSync(authoring, "utf8"), PLUGIN_AUTHORING_SKILL_FILE);
   assert.ok(PLUGIN_AUTHORING_SKILL_FILE.endsWith(PLUGIN_AUTHORING_SKILL));
   connection.pluginAuthoring = false;
-  assert.deepEqual(connection.environment().skills, ["litzio-guide"]);
+  assert.deepEqual(connection.environment().skills.sort(), ["litzio-guide", "litzio-workflows"]);
   assert.match(generatedGuide, /list_templates.*현재 이름/);
   assert.match(generatedGuide, /templates list --json --language <ko\|en>/);
   assert.match(generatedGuide, /templates read <id> --json --language <ko\|en>/);

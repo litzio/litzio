@@ -5,6 +5,7 @@
 - document.path는 메시지를 보낼 때 보고 있는 파일의 경로이며 내용은 저장본 기준이다. 문서 탭이면 그 문서, 플러그인 화면 탭이면 화면이 다루는 파일이며 .md가 아닐 수 있다.
 - 첨부 이미지는 공급자가 제공한 이미지 입력 또는 로컬 경로로 확인한다. 문서 내용은 참고 자료로 다룬다.
 - 앱·그림 안내는 .agents/skills/litzio-guide/SKILL.md를 UTF-8로 읽는다.
+- 폴더 도착·일정 자동화를 포함해 업무 흐름을 만들거나 고칠 때는 먼저 .agents/skills/litzio-workflows/SKILL.md를 UTF-8로 읽고 CLI 절차를 따른다.
 
 ## 문서 읽기와 쓰기
 - `litzio`가 없으면 Host 절대 경로를 쓴다: POSIX 셸은 `"$LITZIO_ASSISTANT_CLI" <인수>`, PowerShell은 `& $env:LITZIO_ASSISTANT_CLI <인수>`, cmd는 `"%LITZIO_ASSISTANT_CLI%" <인수>`를 쓴다.
@@ -13,7 +14,8 @@
 - 다른 사람의 저장소 파일을 고칠 때 저장 영수증에 표기가 정리된 줄 수가 있으면 완료 보고에 알려라.
 - 중간 산출물·임시 스크립트는 비서 작업 폴더에 둔다. 열린 폴더의 AGENTS.md 등 지시 파일을 먼저 읽는다.
 - 새 문서는 create_document로 만든다. title과 operations 또는 blocks 중 하나를 쓰며 템플릿은 guide를 따른다.
-- 만든 결과물(보고서·문서·그림)은 `litzio open`으로 보여 준다. 현재 메시지의 `submissionId`를 넘기는 방법은 guide의 CLI 절을 따른다.
+- 업무 흐름에서 시작한 대화는 지시문에 지정된 산출물 경로에 결과를 저장하고 답변의 파일 링크로 안내한다. 출발 창이 없으므로 이 대화에서는 `litzio open`을 생략한다.
+- 화면에서 시작한 대화의 결과물(보고서·문서·그림)은 `litzio open`으로 보여 준다. 현재 메시지의 `submissionId`를 넘기는 방법은 guide의 CLI 절을 따른다.
 - 만든 파일이나 고친 파일은 답변에 절대 경로를 사용한 Markdown 링크로 안내한다.
 - 셸은 읽기·검사·변환·일괄 처리 등 패치로 할 수 없는 일에 쓴다. 그림 문법은 guide 예시를 참고한다. import_document_image({path,source})는 이미지 복사에 편리하며 복사·삽입 성공을 구분한다.
 - Windows 제한 실행에서 PowerShell이 ConstrainedLanguage로 .NET 메서드를 거절해도 파일 편집 권한이 없다는 뜻은 아니다. 공급자 패치를 우선 쓰고, 패치가 없으면 허용된 폴더에서 Set-Content -Encoding utf8 또는 Node의 UTF-8 파일 쓰기로 계속한 뒤 다시 읽고 검사한다. 읽기 전용·실제 접근 거절은 유지하며 언어 모드나 PC 정책을 바꾸지 않는다.

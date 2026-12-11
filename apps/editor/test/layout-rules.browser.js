@@ -37,7 +37,7 @@ async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, ex
     if(delayFocus)await page.evaluate(()=>{
       const focus=HTMLElement.prototype.focus;
       HTMLElement.prototype.focus=function(...args){
-        if(this.matches('#tab-settings')){
+        if(this.matches('.settings-navigation button[aria-current=page]')){
           window.releaseSettingsFocus=()=>{HTMLElement.prototype.focus=focus;focus.apply(this,args);};
           return;
         }
@@ -47,7 +47,7 @@ async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, ex
     await page.getByRole('button',{name:current==='ko'?'설정':'Settings',exact:true}).click();
     // selectOption does not focus the select; wait for the dialog's actual focus handoff.
     let focusReady=false;
-    const focused=expect(page.getByRole('tab', {name: /^(Settings|설정)$/})).toBeFocused().then(()=>{focusReady=true;});
+    const focused=expect(page.getByTestId('settings-dialog').locator('nav button[aria-current=page]')).toBeFocused().then(()=>{focusReady=true;});
     try{
       if(delayFocus){
         await page.waitForFunction(()=>!!window.releaseSettingsFocus);
@@ -58,11 +58,11 @@ async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, ex
       await focused;
     }
     await page.getByTestId('ui-language').selectOption(next);
-    const hierarchy=await page.locator('.settings-screen').evaluate(n=>({
-      screen:parseFloat(getComputedStyle(n.querySelector('.settings-navigation h1')).fontSize),
+    const hierarchy=await page.getByTestId('settings-dialog').evaluate(n=>({
+      screen:parseFloat(getComputedStyle(n.querySelector('[data-slot=dialog-title]')).fontSize),
       category:parseFloat(getComputedStyle(n.querySelector('.settings-category-header h2')).fontSize),
     }));
-    expect(hierarchy.category).toBeLessThan(hierarchy.screen);
+    expect(hierarchy.category).toBeGreaterThanOrEqual(hierarchy.screen);
 
     await page.keyboard.press('Escape');
     await page.getByTestId('settings-dialog').waitFor({state:'detached'});

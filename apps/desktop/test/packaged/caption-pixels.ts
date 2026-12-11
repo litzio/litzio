@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
 
 /** OS-composed pixels, never webContents.capturePage (which omits native Views). */
-export async function captionPixels(app: ElectronApplication, page: Page, output: string, surface: "settings" | "document", proveOldHeight = false) {
+export async function captionPixels(app: ElectronApplication, page: Page, output: string, proveOldHeight = false) {
   await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]!; window.show(); window.focus(); });
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(true);
   await page.mouse.move(300, 200); // Native hover paint must not affect the rest-state sample.
-  const geometry = await page.evaluate(async surface => {
+  const geometry = await page.evaluate(async () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const row = document.querySelector(".app-titlebar")!;
     const rect = row.getBoundingClientRect(), style = getComputedStyle(row);
@@ -23,7 +23,7 @@ export async function captionPixels(app: ElectronApplication, page: Page, output
     document.body.append(probe);
     const expectedOverlay = probe.getBoundingClientRect().height;
     probe.remove();
-    const layers = [document.documentElement, document.body, row.parentElement!].map(element => {
+    const layers = [document.documentElement, document.body].map(element => {
       const css = getComputedStyle(element), bounds = element.getBoundingClientRect();
       return { inline: element.getAttribute("style"), width: bounds.width, right: bounds.right, clientWidth: element.clientWidth,
         background: css.background, backgroundColor: css.backgroundColor, backgroundImage: css.backgroundImage,
@@ -31,21 +31,21 @@ export async function captionPixels(app: ElectronApplication, page: Page, output
         overflow: css.overflow, transform: css.transform, contain: css.contain };
     });
     const viewport = document.querySelector<HTMLElement>('.document-scroll[data-active="true"]');
-    return { surface, width: innerWidth, height: innerHeight, rowRight: rect.right, rootClientWidth: document.documentElement.clientWidth,
+    return { width: innerWidth, height: innerHeight, rowRight: rect.right, rootClientWidth: document.documentElement.clientWidth,
       documentScroll: viewport ? { top: viewport.scrollTop, width: viewport.clientWidth, height: viewport.scrollHeight } : null,
-      scrollY, root: layers[0], body: layers[1], popup: surface === "settings" ? layers[2] : null,
+      scrollY, root: layers[0], body: layers[1],
       scrollLock: [getComputedStyle(document.documentElement).overflowY, getComputedStyle(document.body).overflowY],
       bottom: rect.bottom, border: parseFloat(style.borderBottomWidth),
       rgb: style.borderBottomColor.match(/\d+/g)!.slice(0, 3).map(Number), captionLeft: overlay.right,
       overlayHeight: overlay.height, expectedOverlay, tokenBorder: parseFloat(root.getPropertyValue("--border-width")) };
-  }, surface);
+  });
   mkdirSync(path.dirname(output), { recursive: true });
   writeFileSync(`${output}-geometry.json`, JSON.stringify(geometry, null, 2));
   assert.equal(geometry.border, geometry.tokenBorder);
   assert.equal(geometry.overlayHeight, geometry.expectedOverlay, "native height follows the header content box, excluding its border");
   assert.ok(geometry.captionLeft > 8 && geometry.captionLeft < geometry.width - 30);
 
-  assert.equal(geometry.rowRight, geometry.width, "both title strips span the viewport after #488 moved scrolling below the header");
+  assert.equal(geometry.rowRight, geometry.width, "the title strip spans the viewport after #488 moved scrolling below the header");
   const handle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getNativeWindowHandle().readBigUInt64LE().toString());
   const sample = (suffix: string) => {
     const result = JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
@@ -56,8 +56,7 @@ export async function captionPixels(app: ElectronApplication, page: Page, output
     assert.deepEqual(result.reference, geometry.rgb, "the web separator outside native controls locates the screen row");
     return result as { mismatches: number[]; sampled: number };
   };
-  // Negative control on the originally reported Settings surface: prove the capture sees
-  // native paint. A renderer-only image would incorrectly pass even with the old 40px height.
+  // The negative control proves the capture sees native paint at the old 40px height.
   if (proveOldHeight) {
     try {
       await app.evaluate(({ BrowserWindow }, height) => BrowserWindow.getAllWindows()[0]!.setTitleBarOverlay({ height }), geometry.expectedOverlay + geometry.border);
@@ -70,8 +69,7 @@ export async function captionPixels(app: ElectronApplication, page: Page, output
     }
   }
   const result = sample("");
-  // #488 removed the former root gutter. Neither surface needs an exclusion now.
-  writeFileSync(`${output}-summary.json`, JSON.stringify({ surface, rootClientGap: geometry.width - geometry.rootClientWidth, rowEdgeGap: geometry.width - geometry.rowRight,
+  writeFileSync(`${output}-summary.json`, JSON.stringify({ rootClientGap: geometry.width - geometry.rootClientWidth, rowEdgeGap: geometry.width - geometry.rowRight,
     sampled: result.sampled, mismatches: result.mismatches.length }, null, 2));
   assert.deepEqual(result.mismatches, [], "the painted separator reaches the full native caption edge");
 }

@@ -28,18 +28,19 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const documents = new DocumentThread(options, paths.settingsFile("local-write-statistics"));
   const highlights = new HighlightSetsStore(paths.highlightSets, access);
   const openFile = createOpenFileOperation(access);
-  const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { access, warn: options?.warn });
   let assistant: ReturnType<typeof createAssistantHost> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
+  const getAssistant = () => {
+    if (closed) throw new Error("The Host is closing.");
+    return assistant ??= createAssistantHost(access, undefined, { plugins, paths, origin: options?.origin, log: options?.log });
+  };
+  const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { access, assistant: getAssistant, warn: options?.warn });
   return {
     resetPaths: resetHostPaths(paths),
     documents, highlights, openFile, workflows,
     plugins, views,
-    get assistant() {
-      if (closed) throw new Error("The Host is closing.");
-      return assistant ??= createAssistantHost(access, undefined, { plugins, paths, origin: options?.origin, log: options?.log });
-    },
+    get assistant() { return getAssistant(); },
     close() {
       closed = true;
       return closing ??= (async () => {

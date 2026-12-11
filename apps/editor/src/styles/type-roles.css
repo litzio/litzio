@@ -13,7 +13,7 @@
   font-size: var(--font-size-sm);
 }
 
-.type-screen-title, .task-surface-title, .document-start-title, .settings-navigation h1 {
+.type-screen-title, .task-surface-title, .document-start-title {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text);

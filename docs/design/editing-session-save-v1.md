@@ -131,13 +131,13 @@ center shows updated and skipped documents when present.
 Renaming an image updates its references in saved native documents under the selected opened
 folder through Core and the shared Host. For Sidebar rename, every dirty referring document tab in the requesting
 Editor window blocks the operation, including inactive tabs and unapplied property drafts. The
-dialog names the documents and asks to save first; neither image nor documents are written.
+error below the filename names the documents and asks to save first. The image and documents remain on disk as they were.
 Applied snapshots supplement saved references, so adding a reference only in unsaved work also
 blocks. Removing a saved reference in unsaved work still blocks until saved.
 
-The rename dialog remains modal through the operation and subsequent reads. All affected clean
+The file-operation guard blocks editing through the rename request and subsequent reads. All affected clean
 tabs use the existing load/accept path to install their new source, revision and Core read model
-before the dialog closes. They return to Visual view and start a new editor/history checkpoint;
+before the name input closes. They return to Visual view and start a new editor/history checkpoint;
 old undo history cannot silently restore obsolete image paths. Tab order and active tab stay the
 same. A read failure names the affected tab and remains visible; its old revision still prevents
 overwriting the changed disk file. On incomplete Host rollback, affected clean tabs likewise
@@ -933,7 +933,7 @@ Visual evidence and capture conditions are recorded in
 
 ## Save shortcut and work-loss protection (#56)
 
-Ctrl/Cmd+S runs the same Save as the button, with the same status, error and conflict messages, and never the browser's page save. It keeps focus, selection and history in the editor. While Open, New, Reload or recovery dialogs or the dedicated Settings screen are open it does nothing, as the covered Save button would. The top bar's `Unsaved changes` status is the in-session indicator. The Save button shows the shortcut and declares it as `aria-keyshortcuts`.
+Ctrl/Cmd+S runs the same Save as the button, with the same status, error and conflict messages, and never the browser's page save. It keeps focus, selection and history in the editor. While Open, New, Reload or recovery dialogs or the Settings modal are open it does nothing, as the covered Save button would. The top bar's `Unsaved changes` status is the in-session indicator. The Save button shows the shortcut and declares it as `aria-keyshortcuts`.
 
 Current behavior: explicit Save and separate local recovery of applied work; no autosave or recovery of unapplied drafts. `beforeunload` remains the guard against closing or navigating away with unsaved work. [ADR-0007](../adr/0007-editing-session-lifetime.md)'s independent tabs, shared tab-close confirmation and client recovery are implemented above. Windows Desktop/HTTP persistence and crash checks, their required CI and remaining platform/guarantee limits are recorded in [Host persistence verification](../reviews/editing-session-save-history-2026-11.md#host-persistence-verification-296-pr3). Autosave is deferred (#297).
 

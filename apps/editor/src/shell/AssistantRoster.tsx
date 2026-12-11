@@ -6,7 +6,7 @@ import { ContextMenu } from "@/components/ui/context-menu.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
-import { activityLine, conversationActions, ConversationMenu, RenameConversation, StateMark } from "./AssistantHistory.tsx";
+import { activityLine, conversationActions, ConversationMenu, RenameConversation, StateMark, WorkflowConversationTooltip } from "./AssistantHistory.tsx";
 import { conversationState, type SeenTurns } from "./useAssistantConversationList.ts";
 
 /** A listed request the row answers with one press: one question with two to four choices, not secret (the Host lists no permissions).
@@ -93,13 +93,15 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
           void onArchive(entry, true, rows.current.get(entry.id) ?? null);
         }).map(action => ({ ...action, group: "edit" }))];
         return <ContextMenu key={entry.id} actions={actions} disabled={pending} trigger={<div className="assistant-history-row">
-          <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }}
-            className="sidebar-tree-item assistant-roster-open" variant="ghost" disabled={pending}
-            aria-current={selected === entry.id ? "page" : undefined} onClick={event => onResume(entry, event.currentTarget)}>
-            <StateMark state={state} />
-            <span className="sidebar-tree-name" title={entry.title}>{entry.title}</span>
-            {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
-          </Button>
+          <WorkflowConversationTooltip entry={entry} side="right">
+            <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }}
+              className="sidebar-tree-item assistant-roster-open" variant="ghost" disabled={pending}
+              aria-current={selected === entry.id ? "page" : undefined} onClick={event => onResume(entry, event.currentTarget)}>
+              <StateMark state={state} />
+              <span className="sidebar-tree-name" title={entry.workflow ? undefined : entry.title}>{entry.title}</span>
+              {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
+            </Button>
+          </WorkflowConversationTooltip>
           <ConversationMenu title={entry.title} actions={actions} pending={pending} />
           {choices ? <div className="assistant-roster-answers" role="group" aria-label={choices.question.question}>
             {choices.options.map((option, choice) => {

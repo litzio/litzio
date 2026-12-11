@@ -2,7 +2,7 @@
 // Enter/F3 and the buttons step and wrap, Esc returns the caret and focus to the document, and
 // finding never dirties the document. Edit, Read, a plugin document view and IME composition.
 // pnpm browser:test document-find [--screenshots]
-async (page, { openPath, reloadDocument, assertSavedSource, expect, screenshots }) => {
+async (page, { closeSettingsDialog, openPath, reloadDocument, assertSavedSource, expect, screenshots }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const initial = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
   const sep = initial.path.includes('\\') ? '\\' : '/';
@@ -13,7 +13,7 @@ async (page, { openPath, reloadDocument, assertSavedSource, expect, screenshots 
     await page.getByRole('button', {name:/^(Settings|설정)$/}).click();
     await page.getByTestId('ui-language').selectOption(language);
     await page.getByTestId('theme').selectOption(theme);
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await closeSettingsDialog(page);
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
   };

@@ -63,14 +63,14 @@ export class AssistantConversationIndex {
     return entries;
   }
   save(conversation: AssistantConversation, attachments: AttachmentRecord[]) {
-    const { id, folders, createdAt, updatedAt, provider, permissionMode, permissionFallback, archivedAt } = conversation;
+    const { id, folders, createdAt, updatedAt, provider, permissionMode, permissionFallback, archivedAt, workflow } = conversation;
     const questions = conversation.turns.flatMap(turn => turn.items.filter(item => item.question).map(item => ({ itemId: item.id, text: item.text, question: item.question! })));
     const previous = this.read() ?? [];
     // A title is set at creation and changed only by rename; a stale conversation object never restores an old one.
     const title = previous.find(entry => entry.id === id)?.title ?? conversation.title;
     const entries = previous.filter(entry => entry.id !== id);
     this.write([{ id, title, folders, createdAt, updatedAt, ...(provider ? { provider } : {}), ...(permissionMode ? { permissionMode } : {}), ...(permissionFallback ? { permissionFallback } : {}), ...(archivedAt ? { archivedAt } : {}),
-        ...(attachments.length ? { attachments } : {}),
+        ...(workflow ? { workflow } : {}), ...(attachments.length ? { attachments } : {}),
         ...(questions.length ? { questions } : {}),
         ...(providerEngine(conversationProvider(conversation)) === "acp" && conversation.copilot?.reasoningEffortSource === "cli" ? { copilotCliReasoningEffort: conversation.reasoningEffort } : {}),
         ...(conversationProvider(conversation) === "ollama" ? { ollamaModel: conversation.model, copilotCliReasoningEffort: conversation.reasoningEffort } : {}) }, ...entries]);

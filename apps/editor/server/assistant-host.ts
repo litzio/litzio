@@ -3,7 +3,8 @@ import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { PluginService } from "./plugin-service.ts";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { type FileAccess, LOCAL_FILE_ACCESS } from "./file-access.ts";
-import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProvider, type ProviderCli } from "../shared/assistant.ts";
+import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProvider, type AssistantConversationInput, type AssistantWorkflowOrigin, type ProviderCli } from "../shared/assistant.ts";
+import type { WorkflowAssistantStep } from "../shared/workflows.ts";
 import { createAssistantSettings, checkedAssistantSettings } from "./assistant-settings.ts";
 import { ProviderConnections } from "./provider-connections.ts";
 import type { ProviderCliRequest } from "./provider-updates.ts";
@@ -91,8 +92,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   const history = () => {
     if (!conversations) {
       conversations = new AssistantConversations(providerConnection(), access, () => plugins?.host);
-      conversations.mcp.base = mcpBase;
     }
+    conversations.mcp.base = mcpBase ?? options?.origin?.();
     return conversations;
   };
   const checkHistory = () => {
@@ -166,11 +167,13 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args.action === "rename") return history().rename(args.id, args.title);
       if (args.action === "archive" || args.action === "unarchive") return history().archive(args.id, args.action === "archive");
       if (args.action === "provider-log" && Object.keys(args).every(key => ["action", "id", "provider"].includes(key))) return history().providerLog(args.id, args.provider);
-      if (args.action === "send" && args.submissionId !== undefined) return history().submit(args, () => sendConversation(args));
+      if (args.action === "send" && args.submissionId !== undefined) return submitConversation(args);
       return sendConversation(args);
     },
   };
-  const sendConversation = async (args: any): Promise<any> => {
+  const submitConversation = (args: AssistantConversationInput & { action: "send" }, workflow?: AssistantWorkflowOrigin) =>
+    history().submit(args, () => sendConversation(args, workflow));
+  const sendConversation = async (args: any, workflow?: AssistantWorkflowOrigin): Promise<any> => {
       if (args.action === "send") plugins?.begin();
       if (closed) throw new Error("The Assistant Host is closing.");
       const currentSettings = settings();
@@ -191,7 +194,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
           }
           if (closed) throw new Error("The Assistant Host is closing.");
         }
-        return history().send(args, currentSettings).catch(error => {
+        return history().send(args, currentSettings, workflow).catch(error => {
           if (error instanceof AssistantModelUnavailable) recheckProvider(selected);
           throw error;
         });
@@ -199,6 +202,18 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args.action === "answer") return history().answer(args.id, args.turnId, args.requestId, args.answers);
       if (args.action === "interrupt") return history().interrupt(args.id);
       throw new Error("Unknown conversation action.");
+  };
+  const submitWorkflow = (input: Omit<WorkflowAssistantStep, "kind" | "id">, workflow: AssistantWorkflowOrigin, submissionId: string) => {
+    if (closed) throw new Error("The Assistant Host is closing.");
+    const defaults = settings();
+    checkHistory();
+    return submitConversation({ action: "send", submissionId,
+      message: `${input.prompt}\n\nWorkflow output path: ${JSON.stringify(input.output)}. Save the result at this path. `
+        + "If you create the output by copying or moving a file, update the output file's modification time to the current time as your final step. "
+        + "Workflow runs have no originating window. Use the file link in your final reply.",
+      folders: input.folders ?? [], references: input.references, permissionMode: input.permission,
+      provider: input.provider ?? defaults.provider, model: input.model ?? defaults.model, reasoningEffort: input.effort ?? defaults.reasoningEffort,
+    }, workflow);
   };
   let configurationQueue = Promise.resolve();
   const configureSettings = async (args: unknown) => {
@@ -271,5 +286,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (!url.pathname.startsWith("/api/assistant/mcp/")) return false;
     await checkHistory().mcp.handle(req, res); return true;
   };
-  return { invoke, route, close, http, submissionWindow: (id: string) => conversations?.submissionWindow(id) };
+  return { invoke, route, close, http, submitWorkflow,
+    workflowConversation: (id: string) => history().current(id),
+    interruptWorkflowConversation: (id: string) => history().interrupt(id),
+    submissionWindow: (id: string) => conversations?.submissionWindow(id) };
 }

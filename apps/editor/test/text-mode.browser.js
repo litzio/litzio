@@ -1,5 +1,5 @@
 // Real shared Host, textarea input, Save acknowledgement and kind-specific local recovery.
-async (page, { openPath, activeDocument, expect, recoveryRecords, screenshots, textFixture }) => {
+async (page, { closeSettingsDialog, openPath, activeDocument, expect, recoveryRecords, screenshots, textFixture }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const initial = await (await page.request.get(origin + '/api/document', { headers: { Connection: "close" } })).json();
   const sep = initial.path.includes('\\') ? '\\' : '/';
@@ -27,7 +27,7 @@ async (page, { openPath, activeDocument, expect, recoveryRecords, screenshots, t
     await page.getByTestId('theme').selectOption(theme);
     await page.getByTestId('page-background').selectOption(pageStyle);
     await page.getByTestId('ui-language').selectOption(language);
-    await page.locator('[data-tab-id="settings"] .document-tab-close').click();
+    await closeSettingsDialog(page);
     await page.getByTestId('settings-dialog').waitFor({state:'detached'});
     await page.evaluate(async () => { await document.fonts.ready; });
   };

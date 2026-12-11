@@ -370,7 +370,7 @@ boundaries `no-drag`. Menus preserve pointer input to other triggers; while
 a menu is open, underlying shell headers temporarily use no-drag for outside dismissal. Full-screen Settings leaves only its 40px header draggable and retains
 caption reservation at 640px. Native move/double-click maximize and
 maximized inset behavior require Windows manual checks. Document tabs remain below TopBar.
-The full-width title strip introduced by #647 and the Settings header keep their 40px total
+The full-width title strip introduced by #647 keeps its 40px total
 height, including the 1px bottom separator. The native height is the content height:
 `--layout-header-row` (2.5rem = 40px at the UI root size) minus `--border-width` (1px), not a
 separate adjustable metric (#694). Changing either token requires updating the main-process
@@ -379,14 +379,9 @@ commands and theme colors retain Electron behavior; the native painted/hit regio
 pixel earlier, before the web border. CSS drag/no-drag and env-based width reservation stay
 unchanged. Outline is below this strip after #647, including when docked.
 
-Before #488 phase 0, Base UI could retain a 15px viewport gutter beside Settings. OS probes
-showed that this area accepted solid canvas colors but clipped background images and fixed
-DOM paint. #488 moved document scrolling below the header and keeps the body viewport locked;
-Base UI respects that existing lock without reserving a root gutter. Both title strips now
-span the full viewport. #694 adds no scroll-lock override, padding compensation or document
-scroll change; its Windows pixel checks cover the integrated #488 behavior as well as the
-native overlay correction. The earlier 13px sampled gutter interruption is historical evidence
-in PR #696, not a remaining exception to the full-edge assertion.
+Document scrolling stays below the header and the body viewport stays locked. The workbench
+title strip spans the viewport, and opening Settings adds the shared Dialog above it.
+Windows packaged CI checks the separator at the native edge and verifies the modal fits the viewport.
 
 The cause is established from Electron's [overlay height/color API](https://www.electronjs.org/docs/latest/api/base-window#winsettitlebaroverlayoptions-windows-linux)
 and its pinned [WinFrameView layout](https://github.com/electron/electron/blob/v44.7.0/shell/browser/ui/views/win_frame_view.cc)

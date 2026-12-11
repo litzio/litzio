@@ -98,7 +98,8 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
     }],
   };
   const historyEntries = [
-    { ...historyBase, id: 'history-older', provider: 'codex', title: '문서 구조와 검토 계획 정리', folders: ['/fixture/연구 보고서', '/fixture/검토 자료'], updatedAt: 1793590000000, turns: [restoredTurn] },
+    { ...historyBase, id: 'history-older', provider: 'codex', title: '문서 구조와 검토 계획 정리', folders: ['/fixture/연구 보고서', '/fixture/검토 자료'], updatedAt: 1793590000000, turns: [restoredTurn],
+      workflow: { workflowId: 'document-review', workflowName: '문서 검토', runId: 'a134dbec-f556-44cb-90cf-ca531e9886aa', stepId: 'summary' } },
     { ...historyBase, id: 'history-newer', provider: 'copilot', title: '실험 결과 표와 다음 작업 확인', folders: ['/fixture/Experiment'], updatedAt: 1793593600000,
       model: 'copilot-model', reasoningEffort: 'high', permissionMode: 'read-only', copilot: copilotOptions, turns: [] },
   ];
@@ -115,6 +116,13 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   const newer = rows.filter({ hasText: '실험 결과 표와 다음 작업 확인' }).getByRole('button', { name: /GitHub Copilot/ });
   await expect(older).toBeEnabled();
   const search = history.getByRole('textbox', { name: '대화 기록 검색' });
+  const workflowTooltip = page.getByText('업무 흐름 문서 검토 · 단계 summary · 실행 a134dbec-f556-44cb-90cf-ca531e9886aa', { exact: true });
+  await search.focus();
+  await page.keyboard.press('Tab');
+  await older.focus();
+  await expect(workflowTooltip).toBeVisible();
+  await search.focus();
+  await search.hover();
   if (screenshots) {
     const viewport = page.viewportSize(), themeBeforeCapture = await page.locator('html').getAttribute('data-theme');
     const capture = async (theme, state) => {
@@ -124,6 +132,14 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
     await page.setViewportSize({ width: 1440, height: 1000 });
     await capture('light', 'list');
     await capture('dark', 'list');
+    for (const theme of ['light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await older.hover();
+      await expect(workflowTooltip).toBeVisible();
+      await page.screenshot({ path: `tmp/assistant-history/workflow-1440-${theme}.png`,
+        style: '.activity-bar-status, .document-location, .sidebar-folder-header { visibility: hidden !important; }' });
+      await search.hover();
+    }
     await search.fill('experiment');
     await capture('light', 'search');
     await search.clear();

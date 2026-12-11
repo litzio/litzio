@@ -104,13 +104,13 @@ Plum·Blue·Violet·Teal·Green·Graphite 프리셋도 같은 역할을 바꾸�
 `--layout-document-inline-padding`, `--layout-document-block-padding`을 따른다.
 도구를 위한 여백과 본문 축을 화면별로 다시 계산하지 않는다.
 
-작업 탭인 설정·템플릿 갤러리·업무 흐름·플러그인 화면은 같은 바탕(`--id-color-surface`)을 쓴다.
+작업 탭인 템플릿 갤러리·업무 흐름·플러그인 화면은 같은 바탕(`--id-color-surface`)을 쓴다.
 화면의 바깥 여백은 `--space-6`이며 템플릿 갤러리와 플러그인 화면은 같은 머리를 써서 제목의 위치도 같다.
 바탕·바깥 여백·제목 위치는 화면 틀이 소유하고 화면 내용이나 플러그인이 정하지 않는다.
 템플릿 갤러리와 플러그인 작업 탭의 머리는 돌아가기·제목·대상 정보·상태·동작을 한 줄에 둔 고정 구역이다.
 설명은 제목 옆 ⓘ의 hover·keyboard focus 안내로 옮겨 본문이 위에서 시작하게 한다.
 내용을 스크롤해도 머리는 남으며 구분선으로 본문과 나눈다.
-설정처럼 목록+상세 구조인 화면은 그 안에서 탐색 열과 자체 여백을 가진 내용 열을 나눈다.
+설정은 공용 Dialog를 사용한다. 제목 아래에서 분류 탐색과 자체 여백을 가진 내용 열을 나누고, 내용 열에서 스크롤한다.
 내용 열의 최대 폭은 `--layout-settings-content-width`를 따른다.
 내용이 바뀌어도 같은 종류의 화면이라는 감각을 유지하기 위해서다.
 
@@ -193,10 +193,10 @@ ChoiceGroup을 문서 탭이나 서식 토글로 쓰지 않는다. 선택 값과
 설명은 [Tooltip](apps/editor/src/components/ui/tooltip.tsx)으로 hover·keyboard focus에서 제공한다.
 Tooltip이 입력 이름표나 필수 오류 안내를 대신하지 않는다.
 
-오류·결과·상태는 기존 내용 사이에 끼워 넣지 않는다. [P07](docs/design/ui-patterns-v1.md#p07-입력-오류와-알림-센터)의 세 자리를 사용한다.
+오류·결과·상태는 [P07](docs/design/ui-patterns-v1.md#p07-입력-오류와-알림-센터)의 자리를 사용한다.
 
 - 작업 결과와 백그라운드 소식은 창의 [알림 센터](apps/editor/src/components/ui/notification-center.tsx)에 등록한다. 오류는 자동으로 펼치고 ✕로 닫는다.
-- 입력 오류와 대화상자 안의 실패는 [FieldError](apps/editor/src/ui/primitives.tsx) 말풍선을 해당 입력이나 버튼에 붙인다. 거절한 입력은 `aria-invalid`와 `aria-describedby`로 오류를 알린다.
+- 입력 오류와 대화상자 안의 실패는 [FieldError](apps/editor/src/ui/primitives.tsx)로 해당 입력이나 버튼에 붙인다. 기본은 말풍선이며 탐색기 이름 입력은 다음 행을 가리지 않도록 오류 공간을 확보한다. 거절한 입력은 `aria-invalid`와 `aria-describedby`로 오류를 알린다.
 - 그림·수식·뷰어·연결·표 결과의 상태는 대상이 쓰던 자리에서 표시한다. 편집 폼의 미적용 초안은 기존 탭 줄 상태로 표시한다.
 
 데이터 표는 [DataTable](apps/editor/src/components/DataTable.tsx)의 기본 밀도를 쓰고, 폭은 내용에 맞추되 화면 폭을 넘지 않는다.

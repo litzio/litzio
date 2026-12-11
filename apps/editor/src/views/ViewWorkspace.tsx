@@ -1,7 +1,7 @@
 import { ScreenFrame } from "../components/ui/task-header.tsx";
 import { NotificationScope, useNotifications } from "../components/ui/notification-center.tsx";
 import { PluginScreenCode, ScreenBoundary } from "./PluginScreenCode.tsx";
-import { useEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { desktopConnection } from "../desktop-connection.ts";
 import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
@@ -14,7 +14,7 @@ import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onInitialDisplay }: {
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
   fileOpen?: ScreenFileOpen;
@@ -23,6 +23,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   newFileLocation?: ScreenNewFileLocation;
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   onOpenScreen: ScreenOpenScreen;
+  onInitialDisplay(id: string): void;
   onCurrentFile?(path: string | null): void;
   onUnsaved: NonNullable<ComponentProps<typeof PluginScreenCode>["onUnsaved"]>;
 }) {
@@ -69,6 +70,10 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   const active = current && !!contribution && (canReadCatalog || keepOnProbeFailure);
   const loading = canReadCatalog && !problem && (catalogClient !== client || !!contribution?.activation);
   const code = active ? contribution?.code : undefined;
+  const finishDisplay = useCallback(() => onInitialDisplay(id), [id, onInitialDisplay]);
+  useEffect(() => {
+    if (!code && !loading) finishDisplay();
+  }, [code, loading, finishDisplay]);
   useNotifications(code && problem ? [{
     id: `plugin-screen-refresh:${id}`, context: tabTitle, message: problem, severity: "error",
   }] : []);
@@ -81,7 +86,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
           <NotificationScope value={{ name: tabTitle, reveal: action => action() }}>
             <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} currentFileRevision={currentFileRevision} onOpen={onOpenDocument}
-              onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileLocation={newFileLocation} />
+              onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileLocation={newFileLocation} onInitialDisplay={finishDisplay} />
           </NotificationScope>
         </ScreenVisibility.Provider> :
           <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t(loading ? "Loading" : "Unavailable")}</InPlaceStatus>}

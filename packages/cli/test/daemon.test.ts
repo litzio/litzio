@@ -79,6 +79,7 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
         // Match the production CLI build: relocated bundles have no source Markdown files.
         __LITZIO_ASSISTANT_INSTRUCTIONS__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/AGENTS.md", import.meta.url), "utf8")),
         __LITZIO_ASSISTANT_GUIDE__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")),
+        __LITZIO_ASSISTANT_WORKFLOWS__: JSON.stringify(fs.readFileSync(new URL("../../../apps/editor/server/assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8")),
       },
       banner: { js: 'import {createRequire as __testCreateRequire} from "node:module"; const require=__testCreateRequire(import.meta.url);' } });
     await t.test("status reads a missing account from the verified daemon instance", async () => {
@@ -330,7 +331,15 @@ test("exclusive lock never reclaims a PID or releases another generation", () =>
   try {
     const release = acquireDaemonLock(file, identity);
     assert.throws(() => acquireDaemonLock(file, { ...identity, instanceId: "contender" }), /lock exists/);
-    fs.writeFileSync(file, JSON.stringify({ ...identity, processStartedAt: processStart(process.pid) }));
+    const windows = process.env.WINDIR ?? "C:\\Windows";
+    // An installed daemon can still hold a lock with its identity recorded by CIM.
+    const recordedStart = process.platform === "win32"
+      ? execFileSync(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command",
+        `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${process.pid}' -ErrorAction Stop).CreationDate.ToUniversalTime().Ticks`],
+        { encoding: "utf8", windowsHide: true, env: { ...process.env, SystemRoot: windows } }).trim()
+      : processStart(process.pid);
+    assert.ok(recordedStart);
+    fs.writeFileSync(file, JSON.stringify({ ...identity, processStartedAt: recordedStart }));
     assert.equal(reclaimStaleDaemon(path.dirname(file)), false, "a live unresponsive owner is never reclaimed");
     fs.writeFileSync(file, JSON.stringify({ ...identity, processStartedAt: "different OS creation identity" }));
     assert.equal(reclaimStaleDaemon(path.dirname(file)), true, "PID reuse proves only the recorded generation is gone");

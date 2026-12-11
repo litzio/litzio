@@ -73,7 +73,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     conversationTabs.focusView(tab.entry.id);
   };
   /** Opens `entry` where it is: its tab, or the panel; focus returns to `control` when the panel closes. */
-  const openConversation = (entry: AssistantConversationInfo, control: HTMLElement | null) => {
+  const openConversation = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null) => {
     if (!conversationTabs.reveal(entry.id)) setConversationRequest({ entry, control });
   };
   // A screen's file reaches the assistant only while one of the opened folders contains it.
