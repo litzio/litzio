@@ -4,7 +4,7 @@ import type { HostClient } from "../host-client.ts";
 import type { UiMessage } from "../ui-message.ts";
 import { changeWorkflow, readWorkflows, WorkflowRefusal, type WorkflowChange } from "./workflow-requests.ts";
 
-const VISIBLE_POLL_INTERVAL = 2000;
+export const VISIBLE_POLL_INTERVAL = 2000;
 const BACKGROUND_POLL_INTERVAL = 15000;
 
 /** One window read serves the run list and its approval cards, even while the tab is closed. */

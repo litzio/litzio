@@ -23,14 +23,76 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const card = center.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Open Workflows", exact: true }) });
   const waiting = panel.getByRole("region", { name: "Waiting for you", exact: true });
   const runs = panel.getByRole("region", { name: "Runs", exact: true });
-  const capture = async (name, width = 1440, height = 900, theme = "light") => {
+  const capture = async (name, width = 1440, height = 900, theme = "light", directory = "workflows-2390") => {
     if (!screenshots) return;
     await page.setViewportSize({ width, height });
     await page.locator("html").evaluate((html, mode) => { html.dataset.theme = mode; }, theme);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `tmp/workflows-2390/${name}.png`,
+    await page.screenshot({ path: `tmp/${directory}/${name}.png`,
       style: ".activity-bar-status { visibility: hidden !important; }" });
   };
+  const triggers = async () => {
+    const steps = [{ id: "review", kind: "approval", title: "Review" }];
+    const folder = { kind: "folder", folder: pluginFixture.folder, extensions: [".wav", ".m4a"] };
+    const arrival = { id: "arrival", name: "회의 녹음 정리", steps, triggers: [folder] };
+    const schedule = { id: "schedule", name: "정기 보고서 확인", steps, triggers: [{ kind: "interval", minutes: 30 }] };
+    const manual = { id: "manual", name: "수동 문서 검토", steps };
+    for (const definition of [arrival, schedule, manual]) await workflow({ action: "register", definition });
+    await workflow({ action: "enable", id: arrival.id });
+    if (screenshots) {
+      await page.evaluate(prefix => localStorage.setItem(prefix + ".uiLanguage", "ko"), brand.storagePrefix);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.reload();
+    }
+    const tabName = screenshots ? "업무 흐름" : "Workflows";
+    const tab = page.getByRole("tabpanel", { name: tabName, exact: true });
+    const row = name => tab.getByRole("region", { name, exact: true });
+    const toggle = name => row(name).getByRole("switch", { name: screenshots ? `${name} 자동 시작` : `Automatic start for ${name}`, exact: true });
+    await activity.getByRole("button", { name: tabName, exact: true }).click();
+    await expect(toggle(arrival.name)).toBeChecked();
+    await expect(row(manual.name).getByRole("switch")).toHaveCount(0);
+    const scheduled = toggle(schedule.name);
+    const nextRun = row(schedule.name).locator("time");
+    await expect(scheduled).not.toBeChecked();
+    await scheduled.click();
+    await expect(scheduled).toBeChecked();
+    await expect(nextRun).toHaveText(screenshots ? /^다음 실행 .+/ : /^Next run .+/);
+    if (screenshots) {
+      await capture("list-ko-1440-light", 1440, 900, "light", "workflows-2411");
+      await capture("list-ko-1440-dark", 1440, 900, "dark", "workflows-2411");
+      await capture("list-ko-1920-light", 1920, 1080, "light", "workflows-2411");
+      await capture("list-ko-640-dark", 640, 900, "dark", "workflows-2411");
+    } else {
+      await scheduled.click();
+      await expect(scheduled).not.toBeChecked();
+      await expect(scheduled).toBeEnabled();
+      await expect(nextRun).toHaveCount(0);
+    }
+
+    await workflow({ action: "register", definition: { ...arrival, triggers: [folder, { ...folder, extensions: [".mp3"] }] } });
+    const refused = toggle(arrival.name);
+    await expect(refused).not.toBeChecked();
+    const refusal = page.waitForResponse(response => response.url() === origin + "/api/workflows" &&
+      response.request().postDataJSON()?.action === "enable");
+    await refused.click();
+    const response = await refusal;
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "duplicate_trigger_folder", receipt: { outcome: "refused" } });
+    const reason = screenshots ? "이 흐름의 시작 조건이 같은 폴더를 가리킵니다." : "Multiple triggers in this workflow point to the same folder.";
+    await expect(row(arrival.name).getByRole("alert")).toHaveText(reason);
+    await expect(refused).not.toBeChecked();
+    await expect(refused).toHaveAccessibleDescription(reason);
+    await capture("refusal-ko-1440-light", 1440, 900, "light", "workflows-2411");
+
+    for (const definition of [arrival, schedule, manual]) await workflow({ action: "remove", id: definition.id });
+    if (screenshots) {
+      await page.evaluate(prefix => localStorage.removeItem(prefix + ".uiLanguage"), brand.storagePrefix);
+      await page.reload();
+    } else {
+      await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
+    }
+  };
+  await triggers();
   await page.setViewportSize({ width: 1440, height: 900 });
   await open.click();
   await expect(panel.getByText("No workflows", { exact: true })).toBeVisible();

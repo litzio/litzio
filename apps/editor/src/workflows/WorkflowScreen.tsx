@@ -1,17 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkflowRun, WorkflowSummary } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
-import { Row, Section } from "../components/ui/row.tsx";
+import { Section } from "../components/ui/row.tsx";
 import { EmptyState, ScreenLayout } from "../components/ui/screen-parts.tsx";
 import { ScreenFrame } from "../components/ui/task-header.tsx";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { InPlaceStatus } from "../ui/primitives.tsx";
-import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
+import { changeWorkflow, readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
+import { WorkflowDefinitionRow } from "./WorkflowDefinitionRow.tsx";
 import { RunActions, RunDetails, RunRow, RunStatus, WaitingList } from "./WorkflowRuns.tsx";
 import { WorkflowStartDialog } from "./WorkflowStartDialog.tsx";
-import type { useWorkflowRuns } from "./useWorkflowRuns.ts";
+import { VISIBLE_POLL_INTERVAL, type useWorkflowRuns } from "./useWorkflowRuns.ts";
 import "./workflows.css";
 
 export function WorkflowScreen({ client, active, data, openAssistant }: {
@@ -22,6 +23,8 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
   const { runs, unavailable, revision, perform, pending } = data;
   const [definitions, setDefinitions] = useState<WorkflowSummary[]>();
   const [definitionError, setDefinitionError] = useState(false);
+  const [definitionRevision, refreshDefinitions] = useReducer(value => value + 1, 0);
+  const definitionRead = useRef<AbortController>(null);
   const [selected, setSelected] = useState<string>();
   const [detail, setDetail] = useState<WorkflowRun>();
   const [detailError, setDetailError] = useState(false);
@@ -34,11 +37,33 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
   useEffect(() => {
     if (!active || unavailable) return;
     const abort = new AbortController();
-    void readWorkflows(client, { action: "list" }, abort.signal).then(({ workflows }) => {
-      if (!abort.signal.aborted) { setDefinitions(workflows); setDefinitionError(false); }
-    }).catch(() => { if (!abort.signal.aborted) setDefinitionError(true); });
-    return () => abort.abort();
-  }, [active, client, revision, unavailable]);
+    definitionRead.current = abort;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const { workflows } = await readWorkflows(client, { action: "list" }, abort.signal);
+        if (!abort.signal.aborted) { setDefinitions(workflows); setDefinitionError(false); }
+      } catch {
+        if (!abort.signal.aborted) setDefinitionError(true);
+      } finally {
+        if (!abort.signal.aborted) timer = setTimeout(poll, VISIBLE_POLL_INTERVAL);
+      }
+    };
+    void poll();
+    return () => { clearTimeout(timer); abort.abort(); };
+  }, [active, client, definitionRevision, revision, unavailable]);
+
+  async function setEnablement(id: string, enabled: boolean) {
+    try {
+      await changeWorkflow(client, { action: enabled ? "enable" : "disable", id });
+      // Discard a list read started before this write was confirmed.
+      definitionRead.current?.abort();
+      setDefinitions(previous => previous?.map(workflow => workflow.id === id
+        ? { ...workflow, enabled, nextRunAt: enabled ? workflow.nextRunAt : undefined } : workflow));
+    } finally {
+      refreshDefinitions();
+    }
+  }
 
   const summary = runs?.find(item => item.id === selected);
   useEffect(() => {
@@ -72,16 +97,14 @@ export function WorkflowScreen({ client, active, data, openAssistant }: {
         <div className="workflow-content" hidden={Boolean(selected)}>
           {unavailable ? <InPlaceStatus tone="error">{i18n.t("Workflow information is unavailable.")}</InPlaceStatus> : null}
           <WaitingList runs={runs ?? []} change={change} disabled={disabled} />
-          {definitionError ? <InPlaceStatus tone="error">{i18n.t("The workflow list is unavailable.")}</InPlaceStatus>
-            : definitions?.length ? <Section title={i18n.t("Flows")}>{definitions.map(workflow =>
-              <Row key={workflow.id} label={workflow.name} description={i18n.t("{{count}} steps", { count: workflow.steps.length })}>
-                <Button variant="outline" size="sm" aria-label={i18n.t("Run {{name}}", { name: workflow.name })}
-                  disabled={disabled} onClick={event => {
-                    if (workflow.triggerInputs.length) setStarting({ workflow, opener: event.currentTarget });
-                    else change({ action: "start", id: workflow.id });
-                  }}>{i18n.t("Run")}</Button>
-              </Row>)}</Section>
-            : definitions ? <EmptyState title={i18n.t("No workflows")} description={i18n.t("Ask the Assistant to create a workflow or register one with the CLI.")}
+          {definitionError && <InPlaceStatus tone="error">{i18n.t("The workflow list is unavailable.")}</InPlaceStatus>}
+          {definitions?.length ? <Section title={i18n.t("Flows")}>{definitions.map(workflow =>
+              <WorkflowDefinitionRow key={workflow.id} workflow={workflow} runDisabled={disabled || definitionError}
+                switchDisabled={unavailable || definitionError} onEnablement={setEnablement} onRun={opener => {
+                  if (workflow.triggerInputs.length) setStarting({ workflow, opener });
+                  else change({ action: "start", id: workflow.id });
+                }} />)}</Section>
+            : definitionError ? null : definitions ? <EmptyState title={i18n.t("No workflows")} description={i18n.t("Ask the Assistant to create a workflow or register one with the CLI.")}
               action={openAssistant && <Button size="sm" variant="outline" onClick={event => openAssistant(event.currentTarget)}>{i18n.t("Open Assistant")}</Button>} />
             : !unavailable ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}
           {runs && (runs.length > 0 || Boolean(definitions?.length)) && <Section title={i18n.t("Runs")}>
