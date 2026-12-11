@@ -31,8 +31,27 @@ async (page, { openPath, activeDocument, recoveryRecords, expect }) => {
   await expect(page).toHaveTitle('Litzio');
   await expect(page.locator('.top-bar-actions')).toHaveCount(0);
   check(await page.locator('.app-titlebar').evaluate(n=>n.offsetHeight) === 40 && await page.locator('.document-tab-row').evaluate(n=>n.offsetHeight) === 33, 'Empty start lost its two fixed shell rows');
-  // Navigation memory restores order and active identity, without restoring editor state.
+  // A task tab shares arrow navigation and group placement with document tabs.
+  await page.getByRole('button',{name:'Template gallery',exact:true}).click();
+  const galleryTab = page.getByRole('tab',{name:'Template gallery',exact:true});
   await openPath(page, a);
+  const docTab = page.getByRole('tab',{name:'technical-1.md',exact:true});
+  await galleryTab.click();
+  await galleryTab.press('ArrowRight');
+  await expect(docTab).toHaveAttribute('aria-selected','true');
+  await expect(docTab).toBeFocused();
+
+  await galleryTab.click({button:'right'});
+  await page.getByRole('menuitem',{name:'Open to the right',exact:true}).click();
+  const groups = page.locator('.editor-group-headers > section');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.first().getByRole('tab',{name:'technical-1.md',exact:true})).toBeVisible();
+  await expect(groups.last().getByRole('tab',{name:'Template gallery',exact:true,selected:true})).toBeVisible();
+  await expect(editor()).toHaveCount(0);
+  await expect(page.locator('[data-document-tab] .document-editor').filter({visible:true})).toHaveCount(1);
+  await page.getByRole('button',{name:'Close Template gallery',exact:true}).click();
+
+  // Navigation memory restores order and active identity, without restoring editor state.
   await page.setViewportSize({width:640,height:900});
   await page.getByRole('button',{name:'File actions',exact:true}).click();
   const widthMenu = page.getByRole('menuitemcheckbox',{name:'Wide document',exact:true});
