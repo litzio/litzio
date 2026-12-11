@@ -161,7 +161,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
         {selected && <div className="workflow-content">
           <h2 ref={detailHeading} tabIndex={-1} className="sr-only">{i18n.t("Run details")}</h2>
           {unavailable || detailError ? <InPlaceStatus tone="error">{i18n.t("Run details are unavailable.")}</InPlaceStatus>
-            : detail?.id === selected ? <RunDetails run={detail} /> : <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus>}
+            : detail?.id === selected ? <RunDetails run={detail} client={client} active={active} /> : <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus>}
         </div>}
       </ScreenLayout>}
       {starting && <WorkflowStartDialog workflow={starting.workflow} opener={starting.opener} client={client}

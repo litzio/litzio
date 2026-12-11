@@ -24,6 +24,7 @@ type Operation = {
   cancel?: { operation: string };
 };
 export type WorkflowOperation = Operation & { resultNames: string[] };
+export type WorkflowOperationName = Pick<Operation, "id" | "title">;
 export type ValueOption = { token: string; label: string; source: number };
 export const valueChipColors = ["blue", "violet", "plum", "teal", "green", "graphite"];
 
@@ -53,10 +54,20 @@ export function valueConnections(steps: Step[]) {
   });
 }
 
-export async function readWorkflowOperations(client: HostClient, signal: AbortSignal): Promise<WorkflowOperation[]> {
+async function readWorkflowPlugins(client: HostClient, signal: AbortSignal) {
   const response = await client.request("/api/plugins", { signal });
   if (!response.ok) throw new Error("Plugin list unavailable");
   const { plugins }: { plugins: { enabled: boolean; operations?: Operation[] }[] } = await response.json();
+  return plugins;
+}
+
+export async function readWorkflowOperationNames(client: HostClient, signal: AbortSignal): Promise<WorkflowOperationName[]> {
+  const plugins = await readWorkflowPlugins(client, signal);
+  return plugins.flatMap(plugin => plugin.operations ?? []);
+}
+
+export async function readWorkflowOperations(client: HostClient, signal: AbortSignal): Promise<WorkflowOperation[]> {
+  const plugins = await readWorkflowPlugins(client, signal);
   return plugins.flatMap(plugin => {
     if (!plugin.enabled) return [];
     const operations = plugin.operations ?? [];
@@ -76,10 +87,11 @@ export const stepKindLabel = (kind: Step["kind"]) => ({
   plugin: i18n.t("Plugin operation"), approval: i18n.t("Approval step"), assistant: i18n.t("Assistant step"),
 })[kind];
 
-export function stepName(step: Step, operations: WorkflowOperation[]) {
-  if (step.kind === "plugin") return operations.find(item => item.id === step.operation)?.title || step.operation || stepKindLabel(step.kind);
-  if (step.kind === "approval") return step.title.trim() || stepKindLabel(step.kind);
-  return stepKindLabel(step.kind);
+export function stepName(step: Step, operations: WorkflowOperationName[], fallback = step.kind === "plugin" ? step.operation : "") {
+  let title: string | undefined;
+  if (step.kind === "approval") title = step.title;
+  if (step.kind === "plugin") title = operations.find(item => item.id === step.operation)?.title;
+  return title?.trim() || fallback || stepKindLabel(step.kind);
 }
 
 export function valueOptions(definition: WorkflowDefinition, operations: WorkflowOperation[], before: number): ValueOption[] {

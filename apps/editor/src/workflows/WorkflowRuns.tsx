@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import type { WorkflowRun, WorkflowRunState, WorkflowRunSummary, WorkflowStepRecord } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Row, Section } from "../components/ui/row.tsx";
@@ -7,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/toolti
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { WorkflowMap } from "./WorkflowMap.tsx";
-import { stepName } from "./workflow-editor-model.ts";
+import { readWorkflowOperationNames, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
 import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
 
 const states = {
@@ -115,18 +116,33 @@ function ResultValue({ value }: { value: unknown }) {
   return <span>{String(value)}</span>;
 }
 
-export function RunDetails({ run }: { run: WorkflowRun }) {
-  const mapSteps = run.definition.steps.map((step, index) => {
-    const record = run.steps[index];
-    return { id: step.id, kind: step.kind, label: record?.title ?? stepName(step, []),
+export function RunDetails({ run, client, active }: { run: WorkflowRun; client: HostClient; active: boolean }) {
+  const [catalog, setCatalog] = useState<{ client: HostClient; operations: WorkflowOperationName[] }>();
+  const hasPluginStep = run.definition.steps.some(step => step.kind === "plugin");
+  useEffect(() => {
+    if (!active || !hasPluginStep) return;
+    const abort = new AbortController();
+    void readWorkflowOperationNames(client, abort.signal).then(operations => {
+      if (!abort.signal.aborted) setCatalog({ client, operations });
+    }).catch(() => {
+      if (!abort.signal.aborted) setCatalog(undefined);
+    });
+    return () => abort.abort();
+  }, [active, client, hasPluginStep]);
+
+  const operations = catalog?.client === client ? catalog.operations : [];
+  const records = new Map(run.steps.map(step => [step.id, step]));
+  const mapSteps = run.definition.steps.map(step => {
+    const record = records.get(step.id);
+    return { id: step.id, kind: step.kind, label: record?.title?.trim() || stepName(step, operations, step.id),
       status: record && <RunStatus state={record.state} /> };
   });
+  const names = new Map(mapSteps.map(step => [step.id, step.label]));
   const start = run.triggerKind === "folder" ? "Folder arrival" : run.triggerKind === "schedule" ? "Schedule" : "Manual";
   return <div className="workflow-run-details">
     <WorkflowMap start={i18n.t(start)} steps={mapSteps} />
-    <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
-      const definition = run.definition.steps[index];
-      return <Row key={step.id} label={step.title ?? (definition?.kind === "approval" ? definition.title : step.id)}
+    <Section title={i18n.t("Steps")}>{run.steps.map(step =>
+      <Row key={step.id} label={names.get(step.id) ?? step.id}
         description={<div className="workflow-meta">
           <RunStatus state={step.state} />
           {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
@@ -134,8 +150,8 @@ export function RunDetails({ run }: { run: WorkflowRun }) {
           {step.message && <span className="workflow-approval-message">{step.message}</span>}
         </div>}>{step.result !== undefined && <div className="workflow-result type-body">
           <span className="type-value-name">{i18n.t("Step result")}</span><ResultValue value={step.result} />
-        </div>}</Row>;
-    })}</Section>
+        </div>}</Row>
+    )}</Section>
   </div>;
 }
 
@@ -147,7 +163,7 @@ export function LastStepResult({ step, openOutput }: { step: WorkflowStepRecord;
   }
   collect(step.result);
   return <details className="workflow-last-result">
-    <summary className="type-control">{i18n.t("Last result")}</summary>
+    <summary className="type-control"><ChevronRight aria-hidden="true" />{i18n.t("Last result")}</summary>
     <div className="workflow-last-result-content">
       <div className="workflow-meta">
         <RunStatus state={step.state} />

@@ -416,6 +416,8 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const steps = panel.getByRole("region", { name: "Steps", exact: true });
   await expect(steps.getByText("Weekly review", { exact: true })).toBeVisible();
   await expect(map.getByText("Succeeded", { exact: true })).toHaveCount(2);
+  await expect(map.getByText("1. Prepare recording", { exact: true })).toBeVisible();
+  await expect(steps.getByText("Prepare recording", { exact: true })).toBeVisible();
   await expect(map.getByText(approval.title, { exact: false })).toBeVisible();
   await mapCapture("run-detail-1440-light");
   await expect(steps.locator("time")).toHaveCount(2);
@@ -509,6 +511,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await workflow({ action: "start", id: failed.id });
   await runs.getByRole("button", { name: failed.name, exact: true }).click();
   await expect(panel.getByRole("region", { name: "Steps" }).getByText(/Plugin operation failed/)).toBeVisible();
+  await expect(map.getByText("1. Prepare recording", { exact: true })).toBeVisible();
   await capture("detail-failed-1440-light");
 
   await page.evaluate(prefix => localStorage.setItem(prefix + ".uiLanguage", "ko"), brand.storagePrefix);

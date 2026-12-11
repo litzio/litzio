@@ -121,13 +121,19 @@
   border-block-start: var(--border-width) solid var(--id-color-border-subtle);
   padding: var(--space-2) var(--space-4);
 }
-.workflow-last-result summary {
+.workflow-last-result > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   width: fit-content;
-  align-content: center;
   min-height: var(--size-control-compact);
   border-radius: var(--id-radius-md);
   cursor: pointer;
+  list-style: none;
 }
+.workflow-last-result > summary::-webkit-details-marker { display: none; }
+.workflow-last-result > summary svg { width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.workflow-last-result[open] > summary svg { transform: rotate(90deg); }
 .workflow-last-result summary:focus-visible, .workflow-chip:focus-visible { box-shadow: var(--focus-ring); }
 .workflow-last-result-content { display: grid; gap: var(--space-2); min-width: 0; padding-block: var(--space-2); overflow-wrap: anywhere; }
 .workflow-output-link {
