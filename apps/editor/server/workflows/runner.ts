@@ -19,7 +19,6 @@ type Stop = "cancel" | "close";
 type Active = { run: string; controller: AbortController; done: Promise<void> };
 const JOB_ENDS = new Set(["failed", "cancelled", "not_found"]);
 const ENDED = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
-const now = () => new Date().toISOString();
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 
@@ -38,7 +37,9 @@ export class WorkflowRunner {
   private closing?: Promise<void>;
 
   constructor(private readonly store: WorkflowStore, private readonly plugins: WorkflowPlugins,
-    private readonly options: { pollMs?: number; warn?: (message: string) => void } = {}) {}
+    private readonly options: { pollMs?: number; now?: () => number; warn?: (message: string) => void } = {}) {}
+
+  private now() { return new Date(this.options.now?.() ?? Date.now()).toISOString(); }
 
   /** Restore queued runs to their lanes and leave pending approvals outside those lanes. */
   recover(runs: WorkflowRun[]) {
@@ -55,9 +56,17 @@ export class WorkflowRunner {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  startScheduled(definition: WorkflowDefinition, occurrenceAt: number) {
+    for (const run of this.runs.values()) {
+      if (run.workflow === definition.id && Date.parse(run.createdAt) <= occurrenceAt
+        && (run.endedAt === undefined || Date.parse(run.endedAt) > occurrenceAt)) return;
+    }
+    this.start(definition, {}, "schedule");
+  }
+
   start(definition: WorkflowDefinition, trigger: Record<string, unknown>, triggerKind: WorkflowRun["triggerKind"] = "manual"): WorkflowRun {
     this.assertOpen();
-    const at = now();
+    const at = this.now();
     const run: WorkflowRun = { id: randomUUID(), workflow: definition.id, definition: structuredClone(definition), trigger: structuredClone(trigger), triggerKind,
       state: "queued", createdAt: at, queuedAt: at,
       steps: definition.steps.map(step => ({ id: step.id, ...(step.kind === "plugin" ? { operation: step.operation } : {}), state: "queued" })) };
@@ -76,7 +85,7 @@ export class WorkflowRunner {
     }
     const from = run.steps.findIndex(step => step.state !== "succeeded");
     if (from < 0) throw new WorkflowRunError("run_not_retryable", "Every step of this run already succeeded.", 409);
-    const queued: WorkflowRun = { ...run, state: "queued", queuedAt: now(), endedAt: undefined,
+    const queued: WorkflowRun = { ...run, state: "queued", queuedAt: this.now(), endedAt: undefined,
       steps: run.steps.map((step, index) => index < from ? step : { id: step.id, operation: step.operation, state: "queued" }) };
     this.persist(queued);
     Object.assign(run, queued);
@@ -90,7 +99,7 @@ export class WorkflowRunner {
     const waiting = run.state === "waiting" ? run.steps.find(step => step.id === stepId && step.state === "waiting") : undefined;
     if (!waiting) throw new WorkflowRunError("approval_not_waiting", "This workflow step is not waiting for approval.", 409);
 
-    const at = now();
+    const at = this.now();
     const resolved: WorkflowStepRecord = decision === "approve" ? { ...waiting, state: "succeeded", endedAt: at }
       : { ...waiting, state: "cancelled", endedAt: at, error: { code: "approval_rejected", message: "The approval was rejected." } };
     const steps = run.steps.map(step => step === waiting ? resolved : step);
@@ -110,7 +119,7 @@ export class WorkflowRunner {
     const lane = this.lanes.get(run.workflow);
     const active = lane?.active;
     if (run.state !== "running" || active?.run !== id) {
-      const at = now();
+      const at = this.now();
       const cancelled: WorkflowRun = { ...run, state: "cancelled", endedAt: at,
         steps: run.steps.map(step => step.state === "waiting" || step.state === "running"
           ? { ...step, state: "cancelled", endedAt: at } : step) };
@@ -165,7 +174,7 @@ export class WorkflowRunner {
   }
 
   private interrupt(run: WorkflowRun) {
-    const at = now();
+    const at = this.now();
     for (const step of run.steps) if (step.state === "running") Object.assign(step, { state: "interrupted", endedAt: at });
     const state = run.steps.every(step => step.state === "succeeded") ? "succeeded" : "interrupted";
     Object.assign(run, { state, endedAt: at });
@@ -210,12 +219,12 @@ export class WorkflowRunner {
     const failed = run.steps.find(step => step.state !== "succeeded");
     const stop = signal.reason as Stop | undefined;
     const state = !failed ? "succeeded" : failed.state === "failed" ? "failed" : stop === "cancel" ? "cancelled" : "interrupted";
-    Object.assign(run, { state, endedAt: now() });
+    Object.assign(run, { state, endedAt: this.now() });
     this.save(run);
   }
 
   private waitForApproval(run: WorkflowRun, index: number, definition: WorkflowApprovalStep, values: Parameters<typeof substitute>[1]) {
-    const at = now();
+    const at = this.now();
     const { title, message } = definition;
     const resolved = substitute({ title, ...(message === undefined ? {} : { message }) }, values);
     const text = "value" in resolved ? approvalTextSchema.safeParse(resolved.value) : undefined;
@@ -249,10 +258,10 @@ export class WorkflowRunner {
   }
 
   private async step(run: WorkflowRun, index: number, definition: WorkflowPluginStep, values: Parameters<typeof substitute>[1], signal: AbortSignal) {
-    const step: WorkflowStepRecord = { id: definition.id, operation: definition.operation, state: "running", startedAt: now() };
+    const step: WorkflowStepRecord = { id: definition.id, operation: definition.operation, state: "running", startedAt: this.now() };
     run.steps[index] = step;
     const end = (state: WorkflowStepRecord["state"], error?: WorkflowFailure) => {
-      Object.assign(step, { state, endedAt: now() }, error ? { error } : {});
+      Object.assign(step, { state, endedAt: this.now() }, error ? { error } : {});
       this.save(run);
     };
     // A call that fails because the Host is closing interrupts the step; it did not fail on its own.

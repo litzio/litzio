@@ -9,7 +9,10 @@ export type WorkflowAction = typeof WORKFLOW_ACTIONS[number];
 export type WorkflowPluginStep = { id: string; kind: "plugin"; operation: string; input?: Record<string, unknown> };
 export type WorkflowApprovalStep = { id: string; kind: "approval"; title: string; message?: string };
 export type WorkflowFolderTrigger = { kind: "folder"; folder: string; extensions: string[] };
-export type WorkflowDefinition = { id: string; name: string; triggers?: WorkflowFolderTrigger[]; steps: (WorkflowPluginStep | WorkflowApprovalStep)[] };
+export const WORKFLOW_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export type WorkflowScheduleTrigger = { kind: "interval"; minutes: number }
+  | { kind: "daily"; time: string; days?: (typeof WORKFLOW_WEEKDAYS[number])[] };
+export type WorkflowDefinition = { id: string; name: string; triggers?: (WorkflowFolderTrigger | WorkflowScheduleTrigger)[]; steps: (WorkflowPluginStep | WorkflowApprovalStep)[] };
 
 /** Words of ADR-0025 and the plugin job lookup convention; `queued` also marks a step not yet started. */
 export type WorkflowRunState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";
@@ -39,7 +42,7 @@ export type WorkflowRun = {
   /** The definition as it was when the run started; later edits and removal do not change it. */
   definition: WorkflowDefinition;
   trigger: Record<string, unknown>;
-  triggerKind?: "manual" | "folder";
+  triggerKind?: "manual" | "folder" | "schedule";
   state: WorkflowRunState;
   createdAt: string;
   queuedAt: string;

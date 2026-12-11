@@ -10,7 +10,7 @@ const RUN_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/;
 const state = z.enum(["queued", "running", "waiting", "succeeded", "failed", "cancelled", "interrupted"]);
 const runSchema = z.looseObject({
   id: z.string(), workflow: z.string(), definition: definitionSchema, trigger: z.record(z.string(), z.unknown()),
-  triggerKind: z.enum(["manual", "folder"]).optional(),
+  triggerKind: z.enum(["manual", "folder", "schedule"]).optional(),
   state, createdAt: z.string(), queuedAt: z.string(), endedAt: z.string().optional(),
   steps: z.array(z.looseObject({
     id: z.string(), operation: z.string().optional(), state, startedAt: z.string().optional(),
@@ -25,9 +25,13 @@ const runSchema = z.looseObject({
     return step.state !== "waiting" || (step.id === definition.id && step.title !== undefined && step.startedAt !== undefined);
   });
 });
-const arrivalStateSchema = z.strictObject({ definitionRevision: z.string().regex(/^[0-9a-f]{64}$/),
-  enabled: z.boolean(), processed: z.array(z.string().refine(file => path.isAbsolute(file))) });
-export type WorkflowArrivalState = Pick<z.infer<typeof arrivalStateSchema>, "enabled" | "processed">;
+const timestamp = z.int().min(-8.64e15).max(8.64e15);
+const scheduleStateSchema = z.strictObject({ enabledAt: timestamp, lastHandledAt: timestamp })
+  .refine(state => state.enabledAt <= state.lastHandledAt);
+const triggerStateSchema = z.strictObject({ definitionRevision: z.string().regex(/^[0-9a-f]{64}$/),
+  enabled: z.boolean(), processed: z.array(z.string().refine(file => path.isAbsolute(file))), schedule: scheduleStateSchema.optional() });
+export type WorkflowScheduleState = z.infer<typeof scheduleStateSchema>;
+export type WorkflowTriggerState = Omit<z.infer<typeof triggerStateSchema>, "definitionRevision">;
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 
 /**
@@ -86,14 +90,14 @@ export class WorkflowStore {
   private definitionFile(id: string) { return path.join(this.definitions, `${id}.json`); }
   private stateFile(id: string, removing = false) { return path.join(this.states, removing ? `.${id}.removing.json` : `${id}.json`); }
 
-  readArrivalState(id: string): WorkflowArrivalState | undefined {
+  readTriggerState(id: string): WorkflowTriggerState | undefined {
     for (const file of [this.stateFile(id), this.stateFile(id, true)]) {
       try {
         const text = decodeUtf8(fs.readFileSync(file));
-        const parsed = arrivalStateSchema.parse(JSON.parse(text));
+        const { definitionRevision, ...state } = triggerStateSchema.parse(JSON.parse(text));
         this.revisions.set(file, textRevision(text));
-        if (parsed.definitionRevision === this.revisions.get(this.definitionFile(id))) {
-          return { enabled: parsed.enabled, processed: parsed.processed };
+        if (definitionRevision === this.revisions.get(this.definitionFile(id))) {
+          return state;
         }
         return undefined;
       } catch (error) {
@@ -109,7 +113,7 @@ export class WorkflowStore {
     this.revisions.delete(file);
   }
 
-  saveArrivalState(id: string, state: WorkflowArrivalState) {
+  saveTriggerState(id: string, state: WorkflowTriggerState) {
     const pending = this.stateFile(id, true);
     const target = this.revisions.has(pending) ? pending : this.stateFile(id);
     this.write(target, json({ definitionRevision: this.revisions.get(this.definitionFile(id)), ...state }));
@@ -121,7 +125,7 @@ export class WorkflowStore {
     const text = json(definition);
     const oldRevision = this.revisions.get(file);
     const unchanged = oldRevision === textRevision(text);
-    const previous = this.readArrivalState(id);
+    const previous = this.readTriggerState(id);
     // A changed definition invalidates the old state in the same file commit.
     // A same-content registration has only the state file to commit.
     if (unchanged) preflightFileCommit(file, text, oldRevision);

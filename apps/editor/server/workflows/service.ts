@@ -4,8 +4,9 @@ import type { OperationReceipt } from "@litzio/plugin-sdk";
 import { WORKFLOW_ACTIONS, type WorkflowAction, type WorkflowDefinition, type WorkflowIssue, type WorkflowRun, type WorkflowRunSummary } from "../../shared/workflows.ts";
 import { checkDefinition } from "./definition.ts";
 import { WorkflowRunError, WorkflowRunner, type WorkflowPlugins } from "./runner.ts";
-import { WorkflowStore } from "./store.ts";
+import { WorkflowStore, type WorkflowTriggerState } from "./store.ts";
 import { WorkflowFolderArrivals } from "./folder-arrivals.ts";
+import { scheduleTriggers, WorkflowSchedule } from "./schedule.ts";
 import type { PluginService } from "../plugin-service.ts";
 import type { FileAccess } from "../file-access.ts";
 
@@ -49,23 +50,48 @@ export function workflowPlugins(plugins: PluginService): WorkflowPlugins {
 
 /** Host operations `workflows.*` for definitions, runs and approval decisions. */
 export function createWorkflowService(directory: string, plugins: WorkflowPlugins,
-  options: { access?: FileAccess; pollMs?: number; folderPollMs?: number | false; warn?: (message: string) => void } = {}) {
+  options: { access?: FileAccess; pollMs?: number; folderPollMs?: number | false; schedulePollMs?: number | false;
+    now?: () => number; warn?: (message: string) => void } = {}) {
   const store = new WorkflowStore(directory, options.warn);
   const definitions = new Map(store.readDefinitions().map(definition => [definition.id, definition]));
   const runner = new WorkflowRunner(store, plugins, options);
   runner.recover(store.readRuns());
   const warn = options.warn ?? console.warn;
+  const now = options.now ?? Date.now;
+  // Each trigger updates its own memory using the last successfully saved state of the others.
+  const enabled = new Map<string, WorkflowTriggerState>();
+  const saveState = (id: string, state: WorkflowTriggerState) => {
+    store.saveTriggerState(id, state);
+    if (state.enabled) enabled.set(id, state);
+    else enabled.delete(id);
+  };
   const arrivals = new WorkflowFolderArrivals(
-    (id, state) => store.saveArrivalState(id, state),
+    (id, state) => saveState(id, { ...enabled.get(id), ...state }),
     (definition, file, name) => runner.start(definition, { file, name }, "folder"),
     async folder => options.access ? options.access.resolveDirectory(folder) : folder,
     warn,
   );
+  const schedule = new WorkflowSchedule(now,
+    (id, schedule) => saveState(id, { ...enabled.get(id)!, schedule }),
+    (definition, occurrenceAt) => runner.startScheduled(definition, occurrenceAt),
+    warn,
+  );
+  const restoreTriggers = (definition: WorkflowDefinition, state: WorkflowTriggerState) => {
+    enabled.set(definition.id, state);
+    arrivals.restore(definition, state.processed);
+    if (state.schedule) schedule.restore(definition, state.schedule);
+  };
+  const forgetTriggers = (id: string) => {
+    enabled.delete(id);
+    arrivals.forget(id);
+    schedule.forget(id);
+  };
   for (const definition of definitions.values()) {
-    const saved = store.readArrivalState(definition.id);
-    if (saved?.enabled) arrivals.restore(definition, saved.processed);
+    const saved = store.readTriggerState(definition.id);
+    if (saved?.enabled) restoreTriggers(definition, saved);
   }
   if (options.folderPollMs !== false) arrivals.startPolling(options.folderPollMs);
+  if (options.schedulePollMs !== false) schedule.startPolling(options.schedulePollMs);
   let closed = false;
   const assertOpen = () => {
     if (closed) throw new WorkflowRunError("host_closing", "The Host is closing.", 503);
@@ -84,6 +110,10 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
     return found;
   };
   const listed = ({ id, name, steps }: WorkflowDefinition) => ({ id, name, steps: steps.map(step => step.id) });
+  const triggerStatus = (id: string) => {
+    const nextRunAt = schedule.nextRunAt(id);
+    return { enabled: enabled.has(id), ...(nextRunAt === undefined ? {} : { nextRunAt }) };
+  };
 
   async function run(action: WorkflowAction, input: any): Promise<Record<string, unknown>> {
     switch (action) {
@@ -94,35 +124,39 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
         const replaced = definitions.has(checked.definition.id);
         store.saveDefinition(checked.definition);
         definitions.set(checked.definition.id, checked.definition);
-        arrivals.forget(checked.definition.id);
+        forgetTriggers(checked.definition.id);
         return { workflow: listed(checked.definition), replaced };
       });
       case "list": return { workflows: [...definitions.values()].sort((a, b) => a.id.localeCompare(b.id))
-        .map(item => ({ ...listed(item), triggers: item.triggers ?? [], enabled: arrivals.isEnabled(item.id) })) };
-      case "show": return { workflow: definition(input.id), enabled: arrivals.isEnabled(input.id) };
+        .map(item => ({ ...listed(item), triggers: item.triggers ?? [], ...triggerStatus(item.id) })) };
+      case "show": return { workflow: definition(input.id), ...triggerStatus(input.id) };
       case "remove": return serial(async () => {
         definition(input.id);
         store.removeDefinition(input.id);
         definitions.delete(input.id);
-        arrivals.forget(input.id);
+        forgetTriggers(input.id);
         return { id: input.id };
       });
       case "enable": return serial(async () => {
         const found = definition(input.id);
-        if (!arrivals.isEnabled(found.id)) {
+        if (!enabled.has(found.id)) {
           let processed: string[] | undefined;
           try { processed = await arrivals.baseline(found); }
           catch { throw new Refusal("folder_unavailable", "A workflow trigger folder does not exist or could not be read.", 400); }
           if (!processed) throw new Refusal("duplicate_trigger_folder", "Two or more triggers in this workflow point to the same folder.", 400);
           assertOpen();
-          store.saveArrivalState(found.id, { enabled: true, processed });
-          arrivals.restore(found, processed);
+          const at = now();
+          const state = { enabled: true, processed,
+            ...(scheduleTriggers(found).length ? { schedule: { enabledAt: at, lastHandledAt: at } } : {}) };
+          saveState(found.id, state);
+          restoreTriggers(found, state);
         }
         return { id: found.id, enabled: true };
       });
       case "disable": return serial(async () => {
         const found = definition(input.id);
         arrivals.disable(found.id);
+        schedule.forget(found.id);
         return { id: found.id, enabled: false };
       });
       case "start": return { run: runner.start(definition(input.id), input.input ?? {}) };
@@ -162,10 +196,12 @@ export function createWorkflowService(directory: string, plugins: WorkflowPlugin
       }
     },
     pollFolderArrivals: () => arrivals.poll(),
+    pollSchedule: () => schedule.poll(),
     close() {
       if (!closed) {
         closed = true;
         arrivals.close();
+        schedule.close();
       }
       return runner.close();
     },

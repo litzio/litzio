@@ -109,10 +109,11 @@ const FLOW = { id: "meeting", name: "회의 정리", steps: [
 
 const SHORT = { id: "short", name: "Short", steps: [{ id: "prepare", kind: "plugin" as const, operation: "fixture.flow.prepare" }] };
 const shortDeclaration = { pluginId: "fixture.flow", id: "prepare", scope: "host" as const, workflow: true, outputSchema: {} };
-const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn = (_message: string) => {}) => {
+const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn = (_message: string) => {}, now = Date.now) => {
   const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
   const open = (access?: RootAccess) => {
-    const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks }, { access, warn, folderPollMs: false });
+    const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks },
+      { access, warn, now, folderPollMs: false, schedulePollMs: false });
     t.after(() => service.close());
     return service;
   };
@@ -122,6 +123,206 @@ const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn 
 const folderFlow = (folder: string, id = SHORT.id) => ({ ...SHORT, id,
   triggers: [{ kind: "folder", folder, extensions: [".wav"] }],
   steps: [{ ...SHORT.steps[0], input: { file: "{{trigger.file}}", name: "{{trigger.name}}" } }],
+});
+
+const intervalTrigger = { kind: "interval", minutes: 5 };
+const scheduledApproval = { ...SHORT, triggers: [intervalTrigger],
+  steps: [{ id: "review", kind: "approval", title: "Review" }] };
+const localTime = (day: number, hour: number, minute: number) => new Date(2026, 0, day, hour, minute).getTime();
+const iso = (at: number) => new Date(at).toISOString();
+
+test("interval scheduling starts after enable, keeps its phase and stops on disable or replacement", async t => {
+  let now = localTime(5, 9, 0);
+  const { open } = openFixture(t, {}, undefined, () => now);
+  const service = open();
+  const flow = { ...SHORT, triggers: [intervalTrigger] };
+  await call(service, "register", { definition: flow });
+  assert.equal((await call(service, "show", { id: flow.id })).nextRunAt, undefined);
+  assert.equal((await call(service, "enable", { id: flow.id })).status, 200);
+  assert.equal((await call(service, "list")).workflows[0].nextRunAt, iso(localTime(5, 9, 5)));
+  service.pollSchedule();
+  now = localTime(5, 9, 4);
+  await call(service, "enable", { id: flow.id });
+  service.pollSchedule();
+  assert.deepEqual((await call(service, "runs")).runs, []);
+  now = localTime(5, 9, 5);
+  service.pollSchedule();
+  const [run] = (await call(service, "runs")).runs;
+  assert.equal(run.triggerKind, "schedule");
+  assert.deepEqual((await until(service, run.id, ended)).trigger, {});
+  assert.equal((await call(service, "show", { id: flow.id })).nextRunAt, iso(localTime(5, 9, 10)));
+
+  now = localTime(5, 9, 4);
+  service.pollSchedule();
+  now = localTime(5, 9, 5);
+  service.pollSchedule();
+  assert.equal((await call(service, "runs")).runs.length, 1);
+  await call(service, "disable", { id: flow.id });
+  now = localTime(5, 9, 20);
+  service.pollSchedule();
+  assert.equal((await call(service, "show", { id: flow.id })).nextRunAt, undefined);
+  await call(service, "enable", { id: flow.id });
+  assert.equal((await call(service, "show", { id: flow.id })).nextRunAt, iso(localTime(5, 9, 25)));
+  await call(service, "register", { definition: flow });
+  now = localTime(5, 9, 25);
+  service.pollSchedule();
+  assert.equal((await call(service, "list")).workflows[0].nextRunAt, undefined);
+  assert.equal((await call(service, "runs")).runs.length, 1);
+});
+
+test("daily schedules use local weekdays and missed occurrences coalesce across triggers and restart", async t => {
+  let now = localTime(5, 9, 0); // Monday, exactly at the daily time.
+  const { open } = openFixture(t, {}, undefined, () => now);
+  const first = open();
+  const daily = { kind: "daily", time: "09:00", days: ["mon", "wed"] };
+  await call(first, "register", { definition: { ...SHORT, triggers: [daily, { kind: "daily", time: "10:00", days: ["wed"] }] } });
+  await call(first, "enable", { id: SHORT.id });
+  assert.equal((await call(first, "show", { id: SHORT.id })).nextRunAt, iso(localTime(7, 9, 0)));
+  now = localTime(6, 10, 0);
+  first.pollSchedule();
+  assert.deepEqual((await call(first, "runs")).runs, []);
+  await first.close();
+
+  now = localTime(14, 10, 30); // Five occurrences since enable.
+  const second = open();
+  second.pollSchedule();
+  const [run] = (await call(second, "runs")).runs;
+  await until(second, run.id, ended);
+  second.pollSchedule();
+  assert.equal((await call(second, "runs")).runs.length, 1);
+  assert.equal((await call(second, "show", { id: SHORT.id })).nextRunAt, iso(localTime(19, 9, 0)));
+  await second.close();
+  const third = open();
+  third.pollSchedule();
+  assert.equal((await call(third, "runs")).runs.length, 1);
+  assert.equal((await call(third, "run-show", { run: run.id })).run.triggerKind, "schedule");
+});
+
+test("schedule skips queued, running and waiting work regardless of its origin", async t => {
+  let now = localTime(5, 9, 0);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const { root, open } = openFixture(t, { invoke: async () => { await gate; return { result: {} }; } }, undefined, () => now);
+  const folder = path.join(root, "inbox");
+  mkdirSync(folder);
+  const service = open();
+  try {
+    const flow = { ...folderFlow(folder), triggers: [...folderFlow(folder).triggers, intervalTrigger],
+      steps: [...SHORT.steps, { id: "review", kind: "approval", title: "Review" }] };
+    assert.equal((await call(service, "register", { definition: flow })).status, 200);
+    assert.equal((await call(service, "enable", { id: flow.id })).status, 200);
+    const manual = (await call(service, "start", { id: flow.id })).run;
+    now = localTime(5, 9, 5);
+    service.pollSchedule();
+    assert.equal((await call(service, "runs")).runs.length, 1);
+    writeFileSync(path.join(folder, "new.wav"), "");
+    await service.pollFolderArrivals();
+    await service.pollFolderArrivals();
+    const runs = (await call(service, "runs")).runs as WorkflowRun[];
+    const arrival = runs.find(run => run.triggerKind === "folder")!;
+    assert.equal(arrival.state, "queued");
+    now = localTime(5, 9, 10);
+    service.pollSchedule();
+    assert.equal((await call(service, "runs")).runs.length, 2);
+    release();
+    await until(service, arrival.id, run => run.state === "waiting");
+    await call(service, "cancel", { run: manual.id });
+    now = localTime(5, 9, 15);
+    service.pollSchedule();
+    await call(service, "cancel", { run: arrival.id });
+    service.pollSchedule();
+    assert.equal((await call(service, "runs")).runs.length, 2);
+    assert.equal((await call(service, "show", { id: flow.id })).nextRunAt, iso(localTime(5, 9, 20)));
+
+    await service.close();
+    const restored = open();
+    await restored.pollFolderArrivals();
+    await restored.pollFolderArrivals();
+    restored.pollSchedule();
+    assert.equal((await call(restored, "runs")).runs.length, 2);
+    now = localTime(5, 9, 20);
+    restored.pollSchedule();
+    assert.equal((await call(restored, "runs")).runs.filter((run: WorkflowRun) => run.triggerKind === "schedule").length, 1);
+  } finally { release(); }
+});
+
+test("schedule skips an occurrence if a run finishes between its due time and the poll", async t => {
+  let now = localTime(5, 9, 0);
+  const service = openFixture(t, {}, undefined, () => now).open();
+  await call(service, "register", { definition: scheduledApproval });
+  await call(service, "enable", { id: scheduledApproval.id });
+  const manual = (await call(service, "start", { id: scheduledApproval.id })).run;
+  await until(service, manual.id, run => run.state === "waiting");
+
+  now = localTime(5, 9, 5) + 1000;
+  const approved = await call(service, "approve", { run: manual.id, step: "review" });
+  assert.equal(approved.run.endedAt, iso(now));
+  service.pollSchedule();
+  assert.deepEqual((await call(service, "runs")).runs.map((run: WorkflowRun) => run.id), [manual.id]);
+  assert.equal((await call(service, "show", { id: scheduledApproval.id })).nextRunAt, iso(localTime(5, 9, 10)));
+});
+
+test("schedule starts an occurrence if manual work starts between its due time and the poll", async t => {
+  let now = localTime(5, 9, 0);
+  const service = openFixture(t, {}, undefined, () => now).open();
+  await call(service, "register", { definition: scheduledApproval });
+  await call(service, "enable", { id: scheduledApproval.id });
+
+  now = localTime(5, 9, 5) + 1000;
+  const manual = (await call(service, "start", { id: scheduledApproval.id })).run;
+  assert.equal(manual.createdAt, iso(now));
+  await until(service, manual.id, run => run.state === "waiting");
+  service.pollSchedule();
+  const runs = (await call(service, "runs")).runs as WorkflowRun[];
+  assert.deepEqual(runs.map(run => run.triggerKind).sort(), ["manual", "schedule"]);
+});
+
+test("schedule retries saving the run before recording a recurrence and pauses when that memory cannot be saved", async t => {
+  let now = localTime(5, 9, 0);
+  const warnings: string[] = [];
+  const { root, open } = openFixture(t, {}, message => warnings.push(message), () => now);
+  const service = open();
+  await call(service, "register", { definition: { ...SHORT, triggers: [intervalTrigger] } });
+  await call(service, "enable", { id: SHORT.id });
+  now = localTime(5, 9, 5);
+  const runs = path.join(root, "runs");
+  writeFileSync(runs, "");
+  try {
+    service.pollSchedule();
+    assert.deepEqual((await call(service, "runs")).runs, []);
+    assert.equal((await call(service, "show", { id: SHORT.id })).nextRunAt, iso(now));
+  } finally { unlinkSync(runs); }
+
+  const restoreState = obstructRunWrite(path.join(root, "states", "short.json"));
+  try {
+    service.pollSchedule();
+    const [first] = (await call(service, "runs")).runs;
+    await until(service, first.id, ended);
+    now = localTime(5, 9, 10);
+    service.pollSchedule();
+    assert.equal((await call(service, "runs")).runs.length, 1);
+    assert.ok(warnings.some(message => message.includes("schedule memory could not be saved")));
+  } finally { restoreState(); }
+  service.pollSchedule(); // Save the pending memory first.
+  assert.equal((await call(service, "runs")).runs.length, 1);
+  service.pollSchedule();
+  assert.equal((await call(service, "runs")).runs.length, 2);
+});
+
+test("registration refuses invalid schedule minutes, local times and weekday lists", async t => {
+  const service = openFixture(t).open();
+  const triggers = [
+    ...[4, 1441, 5.5].map(minutes => ({ kind: "interval", minutes })),
+    ...["24:00", "12:60", "9:00"].map(time => ({ kind: "daily", time })),
+    ...[[], ["mon", "mon"], ["monday"]].map(days => ({ kind: "daily", time: "09:00", days })),
+  ];
+  const refused = await call(service, "register", { definition: { ...SHORT, triggers } });
+  assert.equal(refused.code, "invalid_workflow");
+  assert.deepEqual(refused.issues.map((issue: { path: string }) => issue.path), [
+    "triggers[0].minutes", "triggers[1].minutes", "triggers[2].minutes",
+    "triggers[3].time", "triggers[4].time", "triggers[5].time",
+    "triggers[6].days", "triggers[7].days", "triggers[8].days[0]",
+  ]);
 });
 
 test("folder arrivals use two size observations, baseline at enable and remember paths independently", async t => {
@@ -377,7 +578,7 @@ test("registration refuses invalid workflow files with every reason", async t =>
 
   const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [{ kind: "schedule" }], steps: [{ id: "ok", kind: "assistant" }] } });
   assert.deepEqual(later.issues, [
-    { path: "triggers[0].kind", message: "Trigger kind \"schedule\" is not supported yet. Use \"folder\"." },
+    { path: "triggers[0].kind", message: "Trigger kind \"schedule\" is not supported yet. Use \"folder\", \"interval\" or \"daily\"." },
     { path: "steps[0].kind", message: "Step kind \"assistant\" is not supported yet. Use \"plugin\" or \"approval\"." },
   ]);
 
@@ -798,7 +999,7 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
     finally { process.stdout.write = write; }
   };
   const file = path.join(root, "flow.json"), input = path.join(root, "input.json");
-  writeFileSync(file, "﻿" + JSON.stringify({ id: "short", name: "Short", steps: [
+  writeFileSync(file, "﻿" + JSON.stringify({ id: "short", name: "Short", triggers: [intervalTrigger], steps: [
     FLOW.steps[0], { id: "review", kind: "approval", title: "Review {{steps.prepare.path}}" },
   ] }));
   writeFileSync(input, JSON.stringify({ name: "cli" }));
@@ -806,7 +1007,10 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
   const enabled = await cli("enable", "short");
   assert.equal(enabled.code, 0);
   assert.equal(enabled.value.receipt.operation, "workflows.enable");
-  assert.equal((await cli("show", "short")).value.enabled, true);
+  const enabledFlow = (await cli("show", "short")).value;
+  assert.equal(enabledFlow.enabled, true);
+  assert.ok(Number.isFinite(Date.parse(enabledFlow.nextRunAt)));
+  assert.equal((await cli("list")).value.workflows[0].nextRunAt, enabledFlow.nextRunAt);
   assert.equal((await cli("disable", "short")).value.receipt.operation, "workflows.disable");
   const started = await cli("start", "short", "--input", input);
   assert.equal(started.code, 0);

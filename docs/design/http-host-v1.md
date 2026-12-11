@@ -375,7 +375,7 @@ While a window has subscribed plugin screens, it can request `screenSignals` in 
 
 ## Workflows (#2384)
 
-`POST /api/workflows` carries the Host operations `workflows.register|list|show|remove|enable|disable|start|runs|run-show|approve|reject|cancel|retry` as `{action, …}` JSON (1 MiB body limit). Every response has a Host-scope receipt. Refusals return `{error, code, issues?, receipt}` with 400, 404 or 409. Folder triggers observe the Host's operator roots when configured. CLI `litzio workflows <command> --host <origin> --json` sends the same requests to the named Host only. Inputs, results, run states and the files kept under the Host data folder's `workflows/` are defined in the [workflow contract](workflows-v1.md).
+`POST /api/workflows` carries the Host operations `workflows.register|list|show|remove|enable|disable|start|runs|run-show|approve|reject|cancel|retry` as `{action, …}` JSON (1 MiB body limit). Every response has a Host-scope receipt. Refusals return `{error, code, issues?, receipt}` with 400, 404 or 409. Folder triggers observe the Host's operator roots when configured. Interval and daily triggers use the Host clock, and enabled workflows with a schedule expose `nextRunAt` in `list` and `show` as a UTC ISO 8601 string. CLI `litzio workflows <command> --host <origin> --json` sends the same requests to the named Host only. Inputs, results, run states and the files kept under the Host data folder's `workflows/` are defined in the [workflow contract](workflows-v1.md).
 
 ## Read-only document comparison (#1201)
 
