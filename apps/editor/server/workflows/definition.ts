@@ -1,5 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
+import { AI_PROVIDERS } from "../../shared/assistant.ts";
 import { WORKFLOW_WEEKDAYS, type WorkflowDefinition, type WorkflowFailure, type WorkflowIssue } from "../../shared/workflows.ts";
 
 /** The parts of a plugin operation declaration that workflow registration and execution read. */
@@ -23,12 +24,18 @@ export const approvalTextSchema = z.strictObject({
   message: z.string().optional(),
 });
 const approval = z.strictObject({ id, kind: z.literal("approval"), ...approvalTextSchema.shape });
-const step = z.discriminatedUnion("kind", [plugin, approval]);
-const absoluteFolder = (value: string) => path.isAbsolute(value) && !value.includes("\0")
+export const absoluteHostPath = (value: string) => path.isAbsolute(value) && !value.includes("\0")
   && (process.platform !== "win32" || path.parse(value).root.length > 1);
+const nonempty = z.string().refine(value => !!value.trim(), "Expected non-empty text");
+export const assistantTextSchema = z.strictObject({ prompt: nonempty, output: nonempty, references: z.array(nonempty).optional() });
+const assistant = z.strictObject({ id, kind: z.literal("assistant"), ...assistantTextSchema.shape,
+  permission: z.enum(["read-only", "opened-folders", "full-access"]),
+  folders: z.array(z.string().refine(absoluteHostPath, "Expected an absolute Host folder path")).optional(),
+  provider: z.enum(AI_PROVIDERS).optional(), model: nonempty.optional(), effort: nonempty.optional() });
+const step = z.discriminatedUnion("kind", [plugin, approval, assistant]);
 const folderTrigger = z.strictObject({
   kind: z.literal("folder"),
-  folder: z.string().refine(absoluteFolder, "Expected an absolute Host folder path"),
+  folder: z.string().refine(absoluteHostPath, "Expected an absolute Host folder path"),
   extensions: z.array(z.string().regex(/^\.[^./\\\0]+$/u, "Expected a file extension beginning with a dot")).min(1),
 });
 const intervalTrigger = z.strictObject({ kind: z.literal("interval"), minutes: z.int().min(5).max(1440) });
@@ -58,8 +65,8 @@ function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
   });
   if (Array.isArray(raw.steps)) raw.steps.forEach((value, index) => {
     const kind = record(value)?.kind;
-    if (typeof kind === "string" && kind !== "plugin" && kind !== "approval") {
-      issues.push({ path: `steps[${index}].kind`, message: `Step kind "${kind}" is not supported yet. Use "plugin" or "approval".` });
+    if (typeof kind === "string" && kind !== "plugin" && kind !== "approval" && kind !== "assistant") {
+      issues.push({ path: `steps[${index}].kind`, message: `Step kind "${kind}" is not supported. Use "plugin", "approval" or "assistant".` });
     }
   });
   return issues;
@@ -105,7 +112,9 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
     }
     const referenced = current.kind === "approval"
       ? [...references(current.title, `${at}.title`), ...references(current.message, `${at}.message`)]
-      : references(current.input ?? {}, `${at}.input`);
+      : current.kind === "assistant"
+        ? [...references(current.prompt, `${at}.prompt`), ...references(current.output, `${at}.output`), ...references(current.references, `${at}.references`)]
+        : references(current.input ?? {}, `${at}.input`);
     for (const found of referenced) {
       const reference = found.reference;
       if (!reference) { issues.push({ path: found.path, message: `${found.text} is not a value reference. Use {{trigger.<name>}} or {{steps.<step id>.<name>}}.` }); continue; }
@@ -116,8 +125,8 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
         issues.push({ path: found.path, message: `${found.text}: "${reference.name}" is not declared in the result schema of step "${reference.step}".` });
       }
     }
-    if (current.kind === "approval") {
-      if (!names.has(current.id)) names.set(current.id, []);
+    if (current.kind !== "plugin") {
+      if (!names.has(current.id)) names.set(current.id, current.kind === "assistant" ? ["output"] : []);
       continue;
     }
     const declaration = await lookup(current.operation);

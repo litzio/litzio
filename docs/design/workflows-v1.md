@@ -1,9 +1,9 @@
 # 업무 흐름 v1
 
 - Status: Implemented
-- Last verified: 2026-12-11 — 합성 플러그인으로 수동 실행·취소·중단([#2384](https://github.com/litzio/litzio/issues/2384)), 승인 대기의 줄 처리·복원과 CLI 승인·거절([#2386](https://github.com/litzio/litzio/issues/2386))을 확인했다.
+- Last verified: 2026-12-11 — 합성 플러그인으로 수동 실행·취소·중단, 승인 대기의 줄 처리·복원, CLI 승인·거절을 확인했다. 가짜 비서 공급자로 권한 요청·질문의 대기와 응답·취소를 확인했고, 격리 Host에서 실제 Codex로 승인 뒤 지정 파일을 생성했다.
 - Authority: [ADR-0025](../adr/0025-workflows.md), [ADR-0015](../adr/0015-shared-host-operations.md)
-- Scope: Host가 보관하는 흐름의 등록, 켜기·끄기, 수동 실행과 폴더 도착·일정, 플러그인·사람 승인 단계, 공용 작업 `workflows.*`와 CLI `workflows`.
+- Scope: Host가 보관하는 흐름의 등록, 켜기·끄기, 수동 실행과 폴더 도착·일정, 플러그인·사람 승인·비서 단계, 공용 작업 `workflows.*`와 CLI `workflows`.
 
 ## 흐름 파일
 
@@ -19,8 +19,10 @@
       "input": { "path": "{{trigger.file}}" } },
     { "id": "review", "kind": "approval", "title": "전사 확인",
       "message": "{{steps.transcribe.path}}를 확인하고 승인하세요." },
-    { "id": "rename", "kind": "plugin", "operation": "example.files.rename",
-      "input": { "path": "{{steps.transcribe.path}}", "name": "{{trigger.name}}-전사" } }
+    { "id": "summary", "kind": "assistant", "permission": "opened-folders",
+      "folders": ["C:/Meetings"], "references": ["{{steps.transcribe.path}}"],
+      "prompt": "전사 문서에서 결정과 후속 작업을 정리하세요.",
+      "output": "C:/Meetings/Reports/{{trigger.name}}-요약.md" }
   ]
 }
 ```
@@ -31,11 +33,12 @@
 - 매일 조건은 `{ "kind": "daily", "time": "09:00", "days": ["mon", "wed"] }` 형식이다. `time`은 24시간제 `HH:MM`이며 `days`를 생략하면 매일이다. 요일은 `mon`·`tue`·`wed`·`thu`·`fri`·`sat`·`sun` 중에서 중복 없이 하나 이상 적는다. 한 흐름에 폴더 조건과 일정 조건을 함께 둘 수 있다.
 - 플러그인 단계의 형식은 `{ "id", "kind": "plugin", "operation": "<pluginId>.<operationId>", "input"? }`이다. `input`은 그 작업의 입력 객체이며 생략하면 `{}`다.
 - 사람 승인 단계의 형식은 `{ "id", "kind": "approval", "title", "message"? }`이다. `title`은 비어 있지 않은 한 줄이고 `message`는 선택 문자열이다.
-- 정의에 없는 최상위 칸, `folder`·`interval`·`daily` 외의 시작 조건 종류와 `plugin`·`approval` 외의 단계 종류는 등록에서 거부한다.
+- 비서 단계는 `{ "id", "kind": "assistant", "prompt", "output", "permission", "folders"?, "references"?, "provider"?, "model"?, "effort"? }` 형식이다. `permission`은 `read-only`·`opened-folders`·`full-access` 중 하나다. `folders`에는 비서에 붙일 Host 절대 폴더 경로, `references`에는 비서에 붙일 파일 경로를 배열로 적는다. `provider`는 `codex`·`copilot`·`ollama` 중 하나다. `provider`·`model`·`effort`를 각각 생략하면 그 단계가 시작할 때의 Host 비서 설정값을 쓴다.
+- 정의에 없는 최상위 칸, `folder`·`interval`·`daily` 외의 시작 조건 종류와 `plugin`·`approval`·`assistant` 외의 단계 종류는 등록에서 거부한다.
 
 ### 값 넘기기
 
-`input`의 문자열 값과 승인 단계의 `title`·`message`에 `{{trigger.<이름>}}`(시작 조건이 넘긴 값)과 `{{steps.<단계 id>.<이름>}}`(앞 단계 결과의 값)을 쓴다. 단순 치환이며 식·함수·조건은 없다.
+플러그인 `input`의 문자열 값, 승인 단계의 `title`·`message`, 비서 단계의 `prompt`·`output`·`references`에 `{{trigger.<이름>}}`(시작 조건이 넘긴 값)과 `{{steps.<단계 id>.<이름>}}`(앞 단계 결과의 값)을 쓴다. 단순 치환이며 식·함수·조건은 없다.
 
 - 문자열 전체가 참조 하나이면 그 값을 형식 그대로 넣는다(수·객체 포함).
 - 다른 글자와 섞이면 값의 글자 형태를 넣는다. 이때 값은 문자열·수·참·거짓이어야 하며, 아니면 그 단계는 `invalid_value`로 실패한다.
@@ -93,7 +96,7 @@
 
 실행과 단계의 상태는 `queued`·`running`·`waiting`·`succeeded`·`failed`·`cancelled`·`interrupted`다. 아직 시작하지 않은 단계도 `queued`다. 실행 기록은 `workflows/runs/<실행 id>.json`이다. 단계 기록은 `state`, 시작·끝 시각(UTC ISO 8601), 플러그인 작업의 치환한 `input`·`job`·`result`·`receipt`·`cancelReceipt`, 승인 단계의 치환한 `title`·`message`, `error: {code, message}`를 해당하는 경우 담는다. 실행기가 기록을 소유하고 메모리의 값으로 파일을 교체하므로 실행 기록의 수동 편집은 지원하지 않는다. 기록을 지우는 정책은 없다.
 
-실행기는 `running` 상태를 디스크에 저장한 뒤 플러그인을 부른다. 시작 기록을 저장하지 못하면 경고를 남기고 플러그인을 호출하지 않으며, 해당 실행은 `queued` 상태로 남겨 둔 채 줄에서 빼고 다음 실행을 진행한다. 이 실행이 필요 없으면 `cancel`로 끝낼 수 있으며, 그대로 두면 다음 Host 시작 때 줄에 서서 실행된다.
+실행기는 실행의 `running` 상태를 디스크에 저장한 뒤 첫 단계를 시작한다. 시작 기록을 저장하지 못하면 경고를 남기고 해당 실행을 `queued` 상태로 남겨 둔 채 줄에서 빼고 다음 실행을 진행한다. 이 실행이 필요 없으면 `cancel`로 끝낼 수 있으며, 그대로 두면 다음 Host 시작 때 줄에 서서 실행된다.
 
 `start`·`retry`·`approve`·`reject`·대기 실행의 `cancel`은 요청한 변경을 저장한 뒤 조회에 반영한다. 저장하지 못하면 `failure` receipt를 반환한다. 실행 중 생긴 단계 결과나 대기 상태를 저장하지 못하면 현재 상태를 메모리에 유지하고 경고를 남긴다. 다음 공용 요청이 시작될 때와 Host가 종료될 때 저장에 실패한 실행의 최신 기록을 한 번씩 다시 저장한다.
 
@@ -107,11 +110,17 @@
 
 `retry`로 다시 열린 승인 대기는 같은 실행 ID와 단계 ID로 응답을 받는다. 다시 열리기 전에 준비한 승인·거절 요청도 새 대기에 적용된다.
 
+### 비서
+
+단계가 시작하면 기존 비서 제출에 새 `submissionId`를 써서 새 대화를 열고, 치환한 지시문과 절대 산출물 경로를 보낸다. 권한과 폴더는 평소 비서의 [권한 범위](main-agent-v1.md)를 사용한다. 마지막 턴이 끝나고 답을 기다리는 질문이나 권한 요청이 없을 때, 산출물 경로에 일반 파일이 있으면 단계 결과는 `{output: "<경로>"}`다. 파일이 없으면 `assistant_output_missing`으로 실패한다. 다시 실행하면 새 대화를 만든다.
+
+비서가 질문이나 권한 응답을 기다리는 동안 실행과 단계는 `running`이며 같은 흐름의 줄에서 자리를 계속 차지한다. `runs`의 현재 단계 요약과 `run-show`의 단계별 기록에 `assistant: {conversationId, waitingFor?}`가 있다. `waitingFor`는 응답을 기다릴 때만 `question` 또는 `permission`이다. 기존 비서 알림의 대화 열기나 CLI의 `litzio assistant conversation <conversationId> --host <origin>`으로 질문을 확인하고 기존 비서 답하기로 응답한다. 후속 턴도 같은 흐름 단계에 속한다.
+
 ### 취소
 
 `workflows.cancel`은 기다리던 실행을 바로 `cancelled`로 끝낸다. 플러그인 준비를 기다리는 동안 취소하면 작업을 부르기 전에 단계를 `cancelled`로 끝낸다. 실행 중이면 이미 보낸 작업 호출이 끝나기를 기다린다. 그 호출의 결과는 그대로 기록하고 다음 단계는 시작하지 않는다. 이미 보낸 마지막 짧은 작업이 성공하면 실행은 `succeeded`로 끝난다. 상태를 조회하던 단계에 `cancel` 짝이 있으면 선언된 대응으로 그 작업을 부르고 단계를 `cancelled`로 끝낸다. 실행은 `cancelled`다. `cancel` 짝이 없는 오래 걸리는 작업을 취소하면 흐름은 멈추지만 플러그인의 작업은 계속될 수 있다. 이미 끝난 실행의 취소는 `run_ended`로 거부한다.
 
-취소 요청은 실행이 끝나고 종료 기록이 저장된 경우에만 성공으로 응답한다. 종료 기록을 저장하지 못하면 `failure`를 반환한다.
+비서 단계에서 취소하면 기존 대화 중단으로 턴을 멈추고 대기 중 질문과 권한 요청을 닫는다. 취소 요청은 실행이 끝나고 종료 기록이 저장된 경우에만 성공으로 응답한다. 종료 기록을 저장하지 못하면 `failure`를 반환한다.
 
 ### Host 종료와 재시작
 
@@ -136,7 +145,7 @@
 | `enable <id>` | `{id}` | `{id, enabled: true}` |
 | `disable <id>` | `{id}` | `{id, enabled: false}` |
 | `start <id> [--input <json-file>]` | `{id, input?}` | `{run}` — `input` 객체가 `trigger` |
-| `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, triggerKind, createdAt, queuedAt, endedAt?, step?, title?, message?, startedAt?}]}` — 최근 순. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. |
+| `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, triggerKind, createdAt, queuedAt, endedAt?, step?, title?, message?, startedAt?, assistant?}]}` — 최근 순. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. 비서 단계 요약에 `assistant`를 담는다. |
 | `run-show <run>` | `{run}` | `{run}` |
 | `approve <run> <step>` | `{run, step}` | `{run}` |
 | `reject <run> <step>` | `{run, step}` | `{run}` |

@@ -9,6 +9,7 @@ import { WorkflowFolderArrivals } from "./folder-arrivals.ts";
 import { scheduleTriggers, WorkflowSchedule } from "./schedule.ts";
 import type { PluginService } from "../plugin-service.ts";
 import type { FileAccess } from "../file-access.ts";
+import type { WorkflowAssistant } from "./assistant-step.ts";
 
 const id = z.string().min(1);
 const actionInputs = {
@@ -37,6 +38,7 @@ function summary(run: WorkflowRun): WorkflowRunSummary {
   return { id: run.id, workflow: run.workflow, name: run.definition.name, state: run.state, createdAt: run.createdAt, queuedAt: run.queuedAt,
     triggerKind: run.triggerKind ?? "manual",
     ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step ? { step: step.id } : {}),
+    ...(step?.assistant ? { assistant: step.assistant } : {}),
     ...(step?.state === "waiting" ? { title: step.title, message: step.message, startedAt: step.startedAt } : {}) };
 }
 
@@ -51,7 +53,7 @@ export function workflowPlugins(plugins: PluginService): WorkflowPlugins {
 /** Host operations `workflows.*` for definitions, runs and approval decisions. */
 export function createWorkflowService(directory: string, plugins: WorkflowPlugins,
   options: { access?: FileAccess; pollMs?: number; folderPollMs?: number | false; schedulePollMs?: number | false;
-    now?: () => number; warn?: (message: string) => void } = {}) {
+    now?: () => number; warn?: (message: string) => void; assistant?: () => WorkflowAssistant } = {}) {
   const store = new WorkflowStore(directory, options.warn);
   const definitions = new Map(store.readDefinitions().map(definition => [definition.id, definition]));
   const runner = new WorkflowRunner(store, plugins, options);

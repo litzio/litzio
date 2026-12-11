@@ -1,4 +1,5 @@
 import type { OperationReceipt } from "@litzio/plugin-sdk";
+import type { AiProvider, AssistantSettings } from "./assistant.ts";
 
 /** Host operations `workflows.<action>`; one JSON route shared by the CLI and later screens. */
 export const WORKFLOWS_API = "/api/workflows";
@@ -8,11 +9,13 @@ export type WorkflowAction = typeof WORKFLOW_ACTIONS[number];
 
 export type WorkflowPluginStep = { id: string; kind: "plugin"; operation: string; input?: Record<string, unknown> };
 export type WorkflowApprovalStep = { id: string; kind: "approval"; title: string; message?: string };
+export type WorkflowAssistantStep = { id: string; kind: "assistant"; prompt: string; output: string; permission: AssistantSettings["permissionMode"];
+  folders?: string[]; references?: string[]; provider?: AiProvider; model?: string; effort?: string };
 export type WorkflowFolderTrigger = { kind: "folder"; folder: string; extensions: string[] };
 export const WORKFLOW_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export type WorkflowScheduleTrigger = { kind: "interval"; minutes: number }
   | { kind: "daily"; time: string; days?: (typeof WORKFLOW_WEEKDAYS[number])[] };
-export type WorkflowDefinition = { id: string; name: string; triggers?: (WorkflowFolderTrigger | WorkflowScheduleTrigger)[]; steps: (WorkflowPluginStep | WorkflowApprovalStep)[] };
+export type WorkflowDefinition = { id: string; name: string; triggers?: (WorkflowFolderTrigger | WorkflowScheduleTrigger)[]; steps: (WorkflowPluginStep | WorkflowApprovalStep | WorkflowAssistantStep)[] };
 
 /** Words of ADR-0025 and the plugin job lookup convention; `queued` also marks a step not yet started. */
 export type WorkflowRunState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";
@@ -34,6 +37,7 @@ export type WorkflowStepRecord = {
   result?: unknown;
   receipt?: OperationReceipt;
   cancelReceipt?: OperationReceipt;
+  assistant?: { conversationId: string; waitingFor?: "question" | "permission" };
   error?: WorkflowFailure;
 };
 export type WorkflowRun = {
@@ -50,7 +54,7 @@ export type WorkflowRun = {
   steps: WorkflowStepRecord[];
 };
 export type WorkflowRunSummary = Pick<WorkflowRun, "id" | "workflow" | "state" | "createdAt" | "queuedAt" | "endedAt" | "triggerKind">
-  & Pick<WorkflowStepRecord, "title" | "message" | "startedAt"> & {
+  & Pick<WorkflowStepRecord, "title" | "message" | "startedAt" | "assistant"> & {
   name: string;
   /** The step that is running, waiting for approval or ended the run. */
   step?: string;
