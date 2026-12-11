@@ -28,7 +28,7 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const documents = new DocumentThread(options, paths.settingsFile("local-write-statistics"));
   const highlights = new HighlightSetsStore(paths.highlightSets, access);
   const openFile = createOpenFileOperation(access);
-  const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { warn: options?.warn });
+  const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { access, warn: options?.warn });
   let assistant: ReturnType<typeof createAssistantHost> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;

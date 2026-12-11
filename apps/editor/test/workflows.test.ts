@@ -2,7 +2,7 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -10,6 +10,7 @@ import { createPluginService } from "../server/plugin-service.ts";
 import { createWorkflowService, workflowPlugins, type WorkflowService } from "../server/workflows/service.ts";
 import type { WorkflowPlugins } from "../server/workflows/runner.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
+import { RootAccess } from "../server/file-access.ts";
 import { DAEMON_PROTOCOL } from "../shared/daemon-version.ts";
 import type { WorkflowRun } from "../shared/workflows.ts";
 import { workflowsCli } from "../../../packages/cli/src/workflows.ts";
@@ -110,13 +111,182 @@ const SHORT = { id: "short", name: "Short", steps: [{ id: "prepare", kind: "plug
 const shortDeclaration = { pluginId: "fixture.flow", id: "prepare", scope: "host" as const, workflow: true, outputSchema: {} };
 const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn = (_message: string) => {}) => {
   const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
-  const open = () => {
-    const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks }, { warn });
+  const open = (access?: RootAccess) => {
+    const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks }, { access, warn, folderPollMs: false });
     t.after(() => service.close());
     return service;
   };
   return { root, open, runFile: (id: string) => path.join(root, "runs", `${id}.json`) };
 };
+
+const folderFlow = (folder: string, id = SHORT.id) => ({ ...SHORT, id,
+  triggers: [{ kind: "folder", folder, extensions: [".wav"] }],
+  steps: [{ ...SHORT.steps[0], input: { file: "{{trigger.file}}", name: "{{trigger.name}}" } }],
+});
+
+test("folder arrivals use two size observations, baseline at enable and remember paths independently", async t => {
+  const { root, open } = openFixture(t);
+  const folder = path.join(root, "inbox");
+  mkdirSync(folder);
+  const baseline = path.join(folder, "existing.wav");
+  const arrival = path.join(folder, "meeting.WAV");
+  writeFileSync(baseline, "existing");
+  const service = open();
+  for (const id of ["short", "second"]) {
+    assert.equal((await call(service, "register", { definition: folderFlow(folder, id) })).status, 200);
+    assert.equal((await call(service, "show", { id })).enabled, false);
+    assert.equal((await call(service, "enable", { id })).enabled, true);
+  }
+  const listed = (await call(service, "list")).workflows;
+  assert.ok(listed.every((workflow: { enabled: boolean }) => workflow.enabled));
+  assert.deepEqual(listed[0].triggers, folderFlow(folder).triggers);
+  writeFileSync(arrival, "");
+  await call(service, "enable", { id: "short" }); // Idempotent, so it does not baseline this arrival.
+  mkdirSync(path.join(folder, "child"));
+  writeFileSync(path.join(folder, "child", "nested.wav"), "");
+  writeFileSync(path.join(folder, "wrong.mp3"), "");
+  await service.pollFolderArrivals();
+  appendFileSync(arrival, "growing");
+  await service.pollFolderArrivals();
+  assert.deepEqual((await call(service, "runs")).runs, []);
+  await service.pollFolderArrivals();
+  const started = (await call(service, "runs")).runs;
+  assert.deepEqual(started.map((run: WorkflowRun) => run.workflow).sort(), ["second", "short"]);
+  for (const run of started) {
+    assert.equal(run.triggerKind, "folder");
+    const done = await until(service, run.id, ended);
+    assert.deepEqual(done.steps[0]!.input, { file: arrival, name: "meeting" });
+  }
+  appendFileSync(arrival, "plugin edited this file");
+  await service.pollFolderArrivals();
+  await service.pollFolderArrivals();
+  assert.equal((await call(service, "runs")).runs.length, 2);
+  await call(service, "disable", { id: "second" });
+  unlinkSync(arrival);
+  await service.pollFolderArrivals();
+  writeFileSync(arrival, "");
+  await service.pollFolderArrivals();
+  await service.pollFolderArrivals();
+  assert.equal((await call(service, "runs", { id: "short" })).runs.length, 2);
+  assert.equal((await call(service, "runs", { id: "second" })).runs.length, 1);
+  const manual = await call(service, "start", { id: "second", input: { file: baseline, name: "manual" } });
+  assert.equal(manual.run.triggerKind, "manual");
+});
+
+test("re-registration disables folder arrivals while existing runs keep their definition", async t => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const { root, open } = openFixture(t, { invoke: async () => { await gate; return { result: {} }; } });
+  const folder = path.join(root, "inbox");
+  mkdirSync(folder);
+  const service = open();
+  const flow = folderFlow(folder);
+  await call(service, "register", { definition: flow });
+  await call(service, "enable", { id: flow.id });
+  try {
+    for (const name of ["first.wav", "second.wav"]) writeFileSync(path.join(folder, name), "");
+    await service.pollFolderArrivals();
+    await service.pollFolderArrivals();
+    const booked = (await call(service, "runs")).runs;
+    assert.deepEqual(booked.map((run: WorkflowRun) => run.state).sort(), ["queued", "running"]);
+    const replacement = { ...flow, name: "Replacement" };
+    assert.equal((await call(service, "register", { definition: replacement })).replaced, true);
+    assert.equal((await call(service, "show", { id: flow.id })).enabled, false);
+    release();
+    for (const run of booked) assert.equal((await until(service, run.id, ended)).definition.name, flow.name);
+    await service.close();
+    const restarted = open();
+    assert.equal((await call(restarted, "show", { id: flow.id })).enabled, false);
+    await call(restarted, "enable", { id: flow.id });
+    await call(restarted, "register", { definition: replacement });
+    assert.equal((await call(restarted, "show", { id: flow.id })).enabled, false);
+    await restarted.close();
+    assert.equal((await call(open(), "show", { id: flow.id })).enabled, false);
+  } finally { release(); }
+});
+
+test("arrival state survives Host restart, and failed state or run writes leave the correct work to retry", async t => {
+  const warnings: string[] = [];
+  const { root, open } = openFixture(t, {}, message => warnings.push(message));
+  const folder = path.join(root, "inbox");
+  const state = path.join(root, "states", "short.json");
+  const runs = path.join(root, "runs");
+  const first = open();
+  await call(first, "register", { definition: folderFlow(folder) });
+  assert.equal((await call(first, "enable", { id: "short" })).code, "folder_unavailable");
+  mkdirSync(folder);
+  mkdirSync(state, { recursive: true });
+  assert.equal((await call(first, "enable", { id: "short" })).receipt.outcome, "failure");
+  assert.equal((await call(first, "show", { id: "short" })).enabled, false);
+  rmdirSync(state);
+  assert.equal((await call(first, "enable", { id: "short" })).status, 200);
+  writeFileSync(path.join(folder, "processed.wav"), "");
+  await first.pollFolderArrivals();
+  await first.pollFolderArrivals();
+  await first.close();
+  writeFileSync(path.join(folder, "offline.wav"), "");
+  const second = open();
+  assert.equal((await call(second, "show", { id: "short" })).enabled, true);
+  const restoreState = obstructRunWrite(state);
+  assert.equal((await call(second, "disable", { id: "short" })).receipt.outcome, "failure");
+  assert.equal((await call(second, "show", { id: "short" })).enabled, true);
+  const savedRuns = `${runs}.saved`;
+  renameSync(runs, savedRuns);
+  writeFileSync(runs, "");
+  await second.pollFolderArrivals();
+  await second.pollFolderArrivals();
+  assert.equal((await call(second, "runs")).runs.length, 1);
+  unlinkSync(runs);
+  renameSync(savedRuns, runs);
+  await second.pollFolderArrivals();
+  await second.pollFolderArrivals();
+  assert.equal((await call(second, "runs")).runs.length, 2);
+  assert.ok(warnings.some(message => message.includes("arrival memory could not be saved")));
+  restoreState();
+  await second.pollFolderArrivals();
+  await second.close();
+  const third = open();
+  await third.pollFolderArrivals();
+  await third.pollFolderArrivals();
+  assert.equal((await call(third, "runs")).runs.length, 2);
+  const restoreDefinition = obstructRunWrite(path.join(root, "definitions", "short.json"));
+  assert.equal((await call(third, "remove", { id: "short" })).receipt.outcome, "failure");
+  assert.equal((await call(third, "show", { id: "short" })).enabled, true);
+  restoreDefinition();
+  await third.close();
+  const fourth = open();
+  assert.equal((await call(fourth, "show", { id: "short" })).enabled, true);
+  assert.equal((await call(fourth, "remove", { id: "short" })).status, 200);
+  assert.throws(() => readFileSync(state), { code: "ENOENT" });
+  assert.deepEqual((await call(fourth, "list")).workflows, []);
+  await fourth.close();
+  assert.equal((await call(open(), "show", { id: "short" })).status, 404);
+});
+
+test("folder enable respects Host roots and polling warns once during a missing-folder episode", async t => {
+  const warnings: string[] = [];
+  const { root, open } = openFixture(t, {}, message => warnings.push(message));
+  const allowed = path.join(root, "allowed");
+  const folder = path.join(allowed, "inbox");
+  const outside = path.join(root, "outside");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(outside);
+  const service = open(new RootAccess([allowed]));
+  await call(service, "register", { definition: folderFlow(outside, "outside") });
+  assert.equal((await call(service, "enable", { id: "outside" })).code, "folder_unavailable");
+  await call(service, "register", { definition: folderFlow(folder) });
+  assert.equal((await call(service, "enable", { id: "short" })).status, 200);
+  rmdirSync(folder);
+  await service.pollFolderArrivals();
+  await service.pollFolderArrivals();
+  assert.equal(warnings.length, 1);
+  assert.equal((await call(service, "show", { id: "short" })).enabled, true);
+  mkdirSync(folder);
+  writeFileSync(path.join(folder, "new.wav"), "");
+  await service.pollFolderArrivals();
+  await service.pollFolderArrivals();
+  assert.equal((await call(service, "runs")).runs.length, 1);
+});
 
 test("a run passes values through short and long steps, stops at a failed step and retries from it", async t => {
   const { open, log } = await fixture(t);
@@ -182,9 +352,9 @@ test("registration refuses invalid workflow files with every reason", async t =>
   assert.match(refused.issues[4].message, /"words" is not declared/);
   assert.match(refused.issues[6].message, /installed, enabled plugin/);
 
-  const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [], steps: [{ id: "ok", kind: "assistant" }] } });
+  const later = await call(service, "register", { definition: { id: "later", name: "Later", triggers: [{ kind: "schedule" }], steps: [{ id: "ok", kind: "assistant" }] } });
   assert.deepEqual(later.issues, [
-    { path: "triggers", message: "\"triggers\" is not supported yet. Workflows start manually." },
+    { path: "triggers[0].kind", message: "Trigger kind \"schedule\" is not supported yet. Use \"folder\"." },
     { path: "steps[0].kind", message: "Step kind \"assistant\" is not supported yet. Use \"plugin\" or \"approval\"." },
   ]);
 
@@ -534,11 +704,12 @@ test("a cancellation or shutdown during plugin lookup prevents the pending call"
   }
 });
 
-test("opening the workflow service skips malformed definitions and run records", async t => {
+test("opening the workflow service preserves malformed definitions, run records and arrival state", async t => {
   const warnings: string[] = [];
   const { root, open, runFile } = openFixture(t, {}, message => warnings.push(message));
   const service = open();
   await call(service, "register", { definition: SHORT });
+  await call(service, "enable", { id: SHORT.id });
   const { run } = await call(service, "start", { id: SHORT.id });
   const finished = await until(service, run.id, ended);
   await service.close();
@@ -547,15 +718,21 @@ test("opening the workflow service skips malformed definitions and run records",
   const brokenId = "00000000-0000-0000-0000-000000000001";
   const badDefinition = JSON.stringify({ ...SHORT, id: "broken", steps: [null] });
   const badRun = JSON.stringify({ ...finished, id: brokenId, state: "running", steps: [null] });
+  const brokenState = path.join(root, "states", `${SHORT.id}.json`);
+  const badState = JSON.stringify({ enabled: "yes", processed: [null] });
   writeFileSync(brokenDefinition, badDefinition);
   writeFileSync(runFile(brokenId), badRun);
+  writeFileSync(brokenState, badState);
   const recovered = open();
   assert.deepEqual((await call(recovered, "list")).workflows.map((workflow: { id: string }) => workflow.id), [SHORT.id]);
   assert.deepEqual((await call(recovered, "runs")).runs.map((run: WorkflowRun) => run.id), [run.id]);
   assert.ok(warnings.some(message => message.includes("broken.json")));
   assert.ok(warnings.some(message => message.includes(`${brokenId}.json`)));
+  assert.ok(warnings.some(message => message.includes(`Workflow state for ${SHORT.id}`)));
+  assert.equal((await call(recovered, "show", { id: SHORT.id })).enabled, false);
   assert.equal(readFileSync(brokenDefinition, "utf8"), badDefinition);
   assert.equal(readFileSync(runFile(brokenId), "utf8"), badRun);
+  assert.equal(readFileSync(brokenState, "utf8"), badState);
 });
 
 test("recovery completes a run with only successful steps and retry never replays those steps", async t => {
@@ -603,6 +780,11 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
   ] }));
   writeFileSync(input, JSON.stringify({ name: "cli" }));
   assert.equal((await cli("register", file)).code, 0);
+  const enabled = await cli("enable", "short");
+  assert.equal(enabled.code, 0);
+  assert.equal(enabled.value.receipt.operation, "workflows.enable");
+  assert.equal((await cli("show", "short")).value.enabled, true);
+  assert.equal((await cli("disable", "short")).value.receipt.operation, "workflows.disable");
   const started = await cli("start", "short", "--input", input);
   assert.equal(started.code, 0);
   assert.equal(started.value.target, origin);
