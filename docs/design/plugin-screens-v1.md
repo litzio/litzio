@@ -128,9 +128,9 @@ SDK 0.38.0 이상에서 화면은 현재 창의 리치오 표시 언어를 `lang
 
 ## 화면의 미저장 변경 (#2316)
 
-화면은 미저장 변경이 생기면 `setUnsaved(true)`, 저장을 마치거나 변경을 되돌리면 `setUnsaved(false)`를 호출한다. SDK 타입 `ScreenSetUnsaved`의 현재 서명은 `setUnsaved(unsaved: boolean, options?: { save?: () => boolean | Promise<boolean> }): void`다. SDK 0.40.0부터 미저장 값을 보고할 수 있고, SDK 0.45.0부터 `setUnsaved(true, { save })`로 탭을 닫을 때 실행할 저장 함수를 등록할 수 있다. 각 화면 인스턴스에는 가장 최근 호출이 적용된다. `setUnsaved(false)` 또는 `save` 없이 호출하면 저장 함수가 해제된다. 숨긴 탭과 같은 플러그인의 파일별 탭은 각자 값을 유지한다. 화면이 처음 열릴 때와 reload 뒤에는 미저장 변경과 함수가 없으며, 내려간 화면의 늦은 호출은 무시한다.
+화면은 미저장 변경이 생기면 `setUnsaved(true)`, 저장을 마치거나 변경을 되돌리면 `setUnsaved(false)`를 호출한다. SDK 타입 `ScreenSetUnsaved`의 현재 서명은 `setUnsaved(unsaved: boolean, options?: { save?: () => boolean | Promise<boolean> }): void`다. SDK 0.40.0부터 미저장 값을 보고할 수 있고, SDK 0.46.0부터 `setUnsaved(true, { save })`로 탭을 닫을 때 실행할 저장 함수를 등록할 수 있다. 각 화면 인스턴스에는 가장 최근 호출이 적용된다. `setUnsaved(false)` 또는 `save` 없이 호출하면 저장 함수가 해제된다. 숨긴 탭과 같은 플러그인의 파일별 탭은 각자 값을 유지한다. 화면이 처음 열릴 때와 reload 뒤에는 미저장 변경과 함수가 없으며, 내려간 화면의 늦은 호출은 무시한다.
 
-SDK 0.39 이하 Host와 호환하려면 `setUnsaved?.(dirty, { save })`처럼 선택 호출을 쓴다. SDK 0.40~0.44 Host는 둘째 인자를 무시해 **변경을 버리고 닫기**와 **취소**를 제공한다. 플러그인에 필요한 최소 SDK를 신분증 `description`과 배포 안내에 명시하고 그 버전 이상을 배포 꾸러미의 `--min-sdk`로 지정한다.
+SDK 0.39 이하 Host와 호환하려면 `setUnsaved?.(dirty, { save })`처럼 선택 호출을 쓴다. SDK 0.40~0.45 Host는 둘째 인자를 무시해 **변경을 버리고 닫기**와 **취소**를 제공한다. 플러그인에 필요한 최소 SDK를 신분증 `description`과 배포 안내에 명시하고 그 버전 이상을 배포 꾸러미의 `--min-sdk`로 지정한다.
 
 미저장 화면 탭은 문서 탭과 같은 점을 표시한다. 탭 닫기 버튼·단축키·명령은 문서 탭과 같은 공용 확인을 연다. 저장 함수가 있으면 문서 탭과 같은 **저장**, **저장 안 함**, **취소**를 제공하고, 함수가 없으면 **변경을 버리고 닫기**와 **취소**를 제공한다. 여러 탭을 닫을 때는 문서와 화면을 탭 순서대로 확인한다. 취소한 탭은 열린 채로 두고 남은 탭의 확인으로 넘어간다.
 
