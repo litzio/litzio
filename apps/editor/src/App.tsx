@@ -639,9 +639,9 @@ function EditorApp() {
   const [continuationPending, setContinuationPending] = useState(false);
   const continuationRunning = useRef(false);
   const continuationReturnFocus = useRef<HTMLElement | null>(null);
-  const [screenUnsaved, setScreenUnsaved] = useState(() => new Map<string, ScreenUnsaved>());
-  // Window-close handlers must see the latest report even before React commits the tab indicator.
-  const screenUnsavedRef = useRef(screenUnsaved);
+  // Close handlers read the latest report, including reports made before React renders the indicator.
+  const screenUnsavedRef = useRef(new Map<string, ScreenUnsaved>());
+  const screenUnsaved = screenUnsavedRef.current;
   function reportScreenUnsaved(id: string, unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void {
     const previous = screenUnsavedRef.current;
     const report = previous.get(id);
@@ -651,7 +651,9 @@ function EditorApp() {
     if (unsaved) next.set(id, { lifetime, save });
     else next.delete(id);
     screenUnsavedRef.current = next;
-    setScreenUnsaved(next);
+    // Screens can register a fresh callback on every render. Only dirty state, lifetime and
+    // Save availability change the shell, so a callback replacement cannot trigger another render.
+    if (!unsaved || report?.lifetime !== lifetime || Boolean(report.save) !== Boolean(save)) refreshShell();
   }
   const emptyEditorRef = useRef<DocumentEditorHandle>(null);
   const emptyImageRef = useRef<HTMLElement | null>(null);

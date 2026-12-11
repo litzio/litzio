@@ -68,6 +68,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved,pickPath,storage}) {
     const h = React.createElement;
     const [label,setLabel] = React.useState('');
+    const [dirty,setDirty] = React.useState(false);
     const [response,setResponse] = React.useState('none');
     const saves = {
       none: undefined,
@@ -77,13 +78,14 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       succeed: () => true,
       wait: async () => { await storage.set('measurement',label); return true; },
     };
+    React.useLayoutEffect(() => { setUnsaved?.(dirty,{save:saves[response]}); });
     const fieldName = language === 'ko' ? '측정 이름' : 'Measurement name';
     return h(ui.ScreenLayout,null,
-      h('label',null,fieldName,h(ui.Input,{value:label,'data-reports-unsaved':typeof setUnsaved === 'function',onChange:event=>{setLabel(event.target.value);setUnsaved?.(true);}})),
+      h('label',null,fieldName,h(ui.Input,{value:label,'data-reports-unsaved':typeof setUnsaved === 'function',onChange:event=>{setLabel(event.target.value);setDirty(true);}})),
       label && h(ui.Select,{label:'Save response',value:response,
         options:[['none','No save'],['choose','Choose location'],['decline','Decline'],['fail','Fail'],['succeed','Succeed'],['wait','Wait for storage']].map(([value,label])=>({value,label})),
-        onValueChange:value=>{setResponse(value);setUnsaved?.(true,{save:saves[value]});}}),
-      h(ui.Button,{onClick:()=>setUnsaved?.(false)},language === 'ko' ? '변경 표시 지우기' : 'Clear unsaved state'));
+        onValueChange:setResponse}),
+      h(ui.Button,{onClick:()=>setDirty(false)},language === 'ko' ? '변경 표시 지우기' : 'Clear unsaved state'));
   }}`;
   let probeDocumentPath;
   let shortcutDocumentPath;
@@ -374,11 +376,13 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     try {
       await measurementName.fill('Saving previous revision');
       await chooseSaveResponse('Wait for storage');
+      await measurementName.fill('Latest draft');
       await closeMeasurements.click();
       const saving = page.waitForRequest(request => request.url().endsWith('/api/plugins') &&
         request.method() === 'POST' && request.postDataJSON()?.action === 'screen-storage');
       await saveScreen.click();
       const storage = await saving;
+      expect(storage.postDataJSON().value).toBe('Latest draft');
       await expect(saveScreen).toBeDisabled();
       await expect(dontSaveScreen).toBeDisabled();
       await page.keyboard.press('Escape');
