@@ -58,7 +58,7 @@ export async function query(
 export type { Preset };
 export type Candidate = (
   | { source: "user" }
-  | { source: "plugin"; plugin: string; id: string; label: string }
+  | { source: "plugin"; plugin: string; pluginName: string; id: string; label: string }
 ) & { name: string; preset: Preset; matched: string[]; missing: string[] };
 export type PresetList = { candidates: Candidate[]; invalid: string[]; receipt: Info["receipt"] };
 

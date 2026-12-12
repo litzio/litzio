@@ -98,7 +98,7 @@ export function Presets({ source, revision, disabled, layout, apply }: Props) {
           event.preventDefault();
           if (!name.trim() || !hasLayout || pending) return;
           setError("");
-          if (list?.candidates.some(c => c.name === name)) confirm({ kind: "overwrite", name });
+          if (list?.candidates.some(c => c.source === "user" && c.name === name)) confirm({ kind: "overwrite", name });
           else void run();
         }}>
           <Input value={name} disabled={pending || !hasLayout} aria-label={t("Preset name")}
@@ -116,7 +116,7 @@ export function Presets({ source, revision, disabled, layout, apply }: Props) {
               if (hasLayout || c.missing.length) confirm(action);
               else void run(action);
             }}>
-              <span>{c.source === "plugin" ? <>{c.label}<small>{c.name}</small></> : c.name}</span>
+              <span>{c.source === "plugin" ? <>{c.label}<small>{c.pluginName}</small></> : c.name}</span>
               <small>{t("{{matched}}/{{total}} match", { matched: c.matched.length, total: c.matched.length + c.missing.length })}</small>
             </Button>
             {c.source === "user" && <Button variant="ghost" size="icon-sm" disabled={pending} aria-label={t("Delete preset {{name}}", { name: c.name })}
@@ -133,7 +133,7 @@ export function Presets({ source, revision, disabled, layout, apply }: Props) {
           title={choice.kind === "delete" ? t("Delete preset?") : choice.kind === "overwrite" ? t("Overwrite preset?") :
             hasLayout ? t("Replace the current layout?") : t("Apply matching signals?")}
           description={choice.kind === "apply" ? choice.candidate.source === "plugin"
-            ? choice.candidate.label + " · " + choice.candidate.name : choice.candidate.name : choice.name}
+            ? choice.candidate.label + " · " + choice.candidate.pluginName : choice.candidate.name : choice.name}
           action={choice.kind === "delete" ? t("Delete") : choice.kind === "overwrite" ? t("Overwrite") : t("Apply")}
           pending={pending} error={error} returnFocus={trigger}
           onClose={() => { confirm(undefined); setError(""); }}

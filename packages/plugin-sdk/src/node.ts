@@ -16,7 +16,7 @@ export function readTimeseriesPresets(directory: string, manifest: PluginManifes
       throw new Error("Expected a preset file inside the plugin directory");
     }
     const { source, revision } = readSource(target);
-    return { plugin: manifest.id, id, label, revision, preset: timeseriesPresetSchema.parse(JSON.parse(source)) };
+    return { plugin: manifest.id, pluginName: manifest.name, id, label, revision, preset: timeseriesPresetSchema.parse(JSON.parse(source)) };
   });
 }
 

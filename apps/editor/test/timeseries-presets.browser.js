@@ -44,7 +44,10 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await menu.click();
     await expect(button("Delete preset Overview")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Delete preset / })).toHaveCount(1);
-    for (const key of ["timing", "voltage"]) await expect(page.getByText(id + "/" + key)).toBeVisible();
+    for (const label of ["Timing trace", "Voltage trace"]) {
+      await expect(page.getByRole("button", { name: new RegExp(label) }).getByText("Signals", { exact: true })).toBeVisible();
+    }
+    await expect(page.getByText(/fixture\.signals\//)).toHaveCount(0);
     if (screenshots) {
       for (const theme of ["light", "dark"]) {
         await page.evaluate(async mode => (await import("/src/theme.ts")).applyTheme(mode), theme);
@@ -54,6 +57,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     }
     for (const [label, name] of [["Timing trace", "Seconds"], ["Voltage trace", "Voltage"]]) {
       await page.getByRole("button", { name: new RegExp(label) }).click();
+      await expect(page.getByText(label + " · Signals", { exact: true })).toBeVisible();
       await button("Apply").click();
       await expect(button("Remove " + name)).toBeVisible();
       await menu.click();
@@ -62,7 +66,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await manage({ action: "disable", id });
     await menu.click();
     await expect(button("Delete preset Overview")).toBeVisible();
-    await expect(page.getByText(/^fixture\.signals\//)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Timing trace|Voltage trace/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
   } finally {
     await manage({ action: "unregister", id });
