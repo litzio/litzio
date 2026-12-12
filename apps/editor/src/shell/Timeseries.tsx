@@ -3,6 +3,7 @@ import { Plus, X, Maximize2 } from "lucide-react";
 import type { HostClient } from "../host-client.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
 import "./timeseries.css";
 
 type Props = { client: HostClient; root: string; path: string };
@@ -13,6 +14,105 @@ const fmt = (n?: number) => (n == null ? "—" : String(Number(n.toPrecision(9))
 const left = 84,
   right = 24;
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
+
+type Bounds = [number, number];
+const bottomMargin = 28;
+
+function ticks(min: number, max: number, count: number) {
+  const target = (max - min) / Math.max(2, count);
+  const exponent = Math.floor(Math.log10(target));
+  const unit = 10 ** exponent;
+  const multiple = [1, 2, 5, 10].find((n) => n * unit >= target) ?? 10;
+  const step = multiple * unit;
+  const digits = Math.max(0, -exponent - (multiple === 10 ? 1 : 0));
+  // Index the grid directly so panning never accumulates rounding errors.
+  const first = Math.ceil(min / step - 1e-8);
+  const last = Math.floor(max / step + 1e-8);
+  const result = [];
+  for (let j = 0; j <= last - first && j <= count + 2; j++) {
+    const value = (first + j) * step;
+    result.push({ value, label: value.toFixed(Math.min(100, digits)) });
+  }
+  return result;
+}
+
+type AxisEdit = { graph?: number; bounds: Bounds; apply: (bounds?: Bounds) => void };
+
+function AxisDialog({ edit, close }: { edit: AxisEdit; close: () => void }) {
+  const [error, setError] = useState("");
+  const horizontal = edit.graph === undefined;
+  const labels = horizontal ? ["시작", "끝"] : ["최소", "최대"];
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>{horizontal ? "X축 범위 · 모든 그래프" : `Y축 범위 · 그래프 ${edit.graph! + 1}`}</DialogTitle>
+        <form
+          className="grid gap-4"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const [low, high] = Array.from(
+              e.currentTarget.querySelectorAll("input"),
+              (input) => input.valueAsNumber,
+            );
+            if (!Number.isFinite(low) || !Number.isFinite(high) || !Number.isFinite(high - low))
+              return setError("범위에 숫자를 입력하세요.");
+            if (low >= high)
+              return setError(
+                horizontal ? "끝 값을 시작 값보다 크게 입력하세요." : "최댓값을 최솟값보다 크게 입력하세요.",
+              );
+            edit.apply([low, high]);
+            close();
+          }}
+        >
+          <div className="grid grid-cols-2 gap-3">
+            {labels.map((label, i) => (
+              <label key={label} className="grid gap-2">
+                {label}
+                <Input
+                  type="number"
+                  step="any"
+                  defaultValue={edit.bounds[i]}
+                  aria-invalid={!!error}
+                  onChange={() => setError("")}
+                />
+              </label>
+            ))}
+          </div>
+          {error && (
+            <div role="alert" className="text-destructive">
+              {error}
+            </div>
+          )}
+          <DialogFooter>
+            {!horizontal && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mr-auto"
+                onClick={() => {
+                  edit.apply();
+                  close();
+                }}
+              >
+                자동
+              </Button>
+            )}
+            <Button type="button" variant="ghost" onClick={close}>
+              취소
+            </Button>
+            <Button type="submit">{horizontal ? "적용" : "고정"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 async function request({ client, path, root }: Props, params: object, measure = false): Promise<Result> {
   const res = await client.request("/api/timeseries/" + (measure ? "measure" : "view"), {
@@ -95,7 +195,9 @@ function Plots(
   const metrics = useRef<HTMLSpanElement>(null);
   const table = useRef<HTMLTableSectionElement>(null);
   const caption = useRef<HTMLSpanElement>(null);
-  const range = useRef<number[]>([]);
+  const range = useRef<Bounds>([0, 1]);
+  const fixedY = useRef<(Bounds | undefined)[]>([]);
+  const [edit, setEdit] = useState<AxisEdit>();
   const cursors = useRef<number[]>([]);
   const tool = useRef(-1);
   const [mode, setMode] = useState(-1);
@@ -143,6 +245,7 @@ function Plots(
     const x = (t: number) => left + ((t - range.current[0]) * width) / (range.current[1] - range.current[0]);
     const at = (px: number) => range.current[0] + ((px - left) * (range.current[1] - range.current[0])) / width;
     const parameters = () => ({ axis: time.name, signals: names, preview });
+    const displayedY: Bounds[] = [];
     function draw() {
       if (width < 1) return;
       const [a, b] = cursors.current;
@@ -180,37 +283,36 @@ function Plots(
           min -= 1;
           max += 1;
         }
-        const bottom = h - 28;
+        const fixed = fixedY.current[i];
+        if (fixed) [min, max] = fixed;
+        displayedY[i] = [min, max];
+        const bottom = h - bottomMargin;
         const y = (v: number) => bottom - ((bottom - 24) * (v - min)) / (max - min);
         ctx.fillStyle = ink("text-muted");
         ctx.strokeStyle = ink("border-subtle");
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
         ctx.beginPath();
-        for (let j = 0; j <= 4; j++) {
-          const v = min + ((max - min) * j) / 4;
-          ctx.fillText(String(Number(v.toPrecision(6))), left - 10, y(v), left - 16);
-          ctx.moveTo(left, y(v));
-          ctx.lineTo(left + width, y(v));
+        ctx.fillStyle = ink(fixed ? "interaction" : "text-muted");
+        ctx.fillText(fixed ? "Y축 고정" : "Y축 자동", left - 10, 9);
+        ctx.fillStyle = ink("text-muted");
+        for (const { value, label } of ticks(min, max, Math.max(3, Math.floor((bottom - 24) / 40)))) {
+          ctx.fillText(label, left - 10, y(value), left - 16);
+          ctx.moveTo(left, y(value));
+          ctx.lineTo(left + width, y(value));
         }
-        const ticks = Math.max(1, Math.floor(width / 118));
-        for (let j = 0; j <= ticks; j++) {
-          const p = left + (width * j) / ticks;
-          ctx.textAlign = j === 0 ? "left" : j === ticks ? "right" : "center";
-          const digits = clamp(1 - Math.floor(Math.log10((end - start) / ticks)), 0, 12);
-          ctx.fillText(
-            String(Number((start + ((end - start) * j) / ticks).toFixed(digits))),
-            p,
-            h - 12,
-            (width / ticks) * (ticks === 1 ? 0.45 : 0.66),
-          );
+        for (const { value, label } of ticks(start, end, Math.max(2, Math.floor(width / 96)))) {
+          const p = x(value);
+          const half = Math.min(ctx.measureText(label).width / 2, width / 5);
+          ctx.textAlign = "center";
+          ctx.fillText(label, clamp(p, half + 4, w - half - 4), h - 12, width * 0.4);
           ctx.moveTo(p, 24);
           ctx.lineTo(p, bottom);
         }
         ctx.stroke();
         ctx.save();
         ctx.beginPath();
-        ctx.rect(left, 0, width + 1, bottom + 2);
+        ctx.rect(left, 23, width + 1, bottom - 22);
         ctx.clip();
         for (const { name, k, step } of group) {
           ctx.beginPath();
@@ -348,7 +450,13 @@ function Plots(
       change(anchor - ((anchor - s) * span) / (t - s), span);
     }
     let drag: { cursor: number; origin: number; start: number; span: number } | undefined;
+    function axisAt(e: MouseEvent) {
+      const canvas = e.target as HTMLCanvasElement;
+      if (e.offsetY >= canvas.clientHeight - bottomMargin) return "x";
+      if (px(e) < left) return "y";
+    }
     function down(e: PointerEvent) {
+      if (axisAt(e)) return;
       const p = px(e);
       const cursor = tool.current >= 0 ? tool.current : cursors.current.findIndex((t) => Math.abs(x(t) - p) <= 8);
       drag = { cursor, origin: p, start: range.current[0], span: range.current[1] - range.current[0] };
@@ -358,13 +466,15 @@ function Plots(
     function move(e: PointerEvent) {
       const p = px(e);
       (e.target as HTMLElement).style.cursor =
-        tool.current >= 0
-          ? "crosshair"
-          : cursors.current.some((t) => Math.abs(x(t) - p) <= 8)
-            ? "ew-resize"
-            : drag
-              ? "grabbing"
-              : "grab";
+        !drag && axisAt(e)
+          ? "pointer"
+          : tool.current >= 0
+            ? "crosshair"
+            : cursors.current.some((t) => Math.abs(x(t) - p) <= 8)
+              ? "ew-resize"
+              : drag
+                ? "grabbing"
+                : "grab";
       if (!drag) return;
       if (drag.cursor < 0) change(drag.start - ((p - drag.origin) * drag.span) / width, drag.span);
       else {
@@ -382,7 +492,31 @@ function Plots(
       c.onpointerdown = down;
       c.onpointermove = move;
       c.onlostpointercapture = up;
-      c.ondblclick = reset.current;
+      c.ondblclick = (e) => {
+        const axis = axisAt(e);
+        if (!axis) return reset.current();
+        const i = canvases.indexOf(c);
+        if (axis === "x") {
+          setEdit({
+            bounds: range.current,
+            apply: (bounds) => {
+              if (bounds) {
+                range.current = bounds;
+                view();
+              }
+            },
+          });
+        } else {
+          setEdit({
+            graph: i,
+            bounds: displayedY[i],
+            apply: (bounds) => {
+              fixedY.current[i] = bounds;
+              draw();
+            },
+          });
+        }
+      };
     }
     const resize = new ResizeObserver(() => {
       width = first.clientWidth - left - right;
@@ -411,6 +545,7 @@ function Plots(
   }, [groups, columns, time, preview]);
   return (
     <>
+      {edit && <AxisDialog edit={edit} close={() => setEdit(undefined)} />}
       <div className="ts-row ts-controls">
         <label>
           시간축{" "}
@@ -453,7 +588,7 @@ function Plots(
       {error && <div role="alert">{error}</div>}
       <div className="ts-main">
         <aside>
-          <div className="type-item-name">그래프 {active + 1} 신호</div>
+          <div className="type-item-name">그래프 {active + 1}에 추가</div>
           <Input
             compact
             value={filter}
@@ -499,6 +634,7 @@ function Plots(
                   variant="ghost"
                   aria-label="그래프 삭제"
                   onClick={() => {
+                    fixedY.current.splice(i, 1);
                     setGroups(groups.filter((_, j) => i !== j));
                     select(0);
                   }}
