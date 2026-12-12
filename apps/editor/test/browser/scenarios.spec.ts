@@ -273,7 +273,7 @@ for (const name of scenarios) {
         ],
       });
       writeFileSync(path.join(pluginDirectory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
-      writeFileSync(path.join(pluginDirectory, "voltage.json"), JSON.stringify({ graphs: [{ signals: ["Voltage"] }] }));
+      writeFileSync(path.join(pluginDirectory, "voltage.json"), JSON.stringify({ graphs: [{ signals: ["Voltage"] }], colors: { Voltage: "red" } }));
       writeFileSync(path.join(pluginDirectory, "timing.json"), JSON.stringify({ graphs: [{ signals: ["Seconds"] }] }));
     }
     if (name === "plugin-multi-screens") {

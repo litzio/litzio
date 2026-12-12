@@ -20,6 +20,8 @@ test("time series declarations validate relative files and the shared layout", (
   try {
     writeFileSync(join(directory, item.file), JSON.stringify({ graphs: [{ signals: ["A"], y: [1, 0] }] }));
     assert.throws(() => readTimeseriesPresets(directory, parse(item.file)), /graphs/);
+    writeFileSync(join(directory, item.file), JSON.stringify({ graphs: [{ signals: ["A"] }], colors: { A: "pink" } }));
+    assert.throws(() => readTimeseriesPresets(directory, parse(item.file)), /colors/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

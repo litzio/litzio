@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
 import { info, inspect, QueryError, type Info, type Preset, type Preview, type Reading, type Source } from "./api.ts";
 import { problem, useProgress } from "./useSeries.ts";
+import { manualColors } from "./draw.ts";
 import { Charts } from "./Charts.tsx";
 import { ReadingDialog } from "./ReadingDialog.tsx";
 import "./viewer.css";
@@ -21,6 +22,7 @@ export default function Viewer({ client, path, initial }: Source & { initial: In
 
   function open(next: Info, reading: Reading, preset?: Preset) {
     if (current && next.receipt.revision !== current.initial.receipt.revision) throw new QueryError("changed", "changed");
+    if (preset) setManual(manualColors(preset));
     setCurrent({ generation: (current?.generation ?? 0) + 1, initial: next, timeColumn: reading.timeColumn, preset });
     setPreview(undefined);
     setError("");
