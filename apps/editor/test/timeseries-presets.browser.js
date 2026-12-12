@@ -121,7 +121,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(button("Hide measurements")).toBeVisible();
   await button("Close Full.csv").click();
   await tree("Partial.csv").click();
-  await expect(axis).toHaveValue("Time");
+  await expect(axis).toHaveValue("Elapsed Time");
   await menu.click();
   await expect(page.getByText("1/2 match")).toBeVisible();
   await page.getByText(pair, { exact: true }).click();
@@ -137,7 +137,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(page.getByText("1/1 match")).toBeVisible();
   await page.getByText("Overview", { exact: true }).click();
   await button("Apply").click();
-  await expect(axis).toHaveValue("Time");
+  await expect(axis).toHaveValue("Elapsed Time");
   await expect(button("Remove Voltage")).toBeVisible();
   await menu.click();
   await expect(page.getByText("1/1 match")).toBeVisible();

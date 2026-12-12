@@ -312,16 +312,18 @@ test("timeseries previews partial rows but refuses measurements beyond the conve
   assert.equal((await complete({ timeColumn: "alt", action: "info" })).groups?.[0].axis.start, 5);
   assert.equal(fs.readFileSync(file, "utf8"), source);
   writeFileSync(file, "\uFEFFtime,x'v\r\n1,7\r\n");
-  const rebuilt = await run();
+  assert.equal((await run({ action: "info" })).code, "settings");
+  const rebuilt = await run({ timeColumn: "time" });
   assert.equal(rebuilt.groups?.[0].axis.name, "time");
   assert.equal(rebuilt.receipt.reused, false);
   assert.notEqual(rebuilt.receipt.revision, full.receipt.revision);
   assert.deepEqual(rebuilt.groups?.[0].data, [{ name: "x'v", count: 1, mean: 7, rms: 7, min: 7, max: 7 }]);
-  assert.deepEqual((await run({ start: 2 })).groups?.[0].data, [{ name: "x'v", count: 0, mean: null, rms: null, min: null, max: null }]);
+  assert.deepEqual((await run({ start: 2, timeColumn: "time" })).groups?.[0].data, [{ name: "x'v", count: 0, mean: null, rms: null, min: null, max: null }]);
   for (const [csv, code] of [["0,1\n1,2", "csv"], ["t,v\n0,", "csv"], ["t,v\n1,text", "csv"],
-    ["t,v\n1,NaN", "csv"], ["t,v\n1,2\n0,3", "time"], ["t,v\n9007199254740993,1", "time"]]) {
+    ["t,v\n1,NaN", "csv"], ["t,v\n1,Infinity", "csv"], ["t,v\n1,2\n1,3", "time"],
+    ["t,v\n1,2\n,3", "time"], ["t,v\n1,2\nabc,3", "time"], ["t,v\n1,2\n2,3,4", "csv"], ["t,v\n1,2\n0,3", "time"], ["t,v\n9007199254740993,1", "time"]]) {
     writeFileSync(file, csv);
-    assert.equal((await run({ action: "info" })).code, code, csv);
+    assert.equal((await run({ action: "info", timeColumn: "t" })).code, code, csv);
   }
 });
 
@@ -337,7 +339,7 @@ test("timeseries cache protects conversions and readers, trims by use and rebuil
     else process.env.LITZIO_TIMESERIES_CACHE_BYTES = original;
     await cache.close();
   });
-  const measure = (path: string) => executeTimeseries({ action: "measure", path, signals: ["v"], start: 1, end: 3 }, null, cache);
+  const measure = (path: string) => executeTimeseries({ action: "measure", path, timeColumn: "t", signals: ["v"], start: 1, end: 3 }, null, cache);
   const converting = measure(a);
   assert.deepEqual(cache.clear(), { removed: 0, skipped: 1 });
   const first = await converting;
@@ -392,7 +394,7 @@ test("timeseries cache protects conversions and readers, trims by use and rebuil
 test("timeseries CLI sends the selection to the chosen Host and preserves Root refusals", async t => {
   const root = path.join(fixtures, "series-root");
   mkdirSync(root);
-  const timeseries = createSeriesCache(path.join(fixtures, "cli-series-cache"), 8);
+  const timeseries = createSeriesCache(path.join(fixtures, "cli-series-cache"), 32);
   const access = new RootAccess([root]);
   const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
     Infinity, undefined, undefined, { timeseries, timeseriesPresets: path.join(fixtures, "timeseries-presets") }));
@@ -401,7 +403,7 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
   const file = path.join(root, "signal.csv");
   const input = path.join(fixtures, "series.json");
-  writeFileSync(file, "t,v\n1,4\n2,8\n");
+  writeFileSync(file, "description".padEnd(23) + "\nt,v\n1,4\n2,8\n");
   const args = ["timeseries", "view", "--input", input, "--host", origin, "--json"];
   let stdout = "";
   const write = process.stdout.write.bind(process.stdout);
@@ -411,15 +413,15 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   });
   let progress = "";
   t.mock.method(process.stderr, "write", (text: string) => { progress += text; return true; });
-  const query = { path: file, start: 1, end: 3, signals: ["v"], width: 1 };
+  const query = { path: file, timeColumn: "t", start: 1, end: 3, signals: ["v"], width: 1 };
   writeFileSync(input, JSON.stringify(query));
   assert.equal(await runCliAsync(args), 0, stdout);
   assert.equal(JSON.parse(stdout).conversion.state, "ready");
   assert.equal(JSON.parse(stdout).groups[0].data[0].columns[0].first.value, 4);
   assert.equal(JSON.parse(stdout).groups[0].data[0].columns[0].last.value, 8);
-  assert.match(progress, /8\/12/);
+  assert.match(progress, /32\/36/);
   stdout = progress = "";
-  writeFileSync(file, "t,v\n1,4\n2,100\n");
+  writeFileSync(file, "description".padEnd(23) + "\nt,v\n1,4\n2,100\n");
   assert.equal(await runCliAsync(["timeseries", "measure", ...args.slice(2)]), 0, stdout);
   assert.equal(JSON.parse(stdout).conversion.state, "ready");
   assert.equal(JSON.parse(stdout).groups[0].data[0].mean, 52);
@@ -434,9 +436,57 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   assert.equal((await manage("cache-clear", {}, 1)).code, "request");
   assert.equal((await manage("cache-clear", { path: file })).removed, 1);
   assert.equal((await manage("cache-info", {})).bytes, 0);
+  const sample = path.join(root, "mixed.csv");
+  const base = { path: sample };
+  writeFileSync(sample, "meta\nA;B\n1;2\n2;3\n");
+  const ambiguous = await manage("info", base, 1);
+  assert.equal(ambiguous.code, "settings");
+  assert.deepEqual(ambiguous.preview[1], { row: 2, text: "A;B" });
+  assert.deepEqual(ambiguous.candidates[0].timeColumns, ["A", "B"]);
+  assert.equal((await manage("cache-info", {})).entries, 0);
+  const csv = { headerRow: 2, delimiter: ";" };
+  const manual = { ...base, csv, timeColumn: "B" };
+  assert.equal((await manage("info", manual)).groups[0].axis.name, "B");
+  assert.equal((await manage("info", { ...manual, csv: { ...csv, axis: "row" } }, 1)).code, "request");
+  const byRow = { ...base, csv: { ...csv, axis: "row" }, signals: ["A"], start: 2, end: 3 };
+  assert.equal((await manage("measure", byRow)).groups[0].data[0].mean, 2);
+  assert.equal((await manage("cache-clear", base)).removed, 2);
+
+  // First part ends after the missing value. A mixed column becomes text in the next part.
+  writeFileSync(sample, "log\nT\tV\tX\tY\n1\t2\t9\t\n2\t\t8\t\n3\t6\tstatus\t\n4\t7\t4\t\n");
+  const preview = await manage("info", { ...base, preview: true }, 1);
+  assert.deepEqual(preview.candidates[0].names, ["T", "V", "X", "Y"]);
+  assert.equal((await manage("cache-info", {})).entries, 0);
+  const partial = await manage("info", base);
+  assert.deepEqual(partial.csv, { headerRow: 2, delimiter: "\t" });
+  assert.equal(partial.timeColumn, "T");
+  assert.deepEqual(partial.groups[0].signals.map((s: { name: string }) => s.name), ["V", "X", "Y"]);
+  const range = { ...base, signals: ["V"], start: 1, end: 5, width: 4 };
+  const view = await manage("view", range);
+  assert.deepEqual(view.excluded, [{ name: "X", reason: "text", row: 5 }, { name: "Y", reason: "empty" }]);
+  assert.deepEqual(view.groups[0].signals, [{ name: "V", kind: "analog" }]);
+  assert.equal(view.groups[0].data[0].columns[1].gapBefore, true);
+  const explicit = { ...range, csv: partial.csv, timeColumn: "T", width: 1, end: 4 };
+  const aggregate = await manage("view", explicit);
+  assert.equal(aggregate.receipt.reused, true);
+  assert.deepEqual(aggregate.groups[0].data[0].columns, [{ pixel: 0, gapInside: true,
+    first: { time: 1, value: 2 }, min: { time: 1, value: 2 }, last: { time: 3, value: 6 }, max: { time: 3, value: 6 } }]);
+  assert.deepEqual((await manage("measure", explicit)).groups[0].data[0],
+    { name: "V", count: 2, mean: 4, rms: Math.sqrt(20), min: 2, max: 6 });
+  assert.deepEqual((await manage("measure", { ...explicit, start: 2, end: 3 })).groups[0].data[0],
+    { name: "V", count: 0, mean: null, rms: null, min: null, max: null });
+  assert.deepEqual((await manage("view", { ...range, signals: ["X"] }, 1)).excluded, [view.excluded[0]]);
+  const rows = await manage("view", { ...range, csv: { ...partial.csv, axis: "row" }, signals: ["T"] });
+  assert.equal(rows.groups[0].data[0].columns[3].last.time, 4);
+  assert.equal((await manage("cache-clear", base)).removed, 2);
+  writeFileSync(sample, "stamp;v\nMonday;9\nTuesday;1\n");
+  assert.equal((await manage("info", base, 1)).code, "settings");
+  const dates = await manage("measure", { ...byRow, csv: { ...byRow.csv, headerRow: 1 }, signals: ["v"] });
+  assert.deepEqual(dates.excluded, [{ name: "stamp", reason: "text", row: 2 }]);
+  assert.equal(dates.groups[0].data[0].mean, 1);
   const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], collapsed: ["table"] };
   const save = (name: string, preset: object, status = 0) => manage("preset-save", { name, preset }, status);
-  const list = (name?: string) => manage("preset-list", { path: file, name });
+  const list = (name?: string) => manage("preset-list", { path: file, timeColumn: "t", name });
   const saved = await save("부분", preset);
   assert.equal(saved.receipt.operation, "timeseries.preset-save");
   assert.equal(saved.path, path.join(fixtures, "timeseries-presets", "부분.json"));
@@ -460,11 +510,11 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const remaining = await list();
   assert.deepEqual(remaining.invalid, ["axis", "folder"]);
   assert.deepEqual(remaining.candidates, candidates);
-  assert.equal((await manage("preset-list", { path: file, name: "axis" }, 1)).code, "preset");
+  assert.equal((await manage("preset-list", { path: file, timeColumn: "t", name: "axis" }, 1)).code, "preset");
   await manage("preset-save", { name: "부분", preset: full, overwrite: true });
   assert.deepEqual((await list("부분")).candidates[0].preset, full);
   assert.equal((await manage("preset-delete", { name: "부분" })).name, "부분");
-  assert.equal((await manage("preset-list", { path: file, name: "부분" }, 1)).code, "preset");
+  assert.equal((await manage("preset-list", { path: file, timeColumn: "t", name: "부분" }, 1)).code, "preset");
   for (const invalid of [{ ...preset, path: file }, { graphs: [{ signals: ["v"], extra: true }] },
     { graphs: [{ signals: ["v"], y: [2, 1] }] }, { ...preset, collapsed: ["other"] }]) {
     assert.equal((await save("invalid", invalid, 1)).code, "request");

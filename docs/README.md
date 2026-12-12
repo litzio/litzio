@@ -64,7 +64,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | [플러그인 화면 코드](design/plugin-screens-v1.md) | Implemented | React 화면 코드·공통 부품·invoke·receipt, 화면 저장소·피드백의 세 자리, 공식 새 문서 저장·DocumentView(구조를 잠근 내용 편집 포함)·연결 띠·파일/폴더 선택·문서 탭 열기와 비서에게 전달하는 화면이 다루는 파일을 정의한다. 화면은 단일 연결의 고정 client와 열린 폴더 범위를 사용한다. |
 | [업무 흐름](design/workflows-v1.md) | Implemented | 흐름 파일의 형식·등록 검증, 켜기·끄기와 폴더 도착·일정, 플러그인·승인·비서 단계 실행과 복원, Host 공용 작업과 CLI, Editor의 흐름·실행 화면과 승인 대기 알림을 정의한다. |
 | [시계열 뷰어](design/timeseries-viewer-v1.md) | Implemented | CSV 열기 우선순위와 읽기 전용 탭, 그래프·축·커서와 변환 중 측정 표시를 정의한다. |
-| [시계열 조회](design/timeseries-v1.md) | Implemented | 수치 CSV의 시간축과 변환 상태, 보기·측정 Host 작업과 CLI, 구간·숫자·오류 표현을 정의한다. |
+| [시계열 조회](design/timeseries-v1.md) | Implemented | CSV 읽기 설정과 제외 열, 결측과 변환 상태, 보기·측정 Host 작업과 CLI, 구간·숫자·오류 표현을 정의한다. |
 | [HTTP Host](design/http-host-v1.md) | Implemented | daemon CLI·탐색·수명·상태·버전·Root와 HTTP/Origin·프록시 경계, Desktop의 로컬 연결과 단방향 파일 열기를 정의한다. |
 | [Desktop distribution and updates](design/desktop-distribution-v1.md) | Implemented | Windows Electron/NSIS 패키징·Stable/Beta 업데이트·서명·게시와 로컬 daemon 연결·종료 보호를 정의한다. |
 | [Desktop app icon](design/app-icon-v1.md) | Implemented | 승인된 SVG 원본·크기별 ICO, 브랜드 통합·재생성과 픽셀 검사 및 Windows 검증 경계를 정의한다. |

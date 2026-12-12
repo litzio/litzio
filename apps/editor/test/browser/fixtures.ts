@@ -44,7 +44,7 @@ function presetCsv(full: boolean) {
   const extra = "Current_sensor_output_after_temperature_compensation_channel_01";
   const rows = Array.from({ length: 301 }, (_, i) =>
     [i, Math.sin(i / 13), i / 10, ...(full ? [Math.cos(i / 7)] : [])].join(","));
-  const header = full ? "Elapsed,Voltage,Seconds," + extra : "Time,Voltage,Seconds";
+  const header = full ? "Elapsed,Voltage,Seconds," + extra : "Elapsed Time,Voltage,Seconds";
   return [header, ...rows, ""].join("\n");
 }
 

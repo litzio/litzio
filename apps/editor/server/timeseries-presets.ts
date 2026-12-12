@@ -4,7 +4,7 @@ import path from "node:path";
 import { commitFile, createFile, decodeUtf8, textRevision } from "@litzio/file-commit";
 import { timeseriesPresetSchema as layout } from "@litzio/plugin-sdk";
 import { z } from "zod";
-import { defaultAxis, SeriesError } from "./timeseries-cache.ts";
+import { SeriesError } from "./timeseries-cache.ts";
 
 const name = z.string().refine(value =>
   value.length > 0 && value === value.trim() && !value.endsWith(".") && !value.includes("..") &&
@@ -78,7 +78,7 @@ function userNames(directory: string, selected?: string) {
 }
 
 export function listPresets(directory: string, columns: string[], selected?: string,
-  plugins: ReturnType<typeof readTimeseriesPresets> = []) {
+  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback = columns[0]) {
   const entries = plugins.map(item => ({
     ...item, source: "plugin" as const, name: item.plugin + "/" + item.id,
   })).filter(item => !selected || item.name === selected);
@@ -86,7 +86,6 @@ export function listPresets(directory: string, columns: string[], selected?: str
   if (pluginOnly && !entries.length) throw new SeriesError("preset", "조회할 프리셋이 없습니다.");
   const invalid: string[] = [];
   const available = new Set(columns);
-  const fallback = columns[defaultAxis(columns)];
   const candidates = [];
   const users = [];
   for (const name of userNames(directory, selected)) {
