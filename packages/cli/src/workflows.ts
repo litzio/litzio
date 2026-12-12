@@ -3,9 +3,9 @@ import { parseArgs } from "node:util";
 import { decodeUtf8 } from "@litzio/file-commit";
 import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { WORKFLOWS_API } from "../../../apps/editor/shared/workflows.ts";
-import { requestHostJson } from "./host-json-request.ts";
+import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 
-export const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | enable <id> | disable <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run> --host <origin> --json";
+const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | enable <id> | disable <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run> --host <origin> --json";
 const READS = new Set(["list", "show", "runs", "run-show"]);
 // Commands that take one positional target, and the request field it fills.
 const TARGET: Record<string, "id" | "run" | "file"> = { register: "file", show: "id", remove: "id", enable: "id", disable: "id", start: "id", "run-show": "run", cancel: "run", retry: "run" };
@@ -17,10 +17,7 @@ function request(args: string[]) {
     host: { type: "string" }, json: { type: "boolean" }, input: { type: "string" },
   } });
   if (!values.host || !values.json) throw new Error("Use --host <origin> --json.");
-  const origin = new URL(values.host);
-  if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
-    throw new Error("Expected a Host origin.");
-  }
+  const origin = parseHostOrigin(values.host);
   const field = command === undefined ? undefined : TARGET[command];
   const decision = command === "approve" || command === "reject";
   const valid = command === "list" ? targets.length === 0 : command === "runs" ? targets.length <= 1
