@@ -456,6 +456,10 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   assert.equal((await list("none")).reason, "no-match");
   assert.equal((await list("axis")).reason, "missing-axis");
   writeFileSync(axis.path, JSON.stringify({ ...preset, unknown: true }));
+  mkdirSync(path.join(path.dirname(axis.path), "folder.json"));
+  const remaining = await list();
+  assert.deepEqual(remaining.invalid, ["axis", "folder"]);
+  assert.deepEqual(remaining.candidates, candidates);
   assert.equal((await manage("preset-list", { path: file, name: "axis" }, 1)).code, "preset");
   await manage("preset-save", { name: "부분", preset: full, overwrite: true });
   assert.deepEqual((await list("부분")).candidates[0].preset, full);

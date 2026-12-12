@@ -75,14 +75,23 @@ function readPreset(directory: string, name: string) {
 
 export function listPresets(directory: string, columns: string[], selected?: string) {
   const exists = directoryExists(directory);
-  if (!exists && !selected) return { candidates: [] };
+  const invalid: string[] = [];
+  if (!exists && !selected) return { candidates: [], invalid };
   const names = selected ? [selected] : readdirSync(directory).filter(file => file.endsWith(".json"))
     .map(file => file.slice(0, -5)).filter(value => name.safeParse(value).success).sort();
   const available = new Set(columns);
   const fallback = columns[defaultAxis(columns)];
   const candidates = [];
   for (const name of names) {
-    const { preset, revision } = readPreset(directory, name);
+    let entry;
+    try {
+      entry = readPreset(directory, name);
+    } catch (error) {
+      if (selected || !(error instanceof SeriesError) || error.code !== "preset") throw error;
+      invalid.push(name);
+      continue;
+    }
+    const { preset, revision } = entry;
     const axis = preset.timeColumn ?? fallback;
     const matched: string[] = [], missing: string[] = [];
     for (const signal of new Set(preset.graphs.flatMap(graph => graph.signals))) {
@@ -96,5 +105,6 @@ export function listPresets(directory: string, columns: string[], selected?: str
     const ratio = matched.length / (matched.length + missing.length);
     candidates.push({ source: "user", name, preset, revision, matched, missing, ratio });
   }
-  return { candidates: candidates.sort((a, b) => b.ratio - a.ratio) };
+  candidates.sort((a, b) => b.ratio - a.ratio);
+  return selected ? { candidates } : { candidates, invalid };
 }
