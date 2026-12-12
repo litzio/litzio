@@ -1,6 +1,8 @@
+import type { readTimeseriesPresets } from "@litzio/plugin-sdk/node";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { commitFile, createFile, decodeUtf8, textRevision } from "@litzio/file-commit";
+import { timeseriesPresetSchema as layout } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { defaultAxis, SeriesError } from "./timeseries-cache.ts";
 
@@ -9,19 +11,12 @@ const name = z.string().refine(value =>
   !/[<>:"/\\|?*\u0000-\u001f\uD800-\uDFFF]/u.test(value) &&
   !/^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i.test(value));
 const column = z.string().refine(value => !!value.trim());
-const layout = z.strictObject({
-  timeColumn: column.optional(),
-  graphs: z.array(z.strictObject({
-    signals: z.array(column).min(1),
-    y: z.tuple([z.number(), z.number()]).refine(([low, high]) => low < high).optional(),
-  })).min(1),
-  collapsed: z.array(z.enum(["signals", "table"])).refine(items => new Set(items).size === items.length).optional(),
-});
 
+const pluginName = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*\/[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preset-save"), name, preset: layout, overwrite: z.boolean().optional() }),
   z.strictObject({ action: z.literal("preset-delete"), name }),
-  z.strictObject({ action: z.literal("preset-list"), path: column, timeColumn: column.optional(), name: name.optional() }),
+  z.strictObject({ action: z.literal("preset-list"), path: column, timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
 ]);
 
 export function presetRequest(input: unknown) {
@@ -73,24 +68,37 @@ function readPreset(directory: string, name: string) {
   }
 }
 
-export function listPresets(directory: string, columns: string[], selected?: string) {
+function userNames(directory: string, selected?: string) {
+  if (selected?.includes("/")) return [];
   const exists = directoryExists(directory);
-  const invalid: string[] = [];
-  if (!exists && !selected) return { candidates: [], invalid };
-  const names = selected ? [selected] : readdirSync(directory).filter(file => file.endsWith(".json"))
+  if (selected) return [selected];
+  if (!exists) return [];
+  return readdirSync(directory).filter(file => file.endsWith(".json"))
     .map(file => file.slice(0, -5)).filter(value => name.safeParse(value).success).sort();
+}
+
+export function listPresets(directory: string, columns: string[], selected?: string,
+  plugins: ReturnType<typeof readTimeseriesPresets> = []) {
+  const entries = plugins.map(item => ({
+    ...item, source: "plugin" as const, name: item.plugin + "/" + item.id,
+  })).filter(item => !selected || item.name === selected);
+  const pluginOnly = selected?.includes("/");
+  if (pluginOnly && !entries.length) throw new SeriesError("preset", "조회할 프리셋이 없습니다.");
+  const invalid: string[] = [];
   const available = new Set(columns);
   const fallback = columns[defaultAxis(columns)];
   const candidates = [];
-  for (const name of names) {
-    let entry;
+  const users = [];
+  for (const name of userNames(directory, selected)) {
     try {
-      entry = readPreset(directory, name);
+      users.push({ source: "user" as const, name, ...readPreset(directory, name) });
     } catch (error) {
       if (selected || !(error instanceof SeriesError) || error.code !== "preset") throw error;
       invalid.push(name);
       continue;
     }
+  }
+  for (const entry of [...users, ...entries]) {
     const { preset, revision } = entry;
     const axis = preset.timeColumn ?? fallback;
     const matched: string[] = [], missing: string[] = [];
@@ -103,8 +111,8 @@ export function listPresets(directory: string, columns: string[], selected?: str
       continue;
     }
     const ratio = matched.length / (matched.length + missing.length);
-    candidates.push({ source: "user", name, preset, revision, matched, missing, ratio });
+    candidates.push({ ...entry, matched, missing, ratio });
   }
-  candidates.sort((a, b) => b.ratio - a.ratio);
+  candidates.sort((a, b) => b.ratio - a.ratio || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return selected ? { candidates } : { candidates, invalid };
 }

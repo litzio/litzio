@@ -51,6 +51,7 @@
 | 화면 탭이 없을 때만 열기 | 0.47.0 | `openScreen(id, {ifAbsent: true})`. 이전 Host는 옵션을 무시하고 일반 열기를 적용한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 초점을 유지하며 화면 탭 열기 | 0.48.0 | `openScreen(id, {preserveFocus: true})`. 새 탭은 다른 그룹에만 연다. 이전 Host는 이 옵션을 무시한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 화면 우클릭 메뉴 항목 묶음 | 0.48.0 | `ui.ContextMenu`의 `actions[].group`으로 지정한 서로 다른 묶음 사이에 공통 구분선을 표시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
+| 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
@@ -90,6 +91,18 @@ SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(�
 흐름 단계로 제공한 시작 작업의 성공 출력은 해당 호출이 새로 만든 작업을 가리켜야 한다. 이미 다른 작업이 실행 중이어서 새 요청을 받을 수 없으면 작업 오류를 반환한다. 다른 작업의 `id`를 성공 출력으로 돌려주면 그 작업이 이 실행의 상태 조회와 취소 대상이 된다.
 
 아이콘은 제공된 이름 또는 artifact 내부 SVG/PNG다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
+
+### 시계열 프리셋 (#2455)
+
+최상위 선택 배열 `timeseriesPresets`는 SDK가 `contributes.timeseriesPresets`로 정규화한다. 생략하면 빈 배열이다. 기존 처리 코드와 화면은 필수다.
+
+```json
+{"timeseriesPresets":[{"id":"start","label":"시동","file":"sets/start.json"}]}
+```
+
+`id`는 같은 플러그인 안에서 프리셋마다 고유하며 파일 동작과 같은 식별자 규칙을 쓴다. `label`은 앞뒤 공백을 뺀 비어 있지 않은 한 줄이다. `file`은 폴더 안 일반 파일의 상대 경로다. 역슬래시는 슬래시로 바꾸며 절대 경로와 상위 폴더 참조를 거부한다. 파일은 [사용자 프리셋](timeseries-v1.md#사용자-프리셋)의 `preset` 값만 담은 UTF-8 JSON이다. 예를 들어 `{"graphs":[{"signals":["A","B"]}]}`로 두 열을 함께 그린다.
+
+SDK의 `timeseriesPresetSchema`와 `TimeseriesPreset`이 배치 형식을 정의한다. Host는 제작 검사와 설치본 로드에서 SDK Node 진입점의 `readTimeseriesPresets`로 파일을 검사한다. 하나라도 읽을 수 없거나 형식이 틀리면 등록을 거부한다. 활성화된 설치본의 배치와 revision을 쓰며 원본 수정은 다시 읽기가 성공한 뒤 반영한다.
 
 ### 파일 동작 (#2018)
 

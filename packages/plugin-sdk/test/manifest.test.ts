@@ -4,8 +4,27 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {validateManifest,compileOperationInputSchema,authoredDocumentRequestSchema} from '../src/index.ts';
-import { readDocument, writeDocument } from '@litzio/plugin-sdk/node';
+import { readTimeseriesPresets, readDocument, writeDocument } from '@litzio/plugin-sdk/node';
 const card={id:'fixture.code',name:'Code',entry:'host.mjs',screen:'screen.jsx'};
+test("time series declarations validate relative files and the shared layout", () => {
+  const item = { id: "start", label: " Start ", file: "start.json" };
+  const parse = (file: string) => validateManifest({ ...card, timeseriesPresets: [{ ...item, file }] });
+  assert.deepEqual(validateManifest(card).contributes.timeseriesPresets, []);
+  assert.deepEqual(parse("sets\\start.json").contributes.timeseriesPresets,
+    [{ ...item, label: "Start", file: "sets/start.json" }]);
+  assert.throws(() => validateManifest({ ...card, timeseriesPresets: [item, item] }));
+  for (const path of ["", "../outside", "a\\..\\outside", "/outside", "C:\\outside", "\\\\server\\file"]) {
+    assert.throws(() => parse(path));
+  }
+  const directory = mkdtempSync(join(tmpdir(), "presets-"));
+  try {
+    writeFileSync(join(directory, item.file), JSON.stringify({ graphs: [{ signals: ["A"], y: [1, 0] }] }));
+    assert.throws(() => readTimeseriesPresets(directory, parse(item.file)), /graphs/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('code identity declares settings, connection secrets, skills and public operations',()=>{
  const m=validateManifest({...card,settingsSchema:{type:'object',properties:{url:{type:'string'}},additionalProperties:false},secrets:[{id:'token',title:'Token',scope:'connection'}],skills:[{id:'guide',directory:'skills/guide'}],operations:[{id:'read',assistant:true,inputSchema:{type:'object'},outputSchema:{type:'string'}}]});
  assert.equal(m.settingsSchema.properties!==undefined,true);assert.equal(m.secrets[0]?.id,'token');assert.equal(m.contributes.skills[0]?.id,'guide');assert.equal(m.contributes.operations[0]?.assistant,true);assert.equal(m.contributes.screens[0]?.entry,'screen.jsx');

@@ -18,6 +18,7 @@ import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 
+import { listPresets, presetRequest } from "../server/timeseries-presets.ts";
 import { PluginHost } from "../server/plugins/plugin-host.ts";
 import { executeViewOperation } from "../server/views.ts";
 import { LOCAL_FILE_ACCESS } from "../server/file-access.ts";
@@ -909,6 +910,44 @@ function lifecycleFixture(root: string, id: string, code = "export function acti
   writeFileSync(path.join(directory, "host.js"), code);
   return directory;
 }
+
+test("time series candidates follow the enabled installation across reload and disable", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-presets-"));
+  const host = new PluginHost(path.join(root, "state.json"), {
+    storageDirectory: path.join(root, "storage"), dataDirectory: path.join(root, "data"),
+  });
+  const id = "fixture.signals", name = id + "/start";
+  const directory = lifecycleFixture(root, id);
+  const write = (signals: string[]) => writeFileSync(path.join(directory, "start.json"),
+    JSON.stringify({ graphs: [{ signals }] }));
+  const list = (selected?: string) => listPresets(path.join(root, "user"), ["Time", "A", "B"], selected, host.timeseriesPresets());
+  try {
+    writeCodePluginManifest(directory, { id, name: "Signals", entry: "host.js", screen: "screen.jsx",
+      timeseriesPresets: [{ id: "start", label: "Start", file: "start.json" }] });
+    write([]);
+    assert.equal((await host.invoke("validate", { directory }) as any).valid, false);
+    write(["A", "missing"]);
+    await host.invoke("install", { directory });
+    write(["B"]);
+    assert.equal(presetRequest({ action: "preset-list", path: "data.csv", name }).name, name);
+    const candidate = list(name).candidates[0]!;
+    assert.deepEqual([candidate.source, candidate.name, candidate.matched, candidate.missing],
+      ["plugin", name, ["A"], ["missing"]]);
+    assert.throws(() => presetRequest({ action: "preset-delete", name }));
+    assert.throws(() => presetRequest({ action: "preset-save", name, preset: candidate.preset, overwrite: true }));
+    await host.invoke("reload", { id });
+    assert.deepEqual(list().candidates[0]!.matched, ["B"]);
+    await host.invoke("disable", { id });
+    assert.deepEqual(list().candidates, []);
+    assert.throws(() => list(name), /프리셋/);
+    await host.invoke("register", { directory });
+    assert.equal((await host.list())[0]!.trusted, false);
+    assert.deepEqual(list().candidates, []);
+  } finally {
+    await host.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("screen signals retain only the newest eight for up to fifteen seconds per activation", async () => {
   const { createPluginScreenSignals } = await import("../server/plugins/plugin-screen-signals.ts");

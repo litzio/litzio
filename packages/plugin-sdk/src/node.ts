@@ -1,8 +1,24 @@
 /** Saved files on this PC only; no Host connection or unsaved Editor state. */
-import { readFileSync } from "node:fs";
+import path from "node:path";
+import { timeseriesPresetSchema } from "./timeseries-preset.ts";
+import type { PluginManifest } from "./index.ts";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { parse, serializeChangeWithReadback, type Document } from "@litzio/core";
 import { assertUnicode, decodeUtf8, textRevision, commitFile, FileChangedError } from "@litzio/file-commit";
 export { FileChangedError } from "@litzio/file-commit";
+
+export function readTimeseriesPresets(directory: string, manifest: PluginManifest) {
+  return manifest.contributes.timeseriesPresets.map(({ id, label, file }) => {
+    const root = realpathSync(directory);
+    const target = realpathSync(path.resolve(root, file));
+    const relative = path.relative(root, target);
+    if (path.isAbsolute(relative) || relative.startsWith(".." + path.sep) || !statSync(target).isFile()) {
+      throw new Error("Expected a preset file inside the plugin directory");
+    }
+    const { source, revision } = readSource(target);
+    return { plugin: manifest.id, pluginName: manifest.name, id, label, revision, preset: timeseriesPresetSchema.parse(JSON.parse(source)) };
+  });
+}
 
 function readSource(file: string): { revision: string; source: string } {
   assertUnicode(file);
