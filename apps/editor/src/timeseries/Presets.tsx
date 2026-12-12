@@ -70,10 +70,10 @@ export function Presets({ source, revision, disabled, layout, apply }: Props) {
       }
       close();
     } catch (e) {
-      // Non-matching presets are absent from the list. Only a name collision warrants a retry.
-      if (!action && e instanceof QueryError && e.code === "preset" &&
-          e.message === "같은 이름의 프리셋이 있습니다. 덮어쓰기를 확인하세요.") {
+      if (!action && e instanceof QueryError && e.code === "preset") {
         confirm({ kind: "overwrite", name });
+      } else if (action?.kind === "overwrite" && e instanceof QueryError) {
+        setError(e.message);
       } else {
         setError(action?.kind === "apply" ? problem(e) :
           e instanceof QueryError && e.code === "request" ? t("Check the preset name.") : t("Preset operation failed."));

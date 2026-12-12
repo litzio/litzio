@@ -175,7 +175,7 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
           revision={snapshot.receipt.revision}
           disabled={loading}
           layout={{
-            timeColumn: axis.name,
+            timeColumn: source.timeColumn,
             graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
             collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
           }}
