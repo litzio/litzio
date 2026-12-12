@@ -10,7 +10,7 @@ const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
 const LATEST_RELEASE_CACHE_MS = 10 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
 /** The Host installs only the Copilot CLI, with winget's official package. */
-export const COPILOT_WINGET_ARGS = ["install", "--id", "GitHub.Copilot", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
+const COPILOT_WINGET_ARGS = ["install", "--id", "GitHub.Copilot", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
 
 /**
  * Executable differences. Both CLIs update themselves with `update` and resolve "latest" from these
