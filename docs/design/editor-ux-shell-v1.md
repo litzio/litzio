@@ -1860,8 +1860,8 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   focused group's active tab uses the selected surface/text and `aria-current="page"`. Items are disabled
   during window-level operations like other task entries.
 - **Bottom group:** Notifications, Settings (with the update dot), Color mode, the Desktop menu (Desktop only)
-  and the connection status dot. When Settings is active in the focused group, its button uses the
-  same selected surface/text and `aria-current="page"` as the middle group. The window notification
+  and the connection status dot. While the [Settings modal](#settings-modal-2410)
+  is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
   button stays outside the shell history boundary and is placed over its reserved slot here
   ([Activity bar notifications](editor-layout-rules-v1.md#activity-bar-notifications-1994)).
 
@@ -2152,10 +2152,10 @@ Conversation tabs live for the page; Reload does not restore them.
 
 The tab holds one conversation view, as the panel does: the panel's context line, transcript, composer and choices,
 questions and errors. The context line, transcript and composer keep to the document column width (`--layout-content-width`) in a wide group and use the
-group width below it. The document the Assistant reads from a conversation tab is the last document or file tab the
-window showed; the tab's context line names it and changes with it. Explorer's Add to chat goes to the visible conversation tab that had the focus more recently than the
+group width below it. For the active file and context line, see [Conversation tabs](main-agent-v1.md#대화-탭-2349).
+Explorer's Add to chat goes to the visible conversation tab that had the focus more recently than the
 panel, otherwise to the panel. With the focus in a conversation tab, a result opens as it does from a document tab
-([Result opening](main-agent-v1.md#결과물-자동-열기-2327)). [Conversation tab behavior](main-agent-v1.md#대화-탭-2349).
+([Result opening](main-agent-v1.md#결과물-자동-열기-2327)).
 
 Korean captures with sample conversations, at 1920×1080 and 1440px in light and dark: a document and a conversation
 side by side ([1920 light](assets/assistant-tabs-2349/document-beside-1920-light.png), [1920 dark](assets/assistant-tabs-2349/document-beside-1920-dark.png),

@@ -16,7 +16,7 @@ AI는 daemon 공식 기능이며 현재 계약은 [비서 계약](main-agent-v1.
 
 `GET /api/assistant/conversations` returns a JSON array of conversation history entries, including archived entries, in descending `updatedAt` order (last admitted user message). The existing `provider` query filter is available on HTTP. `assistant conversations --host <origin>` prints the same unfiltered array as JSON and exits nonzero on request failure.
 
-An entry may include `activity: { status, summary, turnId? }`. The values of `status` are `waitingForUser`, `inProgress`, `failed`, and `completed`. Only `failed` and `completed` include the last turn's `turnId`. `summary` is a single line of up to 160 characters. The Host computes activity from its live conversations and omits the field when activity is unknown or inapplicable. Activity applies to the list response. See [Main agent](main-agent-v1.md#대화와-표시) for status priority and summary sources.
+For the optional list entry field `activity`, including when it carries `userInput` or `requestId`, see [Conversation display](main-agent-v1.md#대화와-표시).
 
 ## Assistant provider CLI runs (#1904, #2415)
 
@@ -381,7 +381,7 @@ While a window has subscribed plugin screens, it can request `screenSignals` in 
 
 ## Workflows (#2384)
 
-`POST /api/workflows` carries the Host operations `workflows.register|list|show|remove|enable|disable|start|runs|run-show|approve|reject|cancel|retry` as `{action, …}` JSON (1 MiB body limit). Every response has a Host-scope receipt. Refusals return `{error, code, issues?, receipt}` with 400, 404 or 409. Folder triggers observe the Host's operator roots when configured. Interval and daily triggers use the Host clock, and enabled workflows with a schedule expose `nextRunAt` in `list` and `show` as a UTC ISO 8601 string. CLI `litzio workflows <command> --host <origin> --json` sends the same requests to the named Host only. Inputs, results, run states and the files kept under the Host data folder's `workflows/` are defined in the [workflow contract](workflows-v1.md).
+`POST /api/workflows` accepts a JSON body up to 1 MiB. Invalid JSON (400) and oversized bodies (413) return only `{error}`, without a receipt. Responses carry a Host-scope receipt once the request reaches the workflow service. Folder triggers observe the Host's operator roots when configured. See [Host operations and CLI](workflows-v1.md#공용-작업과-cli) for inputs and results and the [workflow contract](workflows-v1.md) for triggers, run states and storage.
 
 `runs` and the step records in `run-show` expose an assistant step's `assistant.conversationId` and, while it awaits a question or permission response, `assistant.waitingFor`. The run stays `running`. Read and answer the request through the existing Assistant conversation operations. Workflow-originated conversations appear in Assistant history with their `workflow` metadata.
 

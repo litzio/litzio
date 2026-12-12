@@ -1,16 +1,7 @@
 # Section references v1
 
 - Status: Implemented
-- Title/body numbering update: 2026-10-29 (#722; frontmatter title is not a reference target; numbered H1–H6 sections use the shared Core counters).
-- Reference keyword verification: 2026-10-26 (#458 / #459: Editor unit regressions for kind-specific keywords, generic reference searches, empty queries and unrelated queries).
-- Deletion feedback verification: 2026-10-24 (#375; Core/Editor tests, cross-reference including caption-only references and both UI languages, section-reference and table-authoring browser scenarios; [same-state captures](#deletion-feedback-evidence-375)).
-- Editor label rename verification: 2026-10-24 (#374; Core plan/Editor collection, replay and atomic Undo/Redo regressions; browser label-authoring, cross-reference, table-authoring, section-reference and property-drafts).
-- Nested authoring verification: 2026-10-24 (#377: Editor slash tests and `citation-authoring` insertion/Save → Reload on all supported inline locations, including endnote definitions).
-- Label collision verification: 2026-10-15 (#302 Core/CLI tests, Editor save replay/error propagation tests and source CLI before/after).
-- Literal syntax verification: 2026-10-15 (#304: discriminated source-only entries, shared location ordering and CLI output; Core/CLI tests and source CLI).
-- Label rename verification: 2026-10-15 (#216 Core/CLI tests, canonical round-trip/refusal checks and source CLI before/after run with all four target kinds; Editor entry is deferred).
-- MyST lookup parity verification: 2026-10-15 (#308; real link/role transforms with and without targets, Core/CLI regressions and source CLI before/after).
-- Last verified: 2026-10-15 (#281 / PR #286: Editor unit tests cover caption-free chip selectors and punctuation-separated caption words; cross-reference/section-reference browser scenarios verify caption and display-number search, menu names, unchanged reference identity and Save/Reload. Previous `check` link-reference diagnostics verification: 2026-10-11, #151).
+- Last verified: 2026-12-12. Compared numbered and unnumbered reference text with Core’s `sectionReferenceText` implementation.
 - Scope: In-document MyST heading labels and references, not cross-document identity; [ADR-0003](../adr/0003-document-addressing-identity-boundary.md).
 
 Equations, Figures and Tables could be referenced; sections could not. A `{ref}` reference or a `(label)=` target kept its paragraph or block read-only, so authors had to write both by hand. Section references close that gap with MyST's own syntax.

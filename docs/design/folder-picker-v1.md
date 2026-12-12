@@ -1,6 +1,7 @@
 # Folder picker v1
 
 - Status: Implemented
+- Last verified: 2026-12-12. Compared row selection, double-click and list Enter with the FolderDialog source.
 - Scope: Host folder, plugin path and Figure image selection in the shared FolderDialog.
 - Authority: [ADR-0009](../adr/0009-multiple-opened-folders.md), [Editor shell](editor-ux-shell-v1.md), [Host boundary](filesystem-host-boundary-v1.md).
 
