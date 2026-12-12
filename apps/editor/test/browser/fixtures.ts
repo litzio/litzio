@@ -40,10 +40,23 @@ const fixture = (name: string): ScratchFile => ({ name, create: () => readFileSy
 const bibliography = (): string => readFileSync(path.join(REPOSITORY_ROOT, "packages/core/test/fixtures/bibliography-v1.bib"), "utf8") +
   '\n@proceedings{unsupported,title={Unapproved Proceedings},year={2024}}\n' +
   '@online{unsafe,title={<img src=x onerror=alert(1)>},organization={Lab},year={2024},url={javascript:alert(1)},urldate={2024-01-01}}\n';
+function presetCsv(full: boolean) {
+  const extra = "Current_sensor_output_after_temperature_compensation_channel_01";
+  const rows = Array.from({ length: 301 }, (_, i) =>
+    [i, Math.sin(i / 13), i / 10, ...(full ? [Math.cos(i / 7)] : [])].join(","));
+  return ["Elapsed,Voltage,Seconds" + (full ? "," + extra : ""), ...rows, ""].join("\n");
+}
+
 const technical = [document("technical-document.md"), document("diagram.svg")];
 
 /** Scratch directory under `tmp/` → the files a fresh copy holds, and the scenarios using it. */
 export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: string[] }> = {
+  "samples": {
+    files: [
+      { name: "Full.csv", create: () => presetCsv(true) },
+      { name: "Partial.csv", create: () => presetCsv(false) },
+    ], scenarios: ["timeseries-presets"],
+  },
   "signals": {
     files: [
       { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference\n0,0,1,4\n1,1,2,4\n2,2,3,4\n3,3,4,4\n4,9,5,4\n" },

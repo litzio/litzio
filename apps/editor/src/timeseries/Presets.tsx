@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { PanelsTopLeft, Trash2 } from "lucide-react";
+import { Popover as BasePopover } from "@base-ui/react/popover";
+import { Popover, PopoverContent } from "../components/ui/popover.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
+import { problem } from "./useSeries.ts";
+import {
+  deletePreset, listPresets, savePreset, QueryError,
+  type Candidate, type Preset, type PresetList, type Source,
+} from "./api.ts";
+
+type Props = {
+  source: Source;
+  revision: string;
+  disabled: boolean;
+  layout: Preset;
+  apply(preset: Preset): Promise<void>;
+};
+type Choice = { kind: "delete" | "overwrite"; name: string } | { kind: "apply"; candidate: Candidate };
+
+export function Presets({ source, revision, disabled, layout, apply }: Props) {
+  const { t } = useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<PresetList>();
+  const [name, setName] = useState("");
+  const [choice, confirm] = useState<Choice>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    listPresets(source, signal).then(result => {
+      if (signal.aborted) return;
+      if (result.receipt.revision !== revision) throw new QueryError("changed", "changed");
+      setList(result);
+    }).catch(e => {
+      if (!signal.aborted) setError(problem(e));
+    });
+    return () => controller.abort();
+  }, [open, source, revision]);
+
+  function close() {
+    setOpen(false);
+    setList(undefined);
+    setName("");
+    setError("");
+    confirm(undefined);
+  }
+
+  async function run(action?: Choice) {
+    setPending(true);
+    setError("");
+    try {
+      if (action?.kind === "apply") {
+        const { preset, matched } = action.candidate;
+        const available = new Set(matched);
+        const graphs = preset.graphs.map(g => ({ ...g, signals: g.signals.filter(s => available.has(s)) }))
+          .filter(g => g.signals.length);
+        await apply({ ...preset, graphs });
+      } else if (action?.kind === "delete") {
+        await deletePreset(source, action.name);
+      } else {
+        await savePreset(source, action?.name ?? name, layout, action ? true : undefined);
+      }
+      close();
+    } catch (e) {
+      // Non-matching presets are absent from the list. Only a name collision warrants a retry.
+      if (!action && e instanceof QueryError && e.code === "preset" &&
+          e.message === "같은 이름의 프리셋이 있습니다. 덮어쓰기를 확인하세요.") {
+        confirm({ kind: "overwrite", name });
+      } else {
+        setError(action?.kind === "apply" ? problem(e) :
+          e instanceof QueryError && e.code === "request" ? t("Check the preset name.") : t("Preset operation failed."));
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const candidate = choice?.kind === "apply" ? choice.candidate : undefined;
+  const missing = candidate?.missing ?? [];
+  const hasLayout = layout.graphs.length > 0;
+  return (
+    <Popover open={open} onOpenChange={value => {
+      if (!pending && !choice) value ? setOpen(true) : close();
+    }}>
+      <BasePopover.Trigger render={<Button ref={trigger} size="sm" variant="ghost" disabled={disabled} />}>
+        <PanelsTopLeft />{t("Presets")}
+      </BasePopover.Trigger>
+      <PopoverContent align="start" aria-label={t("Presets")} className="series-presets">
+        <form onSubmit={event => {
+          event.preventDefault();
+          if (!name.trim() || !hasLayout || pending) return;
+          setError("");
+          if (list?.candidates.some(c => c.name === name)) confirm({ kind: "overwrite", name });
+          else void run();
+        }}>
+          <Input value={name} disabled={pending || !hasLayout} aria-label={t("Preset name")}
+            placeholder={t("Preset name")} onChange={e => setName(e.target.value)} />
+          <Button type="submit" size="sm" disabled={pending || !hasLayout || !name.trim()}>{t("Save")}</Button>
+        </form>
+        {error && !choice && <span role="alert">{error}</span>}
+        {!list && !error && <span role="status">{t("Loading presets…")}</span>}
+        {list?.candidates.length === 0 && <span role="status">{t("No matching presets")}</span>}
+        {list?.candidates.map(c => (
+          <div key={c.name}>
+            <Button variant="ghost" size="sm" disabled={pending} onClick={() => {
+              setError("");
+              const action = { kind: "apply", candidate: c } as const;
+              if (hasLayout || c.missing.length) confirm(action);
+              else void run(action);
+            }}>
+              <span>{c.name}</span>
+              <small>{t("{{matched}}/{{total}} match", { matched: c.matched.length, total: c.matched.length + c.missing.length })}</small>
+            </Button>
+            <Button variant="ghost" size="icon-sm" disabled={pending} aria-label={t("Delete preset {{name}}", { name: c.name })}
+              onClick={() => { setError(""); confirm({ kind: "delete", name: c.name }); }}>
+              <Trash2 />
+            </Button>
+          </div>
+        ))}
+        {!!list?.invalid.length && <details>
+          <summary>{t("Invalid presets ({{n}})", { n: list.invalid.length })}</summary>
+          {list.invalid.map(file => <div key={file}>{file}</div>)}
+        </details>}
+        {choice && <DangerConfirmation
+          title={choice.kind === "delete" ? t("Delete preset?") : choice.kind === "overwrite" ? t("Overwrite preset?") :
+            hasLayout ? t("Replace the current layout?") : t("Apply matching signals?")}
+          description={choice.kind === "apply" ? choice.candidate.name : choice.name}
+          action={choice.kind === "delete" ? t("Delete") : choice.kind === "overwrite" ? t("Overwrite") : t("Apply")}
+          pending={pending} error={error} returnFocus={trigger}
+          onClose={() => { confirm(undefined); setError(""); }}
+          onConfirm={() => void run(choice)}
+        >
+          {missing.length > 0 && <div className="series-missing">
+            <strong>{t("Missing signals ({{n}})", { n: missing.length })}</strong>
+            <ul>{missing.map(signal => <li key={signal}>{signal}</li>)}</ul>
+          </div>}
+        </DangerConfirmation>}
+      </PopoverContent>
+    </Popover>
+  );
+}

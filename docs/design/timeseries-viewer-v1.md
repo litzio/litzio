@@ -2,13 +2,28 @@
 
 - Status: Implemented
 - Last verified: 2026-12-12 합성 CSV로 탐색기 열기, 축 범위, 확대·이동, 커서 측정과 443개 신호의 상수 판정을 브라우저에서 확인했다.
-- Scope: [ADR-0026 결정 6](../adr/0026-timeseries-viewer.md)의 읽기 전용 CSV 탭. [시계열 조회](timeseries-v1.md)의 info, view, measure만 사용한다.
+- Scope: [ADR-0026 결정 6](../adr/0026-timeseries-viewer.md)의 읽기 전용 CSV 탭과 [ADR-0027 결정 1·2](../adr/0027-timeseries-presets-readers.md)의 사용자 프리셋. [시계열 조회](timeseries-v1.md)의 info, view, measure와 프리셋 작업을 사용한다.
 
 ## 열기와 수명
 
 탐색기에서 CSV를 열면 [플러그인 기본 동작](editor-ux-shell-v1.md#plugin-file-actions-2018)을 먼저 적용한다. 후보가 없으면 내장 뷰어가 info로 확인한다. csv 또는 time 거절은 파일 정보로 돌아가며, 탐색기 파일 동작에서 **시계열 뷰어**를 직접 골랐을 때는 이유를 알린다. 그 밖의 조회 실패는 오류로 알린다.
 
 같은 파일을 열면 해당 탭을 선택한다. 탭 제목은 파일 이름이다. 닫은 탭 다시 열기는 경로로 새로 조회한다. PDF·HTML처럼 새 창 이동과 새로 고침 뒤 탭 복구는 지원하지 않는다. 신호, 배치, 축과 접힘은 열린 탭에만 속한다.
+
+## 사용자 프리셋
+
+도구 줄의 **프리셋**에서 이름을 입력해 현재 시간축 열, 그래프와 신호 순서, 직접 정한 Y축 범위와 접힌 영역을 저장한다. 빈 그래프는 빼고, 신호가 하나도 없으면 저장할 수 없다. 같은 이름에 덮어쓸 때와 후보 옆 휴지통으로 삭제할 때는 이름을 보여 주고 확인한다.
+
+열 때마다 [Host의 후보 목록](timeseries-v1.md#사용자-프리셋)을 받아 일치한 신호 수와 전체 요청 수를 표시한다. 형식 오류가 있는 항목은 개수를 표시하고 펼치면 이름을 볼 수 있다. 파일을 열 때 자동 적용하지 않는다.
+
+선택한 프리셋이 모두 맞고 탭에 선택된 신호가 없으면 바로 적용한다. 처음 표시한 신호를 포함해 신호가 하나라도 있으면 배치 교체를 확인한다. 일부만 맞으면 같은 확인 창에 빠진 이름과 개수를 표시하고 동의한 뒤 빠진 신호와 빈 그래프만 제외한다. 시간축 열이 다르면 새 축의 info가 같은 CSV 버전으로 성공한 뒤 배치를 바꾼다. 적용 뒤 확대·커서 이동 등은 탭에만 남는다.
+
+[후보 없음](assets/timeseries-viewer/presets-empty.png) · [일부 일치](assets/timeseries-viewer/presets-missing.png)
+
+| 프리셋 목록 | 밝음 | 어두움 |
+| --- | --- | --- |
+| 1440×900 | [밝음](assets/timeseries-viewer/presets-1440-light.png) | [어두움](assets/timeseries-viewer/presets-1440-dark.png) |
+| 1920×1080 | [밝음](assets/timeseries-viewer/presets-1920-light.png) | [어두움](assets/timeseries-viewer/presets-1920-dark.png) |
 
 ## 그래프
 
