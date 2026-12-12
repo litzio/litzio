@@ -750,7 +750,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   // #1436/#1440: same observer and response, with a large single-poll growth.
   // Checking after layout used to lose bottom-follow and pull readers near the end.
   const progressTurn = selected.turns[0], progressItems = progressTurn.items;
-  const steps = panel.locator('.assistant-steps').first();
+  const steps = panel.locator('.assistant-steps[data-kind=reasoning]').first();
   const transcript = panel.locator('.assistant-transcript');
   const distanceFromEnd = () => transcript.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
   const progressReasoning = { id: 'progress-reasoning', kind: 'reasoning', text: 'Checking the document.' };
@@ -764,6 +764,10 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(steps).toHaveAttribute('open', '');
   const progressTool = { id: 'progress-tool', kind: 'tool', text: 'read_document · document.md', status: 'inProgress' };
   progressTurn.items.push(progressTool);
+  const group = panel.locator('.assistant-step-group').first();
+  const groupHeader = group.locator(':scope > summary');
+  await expect(groupHeader).toContainText('1 tool call');
+  await expect(group).toHaveAttribute('open', '');
   const toolStep = panel.locator('.assistant-steps[data-kind=tool]').filter({ hasText: 'read_document · document.md' });
   await expect(toolStep.locator('summary')).toContainText('read_document · document.md');
   await expect(toolStep).not.toHaveAttribute('open');
@@ -776,6 +780,9 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   progressTool.status = 'completed';
   const shellStep = { id: 'shell-step', kind: 'tool', text: "rg -n 'timeline' apps/editor", status: 'inProgress', work: { kind: 'execute', detail: 'apps/editor: timeline output' } };
   progressTurn.items.push(shellStep);
+  await expect(groupHeader).toContainText('Ran 1 command · 1 tool call');
+  await expect(groupHeader.locator('.screen-status')).toHaveText('In progress');
+  await expect(group).toHaveAttribute('open', '');
   const shellRow = panel.locator('.assistant-steps').last();
   await expect(shellRow.locator('summary')).toContainText("Shell rg -n 'timeline'");
   await expect(shellRow).toHaveAttribute('data-status', 'inProgress');
@@ -795,18 +802,18 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
 
   const progressAnswer = { id: 'progress-answer', kind: 'assistant', text: 'First answer.\n\n' + 'More explanation. 👨‍👩‍👧‍👦\n\n'.repeat(65) };
   // Progress observation remains independent of document and settings UI.
-  await steps.evaluate(el => { window.smoothSteps = el; window.smoothText = []; window.smoothObserver = new MutationObserver(() => {
+  await group.evaluate(el => { window.smoothSteps = el; window.smoothText = []; window.smoothObserver = new MutationObserver(() => {
     const text = el.parentElement?.querySelector('.assistant-markdown')?.textContent ?? '';
     if (text && window.smoothText.at(-1) !== text) window.smoothText.push(text);
   }); window.smoothObserver.observe(el.parentElement, { childList: true, characterData: true, subtree: true }); });
   progressTurn.items.push(progressAnswer);
   await expect(panel.locator('.assistant-markdown').first()).toContainText('More explanation.');
-  expect(await steps.evaluate(el => el === window.smoothSteps)).toBe(true);
+  expect(await group.evaluate(el => el === window.smoothSteps)).toBe(true);
   await expect.poll(() => page.evaluate(() => window.smoothText.length)).toBeGreaterThan(1);
   expect(await page.evaluate(() => window.smoothText.every(text => !/[👨👩👧👦\u200d]/u.test(text.replaceAll('👨‍👩‍👧‍👦', ''))))).toBe(true);
   await page.evaluate(() => window.smoothObserver.disconnect());
   await expect(panel.locator('.assistant-progress')).toHaveText('Writing answer…');
-  await expect.poll(() => steps.evaluate(el => !!(el.compareDocumentPosition(el.parentElement.querySelector('.assistant-answer')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect.poll(() => group.evaluate(el => !!(el.compareDocumentPosition(el.parentElement.querySelector('.assistant-answer')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await expect(steps).not.toHaveAttribute('open');
   await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
   const transcriptBox = await transcript.boundingBox();
