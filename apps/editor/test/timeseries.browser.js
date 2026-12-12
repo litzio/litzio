@@ -176,6 +176,13 @@ async (page, { expect, openFolderPicker }) => {
   let ready = false;
   await page.route("**/api/timeseries", async (route) => {
     const body = route.request().postDataJSON();
+    if (ready && body.action === "info") {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.groups[0].signals = json.groups[0].signals.filter(s => s.name !== "East");
+      json.excluded = [{ name: "East", reason: "text", row: 6 }];
+      return route.fulfill({ response, json });
+    }
     if (ready || body.action === "view") return route.continue();
     if (body.action === "measure" && body.end > 2)
       return route.fulfill({ status: 400, json: { code: "converting", error: "converting" } });
@@ -192,6 +199,8 @@ async (page, { expect, openFolderPicker }) => {
   await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Voltage", exact: true })).toBeChecked();
   await expect(reference).toBeVisible();
+  await east.check();
+  await expect(button("Remove East")).toBeVisible();
   await button("Cursor B").click();
   const preview = await canvas.boundingBox();
   await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
@@ -201,6 +210,8 @@ async (page, { expect, openFolderPicker }) => {
   await expect(row).toContainText("Converting");
   await button("Hide signals").click();
   ready = true;
+  await expect(page.getByText("Removed signals: East")).toBeVisible();
+  await expect(button("Remove East")).toHaveCount(0);
   await expect(row.getByRole("cell")).toHaveText(["1", "2", "1", "1.5", "1.581139", "1", "2"]);
   await expect(button("Show signals")).toBeVisible();
   await button("Show signals").click();

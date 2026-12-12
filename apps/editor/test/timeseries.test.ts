@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signalColors } from "../src/timeseries/draw.ts";
+import { samples, signalColors } from "../src/timeseries/draw.ts";
 import { formatSI, parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
+
+test("a missing sample inside a pixel separates its extrema but preserves the next continuous segment", () => {
+  const point = (time: number) => ({ time, value: time });
+  const points = samples({ name: "x", columns: [
+    { pixel: 0, first: point(0), last: point(3), min: point(0), max: point(3), gapInside: true },
+    { pixel: 1, first: point(4), last: point(4), min: point(4), max: point(4) },
+  ] });
+  assert.deepEqual(points, [point(0), { ...point(3), gap: true }, point(4)]);
+});
 
 test("inclusive cursor endpoints advance by one representable time across zero and powers of two", () => {
   assert.equal(exclusive(-1), -1 + Number.EPSILON / 2);

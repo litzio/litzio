@@ -2,7 +2,7 @@ import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts
 import { createSeriesCache, literal, readPath, SeriesError } from "./timeseries-cache.ts";
 import { validateCsv, type Csv } from "./timeseries-csv.ts";
 import type { PluginHost } from "./plugins/plugin-host.ts";
-import { changePreset, listPresets, presetRequest } from "./timeseries-presets.ts";
+import { changePreset, listReadings, listPresets, presetRequest } from "./timeseries-presets.ts";
 
 type Cache = ReturnType<typeof createSeriesCache>;
 type Query = { action: "view" | "measure"; signals: string[]; start: number; end: number; width?: number };
@@ -107,11 +107,13 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
           const result = changePreset(presets, r);
           return { receipt: { operation, outcome: "success", ...result }, ...result };
         }
-        const prepared = await prepare(r);
+        if (!r.path) return { receipt: { operation, outcome: "success" },
+          readings: listReadings(presets, plugins?.timeseriesPresets()) };
+        const prepared = await prepare({ ...r, path: r.path });
         try {
           const { names, excluded, defaultTime, axis } = prepared.snapshot;
           const available = names.filter(name => !excluded.some(e => e.name === name));
-          const result = listPresets(presets, available, r.name, plugins?.timeseriesPresets(), defaultTime ?? names[axis]);
+          const result = listPresets(presets, available, r.name, plugins?.timeseriesPresets(), names[axis] ?? null, defaultTime ?? names[axis] ?? null);
           prepared.verify();
           return { receipt: { operation, outcome: "success", path: r.path, name: r.name,
             revision: prepared.revision, reused: prepared.reused }, ...result };

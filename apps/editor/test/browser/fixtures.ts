@@ -54,6 +54,12 @@ const technical = [document("technical-document.md"), document("diagram.svg")];
 export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: string[] }> = {
   "samples": {
     files: [
+      { name: "Wave.csv", create: () => [
+        "Synthetic waveform", "Series 01", "Seconds;Level;Index;State;Spare",
+        ...Array.from({ length: 201 }, (_, i) => [
+          (i / 10).toFixed(1), i > 80 && i < 120 ? "" : Math.sin(i / 15).toFixed(3), i, i === 16 ? "Long sample ".repeat(40) : "OK", "",
+        ].join(";")), "",
+      ].join("\n") },
       { name: "Full.csv", create: () => presetCsv(true) },
       { name: "Partial.csv", create: () => presetCsv(false) },
     ], scenarios: ["timeseries-presets"],
@@ -61,7 +67,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   "signals": {
     files: [
       { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference,North,East,South,West,VoltagePeak\n0,0,1,4,1,2,3,4,5\n1,1,2,4,2,3,4,5,6\n2,2,3,4,3,4,5,6,7\n3,3,4,4,4,5,6,7,8\n4,9,5,4,5,6,7,8,9\n" },
-      { name: "Notes.csv", create: () => "Name,Description\nA,Text\n" },
+      { name: "Notes.csv", create: () => "Description\nText\n" },
     ], scenarios: ["timeseries"],
   },
   "metadata-popover": {
