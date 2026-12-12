@@ -126,6 +126,7 @@ export const STABLE_SCENARIOS = [
   "assistant-settings",
   "assistant-tabs",
   "settings-modal",
+  "timeseries",
 ];
 
 /** These scenarios inspect notification content, actions, history or stacking.

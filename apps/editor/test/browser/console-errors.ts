@@ -14,6 +14,7 @@ type ExpectedConsoleErrorRule = {
 };
 
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
+  "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 2, maximum: 2, description: "text CSV falls back to file information and a partial interval cannot be measured" }],
   "html-preview": [
     { text: "The frame attempting navigation of the top-level window is sandboxed", pathname: "", minimum: 0, maximum: 1, description: "preview navigation cannot move the app" },
     { text: "A bad HTTP response code (404) was received when fetching the script.", pathname: "", minimum: 0, maximum: 1, description: "service worker registration script is denied" },

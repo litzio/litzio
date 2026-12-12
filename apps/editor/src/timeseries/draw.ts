@@ -1,0 +1,119 @@
+import { bottom, fraction, left, right, ticks, top, type Range } from "./geometry.ts";
+import type { Point, Trace } from "./api.ts";
+
+const palette = ["accent-blue", "danger", "success", "accent-violet", "warning", "accent-plum", "accent-teal"];
+export const color = (i: number) => "--id-color-" + palette[i % palette.length];
+export const format = (value: number | string | null | undefined) =>
+  typeof value === "number" ? String(Number(value.toPrecision(7))) : (value ?? "—");
+
+export function samples(trace: Trace) {
+  return trace.columns.flatMap(({ first, last, min, max }) =>
+    first.time === last.time
+      ? [first]
+      : [first, min, max, last]
+          .sort((a, b) => a.time - b.time)
+          .filter((point, i, all) => !i || point.time !== all[i - 1].time),
+  );
+}
+
+export function nearest(points: Point[], time: number) {
+  let lo = 0,
+    hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid].time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  const before = points[lo - 1],
+    after = points[lo];
+  return (before && (!after || time - before.time <= after.time - time) ? before : after)?.value;
+}
+
+export function limits(series: Point[][]): Range {
+  let low = Infinity,
+    high = -Infinity;
+  for (const line of series)
+    for (const p of line) {
+      low = Math.min(low, p.value);
+      high = Math.max(high, p.value);
+    }
+  if (low > high) return [-1, 1];
+  const pad = (high - low) * 0.08 || Math.abs(low) * 0.05 || 1;
+  return [low - pad, high + pad];
+}
+
+export function draw(
+  canvas: HTMLCanvasElement,
+  x: Range,
+  y: Range,
+  cursors: Range,
+  lines: { points: Point[]; token: string }[],
+) {
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight;
+  const width = w - left - right,
+    height = h - top - bottom;
+  if (width < 1 || height < 1) return;
+  const ratio = window.devicePixelRatio;
+  if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
+  if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
+  const ctx = canvas.getContext("2d")!;
+  const style = getComputedStyle(canvas);
+  const ink = style.getPropertyValue("--id-color-text-muted");
+  const grid = style.getPropertyValue("--id-color-border-subtle");
+  const px = (time: number) => left + fraction(time, x) * width;
+  const py = (v: number) => top + (1 - fraction(v, y)) * height;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "12px " + style.fontFamily;
+  ctx.fillStyle = ink;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "right";
+  ctx.strokeStyle = grid;
+  ctx.beginPath();
+  for (const { value, label } of ticks(y, Math.floor(height / 40))) {
+    const pos = py(value);
+    ctx.moveTo(left, pos);
+    ctx.lineTo(w - right, pos);
+    ctx.fillText(label, left - 8, pos, left - 14);
+  }
+  ctx.textAlign = "center";
+  let edge = 0;
+  for (const { value, label } of ticks(x, Math.floor(width / 96))) {
+    const pos = px(value);
+    const half = ctx.measureText(label).width / 2;
+    const center = Math.min(w - half - 4, Math.max(half + 4, pos));
+    if (center - half < edge) continue;
+    edge = center + half + 10;
+    ctx.moveTo(pos, top);
+    ctx.lineTo(pos, h - bottom);
+    ctx.fillText(label, center, h - bottom / 2);
+  }
+  ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left - 1, top, width + 2, height);
+  ctx.clip();
+  for (const { points, token } of lines) {
+    ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue(token);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const point of points) ctx.lineTo(px(point.time), py(point.value));
+    ctx.stroke();
+    if (points.length && points[0].time === points.at(-1)?.time)
+      ctx.fillRect(px(points[0].time) - 1, py(points[0].value) - 1, 3, 3);
+  }
+  ctx.restore();
+  ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue("--id-color-text");
+  cursors.forEach((v, i) => {
+    if (v < x[0] || v > x[1]) return;
+    const pos = px(v);
+    ctx.setLineDash(i ? [4, 3] : []);
+    ctx.beginPath();
+    ctx.moveTo(pos, top);
+    ctx.lineTo(pos, h - bottom);
+    ctx.stroke();
+    ctx.fillText(i ? "B" : "A", pos, top / 2);
+  });
+  ctx.setLineDash([]);
+}

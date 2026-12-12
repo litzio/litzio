@@ -55,6 +55,7 @@ type SidebarProps = {
   onToggleSection?(root: string): void;
   onOpenFile?: OpenExplorerFile;
   onPreviewFile?: OpenExplorerFile;
+  onOpenSeries?(path:string,root:string):void;
   onDragFile?: StartFileDrag;
   fileDrop?: { folder: string; blank: boolean };
   onOpenRight?(path: string): void;
@@ -68,7 +69,7 @@ type SidebarProps = {
  * stays mounted when collapsed or showing the roster. Outline remains independent on the right. */
 export function Sidebar({
   view = "explorer", assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
-  folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
+  folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, onOpenSeries, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
 }: SidebarProps) {
   useTranslation();
   const panel = useRef<HTMLElement>(null);
@@ -160,7 +161,7 @@ export function Sidebar({
             documentPath={documentPath}
             onToggleFolder={path => onToggleFolder?.(tree.root, path)}
             onToggleSection={() => onToggleSection?.(tree.root)}
-            onOpenFile={onOpenFile} onPreviewFile={onPreviewFile}
+            onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onOpenSeries={onOpenSeries}
             onDragFile={onDragFile}
             dropFolder={fileDrop?.blank ? undefined : fileDrop?.folder}
             onOpenRight={onOpenRight} openRightDisabled={openRightDisabled}
