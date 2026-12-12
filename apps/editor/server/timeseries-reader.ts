@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import type { TimeseriesBatch, TimeseriesGroup } from "@litzio/plugin-sdk";
+import { TIMESERIES_BATCH_LIMITS, type TimeseriesBatch, type TimeseriesGroup } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import type { PluginHost } from "./plugins/plugin-host.ts";
 import { remove, saveManifest, writeSamples } from "./timeseries-convert.ts";
@@ -32,7 +32,7 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
   const { DuckDBDataChunk, DOUBLE } = (await import("@duckdb/node-api")).default;
   const c = await connect();
   const job = randomUUID();
-  let parts = 0, buffered = 0;
+  let parts = 0;
   let groups: Group[] = [];
   const buffers: { rows: TimeseriesBatch["rows"]; count: number; last?: number }[] = [];
   const snapshot = (ready: boolean) => ({ id, parts, ready, groups: groups.slice() });
@@ -55,7 +55,6 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
     verify();
     groups[index] = { ...group, indices: [...group.indices, parts++],
       start: group.start ?? rows[0][0]!, end: rows.at(-1)![0]! };
-    buffered -= rows.length * types.length;
     rows.length = 0;
     publish(snapshot(false));
   }
@@ -63,7 +62,7 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
   async function append(batch: TimeseriesBatch) {
     verify();
     if (!batch || !Number.isSafeInteger(batch.group) || !Array.isArray(batch.rows) ||
-        !batch.rows.length || batch.rows.length > 65536) throw invalid();
+        !batch.rows.length || batch.rows.length > TIMESERIES_BATCH_LIMITS.rows) throw invalid();
     if (!groups.length) {
       const parsed = groupsSchema.safeParse(batch.groups);
       if (!parsed.success) throw invalid();
@@ -75,6 +74,7 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
     const group = groups[batch.group], buffer = buffers[batch.group];
     if (!group) throw invalid();
     const { axis, signals } = group;
+    if (batch.rows.length * signals.length > TIMESERIES_BATCH_LIMITS.cells) throw invalid();
     for (const row of batch.rows) {
       if (!Array.isArray(row) || row.length !== signals.length + Number(axis.kind === "explicit") ||
           !row.every(value => value === null || Number.isFinite(value))) throw invalid();
@@ -84,10 +84,9 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
       buffer.last = t;
       buffer.count++;
       buffer.rows.push(axis.kind === "explicit" ? row : [t, ...row]);
-      buffered += signals.length + 1;
     }
-    if (!parts) await flush(batch.group);
-    else if (buffered >= 262144) for (let i = 0; i < groups.length; i++) await flush(i);
+    // Publish the first batch immediately. Interleaved groups fill independently.
+    if (!parts || buffer.rows.length * (signals.length + 1) >= 65_536) await flush(batch.group);
   }
 
   let pending: Promise<void> | undefined;

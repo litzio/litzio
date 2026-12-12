@@ -2,7 +2,7 @@ import { withoutGitHubTokens } from "./github-token.ts";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PLUGIN_ERROR_KINDS, SDK_VERSION, PluginPublicError, PluginOperationError, pluginErrorKind, type PluginCli, type PluginInstance, type PluginManifest } from "@litzio/plugin-sdk";
+import { TIMESERIES_BATCH_LIMITS, PLUGIN_ERROR_KINDS, SDK_VERSION, PluginPublicError, PluginOperationError, pluginErrorKind, type PluginCli, type PluginInstance, type PluginManifest } from "@litzio/plugin-sdk";
 
 const sdkUrls: Partial<Record<"root" | "node", Promise<string>>> = {};
 declare const __LITZIO_CLI_BUILD__: { desktop: boolean };
@@ -54,9 +54,14 @@ const notify = async notification => contextRequest("notification", "notify", te
 const clearNotification = id => contextRequest("notification", "clear", textual(id));
 // JSON IPC would silently turn non-finite values and undefined into missing samples.
 const appendTimeseries = async (id, batch) => {
-  const valid = Array.isArray(batch?.rows) && batch.rows.length <= 65536 &&
+  // Before IPC, allow at most one time column. The Host knows the declared axis
+  // even when later calls omit groups and checks the exact signal count.
+  let cells = 0;
+  const valid = Array.isArray(batch?.rows) && batch.rows.length <= ${TIMESERIES_BATCH_LIMITS.rows} &&
     batch.rows.every(row => {
       if (!Array.isArray(row)) return false;
+      cells += row.length;
+      if (cells > ${TIMESERIES_BATCH_LIMITS.cells} + batch.rows.length) return false;
       for (const value of row) if (value !== null && !Number.isFinite(value)) return false;
       return true;
     });

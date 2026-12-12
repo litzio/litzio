@@ -120,7 +120,7 @@ await context.appendTimeseries(id, {groups, group:0, rows:[[0,1],[1,null]]})
 await context.appendTimeseries(id, {group:1, rows:[[1],[0]]})
 ```
 
-첫 `TimeseriesBatch`에만 전체 `TimeseriesGroup[]`을 싣는다. `group`은 0부터 센 배열 위치다. 신호 이름은 파일 전체에서 고유하며 `kind`는 analog, step, digital 중 하나다. 문자열 unit과 description은 선택 사항이다. 각 호출에 1~65,536행을 보내고 확인을 기다린다. 모든 축은 같은 기준점의 초다. explicit 행은 첫 칸에 시각을 두고 uniform 행은 값만 보낸다. uniform 시각은 start에 양수 interval과 묶음별 누적 행 번호(0부터)의 곱을 더한다. 시각은 조각 경계에서도 엄격히 증가해야 한다. 값은 신호 순서대로 유한한 수 또는 결측 `null`이다.
+첫 `TimeseriesBatch`에만 전체 `TimeseriesGroup[]`을 싣는다. `group`은 0부터 센 배열 위치다. 신호 이름은 파일 전체에서 고유하며 `kind`는 analog, step, digital 중 하나다. 문자열 unit과 description은 선택 사항이다. 각 호출은 1~65,536행이고 신호 칸 수(행 수 × 신호 수)는 1,048,576 이하로 제한한다. 명시 시각은 제외하고 결측은 센다. SDK의 `TIMESERIES_BATCH_LIMITS`가 두 상한을 rows와 cells로 제공한다. 어느 한도를 넘어도 거절하므로 플러그인이 미리 나누어 보내고 매번 확인을 기다린다. 모든 축은 같은 기준점의 초다. explicit 행은 첫 칸에 시각을 두고 uniform 행은 값만 보낸다. uniform 시각은 start에 양수 interval과 묶음별 누적 행 번호(0부터)의 곱을 더한다. 시각은 조각 경계에서도 엄격히 증가해야 한다. 값은 신호 순서대로 유한한 수 또는 결측 `null`이다.
 
 Host가 시작한 변환 ID와 인스턴스만 전송할 수 있다. 마지막 확인 뒤 succeeded를 보고한다. 전송 오류·실패·취소·작업 소실·인스턴스 교체 시 Host는 부분 결과를 폐기하고 오류를 알린다. 자동 재실행하지 않는다. 공개 범위와 조회 방식은 [시계열 조회](timeseries-v1.md)를 따른다.
 

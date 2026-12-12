@@ -111,6 +111,8 @@ export type TimeseriesGroup = {
   axis: { kind: "explicit"; name: string } | { kind: "uniform"; start: number; interval: number };
   signals: { name: string; kind: "analog" | "step" | "digital"; unit?: string; description?: string }[];
 };
+/** Signal cells exclude the explicit time column. */
+export const TIMESERIES_BATCH_LIMITS = Object.freeze({ rows: 65_536, cells: 1_048_576 });
 export type TimeseriesBatch = { groups?: TimeseriesGroup[]; group: number; rows: (number | null)[][] };
 
 const timeseriesPreset = z.strictObject({

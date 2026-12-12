@@ -46,6 +46,8 @@ export function definitions(directory: string, reader: Reader, file: string, rev
     },
     remember(choice: Choice) {
       const { data, save } = load();
+      const matches = (saved?: Choice) => saved?.definitionRevision === choice.definitionRevision && saved.digest === choice.digest;
+      if (data.logs[key]?.revision === revision && matches(data.logs[key]) && matches(data.last[operation])) return;
       data.logs[key] = { ...choice, revision };
       data.last[operation] = choice;
       save();

@@ -402,7 +402,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
     undefined, path.join(root, "storage"), path.join(root, "data"));
   const host = plugins.host!;
   const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
-    Infinity, undefined, undefined, { timeseries, plugins }));
+    Infinity, undefined, undefined, { timeseries, plugins, timeseriesPresets: path.join(root, "presets") }));
   await listenForFetch(server);
   t.after(async () => { server.close(); await timeseries.close(); await plugins.close(); });
   const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
@@ -428,10 +428,18 @@ test("timeseries readers stream independent groups through the CLI and remember 
           {axis:{kind:"explicit",name:"t"},signals:[{name:"a",kind:"step",unit:"V"}]},
           {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"b",kind:"digital"}]}
         ];
-        const x = Number(readFileSync(path)), y = Number(readFileSync(definition));
+        const input = readFileSync(path, "utf8"), y = Number(readFileSync(definition));
+        if (input === "wide") {
+          const signals = Array.from({length:257}, (_,i)=>({name:"s"+i,kind:"analog"}));
+          const rows = Array(4096).fill(Array(257).fill(1));
+          await context.appendTimeseries(id,{groups:[{axis:groups[1].axis,signals}],group:0,rows});
+          return;
+        }
+        if (input === "duplicate") groups[1].signals[0].name = "a";
+        const x = input === "duplicate" || input === "reverse" ? 1 : Number(input);
         await context.appendTimeseries(id,{groups,group:0,rows:[[0,x],[1,null]]});
         await context.appendTimeseries(id,{group:1,rows:[[1],[0]]});
-        await context.appendTimeseries(id,{group:0,rows:[[2,y]]});
+        await context.appendTimeseries(id,{group:0,rows:[[input === "reverse" ? 0 : 2,y]]});
         await context.appendTimeseries(id,{group:1,rows:[[1]]});
       }
       return {status:()=>({available:true,message:"ok"}),dispose(){},operations:{
@@ -492,6 +500,13 @@ test("timeseries readers stream independent groups through the CLI and remember 
   writeFileSync(outside, "2");
   assert.equal((await run("info", { ...target, definition: outside }, 1)).code, "source");
   assert.equal((await run("info", { ...target, path: other }, 1)).code, "definition");
+  const second = path.join(root, "second.def");
+  writeFileSync(second, "8");
+  await run("measure", { ...request, definition: second });
+  assert.equal((await lookup()).definition, fs.realpathSync.native(second));
+  assert.equal((await run("info", request)).receipt.reused, true);
+  assert.equal((await lookup()).definition, canonicalDefinition);
+  assert.equal((await lookup(other)).candidate, canonicalDefinition);
   const auto = await executeTimeseries({ ...target, action: "info" }, access, timeseries, undefined, host);
   assert.equal(auto.receipt.reused, true);
   writeFileSync(definition, "10");
@@ -504,9 +519,23 @@ test("timeseries readers stream independent groups through the CLI and remember 
   assert.equal((await lookup(other)).candidate, undefined);
   await run("definition", { ...target, definition, mode: "save" });
   assert.equal((await lookup()).definition, canonicalDefinition);
-  writeFileSync(other, "bad");
-  assert.equal((await run("info", { ...target, path: other, definition }, 1)).code, "reader");
-  assert.equal((await lookup(other)).definition, undefined);
+  const graphs = [{ signals: ["a", "b"] }];
+  await run("preset-save", { name: "signals", preset: { graphs } });
+  await run("preset-save", { name: "rows", preset: { graphs, csv: { axis: "row", headerRow: 1, delimiter: "," } } });
+  const presets = await run("preset-list", { ...target, definition });
+  assert.deepEqual(presets.candidates.map((item: { name: string }) => item.name), ["signals"]);
+  for (const input of ["bad", "duplicate", "wide", "reverse"]) {
+    writeFileSync(other, input);
+    const invalid = { ...target, path: other, definition };
+    if (input === "reverse") {
+      // The first part has already been published when the next explicit time goes backwards.
+      assert.equal((await run("info", invalid)).conversion.state, "partial");
+      assert.equal((await run("measure", { ...request, path: other }, 1)).code, "reader");
+    } else {
+      assert.equal((await run("info", invalid, 1)).code, "reader", input);
+    }
+    assert.equal((await lookup(other)).definition, undefined);
+  }
   await host.invoke("disable", { id });
   assert.equal((await run("info", request, 1)).code, "reader");
 });

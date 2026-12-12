@@ -99,6 +99,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         }
         const groups = await readerGroups(cache, r.action === "info" ? undefined : r, prepared);
         prepared.verify();
+        if (prepared.reused && r.definition) remember?.();
         return { code: undefined, receipt, reader: r.reader, definition, remembered: !!remembered,
           conversion: { state: prepared.snapshot.ready ? "ready" : "partial" }, groups };
       } finally { prepared.release(); }
