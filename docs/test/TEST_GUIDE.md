@@ -28,11 +28,13 @@ Windows에서 전역 pnpm shim이 실패하면 같은 버전의 `corepack pnpm`�
 ```bash
 pnpm docs:check
 pnpm typecheck
-pnpm test                                  # Core, File commit, CLI, Editor, Desktop
+pnpm test                                  # Plugin SDK, Core, File commit, CLI, Editor, Desktop
 pnpm --filter @litzio/editor build
 ```
 
-전체 quality CI에서는 `pnpm test`가 Core, File commit, CLI, Editor, Desktop suite를 모두 통과해야 한다. 문서 전용 PR은 아래 [CI](#ci)의 문서·정책 검사만 실행한다. 개별 테스트 개수와 이름은 계약이 아니며 package scripts와 test runner가 source of truth다.
+전체 quality CI에서는 `pnpm test`가 Plugin SDK, Core, File commit, CLI, Editor, Desktop suite를 모두 통과해야 한다. 문서 전용 PR은 아래 [CI](#ci)의 문서·정책 검사만 실행한다. 개별 테스트 개수와 이름은 계약이 아니며 package scripts와 test runner가 source of truth다.
+
+[업무 흐름 검증](../design/workflows-v1.md#검증)에서 단위 검사와 화면 검사 범위를 확인한다. 기본 `pnpm browser:test workflows`는 Vite에서 실행하며, 빌드된 CLI로 등록하는 변형은 HTTP 모드에서만 실행한다.
 
 ### Browser regression
 

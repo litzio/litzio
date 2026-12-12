@@ -529,8 +529,18 @@ test('PR gate requires successful aggregate and rejects pending or failed checks
 
 test('PR gate enqueues only with a written review decision', async () => {
   const { reviewDecision } = await import('../.agents/skills/litzio-orchestrator/scripts/pr-gate.mjs');
-  for (const note of ['독립 리뷰: APPROVE 0123abcd\n확인한 것', '\uFEFF독립 리뷰: 생략 — 문서만 바뀜\n확인한 것']) assert.equal(reviewDecision(note), true, note);
-  for (const note of ['', '통합 담당자 검토: 캡처 확인', '독립 리뷰: 생략 — ', '확인한 것\n독립 리뷰: 생략 — 문서만']) assert.equal(reviewDecision(note), false, note);
+  const head = '0123abcd'.repeat(5);
+  const approval = 'Reviewer agent: reviewer\r\nVerdict: APPROVE\r\nHead SHA: ' + head +
+    '\r\nRequired CI: PASSED\r\nUnresolved review threads: NONE';
+  const check = 'Integrator check: agent (no independent review: 문서만 바뀜)\r\nHead SHA: ' + head;
+  for (const note of [approval, check]) {
+    assert.equal(reviewDecision('\uFEFF' + note + '\r\n확인한 것', head), true, note);
+    assert.equal(reviewDecision('확인한 것\n' + note, head), false, note);
+    assert.equal(reviewDecision(note.replace(head, '0123abcd'), head), false, note);
+  }
+  for (const note of ['', '통합 담당자 검토: 캡처 확인', check.replace('문서만 바뀜', '')]) {
+    assert.equal(reviewDecision(note, head), false, note);
+  }
 });
 
 

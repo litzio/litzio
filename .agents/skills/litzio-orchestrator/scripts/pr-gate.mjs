@@ -76,8 +76,14 @@ export function ciProblems(checks) {
   return problems;
 }
 
-// The record must state the review decision so that skipping a review is always a written judgment.
-export const reviewDecision = note => /^독립 리뷰: (APPROVE \S+|생략 — \S)/.test(note.replace(/^\uFEFF/, '').trimStart());
+export function reviewDecision(note, head) {
+  if (!/^[0-9a-f]{40}$/.test(head)) return false;
+  const [first, second, third, fourth, fifth] = note.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const sha = `Head SHA: ${head}`;
+  if (/^Integrator check: \S+ \(no independent review: \S.*\)$/.test(first)) return second === sha;
+  return /^Reviewer agent: \S+$/.test(first) && second === 'Verdict: APPROVE' &&
+    third === sha && fourth === 'Required CI: PASSED' && fifth === 'Unresolved review threads: NONE';
+}
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -87,7 +93,6 @@ async function main() {
   const noteFile = option('--note-file');
   if (!Number.isInteger(pr) || pr <= 0) throw new Error('Usage: pr-gate.mjs --pr <N> [--enqueue --note-file <file>]');
   if (enqueue && !noteFile) throw new Error('--enqueue requires --note-file with the orchestrator record');
-  if (enqueue && !reviewDecision(readFileSync(noteFile, 'utf8'))) throw new Error('note must start with "독립 리뷰: APPROVE <head>" or "독립 리뷰: 생략 — <사유>"');
 
   if (!/github\.com[/:]litzio\/litzio(\.git)?$/.test(git(['remote', 'get-url', 'origin']))) {
     throw new Error('This script only runs inside the litzio/litzio repository');
@@ -97,6 +102,9 @@ const root = git(['rev-parse', '--show-toplevel']);
 const view = JSON.parse(gh(['pr', 'view', String(pr), '--repo', REPO, '--json',
   'id,state,isDraft,headRefName,headRefOid,baseRefName,mergeable,statusCheckRollup']));
 const problems = [];
+if (enqueue && !reviewDecision(readFileSync(noteFile, 'utf8'), view.headRefOid)) {
+  problems.push('note must start with the CONTRIBUTING approval block for the current Head SHA');
+}
 if (view.state !== 'OPEN') problems.push(`PR is ${view.state}`);
 if (view.baseRefName !== 'master') problems.push(`base is ${view.baseRefName}, not master`);
 if (view.isDraft) problems.push('PR is a draft (run `gh pr ready` first)');
