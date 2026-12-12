@@ -352,7 +352,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           </div>)}
           <div role="group" aria-label={i18n.t("Assistant response")}>
             {responseRows(turn.items).map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
-              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} rest={rest} running={turn.status === "inProgress"} last={turn.items.at(-1)} onDisclosure={holdDisclosure} actions={item => item.fileChanges?.map(path => {
+              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} rest={rest} running={turn.status === "inProgress"} last={turn.items.at(-1)} onDisclosure={holdDisclosure} actions={paths => paths.map(path => {
               const name = pathName(path);
               const label = changeLabels.get(path) ?? name;
               const target = label === name ? "" : `: ${label}`;
@@ -480,27 +480,30 @@ function workSummary(items: AssistantConversationItem[]) {
   ].filter(Boolean).join(" · ") || i18n.t("Thinking");
 }
 
-function AssistantWorkStep({ item, rest, initiallyOpen = false, ...props }: {
+function AssistantWorkStep({ item, rest, initiallyOpen = false, actions, ...props }: {
   item: AssistantConversationItem; rest?: AssistantConversationItem[]; initiallyOpen?: boolean;
-  actions(item: AssistantConversationItem): ReactNode; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
+  actions?(paths: string[]): ReactNode; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
 }) {
-  const { running, last, onDisclosure, actions } = props;
+  const { running, last, onDisclosure } = props;
   const [expanded, setExpanded] = useState(initiallyOpen);
   const grouped = !!rest?.length;
   useLayoutEffect(() => { if (!running && !grouped) setExpanded(false); }, [running, grouped]);
   const isActive = (step: AssistantConversationItem) => running && (step.status === "inProgress" || step.status === "pending" || step.status === "running" || !step.status && step === last);
+  const items = grouped ? [item, ...rest] : [item];
+  const paths = grouped ? [...new Set(items.flatMap(step => step.fileChanges ?? []))] : item.fileChanges;
+  const changes = actions && paths?.length ? <div className="grid gap-2 mb-3">{actions(paths)}</div> : null;
   if (grouped) {
-    const items = [item, ...rest];
     const label = workSummary(items);
-    return <details className="assistant-steps assistant-step-group type-helper" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    const status = items.some(isActive) ? "inProgress" : items.some(step => step.status === "failed") ? "failed"
+      : items.some(step => step.status === "declined") ? "declined" : null;
+    return <><details className="assistant-steps assistant-step-group type-helper" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary onClick={onDisclosure}><ChevronRight aria-hidden="true" /><span title={label}>{label}</span>
-        {items.some(isActive) ? <Status variant="plain" tone="progress" label={activityStatus("inProgress")} /> : null}
+        {status ? <Status variant="plain" tone={status === "inProgress" ? "progress" : "error"} label={activityStatus(status)} /> : null}
       </summary>
       <div className="pl-4">{items.map(step => <AssistantWorkStep key={step.id} item={step} initiallyOpen={step === item && expanded} {...props} />)}</div>
-    </details>;
+    </details>{changes}</>;
   }
   const active = isActive(item);
-  const changes = actions(item);
   const failed = ["failed", "declined"].includes(item.status ?? "");
   const shell = item.work?.kind === "execute";
   const Icon = item.kind === "reasoning" ? Brain : shell ? Terminal : item.work?.kind === "edit" ? FilePen : item.kind === "plan" ? ListChecks : Wrench;
@@ -510,7 +513,7 @@ function AssistantWorkStep({ item, rest, initiallyOpen = false, ...props }: {
     <summary onClick={onDisclosure}><Icon aria-hidden="true" /><span className="type-helper" title={item.text}><span>{label}</span> {item.text.replace(/\s+/g, " ")}</span><Status variant="plain" tone={["inProgress", "pending", "running"].includes(status) ? "progress" : failed ? "error" : "neutral"} hideIndicator={!["inProgress", "pending", "running"].includes(status) && !failed} label={activityStatus(status)} /></summary>
     {item.kind === "tool" ? <pre>{shell ? "$ " : ""}{item.text}{item.work?.detail ? `\n${item.work.detail}` : ""}</pre> : <p>{item.text}</p>}
     {item.work?.truncated ? <p>{i18n.t("Output truncated.")}</p> : null}
-  </details>{changes ? <div className="grid gap-2 mb-3">{changes}</div> : null}</>;
+  </details>{changes}</>;
 }
 function activityStatus(value: string) {
   return value === "interrupted" ? i18n.t("Stopped") : ["inProgress", "pending", "running"].includes(value) ? i18n.t("In progress") : ["completed", "success"].includes(value) ? i18n.t("Completed") : value === "failed" ? i18n.t("Failed") : value === "declined" ? i18n.t("Declined") : i18n.t("Unknown status");

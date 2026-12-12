@@ -187,7 +187,9 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await expect(activeDocument(page)).toContainText('Goal');
   const editRows = panel.getByTestId('assistant-file-change');
   await expect(editRows).toHaveCount(4);
-  await panel.locator('.assistant-step-group > summary').filter({ hasText: '2 edits' }).click();
+  const edits = panel.locator('.assistant-step-group').filter({ hasText: '2 edits' });
+  await expect(edits).not.toHaveAttribute('open');
+  await expect(editRows.first()).toBeVisible();
   const comparison = page.getByRole('dialog', { name: /View changes|변경 보기/ });
   const firstChange = editRows.first().getByRole('button', { name: 'View changes', exact: true, includeHidden: true });
   // CI recorded Escape 77ms after clicking, before the Dialog's queued initial focus.
@@ -221,6 +223,7 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   // Use the keyboard path from the restored focus to activate Undo.
   await expect(editRows.nth(1).getByRole('button', { name: 'View changes', exact: true })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
+  await expect(edits).not.toHaveAttribute('open');
   const firstUndo = editRows.first().getByRole('button', { name: 'Undo change', exact: true });
   await expect(firstUndo).toBeFocused();
   await page.keyboard.press('Enter');

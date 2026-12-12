@@ -96,6 +96,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   {
     const header = panel.locator('.assistant-step-group > summary');
     await expect(header).toContainText('9 tool calls');
+    await expect(header.locator('.screen-status')).toHaveText('In progress');
     const firstStep = panel.locator('.assistant-steps[data-kind=tool]').first();
     await expect(firstStep).toBeHidden();
     await header.press('Enter');
@@ -112,6 +113,12 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     expect(colors[0]).not.toEqual(colors[1]);
     await header.press('Space');
     await expect(firstStep).toBeHidden();
+    const tools = conversation.turns[0].items.filter(item => item.kind === 'tool');
+    for (const tool of tools) if (['pending', 'inProgress', 'running'].includes(tool.status)) tool.status = 'completed';
+    await expect(header.locator('.screen-status')).toHaveText('Failed');
+    await expect(header.locator('.screen-status')).toHaveAttribute('data-tone', 'error');
+    tools.find(tool => tool.status === 'failed').status = 'completed';
+    await expect(header.locator('.screen-status')).toHaveText('Declined');
   }
   await capture('work'); await capture('history');
 }

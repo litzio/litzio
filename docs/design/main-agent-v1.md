@@ -272,9 +272,9 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 
 입력창·머리 밝음 [전](assets/assistant-composer-1811/before-composer-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-composer-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-dark-ko.png) · 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)
 
-한 턴에서 도구 호출과 내용이 있는 생각이 두 항목 이상 이어지면 한 줄로 접는다. 사용자·비서 글, 계획, 질문·확인은 묶음을 끊는다. 편집·명령·기타 도구 호출 횟수를 표시하고 생각만 있으면 ‘생각’으로 표시한다. 실행 중인 항목이 있으면 진행 상태를 함께 보인다. 펼치면 실패를 포함한 각 단계의 상태와 상세 내용, 파일 변경 작업을 확인할 수 있다. 묶음과 개별 단계는 기본 접힘이며, 단독 단계를 펼친 채 다음 단계가 들어오면 묶음도 열린다. 같은 대화 보기에서 항목이 추가되거나 턴이 끝나도 묶음의 펼침 선택은 유지된다. 다시 연 기록도 같은 기준으로 묶는다.
+한 턴에서 도구 호출과 내용이 있는 생각이 두 항목 이상 이어지면 한 줄로 접는다. 사용자·비서 글, 계획, 질문·확인은 묶음을 끊는다. 편집·명령·기타 도구 호출 횟수를 표시하고 생각만 있으면 ‘생각’으로 표시한다. 묶음 줄 오른쪽에 진행 중·실패·거절 순으로 해당하는 상태 하나를 표시한다. 펼치면 각 단계의 상태와 상세 내용을 확인할 수 있다. 묶음을 접거나 펼쳐도 묶음 바깥에 변경한 파일과 [변경 보기]·[되돌리기]가 파일별로 한 번씩 보인다. 묶음과 개별 단계는 기본 접힘이며, 단독 단계를 펼친 채 다음 단계가 들어오면 묶음도 열린다. 같은 대화 보기에서 항목이 추가되거나 턴이 끝나도 묶음의 펼침 선택은 유지된다. 다시 연 기록도 같은 기준으로 묶는다.
 
-작업 단계 예시 · [접힘](assets/assistant-2437/closed-light.png) · [펼침](assets/assistant-2437/open-light.png) · [진행 중](assets/assistant-2437/active-dark.png)
+작업 단계 예시 · [접힘과 파일 변경](assets/assistant-2437/closed-light.png) · [실패](assets/assistant-2437/failed-dark.png) · [펼침](assets/assistant-2437/open-light.png) · [진행 중](assets/assistant-2437/active-dark.png)
 
 답을 기다리거나 전달 중인 질문·확인은 턴 하단에 보인다. 답이 전달됐거나 더 이상 답할 수 없는 질문·확인은 물은 위치에 읽기 전용 기록으로 남으며 이후 작업 단계와 답변이 그 아래에 이어진다. 같은 턴의 여러 질문과 다시 연 대화에도 같은 순서를 적용한다. 위로 읽을 때 위치를 유지하고 새 내용과 하단 이동을 안내한다.
 
