@@ -137,8 +137,7 @@ test("owning HTTP listener pins assistant CLI operations across Hosts, turns and
     const client = clients.get(cwd)!;
     const directory = path.join(host.a, "plugin"), marker = path.join(host.a, "written.txt"), input = path.join(host.a, "input.json");
     fs.mkdirSync(directory);
-    fs.writeFileSync(path.join(directory, "screen.jsx"), "export default function Screen(){return null}");
-    fs.writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({ id: "fixture.target", name: "Target", version: "release candidate", entry: "host.mjs", screen: "screen.jsx", operations: [
+    fs.writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({ id: "fixture.target", name: "Target", version: "release candidate", entry: "host.mjs", operations: [
       { id: "read", assistant: true, outputSchema: { type: "string" } },
       { id: "write", effect: "write", outputSchema: { type: "string" } },
     ] }));

@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, pluginFixture, openPath }) => {
+async (page, { expect, closeSettingsDialog, screenshots, pluginFixture, openPath }) => {
   const manage = async body => {
     const result = await page.evaluate(async body => {
       const response = await fetch("/api/plugins", {
@@ -83,5 +83,23 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
   await expect(panel.getByText("Installed", { exact: true })).toBeVisible();
   await installed.click();
   await expect(page.getByRole("region", { name: "Official fixture", exact: true }).getByText(/Official source/)).toBeVisible();
+  const toggle = page.getByRole("switch", { name: "Enable Official fixture" });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeEnabled();
+  await page.getByRole("button", { name: "Official fixture settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Official fixture", exact: true });
+  await expect(settings).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await closeSettingsDialog(page);
+  await expect(page.getByTestId("activity-bar").getByRole("button", { name: /Official fixture/ })).toHaveCount(0);
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox").fill(">fixture.official");
+  await expect(page.getByRole("option", { name: /fixture\.official/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await manage({ action: "unregister", id: "fixture.official" });
 }

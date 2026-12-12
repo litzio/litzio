@@ -44,6 +44,16 @@ test('settings save incrementally and health checks must be host reads accepting
  assert.throws(()=>validateManifest({...card,healthCheck:'check',operations:[{id:'check',effect:'write'}]}));
  assert.equal(validateManifest({...card,healthCheck:'check',operations:[{id:'check'}]}).contributes.healthCheck,'check');
 });
+test("screenless manifests need a contribution and cannot reference screens", () => {
+ const base = { id: card.id, name: card.name, entry: card.entry };
+ const plugin = { ...base, operations: [{ id: "read" }] };
+ assert.deepEqual(validateManifest(plugin).contributes.screens, []);
+ assert.deepEqual(validateManifest({ ...base, skills: [{ id: "guide", directory: "guide" }] }).contributes.screens, []);
+ assert.deepEqual(validateManifest({ ...base, timeseriesPresets: [{ id: "view", label: "View", file: "view.json" }] }).contributes.screens, []);
+ assert.throws(() => validateManifest(base), /Provide screen/);
+ assert.throws(() => validateManifest({ ...plugin, screens: [{ id: "detail", title: "Detail", entry: "detail.jsx" }] }), /Declare screen before adding screens/);
+ assert.throws(() => validateManifest({ ...plugin, fileActions: [{ id: "open", label: "Open", extensions: [".csv"] }] }), /Declare screen before adding fileActions/);
+});
 test('additional screens preserve the main screen and require distinct IDs and package-local entries', () => {
  const detail = {id:'detail',title:'Detail',entry:'detail.jsx'};
  assert.deepEqual(validateManifest(card).contributes.screens, [

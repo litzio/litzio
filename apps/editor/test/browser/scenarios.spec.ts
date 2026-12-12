@@ -496,10 +496,10 @@ export async function activate(context){
     if (name === "plugin-settings-tabs" && !screenshots) {
       mkdirSync(catalogPlugin, { recursive: true });
       mkdirSync(catalogSource, { recursive: true });
-      writeCodePluginManifest(catalogPlugin, {
-        id: "fixture.official", name: "Official fixture", version: "1.0.0", entry: "host.mjs", screen: "screen.jsx",
-      });
-      writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate() { return {operations:{},status:()=>({available:true,message:'Ready'}),dispose(){}}; }");
+      writeFileSync(path.join(catalogPlugin, "litzio-plugin.json"), JSON.stringify({
+        id: "fixture.official", name: "Official fixture", version: "1.0.0", entry: "host.mjs", operations: [{ id: "read" }],
+      }));
+      writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate() { return {operations:{read:()=>({})},status:()=>({available:true,message:'Ready'}),dispose(){}}; }");
     }
     const cliArgs = (args: string[]) => {
       const command = [path.join(REPOSITORY_ROOT, "packages/cli/dist/cli.mjs"), ...args];

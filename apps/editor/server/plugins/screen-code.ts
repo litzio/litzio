@@ -86,7 +86,8 @@ export function bundleScreens(directory: string, options: { outsideInstalledCopi
   const started = Date.now();
   const files = [];
   const entries = screenEntries(screens.filter((screen: { entry?: string }) => screen.entry), typeof manifest.entry === "string" ? manifest.entry : undefined);
-  if (!entries.length) throw new Error("No screens[].entry declared; scaffold a screen first");
+  // A no-op bundle still requires a valid contribution on the identity card.
+  if (!entries.length) validateManifest(manifest);
   for (const entry of entries) {
     const file = screenBundlePath(entry);
     const input = path.join(directory, entry), output = path.join(directory, file);
