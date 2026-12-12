@@ -1,7 +1,7 @@
 # 수치 CSV 시계열 조회
 
 - Status: Implemented
-- Last verified: 2026-12-12 합성 CSV의 Host 질의와 CLI 연결, 부분 변환과 캐시 재사용을 검사했다.
+- Last verified: 2026-12-12 합성 CSV의 Host 질의와 CLI 연결, 부분 변환과 캐시 재사용, 확장 자동 설치·로드를 끈 첫 변환과 질의를 검사했다.
 - Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). 시각과 값의 단위는 원본 열의 단위를 따른다.
 
 ## 호출
@@ -53,3 +53,9 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 | 500 | failed | engine | 변환·저장·질의 실행 실패 |
 
 Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
+
+### 네트워크 없는 첫 조회
+
+CSV 변환과 두 질의는 Node용 DuckDB에 정적으로 연결된 Parquet을 사용한다. Host는 인스턴스를 만들 때 확장 자동 설치와 자동 로드를 모두 끄고 확장 경로를 Host 데이터의 `timeseries/extensions`로 지정한다. 내장 확장이 등록된 뒤 연결에서 `SET parquet_metadata_cache = true`를 실행한다. 인스턴스 생성 옵션으로 이 값을 전달하면 내장 확장이 등록되기 전에 확장 저장소를 조회할 수 있다.
+
+빈 확장 경로에서 첫 변환·보기·측정이 성공해야 한다. `duckdb_extensions()`에서 parquet의 installed와 loaded는 true, install_mode는 `STATICALLY_LINKED`다. 사용자 홈의 DuckDB 확장 파일이나 외부 저장소 연결은 필요하지 않다.

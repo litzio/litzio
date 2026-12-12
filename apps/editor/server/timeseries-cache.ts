@@ -115,9 +115,19 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
   async function connect() {
     if (closed) throw new Error("Host closing");
     database ??= import("@duckdb/node-api").then(api => api.default.DuckDBInstance.create(":memory:", {
-      parquet_metadata_cache: "true", preserve_insertion_order: "true", threads: "4",
+      autoinstall_known_extensions: "false", autoload_known_extensions: "false",
+      extension_directory: path.join(directory, "extensions"),
+      preserve_insertion_order: "true", threads: "4",
     }));
-    return (await database).connect();
+    const connection = await (await database).connect();
+    try {
+      // During instance creation this option triggers an extension lookup before built-in Parquet is registered.
+      await connection.run("SET parquet_metadata_cache = true");
+      return connection;
+    } catch (error) {
+      connection.closeSync();
+      throw error;
+    }
   }
 
   async function prepare(file: string, timeColumn: string | undefined, check: () => void) {

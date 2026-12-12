@@ -252,7 +252,8 @@ test("Host origins accept only HTTP(S) without credentials, subpaths, queries or
 });
 
 test("timeseries validates numeric rows and measures only the published prefix until ready", async t => {
-  const cache = createSeriesCache(path.join(fixtures, "series-cache"), 34);
+  const directory = path.join(fixtures, "series-cache");
+  const cache = createSeriesCache(directory, 34);
   t.after(() => cache.close());
   const file = path.join(fixtures, "측정 [A] (1)'s.csv");
   const request = { path: file, start: 1, end: 5, signals: ["x'v"], action: "measure" };
@@ -262,6 +263,16 @@ test("timeseries validates numeric rows and measures only the published prefix u
   const prefix = await run();
   assert.equal(prefix.conversion?.state, "partial");
   assert.equal(prefix.groups?.[0].axis.end, 1);
+  // The first conversion must work with an empty extension directory and no implicit downloads.
+  const connection = await cache.connect();
+  try {
+    const status = await connection.runAndReadAll(`
+      SELECT installed, loaded, install_mode, current_setting('autoinstall_known_extensions'),
+             current_setting('autoload_known_extensions'), current_setting('parquet_metadata_cache')
+      FROM duckdb_extensions() WHERE extension_name = 'parquet'`);
+    assert.deepEqual(status.getRows(), [[true, true, "STATICALLY_LINKED", false, false, true]]);
+    assert.equal(fs.readdirSync(directory, { recursive: true }).some(file => String(file).includes(".duckdb_extension")), false);
+  } finally { connection.closeSync(); }
   assert.deepEqual(prefix.groups?.[0].data, [{ name: "x'v", count: 1, mean: -3, rms: 3, min: -3, max: -3 }]);
   async function complete(options = {}) {
     let result = await run(options);
