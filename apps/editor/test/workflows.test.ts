@@ -785,10 +785,10 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     assert.equal(failed.steps[2]?.result, undefined);
   });
 
-  await t.test("an uncertain answer without a follow-up turn stops the workflow despite a fresh draft", async () => {
-    const extra = path.join(root, "extra");
+  const askAboutDraft = async (name: string, twoCards = false) => {
+    const extra = path.join(root, name);
     mkdirSync(extra);
-    const draft = path.join(root, "draft.md");
+    const draft = path.join(root, name + ".md");
     const flow = { ...definition, id: "draft", steps: [
       definition.steps[0], definition.steps[1], { ...definition.steps[2], folders: [root, extra] },
       { ...SHORT.steps[0], id: "publish", input: { name: "{{steps.write.output}}" } },
@@ -801,9 +801,19 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     writeFileSync(draft, "# Draft\n");
     await connection.client.request("fixture/tool", { threadId: id, tool: "request_litzio_user_input",
       arguments: { questions: [{ title: "Which title?", options: ["Summary", "Decisions"] }] } });
+    if (twoCards) await connection.client.request("fixture/tool", { threadId: id, tool: "request_litzio_user_input",
+      arguments: { questions: [{ title: "Include names?", options: ["Yes", "No"] }] } });
     await finish(id);
-    renameSync(extra, extra + "-moved");
-    await assert.rejects(answer(id, "Summary"), /ENOENT/);
+    const failAnswer = async (value: string) => {
+      renameSync(extra, extra + "-moved");
+      await assert.rejects(answer(id, value), /ENOENT/);
+    };
+    return { run, id, before, failAnswer };
+  };
+
+  await t.test("an uncertain answer without a follow-up turn stops the workflow despite a fresh draft", async () => {
+    const { run, id, before, failAnswer } = await askAboutDraft("single");
+    await failAnswer("Summary");
     const failed = await until(service, run.id, ended);
     const { turns } = assistant.workflowConversation(id);
     assert.deepEqual(turns.map(turn => turn.status), ["completed"]);
@@ -812,6 +822,42 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     assert.equal(failed.state, "failed");
     assert.equal(failed.steps[2]?.error?.code, "assistant_answer_unknown");
     assert.equal(failed.steps[2]?.result, undefined);
+  });
+
+  await t.test("a turn completed before the second answer fails cannot authorize publishing", async () => {
+    const { run, id, before, failAnswer } = await askAboutDraft("second", true);
+    await answer(id, "Summary");
+    await finish(id);
+    assert.equal(assistant.workflowConversation(id).userInput?.questions[0]?.question, "Include names?");
+    assert.equal((await call(service, "run-show", { run: run.id })).run.state, "running");
+    await failAnswer("No");
+    const failed = await until(service, run.id, ended);
+    const { turns } = assistant.workflowConversation(id);
+    assert.deepEqual(turns.map(turn => turn.status), ["completed", "completed"]);
+    assert.deepEqual(turns[0]!.items.flatMap(item => item.question ? [item.question.status] : []), ["answered", "unknown"]);
+    assert.equal(prepareCount, before);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.steps[2]?.error?.code, "assistant_answer_unknown");
+    assert.equal(failed.steps[2]?.result, undefined);
+  });
+
+  await t.test("a user turn after an observed uncertain answer lets the workflow finish", async t => {
+    const { run, id, before, failAnswer } = await askAboutDraft("continued", true);
+    await failAnswer("Summary");
+    // The second card keeps the step open until the runner has seen the first answer fail.
+    const poll = t.mock.method(assistant, "workflowConversation");
+    await until(service, run.id, () => poll.mock.callCount() > 0);
+    poll.mock.restore();
+    await assistant.invoke("assistantConversation", { action: "send", id, message: "Use Summary", folders: [root],
+      model: settings.model, reasoningEffort: settings.reasoningEffort });
+    await answer(id, "No");
+    await finish(id);
+    const done = await until(service, run.id, ended);
+    const { turns } = assistant.workflowConversation(id);
+    assert.deepEqual(turns.map(turn => turn.status), ["completed", "completed"]);
+    assert.deepEqual(turns[0]!.items.flatMap(item => item.question ? [item.question.status] : []), ["unknown", "answered"]);
+    assert.equal(done.state, "succeeded");
+    assert.equal(prepareCount, before + 1);
   });
 
   const interrupted = await start();

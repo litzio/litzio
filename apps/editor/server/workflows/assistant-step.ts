@@ -47,10 +47,22 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
     let waitingFor: NonNullable<WorkflowStepRecord["assistant"]>["waitingFor"];
     let interrupted = false;
     let interruptError: WorkflowFailure | undefined;
+    const turnsAtFirstUncertainty = new Map<string | number, number>();
     while (!closing()) {
       const conversation = assistant.workflowConversation(id);
       const busy = conversation.turns.some(turn => turn.status === "inProgress");
-      const sending = conversation.turns.some(turn => turn.items.some(item => item.question?.status === "sending"));
+      let sending = false;
+      let needsFollowUp = false;
+      for (const turn of conversation.turns) for (const item of turn.items) {
+        const question = item.question;
+        if (question?.status === "sending") sending = true;
+        if (question?.delivery !== "async" || !question.answers || !isUncertainQuestion(item)) continue;
+        // A follow-up started before the next 2s poll can be missed, conservatively failing the step.
+        if (!turnsAtFirstUncertainty.has(question.requestId)) {
+          turnsAtFirstUncertainty.set(question.requestId, conversation.turns.length);
+        }
+        if (turnsAtFirstUncertainty.get(question.requestId) === conversation.turns.length) needsFollowUp = true;
+      }
       const pending = conversation.userInput;
       if (options.signal.aborted) {
         // An async answer can still be admitting its next turn. Stop that turn through the same conversation.
@@ -70,12 +82,11 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
         if (!busy && !sending && !pending) {
           const turn = conversation.turns.at(-1);
           if (!turn) return fail("assistant_submission_failed", reply.submission.error ?? "The assistant did not start a turn.");
+          if (needsFollowUp) {
+            return fail("assistant_answer_unknown", "The assistant may not have received the answer. No follow-up turn was observed.");
+          }
           if (turn.status !== "completed") {
             return fail("assistant_turn_failed", `The assistant turn ended as ${turn.status}.${turn.error ? ` ${turn.error}` : ""}`);
-          }
-          // Only the last turn lacks a follow-up. Never replay an answer with uncertain delivery.
-          if (turn.items.some(item => isUncertainQuestion(item) && item.question?.delivery === "async" && item.question.answers)) {
-            return fail("assistant_answer_unknown", "The assistant may not have received the answer. No follow-up turn started.");
           }
           options.access?.resolve(output, true, true);
           const file = statSync(output, { throwIfNoEntry: false });
