@@ -407,6 +407,18 @@ export async function handleDocumentRequest(
     } catch (error) { failure(error); }
     return;
   }
+  if (url === "/api/timeseries/view" || url === "/api/timeseries/measure") {
+    if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+    try {
+      const body = JSON.parse(await readBody(req));
+      const file = path.resolve(accessPath(body.path, access));
+      const root = path.resolve(accessPath(body.root, access));
+      if (!inside(root, file) || !inside(fs.realpathSync(root), fs.realpathSync(file))) throw new FileAccessError();
+      const { timeseries } = await import("./timeseries.ts");
+      sendJson(res, 200, await timeseries(file, body, url.endsWith("/measure")));
+    } catch (error) { failure(error); }
+    return;
+  }
   if (url === "/api/file-preview") {
     if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
     try {

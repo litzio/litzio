@@ -16,6 +16,7 @@ export function hostPaths(run: HostRun = {}, env: NodeJS.ProcessEnv = process.en
     : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Application Support") : env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share");
   return {
     assistantDefaults: (packaged ? DEFAULT_ASSISTANT_SETTINGS : { model: "gpt-6-luna", reasoningEffort: "low" }) as AssistantExecutionSettings,
+    timeseriesCache: path.join(base, "cache", "timeseries"),
     templates: path.join(base, "templates"),
     plugins: path.join(base, "plugins"),
     pluginStorage: path.join(base, "plugin-storage"),

@@ -1,0 +1,124 @@
+.ts-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  background: var(--id-color-surface);
+  font-variant-numeric: tabular-nums;
+  overflow: auto;
+  white-space: nowrap;
+}
+.ts-row,
+.ts-view label,
+.ts-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ts-row {
+  padding: var(--space-2) var(--space-3);
+  flex: none;
+  overflow: auto;
+}
+.ts-controls {
+  border-bottom: 1px solid var(--id-color-border);
+  flex-wrap: wrap;
+}
+.ts-view select {
+  height: var(--size-control-compact);
+  max-width: 150px;
+  background: var(--id-color-surface);
+  border: 1px solid var(--id-color-border-control);
+  border-radius: var(--id-radius-md);
+  padding-inline: var(--space-2);
+}
+.ts-ms {
+  margin-left: auto;
+}
+.ts-main {
+  display: flex;
+  min-height: 240px;
+  flex: 1;
+  border-bottom: 1px solid var(--id-color-border);
+}
+.ts-view aside {
+  width: clamp(140px, 19%, 248px);
+  padding: var(--space-3);
+  display: flex;
+  gap: var(--space-2);
+  flex-direction: column;
+  border-right: 1px solid var(--id-color-border);
+}
+.ts-list,
+.ts-charts,
+.ts-tags {
+  overflow: auto;
+  flex: 1;
+}
+.ts-list label,
+.ts-list summary {
+  cursor: pointer;
+  min-height: var(--size-control-compact);
+}
+.ts-list label:hover {
+  background: var(--id-color-surface-hover);
+}
+.ts-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ts-view input,
+.ts-view progress {
+  accent-color: var(--id-color-interaction);
+}
+.ts-charts {
+  display: flex;
+  flex-direction: column;
+}
+.ts-charts section {
+  flex: 1;
+  min-height: 232px;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--id-color-border-subtle);
+}
+.ts-view canvas {
+  flex: 1;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  cursor: grab;
+}
+.ts-view [role="alert"] {
+  color: var(--id-color-danger);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+}
+.ts-view span {
+  white-space: pre;
+}
+.ts-table {
+  overflow: auto;
+  max-height: 24%;
+  min-height: 76px;
+}
+.ts-table table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: right;
+}
+.ts-table :is(td, th) {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--id-color-border-subtle);
+}
+.ts-table :is(td, th):first-child {
+  text-align: left;
+}
+.ts-table th {
+  position: sticky;
+  top: 0;
+  background: var(--id-color-surface-subtle);
+  font-weight: var(--font-weight-medium);
+  color: var(--id-color-text-muted);
+}

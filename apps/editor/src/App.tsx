@@ -105,6 +105,7 @@ import { DIALOG_SHORTCUT_BLOCKER, Dialog, DialogContent, DialogDescription, Dial
 import { SaveTemplateDialog } from "./shell/SaveTemplateDialog.tsx";
 import type { TemplateSummary } from "../shared/template-protocol.ts";
 import { templateLanguage } from "./template-api.ts";
+const Timeseries = lazy(() => import("./shell/Timeseries.tsx"));
 const PdfViewer = lazy(() => import("./shell/PdfViewer.tsx").then(module => ({ default: module.PdfViewer })));
 const TemplateGallery = lazy(() => import("./shell/TemplateGallery.tsx").then(module => ({ default: module.TemplateGallery })));
 const WorkflowScreen = lazy(() => import("./workflows/WorkflowScreen.tsx").then(module => ({ default: module.WorkflowScreen })));
@@ -443,14 +444,14 @@ function EditorApp() {
   const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
   const workflowsFocused = activeId === "workflows";
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
-  const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.pdf ?? activeViewTab?.html;
+  const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.csv ?? activeViewTab?.pdf ?? activeViewTab?.html;
   const screenFiles = [...new Set(viewTabs.flatMap(tab => tab.fileTarget ? [tab.fileTarget.path] : []))];
   const screenFileNames = new Map(tabNames(screenFiles.map(path => ({ path }))).map((name, index) => [screenFiles[index]!, name]));
   const screenTabTitle = (tab: ViewTab) => tab.fileTarget && tab.screen
     ? screenFileTabTitle(tab.screen, screenFileNames.get(tab.fileTarget.path)!)
     : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
-    id: tab.id, path: tab.fileTarget?.path ?? tab.pdf ?? tab.html ?? tab.root,
+    id: tab.id, path: tab.fileTarget?.path ?? tab.csv ?? tab.pdf ?? tab.html ?? tab.root,
     icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
@@ -1395,6 +1396,7 @@ function EditorApp() {
               fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
           }
           if (!destinationFolder) return current;
+          if (tab.csv === entry.path) return { ...current, csv: path };
           if (tab.pdf === entry.path) return { ...current, pdf: path };
           if (tab.html === entry.path) return { ...current, html: path };
           return current;
@@ -1567,7 +1569,7 @@ function EditorApp() {
       window.close();
       return;
     }
-    const readOnlyPath = tab.pdf ?? tab.html;
+    const readOnlyPath = tab.csv ?? tab.pdf ?? tab.html;
     if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
     if (tab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(tab.screen, tab.fileTarget) });
     setViewTabs(previous => previous.filter(current => current.id !== tab.id));
@@ -1655,6 +1657,15 @@ function EditorApp() {
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
     if (focusDetached(requestedPath, !position?.preserveFocus)) return "";
+    if (/\.csv$/i.test(requestedPath)) {
+      const root = folders.rootOf(requestedPath);
+      if (!root) return "CSV가 있는 폴더를 먼저 여세요.";
+      const id = viewTabs.find(tab => tab.csv === requestedPath)?.id ?? `csv-${++nextId.current}`;
+      setViewTabs(previous => previous.some(tab => tab.id === id) ? previous
+        : [...previous, { id, client, root, csv: requestedPath, label: splitDocumentPath(requestedPath).name }]);
+      placeTab(id, group, position);
+      return "";
+    }
     if (isHtmlPreviewFile(requestedPath)) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
       const root = folders.rootOf(requestedPath);
@@ -2788,7 +2799,7 @@ function EditorApp() {
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
+              {tab.csv ? <Suspense fallback={null}><Timeseries client={tab.client} root={tab.root} path={tab.csv} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}

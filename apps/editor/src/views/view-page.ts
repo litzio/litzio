@@ -26,7 +26,7 @@ export function screenFileTabTitle(screen: Pick<ViewScreen, "id" | "title">, fil
   return screen.id === "main" ? fileName : `${screen.title} · ${fileName}`;
 }
 
-export type ViewTab={id:string;client:import("../host-client.ts").HostClient;root:string;pdf?:string;html?:string;label?:string;screen?:ViewScreen;fileOpen?:ScreenFileOpen;notificationOpen?:ScreenNotificationOpen;
+export type ViewTab={id:string;client:import("../host-client.ts").HostClient;root:string;csv?:string;pdf?:string;html?:string;label?:string;screen?:ViewScreen;fileOpen?:ScreenFileOpen;notificationOpen?:ScreenNotificationOpen;
   fileTarget?: ScreenFileTarget;
   /** The one file this screen tab works on (screen `setCurrentFile`, initially the entry path); the assistant reads it while the tab is active. */
   currentFile?:string;

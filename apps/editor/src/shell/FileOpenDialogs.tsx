@@ -12,7 +12,7 @@ import { useRef } from "react";
 import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
 
 export function opensFileTab({ kind, path }: FolderEntry): boolean {
-  return kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path);
+  return kind === "document" || /\.(pdf|csv)$/i.test(path) || isHtmlPreviewFile(path);
 }
 
 export function defaultFilePluginActions(screens: readonly ViewScreen[], entry: FolderEntry) {
