@@ -9,7 +9,7 @@ import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
-import { info as seriesInfo, QueryError } from "./timeseries/api.ts";
+import { inspect as seriesInfo, QueryError } from "./timeseries/api.ts";
 import { problem as seriesProblem } from "./timeseries/useSeries.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import type { OpenFileIntent } from "../shared/open-file.ts";
@@ -2035,7 +2035,7 @@ function EditorApp() {
       placeTab(id, placement?.group, placement);
       if (sidebarOverlay) closeSidebar();
     } catch (error) {
-      if (fallback && error instanceof QueryError && ["csv", "time", "settings"].includes(error.code)) fallback();
+      if (fallback && error instanceof QueryError && ["csv", "time"].includes(error.code)) fallback();
       else setError(seriesProblem(error));
     } finally { openingSeries.current.delete(path); }
   }

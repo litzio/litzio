@@ -6,6 +6,7 @@ import type { Range } from "./geometry.ts";
 export function problem(error: unknown) {
   if (error instanceof QueryError) {
     if (error.code === "changed") return i18n.t("The CSV changed. Reopen the file.");
+    if (error.code === "settings" || error.code === "column") return i18n.t("Check the reading settings.");
     if (error.code === "csv") return i18n.t("Check CSV headers, row widths and numeric signals.");
     if (error.code === "time") return i18n.t("Time values must increase within the safe numeric range.");
   }
@@ -21,7 +22,7 @@ export function useProgress(source: Source, initial: Info) {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const next = await info(source, source.timeColumn, controller.signal);
+        const next = await info(source, controller.signal);
         if (next.receipt.revision !== initial.receipt.revision) throw new QueryError("changed", "changed");
         if (!controller.signal.aborted) setProgress({ initial, snapshot: next });
       } catch (e) {
@@ -41,7 +42,7 @@ export function useProgress(source: Source, initial: Info) {
 export function useSeries<T>(source: Source, snapshot: Info, names: string[], range: Range, width?: number) {
   const [a, b] = range;
   const bytes = snapshot.conversion.bytes;
-  const key = JSON.stringify([source.path, source.timeColumn, names, a, b, width, bytes]);
+  const key = JSON.stringify([source.path, source.csv, source.timeColumn, names, a, b, width, bytes]);
   const [result, setResult] = useState<{ key: string; data?: T[]; error?: string; converting?: boolean }>();
 
   useEffect(() => {

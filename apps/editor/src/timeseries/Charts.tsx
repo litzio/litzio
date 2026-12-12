@@ -23,16 +23,16 @@ function graphLayout(graphs: Graph[], manual: Map<string, string>, previous?: Ma
   return { graphs, selected, colors: signalColors(selected, previous, manual) };
 }
 
-export function Charts({ source, snapshot, header, preset, defaultAxis, loading, switchAxis, manual, setManual }: {
+export function Charts({ source, snapshot, header, preset, loading, correct, switchAxis, manual, setManual }: {
   manual: Map<string, string>;
   setManual(colors: Map<string, string>): void;
   source: Source;
   snapshot: Info;
   header: React.ReactNode;
   preset?: Preset;
-  defaultAxis: string;
   loading: boolean;
-  switchAxis(name: string, preset: Preset): Promise<void>;
+  correct(message: string): void;
+  switchAxis(preset: Preset): Promise<void>;
 }) {
   const { axis, signals } = snapshot.groups[0];
   const { conversion } = snapshot;
@@ -46,6 +46,12 @@ export function Charts({ source, snapshot, header, preset, defaultAxis, loading,
   const [{ graphs, selected, colors }, setLayout] = useState(() =>
     graphLayout(preset ? graphsFrom(preset) : [{ names: names.slice(0, 1) }], manual),
   );
+  const [removed, setRemoved] = useState<string[]>([]);
+  const unavailable = selected.filter(name => !names.includes(name));
+  if (unavailable.length) {
+    setRemoved(unavailable);
+    setGraphs(graphs.map(g => ({ ...g, names: g.names.filter(n => names.includes(n)) })));
+  }
   function setGraphs(next: Graph[]) {
     setLayout(graphLayout(next, manual, colors));
   }
@@ -104,13 +110,13 @@ export function Charts({ source, snapshot, header, preset, defaultAxis, loading,
     return {
       "data-drop": target === i || undefined,
       onDragOver(e: React.DragEvent) {
-        if (!drag) return;
+        if (!drag || !names.includes(drag)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
         setTarget(i);
       },
       onDrop(e: React.DragEvent) {
-        if (!drag) return;
+        if (!drag || !names.includes(drag)) return;
         e.preventDefault();
         e.stopPropagation();
         if (i === graphs.length) add([drag]);
@@ -136,15 +142,16 @@ export function Charts({ source, snapshot, header, preset, defaultAxis, loading,
         <Presets
           source={source}
           revision={snapshot.receipt.revision}
+          correct={correct}
           disabled={loading}
           layout={{
+            csv: snapshot.csv,
             timeColumn: source.timeColumn,
             graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
             collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
           }}
           apply={async next => {
-            const name = next.timeColumn ?? defaultAxis;
-            if (name !== axis.name) return switchAxis(name, next);
+            if (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn) return switchAxis(next);
             setLayout(graphLayout(graphsFrom(next), manual));
             select(0);
             setSidebar(!next.collapsed?.includes("signals"));
@@ -175,6 +182,7 @@ export function Charts({ source, snapshot, header, preset, defaultAxis, loading,
             {i18n.t("Converting")} {Number(((conversion.bytes / conversion.size) * 100).toFixed(1))}%
           </span>
         )}
+        {!!removed.length && <span role="status">{i18n.t("Removed signals: {{names}}", { names: removed.join(", ") })}</span>}
         {error && <span role="alert">{error}</span>}
       </div>
       <div className="series-main">
@@ -190,6 +198,12 @@ export function Charts({ source, snapshot, header, preset, defaultAxis, loading,
               setTarget(undefined);
             }}
           />
+          {!!snapshot.excluded.length && <details className="max-h-[40%] overflow-auto [overflow-wrap:anywhere]">
+            <summary className="cursor-pointer">{i18n.t("Excluded columns ({{n}})", { n: snapshot.excluded.length })}</summary>
+            {snapshot.excluded.map(item => <div key={item.name} className="mt-2">
+              {item.name} · {item.reason === "empty" ? i18n.t("Empty column") : i18n.t("First text at row {{n}}", { n: item.row })}
+            </div>)}
+          </details>}
         </aside>
         <div className="series-plots">
           <div className="series-stack">

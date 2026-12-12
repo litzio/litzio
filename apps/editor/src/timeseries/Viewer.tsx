@@ -1,66 +1,93 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../components/ui/button.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
-import { i18n } from "../i18n.ts";
-import { info, QueryError, type Info, type Preset, type Source } from "./api.ts";
+import { info, inspect, QueryError, type Info, type Preset, type Preview, type Reading, type Source } from "./api.ts";
 import { problem, useProgress } from "./useSeries.ts";
-import "./viewer.css";
 import { Charts } from "./Charts.tsx";
+import { ReadingDialog } from "./ReadingDialog.tsx";
+import "./viewer.css";
 
-type Props = Source & { initial: Info };
+type Opened = { generation?: number; initial: Info; timeColumn?: string; preset?: Preset };
 
-export default function Viewer({ client, path, initial }: Props) {
-  useTranslation();
+export default function Viewer({ client, path, initial }: Source & { initial: Info | Preview }) {
+  const { t } = useTranslation();
+  const [current, setCurrent] = useState<Opened | undefined>("groups" in initial ? { initial } : undefined);
+  const [preview, setPreview] = useState("preview" in initial ? initial : undefined);
   const [manual, setManual] = useState(() => new Map<string, string>());
-  const [current, setCurrent] = useState<{ initial: Info; timeColumn?: string; preset?: Preset }>({ initial });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const source = useMemo(() => ({ client, path, timeColumn: current.timeColumn }), [client, path, current]);
-  const { snapshot, error: failure } = useProgress(source, current.initial);
-  const { axis, signals } = snapshot.groups[0];
+  const source = useMemo(() => ({ client, path, csv: current?.initial.csv, timeColumn: current?.timeColumn }), [client, path, current]);
 
-  async function changeAxis(name: string, preset?: Preset) {
+  function open(next: Info, reading: Reading, preset?: Preset) {
+    if (current && next.receipt.revision !== current.initial.receipt.revision) throw new QueryError("changed", "changed");
+    setCurrent({ generation: (current?.generation ?? 0) + 1, initial: next, timeColumn: reading.timeColumn, preset });
+    setPreview(undefined);
+    setError("");
+  }
+
+  async function run(action: () => Promise<void>) {
     setError("");
     setLoading(true);
-    const timeColumn = name === initial.groups[0].axis.name ? undefined : name;
-    try {
-      const next = await info(source, timeColumn);
-      if (preset && next.receipt.revision !== snapshot.receipt.revision) throw new QueryError("changed", "changed");
-      setCurrent({ initial: next, timeColumn, preset });
-    } catch (e) {
-      if (preset) throw e;
-      setError(problem(e));
-    } finally {
-      setLoading(false);
+    try { await action(); }
+    catch (e) { setError(problem(e)); }
+    finally { setLoading(false); }
+  }
+
+  async function showSettings(message = "") {
+    const data = await inspect(source, true);
+    if ("preview" in data) {
+      setError(message);
+      setPreview(data);
     }
   }
-  if (failure) return <div role="alert">{failure}</div>;
-  return (
-    <Charts
-      key={axis.name}
-      manual={manual}
-      setManual={setManual}
-      source={source}
-      snapshot={snapshot}
-      preset={current.preset}
-      defaultAxis={initial.groups[0].axis.name}
-      loading={loading}
-      switchAxis={changeAxis}
-      header={
-        <>
-          <label>
-            {i18n.t("Time axis")}
-            <SelectControl
-              compact
-              disabled={loading}
-              value={axis.name}
-              onValueChange={changeAxis}
-              options={[axis, ...signals].map(({ name }) => ({ value: name, label: name }))}
-            />
-          </label>
-          {error && <span role="alert">{error}</span>}
-        </>
-      }
-    />
-  );
+
+  const settings = <>
+    <Button size="sm" variant="ghost" disabled={loading} onClick={() => run(() => showSettings())}>{t("Reading settings")}</Button>
+    {error && <span role="alert">{error}</span>}
+  </>;
+  return <>
+    {current ? <Session key={current.generation ?? 0}
+      current={current} source={source} settings={settings} loading={loading} manual={manual} setManual={setManual}
+      change={name => run(async () => {
+        const reading = { ...source, timeColumn: name };
+        open(await info(reading), reading);
+      })}
+      correct={message => run(() => showSettings(message))}
+      apply={async preset => {
+        const csv = preset.csv ?? { headerRow: current.initial.csv.headerRow, delimiter: current.initial.csv.delimiter };
+        const reading = { ...source, csv, timeColumn: preset.timeColumn };
+        open(await info(reading), reading, preset);
+      }}
+    /> : settings}
+    {preview && <ReadingDialog source={source} preview={preview} current={current?.initial} message={error}
+      close={() => { setPreview(undefined); setError(""); }} open={open} />}
+  </>;
+}
+
+function Session({ current, source, settings, change, apply, ...props }: {
+  current: Opened;
+  source: Source;
+  settings: React.ReactNode;
+  loading: boolean;
+  manual: Map<string, string>;
+  setManual(colors: Map<string, string>): void;
+  change(name: string): void;
+  apply(preset: Preset): Promise<void>;
+  correct(message: string): void;
+}) {
+  const { t } = useTranslation();
+  const { snapshot, error } = useProgress(source, current.initial);
+  const { axis, signals } = snapshot.groups[0];
+  if (error) return <>{settings}<div role="alert">{error}</div></>;
+  return <Charts {...props} source={source} snapshot={snapshot} preset={current.preset} switchAxis={apply}
+    header={<>
+      {snapshot.csv.axis ? <span>{t("Row number")}</span> : <label>
+        {t("Time axis")}
+        <SelectControl compact disabled={props.loading} value={axis.name} onValueChange={change}
+          options={[axis, ...signals].map(({ name }) => ({ value: name, label: name }))} />
+      </label>}
+      {settings}
+    </>}
+  />;
 }
