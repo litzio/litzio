@@ -9,8 +9,7 @@ import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
-import { inspect as seriesInfo, QueryError } from "./timeseries/api.ts";
-import { problem as seriesProblem } from "./timeseries/useSeries.ts";
+import { useOpenSeries } from "./timeseries/useOpenSeries.tsx";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import type { OpenFileIntent } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
@@ -125,7 +124,7 @@ const hasVisiblePopup = (includeMenus = false) => [...globalThis.document.queryS
 )].some(element => !element.matches(".app-shell") && element.getClientRects().length > 0);
 
 type ClosedTab =
-  | { kind: "file"; path: string }
+  | { kind: "file"; path: string; series?: boolean }
   | ({ kind: "screen" } & ScreenTarget)
   | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
   | { kind: "templates" | "workflows" };
@@ -1572,7 +1571,7 @@ function EditorApp() {
       return;
     }
     const readOnlyPath = tab.series?.path ?? tab.pdf ?? tab.html;
-    if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
+    if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath, series: !!tab.series });
     if (tab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(tab.screen, tab.fileTarget) });
     setViewTabs(previous => previous.filter(current => current.id !== tab.id));
     navigate({ type: "close", id: tab.id });
@@ -1805,7 +1804,11 @@ function EditorApp() {
     reopeningTab.current = true;
     setError("");
     try {
-      if (tab.kind === "file") {
+      if (tab.kind === "file" && tab.series && !/\.csv$/i.test(tab.path)) {
+        const root = folders.rootOf(tab.path);
+        if (!root) return setError(i18n.t("Open the log folder first."));
+        await openSeries(tab.path, root, getHostClient(), undefined, () => setError(i18n.t("Check the reader and input files.")));
+      } else if (tab.kind === "file") {
         const message = await openFile(tab.path, "", navigation.focused, getHostClient(), undefined, true);
         if (message) setError(message);
       } else if (tab.kind === "screen") {
@@ -2017,28 +2020,28 @@ function EditorApp() {
     return message === "";
   }
 
-  const openingSeries = useRef(new Set<string>());
-  async function openSeries(path: string, root: string, client: HostClient, placement?: TabPlacement, fallback?: () => void) {
-    if (busy || continuation || openingSeries.current.has(path)) return;
-    const existing = latestViewTabs.current.find(tab => tab.series?.path === path && tab.client === client);
-    if (existing) {
-      placeTab(existing.id, placement?.group, placement);
-      if (sidebarOverlay) closeSidebar();
-      return;
-    }
-    openingSeries.current.add(path);
-    try {
-      const initial = await seriesInfo({ client, path });
-      if (client !== getHostClient()) return;
-      const id = "series-" + ++nextId.current;
-      setViewTabs(previous => [...previous, { id, client, root, label: splitDocumentPath(path).name, series: { path, initial } }]);
+  function seriesClient(path: string) {
+    return tabs.find(tab => tab.path === path)?.client ??
+      viewTabs.find(tab => (tab.series?.path ?? tab.pdf ?? tab.html) === path)?.client ?? getHostClient();
+  }
+
+  const { openSeries, dialog: seriesDialog } = useOpenSeries({
+    roots: folders.roots,
+    disabled: busy || !!continuation, latestViewTabs, fail: message => setError(message),
+    activate(id, placement) {
       placeTab(id, placement?.group, placement);
       if (sidebarOverlay) closeSidebar();
-    } catch (error) {
-      if (fallback && error instanceof QueryError && ["csv", "time"].includes(error.code)) fallback();
-      else setError(seriesProblem(error));
-    } finally { openingSeries.current.delete(path); }
-  }
+    },
+    create(client, root, path, initial, existing) {
+      if (existing) {
+        setViewTabs(tabs => tabs.map(tab => tab.id === existing ? { ...tab, series: { path, initial, generation: (tab.series?.generation ?? 0) + 1 } } : tab));
+        return existing;
+      }
+      const id = "series-" + ++nextId.current;
+      setViewTabs(previous => [...previous, { id, client, root, label: splitDocumentPath(path).name, series: { path, initial } }]);
+      return id;
+    },
+  });
 
   function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
     if (opensFileTab(entry)) {
@@ -2046,7 +2049,7 @@ function EditorApp() {
       return openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
     }
     const candidates = defaultFilePluginActions(screens, entry);
-    if (!candidates.length && /\.csv$/i.test(entry.path)) {
+    if (!candidates.length && entry.kind !== "image") {
       return openSeries(entry.path, root, linkClient ?? getHostClient(), placement, () => {
         if (!tabsOnly) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
       });
@@ -2662,7 +2665,8 @@ function EditorApp() {
         onDragFile={tabDrag.startFile}
         fileDrop={tabDrag.explorerPreview}
         onOpenFile={openDefaultFile}
-        onOpenSeries={(path, root) => void openSeries(path, root, getHostClient())}
+        seriesClient={seriesClient}
+        onOpenSeries={(path, root, mode) => void openSeries(path, root, seriesClient(path), undefined, undefined, mode)}
         onPreviewFile={(entry, root, returnFocus) => setFileOpenDialog({ kind: "preview", entry, root, returnFocus })}
         onOpenRight={path => { if (canSplit) { if (sidebarOverlay) closeSidebar(); void openFolderDocument(path, rightGroup).then(opened => { if (opened) setCommandFileFocus(path); }); } }}
         openRightDisabled={!canSplit || busy || Boolean(continuation)}
@@ -2829,7 +2833,7 @@ function EditorApp() {
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.series ? <Suspense fallback={null}><SeriesViewer client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
+              {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
@@ -2911,6 +2915,7 @@ function EditorApp() {
         onInfo={setDesktopInfo}
         onInstall={installUpdate}
       />
+      {seriesDialog}
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
         onOpenPluginFile={openPluginFile} onBrowseOfficialPlugins={() => {
           if (operationRef.current || settingsDisabled) return;

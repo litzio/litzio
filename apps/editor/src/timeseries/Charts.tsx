@@ -34,9 +34,12 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   correct(message: string): void;
   switchAxis(preset: Preset): Promise<void>;
 }) {
-  const { axis, signals } = snapshot.groups[0];
+  const { groups } = snapshot;
+  // During conversion a declared group may still be waiting for its first samples.
+  const axes = groups.map(g => g.axis).filter(a => Number.isFinite(a.start) && Number.isFinite(a.end));
+  const axis = { start: Math.min(...axes.map(a => a.start)), end: Math.max(...axes.map(a => a.end)) };
   const { conversion } = snapshot;
-  const names = useMemo(() => signals.map((s) => s.name), [signals]);
+  const names = useMemo(() => groups.flatMap(g => g.signals.map(s => s.name)), [groups]);
   const full: Range =
     axis.end > axis.start
       ? [axis.start, axis.end]
@@ -90,7 +93,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     return constants;
   }, [summary.data, selected]);
   const series = useMemo(() => new Map(view.data?.map((trace) => [trace.name, samples(trace)])), [view.data]);
-  const stats = useSeries<Measurement>(source, snapshot, table ? selected : [], [
+  const stats = useSeries<Measurement>(source, snapshot, table && !(source.reader && conversion.state === "partial") ? selected : [], [
     Math.min(...cursors),
     Math.max(...cursors),
   ]);
@@ -152,7 +155,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
           }}
           apply={async next => {
-            if (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn) return switchAxis(next);
+            if (!source.reader && (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn)) return switchAxis(next);
             const chosen = manualColors(next);
             setManual(chosen);
             setLayout(graphLayout(graphsFrom(next), chosen));
@@ -182,7 +185,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
         ))}
         {conversion.state === "partial" && (
           <span role="status">
-            {i18n.t("Converting")} {Number(((conversion.bytes / conversion.size) * 100).toFixed(1))}%
+            {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
           </span>
         )}
         {!!removed.length && <span role="status">{i18n.t("Removed signals: {{names}}", { names: removed.join(", ") })}</span>}
@@ -192,7 +195,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
         <aside hidden={!sidebar}>
           <div className="type-item-name">{i18n.t("Add to graph {{n}}", { n: active + 1 })}</div>
           <Signals
-            names={names}
+            groups={groups}
             foldable={foldable}
             chosen={graphs[active].names}
             toggle={(name) => toggle(active, name)}
@@ -201,7 +204,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
               setTarget(undefined);
             }}
           />
-          {!!snapshot.excluded.length && <details className="max-h-[40%] overflow-auto [overflow-wrap:anywhere]">
+          {!!snapshot.excluded?.length && <details className="max-h-[40%] overflow-auto [overflow-wrap:anywhere]">
             <summary className="cursor-pointer">{i18n.t("Excluded columns ({{n}})", { n: snapshot.excluded.length })}</summary>
             {snapshot.excluded.map(item => <div key={item.name} className="mt-2">
               {item.name} · {item.reason === "empty" ? i18n.t("Empty column") : i18n.t("First text at row {{n}}", { n: item.row })}
@@ -228,7 +231,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                       <PopoverContent align="start" className="series-picker" aria-label={pick}>
                         <div className="type-item-name">{pick}</div>
                         <Signals
-                          names={names}
+                          groups={groups}
                           foldable={foldable}
                           chosen={g.names}
                           toggle={(name) => toggle(i, name)}
@@ -344,7 +347,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     <td>{format(a)}</td>
                     <td>{format(b)}</td>
                     <td>{format(a === undefined || b === undefined ? undefined : b - a)}</td>
-                    {stats.converting ? (
+                    {stats.converting || source.reader && conversion.state === "partial" ? (
                       <td colSpan={4}>{i18n.t("Converting")}</td>
                     ) : (
                       <>

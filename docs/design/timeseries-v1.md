@@ -40,7 +40,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 {"path":"sample.test.bin","reader":"fixture.stream.read","definition":"a.def","signals":["A","B"],"start":0,"end":1}
 ```
 
-- info는 모든 묶음을 주고 view와 measure는 요청한 신호가 속한 묶음별로 같은 구간을 조회한다. groups의 group은 최초 선언 순번이다. 신호 이름은 모든 묶음에서 고유하다. 각 묶음의 data는 요청한 순서다. preset-list도 전체 신호 이름을 비교하며 CSV 읽기 설정이나 축을 지정한 배치는 제외한다.
+- info는 모든 묶음을 주고 view와 measure는 요청한 신호가 속한 묶음별로 같은 구간을 조회한다. `groups`의 `group`은 최초 선언 순번이다. 해석기가 묶음에 `name`을 지정하면 info·view·measure에 그 이름도 담는다. 이름은 공백 외 문자가 있는 한 줄 문자열이고 중복을 허용한다. 묶음 이름을 보내는 해석기는 `--min-sdk 0.55.0` 이상으로 게시한다. 신호 이름은 모든 묶음에서 고유하다. 각 묶음의 data는 요청한 순서다. preset-list도 전체 신호 이름을 비교하며 CSV 읽기 설정이나 축을 지정한 배치는 제외한다.
 - 첫 전송을 시간순 Parquet 조각으로 닫고 partial로 공개한다. 이후에는 묶음별로 행을 모아 시각을 포함한 65,536칸에 도달한 전송 뒤 그 묶음만 조각으로 닫는다. 완료 시 남은 행도 닫는다. conversion은 state만 준다. 공개된 행이 있으면 axis에 초 단위 start와 end가 있고 uniform은 interval도 준다. 행이 없으면 start와 end를 생략한다. 부분 변환 중 선택한 어느 한 묶음이라도 요청 구간을 덮지 못하면 측정 전체를 converting으로 거절한다. 명시한 null에만 기존 결측 규칙을 적용한다.
 - 변환본은 원본 revision, 해석기 전체 이름과 설치본 digest, 정의 파일 revision으로 구별한다. 각 revision은 정규 경로·크기·수정 시각을 반영한다. 변환 중 입력이 바뀌면 중단한다. 마지막 상태와 남은 행을 확인한 뒤 ready가 된다.
 
@@ -50,7 +50,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 
 HTTP 조회에서 definition을 생략하면 같은 로그의 유효한 연결만 재사용한다. 명시한 경로가 우선이고 null은 기억을 쓰지 않는다. CLI 조회는 필요한 경로를 항상 명시한다. info에는 사용한 definition과 자동 재사용 여부 remembered가 들어간다.
 
-Host 사용자 데이터의 `timeseries-definitions.json`에 변환 완료 시 두 기록을 함께 갱신한다. 캐시 비우기는 기억을 지우지 않는다. save는 definition을 명시하고 같은 두 입력과 설치본의 완성본이 있어야 한다. 정의 경로를 명시한 info·view·measure가 완성본을 재사용해 성공한 경우에도 두 기록을 함께 갱신한다. delete는 현재 연결을 지우고 마지막 기록도 같은 정의 파일이면 함께 지운다. get과 delete에는 definition을 보내지 않는다.
+Host 사용자 데이터의 `timeseries-definitions.json`에 변환 완료 시 두 기록을 함께 갱신한다. 캐시 비우기는 기억을 지우지 않는다. save는 definition을 명시하고 같은 두 입력과 설치본의 완성본이 있어야 한다. 정의 경로를 명시한 info·view·measure가 완성본을 재사용해 성공한 경우에도 두 기록을 함께 갱신한다. 열린 탭이 같은 정의로 다시 보내는 info·view·measure에 `remember: false`를 지정하면 그 요청은 기억을 갱신하지 않는다. 기억을 지운 뒤 확대하거나 측정해도 연결이 복원되지 않는다. delete는 현재 연결을 지우고 마지막 기록도 같은 정의 파일이면 함께 지운다. get과 delete에는 definition을 보내지 않는다.
 
 ## 자료와 수치
 

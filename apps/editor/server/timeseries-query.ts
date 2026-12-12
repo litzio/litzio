@@ -70,14 +70,14 @@ export async function readerGroups(cache: Cache, request: Query | undefined,
   const names = new Set(snapshot.groups.flatMap(g => g.signals.map(s => s.name)));
   if (request?.signals.some(name => !names.has(name))) throw new SeriesError("column", "신호 이름을 확인하세요.");
   const groups = [];
-  for (const [group, { signals, indices, axis, start, end }] of snapshot.groups.entries()) {
+  for (const [group, { name, signals, indices, axis, start, end }] of snapshot.groups.entries()) {
     const columns = signals.map(s => s.name);
     const selected = request?.signals.filter(name => columns.includes(name));
     if (request && !selected?.length) continue;
     const data = request && selected ? await query(cache, { ...request, signals: selected },
       { names: ["", ...columns], axis: 0, excluded: [], start: start ?? Infinity, end: end ?? -Infinity },
       indices.map(i => files[i]), !snapshot.ready) : undefined;
-    groups.push({ group, signals, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
+    groups.push({ group, name, signals, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
   }
   return groups;
 }
