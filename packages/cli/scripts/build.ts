@@ -22,6 +22,14 @@ rmSync(destination, { recursive: true, force: true });
 mkdirSync(destination, { recursive: true });
 execSync("pnpm --filter @litzio/editor build", { cwd: repo, stdio: "inherit" });
 cpSync(path.join(repo, "apps/editor/dist"), path.join(destination, "editor"), { recursive: true });
+const editorRequire = createRequire(path.join(repo, "apps/editor/package.json"));
+const duckdbRequire = createRequire(editorRequire.resolve("@duckdb/node-api"));
+const bindingsRequire = createRequire(duckdbRequire.resolve("@duckdb/node-bindings"));
+const musl = process.platform === "linux" && bindingsRequire("detect-libc").familySync() === "musl";
+const duckdbBinding = bindingsRequire.resolve(`@duckdb/node-bindings-${process.platform}-${process.arch}${musl ? "-musl" : ""}/duckdb.node`);
+// The addon must be a real file, alongside the DLLs provided by its platform package.
+// Desktop already copies the entire CLI build to resources/cli, outside app.asar.
+cpSync(path.dirname(duckdbBinding), path.join(destination, "duckdb"), { recursive: true });
 const result = await build({
   absWorkingDir: repo,
   // Host threads load their own entry beside the chunks.
@@ -31,6 +39,14 @@ const result = await build({
     "document-worker": path.join(repo, "apps/editor/server/document-worker.ts"),
   }, outdir: destination, outExtension: { ".js": ".mjs" },
   bundle: true, splitting: true, platform: "node", format: "esm", target: "node24", metafile: true,
+  plugins: [{
+    name: "duckdb-native-binding",
+    setup(bundle) {
+      bundle.onResolve({ filter: /^@duckdb\/node-bindings-.*\/duckdb\.node$/ }, () => ({
+        path: "./duckdb/duckdb.node", external: true,
+      }));
+    },
+  }],
   define: {
     __LITZIO_CLI_BUILD__: JSON.stringify({ version: desktopVersion ?? manifest.version, desktop: desktopVersion !== undefined, commit }),
     __LITZIO_ASSISTANT_INSTRUCTIONS__: JSON.stringify(readFileSync(path.join(repo, "apps/editor/server/assistant/AGENTS.md"), "utf8")),
@@ -46,7 +62,6 @@ const binaryName = process.platform === "win32" ? "esbuild.exe" : "esbuild";
 const binaryPackage = `@esbuild/${process.platform}-${process.arch}/${process.platform === "win32" ? binaryName : "bin/esbuild"}`;
 cpSync(esbuildRequire.resolve(binaryPackage), path.join(destination, binaryName));
 // npm includes its pure-JS dependency tree; preserve its licenses and user's npmrc handling.
-const editorRequire = createRequire(path.join(repo, "apps/editor/package.json"));
 const npmStarted = performance.now();
 // Copy first: pnpm's NTFS hardlinks must not become tar hardlink entries.
 const npmStaging = path.join(destination, "npm");
@@ -61,10 +76,10 @@ const executable = path.join(destination, "cli.mjs");
 writeFileSync(executable, `#!/usr/bin/env node\n${readFileSync(executable, "utf8")}`, { mode: 0o755 });
 writeFileSync(path.join(destination, "package.json"), JSON.stringify({ name: "@litzio/cli", version: manifest.version,
   description: `${brand.name.en} document CLI and HTTP Editor Host`, license: "MIT", type: "module", private: true,
-  bin: { [brand.cliCommand]: "cli.mjs" }, files: ["npm.tar.gz", "esbuild", "esbuild.exe", "*.mjs", "*.txt", "*.md", "editor/", "LICENSE"], engines: { node: ">=24.22.3 <25" } }, null, 2) + "\n");
+  bin: { [brand.cliCommand]: "cli.mjs" }, files: ["npm.tar.gz", "esbuild", "esbuild.exe", "*.mjs", "*.txt", "*.md", "duckdb/", "editor/", "LICENSE"], engines: { node: ">=24.22.3 <25" } }, null, 2) + "\n");
 cpSync(path.join(repo, "LICENSE"), path.join(destination, "LICENSE"));
 // Editor notices are generated inside its static boundary by Vite.
-const packages = collectPackages([...Object.keys(result.metafile.inputs), ...Object.keys(sdkResult.metafile.inputs), ...Object.keys(nodeSdkResult.metafile.inputs)].map(input => path.resolve(repo, input)));
+const packages = collectPackages([...Object.keys(result.metafile.inputs), ...Object.keys(sdkResult.metafile.inputs), ...Object.keys(nodeSdkResult.metafile.inputs)].map(input => path.resolve(repo, input)).concat(duckdbBinding));
 const notices = packageNotices(packages) + "\n\n" + packageNotices([path.dirname(editorRequire.resolve("npm/package.json"))]) + "\n\n" + readFileSync(path.join(destination, "editor/licenses/THIRD_PARTY_LICENSES.txt"), "utf8");
 writeFileSync(path.join(destination, "THIRD_PARTY_LICENSES.txt"), notices);
 writeFileSync(path.join(destination, "README.md"), `# ${brand.name.en} CLI and HTTP Editor\n\nRequires Node.js >=24.22.3 <25.\n\n\`${brand.cliCommand} --version\` alone prints the build version and commit (or unknown without Git).\n\nRun \`${brand.cliCommand} daemon run --root <folder> [--root <folder>]\` after local package installation, or \`node cli.mjs daemon run --root <folder>\`.\n\nLocal mode: daemon start, daemon status, daemon stop --confirm. Stable local port derived from OS user identity and channel (20000–44575); daemon status reports the URL. There is no authentication in this phase (decision #1145). --root is optional, including non-loopback --host with --public-origin. Non-loopback startup warns that anyone who can reach the port can access it; without --root, disk and assistant (AI) execution are exposed. Supplied roots restrict server folders. Use an access-controlled reverse proxy and \`--public-origin\` for remote access. See https://github.com/litzio/litzio/blob/master/docs/design/http-host-v1.md for the security and deployment contract.\n`);
