@@ -139,9 +139,9 @@ const COMMANDS: CommandSpec[] = [
     details: [`${brand.cliCommand} templates read <name|id> [--json] [--language <ko|en>]`,
       `${brand.cliCommand} templates save <name> --from <file> [--description <text>]`,
       "Save never overwrites. Names of app defaults in both languages are reserved."] },
-  { name: "timeseries", readOnly: true, group: "Serve", summary: "Query numeric CSV samples and manage the Host cache",
-    usage: `${brand.cliCommand} timeseries <info|view|measure|cache-info|cache-clear> --input <json-file> --host <origin> --json`,
-    details: ["Input: path, optional timeColumn. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear."] },
+  { name: "timeseries", readOnly: true, group: "Serve", summary: "Query numeric CSV samples and manage Host presets and cache",
+    usage: `${brand.cliCommand} timeseries <info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
+    details: ["Input: path, optional timeColumn. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear.", "Use {name,preset,overwrite?} for preset-save, {path,timeColumn?,name?} for preset-list and {name} for preset-delete."] },
   { name: "local-write-statistics", readOnly: true, group: "Serve", summary: "Read a Host's fast Save verification counters",
     usage: `${brand.cliCommand} local-write-statistics --host <origin> --json`,
     details: ["Temporary verify-local-write counters for #1986. Returns sums and unique document counts without paths or document contents."] },
@@ -1442,7 +1442,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
         const key = tokens.shift()!;
         if (!flags.delete(key) || (key !== "--json" && !tokens.shift())) throw new Error(commandHelp("timeseries"));
       }
-      if (flags.size || !["info", "view", "measure", "cache-info", "cache-clear"].includes(action)) throw new Error(commandHelp("timeseries"));
+      if (flags.size || !["info", "view", "measure", "cache-info", "cache-clear", "preset-save", "preset-list", "preset-delete"].includes(action)) throw new Error(commandHelp("timeseries"));
       const url = new URL("/api/timeseries", parseHostOrigin(flag(args, "--host")));
       const input = JSON.parse(readFileSync(flag(args, "--input"), "utf8"));
       let next = action;
@@ -1451,7 +1451,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
         const response = await requestHostJson(url, { ...input, action: next }, { method: "POST" });
         const result = await response.json();
         const success = response.ok && result?.receipt?.outcome === "success";
-        if (action === "cache-info" || action === "cache-clear") {
+        if (action !== "info" && action !== "view" && action !== "measure") {
           process.stdout.write(JSON.stringify(result) + "\n");
           return success ? 0 : 1;
         }

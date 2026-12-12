@@ -395,7 +395,7 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const timeseries = createSeriesCache(path.join(fixtures, "cli-series-cache"), 8);
   const access = new RootAccess([root]);
   const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
-    Infinity, undefined, undefined, { timeseries }));
+    Infinity, undefined, undefined, { timeseries, timeseriesPresets: path.join(fixtures, "timeseries-presets") }));
   await listenForFetch(server);
   t.after(async () => { server.close(); await timeseries.close(); });
   const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
@@ -434,11 +434,49 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   assert.equal((await manage("cache-clear", {}, 1)).code, "request");
   assert.equal((await manage("cache-clear", { path: file })).removed, 1);
   assert.equal((await manage("cache-info", {})).bytes, 0);
+  const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], collapsed: ["table"] };
+  const save = (name: string, preset: object, status = 0) => manage("preset-save", { name, preset }, status);
+  const list = (name?: string) => manage("preset-list", { path: file, name });
+  const saved = await save("부분", preset);
+  assert.equal(saved.receipt.operation, "timeseries.preset-save");
+  assert.equal(saved.path, path.join(fixtures, "timeseries-presets", "부분.json"));
+  assert.deepEqual(JSON.parse(readFileSync(saved.path, "utf8")), preset);
+  const full = { timeColumn: "v", graphs: [{ signals: ["t"] }] };
+  assert.equal((await save("부분", full, 1)).code, "preset");
+  await save("축변경", full);
+  await save("none", { graphs: [{ signals: ["t", "V"] }] });
+  const axis = await save("axis", { ...preset, timeColumn: "missing" });
   assert.equal((await manage("cache-clear", { all: true })).skipped, 0);
+  const { candidates } = await list();
+  assert.deepEqual(candidates.map((c: { name: string }) => c.name), ["축변경", "부분"]);
+  assert.deepEqual(candidates[0].matched, ["t"]);
+  assert.deepEqual(candidates[1], { source: "user", name: "부분", preset, revision: saved.receipt.revision,
+    matched: ["v"], missing: ["absent"], ratio: 0.5 });
+  assert.deepEqual((await list("부분")).candidates, [candidates[1]]);
+  assert.equal((await list("none")).reason, "no-match");
+  assert.equal((await list("axis")).reason, "missing-axis");
+  writeFileSync(axis.path, JSON.stringify({ ...preset, unknown: true }));
+  mkdirSync(path.join(path.dirname(axis.path), "folder.json"));
+  const remaining = await list();
+  assert.deepEqual(remaining.invalid, ["axis", "folder"]);
+  assert.deepEqual(remaining.candidates, candidates);
+  assert.equal((await manage("preset-list", { path: file, name: "axis" }, 1)).code, "preset");
+  await manage("preset-save", { name: "부분", preset: full, overwrite: true });
+  assert.deepEqual((await list("부분")).candidates[0].preset, full);
+  assert.equal((await manage("preset-delete", { name: "부분" })).name, "부분");
+  assert.equal((await manage("preset-list", { path: file, name: "부분" }, 1)).code, "preset");
+  for (const invalid of [{ ...preset, path: file }, { graphs: [{ signals: ["v"], extra: true }] },
+    { graphs: [{ signals: ["v"], y: [2, 1] }] }, { ...preset, collapsed: ["other"] }]) {
+    assert.equal((await save("invalid", invalid, 1)).code, "request");
+  }
+  for (const name of ["../outside", "a\\b", "a/b", "..", "NUL", "com1.txt", "name:stream", "bad."]) {
+    assert.equal((await save(name, preset, 1)).code, "request");
+  }
   stdout = "";
   const outside = path.join(fixtures, "outside.csv");
   writeFileSync(outside, "t,v\n1,5\n");
   assert.equal((await manage("cache-clear", { path: outside }, 1)).code, "source");
+  assert.equal((await manage("preset-list", { path: outside }, 1)).code, "source");
   stdout = "";
   writeFileSync(input, JSON.stringify({ ...query, path: outside }));
   assert.equal(await runCliAsync(args), 1);

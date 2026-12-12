@@ -402,7 +402,7 @@ export async function handleDocumentRequest(
   if (url === "/api/timeseries" && services?.timeseries) {
     if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
     try {
-      const result = await executeTimeseries(JSON.parse(await readBody(req)), access, services.timeseries);
+      const result = await executeTimeseries(JSON.parse(await readBody(req)), access, services.timeseries, services.timeseriesPresets);
       sendJson(res, result.receipt.outcome === "success" ? 200 : result.receipt.outcome === "failed" ? 500 : 400, result);
     } catch (error) { failure(error); }
     return;
