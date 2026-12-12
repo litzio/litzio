@@ -8,7 +8,7 @@ import type { FileAccess } from "../file-access.ts";
 import { runAssistantStep, type WorkflowAssistant } from "./assistant-step.ts";
 
 /** How often a running step asks its declared `status` operation whether the job ended. */
-export const WORKFLOW_STATUS_POLL_MS = 2000;
+const WORKFLOW_STATUS_POLL_MS = 2000;
 
 /** The Host's public plugin operation path: the same input/output checks and receipts as `operation invoke`. */
 export type WorkflowPlugins = {

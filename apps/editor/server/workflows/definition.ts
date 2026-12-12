@@ -72,7 +72,7 @@ function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
   return issues;
 }
 
-export type WorkflowReference = { text: string; source: "trigger"; name: string } | { text: string; source: "steps"; step: string; name: string };
+type WorkflowReference = { text: string; source: "trigger"; name: string } | { text: string; source: "steps"; step: string; name: string };
 const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 const NAME = "[^.{}\\s]+";
 const TRIGGER = new RegExp(`^trigger\\.(${NAME})$`);
