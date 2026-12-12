@@ -3,6 +3,7 @@
 - Status: Accepted
 - Last verified: 2026-12-12. 기존 ADR·구현 계약과 스파이크 기록을 대조했다. 실행 실험은 재현하지 않았다.
 - Authority: [#2439](https://github.com/litzio/litzio/issues/2439), 2026-12-12 소유자 승인.
+- Amended by: [ADR-0028](0028-timeseries-open-paths.md) — 결정 3·5·6의 변환본 구분, CSV 입력과 탐색기 열기.
 - Related: [ADR-0015](0015-shared-host-operations.md), [ADR-0016](0016-shared-local-daemon-host.md), [ADR-0020](0020-plugin-architecture.md), [ADR-0022](0022-plugin-screen-code.md)
 
 ## 배경
@@ -31,6 +32,8 @@ Node용 DuckDB, 시간순 Parquet 변환본, Parquet 메타데이터 캐시로 �
 
 ### 3. 변환본 캐시
 
+읽기 설정과 해석기 입력에 따른 캐시 구분은 [ADR-0028 3절](0028-timeseries-open-paths.md#수-gb에서의-비용과-상태)을 따른다.
+
 원본 파일은 고치지 않는다. 변환본은 Host 데이터 폴더의 캐시에 두며 지워도 원본에서 다시 만들 수 있다. 원본의 경로·크기·수정 시각이 모두 같으면 재사용한다. 변환본은 수백 MB에서 수 GB까지 커질 수 있어 크기를 관리해야 한다. 상한과 수동 비우기 등 구체적인 방법은 구현 이슈에서 정한다. [변환본 크기 실측](https://github.com/litzio/litzio/blob/refs/tags/spike/2026-12-12-timeseries-engine/spikes/timeseries-engine/SPIKE.md)
 
 ### 4. 보기와 측정의 접점
@@ -44,11 +47,15 @@ Node용 DuckDB, 시간순 Parquet 변환본, Parquet 메타데이터 캐시로 �
 
 ### 5. 질의가 담을 수 있어야 하는 자료
 
+CSV의 가로축 선택과 문자 열·결측 처리는 [ADR-0028 3절](0028-timeseries-open-paths.md#3-csv는-먼저-읽고-필요한-때만-고친다)을 따른다.
+
 신호 묶음마다 시간축이 다를 수 있고, 일정한 간격의 표본은 시작 시각과 간격으로 표현할 수 있어야 한다. 계단·디지털 신호와 그 밖의 신호를 구별하고, 값이 없는 구간과 아직 변환하지 않은 구간을 구별한다. JSON 숫자로 담을 수 없는 NaN·무한대와 JavaScript 숫자로 정확히 담기지 않는 시각의 표현은 질의 계약에서 정한다.
 
 첫 구현은 시간축 하나를 가진 CSV를 다룬다. 위 조건은 질의의 모양을 정할 때 제약으로 삼는다. 여러 시간축을 처리하는 코드나 다른 형식의 해석기는 실제 사례가 생길 때 구현한다.
 
 ### 6. 내장 뷰어
+
+탐색기의 기본 열기 순서와 해석기 선택은 [ADR-0028 1절](0028-timeseries-open-paths.md#1-기존-기본-열기를-지키고-파일-정보로-가던-자리에-해석기를-둔다)을 따른다.
 
 탐색기에서 수치 시계열 CSV를 열면 뷰어 탭이 열린다. 큰 파일은 앞부분을 먼저 보여 주고 변환이 끝나면 전체 자료를 볼 수 있게 바꾼다. 같은 CSV를 여는 기존 [플러그인 파일 동작](../design/editor-ux-shell-v1.md#plugin-file-actions-2018)과의 우선순위는 화면 계약에서 정한다.
 

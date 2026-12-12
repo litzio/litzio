@@ -35,7 +35,7 @@
 - Editor는 ADR-0010에 따라 최소 640px의 데스크톱급 창과 키보드·포인터 입력을 지원 대상으로 한다. 휴대폰 폭·터치 전용 레이아웃이나 검증은 실제 사용자가 확인되어 별도 결정이 나기 전까지 계획하지 않는다.
 - [ADR-0016](docs/adr/0016-shared-local-daemon-host.md)에 따라 Desktop은 같은 PC의 공유 daemon(HTTP Host; 현재 단계는 인증 없음, #1145에서 방식·시점 선택)에 연결한다. `apps/editor/server`의 공용 파일 Host handler와 Core 의미·공식 write path를 재사용한다. 화면과 독립된 daemon 수명을 허용하되, 이를 범용 persistence/backend나 공유 편집 세션의 근거로 확장하지 않는다. Desktop의 로컬 연결은 공유 daemon을 사용하며 띄운 주체별 종료·명시적 종료·수동 다시 연결을 ADR-0016에 따른다. AI는 daemon 수명을 따른다.
 
-[ADR-0022](docs/adr/0022-plugin-screen-code.md)에 따라 플러그인은 자기 화면 코드를 제공한다. [플러그인 실행 계약](docs/design/plugin-stage1-v1.md)과 [화면 코드 계약](docs/design/plugin-screens-v1.md)을 따른다.
+[ADR-0022](docs/adr/0022-plugin-screen-code.md)와 [ADR-0028](docs/adr/0028-timeseries-open-paths.md)에 따라 화면을 제공하는 플러그인은 자기 화면 코드를 제공한다. [플러그인 실행 계약](docs/design/plugin-stage1-v1.md)과 [화면 코드 계약](docs/design/plugin-screens-v1.md)을 따른다.
 
 다른 PC의 Host 등록·접속 UI는 제공하지 않는다. 같은 PC daemon·수동 다시 연결·CLI `--host`·개발/검사용 독립 HTTP Host는 유지한다. 화면은 단일 연결을 쓰되 세션·작업에 고정된 client를 유지한다. 탭·기억·복구는 path로 식별하고 새 namespace로 옛 Host별 기록과 분리한다. 옛 기록을 자동 변환하거나 지우지 않는다.
 
