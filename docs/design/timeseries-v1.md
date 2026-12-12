@@ -32,14 +32,14 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 
 ## 응답과 진행 상태
 
-성공은 HTTP 200이며 CLI는 JSON을 stdout에 쓰고 0으로 종료한다.
+성공은 HTTP 200이다. CLI의 `info`는 현재 변환 상태를 바로 반환한다. `view`와 `measure`는 부분 응답 또는 측정의 `converting` 거절을 받으면 같은 Host에 `info`로 진행 상태를 조회한다. 변환 중에는 stderr로 진행 상황을 알리고, 변환이 끝나면 원래 질의를 다시 보낸다. 두 명령은 `ready` 결과만 stdout에 JSON 한 건으로 출력하고 0으로 종료한다. 다른 거절이나 오류가 발생하면 대기를 끝내고 실패를 알린다.
 
 - `receipt`는 operation, outcome(`success`), 요청 path, revision, reused를 담는다. revision은 정규 경로·크기·수정 시각의 해시다. reused는 완성된 변환본을 다시 읽었는지 나타낸다.
 - `conversion`은 state, bytes(공개한 부분까지의 원본 바이트 수), size(전체 크기)를 담는다. 첫 호출은 앞부분을 변환한 뒤 응답한다. `partial`이면 같은 Host에서 같은 파일과 축으로 다시 조회한다. 뒷부분 검증에 실패하면 다음 조회가 오류를 반환하며 앞선 부분 결과는 폐기한다. `ready`에서 전체 결과가 확정된다.
 - `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다. 균일 축의 `{kind:"uniform", start, interval}`과 신호 종류 `step`, `digital`은 구별을 위해 예약했다.
-- 두 질의는 **[start, end)** 구간에서 공개된 원본 표본만 사용한다. start와 end는 유한한 수이며 start가 작아야 한다. partial일 때 axis.end 뒤는 미변환 구간이다. 그 밖의 빈 구간과 구별해 표시한다.
+- 두 질의의 구간은 **[start, end)** 이다. start와 end는 유한한 수이며 start가 작아야 한다. Host 보기는 변환 중에도 공개된 표본을 반환한다. `partial`일 때 axis.end 뒤는 미변환 구간이다. axis.end까지 표본이 없는 구간과 구별한다.
 - 보기는 구간을 width(1~65536 정수)개의 같은 폭으로 나눈다. columns에는 표본이 있는 열만 pixel(0부터) 순으로 담는다. 각 열의 first, last, min, max는 각각 `{time, value}`이며 극값이 같으면 이른 시각을 택한다.
-- 측정은 원본 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
+- Host는 `partial`일 때 요청 구간 전체가 공개 범위에 들어오는 경우(`axis.start ≤ start`이고 `end ≤ axis.end`)에만 측정한다. 그 밖에는 통계를 반환하지 않고 `converting`으로 거절한다. `ready`이면 파일 밖까지 걸친 요청도 전체 자료를 기준으로 계산한다. 측정은 원본 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
 
 ## 오류와 캐시
 
@@ -49,10 +49,11 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 | --- | --- | --- | --- |
 | 400 | refused | request, column | 잘못된 작업·구간·신호 목록·너비 또는 알 수 없는 열 |
 | 400 | refused | source, changed | 접근할 수 없는 CSV 또는 조회 중 원본 변경 |
+| 400 | refused | converting | 변환 중 측정 요청 구간이 공개 범위를 벗어남 |
 | 400 | refused | csv, time | 머리 줄·수치 행 오류 또는 시간축 오류 |
 | 500 | failed | engine | 변환·저장·질의 실행 실패 |
 
-Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
+Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
 
 ### 네트워크 없는 첫 조회
 

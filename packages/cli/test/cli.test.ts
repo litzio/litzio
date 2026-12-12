@@ -251,8 +251,8 @@ test("Host origins accept only HTTP(S) without credentials, subpaths, queries or
   }
 });
 
-test("timeseries validates numeric rows and measures only the published prefix until ready", async t => {
-  const directory = path.join(fixtures, "series-cache");
+test("timeseries previews partial rows but refuses measurements beyond the converted interval", async t => {
+  const directory = path.join(fixtures, "series-cache-[a]");
   const cache = createSeriesCache(directory, 34);
   t.after(() => cache.close());
   const file = path.join(fixtures, "측정 [A] (1)'s.csv");
@@ -260,7 +260,15 @@ test("timeseries validates numeric rows and measures only the published prefix u
   const run = (options = {}) => executeTimeseries({ ...request, ...options }, null, cache);
   const source = "x'v,Elapsed s,alt\n-2,0,5\n-3,1,6\n100,2,7\n-4,3,8\n0,4,9\n9,5,10\n";
   writeFileSync(file, source);
-  const prefix = await run();
+  // Share the first 34 bytes, just as the default first MiB would split a large file.
+  const [blocked, prefix, covered] = await Promise.all([
+    run(), run({ action: "view", width: 4 }), run({ start: 0, end: 1 }),
+  ]);
+  assert.equal(blocked.receipt.outcome, "refused");
+  assert.equal(blocked.code, "converting");
+  assert.equal(blocked.groups, undefined);
+  assert.equal(covered.conversion?.state, "partial");
+  assert.deepEqual(covered.groups?.[0].data, [{ name: "x'v", count: 1, mean: -2, rms: 2, min: -2, max: -2 }]);
   assert.equal(prefix.conversion?.state, "partial");
   assert.equal(prefix.groups?.[0].axis.end, 1);
   // The first conversion must work with an empty extension directory and no implicit downloads.
@@ -273,10 +281,13 @@ test("timeseries validates numeric rows and measures only the published prefix u
     assert.deepEqual(status.getRows(), [[true, true, "STATICALLY_LINKED", false, false, true]]);
     assert.equal(fs.readdirSync(directory, { recursive: true }).some(file => String(file).includes(".duckdb_extension")), false);
   } finally { connection.closeSync(); }
-  assert.deepEqual(prefix.groups?.[0].data, [{ name: "x'v", count: 1, mean: -3, rms: 3, min: -3, max: -3 }]);
+  const sample = { time: 1, value: -3 };
+  assert.deepEqual(prefix.groups?.[0].data, [{ name: "x'v", columns: [
+    { pixel: 0, first: sample, last: sample, min: sample, max: sample },
+  ] }]);
   async function complete(options = {}) {
     let result = await run(options);
-    while (result.conversion?.state === "partial") {
+    while (result.code === "converting" || result.conversion?.state === "partial") {
       await new Promise(resolve => setImmediate(resolve));
       result = await run(options);
     }
@@ -284,10 +295,20 @@ test("timeseries validates numeric rows and measures only the published prefix u
   }
   const full = await complete();
   assert.deepEqual(full.groups?.[0].data, [{ name: "x'v", count: 4, mean: 23.25, rms: Math.sqrt(10025 / 4), min: -4, max: 100 }]);
+  // A glob expansion of [a] would silently read the wrong parts in this sibling.
+  const sibling = path.join(fixtures, "series-cache-a");
+  const parts = fs.readdirSync(directory, { recursive: true, encoding: "utf8" }).filter(name => name.endsWith(".parquet"));
+  for (const part of parts) {
+    mkdirSync(path.dirname(path.join(sibling, part)), { recursive: true });
+    fs.copyFileSync(path.join(directory, parts[0]), path.join(sibling, part));
+  }
   const view = await run({ action: "view", width: 1 });
   assert.equal(view.receipt.reused, true);
   assert.deepEqual(view.groups?.[0].data, [{ name: "x'v", columns: [{ pixel: 0, first: { time: 1, value: -3 },
     last: { time: 4, value: 0 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }] }]);
+  const wide = await run({ action: "view", width: 2, start: -2_000_000_000, end: 2_000_000_000 });
+  assert.deepEqual(wide.groups?.[0].data, [{ name: "x'v", columns: [{ pixel: 1, first: { time: 0, value: -2 },
+    last: { time: 5, value: 9 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }] }]);
   assert.equal((await complete({ timeColumn: "alt", action: "info" })).groups?.[0].axis.start, 5);
   assert.equal(fs.readFileSync(file, "utf8"), source);
   writeFileSync(file, "time,x'v\r\n1,7\r\n");
@@ -306,7 +327,7 @@ test("timeseries validates numeric rows and measures only the published prefix u
 test("timeseries CLI sends the selection to the chosen Host and preserves Root refusals", async t => {
   const root = path.join(fixtures, "series-root");
   mkdirSync(root);
-  const timeseries = createSeriesCache(path.join(fixtures, "cli-series-cache"));
+  const timeseries = createSeriesCache(path.join(fixtures, "cli-series-cache"), 8);
   const access = new RootAccess([root]);
   const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
     Infinity, undefined, undefined, { timeseries }));
@@ -315,7 +336,7 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
   const file = path.join(root, "signal.csv");
   const input = path.join(fixtures, "series.json");
-  writeFileSync(file, "t,v\n1,4\n");
+  writeFileSync(file, "t,v\n1,4\n2,8\n");
   const args = ["timeseries", "view", "--input", input, "--host", origin, "--json"];
   let stdout = "";
   const write = process.stdout.write.bind(process.stdout);
@@ -323,10 +344,21 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
     if (typeof text !== "string") return write(text);
     stdout += text; return true;
   });
-  const query = { path: file, start: 1, end: 2, signals: ["v"], width: 5 };
+  let progress = "";
+  t.mock.method(process.stderr, "write", (text: string) => { progress += text; return true; });
+  const query = { path: file, start: 1, end: 3, signals: ["v"], width: 1 };
   writeFileSync(input, JSON.stringify(query));
   assert.equal(await runCliAsync(args), 0, stdout);
+  assert.equal(JSON.parse(stdout).conversion.state, "ready");
   assert.equal(JSON.parse(stdout).groups[0].data[0].columns[0].first.value, 4);
+  assert.equal(JSON.parse(stdout).groups[0].data[0].columns[0].last.value, 8);
+  assert.match(progress, /8\/12/);
+  stdout = progress = "";
+  writeFileSync(file, "t,v\n1,4\n2,100\n");
+  assert.equal(await runCliAsync(["timeseries", "measure", ...args.slice(2)]), 0, stdout);
+  assert.equal(JSON.parse(stdout).conversion.state, "ready");
+  assert.equal(JSON.parse(stdout).groups[0].data[0].mean, 52);
+  assert.match(progress, /Converting/);
   stdout = "";
   const outside = path.join(fixtures, "outside.csv");
   writeFileSync(outside, "t,v\n1,5\n");

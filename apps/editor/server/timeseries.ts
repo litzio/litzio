@@ -1,5 +1,5 @@
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
-import { createSeriesCache, literal, SeriesError } from "./timeseries-cache.ts";
+import { createSeriesCache, literal, readPath, SeriesError } from "./timeseries-cache.ts";
 
 type Cache = ReturnType<typeof createSeriesCache>;
 type Query = { action: "view" | "measure"; signals: string[]; start: number; end: number; width?: number };
@@ -24,14 +24,17 @@ function numeric(value: unknown) {
   return typeof value === "number" && !Number.isFinite(value) ? String(value) : value;
 }
 
-async function query(cache: Cache, r: Query, { snapshot, files }: Awaited<ReturnType<Cache["prepare"]>>) {
+async function query(cache: Cache, r: Query, { snapshot, files, size }: Awaited<ReturnType<Cache["prepare"]>>) {
   const t = "c" + snapshot.axis;
   const signals = r.signals.map(name => {
     const index = snapshot.names.indexOf(name);
     if (index < 0 || index === snapshot.axis) throw new SeriesError("column", "시간축을 제외한 신호 이름을 확인하세요.");
     return "c" + index;
   });
-  const from = `FROM read_parquet([${files.map(literal).join(",")}], hive_partitioning=false)
+  if (r.action === "measure" && snapshot.bytes < size && (r.start < snapshot.start || r.end > snapshot.end)) {
+    throw new SeriesError("converting", "요청 구간의 변환이 끝나지 않았습니다. 변환 후 다시 측정하세요.");
+  }
+  const from = `FROM read_parquet([${files.map(file => literal(readPath(file))).join(",")}], hive_partitioning=false)
     WHERE ${t} >= $1 AND ${t} < $2`;
   const c = await cache.connect();
   try {
@@ -46,7 +49,7 @@ async function query(cache: Cache, r: Query, { snapshot, files }: Awaited<Return
     const fields = signals.map(v => `min(${t}), arg_min(${v}, ${t}), max(${t}), arg_max(${v}, ${t}),
       arg_min(${t}, (${v}, ${t})), min(${v}), arg_min(${t}, (-${v}, ${t})), max(${v})`);
     const rows = (await c.runAndReadAll(`
-      SELECT least($3 - 1, floor((${t} - $1) / ($2 - $1) * $3)) AS pixel, ${fields}
+      SELECT least($3 - 1, floor((${t} - $1) / ($2::DOUBLE - $1::DOUBLE) * $3)) AS pixel, ${fields}
       ${from} GROUP BY pixel ORDER BY pixel`, [r.start, r.end, r.width!])).getRows();
     return r.signals.map((name, i) => ({ name, columns: rows.map(row => {
       const sample = (offset: number) => ({ time: row[1 + 8 * i + offset], value: row[2 + 8 * i + offset] });

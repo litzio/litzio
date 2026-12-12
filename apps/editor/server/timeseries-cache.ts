@@ -10,6 +10,8 @@ export class SeriesError extends Error {
 
 const hash = (key: unknown) => createHash("sha256").update(JSON.stringify(key)).digest("hex").slice(0, 32);
 export const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+// DuckDB expands globs even for bound read paths. Match each metacharacter literally.
+export const readPath = (file: string) => file.replace(/[\[\]*?]/g, char => "[" + char + "]");
 type Snapshot = {
   names: string[]; axis: number; start: number; end: number; bytes: number; parts: number; id: string;
 };
@@ -34,7 +36,7 @@ async function convertPart(c: DuckDBConnection, csv: string, output: string, nam
   const schema = columns.map(col => col + ": 'DOUBLE'").join(",");
   try {
     await c.run(`CREATE OR REPLACE TEMP TABLE samples AS SELECT * FROM read_csv($1,
-      auto_detect=false, new_line=${literal(crlf ? "\\r\\n" : "\\n")}, header=false, delim=',', columns={${schema}}, parallel=false, compression='none')`, [csv]);
+      auto_detect=false, new_line=${literal(crlf ? "\\r\\n" : "\\n")}, header=false, delim=',', columns={${schema}}, parallel=false, compression='none')`, [readPath(csv)]);
   } catch (error) {
     if (!/^Error: (Invalid Input|Conversion|Parser) Error/i.test(String(error))) throw error;
     throw new SeriesError("csv", "CSV 각 행의 열 수를 맞추고 모든 칸에 숫자를 입력하세요.");
