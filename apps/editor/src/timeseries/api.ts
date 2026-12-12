@@ -1,3 +1,4 @@
+import type { TimeseriesPreset as Preset } from "@litzio/plugin-sdk";
 import type { HostClient } from "../host-client.ts";
 import { exclusive, type Range } from "./geometry.ts";
 
@@ -54,12 +55,11 @@ export async function query(
   return result.groups[0].data;
 }
 
-export type Preset = {
-  timeColumn?: string;
-  graphs: { signals: string[]; y?: Range }[];
-  collapsed?: ("signals" | "table")[];
-};
-export type Candidate = { name: string; preset: Preset; matched: string[]; missing: string[] };
+export type { Preset };
+export type Candidate = (
+  | { source: "user" }
+  | { source: "plugin"; plugin: string; id: string; label: string }
+) & { name: string; preset: Preset; matched: string[]; missing: string[] };
 export type PresetList = { candidates: Candidate[]; invalid: string[]; receipt: Info["receipt"] };
 
 export function listPresets(source: Source, signal: AbortSignal): Promise<PresetList> {

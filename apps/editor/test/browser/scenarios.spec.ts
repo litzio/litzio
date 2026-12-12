@@ -218,7 +218,7 @@ for (const name of scenarios) {
         mode === "updated" ? initialBibliography.replace("Control Study", "Updated Study") : mode === "invalid" ? "@article{broken" : initialBibliography),
       report: (markdown: string, text: string) => citationReport(parse(markdown), [{ source: "../refs.bib", status: "ok", text }]),
     };
-    const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "plugin-artifact");
+    const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", name === "timeseries-presets" ? "samples" : "http-host-a", "plugin-artifact");
     const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR ?? path.join(runDirectory, "plugin-catalog");
     const catalogAccess = catalogAccessPath(catalogRoot, process.env.LITZIO_BROWSER_CATALOG_UNC === "1");
     const catalogPlugin = path.join(catalogRoot, "author");
@@ -262,6 +262,19 @@ for (const name of scenarios) {
           return name === "Monday" ? { name, report: ${JSON.stringify(workflowOutput)} } : { name };
         } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
       }`);
+    }
+    if (name === "timeseries-presets") {
+      mkdirSync(pluginDirectory, { recursive: true });
+      writeCodePluginManifest(pluginDirectory, {
+        id: "fixture.signals", name: "Signals", entry: "host.mjs", screen: "screen.jsx",
+        timeseriesPresets: [
+          { id: "voltage", label: "Voltage trace", file: "voltage.json" },
+          { id: "timing", label: "Timing trace", file: "timing.json" },
+        ],
+      });
+      writeFileSync(path.join(pluginDirectory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
+      writeFileSync(path.join(pluginDirectory, "voltage.json"), JSON.stringify({ graphs: [{ signals: ["Voltage"] }] }));
+      writeFileSync(path.join(pluginDirectory, "timing.json"), JSON.stringify({ graphs: [{ signals: ["Seconds"] }] }));
     }
     if (name === "plugin-multi-screens") {
       mkdirSync(pluginDirectory, { recursive: true });

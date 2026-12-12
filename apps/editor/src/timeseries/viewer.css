@@ -30,7 +30,11 @@
   text-align: left;
   height: auto;
 }
-.series-presets small {
+.series-presets span > small {
+  display: block;
+  font-weight: normal;
+}
+.series-presets button > small {
   white-space: nowrap;
 }
 .series-presets small,

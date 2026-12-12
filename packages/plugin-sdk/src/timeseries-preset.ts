@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export type TimeseriesPreset = z.infer<typeof timeseriesPresetSchema>;
+
 const column = z.string().refine(value => !!value.trim());
 export const timeseriesPresetSchema = z.strictObject({
   timeColumn: column.optional(),
