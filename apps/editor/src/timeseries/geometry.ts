@@ -24,6 +24,27 @@ export function viewport(start: number, length: number, full: Range, previous: R
   return high > low ? [low, high] : previous;
 }
 
+const prefixes = ["q", "r", "y", "z", "a", "f", "p", "n", "µ", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y", "R", "Q"];
+const base = prefixes.indexOf("");
+
+export function parseSI(input: string) {
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:[eE]([+-]?\d+))?\s*([a-zA-Zµ]?)$/.exec(input.trim());
+  if (!match) return NaN;
+  const [, number, power, suffix] = match;
+  const index = prefixes.indexOf(suffix === "u" ? "µ" : suffix);
+  if (index < 0) return NaN;
+  return Number(number + "e" + (Number(power ?? 0) + 3 * (index - base)));
+}
+
+export function formatSI(value: number) {
+  const [digits, power] = value.toExponential().split("e");
+  const group = Math.floor(Number(power) / 3);
+  const suffix = prefixes[base + group];
+  if (!suffix) return String(value);
+  const scaled = Number(digits + "e" + (Number(power) - group * 3));
+  return scaled + " " + suffix;
+}
+
 export function ticks(range: Range, count: number) {
   const step = span(range) / Math.max(2, count);
   const scale = 10 ** Math.floor(Math.log10(step));
@@ -34,8 +55,12 @@ export function ticks(range: Range, count: number) {
     const value = (first + i) * gap;
     if (!(value >= range[0] && value <= range[1])) continue;
     const rounded = Number(value.toPrecision(14));
-    const label = String(Math.abs(rounded - value) < gap / 4 ? rounded : value);
-    if (label !== result.at(-1)?.label) result.push({ value, label });
+    if (value === result.at(-1)?.value) continue;
+    const label = formatSI(Math.abs(rounded - value) < gap / 4 ? rounded : value);
+    result.push({ value, label });
   }
+  // At binary64 precision even rescaling can collapse adjacent values.
+  if (new Set(result.map((tick) => tick.label)).size !== result.length)
+    for (const tick of result) tick.label = String(tick.value);
   return result;
 }

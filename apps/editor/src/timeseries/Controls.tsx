@@ -1,11 +1,64 @@
 import { useState } from "react";
-import { PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Popover as BasePopover } from "@base-ui/react/popover";
+import { Popover, PopoverContent } from "../components/ui/popover.tsx";
+import { palette } from "./draw.ts";
+import { Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
-import type { Range } from "./geometry.ts";
+import { parseSI, type Range } from "./geometry.ts";
+
+export function SignalColor({ name, token, automatic, choose }: {
+  name: string;
+  token: string;
+  automatic: boolean;
+  choose(token?: string): void;
+}) {
+  const label = i18n.t("Signal color: {{name}}", { name });
+  return (
+    <Popover>
+      <BasePopover.Trigger
+        render={
+          <Button size="icon-sm" variant="ghost" aria-label={label} style={{ color: "var(" + token + ")" }}>
+            <span className="series-swatch" />
+          </Button>
+        }
+      />
+      <PopoverContent compact align="start" aria-label={label}>
+        <div className="flex items-center gap-1">
+          {Object.entries(palette).map(([key, color]) => (
+            <BasePopover.Close
+              key={key}
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={i18n.t(color)}
+                  aria-pressed={key === token}
+                  onClick={() => choose(key)}
+                >
+                  <span className="series-swatch" style={{ backgroundColor: "var(" + key + ")" }}>
+                    {key === token && <Check />}
+                  </span>
+                </Button>
+              }
+            />
+          ))}
+          <BasePopover.Close
+            render={
+              <Button size="sm" variant="ghost" aria-pressed={automatic} onClick={() => choose()}>
+                {automatic && <Check />}
+                {i18n.t("Automatic")}
+              </Button>
+            }
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function Fold({ side, open, toggle }: { side?: boolean; open: boolean; toggle(): void }) {
   const Icon = side ? (open ? PanelLeftClose : PanelLeftOpen) : open ? PanelBottomClose : PanelBottomOpen;
@@ -47,7 +100,7 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            const [a, b] = Array.from(event.currentTarget.querySelectorAll("input"), (input) => input.valueAsNumber);
+            const [a, b] = Array.from(event.currentTarget.querySelectorAll("input"), (input) => parseSI(input.value));
             if (
               !Number.isFinite(b - a) ||
               b <= a ||
@@ -61,7 +114,7 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
             {labels.map((label, i) => (
               <label className="grid gap-2" key={label}>
                 {label}
-                <Input autoFocus={!i} type="number" step="any" defaultValue={edit.bounds[i]} />
+                <Input autoFocus={!i} defaultValue={edit.bounds[i]} />
               </label>
             ))}
           </div>
@@ -112,6 +165,11 @@ export function Signals({
         placeholder={i18n.t("Search signals")}
         aria-label={i18n.t("Search signals")}
         value={filter}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          const first = matches.find((name) => !chosen.includes(name));
+          if (first !== undefined) toggle(first);
+        }}
         onChange={(e) => setFilter(e.target.value)}
       />
       <label className="series-constants">

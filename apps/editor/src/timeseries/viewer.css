@@ -140,7 +140,22 @@
   min-width: 0;
 }
 .series-tags button {
+  flex-shrink: 1;
   min-width: 0;
+}
+.series-tags button[aria-haspopup] {
+  flex-shrink: 0;
+}
+.series-swatch {
+  display: inline-flex;
+  width: var(--size-icon-slot);
+  height: var(--size-icon-slot);
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+.series-swatch svg {
+  color: var(--id-color-surface);
 }
 .series-tags span {
   overflow: hidden;
@@ -167,6 +182,10 @@
 .series-stack section {
   flex: 1 0 210px;
   border-bottom: 1px solid var(--id-color-border-subtle);
+}
+.series-stack canvas:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
 }
 .series-stack canvas {
   display: block;

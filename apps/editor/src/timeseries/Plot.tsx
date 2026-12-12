@@ -13,6 +13,7 @@ type PlotProps = {
   lines: { points: Point[]; token: string }[];
   resize(width: number): void;
   zoom(x?: Range): void;
+  zoomY(y: Range): void;
   move(cursors: Range): void;
   edit(y?: Range): void;
   activate(): void;
@@ -23,6 +24,10 @@ export function Plot(props: PlotProps) {
   const drag = useRef<{ start: number; range: Range; cursor: number } | undefined>(undefined);
   const { range, full, cursors, lines, resize, zoom } = props;
   const y = props.fixed ?? limits(lines.map((line) => line.points));
+  function zoomX(p: number, factor: number) {
+    const length = span(range) * factor;
+    zoom(viewport(at(p, range) - p * length, length, full, range));
+  }
   const repaint = useRef(() => {});
   useLayoutEffect(() => {
     const canvas = ref.current!;
@@ -53,8 +58,18 @@ export function Plot(props: PlotProps) {
       event.preventDefault();
       const p = (event.clientX - canvas.getBoundingClientRect().left - left) / (canvas.clientWidth - left - right);
       if (p < 0 || p > 1) return;
-      const length = span(range) * (event.deltaY > 0 ? 1.25 : 0.8);
-      zoom(viewport(at(p, range) - p * length, length, full, range));
+      const delta = event.deltaY || (event.shiftKey && event.deltaX);
+      if (!delta) return;
+      const factor = delta > 0 ? 1.25 : 0.8;
+      if (!event.shiftKey) return zoomX(p, factor);
+      const height = canvas.clientHeight - top - bottom;
+      const q = 1 - (event.clientY - canvas.getBoundingClientRect().top - top) / height;
+      if (q < 0 || q > 1) return;
+      const anchor = at(q, y);
+      const length = span(y) * factor;
+      const low = anchor - q * length;
+      const high = anchor + (1 - q) * length;
+      if (high > low && Number.isFinite(high - low)) props.zoomY([low, high]);
     }
     canvas.addEventListener("wheel", wheel, { passive: false });
     return () => {
@@ -68,10 +83,13 @@ export function Plot(props: PlotProps) {
     if (y < top || x > canvas.clientWidth - right) return "margin";
   }
   function cursor(x: number) {
-    return (
-      props.tool ??
-      cursors.findIndex((t) => Math.abs(left + fraction(t, range) * (ref.current!.clientWidth - left - right) - x) <= 8)
+    if (props.tool !== undefined) return props.tool;
+    const width = ref.current!.clientWidth - left - right;
+    const [a, b] = cursors.map((t) =>
+      t < range[0] || t > range[1] ? Infinity : Math.abs(left + fraction(t, range) * width - x),
     );
+    if (Math.min(a, b) > 8) return -1;
+    return a <= b ? 0 : 1;
   }
   function move(x: number) {
     const action = drag.current;
@@ -90,6 +108,15 @@ export function Plot(props: PlotProps) {
     <canvas
       ref={ref}
       aria-label={props.label}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+        if (event.key === "Home") zoom();
+        else if (event.key === "+") zoomX(0.5, 0.8);
+        else if (event.key === "-" || event.key === "−") zoomX(0.5, 1.25);
+        else return;
+        event.preventDefault();
+      }}
       onPointerDown={(event) => {
         const { offsetX: x, offsetY: y } = event.nativeEvent;
         if (event.button !== 0 || axis(x, y)) return;

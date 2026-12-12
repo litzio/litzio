@@ -60,7 +60,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   },
   "signals": {
     files: [
-      { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference\n0,0,1,4\n1,1,2,4\n2,2,3,4\n3,3,4,4\n4,9,5,4\n" },
+      { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference,North,East,South,West,VoltagePeak\n0,0,1,4,1,2,3,4,5\n1,1,2,4,2,3,4,5,6\n2,2,3,4,3,4,5,6,7\n3,3,4,4,4,5,6,7,8\n4,9,5,4,5,6,7,8,9\n" },
       { name: "Notes.csv", create: () => "Name,Description\nA,Text\n" },
     ], scenarios: ["timeseries"],
   },
