@@ -311,8 +311,9 @@ test("timeseries previews partial rows but refuses measurements beyond the conve
     last: { time: 5, value: 9 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }] }]);
   assert.equal((await complete({ timeColumn: "alt", action: "info" })).groups?.[0].axis.start, 5);
   assert.equal(fs.readFileSync(file, "utf8"), source);
-  writeFileSync(file, "time,x'v\r\n1,7\r\n");
+  writeFileSync(file, "\uFEFFtime,x'v\r\n1,7\r\n");
   const rebuilt = await run();
+  assert.equal(rebuilt.groups?.[0].axis.name, "time");
   assert.equal(rebuilt.receipt.reused, false);
   assert.notEqual(rebuilt.receipt.revision, full.receipt.revision);
   assert.deepEqual(rebuilt.groups?.[0].data, [{ name: "x'v", count: 1, mean: 7, rms: 7, min: 7, max: 7 }]);
