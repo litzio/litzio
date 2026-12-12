@@ -78,7 +78,7 @@ export async function convert(connect: () => Promise<DuckDBConnection>, file: st
   check: () => void, publish: (snapshot: Snapshot) => void, chunkSize: number) {
   const base = path.join(dir, id);
   const csv = base + ".part";
-  const manifest = path.join(dir, key + ".json");
+
   const c = await connect();
   let snapshot: Snapshot | undefined;
   try {
@@ -113,11 +113,16 @@ export async function convert(connect: () => Promise<DuckDBConnection>, file: st
         if (bytes < size) publish(snapshot);
       } while (bytes < size);
     } finally { await input.close(); }
-    writeFileSync(base + ".pending", JSON.stringify(snapshot));
-    renameSync(base + ".pending", manifest);
+    saveManifest(dir, key, snapshot);
     publish(snapshot);
   } finally {
     c.closeSync();
     remove(csv);
   }
+}
+
+export function saveManifest(dir: string, key: string, snapshot: { id: string }) {
+  const pending = path.join(dir, snapshot.id + ".pending");
+  writeFileSync(pending, JSON.stringify(snapshot));
+  renameSync(pending, path.join(dir, key + ".json"));
 }

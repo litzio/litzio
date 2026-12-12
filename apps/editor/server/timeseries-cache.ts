@@ -10,7 +10,8 @@ import type { DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 
 const readingVersion = 1;
 const hash = (key: unknown) => createHash("sha256").update(JSON.stringify(key)).digest("hex").slice(0, 32);
-type Job = { revision: string; first: Promise<Snapshot>; latest?: Snapshot; error?: unknown };
+type Parts = { id: string; parts: number };
+type Job = { revision: string; first: Promise<Parts>; latest?: Parts; error?: unknown };
 
 function sourceRevision(file: string) {
   const stat = statSync(file, { bigint: true });
@@ -46,18 +47,26 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
   async function prepare(file: string, timeColumn: string | undefined, check: () => void, csv?: Csv, preview?: boolean) {
     if (closed) throw new Error("Host closing");
     const { size, revision } = sourceRevision(file);
-    const dir = path.join(directory, hash(file));
     const request = hash([revision, csv, timeColumn]);
     const reading = !preview && last?.request === request ? last.reading : detect(file, size, timeColumn, csv, preview);
     last = { request, reading };
     const key = revision + "-" + hash([readingVersion, reading.csv, reading.names[reading.axis]]);
+    return prepareParts<Snapshot>(file, size, revision, key, check,
+      saved => Number.isSafeInteger(saved.axis) && saved.axis >= -1 && saved.axis < saved.names.length,
+      (dir, id, verify, publish) => convert(connect, file, size, reading, dir, key, id, verify, publish, chunkSize));
+  }
+
+  async function prepareParts<T extends Parts>(file: string, size: number, revision: string, key: string, check: () => void,
+    valid: (snapshot: T) => boolean,
+    run: (dir: string, id: string, verify: () => void, publish: (snapshot: T) => void) => Promise<void>) {
+    const dir = path.join(directory, hash(file));
     const manifest = path.join(dir, key + ".json");
     const verify = () => {
       if (closed) throw new Error("Host closing");
       check();
       if (sourceRevision(file).revision !== revision) throw new SeriesError("changed", "변환 중 파일이 바뀌었습니다. 다시 조회하세요.");
     };
-    const files = (s: Snapshot) => Array.from({ length: s.parts }, (_, i) => path.join(dir, s.id + "-" + (i + 1) + ".parquet"));
+    const files = (s: Parts) => Array.from({ length: s.parts }, (_, i) => path.join(dir, s.id + "-" + (i + 1) + ".parquet"));
     mkdirSync(directory, { recursive: true });
     if (!folder(directory)) throw new Error("Invalid cache root");
     mkdirSync(dir, { recursive: true });
@@ -67,10 +76,10 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       if (path.dirname(name) === dir && other.revision !== revision && other.error) jobs.delete(name);
     }
     if (!job) {
-      let cached: Snapshot | undefined;
+      let cached: T | undefined;
       if (regular(manifest)) {
-        const saved: Snapshot = JSON.parse(readFileSync(manifest, "utf8"));
-        if (Number.isSafeInteger(saved.axis) && saved.axis >= -1 && saved.axis < saved.names.length &&
+        const saved: T = JSON.parse(readFileSync(manifest, "utf8"));
+        if (valid(saved) &&
             saved.id.startsWith(key + "-") && /^[a-f0-9-]+$/.test(saved.id) && files(saved).every(regular)) cached = saved;
       }
       // A manifest is published only after every part is closed. Sweep abandoned parts on reopen.
@@ -84,17 +93,17 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
         storage.touch(manifest);
         return { snapshot: cached, files: files(cached), size, revision, reused: true, verify, release: storage.acquire(manifest) };
       }
-      let resolve!: (value: Snapshot) => void;
+      let resolve!: (value: Parts) => void;
       let reject!: (error: unknown) => void;
-      const first = new Promise<Snapshot>((ok, fail) => { resolve = ok; reject = fail; });
+      const first = new Promise<Parts>((ok, fail) => { resolve = ok; reject = fail; });
       const current: Job = { revision, first };
       job = current;
       jobs.set(manifest, current);
       const id = key + "-" + randomUUID().slice(0, 12);
-      const done = convert(connect, file, size, reading, dir, key, id, verify, snapshot => {
+      const done = run(dir, id, verify, snapshot => {
         current.latest = snapshot;
         resolve(snapshot);
-      }, chunkSize).then(() => {
+      }).then(() => {
         jobs.delete(manifest);
         storage.trim(manifest);
       }, error => {
@@ -109,7 +118,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
     if (job.error) { jobs.delete(manifest); throw job.error; }
     const release = storage.acquire(manifest);
     try {
-      const snapshot = job.latest ?? await job.first;
+      const snapshot = (job.latest ?? await job.first) as T;
       return { snapshot, files: files(snapshot), size, revision, reused: false, verify, release };
     } catch (error) {
       release();
