@@ -1,8 +1,35 @@
 import { bottom, fraction, left, right, ticks, top, type Range } from "./geometry.ts";
 import type { Point, Trace } from "./api.ts";
 
-const palette = ["accent-blue", "danger", "success", "accent-violet", "warning", "accent-plum", "accent-teal"];
-export const color = (i: number) => "--id-color-" + palette[i % palette.length];
+export const palette = {
+  "--id-color-accent-blue": "Blue",
+  "--id-color-danger": "Red",
+  "--id-color-success": "Green",
+  "--id-color-accent-violet": "Violet",
+  "--id-color-warning": "Amber",
+  "--id-color-accent-plum": "Plum",
+  "--id-color-accent-teal": "Teal",
+} as const;
+
+export function signalColors(names: string[], previous?: Map<string, string>, manual?: Map<string, string>) {
+  const colors = new Map<string, string>();
+  const usage = new Map(Object.keys(palette).map((key) => [key, 0]));
+  for (const name of names) {
+    const token = manual?.get(name) ?? previous?.get(name);
+    if (token) {
+      colors.set(name, token);
+      usage.set(token, usage.get(token)! + 1);
+    }
+  }
+  for (const name of names) {
+    if (colors.has(name)) continue;
+    const [token, count] = [...usage].reduce((a, b) => (b[1] < a[1] ? b : a));
+    colors.set(name, token);
+    usage.set(token, count + 1);
+  }
+  return colors;
+}
+
 export const format = (value: number | string | null | undefined) =>
   typeof value === "number" ? String(Number(value.toPrecision(7))) : (value ?? "—");
 

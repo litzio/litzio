@@ -8,9 +8,9 @@ import { SelectControl } from "../components/ui/settings.tsx";
 import { i18n } from "../i18n.ts";
 import { info, QueryError, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { problem, useConstants, useProgress, useSeries } from "./useSeries.ts";
-import { AxisDialog, Fold, Signals, type AxisEdit } from "./Controls.tsx";
+import { AxisDialog, Fold, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
-import { color, format, nearest, samples, limits } from "./draw.ts";
+import { signalColors, format, nearest, samples, limits } from "./draw.ts";
 import { Plot } from "./Plot.tsx";
 import { Presets } from "./Presets.tsx";
 import "./viewer.css";
@@ -20,6 +20,7 @@ type Props = Source & { initial: Info };
 
 export default function Viewer({ client, path, initial }: Props) {
   useTranslation();
+  const [manual, setManual] = useState(() => new Map<string, string>());
   const [current, setCurrent] = useState<{ initial: Info; timeColumn?: string; preset?: Preset }>({ initial });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -46,6 +47,8 @@ export default function Viewer({ client, path, initial }: Props) {
   return (
     <Charts
       key={axis.name}
+      manual={manual}
+      setManual={setManual}
       source={source}
       snapshot={snapshot}
       preset={current.preset}
@@ -75,7 +78,14 @@ function graphsFrom(preset: Preset): Graph[] {
   return preset.graphs.map(({ signals, y }) => ({ names: signals, fixed: y }));
 }
 
-function Charts({ source, snapshot, header, preset, defaultAxis, loading, switchAxis }: {
+function graphLayout(graphs: Graph[], manual: Map<string, string>, previous?: Map<string, string>) {
+  const selected = [...new Set(graphs.flatMap((g) => g.names))];
+  return { graphs, selected, colors: signalColors(selected, previous, manual) };
+}
+
+function Charts({ source, snapshot, header, preset, defaultAxis, loading, switchAxis, manual, setManual }: {
+  manual: Map<string, string>;
+  setManual(colors: Map<string, string>): void;
   source: Source;
   snapshot: Info;
   header: React.ReactNode;
@@ -93,7 +103,21 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
       : axis.start === Number.MAX_SAFE_INTEGER
         ? [axis.start - 1, axis.start]
         : [axis.start, axis.start + 1];
-  const [graphs, setGraphs] = useState<Graph[]>(() => preset ? graphsFrom(preset) : [{ names: names.slice(0, 1) }]);
+  const [{ graphs, selected, colors }, setLayout] = useState(() =>
+    graphLayout(preset ? graphsFrom(preset) : [{ names: names.slice(0, 1) }], manual),
+  );
+  function setGraphs(next: Graph[]) {
+    setLayout(graphLayout(next, manual, colors));
+  }
+  function chooseColor(name: string, token?: string) {
+    const next = new Map(manual);
+    if (token) next.set(name, token);
+    else next.delete(name);
+    const retained = new Map(colors);
+    retained.delete(name);
+    setManual(next);
+    setLayout(graphLayout(graphs, next, retained));
+  }
   const [active, select] = useState(0);
   const [sidebar, setSidebar] = useState(!preset?.collapsed?.includes("signals"));
   const [table, setTable] = useState(!preset?.collapsed?.includes("table"));
@@ -111,7 +135,6 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
     17,
     Math.max(7, Math.ceil(Math.log10(Math.max(...cursors.map(Math.abs), 1) / span(range))) + 6),
   );
-  const selected = useMemo(() => [...new Set(graphs.flatMap((g) => g.names))], [graphs]);
   const view = useSeries<Trace>(source, snapshot, selected, range, width);
   // A wide file needs extrema only, not the sample times and pixel buckets computed by view.
   const summary = useConstants(source, snapshot, names, full, view.pending);
@@ -125,7 +148,7 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
     Math.min(...cursors),
     Math.max(...cursors),
   ]);
-  const token = (name: string) => color(names.indexOf(name));
+  const token = (name: string) => colors.get(name)!;
   function change(i: number, g: Graph) {
     setGraphs(graphs.map((old, index) => (index === i ? g : old)));
   }
@@ -182,7 +205,7 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
           apply={async next => {
             const name = next.timeColumn ?? defaultAxis;
             if (name !== axis.name) return switchAxis(name, next);
-            setGraphs(graphsFrom(next));
+            setLayout(graphLayout(graphsFrom(next), manual));
             select(0);
             setSidebar(!next.collapsed?.includes("signals"));
             setTable(!next.collapsed?.includes("table"));
@@ -266,17 +289,24 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
                     </Button>
                     <div className="series-tags">
                       {g.names.map((name) => (
-                        <Button
-                          key={name}
-                          size="sm"
-                          variant="ghost"
-                          style={{ color: "var(" + token(name) + ")" }}
-                          onClick={() => toggle(i, name)}
-                          aria-label={i18n.t("Remove {{name}}", { name })}
-                        >
-                          <span title={name}>{name}</span>
-                          <X />
-                        </Button>
+                        <div key={name} className="flex min-w-0 items-center">
+                          <SignalColor
+                            name={name}
+                            token={token(name)}
+                            automatic={!manual.has(name)}
+                            choose={(color) => chooseColor(name, color)}
+                          />
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            style={{ color: "var(" + token(name) + ")" }}
+                            onClick={() => toggle(i, name)}
+                            aria-label={i18n.t("Remove {{name}}", { name })}
+                          >
+                            <span title={name}>{name}</span>
+                            <X />
+                          </Button>
+                        </div>
                       ))}
                     </div>
                     {graphs.length > 1 && (
@@ -303,6 +333,7 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
                     lines={g.names.map((name) => ({ points: series.get(name) ?? [], token: token(name) }))}
                     resize={resize}
                     zoom={(bounds) => (bounds ? zoom(bounds) : reset())}
+                    zoomY={(fixed) => change(i, { ...g, fixed })}
                     move={move}
                     activate={() => select(i)}
                     edit={(y) => setEdit(y ? { graph: i, bounds: y } : { bounds: range })}
@@ -351,7 +382,7 @@ function Charts({ source, snapshot, header, preset, defaultAxis, loading, switch
                 return (
                   <tr key={name}>
                     <th scope="row" style={{ color: "var(" + token(name) + ")" }}>
-                      {name}
+                      <span className="series-swatch" /> {name}
                     </th>
                     <td>{format(a)}</td>
                     <td>{format(b)}</td>
