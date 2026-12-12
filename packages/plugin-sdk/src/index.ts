@@ -7,6 +7,7 @@ import { PluginPublicError } from "./public-error.ts";
 export { PLUGIN_STORAGE_LIMITS, preparePluginStorageValue, validatePluginStorageKey, type PluginStorage, type JsonValue } from "./plugin-storage.ts";
 export { serializeScreenChannelMessage } from "./screen-channel-message.ts";
 export { PluginPublicError } from "./public-error.ts";
+export { timeseriesPresetSchema } from "./timeseries-preset.ts";
 export { compileSchema } from "./schema.ts";
 export { compileOperationInputSchema } from "@litzio/core/operation-input";
 export { authorDocument, documentAuthoringSchema, DOCUMENT_AUTHORING_LIMITS, DocumentAuthoringError, type DocumentAuthoringInput, type AuthoredDocument } from "@litzio/core";

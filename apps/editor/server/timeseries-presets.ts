@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { commitFile, createFile, decodeUtf8, textRevision } from "@litzio/file-commit";
+import { timeseriesPresetSchema as layout } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { defaultAxis, SeriesError } from "./timeseries-cache.ts";
 
@@ -9,14 +10,6 @@ const name = z.string().refine(value =>
   !/[<>:"/\\|?*\u0000-\u001f\uD800-\uDFFF]/u.test(value) &&
   !/^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i.test(value));
 const column = z.string().refine(value => !!value.trim());
-const layout = z.strictObject({
-  timeColumn: column.optional(),
-  graphs: z.array(z.strictObject({
-    signals: z.array(column).min(1),
-    y: z.tuple([z.number(), z.number()]).refine(([low, high]) => low < high).optional(),
-  })).min(1),
-  collapsed: z.array(z.enum(["signals", "table"])).refine(items => new Set(items).size === items.length).optional(),
-});
 
 const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preset-save"), name, preset: layout, overwrite: z.boolean().optional() }),
