@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { convert, remove, SeriesError, type Snapshot } from "./timeseries-convert.ts";
-export { defaultAxis, literal, readPath, SeriesError } from "./timeseries-convert.ts";
+import { detect, SeriesError, type Csv, type Reading } from "./timeseries-csv.ts";
+import { convert, remove, type Snapshot } from "./timeseries-convert.ts";
+export { SeriesError } from "./timeseries-csv.ts";
+export { literal, readPath } from "./timeseries-convert.ts";
 import { folder, regular, seriesFiles, seriesStorage } from "./timeseries-storage.ts";
 import path from "node:path";
 import type { DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 
+const readingVersion = 1;
 const hash = (key: unknown) => createHash("sha256").update(JSON.stringify(key)).digest("hex").slice(0, 32);
 type Job = { revision: string; first: Promise<Snapshot>; latest?: Snapshot; error?: unknown };
 
@@ -39,11 +42,15 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
     }
   }
 
-  async function prepare(file: string, timeColumn: string | undefined, check: () => void) {
+  let last: { request: string; reading: Reading } | undefined;
+  async function prepare(file: string, timeColumn: string | undefined, check: () => void, csv?: Csv, preview?: boolean) {
     if (closed) throw new Error("Host closing");
     const { size, revision } = sourceRevision(file);
     const dir = path.join(directory, hash(file));
-    const key = revision + "-" + hash(timeColumn ?? null);
+    const request = hash([revision, csv, timeColumn]);
+    const reading = !preview && last?.request === request ? last.reading : detect(file, size, timeColumn, csv, preview);
+    last = { request, reading };
+    const key = revision + "-" + hash([readingVersion, reading.csv, reading.names[reading.axis]]);
     const manifest = path.join(dir, key + ".json");
     const verify = () => {
       if (closed) throw new Error("Host closing");
@@ -63,7 +70,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       let cached: Snapshot | undefined;
       if (regular(manifest)) {
         const saved: Snapshot = JSON.parse(readFileSync(manifest, "utf8"));
-        if (Number.isSafeInteger(saved.axis) && saved.axis >= 0 && saved.axis < saved.names.length &&
+        if (Number.isSafeInteger(saved.axis) && saved.axis >= -1 && saved.axis < saved.names.length &&
             saved.id.startsWith(key + "-") && /^[a-f0-9-]+$/.test(saved.id) && files(saved).every(regular)) cached = saved;
       }
       // A manifest is published only after every part is closed. Sweep abandoned parts on reopen.
@@ -84,7 +91,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       job = current;
       jobs.set(manifest, current);
       const id = key + "-" + randomUUID().slice(0, 12);
-      const done = convert(connect, file, size, timeColumn, dir, key, id, verify, snapshot => {
+      const done = convert(connect, file, size, reading, dir, key, id, verify, snapshot => {
         current.latest = snapshot;
         resolve(snapshot);
       }, chunkSize).then(() => {

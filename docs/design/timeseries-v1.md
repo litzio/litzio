@@ -1,8 +1,8 @@
-# 수치 CSV 시계열 조회
+# CSV 시계열 조회
 
 - Status: Implemented
 - Last verified: 2026-12-12 합성 CSV의 Host 질의와 CLI 연결, 부분 변환과 캐시 재사용, 확장 자동 설치·로드를 끈 첫 변환과 질의를 검사했다.
-- Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). 시각과 값의 단위는 원본 열의 단위를 따른다.
+- Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)와 [ADR-0028 3절](../adr/0028-timeseries-open-paths.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). 시각과 값의 단위는 원본 열의 단위를 따른다.
 
 ## 호출
 
@@ -22,11 +22,17 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 | timeseries.view | view | signals, start, end, width | 신호별 {name, columns} 배열 |
 | timeseries.measure | measure | signals, start, end | 신호별 {name, count, mean, rms, min, max} 배열 |
 
-위 세 질의의 공통 입력은 Host의 `path`와 선택적인 `timeColumn`이다. HTTP의 Root 접근 검사를 매번 적용하며 별도 창이나 편집 상태는 필요 없다. 시간축을 지정하지 않으면 대소문자 구분 없이 Elapsed를 포함하는 첫 열, 없으면 첫 열을 사용한다. 이름은 정확히 비교한다. `signals`는 시간축을 제외한 이름을 중복 없이 한 개 이상 담고 결과는 그 순서를 따른다.
+위 세 질의는 Host의 `path`와 선택적인 `timeColumn`, `csv`를 받는다. 매번 Root 접근을 검사한다. `signals`는 축과 제외 열을 뺀 신호 이름을 중복 없이 한 개 이상 담으며 결과는 그 순서를 따른다. 이름은 정확히 비교한다.
 
 ## 자료와 수치
 
-UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 이름이 두 개 이상 있어야 한다. 앞뒤 공백과 이름을 감싼 큰따옴표 한 쌍을 제거한다. 이름 안의 쉼표·큰따옴표·줄바꿈과 여러 줄에 걸친 표본은 지원하지 않는다. 머리 줄과 첫 표본이 첫 1 MiB에 들어가야 한다. 각 행에 열 수만큼 유한한 숫자가 필요하다. 빈 칸·문자 값·NaN·무한대는 거절한다. 시간축은 표본마다 엄격히 증가해야 한다.
+UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어야 한다. 파일 끝에서 끝나는 줄도 완전한 줄이다. 앞의 설명은 건너뛴다. 쉼표, 탭, 세미콜론마다 서로 다른 비수치 이름이 두 개 이상이고 뒤에 같은 너비의 표본 행이 이어지는 머리 줄을 찾는다. 이름 앞뒤 공백과 감싼 큰따옴표 한 쌍은 제거한다. 빈 이름, 이름 안의 구분자·큰따옴표·줄바꿈과 여러 줄에 걸친 표본은 지원하지 않는다.
+
+- `{"csv":{"headerRow":3,"delimiter":"\t"},"timeColumn":"T"}`는 파일 첫 줄을 1로 세어 3행부터 탭으로 나누고 T를 축으로 쓴다. `csv`를 주면 두 필드가 모두 필요하다. 시간 열만 지정할 수도 있다.
+- 시간 열을 생략하면 앞부분의 완전한 표본 두 행 이상에서 유한하고 엄격히 증가하는 열을 찾는다. 이름에 대소문자 구분 없이 Elapsed가 든 열이 있으면 그 후보만 남긴다. 머리 줄·구분자·축 조합이 하나로 좁혀져야 자동 변환한다.
+- `{"csv":{"headerRow":1,"delimiter":";","axis":"row"}}`는 첫 데이터 행부터 1씩 증가하는 행 번호를 축으로 삼는다. 원본의 모든 수치 열이 신호 후보이며 `timeColumn`을 함께 지정할 수 없다.
+- 자동 판정이 모호하거나 표본이 부족하면 변환 없이 `settings`로 거절한다. `info`에 `preview:true`를 보내면 판정이 가능해도 같은 형식으로 미리 본다. `preview`는 앞 20줄까지의 `{row,text}`, `candidates`는 `{headerRow,delimiter,names,timeColumns}` 배열이다. names는 나눈 열 이름, timeColumns는 증가하는 열 이름이다. 구조가 맞지 않으면 `csv`, 지정한 시간 열이 없으면 `column`으로 앞부분과 후보를 함께 준다.
+- 축의 빈 칸·문자·중복·역행은 행과 이유를 알리고 중단한다. 행 너비 불일치, NaN과 무한대도 거절한다. 신호의 빈 칸은 `null`로 두며 채우거나 행을 빼지 않는다. 문자 값이 하나라도 있는 열은 그 조각부터 전체 조회에서 제외한다. 끝까지 빈 열은 완료 시 제외한다. 수치 신호가 하나도 남지 않으면 `csv`로 거절한다.
 
 시각과 값은 binary64 근삿값이다. 정수 안전 범위(±9007199254740991)를 벗어나는 시각과 변환 후 같은 값이 되는 연속 시각을 거절한다. 높은 정밀도의 시각은 계약상 십진 문자열로 구분하며 이 CSV 작업은 그런 문자열 입력과 출력을 지원하지 않는다. 계산 결과가 유한하지 않으면 JSON 문자열 `"NaN"`, `"Infinity"`, `"-Infinity"`를 사용한다. `null`은 표본이 없는 통계에만 쓴다.
 
@@ -36,10 +42,11 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 
 - `receipt`는 operation, outcome(`success`), 요청 path, revision, reused를 담는다. revision은 정규 경로·크기·수정 시각의 해시다. reused는 완성된 변환본을 다시 읽었는지 나타낸다.
 - `conversion`은 state, bytes(공개한 부분까지의 원본 바이트 수), size(전체 크기)를 담는다. 첫 호출은 앞부분을 변환한 뒤 응답한다. `partial`이면 같은 Host에서 같은 파일과 축으로 다시 조회한다. 뒷부분 검증에 실패하면 다음 조회가 오류를 반환하며 앞선 부분 결과는 폐기한다. `ready`에서 전체 결과가 확정된다.
+- `csv`와 `timeColumn`은 확정한 설정이다. 행 번호 축에서는 timeColumn을 생략하고 axis.name은 row다. `excluded`는 `{name,reason:"text",row}`(첫 문자 값의 파일 줄 번호) 또는 `{name,reason:"empty"}` 배열이다. 이후 조회에서 제외 목록이 늘어나면 해당 신호의 부분 결과를 버린다. 제외 신호를 지정하면 `column`과 해당 제외 사유를 준다.
 - `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다. 균일 축의 `{kind:"uniform", start, interval}`과 신호 종류 `step`, `digital`은 구별을 위해 예약했다.
 - 두 질의의 구간은 **[start, end)** 이다. start와 end는 유한한 수이며 start가 작아야 한다. Host 보기는 변환 중에도 공개된 표본을 반환한다. `partial`일 때 axis.end 뒤는 미변환 구간이다. axis.end까지 표본이 없는 구간과 구별한다.
-- 보기는 구간을 width(1~65536 정수)개의 같은 폭으로 나눈다. columns에는 표본이 있는 열만 pixel(0부터) 순으로 담는다. 각 열의 first, last, min, max는 각각 `{time, value}`이며 극값이 같으면 이른 시각을 택한다.
-- Host는 `partial`일 때 요청 구간 전체가 공개 범위에 들어오는 경우(`axis.start ≤ start`이고 `end ≤ axis.end`)에만 측정한다. 그 밖에는 통계를 반환하지 않고 `converting`으로 거절한다. `ready`이면 파일 밖까지 걸친 요청도 전체 자료를 기준으로 계산한다. 측정은 원본 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
+- 보기는 구간을 width(1~65536 정수)개의 같은 폭으로 나눈다. columns에는 해당 신호의 유효 표본이 있는 열만 pixel(0부터) 순으로 담는다. 각 열의 first, last, min, max는 각각 `{time, value}`이며 유효값에서만 뽑고 극값이 같으면 이른 시각을 택한다. 이전 유효 열의 마지막 값과 이번 열의 첫 값 사이에 결측이 있으면 `gapBefore:true`, 열 안에 결측이 있으면 `gapInside:true`를 붙인다.
+- Host는 `partial`일 때 요청 구간 전체가 공개 범위에 들어오는 경우(`axis.start ≤ start`이고 `end ≤ axis.end`)에만 측정한다. 그 밖에는 통계를 반환하지 않고 `converting`으로 거절한다. `ready`이면 파일 밖까지 걸친 요청도 전체 자료를 기준으로 계산한다. 측정은 신호별 원본 유효 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
 
 ## 오류와 캐시
 
@@ -50,10 +57,11 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 | 400 | refused | request, column | 잘못된 작업·구간·신호 목록·너비 또는 알 수 없는 열 |
 | 400 | refused | source, changed | 접근할 수 없는 CSV 또는 조회 중 원본 변경 |
 | 400 | refused | converting | 변환 중 측정 요청 구간이 공개 범위를 벗어남 |
+| 400 | refused | settings | 읽기 설정 선택 또는 미리 보기 |
 | 400 | refused | csv, time | 머리 줄·수치 행 오류 또는 시간축 오류 |
 | 500 | failed | engine | 변환·저장·질의 실행 실패 |
 
-Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
+Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 원본 revision, 확정한 머리 줄·구분자·축 종류와 시간 열 이름, 읽기 규칙 버전으로 구별한다. 자동과 수동의 설정이 같으면 공유하며 완성 목록에 제외 사유도 보관한다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
 
 ### 사용자 프리셋
 
@@ -74,7 +82,7 @@ Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아�
 ```
 
 - `graphs`와 각 그래프의 `signals`는 비어 있지 않은 배열이며 순서를 보존한다. 선택 항목인 `y`는 작은 값부터 유한한 수 두 개이며 생략하면 자동 범위다. `collapsed`는 접을 영역 `signals`, `table`을 중복 없이 담으며 생략할 수 있다.
-- 조회 입력의 path와 timeColumn에는 Root 검사를 포함한 `info` 규칙을 적용한다. 프리셋마다 전체 열에서 배치의 timeColumn(생략하면 CSV 기본 축)을 빼고 신호 이름을 정확히 비교한다. 축을 바꿔 적용하려면 새 축으로 `info`에 성공해야 한다. 후보 조회는 새 축의 증가 여부까지 검사하지 않는다.
+- 조회 입력의 path와 timeColumn에는 Root 검사를 포함한 `info` 규칙을 적용한다. 프리셋마다 제외되지 않은 열에서 배치의 timeColumn(생략하면 CSV 기본 축)을 빼고 신호 이름을 정확히 비교한다. 축을 바꿔 적용하려면 새 축으로 `info`에 성공해야 한다. 후보 조회는 새 축의 증가 여부까지 검사하지 않는다.
 - 신뢰하고 켠 플러그인의 [등록 배치](plugin-stage1-v1.md#시계열-프리셋-2455)도 같은 판정에 넣는다. 플러그인 후보는 `source:"plugin"`과 `plugin`(플러그인 ID), `pluginName`(신분증의 표시 이름), `id`(등록 ID), `label`(프리셋 표시 이름)을 주고 `name`은 `<plugin>/<id>`다. 단일 조회에도 이 이름을 쓴다. 예를 들어 `"name":"fixture.signals/start"`다. 이 형식은 조회에만 허용한다. 저장과 삭제는 사용자 이름만 받는다. 끄거나 등록 신뢰를 잃으면 다음 조회부터 제외한다.
 - 사용자 후보는 `{source:"user",name,preset,revision,matched,missing,ratio}`다. 두 출처 모두 원래 배치와 프리셋 파일 revision, 처음 나온 순서로 중복을 뺀 일치·누락 이름, 전체 요청 이름 중 일치한 비율을 준다. 동률이면 `name`순이다. 시간축 열이 없거나 일치 신호가 없으면 제외한다. name을 지정하면 그 파일만 같은 기준으로 비교한다. 제외된 경우 빈 candidates와 함께 `reason`(`missing-axis` 또는 `no-match`), matched, missing, 프리셋 revision을 준다.
 - name 없이 조회하면 사용자 파일 중 배치 형식이 잘못됐거나 일반 파일이 아닌 항목은 건너뛰고 그 이름을 `invalid` 배열에 담는다. 해당 항목이 없으면 빈 배열을 준다. 이름을 지정해 이런 항목을 조회하면 `preset`으로 거절한다.
@@ -89,9 +97,9 @@ Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아�
 | timeseries.cache-info | cache-info | `{}` | 항목 수 `entries`, 파일 크기 합계 `bytes`, 상한 `maxBytes` |
 | timeseries.cache-clear | cache-clear | `{"all":true}` 또는 `{"path":"samples.csv"}` | 지운 항목 수 `removed`, 사용 중이라 건너뛴 항목 수 `skipped` |
 
-성공 응답의 `receipt`에는 operation과 outcome(`success`), 비우기에는 요청한 all 또는 path도 담는다. CLI는 변환을 기다리지 않고 JSON 한 건을 출력한다. 전체 비우기는 해당 Host의 캐시 전체에 적용한다. 파일 하나를 지정하면 질의와 같은 Root 검사와 경로 정규화를 거쳐 그 파일의 모든 revision과 시간축 선택을 대상으로 한다. 두 범위를 함께 지정하거나 생략하면 `request`로 거절한다.
+성공 응답의 `receipt`에는 operation과 outcome(`success`), 비우기에는 요청한 all 또는 path도 담는다. CLI는 변환을 기다리지 않고 JSON 한 건을 출력한다. 전체 비우기는 해당 Host의 캐시 전체에 적용한다. 파일 하나를 지정하면 질의와 같은 Root 검사와 경로 정규화를 거쳐 그 파일의 모든 revision과 읽기 설정을 대상으로 한다. 두 범위를 함께 지정하거나 생략하면 `request`로 거절한다.
 
-원본 경로·revision·시간축 선택 한 조합을 한 항목으로 센다. 변환 중인 항목과 중단된 조각도 포함하며 크기는 완성 목록, Parquet 조각과 변환 중간 파일의 바이트 합계다. Host는 `timeseries` 바로 아래 원본별 폴더에서 엔진의 파일 이름 형식에 맞는 일반 파일만 지운다. 링크를 따라가지 않으며 원본과 `extensions`는 건드리지 않는다. 지운 뒤 다시 조회하면 원본에서 변환한다.
+원본 경로·revision·읽기 설정 한 조합을 한 항목으로 센다. 변환 중인 항목과 중단된 조각도 포함하며 크기는 완성 목록, Parquet 조각과 변환 중간 파일의 바이트 합계다. Host는 `timeseries` 바로 아래 원본별 폴더에서 엔진의 파일 이름 형식에 맞는 일반 파일만 지운다. 링크를 따라가지 않으며 원본과 `extensions`는 건드리지 않는다. 지운 뒤 다시 조회하면 원본에서 변환한다.
 
 기본 상한은 10 GiB다. Host 시작 시 환경 변수 `LITZIO_TIMESERIES_CACHE_BYTES`로 양의 안전한 정수 바이트 값을 지정할 수 있다. 잘못된 값에는 기본값을 쓴다. Host는 변환 완료와 완성본을 읽을 때마다 완성 목록의 수정 시각을 갱신한다. 캐시 조회는 이 시각을 바꾸지 않는다.
 

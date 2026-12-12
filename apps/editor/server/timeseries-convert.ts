@@ -3,63 +3,78 @@ import { open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 
-export class SeriesError extends Error {
-  constructor(readonly code: string, message: string) { super(message); }
-}
+import { SeriesError, type Exclusion, type Reading } from "./timeseries-csv.ts";
 
 export const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 // DuckDB expands globs even for bound read paths. Match each metacharacter literally.
 export const readPath = (file: string) => file.replace(/[\[\]*?]/g, char => "[" + char + "]");
 export type Snapshot = {
-  names: string[]; axis: number; start: number; end: number; bytes: number; parts: number; id: string;
+  csv: Reading["csv"]; names: string[]; axis: number; defaultTime?: string;
+  rows: number; excluded: Exclusion[]; empty: number[];
+  start: number; end: number; bytes: number; parts: number; id: string;
 };
-export function defaultAxis(names: string[]) {
-  return Math.max(0, names.findIndex(n => /elapsed/i.test(n)));
-}
 
-function header(line: Buffer, timeColumn?: string) {
-  const names = new TextDecoder().decode(line).trim().split(",")
-    .map(name => name.trim().replace(/^"([^"]+)"$/, "$1"));
-  if (names.length < 2 || new Set(names).size !== names.length ||
-      names.some(name => !name || /["\0\uFFFD]/.test(name) || !Number.isNaN(Number(name)) || /^nan$/i.test(name))) {
-    throw new SeriesError("csv", "첫 줄에 서로 다른 시간축과 신호 이름을 입력하세요. 이름에는 쉼표와 큰따옴표를 쓸 수 없습니다.");
-  }
-  const axis = timeColumn === undefined ? defaultAxis(names) : names.indexOf(timeColumn);
-  if (axis < 0) throw new SeriesError("column", "지정한 시간축 열이 없습니다.");
-  return { names, axis };
-}
-
-// Only generated column identifiers enter SQL. Validate in input order before publishing a part.
-async function convertPart(c: DuckDBConnection, csv: string, output: string, names: string[], axis: number, crlf: boolean) {
+// Keep the native numeric reader for ordinary chunks. Retry only a mixed chunk
+// as strings to locate the first non-numeric cell without losing its row.
+async function convertPart(c: DuckDBConnection, csv: string, output: string, reading: Reading,
+  crlf: boolean, previous?: Snapshot) {
+  const { names, axis, csv: { headerRow, delimiter } } = reading;
   const columns = names.map((_, i) => "c" + i);
-  const time = columns[axis];
-  const schema = columns.map(col => col + ": 'DOUBLE'").join(",");
+  const offset = previous?.rows ?? 0;
+  const time = columns[axis] ?? "ordinal";
+  const read = (type: string, table: string) => c.run(`CREATE OR REPLACE TEMP TABLE ${table} AS
+    SELECT row_number() OVER () + ${offset} AS ordinal, * FROM read_csv($1,
+      auto_detect=false, new_line=${literal(crlf ? "\\r\\n" : "\\n")}, header=false, delim=${literal(delimiter)},
+      columns={${columns.map(col => col + ": '" + type + "'")}}, parallel=false, compression='none')`, [readPath(csv)]);
+  const excluded = [...(previous?.excluded ?? [])];
   try {
-    await c.run(`CREATE OR REPLACE TEMP TABLE samples AS SELECT * FROM read_csv($1,
-      auto_detect=false, new_line=${literal(crlf ? "\\r\\n" : "\\n")}, header=false, delim=',', columns={${schema}}, parallel=false, compression='none')`, [readPath(csv)]);
+    await read("DOUBLE", "samples");
   } catch (error) {
     if (!/^Error: (Invalid Input|Conversion|Parser) Error/i.test(String(error))) throw error;
-    throw new SeriesError("csv", "CSV 각 행의 열 수를 맞추고 모든 칸에 숫자를 입력하세요.");
+    try {
+      await read("VARCHAR", "raw");
+    } catch (failure) {
+      if (!/^Error: (Invalid Input|Conversion|Parser) Error/i.test(String(failure))) throw failure;
+      throw new SeriesError("csv", "CSV의 인용과 각 행의 열 수를 확인하세요.");
+    }
+    const cast = columns.map(col => `try_cast(${col} AS DOUBLE)`);
+    const [bad] = (await c.runAndReadAll(`SELECT ${columns.map((col, i) =>
+      `min(ordinal) FILTER (WHERE ${col} IS NOT NULL AND ${cast[i]} IS NULL)`)} FROM raw`)).getRows();
+    bad.forEach((row, i) => {
+      if (row !== null && i !== axis && !excluded.some(e => e.name === names[i])) {
+        excluded.push({ name: names[i], reason: "text", row: headerRow + Number(row) });
+      }
+    });
+    await c.run(`CREATE OR REPLACE TEMP TABLE samples AS SELECT ordinal,
+      ${cast.map((expr, i) => expr + " AS " + columns[i])} FROM raw`);
+    await c.run("DROP TABLE raw");
   }
-  const invalid = columns.map(col => `${col} IS NULL OR NOT isfinite(${col})`).join(" OR ");
-  const [[start, end, bad, reversed]] = (await c.runAndReadAll(`
-    SELECT min(${time}), max(${time}), bool_or(${invalid}), bool_or(previous >= ${time})
+  const unchecked = previous?.empty ?? columns.map((_, i) => i).filter(i => i !== axis);
+  const invalid = columns.map(col => `NOT isfinite(${col})`).join(" OR ");
+  const [[first, last, count, bad, missing, reversed, unsafe, ...counts]] = (await c.runAndReadAll(`
+    SELECT min(${time}), max(${time}), count(*), bool_or(${invalid}),
+      min(ordinal) FILTER (WHERE ${time} IS NULL),
+      min(ordinal) FILTER (WHERE previous >= ${time}),
+      min(ordinal) FILTER (WHERE abs(${time}) > 9007199254740991)${unchecked.length ? "," : ""}
+      ${unchecked.map(i => "count(" + columns[i] + ")")}
     FROM (SELECT *, lag(${time}) OVER () AS previous FROM samples)`)).getRows();
-  if (bad || typeof start !== "number" || typeof end !== "number") {
-    throw new SeriesError("csv", "빈 칸 없이 유한한 숫자로 된 표본이 필요합니다.");
-  }
-  if (reversed || Math.max(Math.abs(start), Math.abs(end)) > Number.MAX_SAFE_INTEGER) {
-    throw new SeriesError("time", "시간축은 안전한 수 범위 안에서 중복 없이 증가해야 합니다.");
-  }
+  const start = Number(first), end = Number(last);
+  if (!count || bad) throw new SeriesError("csv", "표본이 없거나 NaN 또는 무한대가 있습니다.");
+  const timeError = (row: unknown, reason: string) => new SeriesError("time", (headerRow + Number(row)) + "행 시간축 " + reason);
+  if (missing) throw timeError(missing, "빈 칸 또는 문자입니다.");
+  if (unsafe) throw timeError(unsafe, "안전한 수 범위를 넘습니다.");
+  if (previous && previous.end >= start) throw timeError(offset + 1, "중복 또는 역행입니다.");
+  if (reversed) throw timeError(reversed, "중복 또는 역행입니다.");
+  const empty = unchecked.filter((_, i) => !counts[i]);
   await c.run(`COPY samples TO ${literal(output)} (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 32768)`);
-  return { start, end };
+  return { start, end, rows: offset + Number(count), empty, excluded };
 }
 
 export function remove(file: string) {
   try { unlinkSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 }
 
-export async function convert(connect: () => Promise<DuckDBConnection>, file: string, size: number, timeColumn: string | undefined, dir: string, key: string, id: string,
+export async function convert(connect: () => Promise<DuckDBConnection>, file: string, size: number, reading: Reading, dir: string, key: string, id: string,
   check: () => void, publish: (snapshot: Snapshot) => void, chunkSize: number) {
   const base = path.join(dir, id);
   const csv = base + ".part";
@@ -76,17 +91,25 @@ export async function convert(connect: () => Promise<DuckDBConnection>, file: st
         const buffer = Buffer.allocUnsafe(Math.min(size - bytes, bytes ? chunkSize : Math.min(chunkSize, 2 ** 20)));
         const { bytesRead } = await input.read(buffer, 0, buffer.length, bytes);
         const count = bytes + bytesRead === size ? bytesRead : buffer.subarray(0, bytesRead).lastIndexOf(10) + 1;
-        const skip = bytes ? 0 : buffer.subarray(0, count).indexOf(10) + 1;
-        if (!count || (!bytes && !skip) || skip === count) throw new SeriesError("csv", "머리 줄과 짧은 수치 표본 행이 필요합니다.");
-        const { names, axis } = snapshot ?? header(buffer.subarray(0, skip), timeColumn);
+        const skip = bytes ? 0 : reading.skip;
+        if (!count || (!bytes && !skip) || skip >= count) throw new SeriesError("csv", "머리 줄과 짧은 수치 표본 행이 필요합니다.");
+        const { names, axis } = reading;
         await writeFile(csv, buffer.subarray(skip, count), { flag: "wx" });
         const parts = (snapshot?.parts ?? 0) + 1;
-        const range = await convertPart(c, csv, base + "-" + parts + ".parquet", names, axis, buffer.subarray(skip, count).includes(13));
+        const range = await convertPart(c, csv, base + "-" + parts + ".parquet", reading, buffer.subarray(skip, count).includes(13), snapshot);
         remove(csv);
-        if (snapshot && snapshot.end >= range.start) throw new SeriesError("time", "시간축은 중복 없이 증가해야 합니다.");
         bytes += count;
         check();
-        snapshot = { names, axis, start: snapshot?.start ?? range.start, end: range.end, bytes, parts, id };
+        if (bytes === size) {
+          const known = new Set(range.excluded.map(e => e.name));
+          for (const i of range.empty) {
+            if (i !== axis && !known.has(names[i])) range.excluded.push({ name: names[i], reason: "empty" });
+          }
+        }
+        if (range.excluded.length === names.length - Number(axis >= 0)) {
+          throw new SeriesError("csv", "유효한 수치 신호가 없습니다.", { excluded: range.excluded });
+        }
+        snapshot = { ...range, names, axis, defaultTime: reading.defaultTime, csv: reading.csv, start: snapshot?.start ?? range.start, bytes, parts, id };
         if (bytes < size) publish(snapshot);
       } while (bytes < size);
     } finally { await input.close(); }

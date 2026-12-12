@@ -2035,7 +2035,7 @@ function EditorApp() {
       placeTab(id, placement?.group, placement);
       if (sidebarOverlay) closeSidebar();
     } catch (error) {
-      if (fallback && error instanceof QueryError && ["csv", "time"].includes(error.code)) fallback();
+      if (fallback && error instanceof QueryError && ["csv", "time", "settings"].includes(error.code)) fallback();
       else setError(seriesProblem(error));
     } finally { openingSeries.current.delete(path); }
   }
