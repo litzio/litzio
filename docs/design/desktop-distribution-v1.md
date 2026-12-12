@@ -367,8 +367,8 @@ minimize/maximize/close controls. Editor CSS reserves their actual Window Contro
 geometry without a fixed button width; browser Hosts have no reservation. Header empty areas
 use `app-region: drag`, interactive controls and shared portal popup/positioner/backdrop
 boundaries `no-drag`. Menus preserve pointer input to other triggers; while
-a menu is open, underlying shell headers temporarily use no-drag for outside dismissal. Full-screen Settings leaves only its 40px header draggable and retains
-caption reservation at 640px. Native move/double-click maximize and
+a menu is open, underlying shell headers temporarily use no-drag for outside dismissal.
+For Settings, see [Settings modal](editor-ux-shell-v1.md#settings-modal-2410). Native move/double-click maximize and
 maximized inset behavior require Windows manual checks. Document tabs remain below TopBar.
 The full-width title strip introduced by #647 keeps its 40px total
 height, including the 1px bottom separator. The native height is the content height:

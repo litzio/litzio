@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Decision date: 2026-11-25
+- Last verified: 2026-12-12. 표 칸의 `<br>`와 주석의 legend 저장을 Core의 `table.test.ts`와 정적으로 대조했다.
 - Authority: [#1973 소유자 결정](https://github.com/litzio/litzio/issues/1973), [AGENTS.md](../../AGENTS.md)
 - Related: [ADR-0002](0002-document-persistence-semantic-ownership.md), [ADR-0006](0006-native-document-boundary.md)
 

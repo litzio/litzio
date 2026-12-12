@@ -19,8 +19,6 @@
 - **실행(run)**: 흐름을 한 번 돌린 기록. 단계별 상태, 입력과 결과, 기다리는 것을 담는다.
 - **기다리는 것**: 사람의 답이 있어야 이어 가는 승인 단계와 비서의 권한 요청·질문.
 
-용어집에 넣을지는 구현 PR이 정한다.
-
 ## 결정
 
 ### 1. 흐름의 모양
@@ -33,25 +31,7 @@
 
 흐름은 켜고 끌 수 있다. 꺼진 흐름은 자동으로 시작하지 않지만 수동 실행은 된다. 실행은 시작할 때의 흐름 정의를 함께 저장하므로, 기다리는 동안 흐름을 고치거나 지워도 그 실행은 시작한 정의대로 이어 간다.
 
-```json
-{
-  "id": "meeting-summary",
-  "name": "회의 요약",
-  "triggers": [{ "kind": "folder", "folder": "D:/meetings/inbox", "extensions": [".wav", ".m4a"] }],
-  "steps": [
-    { "id": "transcribe", "kind": "plugin", "operation": "example.meeting-notes.transcribe",
-      "input": { "path": "{{trigger.file}}" } },
-    { "id": "review", "kind": "approval", "title": "전사 확인",
-      "message": "{{steps.transcribe.path}}를 확인하고 승인하세요." },
-    { "id": "summary", "kind": "assistant", "permissionMode": "opened-folders",
-      "folders": ["D:/meetings"], "references": ["{{steps.transcribe.path}}"],
-      "output": "D:/meetings/reports/{{trigger.name}}-요약.md",
-      "message": "전사 문서에서 결정·기한·미정 항목을 요약해 {{output}}에 리치오 문서로 써 주세요." }
-  ]
-}
-```
-
-필드 이름은 이 결정의 예시이며 구현 PR이 SDK와 함께 확정한다.
+필드와 [흐름 파일 예시](../design/workflows-v1.md#흐름-파일)는 업무 흐름 계약을 따른다.
 
 ### 3. 실행의 주인과 수명
 
@@ -83,25 +63,7 @@ Host를 다시 시작하면 승인 단계의 대기는 그대로 복원한다. �
 - **끝남 확인**: 실행기는 짝으로 선언된 상태 작업을 주기적으로 조회한다. `PluginContext`에 완료 신호 같은 새 실행 기능을 더하지 않는다. 상태·취소·재시작 복구는 계속 플러그인 소유이며, 공용 상태 파일 형식이나 job 엔진을 만들지 않는다는 기존 계약을 유지한다. SDK 변경은 신분증 형식의 칸 추가(공개 표면의 minor 변경)뿐이다.
 - **쓰기 작업**도 단계로 쓸 수 있다. 실행기는 Host가 공개 작업을 부르는 기존 경로(외부 CLI의 `operation invoke`와 같은 입력·출력 검증과 receipt)를 쓴다. Host에는 사용자 구분이 없으므로 이 PC 사용자의 권한이다. `scope: "folder"` 작업은 공개 작업 전체에서 아직 지원하지 않으므로 단계로도 쓰지 않는다.
 
-```json
-{
-  "operations": [
-    { "id": "transcribe", "title": "회의 음성 전사", "description": "음성 파일을 전사해 같은 폴더에 리치오 문서로 저장한다.",
-      "effect": "write", "workflow": true,
-      "inputSchema": { "type": "object", "required": ["path"], "properties": { "path": { "type": "string" } } },
-      "outputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } },
-      "status": { "operation": "transcription-status", "input": { "id": "id" } },
-      "cancel": { "operation": "transcription-cancel", "input": { "id": "id" } } },
-    { "id": "transcription-status", "title": "전사 상태",
-      "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } },
-      "outputSchema": { "type": "object", "required": ["id", "state"], "properties": {
-        "id": { "type": "string" }, "state": { "type": "string" }, "message": { "type": "string" },
-        "result": { "type": "object", "required": ["path"], "properties": { "path": { "type": "string" } } } } } }
-  ]
-}
-```
-
-`input`의 키는 상태 작업의 입력 이름, 값은 시작 결과의 값 이름이다. 위 예에서 다음 단계는 `{{steps.transcribe.path}}`로 전사 문서를 가리킨다.
+`input`의 키는 상태 작업의 입력 이름, 값은 시작 결과의 값 이름이다. 짝의 선언 형식과 예시는 [업무 흐름 단계](../design/plugin-stage1-v1.md#업무-흐름-단계-2379)를 따른다.
 
 ### 6. 비서 단계
 
@@ -121,14 +83,13 @@ Host를 다시 시작하면 승인 단계의 대기는 그대로 복원한다. �
 
 [ADR-0015](0015-shared-host-operations.md)에 따라 Host 공용 작업과 CLI를 함께 둔다. 기존 관례대로 작업 이름은 `workflows.<동작>`, CLI는 `litzio workflows <동작> … --host <origin> --json`이다.
 
-| 대상 | 동작 |
-| --- | --- |
-| 흐름 | `register <file>`, `list`, `show <id>`(등록한 파일 내용을 내보낸다), `remove <id>`, `enable <id>`, `disable <id>`, `start <id> [--input <json-file>]` |
-| 실행 | `runs [<id>]`, `run-show <run>`, `approve <run>`, `reject <run>`, `cancel <run>`, `retry <run>`(실패·중단된 단계부터) |
+정확한 인자는 [공용 작업과 CLI](../design/workflows-v1.md#공용-작업과-cli), 취소·거절 뒤 이어 갈 수 있는 범위는 [다시 실행](../design/workflows-v1.md#다시-실행)을 따른다.
 
 비서는 [ADR-0021](0021-general-agent-assistant.md)에 따라 CLI와 스킬로 흐름을 만들고 등록한다. 비서 전용 도구를 따로 만들지 않는다. 비서가 만든 흐름과 사람이 만든 흐름은 같은 파일이다. 취소는 진행 중인 플러그인 단계에 `cancel` 짝이 있으면 그것을 부르고, 비서 단계는 기존 대화 중단을 쓴다.
 
 Editor에는 흐름 목록, 실행 목록, 기다리는 것, 수동 실행, 켜기·끄기를 보는 화면을 둔다. **흐름을 만드는 화면(단계 목록인지, 블록을 선으로 잇는 그림인지)은 이 결정에 포함하지 않는다.**
+
+이 ADR은 [ADR-0020](0020-plugin-architecture.md#보관-코드의-교훈과-하지-않는-것)의 "worker orchestration … 선제 구축하지 않는다"를 업무 흐름 실행기에 한해 고친다. 범용 ledger·sandbox 등 나머지는 그대로다. [ADR-0015](0015-shared-host-operations.md)·[ADR-0016](0016-shared-local-daemon-host.md)·[ADR-0021](0021-general-agent-assistant.md)은 결정 문장을 바꾸지 않는다. 흐름의 실행 기록은 이 기능의 상태이며 ADR-0015가 만들지 않기로 한 범용 ledger나 AGENTS.md가 금지한 범용 persistence가 아니다.
 
 ## 지금 하지 않는 것
 
@@ -140,27 +101,8 @@ Editor에는 흐름 목록, 실행 목록, 기다리는 것, 수동 실행, 켜�
 - 공용 job 엔진, 플러그인의 완료 신호 API, 플러그인 사이의 직접 호출
 - 흐름을 만드는 화면의 형태
 
-## 구현 순서
 
-| 순서 | 내용 |
-| --- | --- |
-| ① | 플러그인 신분증의 단계 정의(SDK minor)와 회의록 플러그인의 적용(플러그인 저장소) |
-| ② | Host 실행기·흐름 등록·공용 작업·CLI. 수동 실행과 플러그인 단계 |
-| ③ | 사람 승인과 Editor의 흐름·실행 목록 화면, 알림 센터의 기다리는 것 |
-| ④ | 자동 시작: Host 수명의 폴더 감시와 일정 |
-| ⑤ | 비서 단계와 권한, 비서의 기다리는 것 |
-| ⑥ | 비서가 흐름을 만드는 스킬 |
-
-두 번째 예시인 문서 가져오기 → 검수 → 승인 → 요구사항 도출은 문서 가져오기 플러그인이 화면 없이 도는 공개 작업을 먼저 내놓아야 하며, 그것은 플러그인 저장소의 일이다.
-
-## 구현과 함께 바뀌는 문서
-
-아래 문서는 해당 구현 PR이 고친다.
-
-- [비서 계약](../design/main-agent-v1.md): 흐름이 시작한 대화의 표시와 화면 없는 제출.
-- [제품 용어집](../contributing/terminology.md): 시작 조건.
-
-이 ADR은 [ADR-0020](0020-plugin-architecture.md#보관-코드의-교훈과-하지-않는-것)의 "worker orchestration … 선제 구축하지 않는다"를 업무 흐름 실행기에 한해 고친다. 범용 ledger·sandbox 등 나머지는 그대로다. [ADR-0015](0015-shared-host-operations.md)·[ADR-0016](0016-shared-local-daemon-host.md)·[ADR-0021](0021-general-agent-assistant.md)은 결정 문장을 바꾸지 않는다. 흐름의 실행 기록은 이 기능의 상태이며 ADR-0015가 만들지 않기로 한 범용 ledger나 AGENTS.md가 금지한 범용 persistence가 아니다.
+문서 가져오기 → 검수 → 승인 → 요구사항 도출은 문서 가져오기 플러그인이 화면 없이 도는 공개 작업을 먼저 내놓아야 하며, 그것은 플러그인 저장소의 일이다.
 
 ## 검토한 대안
 

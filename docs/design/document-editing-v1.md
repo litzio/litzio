@@ -1,15 +1,7 @@
 # Continuous document editing v1
 
 - Status: Implemented
-- Checklists: 2026-11-23 (#1893; `list-authoring` browser scenario: slash insert, Hangul composition, Enter/Tab/empty-item exit, click and Ctrl+Enter checks with Undo/Redo, real-clipboard cut and paste with checkboxes in the copied HTML, read-only, Ctrl+Shift+9/8, Save → reopen; `external-checklist-paste` checklist, empty-item and refusal cases; Editor unit tests).
-- Last verified: 2026-11-16 — #1658: 표 속성·Figure inline caption을 구현과 기존 테스트에 정적으로 대조했다. 제품·브라우저·Desktop 실행 재검증 없음.
-- Plain-text Markdown paste: 2026-11-20 (#1843; all-or-nothing Core reading tests and the `markdown-paste` browser scenario: structure, one Undo/Redo, Save → Reload, Ctrl+Shift+V, plain-text fallback, code, one-line places, endnotes, URLs, history and composition).
-- Pasted label conflicts: 2026-11-20 (#1847; Core `assertPastedLabelsAvailable` tests and the `clipboard-label-paste` browser scenario: a Table copied in the same document, a Table label equal to a section or Equation label, an Equation taking a Table label and a label repeated within the paste are refused with the document and selection kept; plain text and external HTML still paste beside existing duplicate Table labels with one Undo; a Table after a paragraph moved between a section label and its heading pastes; a Table label equal to a heading's automatic ID pastes and Save refuses it; a Table or Equation followed by a heading with its ID, and a distinct Table label, paste and survive Save → Reload).
-- Paragraph tail normalization: 2026-11-04 (#1107; native Shift+Enter → Save/Reload and path-only assistant-send browser regressions).
-- Empty-title entry: 2026-10-30 (#786; small bilingual optional-title hint, preserved slot height and immediate title typography; document-title browser regression and [captures](figure-authoring-v1.md#empty-authoring-entry-786)).
-- Engine upgrade: 2026-11-20 (#1827: Tiptap 3.34.0 and the `prosemirror-view@1.42.9` patch; `focus-caret`, `citation-authoring` and `document-title` with and without the patch on Windows Chrome).
-- Native focus selection: 2026-10-26 (#542: restore the retained selection before the observer can accept Chromium's native focus caret; real-click Command center and held-check browser regressions. #502 remains separate).
-- Selection-race scope: 2026-10-26 (#489: citation-form focus, closing Reload focus and empty-title pointer selection. The separate table selection investigation is #502. Per-scenario evidence and the #421/#416 boundary are recorded in the [test guide](../reviews/verification-history-2026-11.md#focus-and-selection-race-investigation-489)).
+- Last verified: 2026-12-12. Compared checklist item state with the Tiptap task item schema in `editor-schema.tsx`.
 - Scope: Supported continuous editing and Core-backed persistence; [ADR-0001](../adr/0001-single-document-editor-architecture.md).
 
 검증 이력은 [별도 기록](../reviews/document-editing-history-2026-11.md)에 보존한다.

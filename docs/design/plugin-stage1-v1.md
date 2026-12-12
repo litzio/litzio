@@ -71,7 +71,7 @@
 
 선택 `repository`는 공개 GitHub 주소다. 저장소 주소(`https://github.com/<owner>/<repo>`)나 하위 폴더 주소(`https://github.com/<owner>/<repo>/tree/<ref>/<폴더>`)만 받으며 SDK가 형식을 검증한다. 로컬 폴더로 설치한 플러그인도 이 칸이 있으면 업데이트 확인·적용은 GitHub 기준이다([GitHub 출처](#github-출처)).
 
-선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 플러그인 목록의 공개 작업에는 `scope`와 입력·출력 스키마도 포함되며 흐름 편집기가 입력칸과 이전 단계의 결과 값 목록을 구성하는 데 쓴다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다. [업무 흐름](workflows-v1.md) 실행기는 비서와 별개인 공개 작업의 호출자이며 `workflow: true` 작업을 쓰기 작업까지 같은 경로로 부른다.
+선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 흐름 편집기는 [플러그인 목록의 공개 작업](#플러그인-저장소)으로 입력칸과 이전 단계의 결과 값 목록을 구성한다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서는 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다. [업무 흐름](workflows-v1.md) 실행기는 비서와 별개인 공개 작업의 호출자이며 `workflow: true` 작업을 쓰기 작업까지 같은 경로로 부른다.
 
 ### 업무 흐름 단계 (#2379)
 
@@ -212,7 +212,7 @@ Host는 daemon 데이터 폴더의 `plugin-storage`에 ID별 UTF-8 JSON 파일�
 
 `plugins list` 출력의 `pluginSdkVersion`은 `POST /api/plugins`의 `list` 응답에 포함된 대상 Host의 SDK 버전이다.
 
-HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, title?, description?, effect, assistant, workflow, inputSchema, status?, cancel? }]`로 제공한다. `id`와 `status`·`cancel`의 `operation`은 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`·`workflow`는 manifest 선언이다. 선언하지 않은 `title`·`description`·`status`·`cancel`은 생략한다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
+HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, title?, description?, effect, scope, assistant, workflow, inputSchema, outputSchema, status?, cancel? }]`로 제공한다. `id`와 `status`·`cancel`의 `operation`은 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`·`workflow`는 manifest 선언이다. 선언하지 않은 `title`·`description`·`status`·`cancel`은 생략한다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
 
 `plugins storage-show <id>`는 ID와 저장 내용(`storage`)을 반환하고, `plugins storage-clear <id>`는 해당 ID의 내용을 지운다. 두 명령은 제거된 ID에도 적용되며, `storage-clear`로 손상된 파일을 명시적으로 지울 수 있다. 명시적 `--host`로 `POST /api/plugins`의 동명 action을 호출하며 Host 공용 receipt를 받는다.
 
