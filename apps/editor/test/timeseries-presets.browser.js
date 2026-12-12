@@ -9,6 +9,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   const input = page.getByLabel("Preset name", { exact: true });
   const axis = page.getByRole("combobox", { name: "Time axis" });
   const signal = "Current_sensor_output_after_temperature_compensation_channel_01";
+  const voltage = button("Signal color: Voltage");
   const pair = "Voltage and current across the complete measurement interval";
   const save = async name => {
     await menu.click();
@@ -60,6 +61,11 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
       await expect(page.getByText(label + " · Signals", { exact: true })).toBeVisible();
       await button("Apply").click();
       await expect(button("Remove " + name)).toBeVisible();
+      if (name === "Voltage") {
+        await voltage.click();
+        await expect(button("Red")).toHaveAttribute("aria-pressed", "true");
+        await page.keyboard.press("Escape");
+      }
       await menu.click();
     }
     await page.keyboard.press("Escape");
@@ -84,9 +90,11 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await button("Add graph").click();
   await page.getByRole("checkbox", { name: signal }).check();
   await button("Hide measurements").click();
+  await voltage.click();
+  await button("Teal").click();
+  const chosen = await voltage.evaluate(el => getComputedStyle(el).color);
   await save(pair);
-  await button("Close Full.csv").click();
-  await tree("Full.csv").click();
+  await tree("Second.csv").click();
   await expect(axis).toHaveValue("Elapsed");
   await menu.click();
   await page.getByText(pair, { exact: true }).click();
@@ -94,7 +102,16 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(axis).toHaveValue("Seconds");
   await expect(button("Y fixed")).toBeVisible();
   await expect(button("Show measurements")).toBeVisible();
+  await expect(voltage).toHaveCSS("color", chosen);
+  await button("Signal color: " + signal).click();
+  await expect(button("Automatic")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await expect(button("Remove " + signal)).toBeVisible();
+  await page.getByRole("checkbox", { name: "Elapsed", exact: true }).check();
+  await button("Signal color: Elapsed").click();
+  await expect(button("Automatic")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await button("Remove Elapsed").click();
   await menu.click();
   await expect(page.getByText("2/2 match")).toBeVisible();
   if (screenshots) {
@@ -119,6 +136,10 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(axis).toHaveValue("Elapsed");
   await expect(button("Graph 2")).toHaveCount(0);
   await expect(button("Hide measurements")).toBeVisible();
+  await voltage.click();
+  await expect(button("Automatic")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await button("Close Second.csv").click();
   await button("Close Full.csv").click();
   await tree("Partial.csv").click();
   await expect(axis).toHaveValue("Elapsed Time");

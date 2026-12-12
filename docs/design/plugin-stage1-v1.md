@@ -52,6 +52,7 @@
 | 초점을 유지하며 화면 탭 열기 | 0.48.0 | `openScreen(id, {preserveFocus: true})`. 새 탭은 다른 그룹에만 연다. 이전 Host는 이 옵션을 무시한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 화면 우클릭 메뉴 항목 묶음 | 0.48.0 | `ui.ContextMenu`의 `actions[].group`으로 지정한 서로 다른 묶음 사이에 공통 구분선을 표시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
 | 화면 없는 플러그인 | 0.50.0 | `screen`을 생략하면 `--min-sdk 0.50.0` 이상으로 게시한다. |
+| 시계열 프리셋의 신호 색 | 0.53.0 | 배치에 `colors`를 담으면 `--min-sdk 0.53.0` 이상으로 게시한다. |
 | 시계열 프리셋의 CSV 설정 | 0.51.0 | 배치에 `csv`를 담으면 `--min-sdk 0.51.0` 이상으로 게시한다. |
 | 시계열 해석기 | 0.54.0 | `timeseriesReaders`와 `context.appendTimeseries`를 쓰면 `--min-sdk 0.54.0` 이상으로 게시한다. |
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
@@ -132,7 +133,7 @@ Host가 시작한 변환 ID와 인스턴스만 전송할 수 있다. 마지막 �
 {"timeseriesPresets":[{"id":"start","label":"시동","file":"sets/start.json"}]}
 ```
 
-`id`는 같은 플러그인 안에서 프리셋마다 고유하며 파일 동작과 같은 식별자 규칙을 쓴다. `label`은 앞뒤 공백을 뺀 비어 있지 않은 한 줄이다. `file`은 폴더 안 일반 파일의 상대 경로다. 역슬래시는 슬래시로 바꾸며 절대 경로와 상위 폴더 참조를 거부한다. 파일은 [사용자 프리셋](timeseries-v1.md#사용자-프리셋)의 `preset` 값만 담은 UTF-8 JSON이다. 예를 들어 `{"graphs":[{"signals":["A","B"]}]}`로 두 열을 함께 그린다.
+`id`는 같은 플러그인 안에서 프리셋마다 고유하며 파일 동작과 같은 식별자 규칙을 쓴다. `label`은 앞뒤 공백을 뺀 비어 있지 않은 한 줄이다. `file`은 폴더 안 일반 파일의 상대 경로다. 역슬래시는 슬래시로 바꾸며 절대 경로와 상위 폴더 참조를 거부한다. 파일은 [사용자 프리셋](timeseries-v1.md#사용자-프리셋)의 `preset` 값만 담은 UTF-8 JSON이다. 예를 들어 `{"graphs":[{"signals":["A","B"]}],"colors":{"A":"teal"}}`은 A를 청록색으로 그리고 B의 색은 자동 배정한다.
 
 SDK의 `timeseriesPresetSchema`와 `TimeseriesPreset`이 배치 형식을 정의한다. Host는 제작 검사와 설치본 로드에서 SDK Node 진입점의 `readTimeseriesPresets`로 파일을 검사한다. 하나라도 읽을 수 없거나 형식이 틀리면 등록을 거부한다. 활성화된 설치본의 배치와 revision을 쓰며 원본 수정은 다시 읽기가 성공한 뒤 반영한다.
 

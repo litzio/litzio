@@ -633,7 +633,7 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const dates = await manage("measure", { ...byRow, csv: { ...byRow.csv, headerRow: 1 }, signals: ["v"] });
   assert.deepEqual(dates.excluded, [{ name: "stamp", reason: "text", row: 2 }]);
   assert.equal(dates.groups[0].data[0].mean, 1);
-  const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], collapsed: ["table"] };
+  const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], colors: { v: "red" }, collapsed: ["table"] };
   const save = (name: string, preset: object, status = 0) => manage("preset-save", { name, preset }, status);
   const list = (name?: string) => manage("preset-list", { path: file, timeColumn: "t", name });
   {
@@ -673,7 +673,7 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   assert.equal((await manage("preset-delete", { name: "부분" })).name, "부분");
   assert.equal((await manage("preset-list", { path: file, timeColumn: "t", name: "부분" }, 1)).code, "preset");
   for (const invalid of [{ ...preset, path: file }, { graphs: [{ signals: ["v"], extra: true }] },
-    { graphs: [{ signals: ["v"], y: [2, 1] }] }, { ...preset, collapsed: ["other"] }]) {
+    { graphs: [{ signals: ["v"], y: [2, 1] }] }, { ...preset, colors: { v: "pink" } }, { ...preset, collapsed: ["other"] }]) {
     assert.equal((await save("invalid", invalid, 1)).code, "request");
   }
   for (const name of ["../outside", "a\\b", "a/b", "..", "NUL", "com1.txt", "name:stream", "bad."]) {
