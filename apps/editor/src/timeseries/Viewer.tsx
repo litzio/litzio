@@ -6,12 +6,13 @@ import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
 import { i18n } from "../i18n.ts";
-import { info, type Info, type Source, type Trace, type Measurement } from "./api.ts";
+import { info, QueryError, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { problem, useConstants, useProgress, useSeries } from "./useSeries.ts";
 import { AxisDialog, Fold, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { color, format, nearest, samples, limits } from "./draw.ts";
 import { Plot } from "./Plot.tsx";
+import { Presets } from "./Presets.tsx";
 import "./viewer.css";
 
 type Graph = { names: string[]; fixed?: Range };
@@ -19,20 +20,23 @@ type Props = Source & { initial: Info };
 
 export default function Viewer({ client, path, initial }: Props) {
   useTranslation();
-  const [current, setCurrent] = useState({ initial, timeColumn: undefined as string | undefined });
+  const [current, setCurrent] = useState<{ initial: Info; timeColumn?: string; preset?: Preset }>({ initial });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const source = useMemo(() => ({ client, path, timeColumn: current.timeColumn }), [client, path, current]);
   const { snapshot, error: failure } = useProgress(source, current.initial);
   const { axis, signals } = snapshot.groups[0];
 
-  async function changeAxis(name: string) {
+  async function changeAxis(name: string, preset?: Preset) {
     setError("");
     setLoading(true);
     const timeColumn = name === initial.groups[0].axis.name ? undefined : name;
     try {
-      setCurrent({ initial: await info(source, timeColumn), timeColumn });
+      const next = await info(source, timeColumn);
+      if (preset && next.receipt.revision !== snapshot.receipt.revision) throw new QueryError("changed", "changed");
+      setCurrent({ initial: next, timeColumn, preset });
     } catch (e) {
+      if (preset) throw e;
       setError(problem(e));
     } finally {
       setLoading(false);
@@ -44,6 +48,10 @@ export default function Viewer({ client, path, initial }: Props) {
       key={axis.name}
       source={source}
       snapshot={snapshot}
+      preset={current.preset}
+      defaultAxis={initial.groups[0].axis.name}
+      loading={loading}
+      switchAxis={changeAxis}
       header={
         <>
           <label>
@@ -63,7 +71,19 @@ export default function Viewer({ client, path, initial }: Props) {
   );
 }
 
-function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; header: React.ReactNode }) {
+function graphsFrom(preset: Preset): Graph[] {
+  return preset.graphs.map(({ signals, y }) => ({ names: signals, fixed: y }));
+}
+
+function Charts({ source, snapshot, header, preset, defaultAxis, loading, switchAxis }: {
+  source: Source;
+  snapshot: Info;
+  header: React.ReactNode;
+  preset?: Preset;
+  defaultAxis: string;
+  loading: boolean;
+  switchAxis(name: string, preset: Preset): Promise<void>;
+}) {
   const { axis, signals } = snapshot.groups[0];
   const { conversion } = snapshot;
   const names = useMemo(() => signals.map((s) => s.name), [signals]);
@@ -73,10 +93,10 @@ function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; 
       : axis.start === Number.MAX_SAFE_INTEGER
         ? [axis.start - 1, axis.start]
         : [axis.start, axis.start + 1];
-  const [graphs, setGraphs] = useState<Graph[]>([{ names: names.slice(0, 1) }]);
+  const [graphs, setGraphs] = useState<Graph[]>(() => preset ? graphsFrom(preset) : [{ names: names.slice(0, 1) }]);
   const [active, select] = useState(0);
-  const [sidebar, setSidebar] = useState(true);
-  const [table, setTable] = useState(true);
+  const [sidebar, setSidebar] = useState(!preset?.collapsed?.includes("signals"));
+  const [table, setTable] = useState(!preset?.collapsed?.includes("table"));
   const [drag, setDrag] = useState<string>();
   const [target, setTarget] = useState<number>();
   const [edit, setEdit] = useState<AxisEdit>();
@@ -150,6 +170,24 @@ function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; 
       <div className="series-row series-tools">
         <Fold side open={sidebar} toggle={() => setSidebar(!sidebar)} />
         {header}
+        <Presets
+          source={source}
+          revision={snapshot.receipt.revision}
+          disabled={loading}
+          layout={{
+            timeColumn: source.timeColumn,
+            graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
+            collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
+          }}
+          apply={async next => {
+            const name = next.timeColumn ?? defaultAxis;
+            if (name !== axis.name) return switchAxis(name, next);
+            setGraphs(graphsFrom(next));
+            select(0);
+            setSidebar(!next.collapsed?.includes("signals"));
+            setTable(!next.collapsed?.includes("table"));
+          }}
+        />
         <Button size="sm" variant="outline" onClick={() => add([])}>
           <Plus />
           {i18n.t("Add graph")}

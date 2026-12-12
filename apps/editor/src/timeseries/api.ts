@@ -20,11 +20,11 @@ export class QueryError extends Error {
   }
 }
 
-async function request({ client, path }: Source, body: object, signal?: AbortSignal) {
+async function request({ client }: Source, body: object, signal?: AbortSignal) {
   const response = await client.request("/api/timeseries", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path, ...body }),
+    body: JSON.stringify(body),
     signal,
   });
   const result = await response.json();
@@ -34,7 +34,7 @@ async function request({ client, path }: Source, body: object, signal?: AbortSig
 }
 
 export function info(source: Source, timeColumn?: string, signal?: AbortSignal): Promise<Info> {
-  return request(source, { action: "info", timeColumn }, signal);
+  return request(source, { action: "info", path: source.path, timeColumn }, signal);
 }
 
 export async function query(
@@ -47,9 +47,29 @@ export async function query(
 ) {
   const result = await request(
     source,
-    { action: width ? "view" : "measure", signals, start, end: exclusive(end), timeColumn: source.timeColumn, width },
+    { path: source.path, action: width ? "view" : "measure", signals, start, end: exclusive(end), timeColumn: source.timeColumn, width },
     signal,
   );
   if (result.receipt.revision !== initial.receipt.revision) throw new QueryError("changed", "changed");
   return result.groups[0].data;
+}
+
+export type Preset = {
+  timeColumn?: string;
+  graphs: { signals: string[]; y?: Range }[];
+  collapsed?: ("signals" | "table")[];
+};
+export type Candidate = { name: string; preset: Preset; matched: string[]; missing: string[] };
+export type PresetList = { candidates: Candidate[]; invalid: string[]; receipt: Info["receipt"] };
+
+export function listPresets(source: Source, signal: AbortSignal): Promise<PresetList> {
+  return request(source, { action: "preset-list", path: source.path, timeColumn: source.timeColumn }, signal);
+}
+
+export function savePreset(source: Source, name: string, preset: Preset, overwrite?: boolean) {
+  return request(source, { action: "preset-save", name, preset, overwrite });
+}
+
+export function deletePreset(source: Source, name: string) {
+  return request(source, { action: "preset-delete", name });
 }

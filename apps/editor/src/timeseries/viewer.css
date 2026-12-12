@@ -9,6 +9,43 @@
   min-height: 0;
   flex-direction: column;
 }
+
+.series-presets {
+  width: 24rem;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.series-presets > form,
+.series-presets > div {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.series-presets > div > button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  white-space: normal;
+  text-align: left;
+  height: auto;
+}
+.series-presets small {
+  white-space: nowrap;
+}
+.series-presets small,
+.series-presets details,
+.series-presets [role="status"] {
+  color: var(--id-color-text-muted);
+}
+.series-presets [role="alert"] {
+  color: var(--id-color-danger);
+}
+.series-missing {
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 .series-view {
   height: 100%;
   overflow: auto;
