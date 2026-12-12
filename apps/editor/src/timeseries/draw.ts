@@ -1,5 +1,5 @@
 import { bottom, fraction, left, right, ticks, top, type Range } from "./geometry.ts";
-import type { Point, Trace } from "./api.ts";
+import type { Point, Preset, Trace } from "./api.ts";
 
 export const palette = {
   "--id-color-accent-blue": "Blue",
@@ -9,7 +9,29 @@ export const palette = {
   "--id-color-warning": "Amber",
   "--id-color-accent-plum": "Plum",
   "--id-color-accent-teal": "Teal",
-} as const;
+} as const satisfies Record<string, Capitalize<Color>>;
+
+type Color = NonNullable<Preset["colors"]>[string];
+const colorNames = new Map<string, Color>(
+  Object.entries(palette).map(([token, label]) => [token, label.toLowerCase() as Color]),
+);
+const colorTokens = new Map([...colorNames].map(([token, name]) => [name, token]));
+
+export function presetColors(selected: string[], manual: Map<string, string>) {
+  const entries: [string, Color][] = [];
+  for (const name of selected) {
+    const token = manual.get(name);
+    if (token) entries.push([name, colorNames.get(token)!]);
+  }
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+export function manualColors(preset: Preset) {
+  const selected = new Set(preset.graphs.flatMap(graph => graph.signals));
+  return new Map(Object.entries(preset.colors ?? {})
+    .filter(([name]) => selected.has(name))
+    .map(([name, color]) => [name, colorTokens.get(color)!]));
+}
 
 export function signalColors(names: string[], previous?: Map<string, string>, manual?: Map<string, string>) {
   const colors = new Map<string, string>();

@@ -14,5 +14,6 @@ export const timeseriesPresetSchema = z.strictObject({
     signals: z.array(column).min(1),
     y: z.tuple([z.number(), z.number()]).refine(([low, high]) => low < high).optional(),
   })).min(1),
+  colors: z.record(column, z.enum(["blue", "red", "green", "violet", "amber", "plum", "teal"])).optional(),
   collapsed: z.array(z.enum(["signals", "table"])).refine(items => new Set(items).size === items.length).optional(),
 }).refine(value => !value.csv?.axis || value.timeColumn === undefined);

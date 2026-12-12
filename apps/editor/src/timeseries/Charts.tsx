@@ -8,7 +8,7 @@ import { type Info, type Preset, type Source, type Trace, type Measurement } fro
 import { useConstants, useSeries } from "./useSeries.ts";
 import { AxisDialog, Fold, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
-import { signalColors, format, nearest, samples, limits } from "./draw.ts";
+import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
 import { Plot } from "./Plot.tsx";
 import { Presets } from "./Presets.tsx";
 
@@ -148,11 +148,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             csv: snapshot.csv,
             timeColumn: source.timeColumn,
             graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
+            colors: presetColors(selected, manual),
             collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
           }}
           apply={async next => {
             if (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn) return switchAxis(next);
-            setLayout(graphLayout(graphsFrom(next), manual));
+            const chosen = manualColors(next);
+            setManual(chosen);
+            setLayout(graphLayout(graphsFrom(next), chosen));
             select(0);
             setSidebar(!next.collapsed?.includes("signals"));
             setTable(!next.collapsed?.includes("table"));

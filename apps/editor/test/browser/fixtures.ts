@@ -61,6 +61,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
         ].join(";")), "",
       ].join("\n") },
       { name: "Full.csv", create: () => presetCsv(true) },
+      { name: "Second.csv", create: () => presetCsv(true) },
       { name: "Partial.csv", create: () => presetCsv(false) },
     ], scenarios: ["timeseries-presets"],
   },
