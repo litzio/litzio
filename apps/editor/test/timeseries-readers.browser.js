@@ -47,6 +47,11 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(restored.first()).toHaveText("1");
     await expect(restored.last()).toHaveText("1");
     await capture("groups");
+    // Other scenarios in the same run share this test Host's preset store.
+    await button("Presets").click();
+    await button("Delete preset Both channels").click();
+    await button("Delete").click();
+    await expect(page.getByLabel("Preset name", { exact: true })).toBeHidden();
     await tree("Scope.wave").click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Time series viewer" })).toBeVisible();
     await page.keyboard.press("Escape");
