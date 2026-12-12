@@ -14,7 +14,9 @@ async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForEx
   // Keyboard preview actions retain the short metadata draft; outside pointer clicks complete it.
   const activate = async target => { await target.focus(); await expect(target).toBeFocused(); await target.press('Enter'); };
   const dialogFocus = () => page.waitForFunction(() => document.querySelector('[data-slot="dialog-content"]')?.contains(document.activeElement));
+  let previewTarget;
   const activateRow = async name => {
+    previewTarget = root + sep + name;
     await waitForExplorerLayout(page);
     const expand=page.getByRole('button',{name:'Expand Explorer',exact:true});
     if(await expand.isVisible()) await activate(expand);
@@ -40,11 +42,17 @@ async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForEx
       && request.postDataJSON()?.action === 'source-list';
     const workflowRuns = method === 'POST' && route === origin + '/api/workflows'
       && request.postDataJSON()?.action === 'runs';
-    if (connectionRead) check(request.postDataJSON().root === root, 'Preview connection discovery escaped its opened folder');
+    const readerLookup = method === 'POST' && route === origin + '/api/timeseries' && request.postDataJSON()?.action === 'readers';
+    if (readerLookup) {
+      const body = request.postDataJSON();
+      check(Object.keys(body).length === 2 && body.path === previewTarget,
+        'Only reader discovery for the selected preview file is allowed');
+    } else if (connectionRead) check(request.postDataJSON().root === root, 'Preview connection discovery escaped its opened folder');
     else if (!screenCatalogRead && !sourceList && !workflowRuns && ['PUT','POST','DELETE'].includes(method)) writes.push(`${method} ${route.startsWith(origin + '/') ? route.slice(origin.length) : '(another origin)'}`);
     if (request.url().includes('preview-leak') || request.url().includes('svg11.dtd')) leaks++;
   });
   for (const name of ['archive.zip', 'README']) {
+    previewTarget = root + sep + name;
     await row(name).focus(); await row(name).press('Enter');
     await dialog().getByText('This file cannot be edited in Litzio.', {exact:true}).waitFor();
     await page.keyboard.press('Escape');

@@ -43,7 +43,8 @@ type FolderTreeProps = {
   onToggleSection(): void;
   onOpenFile?: OpenExplorerFile;
   onPreviewFile?: OpenExplorerFile;
-  onOpenSeries?(path:string,root:string,mode:"menu"|"settings"):void;
+  seriesClient?(path: string): HostClient;
+  onOpenSeries?(path: string, root: string, mode: "menu" | "settings"): void;
   onDragFile?: StartFileDrag;
   dropFolder?: string;
   onOpenRight?(path: string): void;
@@ -116,7 +117,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -354,7 +355,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
           return <ContextMenu key={entry.path} trigger={row} actions={actions} onShow={() => {
             const request = ++menuRequest.current;
             setReaderFile(undefined);
-            if (onOpenSeries && !folder && !/\.csv$/i.test(entry.path)) void readers({ path: entry.path, client: getHostClient() })
+            const client = seriesClient?.(entry.path);
+            if (client && client === getHostClient() && !folder && !/\.csv$/i.test(entry.path)) void readers({ path: entry.path, client })
               .then(matches => { if (request === menuRequest.current && matches.length) setReaderFile(entry.path); }).catch(() => {});
           }} disabled={fileActionsDisabled} />;
         })}

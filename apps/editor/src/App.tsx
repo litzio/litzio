@@ -2020,6 +2020,11 @@ function EditorApp() {
     return message === "";
   }
 
+  function seriesClient(path: string) {
+    return tabs.find(tab => tab.path === path)?.client ??
+      viewTabs.find(tab => (tab.series?.path ?? tab.pdf ?? tab.html) === path)?.client ?? getHostClient();
+  }
+
   const { openSeries, dialog: seriesDialog } = useOpenSeries({
     roots: folders.roots,
     disabled: busy || !!continuation, latestViewTabs, fail: message => setError(message),
@@ -2660,7 +2665,8 @@ function EditorApp() {
         onDragFile={tabDrag.startFile}
         fileDrop={tabDrag.explorerPreview}
         onOpenFile={openDefaultFile}
-        onOpenSeries={(path, root, mode) => void openSeries(path, root, getHostClient(), undefined, undefined, mode)}
+        seriesClient={seriesClient}
+        onOpenSeries={(path, root, mode) => void openSeries(path, root, seriesClient(path), undefined, undefined, mode)}
         onPreviewFile={(entry, root, returnFocus) => setFileOpenDialog({ kind: "preview", entry, root, returnFocus })}
         onOpenRight={path => { if (canSplit) { if (sidebarOverlay) closeSidebar(); void openFolderDocument(path, rightGroup).then(opened => { if (opened) setCommandFileFocus(path); }); } }}
         openRightDisabled={!canSplit || busy || Boolean(continuation)}

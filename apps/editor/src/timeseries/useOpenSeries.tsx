@@ -27,7 +27,7 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
   const pending = useRef(0);
   async function openSeries(path: string, root: string, client: HostClient, placement?: TabPlacement,
     fallback?: () => void, mode: "default" | "menu" | "settings" | "change" = "default") {
-    if (disabled) return;
+    if (disabled || client !== getHostClient()) return;
     const ticket = ++pending.current;
     const current = () => ticket === pending.current && client === getHostClient();
     const existing = latestViewTabs.current.find(tab => tab.series?.path === path && tab.client === client);
