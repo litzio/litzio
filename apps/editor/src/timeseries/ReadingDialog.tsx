@@ -24,7 +24,7 @@ export function ReadingDialog({ source, preview, current, message, close, open }
   const options = preview.candidates;
   const find = ({ csv }: Reading) => options.find(c => c.headerRow === csv?.headerRow && c.delimiter === csv.delimiter);
   const [candidate, select] = useState(find(source) ?? options[0]);
-  const [axis, setAxis] = useState(current?.csv.axis ? "row" : current?.timeColumn ? ":" + current.timeColumn : "");
+  const [axis, setAxis] = useState(current?.csv?.axis ? "row" : current?.timeColumn ? ":" + current.timeColumn : "");
   const [filter, search] = useState("");
   const [saved, setSaved] = useState<SavedReading[]>([]);
   const [selected, choose] = useState<SavedReading>();

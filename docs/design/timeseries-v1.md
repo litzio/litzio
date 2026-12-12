@@ -50,7 +50,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 
 HTTP 조회에서 definition을 생략하면 같은 로그의 유효한 연결만 재사용한다. 명시한 경로가 우선이고 null은 기억을 쓰지 않는다. CLI 조회는 필요한 경로를 항상 명시한다. info에는 사용한 definition과 자동 재사용 여부 remembered가 들어간다.
 
-Host 사용자 데이터의 `timeseries-definitions.json`에 변환 완료 시 두 기록을 함께 갱신한다. 캐시 비우기는 기억을 지우지 않는다. save는 definition을 명시하고 같은 두 입력과 설치본의 완성본이 있어야 한다. 정의 경로를 명시한 info·view·measure가 완성본을 재사용해 성공한 경우에도 두 기록을 함께 갱신한다. delete는 현재 연결을 지우고 마지막 기록도 같은 정의 파일이면 함께 지운다. get과 delete에는 definition을 보내지 않는다.
+Host 사용자 데이터의 `timeseries-definitions.json`에 변환 완료 시 두 기록을 함께 갱신한다. 캐시 비우기는 기억을 지우지 않는다. save는 definition을 명시하고 같은 두 입력과 설치본의 완성본이 있어야 한다. 정의 경로를 명시한 info·view·measure가 완성본을 재사용해 성공한 경우에도 두 기록을 함께 갱신한다. 열린 탭이 같은 정의로 다시 보내는 info·view·measure에 `remember: false`를 지정하면 그 요청은 기억을 갱신하지 않는다. 기억을 지운 뒤 확대하거나 측정해도 연결이 복원되지 않는다. delete는 현재 연결을 지우고 마지막 기록도 같은 정의 파일이면 함께 지운다. get과 delete에는 definition을 보내지 않는다.
 
 ## 자료와 수치
 

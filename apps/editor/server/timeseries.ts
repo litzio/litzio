@@ -9,7 +9,7 @@ import { changePreset, listReadings, listPresets, presetRequest } from "./timese
 
 type Cache = ReturnType<typeof createSeriesCache>;
 
-type Target = { path: string; reader?: string; definition?: string | null; timeColumn?: string };
+type Target = { remember?: boolean; path: string; reader?: string; definition?: string | null; timeColumn?: string };
 type Request = Target & { csv?: Csv; preview?: boolean } & ({ action: "info" } | Query);
 
 function validate(input: unknown): asserts input is Request {
@@ -50,6 +50,9 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
     }
     async function readPlugin(r: Target & ({ action: "info" } | Query | { action: "definition"; mode: "get" | "save" | "delete" }
       | { action: "preset-list"; name?: string })) {
+      if (r.remember !== undefined && (typeof r.remember !== "boolean" || r.action === "definition")) {
+        throw new SeriesError("request", "정의 파일 기억 옵션을 확인하세요.");
+      }
       if (r.timeColumn !== undefined || "csv" in r || "preview" in r || typeof r.reader !== "string" ||
           typeof r.path !== "string" || !r.path.trim()) throw new SeriesError("request", "해석기와 파일을 지정하세요.");
       readerTarget = { path: r.path, reader: r.reader };
@@ -86,7 +89,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
           throw new SeriesError("changed", "해석기 또는 입력 파일이 바뀌었습니다.");
         }
       };
-      const remember = choice ? () => memory.remember(choice) : undefined;
+      const remember = choice && r.remember !== false && r.action !== "preset-list" ? () => memory.remember(choice) : undefined;
       const prepared = await cache.prepareReader({ file, reader, definition, definitionRevision }, check, remember, r.action === "definition");
       try {
         const receipt = { ...target, definition, definitionRevision, reused: prepared.reused };

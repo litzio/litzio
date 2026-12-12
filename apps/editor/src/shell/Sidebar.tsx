@@ -55,7 +55,7 @@ type SidebarProps = {
   onToggleSection?(root: string): void;
   onOpenFile?: OpenExplorerFile;
   onPreviewFile?: OpenExplorerFile;
-  onOpenSeries?(path:string,root:string):void;
+  onOpenSeries?(path:string,root:string,mode:"menu"|"settings"):void;
   onDragFile?: StartFileDrag;
   fileDrop?: { folder: string; blank: boolean };
   onOpenRight?(path: string): void;

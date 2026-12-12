@@ -226,6 +226,8 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 저장·복구 비교의 800px 이하 변경 블록 라벨·문맥 한 번 표시는 [비교 계약](editing-session-save-v1.md#pre-save-visual-comparison-1201)을 따른다. PDF는 transient 이미지 Dialog와 달리 [읽기 작업 탭](editor-ux-shell-v1.md#read-only-pdf-tabs-1337)을 쓴다. 공급자 원본 로그는 별도 열람면 없이 기존 Button·Tooltip으로 외부 열기·파일 위치를 제공하며 [Desktop 지원 경계](main-agent-v1.md#현재-한계)를 따른다.
 
+[시계열 정의 파일 선택](timeseries-viewer-v1.md#해석기와-정의-파일)도 U23의 FolderDialog를 사용한다. 열린 폴더의 목록에서 고르고 유효한 후보를 선택한 상태로 시작할 수 있다. `timeseries-readers`에서 목록 Enter와 새 로그의 미리 선택을 확인한다.
+
 플러그인 화면의 파일·PDF·문서·폴더 선택도 U23의 기존 FolderDialog를 재사용한다. 목록·이동 줄·시작 위치·선택 footer의 공통 배치와 조작은 [선택 창 계약](folder-picker-v1.md)을 따른다. 일반 파일의 Root 범위·필터·취소는 [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다.
 
 ### 플러그인 설정

@@ -141,13 +141,13 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
 }
 
 export function Signals({
-  names,
+  groups,
   chosen,
   foldable,
   toggle,
   drag,
 }: {
-  names: string[];
+  groups: import("./api.ts").Info["groups"];
   chosen: string[];
   foldable: ReadonlySet<string>;
   toggle(name: string): void;
@@ -156,8 +156,27 @@ export function Signals({
   const [filter, setFilter] = useState("");
   const [hide, setHide] = useState(true);
   const search = filter.trim().toLowerCase();
-  const matches = names.filter(
-    (name) => (!hide || !foldable.has(name)) && name.toLowerCase().includes(search),
+  const visible = groups.map(({ signals, axis }, index) => {
+    const label = i18n.t("Group {{n}}", { n: index + 1 }) + (axis.name ? " · " + axis.name : "");
+    const all = groups.length > 1 && label.toLowerCase().includes(search);
+    return { label, names: signals.map(s => s.name).filter(name =>
+      (!hide || !foldable.has(name)) && (all || name.toLowerCase().includes(search))) };
+  }).filter(g => g.names.length);
+  const matches = visible.flatMap(g => g.names);
+  const row = (name: string) => (
+    <label
+      key={name}
+      draggable={!!drag}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", name);
+        e.dataTransfer.effectAllowed = "copy";
+        drag?.(name);
+      }}
+      onDragEnd={() => drag?.()}
+    >
+      <input type="checkbox" checked={chosen.includes(name)} onChange={() => toggle(name)} />
+      <span title={name}>{name}</span>
+    </label>
   );
   return (
     <>
@@ -178,21 +197,11 @@ export function Signals({
       </label>
       <div className="series-list">
         {!matches.length && <span className="type-helper">{i18n.t("No matches")}</span>}
-        {matches.map((name) => (
-          <label
-            key={name}
-            draggable={!!drag}
-            onDragStart={(e) => {
-              e.dataTransfer.setData("text/plain", name);
-              e.dataTransfer.effectAllowed = "copy";
-              drag?.(name);
-            }}
-            onDragEnd={() => drag?.()}
-          >
-            <input type="checkbox" checked={chosen.includes(name)} onChange={() => toggle(name)} />
-            <span title={name}>{name}</span>
-          </label>
-        ))}
+        {groups.length === 1 ? matches.map(row) : visible.map(({ label, names }) =>
+          <details key={label + !!search} open={!!search || groups.length <= 10 || names.some(name => chosen.includes(name))}>
+            <summary className="cursor-pointer truncate py-1 font-medium" title={label}>{label}</summary>
+            {names.map(row)}
+          </details>)}
       </div>
     </>
   );

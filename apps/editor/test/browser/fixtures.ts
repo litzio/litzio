@@ -65,6 +65,14 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       { name: "Partial.csv", create: () => presetCsv(false) },
     ], scenarios: ["timeseries-presets"],
   },
+  "recordings": {
+    files: [
+      ...["First.test.bin", "Next.test.bin", "Scope.wave", "Channel.shared"].map(name => ({ name, create: () => "wave" })),
+      { name: "Recording-" + "0123456789".repeat(8) + ".test.bin", create: () => "many" },
+      { name: "Standard.def", create: () => "3" },
+      { name: "Extended.def", create: () => "6" },
+    ], scenarios: ["timeseries-readers"],
+  },
   "signals": {
     files: [
       { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference,North,East,South,West,VoltagePeak\n0,0,1,4,1,2,3,4,5\n1,1,2,4,2,3,4,5,6\n2,2,3,4,3,4,5,6,7\n3,3,4,4,4,5,6,7,8\n4,9,5,4,5,6,7,8,9\n" },

@@ -20,13 +20,14 @@ export type ContextMenuAction = {
 };
 
 /** A target owns its action data; the shared primitive owns rendering and interactions. */
-export function ContextMenu({ trigger, actions, disabled = false }: {
+export function ContextMenu({ trigger, actions, onShow, disabled = false }: {
   trigger: ReactElement;
   actions: ContextMenuAction[];
+  onShow?(): void;
   disabled?: boolean;
 }) {
   const handingOff = useRef(false);
-  return <Primitive.Root disabled={disabled} onOpenChange={open => { if (open) handingOff.current = false; }}>
+  return <Primitive.Root disabled={disabled} onOpenChange={open => { if (open) { handingOff.current = false; onShow?.(); } }}>
     <Primitive.Trigger render={trigger} onKeyDown={event => {
       if (disabled || !(event.key === "ContextMenu" || event.key === "F10" && event.shiftKey)) return;
       event.preventDefault(); event.stopPropagation();

@@ -1,0 +1,107 @@
+async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const initial = await (await page.request.get(page.url().split("/").slice(0, 3).join("/") + "/api/document")).json();
+  const sep = initial.path.includes("\\") ? "\\" : "/";
+  const folder = [...initial.path.split(sep).slice(0, -4), "tmp", "recordings"].join(sep);
+  const tree = name => page.getByRole("treeitem", { name, exact: true });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const capture = async name => {
+    if (!screenshots) return;
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({ path: "tmp/reader-shots/" + name + ".png", animations: "disabled",
+      style: "[data-brand-dark] + span { visibility: hidden }" });
+  };
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(folder);
+  await page.getByTestId("folder-open").click();
+  const origin = await page.evaluate(() => location.origin);
+  const manage = async data => {
+    const response = await page.request.post(origin + "/api/plugins", { headers: { Origin: origin }, data });
+    expect((await response.json()).receipt.outcome).toBe("success");
+  };
+  await manage({ action: "install", directory: pluginFixture.directory });
+  await manage({ action: "install", directory: pluginFixture.directory + "-second" });
+  const option = name => page.getByRole("option", { name, exact: true });
+  const gate = page.getByRole("checkbox", { name: "Gate" });
+  const draw = async () => {
+    await gate.check();
+    for (const name of ["Gate", "Voltage"]) {
+      await expect(page.getByRole("row", { name: new RegExp(name) }).getByRole("cell").last()).toHaveText(/\d/);
+    }
+  };
+  try {
+    await tree("Scope.wave").dblclick();
+    await draw();
+    await expect(button("Reading settings")).toHaveCount(0);
+    await button("Presets").click();
+    await page.getByLabel("Preset name", { exact: true }).fill("Both channels");
+    await button("Save").click();
+    await gate.uncheck();
+    await button("Presets").click();
+    await page.getByText("Both channels", { exact: true }).click();
+    await button("Apply").click();
+    await expect(gate).toBeChecked();
+    const restored = page.getByRole("row", { name: /Gate/ }).getByRole("cell");
+    await expect(restored.first()).toHaveText("1");
+    await expect(restored.last()).toHaveText("1");
+    await capture("groups");
+    await tree("Scope.wave").click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Time series viewer" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await button("Close Scope.wave").click();
+    if (screenshots) await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));
+    await tree("Channel.shared").click();
+    await expect(button("Waveforms · Recorder")).toBeVisible();
+    await capture("readers");
+    await button("Waveforms · Recorder").press("Enter");
+    await expect(gate).toBeVisible();
+    await button("Close Channel.shared").click();
+
+    await tree("First.test.bin").click();
+    await option("Standard.def").click();
+    await page.keyboard.press("Enter");
+    await expect(button("Standard.def")).toBeVisible();
+    await draw();
+    await button("Close First.test.bin").click();
+    await tree("First.test.bin").click();
+    await expect(page.getByText("Remembered file")).toBeVisible();
+    await tree("Next.test.bin").click();
+    await expect(option("Standard.def")).toHaveAttribute("aria-selected", "true");
+    await capture("definition");
+    await page.getByTestId("folder-open").click();
+    await expect(page.getByRole("tabpanel", { name: "Next.test.bin" })).toBeVisible();
+    await button("Standard.def").click();
+    await button("Change definition").click();
+    await option("Extended.def").dblclick();
+    await expect(button("Extended.def")).toBeVisible();
+    await draw();
+    await button("Extended.def").click();
+    const deleted = page.waitForResponse(res => res.url().endsWith("/api/timeseries") && res.request().postDataJSON().mode === "delete");
+    await button("Forget definition").click();
+    expect((await deleted).ok()).toBeTruthy();
+    await expect(button("Forget definition")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await gate.uncheck();
+    await expect(page.getByRole("row", { name: /Voltage/ }).getByRole("cell").last()).toHaveText(/\d/);
+    await button("Close Next.test.bin").click();
+    await tree("Next.test.bin").click();
+    await expect(option("Extended.def")).toHaveAttribute("aria-selected", "false");
+    await page.keyboard.press("Escape");
+
+    await tree("Recording-" + "0123456789".repeat(8) + ".test.bin").click();
+    const dialog = page.getByRole("dialog", { name: /Choose definition file/ });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await option("Standard.def").dblclick();
+    const search = page.getByRole("textbox", { name: "Search signals" });
+    await expect(page.getByText("Group 200", { exact: true })).toBeVisible();
+    await search.fill("Sensor 200");
+    await expect(page.getByRole("checkbox", { name: "Sensor 200" })).toBeVisible();
+    await search.press("Enter");
+    await expect(button("Remove Sensor 200")).toBeVisible();
+  } finally {
+    for (const id of ["fixture.stream", "fixture.scope"]) await manage({ action: "unregister", id });
+  }
+}

@@ -1,4 +1,5 @@
 import { writeHtmlPreviewFixture } from "../../../../test/helpers/html-preview-fixture.ts";
+import { writeSeriesReader } from "../../../../test/helpers/series-reader.ts";
 import {writeCodePluginManifest} from "../../../../test/helpers/code-plugin.ts";
 
 
@@ -218,7 +219,7 @@ for (const name of scenarios) {
         mode === "updated" ? initialBibliography.replace("Control Study", "Updated Study") : mode === "invalid" ? "@article{broken" : initialBibliography),
       report: (markdown: string, text: string) => citationReport(parse(markdown), [{ source: "../refs.bib", status: "ok", text }]),
     };
-    const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", name === "timeseries-presets" ? "samples" : "http-host-a", "plugin-artifact");
+    const pluginDirectory = path.join(REPOSITORY_ROOT, "tmp", name === "timeseries-readers" ? "recordings" : name === "timeseries-presets" ? "samples" : "http-host-a", "plugin-artifact");
     const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR ?? path.join(runDirectory, "plugin-catalog");
     const catalogAccess = catalogAccessPath(catalogRoot, process.env.LITZIO_BROWSER_CATALOG_UNC === "1");
     const catalogPlugin = path.join(catalogRoot, "author");
@@ -262,6 +263,12 @@ for (const name of scenarios) {
           return name === "Monday" ? { name, report: ${JSON.stringify(workflowOutput)} } : { name };
         } }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
       }`);
+    }
+    if (name === "timeseries-readers") {
+      mkdirSync(pluginDirectory, { recursive: true });
+      mkdirSync(pluginDirectory + "-second", { recursive: true });
+      writeSeriesReader(pluginDirectory, "fixture.stream");
+      writeSeriesReader(pluginDirectory + "-second", "fixture.scope", true);
     }
     if (name === "timeseries-presets") {
       mkdirSync(pluginDirectory, { recursive: true });

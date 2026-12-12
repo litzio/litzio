@@ -1,4 +1,5 @@
 import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
+import { readers } from "../timeseries/api.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
@@ -42,7 +43,7 @@ type FolderTreeProps = {
   onToggleSection(): void;
   onOpenFile?: OpenExplorerFile;
   onPreviewFile?: OpenExplorerFile;
-  onOpenSeries?(path:string,root:string):void;
+  onOpenSeries?(path:string,root:string,mode:"menu"|"settings"):void;
   onDragFile?: StartFileDrag;
   dropFolder?: string;
   onOpenRight?(path: string): void;
@@ -124,6 +125,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   const actions = folderActions({ onCopyPath,
     onNew: origin => create("file", origin), onNewFolder: origin => create("folder", origin),
     onOpenFolder, onRevealFolder, onRefresh, onClose }, tree.root, () => moreActions.current);
+  const menuRequest = useRef(0);
+  const [readerFile, setReaderFile] = useState<string>();
   const [fileAction, setFileAction] = useState<{ item: TreeItem; client: HostClient }>();
   const actionReturn = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<string | null>(null);
@@ -330,8 +333,10 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
             ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
             ...(onAddToChat ? [{ id: "add-to-chat", group: "info", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
             ...(usesPlugin && onPreviewFile ? [{ id: "file-info", group: "info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => onPreviewFile(entry, tree.root, rows.current.get(entry.path) ?? null) }] : []),
-            ...(!folder && /\.csv$/i.test(entry.path) && onOpenSeries ? [{ id: "series", group: "plugin", label: i18n.t("Time series viewer"),
-              icon: <FileChartColumn aria-hidden="true" />, run: () => onOpenSeries(entry.path, tree.root) }] : []),
+            ...(!folder && (/\.csv$/i.test(entry.path) || readerFile === entry.path) && onOpenSeries ? [{ id: "series", group: "plugin", label: i18n.t("Time series viewer"),
+              icon: <FileChartColumn aria-hidden="true" />, run: () => onOpenSeries(entry.path, tree.root, "menu") }] : []),
+            ...(!folder && /\.csv$/i.test(entry.path) && onOpenSeries ? [{ id: "reading", group: "plugin", label: i18n.t("Reading settings"),
+              icon: <FileChartColumn aria-hidden="true" />, run: () => onOpenSeries(entry.path, tree.root, "settings") }] : []),
             ...pluginActions.map(pluginAction => {
               const ActionIcon = viewScreenIcon(pluginAction.action.icon);
               return { id: pluginAction.key, group: "plugin", label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,
@@ -346,7 +351,12 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
             } },
             { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: chooseDelete },
           ];
-          return <ContextMenu key={entry.path} trigger={row} actions={actions} disabled={fileActionsDisabled} />;
+          return <ContextMenu key={entry.path} trigger={row} actions={actions} onShow={() => {
+            const request = ++menuRequest.current;
+            setReaderFile(undefined);
+            if (onOpenSeries && !folder && !/\.csv$/i.test(entry.path)) void readers({ path: entry.path, client: getHostClient() })
+              .then(matches => { if (request === menuRequest.current && matches.length) setReaderFile(entry.path); }).catch(() => {});
+          }} disabled={fileActionsDisabled} />;
         })}
       </ul>
       {fileAction ? <FileActionDialog entry={fileAction.item.entry}

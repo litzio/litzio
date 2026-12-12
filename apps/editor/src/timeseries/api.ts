@@ -13,14 +13,32 @@ export type Preview = {
   candidates: (Csv & { names: string[]; timeColumns: string[] })[];
 };
 export type Info = {
-  csv: Csv;
+  csv?: Csv;
+  reader?: string;
+  definition?: string;
+  remembered?: boolean;
+  readerTitle?: string;
+  reading?: Reading;
+  preset?: Preset;
   timeColumn?: string;
-  excluded: ({ name: string; reason: "empty" } | { name: string; reason: "text"; row: number })[];
-  receipt: { revision: string };
-  conversion: { state: "partial" | "ready"; bytes: number; size: number };
-  groups: [{ axis: { name: string; start: number; end: number }; signals: { name: string }[] }];
+  excluded?: ({ name: string; reason: "empty" } | { name: string; reason: "text"; row: number })[];
+  receipt: { revision: string; definitionRevision?: string };
+  conversion: { state: "partial" | "ready"; bytes?: number; size?: number };
+  groups: { axis: { name: string; start: number; end: number }; signals: { name: string }[] }[];
 };
-export type Source = { client: HostClient; path: string } & Reading;
+export type Source = { client: HostClient; path: string; reader?: string; definition?: string } & Reading;
+export type Reader = { operation: string; title: string; pluginName: string; depth: number; definitionExtension?: string };
+export async function readers(source: Source): Promise<Reader[]> {
+  return (await request(source, { action: "readers", path: source.path })).readers;
+}
+
+export function memory(source: Source, mode: "get" | "delete"): Promise<{ definition?: string; candidate?: string; reason?: string }> {
+  return request(source, { action: "definition", mode, path: source.path, reader: source.reader });
+}
+
+function target({ path, reader, definition, csv, timeColumn }: Source) {
+  return { path, reader, definition, csv, timeColumn };
+}
 export class QueryError extends Error {
   constructor(
     readonly code: string,
@@ -45,10 +63,11 @@ async function request({ client }: Source, body: object, signal?: AbortSignal) {
 }
 
 export function info(source: Source, signal?: AbortSignal): Promise<Info> {
-  return request(source, { action: "info", path: source.path, csv: source.csv, timeColumn: source.timeColumn }, signal);
+  return request(source, { action: "info", ...target(source), remember: source.reader ? false : undefined }, signal);
 }
 
 export async function inspect(source: Source, preview = false): Promise<Info | Preview> {
+  if (source.reader) return request(source, { action: "info", path: source.path, reader: source.reader, definition: source.definition });
   try {
     return await request(source, { action: "info", path: source.path, preview });
   } catch (error) {
@@ -67,11 +86,11 @@ export async function query(
 ) {
   const result = await request(
     source,
-    { path: source.path, action: width ? "view" : "measure", signals, start, end: exclusive(end), csv: source.csv, timeColumn: source.timeColumn, width },
+    { ...target(source), remember: source.reader ? false : undefined, action: width ? "view" : "measure", signals, start, end: exclusive(end), width },
     signal,
   );
-  if (result.receipt.revision !== initial.receipt.revision) throw new QueryError("changed", "changed");
-  return result.groups[0].data;
+  if (result.receipt.revision !== initial.receipt.revision || result.receipt.definitionRevision !== initial.receipt.definitionRevision) throw new QueryError("changed", "changed");
+  return result.groups.flatMap((group: { data: (Trace | Measurement)[] }) => group.data);
 }
 
 export type { Preset };
@@ -88,7 +107,7 @@ export function readings(source: Source, signal: AbortSignal): Promise<{ reading
 }
 
 export function listPresets(source: Source, signal?: AbortSignal, name?: string): Promise<PresetList> {
-  return request(source, { action: "preset-list", name, csv: source.csv, path: source.path, timeColumn: source.timeColumn }, signal);
+  return request(source, { action: "preset-list", name, ...target(source) }, signal);
 }
 
 export function savePreset(source: Source, name: string, preset: Preset, overwrite?: boolean) {
