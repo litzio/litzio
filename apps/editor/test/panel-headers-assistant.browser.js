@@ -94,16 +94,24 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await capture('empty');
   await panel.getByRole('textbox').fill('Review'); await panel.getByRole('button', { name: 'Send message', exact: true }).click();
   {
+    const header = panel.locator('.assistant-step-group > summary');
+    await expect(header).toContainText('9 tool calls');
+    const firstStep = panel.locator('.assistant-steps[data-kind=tool]').first();
+    await expect(firstStep).toBeHidden();
+    await header.press('Enter');
+    await expect(firstStep).toBeVisible();
     const labels = ['Completed', 'Completed', 'Failed', 'Declined', 'Stopped', 'In progress', 'In progress', 'In progress', 'Unknown status'];
     for (const [i, label] of labels.entries()) {
-      const row = panel.locator('.assistant-steps').nth(i), status = row.locator('.screen-status');
+      const row = panel.locator('.assistant-steps[data-kind=tool]').nth(i), status = row.locator('.screen-status');
       await expect(status).toHaveText(label);
       await expect(status).toHaveAttribute('data-tone', [2, 3].includes(i) ? 'error' : [5, 6, 7].includes(i) ? 'progress' : 'neutral');
       await expect(status.locator('svg')).toHaveCount([5, 6, 7].includes(i) ? 1 : 0);
       if (i < 2) await expect(status.locator('span')).toHaveCount(0);
     }
-    const colors = await panel.locator('.assistant-steps').nth(2).locator('summary').evaluate(el => [getComputedStyle(el.querySelector('.type-helper')).color, getComputedStyle(el.querySelector('.screen-status')).color]);
+    const colors = await panel.locator('.assistant-steps[data-kind=tool]').nth(2).locator('summary').evaluate(el => [getComputedStyle(el.querySelector('.type-helper')).color, getComputedStyle(el.querySelector('.screen-status')).color]);
     expect(colors[0]).not.toEqual(colors[1]);
+    await header.press('Space');
+    await expect(firstStep).toBeHidden();
   }
   await capture('work'); await capture('history');
 }

@@ -7,8 +7,8 @@ import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import { Paperclip, TextCursorInput, ArrowUp, ArrowDown, Square, Check, Brain, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
-import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
+import { Paperclip, TextCursorInput, ArrowUp, ArrowDown, Square, Check, Brain, ChevronRight, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
+import { AI_PROVIDERS, ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationItem, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
 import { Status } from "@/components/ui/status.tsx";
@@ -351,8 +351,8 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
             <UserMessage text={item.text} references={item.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           </div>)}
           <div role="group" aria-label={i18n.t("Assistant response")}>
-            {turn.items.map(item => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
-              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} running={turn.status === "inProgress"} active={turn.status === "inProgress" && (item.status === "inProgress" || item.status === "pending" || !item.status && item === turn.items.at(-1))} onDisclosure={holdDisclosure} actions={item.fileChanges?.map(path => {
+            {responseRows(turn.items).map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
+              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} rest={rest} running={turn.status === "inProgress"} last={turn.items.at(-1)} onDisclosure={holdDisclosure} actions={item => item.fileChanges?.map(path => {
               const name = pathName(path);
               const label = changeLabels.get(path) ?? name;
               const target = label === name ? "" : `: ${label}`;
@@ -449,9 +449,58 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />
   </>;
 }
-function AssistantWorkStep({ item, active, running, onDisclosure, actions }: { actions?: import("react").ReactNode; running: boolean; item: AssistantConversation["turns"][number]["items"][number]; active: boolean; onDisclosure(): void }) {
-  const [expanded, setExpanded] = useState(false);
-  useLayoutEffect(() => { if (!running) setExpanded(false); }, [running]);
+function responseRows(items: AssistantConversationItem[]) {
+  const rows: AssistantConversationItem[][] = [];
+  let group: AssistantConversationItem[] | undefined;
+  for (const item of items) {
+    if (item.kind === "reasoning" && !item.text.trim()) continue;
+    if (!item.question && (item.kind === "tool" || item.kind === "reasoning")) {
+      if (!group) rows.push(group = []);
+      group.push(item);
+    } else {
+      group = undefined;
+      rows.push([item]);
+    }
+  }
+  return rows;
+}
+
+function workSummary(items: AssistantConversationItem[]) {
+  let edits = 0, commands = 0, tools = 0;
+  for (const item of items) {
+    if (item.kind !== "tool") continue;
+    if (item.work?.kind === "edit") edits++;
+    else if (item.work?.kind === "execute") commands++;
+    else tools++;
+  }
+  return [
+    edits && i18n.t("{{count}} edits", { count: edits }),
+    commands && i18n.t("Ran {{count}} commands", { count: commands }),
+    tools && i18n.t("{{count}} tool calls", { count: tools }),
+  ].filter(Boolean).join(" · ") || i18n.t("Thinking");
+}
+
+function AssistantWorkStep({ item, rest, initiallyOpen = false, ...props }: {
+  item: AssistantConversationItem; rest?: AssistantConversationItem[]; initiallyOpen?: boolean;
+  actions(item: AssistantConversationItem): ReactNode; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
+}) {
+  const { running, last, onDisclosure, actions } = props;
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const grouped = !!rest?.length;
+  useLayoutEffect(() => { if (!running && !grouped) setExpanded(false); }, [running, grouped]);
+  const isActive = (step: AssistantConversationItem) => running && (step.status === "inProgress" || step.status === "pending" || step.status === "running" || !step.status && step === last);
+  if (grouped) {
+    const items = [item, ...rest];
+    const label = workSummary(items);
+    return <details className="assistant-steps assistant-step-group type-helper" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary onClick={onDisclosure}><ChevronRight aria-hidden="true" /><span title={label}>{label}</span>
+        {items.some(isActive) ? <Status variant="plain" tone="progress" label={activityStatus("inProgress")} /> : null}
+      </summary>
+      <div className="pl-4">{items.map(step => <AssistantWorkStep key={step.id} item={step} initiallyOpen={step === item && expanded} {...props} />)}</div>
+    </details>;
+  }
+  const active = isActive(item);
+  const changes = actions(item);
   const failed = ["failed", "declined"].includes(item.status ?? "");
   const shell = item.work?.kind === "execute";
   const Icon = item.kind === "reasoning" ? Brain : shell ? Terminal : item.work?.kind === "edit" ? FilePen : item.kind === "plan" ? ListChecks : Wrench;
@@ -461,7 +510,7 @@ function AssistantWorkStep({ item, active, running, onDisclosure, actions }: { a
     <summary onClick={onDisclosure}><Icon aria-hidden="true" /><span className="type-helper" title={item.text}><span>{label}</span> {item.text.replace(/\s+/g, " ")}</span><Status variant="plain" tone={["inProgress", "pending", "running"].includes(status) ? "progress" : failed ? "error" : "neutral"} hideIndicator={!["inProgress", "pending", "running"].includes(status) && !failed} label={activityStatus(status)} /></summary>
     {item.kind === "tool" ? <pre>{shell ? "$ " : ""}{item.text}{item.work?.detail ? `\n${item.work.detail}` : ""}</pre> : <p>{item.text}</p>}
     {item.work?.truncated ? <p>{i18n.t("Output truncated.")}</p> : null}
-  </details>{actions ? <div className="grid gap-2 mb-3">{actions}</div> : null}</>;
+  </details>{changes ? <div className="grid gap-2 mb-3">{changes}</div> : null}</>;
 }
 function activityStatus(value: string) {
   return value === "interrupted" ? i18n.t("Stopped") : ["inProgress", "pending", "running"].includes(value) ? i18n.t("In progress") : ["completed", "success"].includes(value) ? i18n.t("Completed") : value === "failed" ? i18n.t("Failed") : value === "declined" ? i18n.t("Declined") : i18n.t("Unknown status");

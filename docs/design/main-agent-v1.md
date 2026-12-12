@@ -272,7 +272,11 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 
 입력창·머리 밝음 [전](assets/assistant-composer-1811/before-composer-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-composer-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-composer-1440-dark-ko.png) · 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)
 
-작업 단계는 각각 기본 접힘이다. 답을 기다리거나 전달 중인 질문·확인은 턴 하단에 보인다. 답이 전달됐거나 더 이상 답할 수 없는 질문·확인은 물은 위치에 읽기 전용 기록으로 남으며 이후 작업 단계와 답변이 그 아래에 이어진다. 같은 턴의 여러 질문과 다시 연 대화에도 같은 순서를 적용한다. 위로 읽을 때 위치를 유지하고 새 내용과 하단 이동을 안내한다.
+한 턴에서 도구 호출과 내용이 있는 생각이 두 항목 이상 이어지면 한 줄로 접는다. 사용자·비서 글, 계획, 질문·확인은 묶음을 끊는다. 편집·명령·기타 도구 호출 횟수를 표시하고 생각만 있으면 ‘생각’으로 표시한다. 실행 중인 항목이 있으면 진행 상태를 함께 보인다. 펼치면 실패를 포함한 각 단계의 상태와 상세 내용, 파일 변경 작업을 확인할 수 있다. 묶음과 개별 단계는 기본 접힘이며, 단독 단계를 펼친 채 다음 단계가 들어오면 묶음도 열린다. 같은 대화 보기에서 항목이 추가되거나 턴이 끝나도 묶음의 펼침 선택은 유지된다. 다시 연 기록도 같은 기준으로 묶는다.
+
+작업 단계 예시 · [접힘](assets/assistant-2437/closed-light.png) · [펼침](assets/assistant-2437/open-light.png) · [진행 중](assets/assistant-2437/active-dark.png)
+
+답을 기다리거나 전달 중인 질문·확인은 턴 하단에 보인다. 답이 전달됐거나 더 이상 답할 수 없는 질문·확인은 물은 위치에 읽기 전용 기록으로 남으며 이후 작업 단계와 답변이 그 아래에 이어진다. 같은 턴의 여러 질문과 다시 연 대화에도 같은 순서를 적용한다. 위로 읽을 때 위치를 유지하고 새 내용과 하단 이동을 안내한다.
 
 권한 이력의 결정은 결정 단추와 같은 UI 번역으로 표시한다.
 비서 상태는 작업 중·읽지 않은 완료·답변 필요의 세 모양으로 모든 대화 중 가장 급한 상태 하나를 보이며 숫자는 쓰지 않는다. 상태를 보이는 곳은 언제나 한 군데다. 작업 막대가 보이면 그 비서 항목의 아이콘에, 탭 전체화면처럼 작업 막대가 숨으면 제목 줄 비서 버튼에 붙인다. 우선순위는 나를 기다림과 읽지 않은 실패(답변 필요) > 작업 중 > 읽지 않은 완료이며, 보관한 대화는 합치지 않는다. 비서 패널이 닫혀 있을 때는 보고 있던 대화의 상태(로컬 전송 상태 포함)와 다른 대화들의 상태를 합친다. 열려 있을 때는 지금 보고 있는 대화를 뺀 나머지 대화의 상태를 보이며, 기록 목록이 대화록을 덮고 있는 동안에는 목록이 상태를 보이므로 표시하지 않는다. 상태를 보이는 쪽의 접근 가능한 이름과 hover 안내에 상태를 붙인다. 작업 막대가 보이는 동안 제목 줄 비서 버튼은 비서 패널을 여닫기만 하며 상태를 표시하지 않는다.

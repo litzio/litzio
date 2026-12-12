@@ -187,6 +187,7 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await expect(activeDocument(page)).toContainText('Goal');
   const editRows = panel.getByTestId('assistant-file-change');
   await expect(editRows).toHaveCount(4);
+  await panel.locator('.assistant-step-group > summary').filter({ hasText: '2 edits' }).click();
   const comparison = page.getByRole('dialog', { name: /View changes|변경 보기/ });
   const firstChange = editRows.first().getByRole('button', { name: 'View changes', exact: true, includeHidden: true });
   // CI recorded Escape 77ms after clicking, before the Dialog's queued initial focus.

@@ -20,6 +20,7 @@
 .assistant-user-message:hover .assistant-user-actions, .assistant-user-actions:focus-within { opacity: 1; }
 .assistant-user { width: fit-content; max-width: 85%; margin: 0 0 0 auto; padding: var(--space-2) var(--space-3); background: var(--id-color-surface-subtle); border-radius: var(--id-radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.assistant-step-group[open] > summary > svg { transform: rotate(90deg); }
 .assistant-steps { margin-block: var(--space-3); }
 .assistant-steps summary { cursor: pointer; padding-block: var(--space-2); }
 .assistant-steps p, .assistant-steps pre { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-1); }
