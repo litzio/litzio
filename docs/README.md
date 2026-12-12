@@ -162,6 +162,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | Document | Status | Authority / description |
 | --- | --- | --- |
 | [스파이크 기록](spikes/README.md) | Historical | 정책, 이름 규칙, 전체 색인. |
+| [2026-12-12 Windows Desktop의 DuckDB 패키징](spikes/2026-12-12-timeseries-desktop-packaging.md) | Historical | Windows x64 NSIS에 포함된 DuckDB로 CSV 확대·측정 확인. 설치 파일·앱 파일 크기 비교, 채택 결정은 ADR에서 다룸. |
 | [2026-12-12 대용량 시계열 데이터 뷰어](spikes/2026-12-12-timeseries-viewer.md) | Historical | 합성 CSV의 확대·이동·커서 측정 실측과 소유자 평가. 범용 내장 뷰어 방향 채택. |
 | [2026-12-12 대용량 시계열 데이터 엔진](spikes/2026-12-12-timeseries-engine.md) | Historical | 합성 CSV의 열기·확대·측정 비용과 기존 부품을 사용한 요약의 효과. 결론 미정. |
 | [2026-12-11 업무 흐름 실행기](spikes/2026-12-11-workflow-runner.md) | Historical | 공개 플러그인 작업·승인·비서 연결과 Host 재시작 관찰. 후속 결정과 실행기 구현은 [ADR-0025](adr/0025-workflows.md), [#2377](https://github.com/litzio/litzio/pull/2377)·[#2385](https://github.com/litzio/litzio/pull/2385) 참조. |
