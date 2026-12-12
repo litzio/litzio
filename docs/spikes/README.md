@@ -70,6 +70,7 @@
 
 | 날짜 | 제목 | 목적 | 결론 | 태그 | 브랜치 | 관련 이슈·PR·문서 |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-12 | [대용량 시계열 데이터 엔진](2026-12-12-timeseries-engine.md) | 합성 CSV의 직접 조회·Parquet·다단계 요약 비교 | 미정 | [태그](https://github.com/litzio/litzio/tree/refs/tags/spike/2026-12-12-timeseries-engine) | [브랜치](https://github.com/litzio/litzio/tree/refs/heads/spike/timeseries-engine) | [공정 분석기 기록](2026-11-13-process-analyzer.md) |
 | 2026-12-11 | [업무 흐름 실행기](2026-12-11-workflow-runner.md) | 공개 작업·사람 승인·비서 연결과 승인 대기 복원 | 채택(Host 순차 실행기·승인 대기 복원, [ADR-0025](../adr/0025-workflows.md), [#2377](https://github.com/litzio/litzio/pull/2377)·[#2385](https://github.com/litzio/litzio/pull/2385)) | [`spike/2026-12-11-workflow-runner`](https://github.com/litzio/litzio/tree/spike/2026-12-11-workflow-runner) | [`spike/workflow-runner`](https://github.com/litzio/litzio/tree/spike/workflow-runner) | [공용 작업 ADR](../adr/0015-shared-host-operations.md) |
 | 2026-11-14 | [표 커서 도구 배치 (#1481)](2026-11-14-1481-table-cursor-tools.md) | caret 기반 도구 표시·공간 절약 배치 검토 | 채택(배치 방향) | `spike/2026-11-14-1481-table-cursor-tools` | `spike/1481-table-cursor-tools` | #1481 |
 | 2026-10-28 | [Draw.io 편집 연동 (.drawio.svg 그림)](2026-10-28-drawio-embed.md) | Draw.io 다이어그램을 Litzio 그림(Figure)으로 첨부하고 문서 안에서 편집할 수 있는지 확인한다(#646) | 보류 | [`spike/2026-10-28-drawio-embed`](https://github.com/litzio/litzio/tree/spike/2026-10-28-drawio-embed) | [`spike/drawio-embed-1028`](https://github.com/litzio/litzio/tree/spike/drawio-embed-1028) | [#646](https://github.com/litzio/litzio/issues/646) |
