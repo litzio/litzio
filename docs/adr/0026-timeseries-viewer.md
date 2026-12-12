@@ -1,8 +1,8 @@
 # ADR-0026: 대용량 시계열 뷰어
 
-- Status: Proposed
+- Status: Accepted
 - Last verified: 2026-12-12. 기존 ADR·구현 계약과 스파이크 기록을 대조했다. 실행 실험은 재현하지 않았다.
-- Authority: [#2439](https://github.com/litzio/litzio/issues/2439), 소유자 승인 대기.
+- Authority: [#2439](https://github.com/litzio/litzio/issues/2439), 2026-12-12 소유자 승인.
 - Related: [ADR-0015](0015-shared-host-operations.md), [ADR-0016](0016-shared-local-daemon-host.md), [ADR-0020](0020-plugin-architecture.md), [ADR-0022](0022-plugin-screen-code.md)
 
 ## 배경

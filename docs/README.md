@@ -41,7 +41,7 @@
 | [ADR-0023: 표 칸 줄바꿈과 표 주석](adr/0023-table-inline-breaks-and-notes.md) | Accepted | 직사각형 MyST 표의 인라인 줄바꿈과 표가 소유하는 주석 문단의 저장 형식을 정한다. |
 | [ADR-0024: 복잡한 표의 저장 형식과 편집기 전환](adr/0024-complex-tables.md) | Accepted | 복잡한 격자에만 쓰는 HTML 부분집합, Core와 인터페이스 계약, 편집기 전환 순서를 정한다. |
 | [ADR-0025: 업무 흐름](adr/0025-workflows.md) | Accepted | 플러그인 작업·비서 작업·사람 승인을 잇는 흐름의 형식·주인, 실행 수명, 시작 조건, 플러그인 단계 선언, 인터페이스를 정한다. |
-| [ADR-0026: 대용량 시계열 뷰어](adr/0026-timeseries-viewer.md) | Proposed | 공용 시계열 엔진과 내장 뷰어, 보기·측정 질의, 변환본 캐시와 플러그인 확장 방향을 제안한다. |
+| [ADR-0026: 대용량 시계열 뷰어](adr/0026-timeseries-viewer.md) | Accepted | 공용 시계열 엔진과 내장 뷰어, 보기·측정 질의, 변환본 캐시와 플러그인 확장 방향을 정한다. |
 
 UI 작업은 루트 [DESIGN.md](../DESIGN.md)에서 시작하고, 아래 세부 계약과 결정표에서 표면·공통 구현을 확인한다.
 
