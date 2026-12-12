@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, X, Maximize2 } from "lucide-react";
+import {
+  Plus,
+  X,
+  Maximize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelBottomClose,
+  PanelBottomOpen,
+} from "lucide-react";
 import type { HostClient } from "../host-client.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
+import { Popover as Primitive } from "@base-ui/react/popover";
+import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import "./timeseries.css";
 
 type Props = { client: HostClient; root: string; path: string };
 type Signal = { name: string; lo: number; hi: number; step: boolean };
 type Result = { columns?: Signal[]; progress: number; rows?: number[][] };
 const palette = ["accent-blue", "danger", "success", "accent-violet", "warning", "accent-plum", "accent-teal"];
-const fmt = (n?: number) => (n == null ? "—" : String(Number(n.toPrecision(9))));
+const fmt = (n?: number, digits = 6) => (n == null ? "—" : String(Number(n.toPrecision(digits))));
 const left = 84,
   right = 24;
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
@@ -178,12 +188,72 @@ export default function Timeseries(props: Props) {
   );
 }
 
+function SignalList({
+  signals,
+  selected,
+  toggle,
+  drag,
+}: {
+  signals: Signal[];
+  selected: string[];
+  toggle: (name: string) => void;
+  drag?: (name?: string) => void;
+}) {
+  const [filter, search] = useState("");
+  const matches = signals.filter((c) => c.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  const list = (constant: boolean) =>
+    matches
+      .filter((c) => (c.lo === c.hi) === constant)
+      .map(({ name }) => (
+        <label
+          key={name}
+          title={name}
+          draggable={!!drag}
+          onDragStart={(e) => {
+            if (!drag) return;
+            e.dataTransfer.effectAllowed = "copy";
+            e.dataTransfer.setData("application/x-litzio-signal", name);
+            drag(name);
+          }}
+          onDragEnd={() => drag?.()}
+        >
+          <input type="checkbox" checked={selected.includes(name)} onChange={() => toggle(name)} />
+          <span>{name}</span>
+        </label>
+      ));
+  const constants = list(true);
+  return (
+    <>
+      <Input
+        compact
+        value={filter}
+        onChange={(e) => search(e.target.value)}
+        aria-label="신호 검색"
+        placeholder="신호 검색"
+      />
+      <div className="ts-list">
+        {!matches.length && <span className="type-helper">검색 결과 없음</span>}
+        {list(false)}
+        {!!constants.length && (
+          <details open={filter.trim() ? true : undefined}>
+            <summary>고정값 ({constants.length})</summary>
+            {constants}
+          </details>
+        )}
+      </div>
+    </>
+  );
+}
+
 function Plots(
   props: Props & { columns: Signal[]; time: Signal; preview: boolean; setAxis: (v: string) => void },
 ) {
   const { columns, time, preview } = props;
   const signals = columns.filter((c) => c !== time);
-  const [filter, search] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
+  const [tableCollapsed, setTableCollapsed] = useState(false);
+  const [dragging, setDragging] = useState<string>();
+  const [target, setTarget] = useState<number>();
   const [groups, setGroups] = useState<string[][]>(() => {
     const varying = signals.filter((c) => c.hi !== c.lo);
     const first = varying.find((c) => columns.indexOf(c) > columns.indexOf(time)) ?? varying[0] ?? signals[0];
@@ -206,16 +276,36 @@ function Plots(
   const color = (name: string) => "var(--id-color-" + palette[names.indexOf(name) % palette.length] + ")";
   const toggle = (name: string, i = active) =>
     setGroups(groups.map((g, j) => (j !== i ? g : g.includes(name) ? g.filter((n) => n !== name) : [...g, name])));
-  const list = (constant: boolean) =>
-    signals
-      .filter((c) => (c.lo === c.hi) === constant && c.name.toLowerCase().includes(filter.toLowerCase()))
-      .map(({ name }) => (
-        <label key={name} title={name}>
-          <input type="checkbox" checked={groups[active].includes(name)} onChange={() => toggle(name)} />
-          <span>{name}</span>
-        </label>
-      ));
-  const constants = list(true);
+  function finishDrag() {
+    setDragging(undefined);
+    setTarget(undefined);
+  }
+  function dropTarget(index: number) {
+    return {
+      "data-drop": target === index || undefined,
+      onDragOver(e: React.DragEvent) {
+        if (!dragging) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        if (target !== index) setTarget(index);
+      },
+      onDragLeave(e: React.DragEvent) {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setTarget((current) => (current === index ? undefined : current));
+      },
+      onDrop(e: React.DragEvent) {
+        if (!dragging) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (index === groups.length) {
+          setGroups([...groups, [dragging]]);
+          requestAnimationFrame(() => area.current?.lastElementChild?.scrollIntoView({ block: "nearest" }));
+        } else if (!groups[index].includes(dragging)) toggle(dragging, index);
+        select(index);
+        finishDrag();
+      },
+    };
+  }
   useEffect(() => {
     const lo = time.lo,
       hi = time.hi === lo ? lo + 1 : time.hi;
@@ -305,7 +395,7 @@ function Plots(
           const p = x(value);
           const half = Math.min(ctx.measureText(label).width / 2, width / 5);
           ctx.textAlign = "center";
-          ctx.fillText(label, clamp(p, half + 4, w - half - 4), h - 12, width * 0.4);
+          ctx.fillText(label, clamp(p, left + half + 1, left + width - half - 1), h - 12, width * 0.4);
           ctx.moveTo(p, 24);
           ctx.lineTo(p, bottom);
         }
@@ -355,7 +445,13 @@ function Plots(
         });
         ctx.setLineDash([]);
       });
-      caption.current!.textContent = "A  " + fmt(a) + "     B  " + fmt(b) + "     Δt  " + fmt(b - a);
+      // Keep nearby timestamps distinguishable even far from the time origin.
+      const distance = Math.abs(b - a);
+      const digits = distance
+        ? clamp(4 + Math.ceil(Math.log10(Math.max(Math.abs(a), Math.abs(b)) / distance)), 7, 15)
+        : 7;
+      caption.current!.textContent =
+        "A  " + fmt(a, digits) + "     B  " + fmt(b, digits) + "     Δt  " + fmt(b - a);
       // Cursor values are estimates from the nearest endpoint of the
       // occupied pixel. Never substitute them for interval statistics.
       const sample = (t: number, k: number) => {
@@ -547,6 +643,10 @@ function Plots(
     <>
       {edit && <AxisDialog edit={edit} close={() => setEdit(undefined)} />}
       <div className="ts-row ts-controls">
+        <Button variant="ghost" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+          {collapsed ? "신호 목록 펼치기" : "신호 목록 접기"}
+        </Button>
         <label>
           시간축{" "}
           <select value={time.name} onChange={(e) => props.setAxis(e.target.value)}>
@@ -587,71 +687,87 @@ function Plots(
       </div>
       {error && <div role="alert">{error}</div>}
       <div className="ts-main">
-        <aside>
+        <aside hidden={collapsed}>
           <div className="type-item-name">그래프 {active + 1}에 추가</div>
-          <Input
-            compact
-            value={filter}
-            onChange={(e) => search(e.target.value)}
-            aria-label="신호 검색"
-            placeholder="신호 검색"
+          <SignalList
+            signals={signals}
+            selected={groups[active]}
+            toggle={toggle}
+            drag={(name) => (name ? setDragging(name) : finishDrag())}
           />
-          <div className="ts-list">
-            {list(false)}
-            {!!constants.length && (
-              <details>
-                <summary>고정값 ({constants.length})</summary>
-                {constants}
-              </details>
-            )}
-          </div>
         </aside>
-        <div ref={area} className="ts-charts">
-          {groups.map((g, i) => (
-            <section key={i} onPointerDown={() => select(i)}>
-              <div className="ts-row">
-                <Button size="sm" variant={active === i ? "default" : "ghost"} onClick={() => select(i)}>
-                  그래프 {i + 1}
-                </Button>
-                <div className="ts-tags">
-                  {g.map((n) => (
-                    <Button
-                      key={n}
-                      size="sm"
-                      variant="ghost"
-                      style={{ color: color(n) }}
-                      title={n + " 빼기"}
-                      onClick={() => toggle(n, i)}
+        <div className="ts-plots">
+          <div ref={area} className="ts-charts">
+            {groups.map((g, i) => (
+              <section key={i} {...dropTarget(i)} onPointerDown={() => select(i)}>
+                <div className="ts-row">
+                  <Button size="sm" variant={active === i ? "default" : "ghost"} onClick={() => select(i)}>
+                    그래프 {i + 1}
+                  </Button>
+                  <Popover>
+                    <Primitive.Trigger
+                      render={<Button size="icon-sm" variant="ghost" aria-label={`그래프 ${i + 1} 신호 선택`} />}
                     >
-                      {n}
-                      <X />
-                    </Button>
-                  ))}
+                      <Plus />
+                    </Primitive.Trigger>
+                    <PopoverContent align="start" className="ts-picker" aria-label={`그래프 ${i + 1} 신호 선택`}>
+                      <div className="type-item-name">그래프 {i + 1} 신호 선택</div>
+                      <SignalList signals={signals} selected={g} toggle={(name) => toggle(name, i)} />
+                    </PopoverContent>
+                  </Popover>
+                  <div className="ts-tags">
+                    {g.map((n) => (
+                      <Button
+                        key={n}
+                        size="sm"
+                        variant="ghost"
+                        style={{ color: color(n) }}
+                        title={n + " 빼기"}
+                        onClick={() => toggle(n, i)}
+                      >
+                        {n}
+                        <X />
+                      </Button>
+                    ))}
+                  </div>
+                  <Button
+                    disabled={groups.length === 1}
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="그래프 삭제"
+                    onClick={() => {
+                      fixedY.current.splice(i, 1);
+                      setGroups(groups.filter((_, j) => i !== j));
+                      select(0);
+                    }}
+                  >
+                    <X />
+                  </Button>
                 </div>
-                <Button
-                  disabled={groups.length === 1}
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="그래프 삭제"
-                  onClick={() => {
-                    fixedY.current.splice(i, 1);
-                    setGroups(groups.filter((_, j) => i !== j));
-                    select(0);
-                  }}
-                >
-                  <X />
-                </Button>
-              </div>
-              <canvas aria-label={"그래프 " + (i + 1)} />
-            </section>
-          ))}
+                <canvas aria-label={"그래프 " + (i + 1)} />
+              </section>
+            ))}
+          </div>
+          {dragging && (
+            <div className="ts-new-plot type-item-name" {...dropTarget(groups.length)}>
+              <Plus size={16} />새 그래프에 추가
+            </div>
+          )}
         </div>
       </div>
       <div className="ts-row">
-        <span className="type-item-name">구간 측정</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={!tableCollapsed}
+          onClick={() => setTableCollapsed(!tableCollapsed)}
+        >
+          {tableCollapsed ? <PanelBottomOpen /> : <PanelBottomClose />}
+          {tableCollapsed ? "구간 측정 펼치기" : "구간 측정 접기"}
+        </Button>
         <span ref={caption} />
       </div>
-      <div className="ts-table">
+      <div className="ts-table" hidden={tableCollapsed}>
         <table>
           <thead>
             <tr>

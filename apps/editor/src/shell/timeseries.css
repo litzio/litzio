@@ -10,6 +10,7 @@
 }
 .ts-row,
 .ts-view label,
+.ts-picker label,
 .ts-tags {
   display: flex;
   align-items: center;
@@ -41,7 +42,7 @@
   flex: 1;
   border-bottom: 1px solid var(--id-color-border);
 }
-.ts-view aside {
+.ts-view aside:not([hidden]) {
   width: clamp(140px, 19%, 248px);
   padding: var(--space-3);
   display: flex;
@@ -68,6 +69,7 @@
   text-overflow: ellipsis;
 }
 .ts-view input,
+.ts-picker input,
 .ts-view progress {
   accent-color: var(--id-color-interaction);
 }
@@ -121,4 +123,37 @@
   background: var(--id-color-surface-subtle);
   font-weight: var(--font-weight-medium);
   color: var(--id-color-text-muted);
+}
+
+.ts-plots {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+.ts-picker .ts-list {
+  max-height: min(40vh, 320px);
+}
+.ts-list label[draggable="true"] {
+  cursor: grab;
+  user-select: none;
+}
+.ts-new-plot {
+  position: absolute;
+  bottom: var(--space-2);
+  inset-inline: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--id-color-interaction);
+  border-radius: var(--id-radius-md);
+  background: var(--id-color-surface);
+  color: var(--id-color-interaction);
+}
+.ts-plots [data-drop] {
+  outline: 2px solid var(--id-color-interaction);
+  outline-offset: -2px;
+  background: var(--id-color-surface-selected);
 }
