@@ -441,6 +441,8 @@ test("timeseries readers stream independent groups through the CLI and remember 
   const first = await run("info", request);
   assert.equal(first.conversion.state, "partial");
   assert.equal(first.definition, canonicalDefinition);
+  assert.equal(first.groups[0].name, "Power stage");
+  assert.equal(first.groups[1].name, undefined);
   assert.equal(first.groups[1].axis.end, undefined);
   const stats = await run("measure", request);
   assert.equal(stats.groups[0].data[0].mean, 4);
@@ -481,7 +483,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   await run("preset-save", { name: "rows", preset: { graphs, csv: { axis: "row", headerRow: 1, delimiter: "," } } });
   const presets = await run("preset-list", { ...target, definition });
   assert.deepEqual(presets.candidates.map((item: { name: string }) => item.name), ["signals"]);
-  for (const input of ["bad", "duplicate", "wide", "reverse"]) {
+  for (const input of ["bad", "blank", "multiline", "duplicate", "wide", "reverse"]) {
     writeFileSync(other, input);
     const invalid = { ...target, path: other, definition };
     if (input === "reverse") {

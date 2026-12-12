@@ -15,6 +15,7 @@ export type ReaderSnapshot = { id: string; parts: number; ready: boolean; groups
 
 const name = z.string().refine(value => !!value.trim());
 const groupsSchema = z.array(z.strictObject({
+  name: name.refine(value => !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value)).optional(),
   axis: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("explicit"), name }),
     z.strictObject({ kind: z.literal("uniform"), start: z.number(), interval: z.number().positive() }),

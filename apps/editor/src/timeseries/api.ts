@@ -24,7 +24,7 @@ export type Info = {
   excluded?: ({ name: string; reason: "empty" } | { name: string; reason: "text"; row: number })[];
   receipt: { revision: string; definitionRevision?: string };
   conversion: { state: "partial" | "ready"; bytes?: number; size?: number };
-  groups: { axis: { name: string; start: number; end: number }; signals: { name: string }[] }[];
+  groups: { name?: string; axis: { name: string; start: number; end: number }; signals: { name: string }[] }[];
 };
 export type Source = { client: HostClient; path: string; reader?: string; definition?: string } & Reading;
 export type Reader = { operation: string; title: string; pluginName: string; depth: number; definitionExtension?: string };

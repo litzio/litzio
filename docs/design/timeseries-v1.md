@@ -40,7 +40,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 {"path":"sample.test.bin","reader":"fixture.stream.read","definition":"a.def","signals":["A","B"],"start":0,"end":1}
 ```
 
-- info는 모든 묶음을 주고 view와 measure는 요청한 신호가 속한 묶음별로 같은 구간을 조회한다. groups의 group은 최초 선언 순번이다. 신호 이름은 모든 묶음에서 고유하다. 각 묶음의 data는 요청한 순서다. preset-list도 전체 신호 이름을 비교하며 CSV 읽기 설정이나 축을 지정한 배치는 제외한다.
+- info는 모든 묶음을 주고 view와 measure는 요청한 신호가 속한 묶음별로 같은 구간을 조회한다. `groups`의 `group`은 최초 선언 순번이다. 해석기가 묶음에 `name`을 지정하면 info·view·measure에 그 이름도 담는다. 이름은 공백 외 문자가 있는 한 줄 문자열이고 중복을 허용한다. 묶음 이름을 보내는 해석기는 `--min-sdk 0.55.0` 이상으로 게시한다. 신호 이름은 모든 묶음에서 고유하다. 각 묶음의 data는 요청한 순서다. preset-list도 전체 신호 이름을 비교하며 CSV 읽기 설정이나 축을 지정한 배치는 제외한다.
 - 첫 전송을 시간순 Parquet 조각으로 닫고 partial로 공개한다. 이후에는 묶음별로 행을 모아 시각을 포함한 65,536칸에 도달한 전송 뒤 그 묶음만 조각으로 닫는다. 완료 시 남은 행도 닫는다. conversion은 state만 준다. 공개된 행이 있으면 axis에 초 단위 start와 end가 있고 uniform은 interval도 준다. 행이 없으면 start와 end를 생략한다. 부분 변환 중 선택한 어느 한 묶음이라도 요청 구간을 덮지 못하면 측정 전체를 converting으로 거절한다. 명시한 null에만 기존 결측 규칙을 적용한다.
 - 변환본은 원본 revision, 해석기 전체 이름과 설치본 digest, 정의 파일 revision으로 구별한다. 각 revision은 정규 경로·크기·수정 시각을 반영한다. 변환 중 입력이 바뀌면 중단한다. 마지막 상태와 남은 행을 확인한 뒤 ready가 된다.
 

@@ -46,7 +46,12 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     const restored = page.getByRole("row", { name: /Gate/ }).getByRole("cell");
     await expect(restored.first()).toHaveText("1");
     await expect(restored.last()).toHaveText("1");
+    await expect(page.getByText("Power stage", { exact: true })).toBeVisible();
+    await expect(page.getByText("Group 2", { exact: true })).toBeVisible();
     await capture("groups");
+    await page.getByText("Power stage", { exact: true }).click();
+    await page.getByRole("textbox", { name: "Search signals" }).fill("power stage");
+    await expect(page.getByRole("checkbox", { name: "Voltage" })).toBeVisible();
     // Other scenarios in the same run share this test Host's preset store.
     await button("Presets").click();
     await button("Delete preset Both channels").click();
@@ -102,6 +107,9 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await option("Standard.def").dblclick();
     const search = page.getByRole("textbox", { name: "Search signals" });
     await expect(page.getByText("Group 200", { exact: true })).toBeVisible();
+    await search.fill("Auxiliary");
+    await expect(page.getByText("Auxiliary", { exact: true })).toHaveCount(2);
+    await expect(page.getByRole("checkbox", { name: "Sensor 2", exact: true })).toBeVisible();
     await search.fill("Sensor 200");
     await expect(page.getByRole("checkbox", { name: "Sensor 200" })).toBeVisible();
     await search.press("Enter");

@@ -20,13 +20,13 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
       const states = new Map();
       async function convert({id,path,definition}) {
         const groups = [
-          {axis:{kind:"explicit",name:"t"},signals:[{name:"a",kind:"step",unit:"V"}]},
+          {name:"Power stage",axis:{kind:"explicit",name:"t"},signals:[{name:"a",kind:"step",unit:"V"}]},
           {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"b",kind:"digital"}]}
         ];
         const input = readFileSync(path, "utf8"), y = definition ? Number(readFileSync(definition)) : 3;
         if (input === "many") {
           const groups = Array.from({length:200}, (_,i)=>({
-            axis:{kind:"uniform",start:i,interval:1},signals:[{name:"Sensor " + (i+1),kind:"analog"}]
+            ...(i < 2 && {name:"Auxiliary"}), axis:{kind:"uniform",start:i,interval:1},signals:[{name:"Sensor " + (i+1),kind:"analog"}]
           }));
           await context.appendTimeseries(id,{groups,group:0,rows:[[1],[2]]});
           await context.appendTimeseries(id,{group:199,rows:[[5],[6]]});
@@ -44,6 +44,11 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
           const signals = Array.from({length:257}, (_,i)=>({name:"s"+i,kind:"analog"}));
           const rows = Array(4096).fill(Array(257).fill(1));
           await context.appendTimeseries(id,{groups:[{axis:groups[1].axis,signals}],group:0,rows});
+          return;
+        }
+        if (input === "blank" || input === "multiline") {
+          groups[0].name = input === "blank" ? "  " : "First\\nSecond";
+          await context.appendTimeseries(id,{groups,group:0,rows:[[0,1]]});
           return;
         }
         if (input === "duplicate") groups[1].signals[0].name = "a";
