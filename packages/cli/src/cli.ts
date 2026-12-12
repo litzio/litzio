@@ -8,7 +8,7 @@ import { executeTemplateOperation, templateLanguage } from "../../../apps/editor
 import { brand } from "../../../brand.ts";
 import { readBibliographySources } from "../../../apps/editor/server/bibliography.ts";
 import { versionText } from "./version.ts";
-import { requestHostJson } from "./host-json-request.ts";
+import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 import fs, { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1434,8 +1434,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
   if (args[0] === "local-write-statistics" && !isCommandHelpRequest(args.slice(1))) {
     try {
       if (args.length !== 4 || args[1] !== "--host" || args[3] !== "--json") throw new Error(commandHelp(args[0]));
-      const origin = new URL(args[2]);
-      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const origin = parseHostOrigin(args[2]);
       const response = await fetch(new URL("/api/local-write-statistics", origin), {
         headers: { "X-Litzio-Protocol": "4" }, signal: AbortSignal.timeout(10_000),
       });
@@ -1468,8 +1467,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
         process.stdout.write(JSON.stringify(saveAs ? await saveFileAs(saveAs) : await duplicateFile(input)) + "\n");
         return 0;
       }
-      const origin = new URL(host);
-      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const origin = parseHostOrigin(host);
       try {
         const response = await requestHostJson(new URL(saveAs ? "/api/file-save-as" : "/api/file-duplicate", origin), saveAs ?? input, {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
@@ -1502,8 +1500,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
         process.stdout.write(JSON.stringify(renameFile(input)) + "\n");
         return 0;
       }
-      const origin = new URL(host);
-      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const origin = parseHostOrigin(host);
       try {
         const response = await requestHostJson(new URL("/api/file", origin), input, {
           method: "PATCH", redirect: "error", signal: AbortSignal.timeout(30_000),
@@ -1540,7 +1537,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       type Request = import("../../../apps/editor/shared/file-operations.ts").FolderTrashRequest;
       const invoke = async (request: Request): Promise<Result> => {
         if (!origin) return executeFolderTrash(request, { remove: await osTrashAvailable() ? trashFile : undefined });
-        const url = new URL("/api/folder-trash", origin);
+        const url = new URL("/api/folder-trash", parseHostOrigin(origin));
         try {
           return await (await requestHostJson(url, request, { method: "POST" })).json();
         } catch {
@@ -1595,8 +1592,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const list = operation === "conversations";
       const hostFlag = list ? 2 : option ? 5 : 3;
       if (args.length !== hostFlag + 2 || args[hostFlag] !== "--host" || (option && args[3] !== option)) throw new Error(commandHelp("assistant"));
-      const origin = new URL(args[hostFlag + 1]);
-      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const origin = parseHostOrigin(args[hostFlag + 1]);
       const url = new URL(ASSISTANT.conversationsRoute, origin);
       const body = operation === "answer" ? { ...JSON.parse(readFileSync(args[4], "utf8")), action: "answer", id: args[2] }
         : operation === "rename" ? { action: "rename", id: args[2], title: args[4] }
@@ -1610,8 +1606,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
     }
     if (operation === "provider-log") {
       if (args.length !== 6 || args[4] !== "--host" || !isAiProvider(args[3])) throw new Error(commandHelp("assistant"));
-      const origin = new URL(args[5]);
-      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const origin = parseHostOrigin(args[5]);
       const response = await requestHostJson(new URL("/api/assistant/conversations", origin),
         { action: "provider-log", id: args[2], provider: args[3] },
         { method: "POST", headers: { "X-Litzio-Protocol": "4" }, signal: AbortSignal.timeout(30_000) });
@@ -1623,8 +1618,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const options: string[] = { "provider-update": ["--check"], "provider-install": [], "provider-login": ["--device-code", "--cancel"] }[operation];
       const option = options.includes(args[3]) ? args[3] : undefined;
       if (args.length !== (option ? 6 : 5) || args[args.length - 2] !== "--host" || !PROVIDER_CLIS.includes(args[2] as ProviderCli)) throw new Error(commandHelp("assistant"));
-      const origin = new URL(args[args.length - 1]);
-      if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+      const origin = parseHostOrigin(args[args.length - 1]);
       const call = async (route: string, method: "GET" | "POST" | "DELETE" = "GET") => {
         const url = new URL(route, origin);
         if (method === "GET") url.searchParams.set("provider", args[2]);

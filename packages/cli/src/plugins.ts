@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { PLUGIN_APPLY_LABELS, type PluginApplyProgress, type PluginApplyStage } from "../../../apps/editor/shared/plugin-apply-progress.ts";
-import { requestHostJson } from "./host-json-request.ts";
+import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 
 type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
@@ -174,8 +174,7 @@ export async function pluginCli(args: string[]): Promise<number> {
   try {
     const index = args.indexOf("--host"), target = index >= 0 ? args[index + 1] : undefined;
     if (!target) throw new Error("An explicit --host <http(s) origin> is required");
-    const origin = new URL(target);
-    if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected Host origin");
+    const origin = parseHostOrigin(target, "Expected Host origin");
     const tokens = args.filter((_, i) => i !== index && i !== index + 1 && args[i] !== "--json");
     const command = tokens[0];
     const body = pluginRequest(tokens);

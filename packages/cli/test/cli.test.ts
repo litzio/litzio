@@ -30,6 +30,7 @@ import {
 } from "@litzio/core";
 import { textRevision } from "@litzio/file-commit";
 import { runCli, runCliAsync } from "../src/cli.ts";
+import { parseHostOrigin } from "../src/host-json-request.ts";
 import { handleDocumentRequest } from "../../../apps/editor/server/document-api.ts";
 import { OPEN_FILE_ROUTE, OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
 import { versionText } from "../src/version.ts";
@@ -239,6 +240,14 @@ test("duplicate CLI prints the Host receipt and refuses a path outside the root"
   assert.equal(await runCliAsync(["check", target, "--format", "json"]), 0);
 });
 
+test("Host origins accept only HTTP(S) without credentials, subpaths, queries or fragments", () => {
+  assert.equal(parseHostOrigin("http://localhost:5180").origin, "http://localhost:5180");
+  assert.equal(parseHostOrigin("https://example.org/").origin, "https://example.org");
+  for (const value of ["ftp://host", "http://user@host", "http://:pass@host", "http://host/path", "http://host?q", "http://host#part"]) {
+    assert.throws(() => parseHostOrigin(value), /Host origin/, value);
+  }
+});
+
 test("folder-trash CLI shares Host receipts, inspection and unavailable-trash refusal", async t => {
   const root = path.join(fixtures, "folder-cli"); mkdirSync(root);
   const child = path.join(root, "child"); mkdirSync(child);
@@ -246,7 +255,9 @@ test("folder-trash CLI shares Host receipts, inspection and unavailable-trash re
   let available = false;
   let disconnect = false;
   let calls = 0;
+  let requests = 0;
   const server = createServer((req, res) => {
+    requests++;
     if (!requestOriginAllowed(req, allowedOrigins, false)) {
       res.writeHead(403).end(JSON.stringify({ error: "Request origin is not allowed." }));
       return;
@@ -267,6 +278,10 @@ test("folder-trash CLI shares Host receipts, inspection and unavailable-trash re
     if (typeof text !== "string") return originalWrite(text);
     stdout += text; return true;
   });
+  const invalid = await runCliAsync(["folder-trash", child, "--root", root, "--host", origin + "/path", "--json", "--check"]);
+  assert.equal(requests, 0);
+  assert.equal(invalid, 1);
+  stdout = "";
   assert.equal(await runCliAsync(args), 1);
   assert.equal(JSON.parse(stdout).receipt.source, "unchanged");
   available = true; stdout = "";

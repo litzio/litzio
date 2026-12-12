@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { createFile, decodeUtf8 } from "@litzio/file-commit";
 import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { HIGHLIGHT_API } from "../../../apps/editor/shared/highlight-sets.ts";
-import { requestHostJson } from "./host-json-request.ts";
+import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 
 function input(args: string[]) {
   const { positionals: [command, ...targets], values } = parseArgs({ args, allowPositionals: true, options: {
@@ -12,10 +12,7 @@ function input(args: string[]) {
     path: { type: "string" }, folder: { type: "string" }, "if-revision": { type: "string" },
   } });
   if (!values.host || !values.json) throw new Error("Use --host <origin> --json.");
-  const origin = new URL(values.host);
-  if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
-    throw new Error("Expected a Host origin.");
-  }
+  const origin = parseHostOrigin(values.host);
   const requiredTargets = { list: 0, read: 1, create: 0, update: 1, delete: 1, apply: 2, folder: 2,
     export: 1, import: 0, presets: targets.length === 0 ? 0 : 1 } as const;
   if (!command || !Object.hasOwn(requiredTargets, command) || targets.length !== requiredTargets[command as keyof typeof requiredTargets]) {

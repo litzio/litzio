@@ -1,3 +1,12 @@
+export function parseHostOrigin(value: string, message = "Expected a Host origin."): URL {
+  const origin = new URL(value);
+  if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password ||
+      origin.pathname !== "/" || origin.search || origin.hash) {
+    throw new Error(message);
+  }
+  return origin;
+}
+
 type HostJsonRequestOptions = Omit<RequestInit, "body" | "headers"> & {
   headers?: Record<string, string>;
 };

@@ -2,7 +2,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { daemonChannel, daemonDirectory, inspectDaemon, readDaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
 import { OPEN_FILE_ROUTE, OPEN_SUBMISSION_ENV, type OpenFileReceipt } from "../../../apps/editor/shared/open-file.ts";
-import { requestHostJson } from "./host-json-request.ts";
+import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 import { productVersion } from "./version.ts";
 
 async function localOrigin(): Promise<string> {
@@ -23,8 +23,7 @@ export async function requestOpenFile(args: string[]): Promise<OpenFileReceipt> 
   const assistant = submissionId !== undefined || process.env.LITZIO_ASSISTANT_CLI !== undefined;
   const owningOrigin = process.env.LITZIO_HOST_ORIGIN;
   if (assistant && (!owningOrigin || !submissionId)) throw new Error("Opening a result from the assistant requires its Host origin and current submission ID.");
-  const origin = new URL(values.host ?? (assistant ? owningOrigin! : await localOrigin()));
-  if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("Expected a Host origin.");
+  const origin = parseHostOrigin(values.host ?? (assistant ? owningOrigin! : await localOrigin()));
   if (assistant && origin.origin !== new URL(owningOrigin!).origin) throw new Error("The open request must use the assistant's own Host.");
   const response = await requestHostJson(new URL(OPEN_FILE_ROUTE, origin), {
     path: path.resolve(positionals[0]), beside: values.beside ?? false, submissionId,
