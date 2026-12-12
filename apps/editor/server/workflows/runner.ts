@@ -8,7 +8,7 @@ import type { FileAccess } from "../file-access.ts";
 import { runAssistantStep, type WorkflowAssistant } from "./assistant-step.ts";
 
 /** How often a running step asks its declared `status` operation whether the job ended. */
-export const WORKFLOW_STATUS_POLL_MS = 2000;
+const WORKFLOW_STATUS_POLL_MS = 2000;
 
 /** The Host's public plugin operation path: the same input/output checks and receipts as `operation invoke`. */
 export type WorkflowPlugins = {
@@ -290,9 +290,9 @@ export class WorkflowRunner {
     if ("error" in resolved) return end("failed", resolved.error);
     step.input = resolved.value;
     this.save(run);
-    const declaration = await this.plugins.declaration(definition.operation).catch(() => undefined);
+    const { declaration, refusal } = await stepRefusal(definition.operation, async operation =>
+      signal.aborted ? undefined : this.plugins.declaration(operation).catch(() => undefined));
     if (signal.aborted) return end(signal.reason === "cancel" ? "cancelled" : "interrupted");
-    const refusal = stepRefusal(definition.operation, declaration);
     if (refusal) return failOrStop(refusal);
     const started = await this.call(definition.operation, step.input);
     step.receipt = started.receipt;

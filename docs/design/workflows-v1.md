@@ -117,6 +117,8 @@
 
 비서가 질문이나 권한 응답을 기다리는 동안 실행과 단계는 `running`이며 같은 흐름의 줄에서 자리를 계속 차지한다. `runs`의 현재 단계 요약과 `run-show`의 단계별 기록에 `assistant: {conversationId, waitingFor?}`가 있다. `waitingFor`는 응답을 기다릴 때만 `question` 또는 `permission`이다. 기존 비서 알림의 대화 열기나 CLI의 `litzio assistant conversation <conversationId> --host <origin>`으로 질문을 확인하고 기존 비서 답하기로 응답한다. 후속 턴도 같은 흐름 단계에 속한다.
 
+비동기 질문에 보낸 답의 전달 여부가 불확실하고 후속 턴이 없으면 산출물이 있어도 `assistant_answer_unknown`으로 실패한다. 답은 자동으로 다시 보내지 않는다.
+
 ### 취소
 
 `workflows.cancel`은 기다리던 실행을 바로 `cancelled`로 끝낸다. 플러그인 준비를 기다리는 동안 취소하면 작업을 부르기 전에 단계를 `cancelled`로 끝낸다. 실행 중이면 이미 보낸 작업 호출이 끝나기를 기다린다. 그 호출의 결과는 그대로 기록하고 다음 단계는 시작하지 않는다. 이미 보낸 마지막 짧은 작업이 성공하면 실행은 `succeeded`로 끝난다. 상태를 조회하던 단계에 `cancel` 짝이 있으면 선언된 대응으로 그 작업을 부르고 단계를 `cancelled`로 끝낸다. 실행은 `cancelled`다. `cancel` 짝이 없는 오래 걸리는 작업을 취소하면 흐름은 멈추지만 플러그인의 작업은 계속될 수 있다. 이미 끝난 실행의 취소는 `run_ended`로 거부한다.

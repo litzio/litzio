@@ -72,7 +72,7 @@ function unsupported(raw: Record<string, unknown>): WorkflowIssue[] {
   return issues;
 }
 
-export type WorkflowReference = { text: string; source: "trigger"; name: string } | { text: string; source: "steps"; step: string; name: string };
+type WorkflowReference = { text: string; source: "trigger"; name: string } | { text: string; source: "steps"; step: string; name: string };
 const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 const NAME = "[^.{}\\s]+";
 const TRIGGER = new RegExp(`^trigger\\.(${NAME})$`);
@@ -144,22 +144,12 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
       if (!names.has(current.id)) names.set(current.id, current.kind === "assistant" ? ["output"] : []);
       continue;
     }
-    const declaration = await lookup(current.operation);
+    const { declaration, status, refusals } = await checkStepOperation(current.operation, lookup);
+    for (const { message } of refusals) issues.push({ path: `${at}.operation`, message });
     let available: string[] | undefined;
-    if (!declaration) issues.push({ path: `${at}.operation`, message: `"${current.operation}" is not a public operation of an installed, enabled plugin.` });
-    else if (!declaration.workflow) issues.push({ path: `${at}.operation`, message: `"${current.operation}" is not offered to workflows (workflow: true).` });
-    else if (declaration.scope === "folder") issues.push({ path: `${at}.operation`, message: `"${current.operation}" is folder-scoped; folder-scoped operations are not supported.` });
-    else {
-      const status = declaration.status && await lookup(`${declaration.pluginId}.${declaration.status.operation}`);
-      const cancel = declaration.cancel && await lookup(`${declaration.pluginId}.${declaration.cancel.operation}`);
-      for (const [kind, pair] of [["status", status], ["cancel", cancel]] as const) {
-        if (pair?.scope === "folder") issues.push({ path: `${at}.operation`, message: `The ${kind} operation of "${current.operation}" is folder-scoped.` });
-      }
-      if (declaration.status && !status) issues.push({ path: `${at}.operation`, message: `The status operation of "${current.operation}" is unavailable.` });
-      else {
-        const schema = status ? record(record(status.outputSchema.properties)?.result) : declaration.outputSchema;
-        available = Object.keys(record(schema?.properties) ?? {});
-      }
+    if (declaration && (!declaration.status || status)) {
+      const schema = status ? record(record(status.outputSchema.properties)?.result) : declaration.outputSchema;
+      available = Object.keys(record(schema?.properties) ?? {});
     }
     // An unresolved step still counts as earlier; its value names are not checked twice.
     if (!names.has(current.id)) names.set(current.id, available);
@@ -167,11 +157,29 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
   return issues.length ? { issues } : { definition };
 }
 
-/** Checks a run-time declaration the same way registration did. */
-export function stepRefusal(operation: string, declaration: WorkflowOperationDeclaration | undefined): WorkflowFailure | undefined {
-  if (!declaration) return { code: "operation_unavailable", message: `"${operation}" is not a public operation of an installed, enabled plugin.` };
-  if (!declaration.workflow) return { code: "operation_not_offered", message: `"${operation}" is no longer offered to workflows.` };
-  if (declaration.scope === "folder") return { code: "operation_not_offered", message: `"${operation}" is folder-scoped; folder-scoped operations are not supported.` };
+async function checkStepOperation(operation: string, lookup: WorkflowOperationLookup) {
+  const declaration = await lookup(operation);
+  if (!declaration) return { refusals: [{ code: "operation_unavailable", message: `"${operation}" is not a public operation of an installed, enabled plugin.` }] };
+  if (!declaration.workflow) return { refusals: [{ code: "operation_not_offered", message: `"${operation}" is not offered to workflows (workflow: true).` }] };
+  if (declaration.scope === "folder") return { refusals: [{ code: "operation_not_offered", message: `"${operation}" is folder-scoped; folder-scoped operations are not supported.` }] };
+
+  const refusals: WorkflowFailure[] = [];
+  let status: WorkflowOperationDeclaration | undefined;
+  for (const kind of ["status", "cancel"] as const) {
+    const pair = declaration[kind];
+    if (!pair) continue;
+    const target = await lookup(`${declaration.pluginId}.${pair.operation}`);
+    if (kind === "status") status = target;
+    if (!target) refusals.push({ code: "operation_unavailable", message: `The ${kind} operation of "${operation}" is unavailable.` });
+    else if (target.scope === "folder") refusals.push({ code: "operation_not_offered", message: `The ${kind} operation of "${operation}" is folder-scoped.` });
+  }
+  return { declaration, status, refusals };
+}
+
+/** Registration collects all issues; execution stops at the first refusal. */
+export async function stepRefusal(operation: string, lookup: WorkflowOperationLookup) {
+  const { declaration, refusals } = await checkStepOperation(operation, lookup);
+  return { declaration, refusal: refusals[0] };
 }
 
 type Values = { trigger: Record<string, unknown>; steps: Record<string, unknown> };

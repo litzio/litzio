@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import type { WorkflowAssistantStep, WorkflowFailure, WorkflowRun, WorkflowStepRecord } from "../../shared/workflows.ts";
 import type { createAssistantHost } from "../assistant-host.ts";
+import { isUncertainQuestion } from "../assistant-conversation-display.ts";
 import { accessPath, type FileAccess } from "../file-access.ts";
 import { absoluteHostPath, assistantTextSchema, substitute } from "./definition.ts";
 
@@ -46,13 +47,23 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
     let waitingFor: NonNullable<WorkflowStepRecord["assistant"]>["waitingFor"];
     let interrupted = false;
     let interruptError: WorkflowFailure | undefined;
+    const turnsAtFirstUncertainty = new Map<string | number, number>();
     while (!closing()) {
       const conversation = assistant.workflowConversation(id);
-      const questions = conversation.turns.flatMap(turn => turn.items.flatMap(item => item.question ? [item.question] : []));
       const busy = conversation.turns.some(turn => turn.status === "inProgress");
-      const sending = questions.some(question => question.status === "sending");
-      const pending = questions.find(question => question.status === "pending" && question.delivery === "blocking")
-        ?? questions.find(question => question.status === "pending");
+      let sending = false;
+      let needsFollowUp = false;
+      for (const turn of conversation.turns) for (const item of turn.items) {
+        const question = item.question;
+        if (question?.status === "sending") sending = true;
+        if (question?.delivery !== "async" || !question.answers || !isUncertainQuestion(item)) continue;
+        // A follow-up started before the next 2s poll can be missed, conservatively failing the step.
+        if (!turnsAtFirstUncertainty.has(question.requestId)) {
+          turnsAtFirstUncertainty.set(question.requestId, conversation.turns.length);
+        }
+        if (turnsAtFirstUncertainty.get(question.requestId) === conversation.turns.length) needsFollowUp = true;
+      }
+      const pending = conversation.userInput;
       if (options.signal.aborted) {
         // An async answer can still be admitting its next turn. Stop that turn through the same conversation.
         if (!sending && !interrupted) {
@@ -63,7 +74,7 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
         }
         if (!busy && !sending) return { state: "cancelled", ...(interruptError ? { error: interruptError } : {}) };
       } else {
-        const next = pending ? pending.approval ? "permission" : "question" : undefined;
+        const next = pending ? "approval" in pending && pending.approval ? "permission" : "question" : undefined;
         if (next !== waitingFor) {
           waitingFor = next;
           options.update({ conversationId: id, ...(waitingFor ? { waitingFor } : {}) });
@@ -71,6 +82,9 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
         if (!busy && !sending && !pending) {
           const turn = conversation.turns.at(-1);
           if (!turn) return fail("assistant_submission_failed", reply.submission.error ?? "The assistant did not start a turn.");
+          if (needsFollowUp) {
+            return fail("assistant_answer_unknown", "The assistant may not have received the answer. No follow-up turn was observed.");
+          }
           if (turn.status !== "completed") {
             return fail("assistant_turn_failed", `The assistant turn ended as ${turn.status}.${turn.error ? ` ${turn.error}` : ""}`);
           }
