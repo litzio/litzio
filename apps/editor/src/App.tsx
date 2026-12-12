@@ -9,8 +9,7 @@ import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
-import { inspect as seriesInfo, QueryError } from "./timeseries/api.ts";
-import { problem as seriesProblem } from "./timeseries/useSeries.ts";
+import { useOpenSeries } from "./timeseries/useOpenSeries.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import type { OpenFileIntent } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
@@ -2017,28 +2016,18 @@ function EditorApp() {
     return message === "";
   }
 
-  const openingSeries = useRef(new Set<string>());
-  async function openSeries(path: string, root: string, client: HostClient, placement?: TabPlacement, fallback?: () => void) {
-    if (busy || continuation || openingSeries.current.has(path)) return;
-    const existing = latestViewTabs.current.find(tab => tab.series?.path === path && tab.client === client);
-    if (existing) {
-      placeTab(existing.id, placement?.group, placement);
-      if (sidebarOverlay) closeSidebar();
-      return;
-    }
-    openingSeries.current.add(path);
-    try {
-      const initial = await seriesInfo({ client, path });
-      if (client !== getHostClient()) return;
-      const id = "series-" + ++nextId.current;
-      setViewTabs(previous => [...previous, { id, client, root, label: splitDocumentPath(path).name, series: { path, initial } }]);
+  const openSeries = useOpenSeries({
+    disabled: busy || !!continuation, latestViewTabs, fail: message => setError(message),
+    activate(id, placement) {
       placeTab(id, placement?.group, placement);
       if (sidebarOverlay) closeSidebar();
-    } catch (error) {
-      if (fallback && error instanceof QueryError && ["csv", "time"].includes(error.code)) fallback();
-      else setError(seriesProblem(error));
-    } finally { openingSeries.current.delete(path); }
-  }
+    },
+    create(client, root, path, initial) {
+      const id = "series-" + ++nextId.current;
+      setViewTabs(previous => [...previous, { id, client, root, label: splitDocumentPath(path).name, series: { path, initial } }]);
+      return id;
+    },
+  });
 
   function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
     if (opensFileTab(entry)) {
