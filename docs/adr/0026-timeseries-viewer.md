@@ -1,7 +1,7 @@
 # ADR-0026: 대용량 시계열 뷰어
 
 - Status: Proposed
-- Last verified: 2027-02-13. 기존 ADR·구현 계약과 스파이크 기록을 대조했다. 실행 실험은 재현하지 않았다.
+- Last verified: 2026-12-12. 기존 ADR·구현 계약과 스파이크 기록을 대조했다. 실행 실험은 재현하지 않았다.
 - Authority: [#2439](https://github.com/litzio/litzio/issues/2439), 소유자 승인 대기.
 - Related: [ADR-0015](0015-shared-host-operations.md), [ADR-0016](0016-shared-local-daemon-host.md), [ADR-0020](0020-plugin-architecture.md), [ADR-0022](0022-plugin-screen-code.md)
 
@@ -70,7 +70,7 @@ Node용 DuckDB, 시간순 Parquet 변환본, Parquet 메타데이터 캐시로 �
 
 ## 결과와 영향
 
-지원 대상은 [현재 Desktop 대상](../design/desktop-distribution-v1.md)과 같다. Windows x64 패키징에서 설치 파일은 약 12.6 MiB, 설치 폴더에 들어갈 앱 파일(`win-unpacked`)은 약 61 MiB 늘었다. 풀린 앱의 공유 daemon에서 합성 CSV를 열어 확대와 구간 측정을 확인했다. 새 환경에서의 실제 설치와 기존 설치본의 실제 업데이트는 검증하지 않았다. [설치형 Desktop 스파이크](https://github.com/litzio/litzio/blob/refs/tags/spike/2026-12-12-timeseries-desktop-packaging/spikes/timeseries-desktop-packaging/SPIKE.md)
+지원 대상은 [현재 Desktop 대상](../design/desktop-distribution-v1.md)과 같다. Windows x64 패키징에서 설치 파일은 약 12.6 MiB, 설치 폴더에 들어갈 앱 파일(`win-unpacked`)은 약 61 MiB 늘었다. 풀린 앱의 공유 daemon에서 합성 CSV를 열어 확대와 구간 측정을 확인했다. 새 환경에서의 실제 설치와 기존 설치본의 실제 업데이트는 검증하지 않았다. [설치형 Desktop 스파이크](../spikes/2026-12-12-timeseries-desktop-packaging.md)
 
 실측은 Windows 한 대의 합성 자료에서 했다. 실제 업무 자료와 빈 칸이 있거나 시간 순서가 섞인 CSV는 검증하지 않았다. [뷰어 스파이크](../spikes/2026-12-12-timeseries-viewer.md)
 
