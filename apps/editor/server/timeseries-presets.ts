@@ -77,16 +77,13 @@ function userNames(directory: string, selected?: string) {
     .map(file => file.slice(0, -5)).filter(value => name.safeParse(value).success).sort();
 }
 
-export function listPresets(directory: string, columns: string[], selected?: string,
-  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback = columns[0]) {
+function inventory(directory: string, selected?: string, plugins: ReturnType<typeof readTimeseriesPresets> = []) {
   const entries = plugins.map(item => ({
     ...item, source: "plugin" as const, name: item.plugin + "/" + item.id,
   })).filter(item => !selected || item.name === selected);
   const pluginOnly = selected?.includes("/");
   if (pluginOnly && !entries.length) throw new SeriesError("preset", "조회할 프리셋이 없습니다.");
   const invalid: string[] = [];
-  const available = new Set(columns);
-  const candidates = [];
   const users = [];
   for (const name of userNames(directory, selected)) {
     try {
@@ -97,7 +94,15 @@ export function listPresets(directory: string, columns: string[], selected?: str
       continue;
     }
   }
-  for (const entry of [...users, ...entries]) {
+  return { entries: [...users, ...entries], invalid };
+}
+
+export function listPresets(directory: string, columns: string[], selected?: string,
+  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback = columns[0]) {
+  const { entries, invalid } = inventory(directory, selected, plugins);
+  const available = new Set(columns);
+  const candidates = [];
+  for (const entry of entries) {
     const { preset, revision } = entry;
     const axis = preset.timeColumn ?? fallback;
     const matched: string[] = [], missing: string[] = [];
