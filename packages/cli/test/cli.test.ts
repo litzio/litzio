@@ -450,6 +450,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   writeFileSync(file, "2");
   writeFileSync(other, "3");
   writeFileSync(definition, "6");
+  const canonicalDefinition = fs.realpathSync.native(definition);
   const input = path.join(root, "request.json");
   let stdout = "";
   const write = process.stdout.write.bind(process.stdout);
@@ -474,6 +475,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   assert.equal((await run("definition", { ...target, definition, mode: "save" }, 1)).code, "definition");
   const first = await run("info", request);
   assert.equal(first.conversion.state, "partial");
+  assert.equal(first.definition, canonicalDefinition);
   assert.equal(first.groups[1].axis.end, undefined);
   const stats = await run("measure", request);
   assert.equal(stats.groups[0].data[0].mean, 4);
@@ -483,8 +485,8 @@ test("timeseries readers stream independent groups through the CLI and remember 
   const view = await run("view", { ...request, width: 3, signals: ["a"] });
   assert.equal(view.groups[0].data[0].columns[1].gapBefore, true);
   assert.equal(view.groups.length, 1);
-  assert.equal((await lookup()).definition, definition);
-  assert.equal((await lookup(other)).candidate, definition);
+  assert.equal((await lookup()).definition, canonicalDefinition);
+  assert.equal((await lookup(other)).candidate, canonicalDefinition);
   assert.equal((await run("info", target, 1)).code, "definition");
   const outside = path.join(fixtures, "outside.def");
   writeFileSync(outside, "2");
@@ -501,7 +503,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   await run("definition", { ...target, mode: "delete" });
   assert.equal((await lookup(other)).candidate, undefined);
   await run("definition", { ...target, definition, mode: "save" });
-  assert.equal((await lookup()).definition, definition);
+  assert.equal((await lookup()).definition, canonicalDefinition);
   writeFileSync(other, "bad");
   assert.equal((await run("info", { ...target, path: other, definition }, 1)).code, "reader");
   assert.equal((await lookup(other)).definition, undefined);
