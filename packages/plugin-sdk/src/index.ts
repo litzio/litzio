@@ -7,6 +7,7 @@ import { PluginPublicError } from "./public-error.ts";
 export { PLUGIN_STORAGE_LIMITS, preparePluginStorageValue, validatePluginStorageKey, type PluginStorage, type JsonValue } from "./plugin-storage.ts";
 export { serializeScreenChannelMessage } from "./screen-channel-message.ts";
 export { PluginPublicError } from "./public-error.ts";
+export { timeseriesPresetSchema, type TimeseriesPreset } from "./timeseries-preset.ts";
 export { compileSchema } from "./schema.ts";
 export { compileOperationInputSchema } from "@litzio/core/operation-input";
 export { authorDocument, documentAuthoringSchema, DOCUMENT_AUTHORING_LIMITS, DocumentAuthoringError, type DocumentAuthoringInput, type AuthoredDocument } from "@litzio/core";
@@ -23,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.48.0";
+export const SDK_VERSION = "0.49.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -102,13 +103,20 @@ const fileAction = z.strictObject({
   screenId: id.default("main"),
   openByDefault: z.boolean().default(false),
 });
+const timeseriesPreset = z.strictObject({
+  id,
+  label: fileAction.shape.label,
+  file: z.string().refine(value => value.split(/[/\\]/).every(part =>
+    !!part.trim() && !/[.: ]$/.test(part) && !/[:\u0000]/.test(part)), "Expected a relative preset file path")
+    .transform(value => value.replaceAll("\\", "/")),
+});
 const additionalScreen = z.strictObject({
   id,
   title,
   icon: z.enum(SCREEN_ICONS).default("LayoutDashboard"),
   entry: z.string().min(1),
 });
-const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => checkOperationPairs(card.operations, ctx));
+const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),timeseriesPresets:z.array(timeseriesPreset).default([]),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => checkOperationPairs(card.operations, ctx));
 
 /** @internal Shared with the Host bundler so validation uses the same output names. */
 export const screenBundlePath = (entry: string) => entry.replace(/\.[^.]+$/, ".bundle.js");
@@ -141,7 +149,7 @@ export function validateManifest(input:unknown) {
   {id:"main",title:card.name,icon:SCREEN_ICONS.includes(card.icon as any)?card.icon:"LayoutDashboard",entry:card.screen,primary:true},
   ...card.screens.map(screen => ({...screen, primary:false})),
  ];
- for(const values of [card.operations,card.secrets,card.skills,card.fileActions,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
+ for(const values of [card.operations,card.secrets,card.skills,card.fileActions,card.timeseriesPresets,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
  screenEntries(screens, card.entry);
  for (const action of card.fileActions) {
    if (!screens.some(screen => screen.id === action.screenId)) {
@@ -155,7 +163,7 @@ export function validateManifest(input:unknown) {
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
  if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
  return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:SCREEN_ICONS.includes(card.icon as any)?undefined:card.icon,settingsSchema:card.settingsSchema,secrets:card.secrets,
- contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,screens}};
+ contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesPresets:card.timeseriesPresets,screens}};
 }
 export type PluginManifest=ReturnType<typeof validateManifest>;
 export type OperationDefinition=z.infer<typeof operation>;

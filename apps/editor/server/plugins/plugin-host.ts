@@ -8,6 +8,7 @@ import { PLUGIN_OPERATION_UNAVAILABLE, type PluginActivation, type PluginActivat
 import type { PluginApplyProgress, PluginApplyStage } from "../../shared/plugin-apply-progress.ts";
 import { AssistantSkillValidationError, PluginAssistantSkills, validateAssistantSkills } from "./assistant-skills.ts";
 import { PLUGIN_REGISTRATION_CHANGED, SDK_VERSION, PluginOperationError, PluginPublicError, screenBundlePath, screenEntries, serializeScreenChannelMessage, type OperationReceipt } from "@litzio/plugin-sdk";
+import { readTimeseriesPresets } from "@litzio/plugin-sdk/node";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
@@ -125,7 +126,7 @@ function readArtifactJson(file: string): unknown {
 function assertStoredSettings(manifest: PluginManifest, settings: Record<string, unknown>) {
   if (!compileSchema(manifest.settingsSchema)(settings)) throw new Error("Stored settings do not satisfy this artifact schema");
 }
-type Artifact = { manifest: PluginManifest; digest: string; entry: string; icon?: ReturnType<typeof readPluginIcon> };
+type Artifact = { presets: ReturnType<typeof readTimeseriesPresets>; manifest: PluginManifest; digest: string; entry: string; icon?: ReturnType<typeof readPluginIcon> };
 type PreparedArtifact = Artifact & { screenCode?: ReadonlyMap<string, string> };
 type PublishOrigin = { location: GitHubLocation; commit: string } | { directory: string };
 const publishOriginKey = (origin: PublishOrigin, digest?: string) => createHash("sha256")
@@ -162,7 +163,7 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
   return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
-type Loaded = { manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
+type Loaded = { presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
 
 type ManagementAttempt = {
@@ -396,6 +397,8 @@ export class PluginHost {
     const manifest = validateManifest(readArtifactJson(path.join(directory, "litzio-plugin.json")));
     if (manifest.contributes.skills.length) inspecting("assistant skill");
     validateAssistantSkills(directory, manifest);
+    if (manifest.contributes.timeseriesPresets.length) inspecting("timeseriesPresets");
+    const presets = readTimeseriesPresets(directory, manifest);
     let icon: Artifact["icon"];
     if (manifest.icon) { inspecting(manifest.icon); icon = readPluginIcon(directory, manifest.icon); }
     const screenCode = new Map<string, string>();
@@ -409,9 +412,9 @@ export class PluginHost {
     if (path.relative(directory, entry).startsWith("..") || !statSync(entry).isFile()) throw new Error("Invalid entry");
     compileSchema(manifest.settingsSchema);
     for (const op of manifest.contributes.operations) { compileSchema(op.inputSchema); compileSchema(op.outputSchema); }
-    this.artifacts.set(directory, { manifest, digest, entry, icon });
+    this.artifacts.set(directory, { manifest, digest, entry, icon, presets });
     // The compiled screens belong to this load so the artifact cache stays small.
-    return { ...copyArtifact({ manifest, digest, entry, icon }), screenCode };
+    return { ...copyArtifact({ manifest, digest, entry, icon, presets }), screenCode };
   }
   /** Only the Host writes installed copies, so calls reuse the digest checked when the copy was loaded. */
   private async installedArtifact(id: string, record: PluginRegistration, inspecting: (file: string) => void = () => {}) {
@@ -620,7 +623,7 @@ export class PluginHost {
       });
       this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
       this.processes.set(id, candidate);
-      this.loaded.set(id, { manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
+      this.loaded.set(id, { presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
       committed = true;
       this.disabling.delete(id);
       this.errors.delete(id);
@@ -1093,6 +1096,13 @@ export class PluginHost {
       [...this.activating.keys()].find(id => this.activation(id) && (this.installed[id]?.operationNames.includes(operation) ||
         this.activation(id)?.manifest?.contributes.operations.some(op => `${id}.${op.id}` === operation)));
   }
+  timeseriesPresets() {
+    return [...this.loaded].flatMap(([id, live]) => {
+      const record = this.installed[id];
+      return record?.enabled && record.trusted && !this.disabling.has(id) ? live.presets : [];
+    });
+  }
+
   /** The declaration of an enabled plugin's public operation, for callers that check its schemas before invoking it. */
   async operationDeclaration(name: string) {
     const id = this.viewOperationOwner(name);

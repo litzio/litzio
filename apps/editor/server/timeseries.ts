@@ -1,5 +1,6 @@
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
 import { createSeriesCache, literal, readPath, SeriesError } from "./timeseries-cache.ts";
+import type { PluginHost } from "./plugins/plugin-host.ts";
 import { changePreset, listPresets, presetRequest } from "./timeseries-presets.ts";
 
 type Cache = ReturnType<typeof createSeriesCache>;
@@ -59,7 +60,7 @@ async function query(cache: Cache, r: Query, { snapshot, files, size }: Awaited<
   } finally { c.closeSync(); }
 }
 
-export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string) {
+export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string, plugins?: Pick<PluginHost, "timeseriesPresets">) {
   let operation = "timeseries";
   try {
     const resolve = (source: string) => {
@@ -83,7 +84,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         }
         const prepared = await prepare(r);
         try {
-          const result = listPresets(presets, prepared.snapshot.names, r.name);
+          const result = listPresets(presets, prepared.snapshot.names, r.name, plugins?.timeseriesPresets());
           prepared.verify();
           return { receipt: { operation, outcome: "success", path: r.path, name: r.name,
             revision: prepared.revision, reused: prepared.reused }, ...result };
