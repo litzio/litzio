@@ -13,6 +13,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "0.17.1",
     "@base-ui/react": "^1.8.0",
+    "@duckdb/node-api": "2.0.1-r.1",
     "@litzio/core": "workspace:*",
     "@litzio/file-commit": "workspace:*",
     "@litzio/plugin-sdk": "workspace:*",

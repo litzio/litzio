@@ -9,7 +9,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { build } from "esbuild";
 import { createServer } from "node:net";
@@ -74,6 +75,16 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     // Use a tiny static Editor fixture; production Save/Reload remains in the existing browser test.
     fs.mkdirSync(path.join(base, "editor")); fs.writeFileSync(path.join(base, "editor/index.html"), "<!doctype html><title>Fixture</title>");
     await build({ entryPoints: [fileURLToPath(new URL("../src/cli.ts", import.meta.url))], outfile: entry, bundle: true, platform: "node", format: "esm", logLevel: "silent",
+      // This lifecycle fixture uses the installed native module. The offline package test
+      // separately loads the relocated addon from the real CLI distribution.
+      plugins: [{
+        name: "installed-duckdb",
+        setup(builder) {
+          const editor = createRequire(new URL("../../../apps/editor/package.json", import.meta.url));
+          builder.onResolve({ filter: /^@duckdb\/node-api$/ }, ({ path }) =>
+            ({ path: pathToFileURL(editor.resolve(path)).href, external: true }));
+        },
+      }],
       define: {
         __LITZIO_CLI_BUILD__: JSON.stringify({ version: "test-version", desktop: false, commit: "test" }),
         // Match the production CLI build: relocated bundles have no source Markdown files.

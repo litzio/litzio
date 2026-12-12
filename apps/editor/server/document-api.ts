@@ -1,3 +1,4 @@
+import { executeTimeseries } from "./timeseries.ts";
 import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 // Use the published ESM entry: its UMD factory leaves dynamic relative require calls in CLI bundles.
@@ -395,6 +396,14 @@ export async function handleDocumentRequest(
       } else if (req.method === "POST") {
         sendJson(res, 200, await saveFileAs(JSON.parse(await readBody(req)), access));
       } else { res.statusCode = 405; res.end(); }
+    } catch (error) { failure(error); }
+    return;
+  }
+  if (url === "/api/timeseries" && services?.timeseries) {
+    if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+    try {
+      const result = await executeTimeseries(JSON.parse(await readBody(req)), access, services.timeseries);
+      sendJson(res, result.receipt.outcome === "success" ? 200 : result.receipt.outcome === "failed" ? 500 : 400, result);
     } catch (error) { failure(error); }
     return;
   }
