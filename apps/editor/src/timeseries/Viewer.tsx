@@ -7,7 +7,7 @@ import { Button } from "../components/ui/button.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
 import { i18n } from "../i18n.ts";
 import { info, type Info, type Source, type Trace, type Measurement } from "./api.ts";
-import { problem, useProgress, useSeries } from "./useSeries.ts";
+import { problem, useConstants, useProgress, useSeries } from "./useSeries.ts";
 import { AxisDialog, Fold, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { color, format, nearest, samples, limits } from "./draw.ts";
@@ -66,7 +66,7 @@ export default function Viewer({ client, path, initial }: Props) {
 function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; header: React.ReactNode }) {
   const { axis, signals } = snapshot.groups[0];
   const { conversion } = snapshot;
-  const names = signals.map((s) => s.name);
+  const names = useMemo(() => signals.map((s) => s.name), [signals]);
   const full: Range =
     axis.end > axis.start
       ? [axis.start, axis.end]
@@ -91,12 +91,15 @@ function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; 
     17,
     Math.max(7, Math.ceil(Math.log10(Math.max(...cursors.map(Math.abs), 1) / span(range))) + 6),
   );
-  const selected = [...new Set(graphs.flatMap((g) => g.names))];
+  const selected = useMemo(() => [...new Set(graphs.flatMap((g) => g.names))], [graphs]);
   const view = useSeries<Trace>(source, snapshot, selected, range, width);
-  const summary = useSeries<Trace>(source, snapshot, conversion.state === "ready" ? names : [], full, 1);
-  const constants = new Set(
-    summary.data?.filter((t) => t.columns[0]?.min.value === t.columns[0]?.max.value).map((t) => t.name),
-  );
+  // A wide file needs extrema only, not the sample times and pixel buckets computed by view.
+  const summary = useConstants(source, snapshot, names, full, view.pending);
+  const foldable = useMemo(() => {
+    const constants = new Set(summary.data?.filter((s) => s.count > 0 && s.min === s.max).map((s) => s.name));
+    for (const name of selected) constants.delete(name);
+    return constants;
+  }, [summary.data, selected]);
   const series = useMemo(() => new Map(view.data?.map((trace) => [trace.name, samples(trace)])), [view.data]);
   const stats = useSeries<Measurement>(source, snapshot, table ? selected : [], [
     Math.min(...cursors),
@@ -178,7 +181,7 @@ function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; 
           <div className="type-item-name">{i18n.t("Add to graph {{n}}", { n: active + 1 })}</div>
           <Signals
             names={names}
-            constants={constants}
+            foldable={foldable}
             chosen={graphs[active].names}
             toggle={(name) => toggle(active, name)}
             drag={(name) => {
@@ -208,7 +211,7 @@ function Charts({ source, snapshot, header }: { source: Source; snapshot: Info; 
                         <div className="type-item-name">{pick}</div>
                         <Signals
                           names={names}
-                          constants={constants}
+                          foldable={foldable}
                           chosen={g.names}
                           toggle={(name) => toggle(i, name)}
                         />

@@ -64,6 +64,10 @@
 .series-picker .series-list {
   max-height: 40vh;
 }
+.series-view .series-constants {
+  white-space: normal;
+  word-break: keep-all;
+}
 .series-list label {
   padding-block: var(--space-1);
   cursor: pointer;

@@ -15,12 +15,23 @@ async (page, { expect, openFolderPicker }) => {
   const canvas = page.getByLabel("Graph 1", { exact: true }).filter({ visible: true });
   const row = page.getByRole("row", { name: /Voltage/ });
   await expect(row.getByRole("cell")).toHaveText(["1", "3", "2", "2", "2", "2", "2"]);
+  const folded = page.getByRole("checkbox", { name: "Hidden constants (1)" });
+  const reference = page.getByRole("checkbox", { name: "Reference" });
+  await expect(folded).toBeChecked();
+  await expect(reference).toHaveCount(0);
+  await folded.uncheck();
+  await reference.check();
   await page.getByRole("checkbox", { name: "Hide constant signals" }).check();
-  await expect(page.getByRole("checkbox", { name: "Reference" })).toHaveCount(0);
+  await expect(reference).toBeChecked();
   await button("Add graph").click();
+  await expect(reference).not.toBeChecked();
   await button("Select signals for graph 2").click();
+  await expect(page.getByRole("dialog").getByRole("checkbox", { name: "Reference" })).toBeVisible();
   await page.getByRole("dialog").getByRole("checkbox", { name: "Current" }).check();
   await page.keyboard.press("Escape");
+  await button("Remove Reference").click();
+  await expect(folded).toBeChecked();
+  await expect(reference).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Current/ }).getByRole("cell")).toHaveText([
     "2",
     "4",
@@ -100,6 +111,7 @@ async (page, { expect, openFolderPicker }) => {
   await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
   await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Voltage" })).toBeChecked();
+  await expect(reference).toBeVisible();
   await button("Cursor B").click();
   const preview = await canvas.boundingBox();
   await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
@@ -111,4 +123,7 @@ async (page, { expect, openFolderPicker }) => {
   ready = true;
   await expect(row.getByRole("cell")).toHaveText(["1", "2", "1", "1.5", "1.581139", "1", "2"]);
   await expect(button("Show signals")).toBeVisible();
+  await button("Show signals").click();
+  await expect(folded).toBeChecked();
+  await expect(reference).toHaveCount(0);
 }

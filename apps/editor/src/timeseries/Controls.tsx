@@ -90,20 +90,21 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
 export function Signals({
   names,
   chosen,
-  constants,
+  foldable,
   toggle,
   drag,
 }: {
   names: string[];
   chosen: string[];
-  constants: Set<string>;
+  foldable: ReadonlySet<string>;
   toggle(name: string): void;
   drag?(name?: string): void;
 }) {
   const [filter, setFilter] = useState("");
-  const [hide, setHide] = useState(false);
+  const [hide, setHide] = useState(true);
+  const search = filter.trim().toLowerCase();
   const matches = names.filter(
-    (name) => (!hide || !constants.has(name)) && name.toLowerCase().includes(filter.trim().toLowerCase()),
+    (name) => (!hide || !foldable.has(name)) && name.toLowerCase().includes(search),
   );
   return (
     <>
@@ -113,9 +114,9 @@ export function Signals({
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
-      <label>
+      <label className="series-constants">
         <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
-        {i18n.t("Hide constant signals")}
+        {hide && foldable.size ? i18n.t("Hidden constants ({{n}})", { n: foldable.size }) : i18n.t("Hide constant signals")}
       </label>
       <div className="series-list">
         {!matches.length && <span className="type-helper">{i18n.t("No matches")}</span>}
