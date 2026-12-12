@@ -81,7 +81,7 @@ async function fixture(t: TestContext) {
   };
   t.after(async () => { await Promise.all(services.map(service => service.close())); await plugins.close(); });
   const log = async () => ((await host.invokeOperation("fixture.flow.log", {})) as { result: { log: string[] } }).result.log;
-  return { root, host, open, log };
+  return { root, directory, host, open, log };
 }
 
 async function call(service: WorkflowService, action: string, input: Record<string, unknown> = {}) {
@@ -566,7 +566,7 @@ test("a run passes values through short and long steps, stops at a failed step a
 });
 
 test("registration refuses invalid workflow files with every reason", async t => {
-  const { open } = await fixture(t);
+  const { open, directory, host, log } = await fixture(t);
   const service = open();
   const refused = await call(service, "register", { definition: { id: "broken", name: "Broken", steps: [
     { id: "first", kind: "plugin", operation: "fixture.flow.prepare", input: { name: "{{steps.second.path}}" } },
@@ -614,17 +614,48 @@ test("registration refuses invalid workflow files with every reason", async t =>
   ]);
   assert.match(approvalReferences.issues[2].message, /not declared in the result schema/);
 
+  let missingCancel = false;
   const pairs = openFixture(t, {
-    declaration: async operation => operation === "fixture.flow.prepare"
-      ? { ...shortDeclaration, status: { operation: "status", input: {} }, cancel: { operation: "cancel", input: {} } }
-      : { ...shortDeclaration, scope: "folder" },
+    declaration: async operation => {
+      if (operation === "fixture.flow.prepare") {
+        return { ...shortDeclaration, status: { operation: "status", input: {} }, cancel: { operation: "cancel", input: {} } };
+      }
+      if (!missingCancel) return { ...shortDeclaration, scope: "folder" };
+      return operation === "fixture.flow.cancel" ? undefined : shortDeclaration;
+    },
     invoke: async () => assert.fail("Registration must not invoke operations"),
   }).open();
   const folderPairs = await call(pairs, "register", { definition: SHORT });
   assert.equal(folderPairs.status, 400);
   assert.equal(folderPairs.receipt.outcome, "refused");
   assert.deepEqual(folderPairs.issues.map((issue: { message: string }) => issue.message.match(/(status|cancel).*folder-scoped/)?.[1]), ["status", "cancel"]);
+  missingCancel = true;
+  const missing = await call(pairs, "register", { definition: SHORT });
+  assert.equal(missing.status, 400);
+  assert.match(missing.issues[0].message, /cancel.*unavailable/);
   assert.deepEqual((await call(service, "list")).workflows, []);
+
+  await t.test("a folder-scoped status after reload prevents the write on start and retry", async () => {
+    const definition = { ...FLOW, steps: [{ ...FLOW.steps[1], input: { path: "meeting.md" } }] };
+    assert.equal((await call(service, "register", { definition })).status, 200);
+    const manifest = JSON.parse(readFileSync(path.join(directory, "litzio-plugin.json"), "utf8"));
+    manifest.operations.find((op: { id: string }) => op.id === "job-status").scope = "folder";
+    writeCodePluginManifest(directory, manifest);
+    await host.invoke("reload", { id: "fixture.flow" });
+    const refused = await call(service, "register", { definition });
+    assert.equal(refused.status, 400);
+    assert.match(refused.issues[0].message, /status.*folder-scoped/);
+    const { run } = await call(service, "start", { id: definition.id });
+    const first = await until(service, run.id, ended);
+    assert.equal((await call(service, "retry", { run: run.id })).status, 200);
+    const retried = await until(service, run.id, ended);
+    assert.deepEqual(await log(), []);
+    for (const attempt of [first, retried]) {
+      assert.equal(attempt.state, "failed");
+      assert.equal(attempt.steps[0]?.error?.code, "operation_not_offered");
+      assert.equal(attempt.steps[0]?.receipt, undefined);
+    }
+  });
 });
 
 test("workflow assistant uses a normal conversation and its lane stays occupied across question and permission answers", async t => {
@@ -751,6 +782,35 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     const failed = await until(service, run, ended);
     assert.equal(failed.state, "failed");
     assert.equal(failed.steps[2]?.error?.code, "assistant_output_missing");
+    assert.equal(failed.steps[2]?.result, undefined);
+  });
+
+  await t.test("an uncertain answer without a follow-up turn stops the workflow despite a fresh draft", async () => {
+    const extra = path.join(root, "extra");
+    mkdirSync(extra);
+    const draft = path.join(root, "draft.md");
+    const flow = { ...definition, id: "draft", steps: [
+      definition.steps[0], definition.steps[1], { ...definition.steps[2], folders: [root, extra] },
+      { ...SHORT.steps[0], id: "publish", input: { name: "{{steps.write.output}}" } },
+    ] };
+    assert.equal((await call(service, "register", { definition: flow })).status, 200);
+    const { run } = await call(service, "start", { id: flow.id, input: { source, output: draft } });
+    await approve(run.id);
+    const { id } = await conversation(run.id);
+    const before = prepareCount;
+    writeFileSync(draft, "# Draft\n");
+    await connection.client.request("fixture/tool", { threadId: id, tool: "request_litzio_user_input",
+      arguments: { questions: [{ title: "Which title?", options: ["Summary", "Decisions"] }] } });
+    await finish(id);
+    renameSync(extra, extra + "-moved");
+    await assert.rejects(answer(id, "Summary"), /ENOENT/);
+    const failed = await until(service, run.id, ended);
+    const { turns } = assistant.workflowConversation(id);
+    assert.deepEqual(turns.map(turn => turn.status), ["completed"]);
+    assert.ok(turns[0]!.items.some(item => item.question?.status === "unknown"));
+    assert.equal(prepareCount, before);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.steps[2]?.error?.code, "assistant_answer_unknown");
     assert.equal(failed.steps[2]?.result, undefined);
   });
 
@@ -1042,13 +1102,20 @@ test("an unsaved approval wait is visible and its complete record can be recover
 });
 
 test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
-  for (const [state, blockWrite] of [["cancelled", false], ["cancelled", true], ["interrupted", false]] as const) {
+  for (const [state, blockWrite, pair] of [
+    ["cancelled", false], ["cancelled", true], ["interrupted", false],
+    ["cancelled", false, "status"], ["interrupted", false, "cancel"],
+  ] as const) {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<typeof shortDeclaration>();
     let registered = false;
     const invoked: string[] = [];
     const { open, runFile } = openFixture(t, {
-      declaration: async () => {
+      declaration: async operation => {
+        if (pair && operation === "fixture.flow.prepare") {
+          return { ...shortDeclaration, status: { operation: "status", input: {} }, cancel: { operation: "cancel", input: {} } };
+        }
+        if (pair && operation !== `fixture.flow.${pair}`) return shortDeclaration;
         if (!registered) return shortDeclaration;
         entered.resolve();
         return release.promise;

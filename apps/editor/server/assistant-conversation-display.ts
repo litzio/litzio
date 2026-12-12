@@ -23,6 +23,10 @@ function activityWorkName(item: AssistantConversationItem): string {
   }
 }
 
+export function isUncertainQuestion(item: AssistantConversationItem) {
+  return item.question?.status === "unknown";
+}
+
 /** `answerable` tells whether the Host can still deliver an answer to the pending request. */
 export function conversationActivity(conversation: AssistantConversation, answerable: (question: AssistantQuestionRecord) => boolean = () => false): AssistantConversationActivity | undefined {
   if (conversation.userInput) {
@@ -41,7 +45,7 @@ export function conversationActivity(conversation: AssistantConversation, answer
   }
   const newestFirst = [...conversation.turns].reverse();
   for (const turn of newestFirst) {
-    const question = [...turn.items].reverse().find(item => item.question?.status === "unknown")?.question;
+    const question = [...turn.items].reverse().find(isUncertainQuestion)?.question;
     if (question) return { status: "waitingForUser", summary: activityLine(question.questions?.[0]?.question) };
   }
 

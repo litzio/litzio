@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import type { WorkflowAssistantStep, WorkflowFailure, WorkflowRun, WorkflowStepRecord } from "../../shared/workflows.ts";
 import type { createAssistantHost } from "../assistant-host.ts";
+import { isUncertainQuestion } from "../assistant-conversation-display.ts";
 import { accessPath, type FileAccess } from "../file-access.ts";
 import { absoluteHostPath, assistantTextSchema, substitute } from "./definition.ts";
 
@@ -48,11 +49,9 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
     let interruptError: WorkflowFailure | undefined;
     while (!closing()) {
       const conversation = assistant.workflowConversation(id);
-      const questions = conversation.turns.flatMap(turn => turn.items.flatMap(item => item.question ? [item.question] : []));
       const busy = conversation.turns.some(turn => turn.status === "inProgress");
-      const sending = questions.some(question => question.status === "sending");
-      const pending = questions.find(question => question.status === "pending" && question.delivery === "blocking")
-        ?? questions.find(question => question.status === "pending");
+      const sending = conversation.turns.some(turn => turn.items.some(item => item.question?.status === "sending"));
+      const pending = conversation.userInput;
       if (options.signal.aborted) {
         // An async answer can still be admitting its next turn. Stop that turn through the same conversation.
         if (!sending && !interrupted) {
@@ -63,7 +62,7 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
         }
         if (!busy && !sending) return { state: "cancelled", ...(interruptError ? { error: interruptError } : {}) };
       } else {
-        const next = pending ? pending.approval ? "permission" : "question" : undefined;
+        const next = pending ? "approval" in pending && pending.approval ? "permission" : "question" : undefined;
         if (next !== waitingFor) {
           waitingFor = next;
           options.update({ conversationId: id, ...(waitingFor ? { waitingFor } : {}) });
@@ -73,6 +72,10 @@ export async function runAssistantStep(definition: WorkflowAssistantStep, run: W
           if (!turn) return fail("assistant_submission_failed", reply.submission.error ?? "The assistant did not start a turn.");
           if (turn.status !== "completed") {
             return fail("assistant_turn_failed", `The assistant turn ended as ${turn.status}.${turn.error ? ` ${turn.error}` : ""}`);
+          }
+          // Only the last turn lacks a follow-up. Never replay an answer with uncertain delivery.
+          if (turn.items.some(item => isUncertainQuestion(item) && item.question?.delivery === "async" && item.question.answers)) {
+            return fail("assistant_answer_unknown", "The assistant may not have received the answer. No follow-up turn started.");
           }
           options.access?.resolve(output, true, true);
           const file = statSync(output, { throwIfNoEntry: false });

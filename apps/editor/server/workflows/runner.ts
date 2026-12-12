@@ -290,9 +290,9 @@ export class WorkflowRunner {
     if ("error" in resolved) return end("failed", resolved.error);
     step.input = resolved.value;
     this.save(run);
-    const declaration = await this.plugins.declaration(definition.operation).catch(() => undefined);
+    const { declaration, refusal } = await stepRefusal(definition.operation, async operation =>
+      signal.aborted ? undefined : this.plugins.declaration(operation).catch(() => undefined));
     if (signal.aborted) return end(signal.reason === "cancel" ? "cancelled" : "interrupted");
-    const refusal = stepRefusal(definition.operation, declaration);
     if (refusal) return failOrStop(refusal);
     const started = await this.call(definition.operation, step.input);
     step.receipt = started.receipt;
