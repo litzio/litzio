@@ -325,6 +325,66 @@ test("timeseries previews partial rows but refuses measurements beyond the conve
   }
 });
 
+test("timeseries cache protects conversions and readers, trims by use and rebuilds after clearing", async t => {
+  const directory = path.join(fixtures, "managed-cache");
+  const [a, b, c] = ["a.csv", "b.csv", "c.csv"].map(name => path.join(fixtures, name));
+  const csv = "t,v\n1,4\n2,8\n";
+  for (const file of [a, b, c]) writeFileSync(file, csv);
+  const original = process.env.LITZIO_TIMESERIES_CACHE_BYTES;
+  let cache = createSeriesCache(directory);
+  t.after(async () => {
+    if (original === undefined) delete process.env.LITZIO_TIMESERIES_CACHE_BYTES;
+    else process.env.LITZIO_TIMESERIES_CACHE_BYTES = original;
+    await cache.close();
+  });
+  const measure = (path: string) => executeTimeseries({ action: "measure", path, signals: ["v"], start: 1, end: 3 }, null, cache);
+  const converting = measure(a);
+  assert.deepEqual(cache.clear(), { removed: 0, skipped: 1 });
+  const first = await converting;
+  assert.deepEqual(first.groups?.[0].data, [{ name: "v", count: 2, mean: 6, rms: Math.sqrt(40), min: 4, max: 8 }]);
+  const bytes = cache.info().bytes;
+  assert.ok(bytes > 0);
+  await cache.close();
+  process.env.LITZIO_TIMESERIES_CACHE_BYTES = String(bytes * 2);
+  cache = createSeriesCache(directory);
+  await measure(b);
+  assert.equal((await measure(a)).receipt.reused, true);
+  await measure(c);
+  assert.equal(cache.info().entries, 2);
+  assert.equal((await measure(a)).receipt.reused, true);
+  assert.equal((await measure(b)).receipt.reused, false);
+  assert.deepEqual(cache.clear(b), { removed: 1, skipped: 0 });
+  assert.equal((await measure(a)).receipt.reused, true);
+  assert.equal((await measure(b)).receipt.reused, false);
+  const reading = measure(a);
+  assert.deepEqual(cache.clear(), { removed: 1, skipped: 1 });
+  assert.deepEqual((await reading).groups, first.groups);
+  await measure(b);
+  await cache.close();
+
+  // A linked source directory and extension directory both contain realistic cache names.
+  const outside = path.join(fixtures, "unrelated");
+  const extensions = path.join(directory, "extensions");
+  const name = "a".repeat(32) + "-" + "b".repeat(32) + ".json";
+  for (const dir of [outside, extensions]) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, name), "keep");
+  }
+  fs.symlinkSync(outside, path.join(directory, "c".repeat(32)), "junction");
+  process.env.LITZIO_TIMESERIES_CACHE_BYTES = "1";
+  cache = createSeriesCache(directory);
+  assert.equal(cache.info().entries, 1);
+  assert.equal((await measure(b)).receipt.reused, true);
+  const rebuilt = await measure(a);
+  assert.equal(rebuilt.receipt.reused, false);
+  assert.deepEqual(rebuilt.groups, first.groups);
+  assert.equal(cache.info().entries, 1);
+  assert.deepEqual(cache.clear(), { removed: 1, skipped: 0 });
+  assert.equal(cache.info().bytes, 0);
+  for (const dir of [outside, extensions]) assert.equal(readFileSync(path.join(dir, name), "utf8"), "keep");
+  assert.equal(readFileSync(a, "utf8"), csv);
+});
+
 test("timeseries CLI sends the selection to the chosen Host and preserves Root refusals", async t => {
   const root = path.join(fixtures, "series-root");
   mkdirSync(root);
@@ -360,9 +420,22 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   assert.equal(JSON.parse(stdout).conversion.state, "ready");
   assert.equal(JSON.parse(stdout).groups[0].data[0].mean, 52);
   assert.match(progress, /Converting/);
+  async function manage(action: string, body: object, status = 0) {
+    stdout = "";
+    writeFileSync(input, JSON.stringify(body));
+    assert.equal(await runCliAsync(["timeseries", action, ...args.slice(2)]), status, stdout);
+    return JSON.parse(stdout);
+  }
+  assert.equal((await manage("cache-info", {})).entries, 1);
+  assert.equal((await manage("cache-clear", {}, 1)).code, "request");
+  assert.equal((await manage("cache-clear", { path: file })).removed, 1);
+  assert.equal((await manage("cache-info", {})).bytes, 0);
+  assert.equal((await manage("cache-clear", { all: true })).skipped, 0);
   stdout = "";
   const outside = path.join(fixtures, "outside.csv");
   writeFileSync(outside, "t,v\n1,5\n");
+  assert.equal((await manage("cache-clear", { path: outside }, 1)).code, "source");
+  stdout = "";
   writeFileSync(input, JSON.stringify({ ...query, path: outside }));
   assert.equal(await runCliAsync(args), 1);
   assert.equal(JSON.parse(stdout).code, "source");
