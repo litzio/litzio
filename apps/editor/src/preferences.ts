@@ -150,7 +150,7 @@ export function readRecentFolders(): string[] {
 }
 
 const OPEN_FOLDERS_KEY = `${brand.storagePrefix}.openFolders.v2`;
-export const EXPLORER_SORT_KEY = `${brand.storagePrefix}.explorerSort`;
+const EXPLORER_SORT_KEY = `${brand.storagePrefix}.explorerSort`;
 
 export function readExplorerSort(): ExplorerSort {
   try {

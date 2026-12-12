@@ -6,6 +6,7 @@ import { Switch } from "../components/ui/settings.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { messageText, type UiMessage } from "../ui-message.ts";
+import { FieldError } from "../ui/primitives.tsx";
 import { WorkflowRefusal } from "./workflow-requests.ts";
 import { formatWorkflowTime } from "./WorkflowRuns.tsx";
 
@@ -94,6 +95,6 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
         aria-invalid={issue ? true : undefined} aria-describedby={issue ? issueId : undefined} />
         : <span className="workflow-switch-space" aria-hidden="true" />}
     </Row>
-    {issue && <div id={issueId} role="alert" className="field-error-message workflow-trigger-error type-body">{messageText(issue)}</div>}
+    {issue && <FieldError inline id={issueId}>{messageText(issue)}</FieldError>}
   </section>;
 }

@@ -18,11 +18,6 @@
 .workflow-definition-meta > :not(.workflow-clip) { flex-shrink: 0; }
 .workflow-trigger-tooltip { overflow-wrap: anywhere; }
 .workflow-switch-space { flex: 0 0 var(--size-control); }
-.workflow-trigger-error {
-  margin-block-end: var(--space-4);
-  border: var(--border-width) solid;
-  border-radius: var(--id-radius-lg);
-}
 .workflow-approval-message { flex-basis: 100%; white-space: pre-wrap; }
 .workflow-run-link { padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
 .workflow-result { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

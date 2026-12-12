@@ -40,7 +40,7 @@ function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
   return <><time className="type-helper workflow-time" dateTime={value}>{formatWorkflowTime(start)}</time>{duration && <span>{duration}</span>}</>;
 }
 
-export type ChangeRun = (change: WorkflowChange) => void;
+type ChangeRun = (change: WorkflowChange) => void;
 
 export function RunActions({ run, change, disabled, approvalOnly = false }: {
   run: WorkflowRunSummary; change: ChangeRun; disabled: boolean; approvalOnly?: boolean;

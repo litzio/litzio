@@ -1197,7 +1197,6 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .settings-section--stacked > button { justify-self: start; }
 .settings-label p { margin: var(--space-1) 0 0; font-size: var(--font-size-xs); color: var(--id-color-text-muted); }
 .settings-label p.settings-status { font-size: var(--font-size-sm); color: var(--id-color-text); }
-.settings-group-heading { margin: var(--space-6) 0 0; padding-bottom: var(--space-3); }
 /* The info trigger sits beside the row name without growing the row; paragraphs stack in the tooltip. */
 .settings-details-tip { margin-block: calc(var(--space-1) * -1); margin-inline-start: var(--space-1); vertical-align: middle; }
 .settings-details-tip-content { flex-direction: column; align-items: flex-start; gap: var(--space-2); }
@@ -2935,13 +2934,6 @@ ul.list[data-type="taskList"] > li > label > input {
   cursor: text;
 }
 
-.message-dismiss {
-  width: var(--size-control-compact);
-  height: var(--size-control-compact);
-  min-width: var(--size-control-compact);
-  min-height: var(--size-control-compact);
-}
-
 /* A narrow document column keeps the tool row clear of a centered formula or image. */
 .figure, .equation { container-type: inline-size; }
 .object-tool-icon { display: none; }
@@ -3331,10 +3323,6 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
   border-color: var(--id-color-border-control);
   background: var(--id-color-surface-pressed);
   color: var(--id-color-text);
-}
-
-.message-dismiss {
-  font-weight: var(--font-weight-semibold);
 }
 
 /* ---- UI polish spike -------------------------------------------------------------------- */
@@ -3792,7 +3780,7 @@ span.command-menu-icon { display: inline-flex; align-items: center; justify-cont
 
 /* Field feedback uses the shared portal and positioning, outside the form flow. */
 .field-error-positioner { pointer-events: none; }
-.field-error-popover[data-slot="popover-content"], .field-error-message {
+.field-error-popover[data-slot="popover-content"] {
   width: max-content;
   max-width: min(24rem, var(--available-width, 100%));
   padding: var(--space-2) var(--space-3);

@@ -31,7 +31,7 @@ import { errorText, useAssistantConversation, type AssistantLocalSubmission } fr
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
 import type { useAssistantConversationList, ViewedConversation, AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
-export type AssistantConversationViewState = ReturnType<typeof useAssistantConversationView>;
+type AssistantConversationViewState = ReturnType<typeof useAssistantConversationView>;
 
 /**
  * One conversation as a view: the conversation's state and observation, its local submissions, the action lock and

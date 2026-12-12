@@ -4,7 +4,7 @@ import type { EditorGroups } from "../document-tabs.ts";
 
 const PREFIX = "conversation:";
 /** The editor-group tab ID of a conversation. */
-export const conversationTabId = (conversationId: string) => PREFIX + conversationId;
+const conversationTabId = (conversationId: string) => PREFIX + conversationId;
 /** The conversation a tab ID names, when it is a conversation tab. */
 export const tabConversation = (tabId: string | null | undefined) => tabId?.startsWith(PREFIX) ? tabId.slice(PREFIX.length) : undefined;
 

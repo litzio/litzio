@@ -28,7 +28,7 @@
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text);
 }
-.type-group-title, .folder-picker-label, .document-start-label, .settings-group-heading {
+.type-group-title, .folder-picker-label, .document-start-label {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text-muted);
