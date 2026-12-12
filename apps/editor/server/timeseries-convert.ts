@@ -66,7 +66,7 @@ async function convertPart(c: DuckDBConnection, csv: string, output: string, rea
   if (previous && previous.end >= start) throw timeError(offset + 1, "중복 또는 역행입니다.");
   if (reversed) throw timeError(reversed, "중복 또는 역행입니다.");
   const empty = unchecked.filter((_, i) => !counts[i]);
-  await c.run(`COPY samples TO ${literal(output)} (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 32768)`);
+  await writeSamples(c, output);
   return { start, end, rows: offset + Number(count), empty, excluded };
 }
 
@@ -125,4 +125,8 @@ export function saveManifest(dir: string, key: string, snapshot: { id: string })
   const pending = path.join(dir, snapshot.id + ".pending");
   writeFileSync(pending, JSON.stringify(snapshot));
   renameSync(pending, path.join(dir, key + ".json"));
+}
+
+export async function writeSamples(c: DuckDBConnection, output: string) {
+  await c.run(`COPY samples TO ${literal(output)} (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 32768)`);
 }

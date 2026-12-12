@@ -1,0 +1,62 @@
+import { lstatSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { commitFile, createFile, textRevision } from "@litzio/file-commit";
+import { fileActionMatchDepth } from "../shared/plugin-file-actions.ts";
+import { SeriesError, sourceRevision } from "./timeseries-cache.ts";
+import type { Reader } from "./timeseries-reader.ts";
+
+type Choice = { definition: string; definitionRevision: string; digest: string };
+type Table = { logs: Record<string, Choice & { revision: string }>; last: Record<string, Choice> };
+
+export function definitions(directory: string, reader: Reader, file: string, revision: string, resolve: (value: string) => string) {
+  const table = path.join(path.dirname(directory), "timeseries-definitions.json");
+  const { operation, definitionExtension } = reader.declaration;
+  const key = JSON.stringify([file, operation]);
+  function load() {
+    const stat = lstatSync(table, { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw new Error("Invalid definition table");
+    const text = stat && readFileSync(table, "utf8");
+    const data: Table = text === undefined ? { logs: {}, last: {} } : JSON.parse(text);
+    return { data, save() {
+      const next = JSON.stringify(data) + "\n";
+      if (text === undefined) createFile(table, next);
+      else commitFile(table, next, textRevision(text));
+    } };
+  }
+  function select(value: string): Choice {
+    const definition = resolve(value);
+    if (!definitionExtension || !fileActionMatchDepth({ extensions: [definitionExtension] }, definition)) {
+      throw new SeriesError("definition", "정의 파일 확장자를 확인하세요.");
+    }
+    return { definition, definitionRevision: sourceRevision(definition).revision, digest: reader.digest };
+  }
+  return {
+    select,
+    lookup() {
+      const { data } = load();
+      const log = data.logs[key], choice = log ?? data.last[operation];
+      if (!choice) return {};
+      if (log && log.revision !== revision) return { reason: "source-changed" };
+      if (choice.digest !== reader.digest) return { reason: "reader-changed" };
+      try {
+        const { definition, definitionRevision } = select(choice.definition);
+        if (definitionRevision !== choice.definitionRevision) return { reason: "definition-changed" };
+        return log ? { definition, definitionRevision } : { candidate: definition, definitionRevision };
+      } catch { return { reason: "definition-unavailable" }; }
+    },
+    remember(choice: Choice) {
+      const { data, save } = load();
+      data.logs[key] = { ...choice, revision };
+      data.last[operation] = choice;
+      save();
+    },
+    forget() {
+      const { data, save } = load();
+      const log = data.logs[key];
+      if (!log) return;
+      if (data.last[operation]?.definition === log.definition) delete data.last[operation];
+      delete data.logs[key];
+      save();
+    },
+  };
+}

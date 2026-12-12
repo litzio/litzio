@@ -21,6 +21,8 @@ export async function query(cache: Cache, r: Query, snapshot: Pick<Snapshot, "na
   if (r.action === "measure" && partial && (r.start < snapshot.start || r.end > snapshot.end)) {
     throw new SeriesError("converting", "요청 구간의 변환이 끝나지 않았습니다. 변환 후 다시 측정하세요.");
   }
+  if (!files.length) return r.signals.map(name => r.action === "measure"
+    ? { name, count: 0, mean: null, rms: null, min: null, max: null } : { name, columns: [] });
   const from = `FROM read_parquet([${files.map(file => literal(readPath(file))).join(",")}], hive_partitioning=false)
     WHERE ${t} >= $1 AND ${t} < $2`;
   const c = await cache.connect();
@@ -61,4 +63,21 @@ export async function query(cache: Cache, r: Query, snapshot: Pick<Snapshot, "na
       return { name, columns };
     });
   } finally { c.closeSync(); }
+}
+
+export async function readerGroups(cache: Cache, request: Query | undefined,
+  { snapshot, files }: Awaited<ReturnType<Cache["prepareReader"]>>) {
+  const names = new Set(snapshot.groups.flatMap(g => g.signals.map(s => s.name)));
+  if (request?.signals.some(name => !names.has(name))) throw new SeriesError("column", "신호 이름을 확인하세요.");
+  const groups = [];
+  for (const [group, { signals, indices, axis, start, end }] of snapshot.groups.entries()) {
+    const columns = signals.map(s => s.name);
+    const selected = request?.signals.filter(name => columns.includes(name));
+    if (request && !selected?.length) continue;
+    const data = request && selected ? await query(cache, { ...request, signals: selected },
+      { names: ["", ...columns], axis: 0, excluded: [], start: start ?? Infinity, end: end ?? -Infinity },
+      indices.map(i => files[i]), !snapshot.ready) : undefined;
+    groups.push({ group, signals, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
+  }
+  return groups;
 }

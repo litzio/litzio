@@ -1,3 +1,4 @@
+import { createPluginService } from "../../../apps/editor/server/plugin-service.ts";
 import { createSeriesCache } from "../../../apps/editor/server/timeseries-cache.ts";
 import { executeTimeseries } from "../../../apps/editor/server/timeseries.ts";
 import { RootAccess } from "../../../apps/editor/server/file-access.ts";
@@ -389,6 +390,123 @@ test("timeseries cache protects conversions and readers, trims by use and rebuil
   assert.equal(cache.info().bytes, 0);
   for (const dir of [outside, extensions]) assert.equal(readFileSync(path.join(dir, name), "utf8"), "keep");
   assert.equal(readFileSync(a, "utf8"), csv);
+});
+
+test("timeseries readers stream independent groups through the CLI and remember only completed inputs", async t => {
+  const root = path.join(fixtures, "reader-root");
+  const directory = path.join(root, "plugin");
+  mkdirSync(directory, { recursive: true });
+  const access = new RootAccess([root]);
+  const timeseries = createSeriesCache(path.join(root, "cache"));
+  const plugins = createPluginService(access, path.join(root, "state.json"), path.join(root, "assistant"),
+    undefined, path.join(root, "storage"), path.join(root, "data"));
+  const host = plugins.host!;
+  const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
+    Infinity, undefined, undefined, { timeseries, plugins }));
+  await listenForFetch(server);
+  t.after(async () => { server.close(); await timeseries.close(); await plugins.close(); });
+  const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+  const id = "fixture.stream";
+  const strings = (...keys: string[]) => ({ type: "object", required: keys,
+    properties: Object.fromEntries(keys.map(key => [key, { type: "string" }])) });
+  const status = strings("id", "state", "message");
+  const manifest = { id, name: "Stream", entry: "host.js",
+    timeseriesReaders: [{ operation: "read", extensions: [".test.bin"], definitionExtension: ".def" }],
+    operations: [
+      { id: "read", title: "Samples", inputSchema: strings("id", "path", "definition"), outputSchema: strings("id"),
+        status: { operation: "poll", input: { id: "id" } } },
+      { id: "poll", inputSchema: strings("id"), outputSchema: { ...status, properties: {
+        ...status.properties, state: { enum: ["running", "succeeded", "failed"] } } } },
+    ] };
+  writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify(manifest));
+  writeFileSync(path.join(directory, "host.js"), `
+    import {readFileSync} from "node:fs";
+    export function activate(context) {
+      const states = new Map();
+      async function convert({id,path,definition}) {
+        const groups = [
+          {axis:{kind:"explicit",name:"t"},signals:[{name:"a",kind:"step",unit:"V"}]},
+          {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"b",kind:"digital"}]}
+        ];
+        const x = Number(readFileSync(path)), y = Number(readFileSync(definition));
+        await context.appendTimeseries(id,{groups,group:0,rows:[[0,x],[1,null]]});
+        await context.appendTimeseries(id,{group:1,rows:[[1],[0]]});
+        await context.appendTimeseries(id,{group:0,rows:[[2,y]]});
+        await context.appendTimeseries(id,{group:1,rows:[[1]]});
+      }
+      return {status:()=>({available:true,message:"ok"}),dispose(){},operations:{
+        read(input) {
+          const {id}=input;
+          states.set(id,"running");
+          convert(input).then(()=>states.set(id,"succeeded"),()=>states.set(id,"failed"));
+          return {id};
+        },
+        poll({id}) {return {id,state:states.get(id),message:""}}
+      }};
+    }`);
+  await plugins.start();
+  const file = path.join(root, "sample.TEST.BIN"), definition = path.join(root, "a.def");
+  const other = path.join(root, "next.test.bin");
+  writeFileSync(file, "2");
+  writeFileSync(other, "3");
+  writeFileSync(definition, "6");
+  const input = path.join(root, "request.json");
+  let stdout = "";
+  const write = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return write(text);
+    stdout += text; return true;
+  });
+  async function run(action: string, body: object, exit = 0) {
+    stdout = "";
+    writeFileSync(input, JSON.stringify(body));
+    assert.equal(await runCliAsync(["timeseries", action, "--input", input, "--host", origin, "--json"]), exit, stdout);
+    return JSON.parse(stdout);
+  }
+  const target = { path: file, reader: id + ".read" };
+  const request = { ...target, definition, signals: ["a", "b"], start: 0, end: 3 };
+  const lookup = (file = target.path) => run("definition", { ...target, path: file, mode: "get" });
+  await host.invoke("register", { directory });
+  assert.deepEqual((await run("readers", { path: file })).readers, []);
+  await host.invoke("install", { directory });
+  const [reader] = (await run("readers", { path: file })).readers;
+  assert.deepEqual([reader.operation, reader.depth, reader.title], [target.reader, 2, "Samples"]);
+  assert.equal((await run("definition", { ...target, definition, mode: "save" }, 1)).code, "definition");
+  const first = await run("info", request);
+  assert.equal(first.conversion.state, "partial");
+  assert.equal(first.groups[1].axis.end, undefined);
+  const stats = await run("measure", request);
+  assert.equal(stats.groups[0].data[0].mean, 4);
+  assert.equal(stats.groups[0].data[0].count, 2);
+  assert.equal(stats.groups[1].axis.end, 1);
+  assert.equal(stats.groups[1].data[0].count, 3);
+  const view = await run("view", { ...request, width: 3, signals: ["a"] });
+  assert.equal(view.groups[0].data[0].columns[1].gapBefore, true);
+  assert.equal(view.groups.length, 1);
+  assert.equal((await lookup()).definition, definition);
+  assert.equal((await lookup(other)).candidate, definition);
+  assert.equal((await run("info", target, 1)).code, "definition");
+  const outside = path.join(fixtures, "outside.def");
+  writeFileSync(outside, "2");
+  assert.equal((await run("info", { ...target, definition: outside }, 1)).code, "source");
+  assert.equal((await run("info", { ...target, path: other }, 1)).code, "definition");
+  const auto = await executeTimeseries({ ...target, action: "info" }, access, timeseries, undefined, host);
+  assert.equal(auto.receipt.reused, true);
+  writeFileSync(definition, "10");
+  assert.equal((await lookup()).reason, "definition-changed");
+  assert.equal((await run("measure", request)).groups[0].data[0].mean, 6);
+  writeFileSync(file, "20");
+  assert.equal((await lookup()).reason, "source-changed");
+  assert.equal((await run("measure", request)).groups[0].data[0].mean, 15);
+  await run("definition", { ...target, mode: "delete" });
+  assert.equal((await lookup(other)).candidate, undefined);
+  await run("definition", { ...target, definition, mode: "save" });
+  assert.equal((await lookup()).definition, definition);
+  writeFileSync(other, "bad");
+  assert.equal((await run("info", { ...target, path: other, definition }, 1)).code, "reader");
+  assert.equal((await lookup(other)).definition, undefined);
+  await host.invoke("disable", { id });
+  assert.equal((await run("info", request, 1)).code, "reader");
 });
 
 test("timeseries CLI sends the selection to the chosen Host and preserves Root refusals", async t => {

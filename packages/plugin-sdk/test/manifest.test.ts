@@ -249,3 +249,22 @@ test('SDK advertises the feedback parts and uses public error messages in screen
   assert.equal(error.code, 'invalid_group');
   assert.equal(error.message, 'Choose a measurement group.');
 });
+
+test("screenless timeseries readers require a titled read operation, matching inputs and an id status pair", () => {
+  const field = { type: "string" };
+  const job = { type: "object", properties: { id: field }, required: ["id"] };
+  const read = { id: "read", title: "Read", inputSchema: { ...job, properties: { id: field, path: field } },
+    outputSchema: job, status: { operation: "poll", input: { id: "id" } } };
+  const poll = { id: "poll", inputSchema: job, outputSchema: { type: "object", required: ["id", "state", "message"],
+    properties: { id: field, state: { enum: ["running", "succeeded"] }, message: field } } };
+  const reader = { operation: "read", extensions: [".data.bin"] };
+  const parse = (timeseriesReaders: unknown[], overrides = {}) => validateManifest({
+    ...card, screen: undefined, operations: [{ ...read, ...overrides }, poll], timeseriesReaders,
+  });
+  assert.deepEqual(parse([reader]).contributes.timeseriesReaders, [reader]);
+  assert.throws(() => parse([reader, reader]));
+  for (const change of [{ operation: "missing" }, { extensions: ["bin"] }, { extensions: [".a", ".a"] },
+    { definitionExtension: ".def" }]) assert.throws(() => parse([{ ...reader, ...change }]));
+  for (const change of [{ title: undefined }, { effect: "write" }, { status: undefined }, { scope: "folder" },
+    { inputSchema: job }, { outputSchema: {} }]) assert.throws(() => parse([reader], change));
+});

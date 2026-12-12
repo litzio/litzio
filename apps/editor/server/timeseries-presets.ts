@@ -16,7 +16,7 @@ const pluginName = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*\/[a-z][a-
 const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preset-save"), name, preset: layout, overwrite: z.boolean().optional() }),
   z.strictObject({ action: z.literal("preset-delete"), name }),
-  z.strictObject({ action: z.literal("preset-list"), path: column, timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
+  z.strictObject({ action: z.literal("preset-list"), path: column, reader: column.optional(), definition: column.nullish(), timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
 ]);
 
 export function presetRequest(input: unknown) {
@@ -78,7 +78,7 @@ function userNames(directory: string, selected?: string) {
 }
 
 export function listPresets(directory: string, columns: string[], selected?: string,
-  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback = columns[0]) {
+  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback: string | null = columns[0]) {
   const entries = plugins.map(item => ({
     ...item, source: "plugin" as const, name: item.plugin + "/" + item.id,
   })).filter(item => !selected || item.name === selected);
@@ -104,7 +104,7 @@ export function listPresets(directory: string, columns: string[], selected?: str
     for (const signal of new Set(preset.graphs.flatMap(graph => graph.signals))) {
       (signal !== axis && available.has(signal) ? matched : missing).push(signal);
     }
-    const reason = !available.has(axis) ? "missing-axis" : !matched.length ? "no-match" : undefined;
+    const reason = (fallback === null ? preset.timeColumn !== undefined : !available.has(axis!)) ? "missing-axis" : !matched.length ? "no-match" : undefined;
     if (reason) {
       if (selected) return { candidates: [], reason, matched, missing, revision };
       continue;

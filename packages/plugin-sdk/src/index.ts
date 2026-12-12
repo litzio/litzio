@@ -24,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.50.0";
+export const SDK_VERSION = "0.52.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -94,15 +94,25 @@ export const GITHUB_TRACKS = ["release", "branch"] as const;
 export type GitHubTrack = typeof GITHUB_TRACKS[number];
 const githubSource = z.string().refine(value => !!parseGitHubSource(value), "Expected a public GitHub address: https://github.com/<owner>/<repo> or https://github.com/<owner>/<repo>/tree/<ref>/<folder>");
 const manifestVersion = z.string().refine(nonEmptyLine, "Expected a non-empty single-line version");
+const extension = z.string().regex(/^(?:\.[a-z0-9]+)+$/);
 const fileAction = z.strictObject({
   id,
   label: z.string().refine(nonEmptyLine, "Expected a non-empty single-line label").transform(value => value.trim()),
   icon: z.enum(SCREEN_ICONS).default("FileText"),
-  extensions: z.array(z.string().regex(/^(?:\.[a-z0-9]+)+$/)).min(1)
+  extensions: z.array(extension).min(1)
     .refine(values => new Set(values).size === values.length, "Duplicate file extension"),
   screenId: id.default("main"),
   openByDefault: z.boolean().default(false),
 });
+const timeseriesReader = z.strictObject({
+  operation: id, extensions: fileAction.shape.extensions, definitionExtension: extension.optional(),
+});
+export type TimeseriesGroup = {
+  axis: { kind: "explicit"; name: string } | { kind: "uniform"; start: number; interval: number };
+  signals: { name: string; kind: "analog" | "step" | "digital"; unit?: string; description?: string }[];
+};
+export type TimeseriesBatch = { groups?: TimeseriesGroup[]; group: number; rows: (number | null)[][] };
+
 const timeseriesPreset = z.strictObject({
   id,
   label: fileAction.shape.label,
@@ -116,8 +126,25 @@ const additionalScreen = z.strictObject({
   icon: z.enum(SCREEN_ICONS).default("LayoutDashboard"),
   entry: z.string().min(1),
 });
-const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1).optional(),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),timeseriesPresets:z.array(timeseriesPreset).default([]),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => {
+const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1).optional(),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),timeseriesReaders:z.array(timeseriesReader).default([]),timeseriesPresets:z.array(timeseriesPreset).default([]),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => {
   checkOperationPairs(card.operations, ctx);
+  const readers = new Set<string>();
+  card.timeseriesReaders.forEach(({ operation, definitionExtension }, index) => {
+    const op = card.operations.find(item => item.id === operation);
+    const status = card.operations.find(item => item.id === op?.status?.operation);
+    const fields = definitionExtension ? ["id", "path", "definition"] : ["id", "path"];
+    const accepts = (schema: Record<string, unknown>, names: string[]) =>
+      schema.type === "object" && names.every(name => record(record(schema.properties)[name]).type === "string") &&
+      requiredNames(schema).every(name => names.includes(name));
+    if (readers.has(operation) || !op?.title || op.effect !== "read" || op.scope !== "host" ||
+        !accepts(op.inputSchema, fields) || !accepts(op.outputSchema, ["id"]) || !requiredNames(op.outputSchema).includes("id") ||
+        !status || status.scope !== "host" || !accepts(status.inputSchema, ["id"]) ||
+        op.status?.input.id !== "id" || Object.keys(op.status.input).length !== 1) {
+      ctx.addIssue({ code: "custom", path: ["timeseriesReaders", index, "operation"],
+        message: "Expected a unique titled Host read operation with string id, path and declared definition, returning id and paired with status by id" });
+    }
+    readers.add(operation);
+  });
   if (card.screen) return;
   for (const key of ["screens", "fileActions"] as const) {
     if (card[key].length) ctx.addIssue({ code: "custom", path: [key], message: "Declare screen before adding " + key });
@@ -172,7 +199,7 @@ export function validateManifest(input:unknown) {
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
  if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
  return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:SCREEN_ICONS.includes(card.icon as any)?undefined:card.icon,settingsSchema:card.settingsSchema,secrets:card.secrets,
- contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesPresets:card.timeseriesPresets,screens}};
+ contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesReaders:card.timeseriesReaders,timeseriesPresets:card.timeseriesPresets,screens}};
 }
 export type PluginManifest=ReturnType<typeof validateManifest>;
 export type OperationDefinition=z.infer<typeof operation>;
@@ -190,6 +217,8 @@ export const statusSchema=z.strictObject({available:z.boolean(),message:z.string
 /** Shell-free launch descriptor for this Host's official CLI. Append command arguments. */
 export type PluginCli = Readonly<{ bin: string; args: readonly string[] }>;
 export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
+ /** Await each batch before sending the next. Host SDK 0.52.0+. */
+ appendTimeseries(id: string, batch: TimeseriesBatch): Promise<void>;
  /** Window notifications owned by this Host activation. Requires Host SDK 0.33.0+. */
  notify(notification: PluginNotification): Promise<void>;
  clearNotification(id: string): Promise<void>;

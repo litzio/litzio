@@ -1,7 +1,7 @@
 import type { FileActionContribution } from "@litzio/plugin-sdk";
 
 /** Number of dot-separated segments in the most specific extension matching `path`, or 0. */
-export function fileActionMatchDepth(action: FileActionContribution, path: string): number {
+export function fileActionMatchDepth(action: Pick<FileActionContribution, "extensions">, path: string): number {
   const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1).toLowerCase();
   let best = 0;
   for (const extension of action.extensions) {

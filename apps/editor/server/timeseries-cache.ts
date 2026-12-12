@@ -1,3 +1,4 @@
+import { convertReader, type ReaderInput, type ReaderSnapshot } from "./timeseries-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { detect, SeriesError, type Csv, type Reading } from "./timeseries-csv.ts";
@@ -13,9 +14,9 @@ const hash = (key: unknown) => createHash("sha256").update(JSON.stringify(key)).
 type Parts = { id: string; parts: number };
 type Job = { revision: string; first: Promise<Parts>; latest?: Parts; error?: unknown };
 
-function sourceRevision(file: string) {
+export function sourceRevision(file: string) {
   const stat = statSync(file, { bigint: true });
-  if (!stat.isFile() || path.extname(file).toLowerCase() !== ".csv") throw new SeriesError("source", "일반 CSV 파일을 선택하세요.");
+  if (!stat.isFile()) throw new SeriesError("source", "일반 파일을 선택하세요.");
   return { size: Number(stat.size), revision: hash([file, String(stat.size), String(stat.mtimeNs)]) };
 }
 
@@ -46,6 +47,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
   let last: { request: string; reading: Reading } | undefined;
   async function prepare(file: string, timeColumn: string | undefined, check: () => void, csv?: Csv, preview?: boolean) {
     if (closed) throw new Error("Host closing");
+    if (path.extname(file).toLowerCase() !== ".csv") throw new SeriesError("source", "일반 CSV 파일을 선택하세요.");
     const { size, revision } = sourceRevision(file);
     const request = hash([revision, csv, timeColumn]);
     const reading = !preview && last?.request === request ? last.reading : detect(file, size, timeColumn, csv, preview);
@@ -56,9 +58,18 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       (dir, id, verify, publish) => convert(connect, file, size, reading, dir, key, id, verify, publish, chunkSize));
   }
 
+  function prepareReader(input: ReaderInput, check: () => void, remember?: () => void, completedOnly = false) {
+    const { file, reader, definitionRevision } = input;
+    const { size, revision } = sourceRevision(file);
+    const key = revision + "-" + hash(["reader", reader.declaration.operation, reader.digest, definitionRevision]);
+    return prepareParts<ReaderSnapshot>(file, size, revision, key, check, saved => saved.ready,
+      (dir, id, verify, publish) => convertReader(connect, input, dir, key, id, verify, publish, remember), completedOnly);
+  }
+
   async function prepareParts<T extends Parts>(file: string, size: number, revision: string, key: string, check: () => void,
     valid: (snapshot: T) => boolean,
-    run: (dir: string, id: string, verify: () => void, publish: (snapshot: T) => void) => Promise<void>) {
+    run: (dir: string, id: string, verify: () => void, publish: (snapshot: T) => void) => Promise<void>, completedOnly = false) {
+    check();
     const dir = path.join(directory, hash(file));
     const manifest = path.join(dir, key + ".json");
     const verify = () => {
@@ -72,6 +83,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
     mkdirSync(dir, { recursive: true });
     if (!folder(dir)) throw new Error("Invalid cache directory");
     let job = jobs.get(manifest);
+    if (completedOnly && job) throw new SeriesError("definition", "완성된 변환본이 필요합니다.");
     for (const [name, other] of jobs) {
       if (path.dirname(name) === dir && other.revision !== revision && other.error) jobs.delete(name);
     }
@@ -93,6 +105,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
         storage.touch(manifest);
         return { snapshot: cached, files: files(cached), size, revision, reused: true, verify, release: storage.acquire(manifest) };
       }
+      if (completedOnly) throw new SeriesError("definition", "완성된 변환본이 필요합니다.");
       let resolve!: (value: Parts) => void;
       let reject!: (error: unknown) => void;
       const first = new Promise<Parts>((ok, fail) => { resolve = ok; reject = fail; });
@@ -127,7 +140,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
   }
 
   return {
-    prepare, connect,
+    prepare, prepareReader, connect, directory,
     info: storage.info,
     clear: (file?: string) => storage.clear(file && hash(file)),
     async close() {
