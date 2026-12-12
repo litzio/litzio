@@ -55,6 +55,29 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 
 Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
 
+### 사용자 프리셋
+
+[ADR-0027 결정 1·2·6](../adr/0027-timeseries-presets-readers.md)에 따라 Host 사용자 데이터의 `timeseries-presets/`에 배치만 `<name>.json`으로 저장한다. UTF-8이며 캐시 비우기와 자동 정리 대상에서 제외한다. 위와 같은 HTTP 경로와 CLI 호출을 쓰며 CLI는 변환 완료를 기다리지 않는다.
+
+| 작업 | action 및 CLI 하위 명령 | 입력 | 성공 결과 |
+| --- | --- | --- | --- |
+| timeseries.preset-save | preset-save | `{name,preset,overwrite?}` | `name`, 저장한 `path`, 파일 내용의 SHA-256 `revision` |
+| timeseries.preset-list | preset-list | `{path,timeColumn?,name?}` | 일치 비율 내림차순의 `candidates` |
+| timeseries.preset-delete | preset-delete | `{name}` | 삭제한 `name` |
+
+저장과 삭제의 성공 receipt에는 operation·outcome과 성공 결과를 담는다. 같은 이름은 불리언 `overwrite: true`로만 덮어쓴다. 조회 receipt에는 operation·outcome, 요청 path와 지정한 name, CSV revision과 reused를 담는다.
+
+저장 요청 예시
+
+```json
+{"name":"기본","preset":{"timeColumn":"Elapsed","graphs":[{"signals":["A","B"],"y":[-5,5]},{"signals":["C"]}],"collapsed":["table"]}}
+```
+
+- `graphs`와 각 그래프의 `signals`는 비어 있지 않은 배열이며 순서를 보존한다. 선택 항목인 `y`는 작은 값부터 유한한 수 두 개이며 생략하면 자동 범위다. `collapsed`는 접을 영역 `signals`, `table`을 중복 없이 담으며 생략할 수 있다.
+- 조회 입력의 path와 timeColumn에는 Root 검사를 포함한 `info` 규칙을 적용한다. 프리셋마다 전체 열에서 배치의 timeColumn(생략하면 CSV 기본 축)을 빼고 신호 이름을 정확히 비교한다. 축을 바꿔 적용하려면 새 축으로 `info`에 성공해야 한다. 후보 조회는 새 축의 증가 여부까지 검사하지 않는다.
+- 후보는 `{source:"user",name,preset,revision,matched,missing,ratio}`다. 원래 배치와 프리셋 파일 revision, 처음 나온 순서로 중복을 뺀 일치·누락 이름, 전체 요청 이름 중 일치한 비율을 준다. 동률이면 이름순이다. 시간축 열이 없거나 일치 신호가 없으면 제외한다. name을 지정하면 그 파일만 같은 기준으로 비교한다. 제외된 경우 빈 candidates와 함께 `reason`(`missing-axis` 또는 `no-match`), matched, missing, 프리셋 revision을 준다.
+- 빈 이름·앞뒤 공백·경로 구분자·`..`·끝의 점·Windows 금지 문자와 예약 이름, 빈 열 이름, 잘못된 형식과 알 수 없는 필드는 `request`로 거절한다. 덮어쓰기 미지정 충돌, 조회·삭제할 이름 부재, 저장된 배치 형식 오류, 폴더나 파일의 링크는 `preset`으로 거절한다(HTTP 400, refused). 파일 입출력 실패는 `engine`이다.
+
 ### 캐시 관리
 
 같은 HTTP 경로와 CLI의 `timeseries` 하위 명령을 사용한다. 다음은 CLI의 `--input` 파일 내용이다. HTTP에서는 여기에 하위 명령 이름을 `action`으로 넣는다.

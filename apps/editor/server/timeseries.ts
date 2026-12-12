@@ -1,5 +1,6 @@
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
 import { createSeriesCache, literal, readPath, SeriesError } from "./timeseries-cache.ts";
+import { changePreset, listPresets, presetRequest } from "./timeseries-presets.ts";
 
 type Cache = ReturnType<typeof createSeriesCache>;
 type Query = { action: "view" | "measure"; signals: string[]; start: number; end: number; width?: number };
@@ -58,14 +59,36 @@ async function query(cache: Cache, r: Query, { snapshot, files, size }: Awaited<
   } finally { c.closeSync(); }
 }
 
-export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache) {
+export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string) {
   let operation = "timeseries";
   try {
     const resolve = (source: string) => {
       try { return canonicalFilePath(accessPath(source, access)); }
       catch { throw new SeriesError("source", "Host에서 읽을 수 있는 CSV 파일을 선택하세요."); }
     };
+    function prepare(r: { path: string; timeColumn?: string }) {
+      const file = resolve(r.path);
+      return cache.prepare(file, r.timeColumn, () => {
+        if (resolve(r.path) !== file) throw new SeriesError("changed", "파일 경로가 바뀌었습니다. 다시 조회하세요.");
+      });
+    }
     if (input && typeof input === "object" && "action" in input) {
+      if (input.action === "preset-save" || input.action === "preset-delete" || input.action === "preset-list") {
+        operation += "." + input.action;
+        const r = presetRequest(input);
+        if (!presets) throw new Error("Missing preset directory");
+        if (r.action !== "preset-list") {
+          const result = changePreset(presets, r);
+          return { receipt: { operation, outcome: "success", ...result }, ...result };
+        }
+        const prepared = await prepare(r);
+        try {
+          const result = listPresets(presets, prepared.snapshot.names, r.name);
+          prepared.verify();
+          return { receipt: { operation, outcome: "success", path: r.path, name: r.name,
+            revision: prepared.revision, reused: prepared.reused }, ...result };
+        } finally { prepared.release(); }
+      }
       if (input.action === "cache-info") {
         operation += ".cache-info";
         return { receipt: { operation, outcome: "success" }, ...cache.info() };
@@ -84,10 +107,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
     }
     validate(input);
     operation += "." + input.action;
-    const file = resolve(input.path);
-    const prepared = await cache.prepare(file, input.timeColumn, () => {
-      if (resolve(input.path) !== file) throw new SeriesError("changed", "파일 경로가 바뀌었습니다. 다시 조회하세요.");
-    });
+    const prepared = await prepare(input);
     try {
       const { snapshot: s, size, revision, reused } = prepared;
       const data = input.action === "info" ? undefined : await query(cache, input, prepared);

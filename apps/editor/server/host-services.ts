@@ -13,6 +13,7 @@ import { createWorkflowService, workflowPlugins } from "./workflows/service.ts";
 
 export type HostServices = {
   timeseries?: ReturnType<typeof createSeriesCache>;
+  timeseriesPresets?: string;
   documents?: DocumentThread;
   assistant?: ReturnType<typeof createAssistantHost>;
   plugins?: ReturnType<typeof createPluginService>;
@@ -41,7 +42,7 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { access, assistant: getAssistant, warn: options?.warn });
   return {
     resetPaths: resetHostPaths(paths),
-    timeseries, documents, highlights, openFile, workflows,
+    timeseries, timeseriesPresets: paths.timeseriesPresets, documents, highlights, openFile, workflows,
     plugins, views,
     get assistant() { return getAssistant(); },
     close() {

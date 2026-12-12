@@ -18,6 +18,10 @@ type Snapshot = {
 };
 type Job = { revision: string; first: Promise<Snapshot>; latest?: Snapshot; error?: unknown };
 
+export function defaultAxis(names: string[]) {
+  return Math.max(0, names.findIndex(n => /elapsed/i.test(n)));
+}
+
 function header(line: Buffer, timeColumn?: string) {
   const names = new TextDecoder().decode(line).trim().split(",")
     .map(name => name.trim().replace(/^"([^"]+)"$/, "$1"));
@@ -25,7 +29,7 @@ function header(line: Buffer, timeColumn?: string) {
       names.some(name => !name || /["\0\uFFFD]/.test(name) || !Number.isNaN(Number(name)) || /^nan$/i.test(name))) {
     throw new SeriesError("csv", "첫 줄에 서로 다른 시간축과 신호 이름을 입력하세요. 이름에는 쉼표와 큰따옴표를 쓸 수 없습니다.");
   }
-  const axis = timeColumn === undefined ? Math.max(0, names.findIndex(n => /elapsed/i.test(n))) : names.indexOf(timeColumn);
+  const axis = timeColumn === undefined ? defaultAxis(names) : names.indexOf(timeColumn);
   if (axis < 0) throw new SeriesError("column", "지정한 시간축 열이 없습니다.");
   return { names, axis };
 }
