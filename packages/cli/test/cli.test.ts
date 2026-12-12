@@ -353,7 +353,11 @@ test("timeseries cache protects conversions and readers, trims by use and rebuil
   assert.equal(cache.info().entries, 2);
   assert.equal((await measure(a)).receipt.reused, true);
   assert.equal((await measure(b)).receipt.reused, false);
-  assert.deepEqual(cache.clear(b), { removed: 1, skipped: 0 });
+  // The Host resolves the caller's path spelling before computing the cache key.
+  const target = process.platform === "win32" ? b.toUpperCase() : b;
+  assert.deepEqual(await executeTimeseries({ action: "cache-clear", path: target }, null, cache), {
+    receipt: { operation: "timeseries.cache-clear", outcome: "success", path: target }, removed: 1, skipped: 0,
+  });
   assert.equal((await measure(a)).receipt.reused, true);
   assert.equal((await measure(b)).receipt.reused, false);
   const reading = measure(a);
