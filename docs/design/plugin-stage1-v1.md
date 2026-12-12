@@ -1,12 +1,12 @@
 # 플러그인 실행·제작 계약
 
 - Status: Implemented
-- Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-11 — 조건부 화면 열기의 최소 SDK를 배포 버전·공개 타입과 대조하고 지원 Host의 동작을 `plugin-multi-screens` production HTTP 브라우저 검사에서 확인했다.
+- Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
+- Last verified: 2026-12-12 — SDK 신분증 검사와 `plugin-settings-tabs`에서 화면 없는 플러그인의 게시·설치, 설정 스위치와 화면 진입점 제외를 확인했다.
 
 ## 현재 범위
 
-플러그인은 대상 Host의 Node 하위 프로세스에서 실행되고 자기 React 화면 코드를 제공한다. 설치·신뢰·활성·설정·비밀값·비서 스킬·공용 작업·receipt·reload·앱에 실은 npm과 번들러를 유지한다. Core의 문서 의미와 공식 write path는 플러그인이 재구현하지 않는다.
+플러그인은 대상 Host의 Node 하위 프로세스에서 실행된다. 화면을 제공할 때는 자기 React 화면 코드를 포함한다. 설치·신뢰·활성·설정·비밀값·비서 스킬·공용 작업·receipt·reload·앱에 실은 npm과 번들러를 유지한다. Core의 문서 의미와 공식 write path는 플러그인이 재구현하지 않는다.
 
 ### 기능별 최소 SDK 버전
 
@@ -51,6 +51,7 @@
 | 화면 탭이 없을 때만 열기 | 0.47.0 | `openScreen(id, {ifAbsent: true})`. 이전 Host는 옵션을 무시하고 일반 열기를 적용한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 초점을 유지하며 화면 탭 열기 | 0.48.0 | `openScreen(id, {preserveFocus: true})`. 새 탭은 다른 그룹에만 연다. 이전 Host는 이 옵션을 무시한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 화면 우클릭 메뉴 항목 묶음 | 0.48.0 | `ui.ContextMenu`의 `actions[].group`으로 지정한 서로 다른 묶음 사이에 공통 구분선을 표시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
+| 화면 없는 플러그인 | 0.50.0 | `screen`을 생략하면 `--min-sdk 0.50.0` 이상으로 게시한다. |
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
@@ -62,7 +63,11 @@
 
 ## 신분증
 
-최소 artifact는 `litzio-plugin.json`, `host.mjs`, `screen.jsx`다.
+신분증 `litzio-plugin.json`과 `entry`가 가리키는 처리 코드는 필수다. 대표 화면 `screen`은 선택 사항이다. 화면이 없으면 `operations`, `skills`, `timeseriesPresets` 중 적어도 하나에 항목이 있어야 한다. 추가 화면 `screens`와 화면을 여는 `fileActions`의 각 항목에는 대표 화면이 필요하다.
+
+화면 없는 플러그인은 SDK의 `contributes.screens`가 빈 배열이다. 설치·검증·활성화·다시 읽기·게시에서 화면 컴파일을 건너뛰고 `plugins bundle`은 빈 파일 목록을 반환한다. 처리 코드와 설정·신뢰·공개 작업·상태 확인의 검사는 그대로 적용한다. 화면 전용 handler를 둘 수 없으므로 모든 작업을 선언한다.
+
+다음은 대표 화면이 있는 신분증 예다.
 
 ```json
 {"id":"local.example","name":"Example","version":"0.1.0","icon":"ChartColumn","entry":"host.mjs","screen":"screen.jsx"}
@@ -94,7 +99,7 @@ SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(�
 
 ### 시계열 프리셋 (#2455)
 
-최상위 선택 배열 `timeseriesPresets`는 SDK가 `contributes.timeseriesPresets`로 정규화한다. 생략하면 빈 배열이다. 기존 처리 코드와 화면은 필수다.
+최상위 선택 배열 `timeseriesPresets`는 SDK가 `contributes.timeseriesPresets`로 정규화한다. 생략하면 빈 배열이다. 프리셋만 제공해도 처리 코드는 필요하다.
 
 ```json
 {"timeseriesPresets":[{"id":"start","label":"시동","file":"sets/start.json"}]}
@@ -381,6 +386,8 @@ HTTP·CLI JSON·비서 도구는 기존 `{errorKind,error,receipt}`를 유지하
 표식 없는 예외·출력 schema 불일치·프로세스 종료에는 Host가 `Plugin operation failed. Check plugin settings and the target.`를, RPC timeout에는 `Operation timed out. Check the service connection.`를 반환한다. 일반 write 실패 안내에는 `Check the target before retrying a write.`를 덧붙인다. `PluginOperationError(kind)`에는 auth/forbidden/not_found/unavailable 등 kind에 따라 Host 고정 문구를 사용한다. 비활성·미등록은 `Operation unavailable or plugin disabled`, 불러올 때 확인한 artifact 변경·미신뢰는 `Artifact changed; reload the plugin`으로 거부한다. 전용 비서 도구는 admission 거부 시 unavailable/forbidden을 안내한다. 비서 결과는 failed를 unavailable로, refused outcome을 failure로 정규화하며 code/message/inputIssues를 보존한다.
 
 ## 제작과 설치
+
+기본 scaffold에는 화면이 있다. 화면 없이 제작하려면 신분증에서 `screen`을 빼고 화면 파일을 제외한다. 예를 들어 인사말 예제의 공개 작업은 그대로 CLI로 호출할 수 있다.
 
 CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. scope:folder 작업은 아직 지원하지 않는다. 비서용 제작 안내는 플러그인 기능이 있는 Host가 비서 작업 폴더에 두는 스킬 `.agents/skills/litzio-authoring/SKILL.md`이며(내용은 Host 배포물에 포함된 안내 하나에서 만든다), 메시지마다 붙이지 않고 플러그인을 만들거나 고치기 전에 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
 

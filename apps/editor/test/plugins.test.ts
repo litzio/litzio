@@ -2562,6 +2562,31 @@ test("registration trust survives updates and restart, but not removal", async (
 
 
 
+test("a screenless plugin validates and serves its health check without a screen bundle", async t => {
+  const root = testDirectory(t, "litzio-operations-");
+  const host = new PluginHost(path.join(root, "state.json"), {});
+  const directory = path.join(root, "plugin"), id = "fixture.operations";
+  mkdirSync(directory);
+  writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({
+    id, name: "Operations", entry: "host.mjs", operations: [{ id: "check" }], healthCheck: "check",
+  }));
+  writeFileSync(path.join(directory, "host.mjs"), `export function activate() {
+    return {operations:{check:()=>({ok:true,message:"Ready"})},status:()=>({available:true,message:"Ready"}),dispose(){}};
+  }`);
+  try {
+    assert.equal((await host.invoke("validate", { directory }) as { valid: boolean }).valid, true);
+    assert.deepEqual((await host.invoke("bundle", { directory }) as { files: unknown[] }).files, []);
+    await host.invoke("install", { directory });
+    assert.deepEqual(host.viewScreens(), []);
+    const reload = await host.invoke("reload", { id }) as { receipt: { outcome: string } };
+    assert.equal(reload.receipt.outcome, "success");
+    const reply = await host.invokeAssistantOperation(id + ".check", {});
+    assert.deepEqual("result" in reply && reply.result, { ok: true, message: "Ready" });
+  } finally {
+    await host.close();
+  }
+});
+
 test("screen code is active-only, reloads local JSX, reports compiler failures and accepts arbitrary JSON", async t => {
   const root = testDirectory(t, "litzio-screen-code-");
   const host = new PluginHost(path.join(root, "state.json"), { });
