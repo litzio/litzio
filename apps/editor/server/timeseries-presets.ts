@@ -16,13 +16,17 @@ const pluginName = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*\/[a-z][a-
 const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preset-save"), name, preset: layout, overwrite: z.boolean().optional() }),
   z.strictObject({ action: z.literal("preset-delete"), name }),
-  z.strictObject({ action: z.literal("preset-list"), path: column, reader: column.optional(), definition: column.nullish(), timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
+  z.strictObject({ action: z.literal("preset-list"), path: column.optional(), csv: layout.shape.csv, reader: column.optional(), definition: column.nullish(), timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
 ]);
 
 export function presetRequest(input: unknown) {
   const parsed = request.safeParse(input);
   if (!parsed.success) throw new SeriesError("request", "프리셋 이름과 배치, 요청 항목을 확인하세요.");
-  return parsed.data;
+  const r = parsed.data;
+  if (r.action === "preset-list" && (!r.path && (r.name || r.csv || r.timeColumn || r.reader || r.definition !== undefined) || r.csv?.axis && r.timeColumn)) {
+    throw new SeriesError("request", "프리셋 조회 경로와 가로축을 확인하세요.");
+  }
+  return r;
 }
 
 function directoryExists(directory: string) {
@@ -77,16 +81,13 @@ function userNames(directory: string, selected?: string) {
     .map(file => file.slice(0, -5)).filter(value => name.safeParse(value).success).sort();
 }
 
-export function listPresets(directory: string, columns: string[], selected?: string,
-  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback: string | null = columns[0]) {
+function inventory(directory: string, selected?: string, plugins: ReturnType<typeof readTimeseriesPresets> = []) {
   const entries = plugins.map(item => ({
     ...item, source: "plugin" as const, name: item.plugin + "/" + item.id,
   })).filter(item => !selected || item.name === selected);
   const pluginOnly = selected?.includes("/");
   if (pluginOnly && !entries.length) throw new SeriesError("preset", "조회할 프리셋이 없습니다.");
   const invalid: string[] = [];
-  const available = new Set(columns);
-  const candidates = [];
   const users = [];
   for (const name of userNames(directory, selected)) {
     try {
@@ -97,14 +98,31 @@ export function listPresets(directory: string, columns: string[], selected?: str
       continue;
     }
   }
-  for (const entry of [...users, ...entries]) {
+  return { entries: [...users, ...entries], invalid };
+}
+
+export function listReadings(directory: string, plugins?: ReturnType<typeof readTimeseriesPresets>) {
+  const { entries } = inventory(directory, undefined, plugins);
+  return entries.filter(entry => entry.preset.csv).map(entry => ({
+    name: entry.name, source: entry.source, csv: entry.preset.csv, timeColumn: entry.preset.timeColumn,
+    ...(entry.source === "plugin" && { label: entry.label, pluginName: entry.pluginName }),
+  }));
+}
+
+export function listPresets(directory: string, columns: string[], selected?: string,
+  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback: string | null = columns[0], automatic = fallback, reader = false) {
+  const { entries, invalid } = inventory(directory, selected, plugins);
+  const available = new Set(columns);
+  const candidates = [];
+  for (const entry of entries) {
     const { preset, revision } = entry;
-    const axis = preset.timeColumn ?? fallback;
+    const axis = reader || preset.csv?.axis ? null : preset.timeColumn ?? (preset.csv ? automatic : fallback);
     const matched: string[] = [], missing: string[] = [];
     for (const signal of new Set(preset.graphs.flatMap(graph => graph.signals))) {
       (signal !== axis && available.has(signal) ? matched : missing).push(signal);
     }
-    const reason = (fallback === null ? preset.timeColumn !== undefined : !available.has(axis!)) ? "missing-axis" : !matched.length ? "no-match" : undefined;
+    const missingAxis = reader ? preset.csv !== undefined || preset.timeColumn !== undefined : axis !== null && !available.has(axis);
+    const reason = missingAxis ? "missing-axis" : !matched.length ? "no-match" : undefined;
     if (reason) {
       if (selected) return { candidates: [], reason, matched, missing, revision };
       continue;

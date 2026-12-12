@@ -5,7 +5,7 @@ import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts
 import { createSeriesCache, SeriesError, sourceRevision } from "./timeseries-cache.ts";
 import { validateCsv, type Csv } from "./timeseries-csv.ts";
 import type { PluginHost } from "./plugins/plugin-host.ts";
-import { changePreset, listPresets, presetRequest } from "./timeseries-presets.ts";
+import { changePreset, listReadings, listPresets, presetRequest } from "./timeseries-presets.ts";
 
 type Cache = ReturnType<typeof createSeriesCache>;
 
@@ -95,7 +95,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         if (r.action === "preset-list") {
           if (!presets) throw new Error("Missing preset directory");
           const names = prepared.snapshot.groups.flatMap(group => group.signals.map(s => s.name));
-          return { code: undefined, receipt, ...listPresets(presets, names, r.name, plugins?.timeseriesPresets(), null) };
+          return { code: undefined, receipt, ...listPresets(presets, names, r.name, plugins?.timeseriesPresets(), null, null, true) };
         }
         const groups = await readerGroups(cache, r.action === "info" ? undefined : r, prepared);
         prepared.verify();
@@ -125,12 +125,14 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
           const result = changePreset(presets, r);
           return { receipt: { operation, outcome: "success", ...result }, ...result };
         }
-        if (r.reader !== undefined || r.definition !== undefined) return await readPlugin(r);
-        const prepared = await prepare(r);
+        if (!r.path) return { receipt: { operation, outcome: "success" },
+          readings: listReadings(presets, plugins?.timeseriesPresets()) };
+        if (r.reader !== undefined || r.definition !== undefined) return await readPlugin({ ...r, path: r.path });
+        const prepared = await prepare({ ...r, path: r.path });
         try {
           const { names, excluded, defaultTime, axis } = prepared.snapshot;
           const available = names.filter(name => !excluded.some(e => e.name === name));
-          const result = listPresets(presets, available, r.name, plugins?.timeseriesPresets(), defaultTime ?? names[axis]);
+          const result = listPresets(presets, available, r.name, plugins?.timeseriesPresets(), names[axis] ?? null, defaultTime ?? names[axis] ?? null);
           prepared.verify();
           return { receipt: { operation, outcome: "success", path: r.path, name: r.name,
             revision: prepared.revision, reused: prepared.reused }, ...result };

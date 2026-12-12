@@ -52,6 +52,7 @@
 | 초점을 유지하며 화면 탭 열기 | 0.48.0 | `openScreen(id, {preserveFocus: true})`. 새 탭은 다른 그룹에만 연다. 이전 Host는 이 옵션을 무시한다. [화면 열기 계약](plugin-screens-v1.md#화면을-파일별로-열기-2380)을 따른다. |
 | 화면 우클릭 메뉴 항목 묶음 | 0.48.0 | `ui.ContextMenu`의 `actions[].group`으로 지정한 서로 다른 묶음 사이에 공통 구분선을 표시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
 | 화면 없는 플러그인 | 0.50.0 | `screen`을 생략하면 `--min-sdk 0.50.0` 이상으로 게시한다. |
+| 시계열 프리셋의 CSV 설정 | 0.51.0 | 배치에 `csv`를 담으면 `--min-sdk 0.51.0` 이상으로 게시한다. |
 | 시계열 해석기 | 0.52.0 | `timeseriesReaders`와 `context.appendTimeseries`를 쓰면 `--min-sdk 0.52.0` 이상으로 게시한다. |
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |

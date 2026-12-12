@@ -607,6 +607,14 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], collapsed: ["table"] };
   const save = (name: string, preset: object, status = 0) => manage("preset-save", { name, preset }, status);
   const list = (name?: string) => manage("preset-list", { path: file, timeColumn: "t", name });
+  {
+    const csv = { headerRow: 1, delimiter: ";", axis: "row" };
+    assert.equal((await save("rows", { ...preset, csv, timeColumn: "v" }, 1)).code, "request");
+    await save("rows", { ...preset, csv });
+    assert.deepEqual((await manage("preset-list", {})).readings, [{ name: "rows", source: "user", csv }]);
+    assert.deepEqual((await manage("preset-list", { path: sample, csv, name: "rows" })).candidates[0].matched, ["v"]);
+    await manage("preset-delete", { name: "rows" });
+  }
   const saved = await save("부분", preset);
   assert.equal(saved.receipt.operation, "timeseries.preset-save");
   assert.equal(saved.path, path.join(fixtures, "timeseries-presets", "부분.json"));

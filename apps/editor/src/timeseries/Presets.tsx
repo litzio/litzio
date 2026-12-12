@@ -8,7 +8,7 @@ import { Input } from "../components/ui/input.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { problem } from "./useSeries.ts";
 import {
-  deletePreset, listPresets, savePreset, QueryError,
+  deletePreset, listPresets, matchingLayout, savePreset, QueryError,
   type Candidate, type Preset, type PresetList, type Source,
 } from "./api.ts";
 
@@ -17,11 +17,12 @@ type Props = {
   revision: string;
   disabled: boolean;
   layout: Preset;
+  correct(message: string): void;
   apply(preset: Preset): Promise<void>;
 };
 type Choice = { kind: "delete" | "overwrite"; name: string } | { kind: "apply"; candidate: Candidate };
 
-export function Presets({ source, revision, disabled, layout, apply }: Props) {
+export function Presets({ source, revision, disabled, layout, apply, correct }: Props) {
   const { t } = useTranslation();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -58,11 +59,23 @@ export function Presets({ source, revision, disabled, layout, apply }: Props) {
     setError("");
     try {
       if (action?.kind === "apply") {
-        const { preset, matched } = action.candidate;
-        const available = new Set(matched);
-        const graphs = preset.graphs.map(g => ({ ...g, signals: g.signals.filter(s => available.has(s)) }))
-          .filter(g => g.signals.length);
-        await apply({ ...preset, graphs });
+        const { candidate } = action;
+        const { csv, timeColumn } = candidate.preset;
+        if (csv) {
+          // The menu compares against the open header. Check the chosen reading before dropping signals.
+          const checked = await listPresets({ ...source, csv, timeColumn }, undefined, candidate.name);
+          if (checked.receipt.revision !== revision) throw new QueryError("changed", "changed");
+          const match = checked.candidates[0];
+          if (!match) {
+            setError(t("No matching presets"));
+            return;
+          }
+          if (JSON.stringify(match) !== JSON.stringify(candidate)) {
+            confirm({ kind: "apply", candidate: match });
+            return;
+          }
+        }
+        await apply(matchingLayout(candidate));
       } else if (action?.kind === "delete") {
         await deletePreset(source, action.name);
       } else {
@@ -70,7 +83,10 @@ export function Presets({ source, revision, disabled, layout, apply }: Props) {
       }
       close();
     } catch (e) {
-      if (!action && e instanceof QueryError && e.code === "preset") {
+      if (action?.kind === "apply" && e instanceof QueryError && ["settings", "column", "time", "csv"].includes(e.code)) {
+        close();
+        correct(problem(e));
+      } else if (!action && e instanceof QueryError && e.code === "preset") {
         confirm({ kind: "overwrite", name });
       } else if (action?.kind === "overwrite" && e instanceof QueryError) {
         setError(e.message);

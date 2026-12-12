@@ -34,13 +34,13 @@ export const format = (value: number | string | null | undefined) =>
   typeof value === "number" ? String(Number(value.toPrecision(7))) : (value ?? "—");
 
 export function samples(trace: Trace) {
-  return trace.columns.flatMap(({ first, last, min, max }) =>
-    first.time === last.time
-      ? [first]
-      : [first, min, max, last]
-          .sort((a, b) => a.time - b.time)
-          .filter((point, i, all) => !i || point.time !== all[i - 1].time),
-  );
+  return trace.columns.flatMap(({ first, last, min, max, gapBefore, gapInside }) => {
+    const points = first.time === last.time ? [first] : [first, min, max, last]
+      .sort((a, b) => a.time - b.time)
+      .filter((point, i, all) => !i || point.time !== all[i - 1].time);
+    // The summary does not locate a missing sample within a pixel.
+    return points.map((point, i) => (i ? gapInside : gapBefore) ? { ...point, gap: true } : point);
+  });
 }
 
 export function nearest(points: Point[], time: number) {
@@ -125,10 +125,14 @@ export function draw(
     ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue(token);
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    for (const point of points) ctx.lineTo(px(point.time), py(point.value));
+    points.forEach((point, i) => {
+      const x = px(point.time), y = py(point.value);
+      if (!i || point.gap) {
+        ctx.moveTo(x, y);
+        if (!points[i + 1] || points[i + 1].gap) ctx.fillRect(x - 1, y - 1, 3, 3);
+      } else ctx.lineTo(x, y);
+    });
     ctx.stroke();
-    if (points.length && points[0].time === points.at(-1)?.time)
-      ctx.fillRect(px(points[0].time) - 1, py(points[0].value) - 1, 3, 3);
   }
   ctx.restore();
   ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue("--id-color-text");

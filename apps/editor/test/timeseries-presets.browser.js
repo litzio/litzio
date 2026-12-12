@@ -22,7 +22,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await page.evaluate(() => document.fonts.ready.then(() => {}));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.screenshot({ path: "tmp/presets/" + name + ".png", animations: "disabled",
-      style: name.startsWith("plugin-") ? "[data-brand-dark] + span { visibility: hidden }" : "" });
+      style: ["reading", "gaps"].includes(name) || name.startsWith("plugin-") ? "[data-brand-dark] + span { visibility: hidden }" : "" });
   };
   await openFolderPicker(page);
   await page.getByTestId("folder-path").fill(folder);
@@ -99,10 +99,10 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(page.getByText("2/2 match")).toBeVisible();
   if (screenshots) {
     for (const width of [1440, 1920]) {
-      const redraw = page.waitForResponse(response => response.url().endsWith("/api/timeseries") &&
-        response.request().postDataJSON().action === "view" && response.ok());
+      const redraw = page.waitForEvent("requestfinished", async request => request.url().endsWith("/api/timeseries") &&
+        request.postDataJSON().action === "view" && (await request.response())?.ok());
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 1080 });
-      await (await redraw).finished();
+      await redraw;
       for (const theme of ["light", "dark"]) {
         await page.evaluate(async mode => (await import("/src/theme.ts")).applyTheme(mode), theme);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -153,6 +153,60 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(page.getByText("1/1 match")).toBeVisible();
   await expect(page.getByText(pair, { exact: true })).toHaveCount(0);
   await button("Delete preset Overview").click();
+  await button("Delete").click();
+  await expect(input).toBeHidden();
+  await button("Close Partial.csv").click();
+  await tree("Wave.csv").click();
+  const dialog = page.getByRole("dialog", { name: "Reading settings" });
+  await expect(dialog).toContainText("Synthetic waveform");
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(dialog.getByLabel("Header row")).toHaveValue("3");
+  await expect(dialog.getByLabel("Delimiter")).toHaveValue(";");
+  const horizontal = dialog.getByLabel("Horizontal axis");
+  await horizontal.focus();
+  await page.keyboard.press("Home");
+  await expect(horizontal.locator("option:checked")).toHaveText("Seconds");
+  await capture("reading");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(axis).toHaveValue("Seconds");
+  await page.getByText("Excluded columns (2)").click();
+  await expect(page.getByText("State · First text at row 4")).toBeVisible();
+  await expect(page.getByText("Spare · Empty column")).toBeVisible();
+  // The waveform crosses the middle band only if a line bridges the missing samples.
+  await expect.poll(() => canvas.evaluate(node => {
+    const w = node.width, h = node.height;
+    const data = node.getContext("2d").getImageData(0, 0, w, h).data;
+    const ink = [false, false, false];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 2] - data[i] > 60 && data[i + 3] > 100) {
+        const x = (i / 4 % w) / w;
+        if (x < .35) ink[0] = true;
+        if (x > .49 && x < .55) ink[1] = true;
+        if (x > .7) ink[2] = true;
+      }
+    }
+    return ink;
+  })).toEqual([true, false, true]);
+  await capture("gaps");
+  await save("Wave");
+  await button("Reading settings").click();
+  await horizontal.selectOption({ label: "Row number" });
+  await button("Apply").click();
+  await expect(button("Remove Seconds")).toBeVisible();
+  await menu.click();
+  await page.getByText("Wave", { exact: true }).click();
+  await button("Apply").click();
+  await expect(axis).toHaveValue("Seconds");
+  await expect(button("Remove Level")).toBeVisible();
+  await button("Close Wave.csv").click();
+  await tree("Wave.csv").click();
+  await dialog.getByLabel("Presets").selectOption({ label: "Wave" });
+  await button("Apply").click();
+  await expect(axis).toHaveValue("Seconds");
+  await menu.click();
+  await button("Delete preset Wave").click();
   await button("Delete").click();
   await expect(input).toBeHidden();
 }

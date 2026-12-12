@@ -98,19 +98,21 @@ Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아�
 | 작업 | action 및 CLI 하위 명령 | 입력 | 성공 결과 |
 | --- | --- | --- | --- |
 | timeseries.preset-save | preset-save | `{name,preset,overwrite?}` | `name`, 저장한 `path`, 파일 내용의 SHA-256 `revision` |
-| timeseries.preset-list | preset-list | `{path,timeColumn?,name?}` | 일치 비율 내림차순의 `candidates` |
+| timeseries.preset-list | preset-list | `{path,csv?,timeColumn?,name?}` | 일치 비율 내림차순의 `candidates` |
+| timeseries.preset-list | preset-list | `{}` | CSV 설정이 있는 프리셋의 `readings` |
 | timeseries.preset-delete | preset-delete | `{name}` | 삭제한 `name` |
 
-저장과 삭제의 성공 receipt에는 operation·outcome과 성공 결과를 담는다. 같은 이름은 불리언 `overwrite: true`로만 덮어쓴다. 조회 receipt에는 operation·outcome, 요청 path와 지정한 name, CSV revision과 reused를 담는다.
+저장과 삭제의 성공 receipt에는 operation·outcome과 성공 결과를 담는다. 같은 이름은 불리언 `overwrite: true`로만 덮어쓴다. 경로 없는 조회는 파일을 열지 않고 operation·outcome과 함께 `readings`에 name, source, csv, 지정한 timeColumn, 플러그인이면 label과 pluginName만 돌려준다. 경로가 있는 조회 receipt에는 operation·outcome, 요청 path와 지정한 name, CSV revision과 reused를 담는다.
 
 저장 요청 예시
 
 ```json
-{"name":"기본","preset":{"timeColumn":"Elapsed","graphs":[{"signals":["A","B"],"y":[-5,5]},{"signals":["C"]}],"collapsed":["table"]}}
+{"name":"기본","preset":{"csv":{"headerRow":1,"delimiter":","},"timeColumn":"Elapsed","graphs":[{"signals":["A","B"],"y":[-5,5]},{"signals":["C"]}],"collapsed":["table"]}}
 ```
 
 - `graphs`와 각 그래프의 `signals`는 비어 있지 않은 배열이며 순서를 보존한다. 선택 항목인 `y`는 작은 값부터 유한한 수 두 개이며 생략하면 자동 범위다. `collapsed`는 접을 영역 `signals`, `table`을 중복 없이 담으며 생략할 수 있다.
-- 조회 입력의 path와 timeColumn에는 Root 검사를 포함한 `info` 규칙을 적용한다. 프리셋마다 제외되지 않은 열에서 배치의 timeColumn(생략하면 CSV 기본 축)을 빼고 신호 이름을 정확히 비교한다. 축을 바꿔 적용하려면 새 축으로 `info`에 성공해야 한다. 후보 조회는 새 축의 증가 여부까지 검사하지 않는다.
+- 배치의 선택 항목 `csv`는 info와 같은 머리 줄·구분자·행 번호 축 형식이다. 행 번호 축은 timeColumn과 함께 지정할 수 없다.
+- 조회 입력의 path, csv와 timeColumn에는 Root 검사를 포함한 `info` 규칙을 적용한다. 프리셋마다 제외되지 않은 열에서 배치의 timeColumn을 빼고 신호 이름을 정확히 비교한다. 행 번호 축이면 열을 빼지 않는다. timeColumn을 생략하면 csv가 있는 배치는 자동 판정 축을, 둘 다 없는 배치는 현재 축을 따른다. 다른 설정으로 적용할 때는 선택한 설정으로 다시 대조하고 같은 원본 revision의 `info`에 성공해야 한다. 후보 조회는 새 축의 증가 여부까지 검사하지 않는다.
 - 신뢰하고 켠 플러그인의 [등록 배치](plugin-stage1-v1.md#시계열-프리셋-2455)도 같은 판정에 넣는다. 플러그인 후보는 `source:"plugin"`과 `plugin`(플러그인 ID), `pluginName`(신분증의 표시 이름), `id`(등록 ID), `label`(프리셋 표시 이름)을 주고 `name`은 `<plugin>/<id>`다. 단일 조회에도 이 이름을 쓴다. 예를 들어 `"name":"fixture.signals/start"`다. 이 형식은 조회에만 허용한다. 저장과 삭제는 사용자 이름만 받는다. 끄거나 등록 신뢰를 잃으면 다음 조회부터 제외한다.
 - 사용자 후보는 `{source:"user",name,preset,revision,matched,missing,ratio}`다. 두 출처 모두 원래 배치와 프리셋 파일 revision, 처음 나온 순서로 중복을 뺀 일치·누락 이름, 전체 요청 이름 중 일치한 비율을 준다. 동률이면 `name`순이다. 시간축 열이 없거나 일치 신호가 없으면 제외한다. name을 지정하면 그 파일만 같은 기준으로 비교한다. 제외된 경우 빈 candidates와 함께 `reason`(`missing-axis` 또는 `no-match`), matched, missing, 프리셋 revision을 준다.
 - name 없이 조회하면 사용자 파일 중 배치 형식이 잘못됐거나 일반 파일이 아닌 항목은 건너뛰고 그 이름을 `invalid` 배열에 담는다. 해당 항목이 없으면 빈 배열을 준다. 이름을 지정해 이런 항목을 조회하면 `preset`으로 거절한다.
