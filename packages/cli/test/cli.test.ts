@@ -1,3 +1,6 @@
+import { createSeriesCache } from "../../../apps/editor/server/timeseries-cache.ts";
+import { executeTimeseries } from "../../../apps/editor/server/timeseries.ts";
+import { RootAccess } from "../../../apps/editor/server/file-access.ts";
 import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import type { Document } from "@litzio/core";
 import { readDocument, writeDocument, FileChangedError } from "@litzio/plugin-sdk/node";
@@ -247,6 +250,80 @@ test("Host origins accept only HTTP(S) without credentials, subpaths, queries or
     assert.throws(() => parseHostOrigin(value), /Host origin/, value);
   }
 });
+
+test("timeseries validates numeric rows and measures only the published prefix until ready", async t => {
+  const cache = createSeriesCache(path.join(fixtures, "series-cache"), 34);
+  t.after(() => cache.close());
+  const file = path.join(fixtures, "측정 [A] (1)'s.csv");
+  const request = { path: file, start: 1, end: 5, signals: ["x'v"], action: "measure" };
+  const run = (options = {}) => executeTimeseries({ ...request, ...options }, null, cache);
+  const source = "x'v,Elapsed s,alt\n-2,0,5\n-3,1,6\n100,2,7\n-4,3,8\n0,4,9\n9,5,10\n";
+  writeFileSync(file, source);
+  const prefix = await run();
+  assert.equal(prefix.conversion?.state, "partial");
+  assert.equal(prefix.groups?.[0].axis.end, 1);
+  assert.deepEqual(prefix.groups?.[0].data, [{ name: "x'v", count: 1, mean: -3, rms: 3, min: -3, max: -3 }]);
+  async function complete(options = {}) {
+    let result = await run(options);
+    while (result.conversion?.state === "partial") {
+      await new Promise(resolve => setImmediate(resolve));
+      result = await run(options);
+    }
+    return result;
+  }
+  const full = await complete();
+  assert.deepEqual(full.groups?.[0].data, [{ name: "x'v", count: 4, mean: 23.25, rms: Math.sqrt(10025 / 4), min: -4, max: 100 }]);
+  const view = await run({ action: "view", width: 1 });
+  assert.equal(view.receipt.reused, true);
+  assert.deepEqual(view.groups?.[0].data, [{ name: "x'v", columns: [{ pixel: 0, first: { time: 1, value: -3 },
+    last: { time: 4, value: 0 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }] }]);
+  assert.equal((await complete({ timeColumn: "alt", action: "info" })).groups?.[0].axis.start, 5);
+  assert.equal(fs.readFileSync(file, "utf8"), source);
+  writeFileSync(file, "time,x'v\r\n1,7\r\n");
+  const rebuilt = await run();
+  assert.equal(rebuilt.receipt.reused, false);
+  assert.notEqual(rebuilt.receipt.revision, full.receipt.revision);
+  assert.deepEqual(rebuilt.groups?.[0].data, [{ name: "x'v", count: 1, mean: 7, rms: 7, min: 7, max: 7 }]);
+  assert.deepEqual((await run({ start: 2 })).groups?.[0].data, [{ name: "x'v", count: 0, mean: null, rms: null, min: null, max: null }]);
+  for (const [csv, code] of [["0,1\n1,2", "csv"], ["t,v\n0,", "csv"], ["t,v\n1,text", "csv"],
+    ["t,v\n1,NaN", "csv"], ["t,v\n1,2\n0,3", "time"], ["t,v\n9007199254740993,1", "time"]]) {
+    writeFileSync(file, csv);
+    assert.equal((await run({ action: "info" })).code, code, csv);
+  }
+});
+
+test("timeseries CLI sends the selection to the chosen Host and preserves Root refusals", async t => {
+  const root = path.join(fixtures, "series-root");
+  mkdirSync(root);
+  const timeseries = createSeriesCache(path.join(fixtures, "cli-series-cache"));
+  const access = new RootAccess([root]);
+  const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
+    Infinity, undefined, undefined, { timeseries }));
+  await listenForFetch(server);
+  t.after(async () => { server.close(); await timeseries.close(); });
+  const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+  const file = path.join(root, "signal.csv");
+  const input = path.join(fixtures, "series.json");
+  writeFileSync(file, "t,v\n1,4\n");
+  const args = ["timeseries", "view", "--input", input, "--host", origin, "--json"];
+  let stdout = "";
+  const write = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return write(text);
+    stdout += text; return true;
+  });
+  const query = { path: file, start: 1, end: 2, signals: ["v"], width: 5 };
+  writeFileSync(input, JSON.stringify(query));
+  assert.equal(await runCliAsync(args), 0, stdout);
+  assert.equal(JSON.parse(stdout).groups[0].data[0].columns[0].first.value, 4);
+  stdout = "";
+  const outside = path.join(fixtures, "outside.csv");
+  writeFileSync(outside, "t,v\n1,5\n");
+  writeFileSync(input, JSON.stringify({ ...query, path: outside }));
+  assert.equal(await runCliAsync(args), 1);
+  assert.equal(JSON.parse(stdout).code, "source");
+});
+
 
 test("folder-trash CLI shares Host receipts, inspection and unavailable-trash refusal", async t => {
   const root = path.join(fixtures, "folder-cli"); mkdirSync(root);
@@ -916,7 +993,7 @@ test("litzio help exits successfully", () => {
       "Edit — tables": ["insert-table", "insert-table-row", "insert-table-column", "remove-table-row", "remove-table-column", "move-table-row", "move-table-column", "update-table-alignment", "update-table-caption", "insert-table-note", "update-table-note", "remove-table-note", "move-table-note", "update-table-cell"],
       "Edit — labels, footnotes and numbering": ["insert-citation", "insert-footnote", "insert-target", "remove-citation", "remove-footnote", "update-bibliography", "update-citation", "update-endnote-numbering", "update-enumerator", "update-footnote", "update-heading-numbering", "update-label", "update-numbering-mode", "update-reference-templates", "update-status", "update-title"],
       "Format": ["format"],
-      "Serve": ["app-reset", "assistant", "daemon", "highlight-sets", "local-write-statistics", "open", "operation", "plugins", "workflows"],
+      "Serve": ["app-reset", "assistant", "daemon", "highlight-sets", "local-write-statistics", "open", "operation", "plugins", "timeseries", "workflows"],
     };
     const expectedCommands = Object.values(expectedGroups).flat();
     const listed: string[] = [];

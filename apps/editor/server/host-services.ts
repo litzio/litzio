@@ -1,3 +1,4 @@
+import { createSeriesCache } from "./timeseries-cache.ts";
 import { hostPaths } from "./host-paths.ts";
 import { createAssistantHost } from "./assistant-host.ts";
 import { createPluginService } from "./plugin-service.ts";
@@ -11,6 +12,7 @@ import { createOpenFileOperation } from "./open-file.ts";
 import { createWorkflowService, workflowPlugins } from "./workflows/service.ts";
 
 export type HostServices = {
+  timeseries?: ReturnType<typeof createSeriesCache>;
   documents?: DocumentThread;
   assistant?: ReturnType<typeof createAssistantHost>;
   plugins?: ReturnType<typeof createPluginService>;
@@ -25,6 +27,7 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const paths = hostPaths(undefined, { ...process.env });
   const plugins = createPluginService(access, paths.settingsFile("plugins"), paths.assistant, options, paths.pluginStorage, paths.pluginData, options?.productVersion);
   const views = createViewService(access, plugins);
+  const timeseries = createSeriesCache(paths.timeseriesCache);
   const documents = new DocumentThread(options, paths.settingsFile("local-write-statistics"));
   const highlights = new HighlightSetsStore(paths.highlightSets, access);
   const openFile = createOpenFileOperation(access);
@@ -38,14 +41,14 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   const workflows = createWorkflowService(paths.workflows, workflowPlugins(plugins), { access, assistant: getAssistant, warn: options?.warn });
   return {
     resetPaths: resetHostPaths(paths),
-    documents, highlights, openFile, workflows,
+    timeseries, documents, highlights, openFile, workflows,
     plugins, views,
     get assistant() { return getAssistant(); },
     close() {
       closed = true;
       return closing ??= (async () => {
         // Stop workflow runs first so a step cut off by plugin shutdown is recorded as interrupted.
-        const results = await Promise.allSettled([workflows.close(), documents.close(), Promise.resolve().then(() => assistant?.close()), Promise.resolve().then(() => plugins.close())]);
+        const results = await Promise.allSettled([timeseries.close(), workflows.close(), documents.close(), Promise.resolve().then(() => assistant?.close()), Promise.resolve().then(() => plugins.close())]);
         const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
         if (errors.length) throw new AggregateError(errors, "Host services could not close.");
       })();

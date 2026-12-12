@@ -1,0 +1,55 @@
+# 수치 CSV 시계열 조회
+
+- Status: Implemented
+- Last verified: 2026-12-12 합성 CSV의 Host 질의와 CLI 연결, 부분 변환과 캐시 재사용을 검사했다.
+- Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). 시각과 값의 단위는 원본 열의 단위를 따른다.
+
+## 호출
+
+[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI에서는 아래처럼 작업을 지정하고 요청에서 `action`을 뺀 JSON 파일을 준다. CLI가 입력 파일을 읽고, 지정한 Host가 CSV를 읽는다. 연결 실패 시 로컬에서 다시 실행하지 않는다.
+
+```sh
+litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
+```
+
+```json
+{"path":"samples.csv","timeColumn":"Elapsed","signals":["voltage","current"],"start":0,"end":2,"width":800}
+```
+
+| 작업 | action 및 CLI 하위 명령 | 공통 입력 외 필수 입력 | groups 안의 data |
+| --- | --- | --- | --- |
+| timeseries.info | info | 없음 | 생략 |
+| timeseries.view | view | signals, start, end, width | 신호별 {name, columns} 배열 |
+| timeseries.measure | measure | signals, start, end | 신호별 {name, count, mean, rms, min, max} 배열 |
+
+공통 입력은 Host의 `path`와 선택적인 `timeColumn`이다. HTTP의 Root 접근 검사를 매번 적용하며 별도 창이나 편집 상태는 필요 없다. 시간축을 지정하지 않으면 대소문자 구분 없이 Elapsed를 포함하는 첫 열, 없으면 첫 열을 사용한다. 이름은 정확히 비교한다. `signals`는 시간축을 제외한 이름을 중복 없이 한 개 이상 담고 결과는 그 순서를 따른다.
+
+## 자료와 수치
+
+UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 이름이 두 개 이상 있어야 한다. 앞뒤 공백과 이름을 감싼 큰따옴표 한 쌍을 제거한다. 이름 안의 쉼표·큰따옴표·줄바꿈과 여러 줄에 걸친 표본은 지원하지 않는다. 머리 줄과 첫 표본이 첫 1 MiB에 들어가야 한다. 각 행에 열 수만큼 유한한 숫자가 필요하다. 빈 칸·문자 값·NaN·무한대는 거절한다. 시간축은 표본마다 엄격히 증가해야 한다.
+
+시각과 값은 binary64 근삿값이다. 정수 안전 범위(±9007199254740991)를 벗어나는 시각과 변환 후 같은 값이 되는 연속 시각을 거절한다. 높은 정밀도의 시각은 계약상 십진 문자열로 구분하며 이 CSV 작업은 그런 문자열 입력과 출력을 지원하지 않는다. 계산 결과가 유한하지 않으면 JSON 문자열 `"NaN"`, `"Infinity"`, `"-Infinity"`를 사용한다. `null`은 표본이 없는 통계에만 쓴다.
+
+## 응답과 진행 상태
+
+성공은 HTTP 200이며 CLI는 JSON을 stdout에 쓰고 0으로 종료한다.
+
+- `receipt`는 operation, outcome(`success`), 요청 path, revision, reused를 담는다. revision은 정규 경로·크기·수정 시각의 해시다. reused는 완성된 변환본을 다시 읽었는지 나타낸다.
+- `conversion`은 state, bytes(공개한 부분까지의 원본 바이트 수), size(전체 크기)를 담는다. 첫 호출은 앞부분을 변환한 뒤 응답한다. `partial`이면 같은 Host에서 같은 파일과 축으로 다시 조회한다. 뒷부분 검증에 실패하면 다음 조회가 오류를 반환하며 앞선 부분 결과는 폐기한다. `ready`에서 전체 결과가 확정된다.
+- `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다. 균일 축의 `{kind:"uniform", start, interval}`과 신호 종류 `step`, `digital`은 구별을 위해 예약했다.
+- 두 질의는 **[start, end)** 구간에서 공개된 원본 표본만 사용한다. start와 end는 유한한 수이며 start가 작아야 한다. partial일 때 axis.end 뒤는 미변환 구간이다. 그 밖의 빈 구간과 구별해 표시한다.
+- 보기는 구간을 width(1~65536 정수)개의 같은 폭으로 나눈다. columns에는 표본이 있는 열만 pixel(0부터) 순으로 담는다. 각 열의 first, last, min, max는 각각 `{time, value}`이며 극값이 같으면 이른 시각을 택한다.
+- 측정은 원본 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
+
+## 오류와 캐시
+
+작업 오류는 `{receipt:{operation,outcome},code,error}`로 돌려준다. CLI 종료값은 1이다. 작업을 정하기 전의 operation은 `timeseries`다. HTTP 본문 해석과 전송 오류는 기존 Host 처리를 따른다.
+
+| HTTP | outcome | code | 의미 |
+| --- | --- | --- | --- |
+| 400 | refused | request, column | 잘못된 작업·구간·신호 목록·너비 또는 알 수 없는 열 |
+| 400 | refused | source, changed | 접근할 수 없는 CSV 또는 조회 중 원본 변경 |
+| 400 | refused | csv, time | 머리 줄·수치 행 오류 또는 시간축 오류 |
+| 500 | failed | engine | 변환·저장·질의 실행 실패 |
+
+Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.

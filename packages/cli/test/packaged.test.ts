@@ -119,6 +119,16 @@ describe("the packed CLI outside the checkout using Node alone", { concurrency: 
     assert.match(notices.headers.get("content-type") ?? "", /text\/plain/);
     assert.match(await notices.text(), /Tiptap GmbH/);
     assert.deepEqual((await (await fetch(url + "/api/document")).json()).allowedRoots, [a, b]);
+    // A missing native library or an incompatible bundled import fails only on first query.
+    const csv = path.join(a, "samples.csv");
+    writeFileSync(csv, "Elapsed,value\n0,3\n1,5\n");
+    const measured = await fetch(url + "/api/timeseries", {
+      method: "POST", headers: { Origin: url, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "measure", path: csv, start: 0, end: 2, signals: ["value"] }),
+    });
+    assert.equal(measured.status, 200);
+    assert.equal((await measured.json()).groups[0].data[0].mean, 4);
+    timing("duckdb-query");
     // The distributed daemon must regenerate the exact bundled Markdown, outside the checkout.
     const environmentResponse = await fetch(url + "/api/assistant/environment");
     assert.equal(environmentResponse.status, 200);
