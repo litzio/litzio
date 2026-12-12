@@ -34,3 +34,20 @@ test('distinguishes conflicting heads, independent edits, and Git errors', t => 
   assert.deepEqual(compare(queued, independent), []);
   assert.throws(() => compare(queued, 'missing-head'), /merge-tree/);
 });
+
+test('accepts only CONTRIBUTING approval blocks for the current PR head', () => {
+  const head = 'a'.repeat(40);
+  const reviewer = ['Reviewer agent: reviewer-1', 'Verdict: APPROVE', 'Head SHA: ' + head,
+    'Required CI: PASSED', 'Unresolved review threads: NONE'].join('\n');
+  const integrator = 'Integrator check: agent-2 (no independent review: 문서만)\nHead SHA: ' + head;
+  for (const record of [reviewer, integrator]) {
+    assert.equal(gate.reviewDecision(record + '\n작업자: model high / 리뷰어: 없음', head), true);
+    assert.equal(gate.reviewDecision(record.replace('\nHead SHA: ' + head, ''), head), false);
+    assert.equal(gate.reviewDecision(record, 'b'.repeat(40)), false);
+  }
+  assert.equal(gate.reviewDecision(reviewer.replace('APPROVE', 'REQUEST_CHANGES'), head), false);
+  assert.equal(gate.reviewDecision(reviewer.replace('PASSED', 'FAILED'), head), false);
+  assert.equal(gate.reviewDecision(integrator.replace('문서만', ' '), head), false);
+  assert.equal(gate.reviewDecision('독립 리뷰: APPROVE ' + head, head), false);
+  assert.equal(gate.reviewDecision('독립 리뷰: 생략 — 문서만', head), false);
+});
