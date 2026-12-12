@@ -42,6 +42,7 @@ type FolderTreeProps = {
   onToggleSection(): void;
   onOpenFile?: OpenExplorerFile;
   onPreviewFile?: OpenExplorerFile;
+  onOpenSeries?(path:string,root:string):void;
   onDragFile?: StartFileDrag;
   dropFolder?: string;
   onOpenRight?(path: string): void;
@@ -114,7 +115,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -329,6 +330,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
             ...(entry.kind === "document" && onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(entry.path) }] : []),
             ...(onAddToChat ? [{ id: "add-to-chat", group: "info", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />, run: () => onAddToChat(entry.path, rows.current.get(entry.path)!) }] : []),
             ...(usesPlugin && onPreviewFile ? [{ id: "file-info", group: "info", label: i18n.t(entry.kind === "image" ? "Read-only image preview" : "File information"), icon: entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Info aria-hidden="true" />, run: () => onPreviewFile(entry, tree.root, rows.current.get(entry.path) ?? null) }] : []),
+            ...(!folder && /\.csv$/i.test(entry.path) && onOpenSeries ? [{ id: "series", group: "plugin", label: i18n.t("Time series viewer"),
+              icon: <FileChartColumn aria-hidden="true" />, run: () => onOpenSeries(entry.path, tree.root) }] : []),
             ...pluginActions.map(pluginAction => {
               const ActionIcon = viewScreenIcon(pluginAction.action.icon);
               return { id: pluginAction.key, group: "plugin", label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,

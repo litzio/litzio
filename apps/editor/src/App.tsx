@@ -9,6 +9,8 @@ import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
+import { info as seriesInfo, QueryError } from "./timeseries/api.ts";
+import { problem as seriesProblem } from "./timeseries/useSeries.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import type { OpenFileIntent } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
@@ -105,6 +107,7 @@ import { DIALOG_SHORTCUT_BLOCKER, Dialog, DialogContent, DialogDescription, Dial
 import { SaveTemplateDialog } from "./shell/SaveTemplateDialog.tsx";
 import type { TemplateSummary } from "../shared/template-protocol.ts";
 import { templateLanguage } from "./template-api.ts";
+const SeriesViewer = lazy(() => import("./timeseries/Viewer.tsx"));
 const PdfViewer = lazy(() => import("./shell/PdfViewer.tsx").then(module => ({ default: module.PdfViewer })));
 const TemplateGallery = lazy(() => import("./shell/TemplateGallery.tsx").then(module => ({ default: module.TemplateGallery })));
 const WorkflowScreen = lazy(() => import("./workflows/WorkflowScreen.tsx").then(module => ({ default: module.WorkflowScreen })));
@@ -443,14 +446,14 @@ function EditorApp() {
   const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
   const workflowsFocused = activeId === "workflows";
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
-  const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.pdf ?? activeViewTab?.html;
+  const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.series?.path ?? activeViewTab?.pdf ?? activeViewTab?.html;
   const screenFiles = [...new Set(viewTabs.flatMap(tab => tab.fileTarget ? [tab.fileTarget.path] : []))];
   const screenFileNames = new Map(tabNames(screenFiles.map(path => ({ path }))).map((name, index) => [screenFiles[index]!, name]));
   const screenTabTitle = (tab: ViewTab) => tab.fileTarget && tab.screen
     ? screenFileTabTitle(tab.screen, screenFileNames.get(tab.fileTarget.path)!)
     : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
-    id: tab.id, path: tab.fileTarget?.path ?? tab.pdf ?? tab.html ?? tab.root,
+    id: tab.id, path: tab.fileTarget?.path ?? tab.series?.path ?? tab.pdf ?? tab.html ?? tab.root,
     icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
@@ -1395,6 +1398,7 @@ function EditorApp() {
               fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
           }
           if (!destinationFolder) return current;
+          if (tab.series?.path === entry.path) return { ...current, label: splitDocumentPath(path).name, series: { ...tab.series, path } };
           if (tab.pdf === entry.path) return { ...current, pdf: path };
           if (tab.html === entry.path) return { ...current, html: path };
           return current;
@@ -1567,7 +1571,7 @@ function EditorApp() {
       window.close();
       return;
     }
-    const readOnlyPath = tab.pdf ?? tab.html;
+    const readOnlyPath = tab.series?.path ?? tab.pdf ?? tab.html;
     if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath });
     if (tab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(tab.screen, tab.fileTarget) });
     setViewTabs(previous => previous.filter(current => current.id !== tab.id));
@@ -1655,6 +1659,13 @@ function EditorApp() {
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
     if (focusDetached(requestedPath, !position?.preserveFocus)) return "";
+    if (reopening && /\.csv$/i.test(requestedPath)) {
+      const root = folders.rootOf(requestedPath);
+      if (!root) return i18n.t("Open the CSV folder before reopening the tab.");
+      await openSeries(requestedPath, root, client, { group, ...position });
+      focusAfterClose.current = true;
+      return "";
+    }
     if (isHtmlPreviewFile(requestedPath)) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
       const root = folders.rootOf(requestedPath);
@@ -2006,12 +2017,40 @@ function EditorApp() {
     return message === "";
   }
 
+  const openingSeries = useRef(new Set<string>());
+  async function openSeries(path: string, root: string, client: HostClient, placement?: TabPlacement, fallback?: () => void) {
+    if (busy || continuation || openingSeries.current.has(path)) return;
+    const existing = latestViewTabs.current.find(tab => tab.series?.path === path && tab.client === client);
+    if (existing) {
+      placeTab(existing.id, placement?.group, placement);
+      if (sidebarOverlay) closeSidebar();
+      return;
+    }
+    openingSeries.current.add(path);
+    try {
+      const initial = await seriesInfo({ client, path });
+      if (client !== getHostClient()) return;
+      const id = "series-" + ++nextId.current;
+      setViewTabs(previous => [...previous, { id, client, root, label: splitDocumentPath(path).name, series: { path, initial } }]);
+      placeTab(id, placement?.group, placement);
+      if (sidebarOverlay) closeSidebar();
+    } catch (error) {
+      if (fallback && error instanceof QueryError && ["csv", "time"].includes(error.code)) fallback();
+      else setError(seriesProblem(error));
+    } finally { openingSeries.current.delete(path); }
+  }
+
   function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
     if (opensFileTab(entry)) {
       if (sidebarOverlay) closeSidebar();
       return openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
     }
     const candidates = defaultFilePluginActions(screens, entry);
+    if (!candidates.length && /\.csv$/i.test(entry.path)) {
+      return openSeries(entry.path, root, linkClient ?? getHostClient(), placement, () => {
+        if (!tabsOnly) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
+      });
+    }
     if (tabsOnly && candidates.length !== 1) return;
     if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
     else if (busy || continuation || candidates.length === 1 && !openPluginFile(candidates[0]!, entry.path, placement)) {
@@ -2084,7 +2123,7 @@ function EditorApp() {
     if (!root || client !== getHostClient()) return;
     const focus = globalThis.document.activeElement;
     const editing = Boolean(activeId && focus?.closest("[data-document-tab], [data-editor-group]"));
-    if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
+    if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.series?.path === entry.path || tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
     const otherGroup = navigation.groups.find(group => group.id !== navigation.focused)?.id ?? rightGroup;
     const placement = (beside || editing) && activeId && canSplit && !fullscreen
       ? { group: otherGroup, preserveFocus: editing }
@@ -2623,6 +2662,7 @@ function EditorApp() {
         onDragFile={tabDrag.startFile}
         fileDrop={tabDrag.explorerPreview}
         onOpenFile={openDefaultFile}
+        onOpenSeries={(path, root) => void openSeries(path, root, getHostClient())}
         onPreviewFile={(entry, root, returnFocus) => setFileOpenDialog({ kind: "preview", entry, root, returnFocus })}
         onOpenRight={path => { if (canSplit) { if (sidebarOverlay) closeSidebar(); void openFolderDocument(path, rightGroup).then(opened => { if (opened) setCommandFileFocus(path); }); } }}
         openRightDisabled={!canSplit || busy || Boolean(continuation)}
@@ -2659,8 +2699,9 @@ function EditorApp() {
             const fileTab = tabs.find(tab => tab.id === group.active);
             const pdfTab = viewTabs.find(tab => tab.id === group.active && tab.pdf);
             const htmlTab = viewTabs.find(tab => tab.id === group.active && tab.html);
-            const path = owner?.openedPath ?? pdfTab?.pdf;
-            const pluginActions = path && (fileTab?.client ?? pdfTab?.client) === getHostClient() ? viewFileActions(screens, path) : [];
+            const seriesTab = viewTabs.find(tab => tab.id === group.active && tab.series);
+            const path = owner?.openedPath ?? pdfTab?.pdf ?? seriesTab?.series?.path;
+            const pluginActions = path && (fileTab?.client ?? pdfTab?.client ?? seriesTab?.client) === getHostClient() ? viewFileActions(screens, path) : [];
             const groupBusy = Boolean(operation || fileOperationPending || owner?.busy || continuationPending);
             return <section key={group.id} data-editor-group={group.id} data-focused={group.id === navigation.focused}
               aria-label={i18n.t("Editor group {{number}}", { number: index + 1 })}
@@ -2718,7 +2759,7 @@ function EditorApp() {
               onFullscreen={detached ? undefined : () => enterFullscreen(group.active)}
             /> : group.active ? <div className="top-bar-actions">
               {pdfTab?.pdf ? <HighlightSetMenu path={pdfTab.pdf} compact={compactTabActions} onManage={openHighlightSettings} /> : null}
-              <TabFileMenu documentPath={pdfTab?.pdf} pluginActions={pluginActions} onOpenPluginFile={openPluginFile} onFullscreen={() => enterFullscreen(group.active)}
+              <TabFileMenu documentPath={pdfTab?.pdf ?? seriesTab?.series?.path} pluginActions={pluginActions} onOpenPluginFile={openPluginFile} onFullscreen={() => enterFullscreen(group.active)}
                 disabled={groupBusy || Boolean(continuation)} fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}>
                 {htmlTab ? <>
                   <DropdownMenuItem onClick={() => htmlViewers.current.get(htmlTab.id)?.reload()}>
@@ -2788,7 +2829,7 @@ function EditorApp() {
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
+              {tab.series ? <Suspense fallback={null}><SeriesViewer client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}

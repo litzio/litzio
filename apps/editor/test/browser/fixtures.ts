@@ -44,6 +44,12 @@ const technical = [document("technical-document.md"), document("diagram.svg")];
 
 /** Scratch directory under `tmp/` → the files a fresh copy holds, and the scenarios using it. */
 export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: string[] }> = {
+  "signals": {
+    files: [
+      { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference\n0,0,1,4\n1,1,2,4\n2,2,3,4\n3,3,4,4\n4,9,5,4\n" },
+      { name: "Notes.csv", create: () => "Name,Description\nA,Text\n" },
+    ], scenarios: ["timeseries"],
+  },
   "metadata-popover": {
     files: [document("diagram.svg"),
       { name: "first.md", create: () => nativeSource(":::{figure}\n\n```{mermaid}\ngraph LR\n A[First block] --> B[Preview]\n```\n\nFirst caption.\n:::\n") },

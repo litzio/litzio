@@ -954,7 +954,7 @@ The image picker remains independent. HTML and HTM dispatch to [read-only HTML t
 ### Plugin file actions (#2018)
 
 An Explorer file's context menu and the owning file tab group's **File actions** menu show matching
-actions from enabled, trusted plugins. The file menu includes read-only PDF tabs when a plugin
+actions from enabled, trusted plugins. The file menu includes read-only PDF and CSV viewer tabs when a plugin
 contributes a matching action. Both menus use the declared label and icon and disambiguate duplicate
 labels with the target screen title. Choosing an action opens the declared screen tab for that file or
 activates the existing tab for the same screen and file. Each file tab keeps its
@@ -964,7 +964,7 @@ For additional screens, the tab also shows the screen title before the filename.
 A click, Enter or Space first attempts the existing document, text, PDF or HTML tab path.
 For other files, matching default plugins are narrowed to the most specific matched extension (most dot-separated segments); for image files, only compound extensions (two or more segments, such as `.excalidraw.svg`) take precedence over the built-in read-only image preview.
 One surviving default action opens directly, multiple surviving default actions open the **Choose a
-plugin to open this file** dialog, and no surviving candidate opens read-only image preview or file information. For a file with a default
+plugin to open this file** dialog, and no surviving candidate opens the [time series viewer](timeseries-viewer-v1.md) for numeric CSV, read-only image preview for images or file information otherwise. The Explorer context menu also offers the viewer explicitly for CSV files. For a file with a default
 plugin, **Read-only image preview** (for image files) or **File information** (for other files) is also available in the Explorer context menu. The second click of a
 double-click never delivers the action again. The dialog lists the file name and the screen/action
 buttons. Escape or Cancel returns focus to the Explorer row.
