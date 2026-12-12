@@ -61,28 +61,47 @@ async function query(cache: Cache, r: Query, { snapshot, files, size }: Awaited<
 export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache) {
   let operation = "timeseries";
   try {
-    validate(input);
-    operation += "." + input.action;
-    const resolve = () => {
-      try { return canonicalFilePath(accessPath(input.path, access)); }
+    const resolve = (source: string) => {
+      try { return canonicalFilePath(accessPath(source, access)); }
       catch { throw new SeriesError("source", "Host에서 읽을 수 있는 CSV 파일을 선택하세요."); }
     };
-    const file = resolve();
+    if (input && typeof input === "object" && "action" in input) {
+      if (input.action === "cache-info") {
+        operation += ".cache-info";
+        return { receipt: { operation, outcome: "success" }, ...cache.info() };
+      }
+      if (input.action === "cache-clear") {
+        operation += ".cache-clear";
+        const keys = Object.keys(input);
+        if (keys.length === 2 && "all" in input && input.all === true) {
+          return { receipt: { operation, outcome: "success", all: true }, ...cache.clear() };
+        }
+        if (keys.length === 2 && "path" in input && typeof input.path === "string" && input.path.trim()) {
+          return { receipt: { operation, outcome: "success", path: input.path }, ...cache.clear(resolve(input.path)) };
+        }
+        throw new SeriesError("request", "비울 파일 경로나 all: true 중 하나를 지정하세요.");
+      }
+    }
+    validate(input);
+    operation += "." + input.action;
+    const file = resolve(input.path);
     const prepared = await cache.prepare(file, input.timeColumn, () => {
-      if (resolve() !== file) throw new SeriesError("changed", "파일 경로가 바뀌었습니다. 다시 조회하세요.");
+      if (resolve(input.path) !== file) throw new SeriesError("changed", "파일 경로가 바뀌었습니다. 다시 조회하세요.");
     });
-    const { snapshot: s, size, revision, reused } = prepared;
-    const data = input.action === "info" ? undefined : await query(cache, input, prepared);
-    prepared.verify();
-    return {
-      receipt: { operation, outcome: "success", path: input.path, revision, reused },
-      conversion: { state: s.bytes === size ? "ready" : "partial", bytes: s.bytes, size },
-      groups: [{
-        axis: { kind: "explicit", name: s.names[s.axis], start: s.start, end: s.end },
-        signals: s.names.filter((_, i) => i !== s.axis).map(name => ({ name, kind: "analog" })),
-        data,
-      }],
-    };
+    try {
+      const { snapshot: s, size, revision, reused } = prepared;
+      const data = input.action === "info" ? undefined : await query(cache, input, prepared);
+      prepared.verify();
+      return {
+        receipt: { operation, outcome: "success", path: input.path, revision, reused },
+        conversion: { state: s.bytes === size ? "ready" : "partial", bytes: s.bytes, size },
+        groups: [{
+          axis: { kind: "explicit", name: s.names[s.axis], start: s.start, end: s.end },
+          signals: s.names.filter((_, i) => i !== s.axis).map(name => ({ name, kind: "analog" })),
+          data,
+        }],
+      };
+    } finally { prepared.release(); }
   } catch (error) {
     const refused = error instanceof SeriesError;
     return { receipt: { operation, outcome: refused ? "refused" : "failed" },

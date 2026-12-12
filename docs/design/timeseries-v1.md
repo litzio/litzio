@@ -22,7 +22,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 | timeseries.view | view | signals, start, end, width | 신호별 {name, columns} 배열 |
 | timeseries.measure | measure | signals, start, end | 신호별 {name, count, mean, rms, min, max} 배열 |
 
-공통 입력은 Host의 `path`와 선택적인 `timeColumn`이다. HTTP의 Root 접근 검사를 매번 적용하며 별도 창이나 편집 상태는 필요 없다. 시간축을 지정하지 않으면 대소문자 구분 없이 Elapsed를 포함하는 첫 열, 없으면 첫 열을 사용한다. 이름은 정확히 비교한다. `signals`는 시간축을 제외한 이름을 중복 없이 한 개 이상 담고 결과는 그 순서를 따른다.
+위 세 질의의 공통 입력은 Host의 `path`와 선택적인 `timeColumn`이다. HTTP의 Root 접근 검사를 매번 적용하며 별도 창이나 편집 상태는 필요 없다. 시간축을 지정하지 않으면 대소문자 구분 없이 Elapsed를 포함하는 첫 열, 없으면 첫 열을 사용한다. 이름은 정확히 비교한다. `signals`는 시간축을 제외한 이름을 중복 없이 한 개 이상 담고 결과는 그 순서를 따른다.
 
 ## 자료와 수치
 
@@ -54,6 +54,23 @@ UTF-8 CSV(쉼표, LF 또는 CRLF)의 첫 줄에는 서로 다른 비수치 열 �
 | 500 | failed | engine | 변환·저장·질의 실행 실패 |
 
 Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 선택한 시간축에 따라 순서 검증이 달라지므로 축 선택별로 보관한다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
+
+### 캐시 관리
+
+같은 HTTP 경로와 CLI의 `timeseries` 하위 명령을 사용한다. 다음은 CLI의 `--input` 파일 내용이다. HTTP에서는 여기에 하위 명령 이름을 `action`으로 넣는다.
+
+| 작업 | action 및 CLI 하위 명령 | 입력 | 성공 결과 |
+| --- | --- | --- | --- |
+| timeseries.cache-info | cache-info | `{}` | 항목 수 `entries`, 파일 크기 합계 `bytes`, 상한 `maxBytes` |
+| timeseries.cache-clear | cache-clear | `{"all":true}` 또는 `{"path":"samples.csv"}` | 지운 항목 수 `removed`, 사용 중이라 건너뛴 항목 수 `skipped` |
+
+성공 응답의 `receipt`에는 operation과 outcome(`success`), 비우기에는 요청한 all 또는 path도 담는다. CLI는 변환을 기다리지 않고 JSON 한 건을 출력한다. 전체 비우기는 해당 Host의 캐시 전체에 적용한다. 파일 하나를 지정하면 질의와 같은 Root 검사와 경로 정규화를 거쳐 그 파일의 모든 revision과 시간축 선택을 대상으로 한다. 두 범위를 함께 지정하거나 생략하면 `request`로 거절한다.
+
+원본 경로·revision·시간축 선택 한 조합을 한 항목으로 센다. 변환 중인 항목과 중단된 조각도 포함하며 크기는 완성 목록, Parquet 조각과 변환 중간 파일의 바이트 합계다. Host는 `timeseries` 바로 아래 원본별 폴더에서 엔진의 파일 이름 형식에 맞는 일반 파일만 지운다. 링크를 따라가지 않으며 원본과 `extensions`는 건드리지 않는다. 지운 뒤 다시 조회하면 원본에서 변환한다.
+
+기본 상한은 10 GiB다. Host 시작 시 환경 변수 `LITZIO_TIMESERIES_CACHE_BYTES`로 양의 안전한 정수 바이트 값을 지정할 수 있다. 잘못된 값에는 기본값을 쓴다. Host는 변환 완료와 완성본을 읽을 때마다 완성 목록의 수정 시각을 갱신한다. 캐시 조회는 이 시각을 바꾸지 않는다.
+
+Host 시작과 새 변환 완료 시 상한을 넘으면 완성 목록이 없는 항목부터, 이어 마지막 사용 시각이 오래된 순으로 지운다. 방금 완성한 항목(시작 시 가장 최근 항목)은 혼자 상한을 넘더라도 남긴다. 자동 정리와 수동 비우기 모두 해당 Host에서 변환하거나 읽는 중인 항목을 건너뛴다. 자동 정리는 읽기가 끝날 때에도 건너뛴 항목이 있으면 상한을 다시 확인한다.
 
 ### 네트워크 없는 첫 조회
 

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { open, writeFile } from "node:fs/promises";
+import { folder, regular, seriesFiles, seriesStorage } from "./timeseries-storage.ts";
 import path from "node:path";
 import type { DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 
@@ -59,9 +60,8 @@ function remove(file: string) {
   try { unlinkSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 }
 
-async function convert(connect: () => Promise<DuckDBConnection>, file: string, size: number, timeColumn: string | undefined, dir: string, key: string,
+async function convert(connect: () => Promise<DuckDBConnection>, file: string, size: number, timeColumn: string | undefined, dir: string, key: string, id: string,
   check: () => void, publish: (snapshot: Snapshot) => void, chunkSize: number) {
-  const id = key + "-" + randomUUID().slice(0, 12);
   const base = path.join(dir, id);
   const csv = base + ".part";
   const manifest = path.join(dir, key + ".json");
@@ -94,9 +94,6 @@ async function convert(connect: () => Promise<DuckDBConnection>, file: string, s
     writeFileSync(base + ".pending", JSON.stringify(snapshot));
     renameSync(base + ".pending", manifest);
     publish(snapshot);
-  } catch (error) {
-    for (const name of readdirSync(dir)) if (name.startsWith(id + "-") || name === id + ".pending") remove(path.join(dir, name));
-    throw error;
   } finally {
     c.closeSync();
     remove(csv);
@@ -111,6 +108,7 @@ function sourceRevision(file: string) {
 
 export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
   const jobs = new Map<string, Job>();
+  const storage = seriesStorage(directory, manifest => jobs.has(manifest) && !jobs.get(manifest)?.error);
   const pending = new Set<Promise<unknown>>();
   let closed = false;
   let database: Promise<DuckDBInstance> | undefined;
@@ -144,38 +142,48 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       if (sourceRevision(file).revision !== revision) throw new SeriesError("changed", "변환 중 파일이 바뀌었습니다. 다시 조회하세요.");
     };
     const files = (s: Snapshot) => Array.from({ length: s.parts }, (_, i) => path.join(dir, s.id + "-" + (i + 1) + ".parquet"));
+    mkdirSync(directory, { recursive: true });
+    if (!folder(directory)) throw new Error("Invalid cache root");
+    mkdirSync(dir, { recursive: true });
+    if (!folder(dir)) throw new Error("Invalid cache directory");
     let job = jobs.get(manifest);
     for (const [name, other] of jobs) {
       if (path.dirname(name) === dir && other.revision !== revision && other.error) jobs.delete(name);
     }
     if (!job) {
-      mkdirSync(dir, { recursive: true });
       let cached: Snapshot | undefined;
-      if (existsSync(manifest)) {
+      if (regular(manifest)) {
         const saved: Snapshot = JSON.parse(readFileSync(manifest, "utf8"));
         if (Number.isSafeInteger(saved.axis) && saved.axis >= 0 && saved.axis < saved.names.length &&
-            saved.id.startsWith(key + "-") && /^[a-f0-9-]+$/.test(saved.id) && files(saved).every(f => existsSync(f))) cached = saved;
+            saved.id.startsWith(key + "-") && /^[a-f0-9-]+$/.test(saved.id) && files(saved).every(regular)) cached = saved;
       }
       // A manifest is published only after every part is closed. Sweep abandoned parts on reopen.
-      for (const name of readdirSync(dir)) {
-        if (!/^[a-f0-9-]+\.(json|part|pending|parquet)$/.test(name)) continue;
-        if (jobs.has(path.join(dir, name.slice(0, key.length) + ".json"))) continue;
-        if (!name.startsWith(revision + "-") || (name.startsWith(key) && (!cached || (name !== key + ".json" && !name.startsWith(cached.id + "-"))))) {
-          remove(path.join(dir, name));
+      for (const { name, file, manifest: target } of seriesFiles(dir)) {
+        if (storage.busy(target)) continue;
+        if (!name.startsWith(revision + "-") || (target === manifest && (!cached || (file !== manifest && !name.startsWith(cached.id + "-"))))) {
+          remove(file);
         }
       }
-      if (cached) return { snapshot: cached, files: files(cached), size, revision, reused: true, verify };
+      if (cached) {
+        storage.touch(manifest);
+        return { snapshot: cached, files: files(cached), size, revision, reused: true, verify, release: storage.acquire(manifest) };
+      }
       let resolve!: (value: Snapshot) => void;
       let reject!: (error: unknown) => void;
       const first = new Promise<Snapshot>((ok, fail) => { resolve = ok; reject = fail; });
       const current: Job = { revision, first };
       job = current;
       jobs.set(manifest, current);
-      const done = convert(connect, file, size, timeColumn, dir, key, verify, snapshot => {
+      const id = key + "-" + randomUUID().slice(0, 12);
+      const done = convert(connect, file, size, timeColumn, dir, key, id, verify, snapshot => {
         current.latest = snapshot;
         resolve(snapshot);
-      }, chunkSize).then(() => jobs.delete(manifest), error => {
+      }, chunkSize).then(() => {
+        jobs.delete(manifest);
+        storage.trim(manifest);
+      }, error => {
         current.error = error;
+        storage.discard(manifest, id);
         reject(error);
         if (!current.latest) jobs.delete(manifest);
       });
@@ -183,12 +191,20 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       void done.finally(() => pending.delete(done));
     }
     if (job.error) { jobs.delete(manifest); throw job.error; }
-    const snapshot = job.latest ?? await job.first;
-    return { snapshot, files: files(snapshot), size, revision, reused: false, verify };
+    const release = storage.acquire(manifest);
+    try {
+      const snapshot = job.latest ?? await job.first;
+      return { snapshot, files: files(snapshot), size, revision, reused: false, verify, release };
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   return {
     prepare, connect,
+    info: storage.info,
+    clear: (file?: string) => storage.clear(file && hash(file)),
     async close() {
       closed = true;
       await Promise.allSettled(pending);
