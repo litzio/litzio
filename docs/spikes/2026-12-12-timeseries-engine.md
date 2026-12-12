@@ -27,6 +27,8 @@
 
 **미정.** 첫 열기에서 부분 보기와 전체 보기의 허용 지연, 확대 지연 목표, 픽셀 폭보다 좁은 펄스의 표시 계약을 정하면 채택 범위를 판단할 수 있다.
 
+[후속 뷰어 실험](2026-12-12-timeseries-viewer.md)에서 V2와 메타데이터 캐시를 사용해 실제 화면의 확대·이동과 구간 측정을 확인했다.
+
 ## 코드 위치
 
 - 태그 [`spike/2026-12-12-timeseries-engine`](https://github.com/litzio/litzio/tree/refs/tags/spike/2026-12-12-timeseries-engine)
