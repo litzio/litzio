@@ -54,6 +54,7 @@
 | 화면 없는 플러그인 | 0.50.0 | `screen`을 생략하면 `--min-sdk 0.50.0` 이상으로 게시한다. |
 | 시계열 프리셋의 신호 색 | 0.53.0 | 배치에 `colors`를 담으면 `--min-sdk 0.53.0` 이상으로 게시한다. |
 | 시계열 프리셋의 CSV 설정 | 0.51.0 | 배치에 `csv`를 담으면 `--min-sdk 0.51.0` 이상으로 게시한다. |
+| 시계열 해석기 | 0.54.0 | `timeseriesReaders`와 `context.appendTimeseries`를 쓰면 `--min-sdk 0.54.0` 이상으로 게시한다. |
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
@@ -98,6 +99,31 @@ SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(�
 흐름 단계로 제공한 시작 작업의 성공 출력은 해당 호출이 새로 만든 작업을 가리켜야 한다. 이미 다른 작업이 실행 중이어서 새 요청을 받을 수 없으면 작업 오류를 반환한다. 다른 작업의 `id`를 성공 출력으로 돌려주면 그 작업이 이 실행의 상태 조회와 취소 대상이 된다.
 
 아이콘은 제공된 이름 또는 artifact 내부 SVG/PNG다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
+
+### 시계열 해석기 (#2467)
+
+[ADR-0027 결정 3~6](../adr/0027-timeseries-presets-readers.md)에 따라 신분증 최상위 `timeseriesReaders`를 `contributes.timeseriesReaders`로 정규화한다. 생략하면 빈 배열이다. 화면 없이 해석기의 공개 작업만 제공할 수 있다.
+
+```json
+{"timeseriesReaders":[{"operation":"read","extensions":[".test.bin"],"definitionExtension":".def"}]}
+```
+
+- `extensions`는 [파일 동작](#파일-동작-2018)과 같은 형식이다. `definitionExtension`을 선언하면 그 확장자의 정의 파일 하나가 필수다.
+- `operation`은 중복 없이 같은 플러그인의 제목(`title`) 있는 Host 범위 공개 읽기 작업을 지정한다. 객체 입력에 문자열 `id`와 `path`, 필요하면 문자열 `definition`을 선언하고 객체 출력의 문자열 `id`는 필수다. Host가 준 변환 ID와 정규 경로로 처리를 예약하고 즉시 같은 `{id}`를 반환한다.
+- 시작 작업의 `status`는 `{"operation":"poll","input":{"id":"id"}}`처럼 같은 인스턴스의 Host 범위 읽기 작업을 가리킨다. 문자열 id를 받아 [상태 조회 관례](#검증-경계)의 같은 id와 state, message를 반환한다. 시작과 상태 조회 각각 기존 10초 제한을 지키도록 긴 계산 중에도 상태 조회에 응답한다.
+
+```js
+const groups = [
+  {axis:{kind:"explicit",name:"t"},signals:[{name:"A",kind:"analog",unit:"V"}]},
+  {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"B",kind:"digital"}]}
+]
+await context.appendTimeseries(id, {groups, group:0, rows:[[0,1],[1,null]]})
+await context.appendTimeseries(id, {group:1, rows:[[1],[0]]})
+```
+
+첫 `TimeseriesBatch`에만 전체 `TimeseriesGroup[]`을 싣는다. `group`은 0부터 센 배열 위치다. 신호 이름은 파일 전체에서 고유하며 `kind`는 analog, step, digital 중 하나다. 문자열 unit과 description은 선택 사항이다. 각 호출은 1~65,536행이고 신호 칸 수(행 수 × 신호 수)는 1,048,576 이하로 제한한다. 명시 시각은 제외하고 결측은 센다. SDK의 `TIMESERIES_BATCH_LIMITS`가 두 상한을 rows와 cells로 제공한다. 어느 한도를 넘어도 거절하므로 플러그인이 미리 나누어 보내고 매번 확인을 기다린다. 모든 축은 같은 기준점의 초다. explicit 행은 첫 칸에 시각을 두고 uniform 행은 값만 보낸다. uniform 시각은 start에 양수 interval과 묶음별 누적 행 번호(0부터)의 곱을 더한다. 시각은 조각 경계에서도 엄격히 증가해야 한다. 값은 신호 순서대로 유한한 수 또는 결측 `null`이다.
+
+Host가 시작한 변환 ID와 인스턴스만 전송할 수 있다. 마지막 확인 뒤 succeeded를 보고한다. 전송 오류·실패·취소·작업 소실·인스턴스 교체 시 Host는 부분 결과를 폐기하고 오류를 알린다. 자동 재실행하지 않는다. 공개 범위와 조회 방식은 [시계열 조회](timeseries-v1.md)를 따른다.
 
 ### 시계열 프리셋 (#2455)
 

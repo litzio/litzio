@@ -139,9 +139,9 @@ const COMMANDS: CommandSpec[] = [
     details: [`${brand.cliCommand} templates read <name|id> [--json] [--language <ko|en>]`,
       `${brand.cliCommand} templates save <name> --from <file> [--description <text>]`,
       "Save never overwrites. Names of app defaults in both languages are reserved."] },
-  { name: "timeseries", readOnly: true, group: "Serve", summary: "Query numeric CSV samples and manage Host presets and cache",
-    usage: `${brand.cliCommand} timeseries <info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
-    details: ["Input: path, optional timeColumn and csv {headerRow,delimiter,axis?}. Use axis=row without timeColumn for row numbers. Info accepts preview=true. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear.", "Presets accept csv and timeColumn as in info. Use {name,preset,overwrite?} for preset-save, {path,csv?,timeColumn?,name?} for preset-list or {} to list saved CSV settings without opening a file and {name} for preset-delete."] },
+  { name: "timeseries", readOnly: true, group: "Serve", summary: "Query CSV or plugin samples and manage Host presets and cache",
+    usage: `${brand.cliCommand} timeseries <readers|definition|info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
+    details: ["Use {path} for readers. Supply reader (full operation name) and required definition path for plugin queries. For definition use {path,reader,mode} with get, delete or save (include definition for save).", "Input: path, optional timeColumn and csv {headerRow,delimiter,axis?}. Use axis=row without timeColumn for row numbers. Info accepts preview=true. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear.", "Presets accept csv and timeColumn as in info. Use {name,preset,overwrite?} for preset-save, {path,csv?,timeColumn?,name?} for preset-list or {} to list saved CSV settings without opening a file and {name} for preset-delete."] },
   { name: "local-write-statistics", readOnly: true, group: "Serve", summary: "Read a Host's fast Save verification counters",
     usage: `${brand.cliCommand} local-write-statistics --host <origin> --json`,
     details: ["Temporary verify-local-write counters for #1986. Returns sums and unique document counts without paths or document contents."] },
@@ -1442,9 +1442,13 @@ export async function runCliAsync(args: string[]): Promise<number> {
         const key = tokens.shift()!;
         if (!flags.delete(key) || (key !== "--json" && !tokens.shift())) throw new Error(commandHelp("timeseries"));
       }
-      if (flags.size || !["info", "view", "measure", "cache-info", "cache-clear", "preset-save", "preset-list", "preset-delete"].includes(action)) throw new Error(commandHelp("timeseries"));
+      if (flags.size || !["readers", "definition", "info", "view", "measure", "cache-info", "cache-clear", "preset-save", "preset-list", "preset-delete"].includes(action)) throw new Error(commandHelp("timeseries"));
       const url = new URL("/api/timeseries", parseHostOrigin(flag(args, "--host")));
       const input = JSON.parse(readFileSync(flag(args, "--input"), "utf8"));
+      // CLI queries always specify their inputs. Only interactive callers reuse an omitted definition.
+      if (input?.reader && ["info", "view", "measure", "preset-list"].includes(action) && input.definition === undefined) {
+        input.definition = null;
+      }
       let next = action;
       let reported = -1;
       for (;;) {
@@ -1456,13 +1460,13 @@ export async function runCliAsync(args: string[]): Promise<number> {
           return success ? 0 : 1;
         }
         if (next === "measure" && result?.code === "converting" && result.receipt?.outcome === "refused") {
-          process.stderr.write("Converting CSV before measurement...\n");
+          process.stderr.write("Converting before measurement...\n");
           next = "info";
           continue;
         }
         if (success && action !== "info" && result.conversion?.state === "partial") {
           const { bytes, size } = result.conversion;
-          if (reported !== bytes) process.stderr.write(`Converting CSV: ${bytes}/${size} bytes\n`);
+          if (reported !== bytes) process.stderr.write(bytes === undefined ? "Converting samples...\n" : `Converting CSV: ${bytes}/${size} bytes\n`);
           reported = bytes;
           await new Promise(resolve => setTimeout(resolve, 250));
           next = "info";

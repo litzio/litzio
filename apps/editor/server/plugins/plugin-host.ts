@@ -1,3 +1,4 @@
+import { fileActionMatchDepth } from "../../shared/plugin-file-actions.ts";
 import { availableHostCli } from "../host-cli.ts";
 import type { PluginCli } from "@litzio/plugin-sdk";
 import { installScreenDependencies, ScreenDependencyError } from "./screen-dependencies.ts";
@@ -163,7 +164,7 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
   return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
-type Loaded = { presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
+type Loaded = { appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
 
 type ManagementAttempt = {
@@ -572,6 +573,7 @@ export class PluginHost {
     let committed = false;
     // Candidate notifications become visible only when this activation is committed.
     const notifications = new Map<string, ActiveNotification>();
+    const appends: Loaded["appends"] = new Map();
     const screenSignals = createPluginScreenSignals(id, record.digest);
     const secretValues = Object.values(secrets);
     try {
@@ -587,6 +589,14 @@ export class PluginHost {
             throw new PluginPublicError("notification_unavailable", "Plugin notifications require a running activation.");
           }
           setPluginNotification(notifications, method, key, value, secretValues);
+        },
+        timeseries: (method, key, value) => {
+          const append = typeof key === "string" && appends.get(key);
+          if (!append || method !== "append" || this.loaded.get(id)?.instance !== candidate) throw new Error();
+          if (secretValues.length && value && typeof value === "object" && "groups" in value) {
+            assertNoPluginSecrets(value.groups, secretValues);
+          }
+          return append(value);
         },
         screen_channel: (method, _key, value) => {
           if (!committed || this.closed || signal.aborted || this.disabling.has(id) || this.loaded.get(id)?.instance !== candidate) {
@@ -623,7 +633,7 @@ export class PluginHost {
       });
       this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
       this.processes.set(id, candidate);
-      this.loaded.set(id, { presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
+      this.loaded.set(id, { appends, presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
       committed = true;
       this.disabling.delete(id);
       this.errors.delete(id);
@@ -1096,6 +1106,37 @@ export class PluginHost {
       [...this.activating.keys()].find(id => this.activation(id) && (this.installed[id]?.operationNames.includes(operation) ||
         this.activation(id)?.manifest?.contributes.operations.some(op => `${id}.${op.id}` === operation)));
   }
+  async timeseriesReaders(file: string) {
+    const matches = (reader: { extensions: string[] }) => fileActionMatchDepth(reader, file) > 0;
+    await Promise.allSettled([...this.activating.keys()].filter(id =>
+      this.activation(id)?.manifest?.contributes.timeseriesReaders.some(matches)).map(id => this.waitForActivation(id)));
+    return [...this.loaded].flatMap(([plugin, live]) => {
+      const record = this.installed[plugin];
+      const active = () => !this.closed && this.loaded.get(plugin) === live && !this.disabling.has(plugin) &&
+        this.installed[plugin]?.enabled && this.installed[plugin]?.trusted && this.installed[plugin]?.digest === record.digest;
+      if (!record || !active()) return [];
+      return live.manifest.contributes.timeseriesReaders.filter(matches).map(reader => {
+        const op = live.manifest.contributes.operations.find(op => op.id === reader.operation)!;
+        const operation = plugin + "." + op.id;
+        return {
+          declaration: { ...reader, operation, title: op.title!, plugin, pluginName: live.manifest.name },
+          digest: record.digest, active,
+          bind(id: string, append: (batch: unknown) => Promise<void>) {
+            live.appends.set(id, append);
+            return () => live.appends.delete(id);
+          },
+          invoke: async (input: { id: string; path?: string; definition?: string }) => {
+            if (!active()) throw new Error(PLUGIN_OPERATION_UNAVAILABLE);
+            const name = input.path ? operation : plugin + "." + op.status!.operation;
+            const reply = await this.invokeOperation(name, input);
+            if (!active() || reply.receipt.outcome !== "success") throw new Error(PLUGIN_OPERATION_UNAVAILABLE);
+            return reply.result as { id: string; state?: string };
+          },
+        };
+      });
+    });
+  }
+
   timeseriesPresets() {
     return [...this.loaded].flatMap(([id, live]) => {
       const record = this.installed[id];

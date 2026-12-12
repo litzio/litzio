@@ -1,12 +1,16 @@
+import { definitions } from "./timeseries-definition.ts";
+import { fileActionMatchDepth } from "../shared/plugin-file-actions.ts";
+import { readerGroups, query, type Query } from "./timeseries-query.ts";
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
-import { createSeriesCache, literal, readPath, SeriesError } from "./timeseries-cache.ts";
+import { createSeriesCache, SeriesError, sourceRevision } from "./timeseries-cache.ts";
 import { validateCsv, type Csv } from "./timeseries-csv.ts";
 import type { PluginHost } from "./plugins/plugin-host.ts";
 import { changePreset, listReadings, listPresets, presetRequest } from "./timeseries-presets.ts";
 
 type Cache = ReturnType<typeof createSeriesCache>;
-type Query = { action: "view" | "measure"; signals: string[]; start: number; end: number; width?: number };
-type Request = { path: string; timeColumn?: string; csv?: Csv; preview?: boolean } & ({ action: "info" } | Query);
+
+type Target = { path: string; reader?: string; definition?: string | null; timeColumn?: string };
+type Request = Target & { csv?: Csv; preview?: boolean } & ({ action: "info" } | Query);
 
 function validate(input: unknown): asserts input is Request {
   const r = input as Request;
@@ -27,70 +31,13 @@ function validate(input: unknown): asserts input is Request {
   }
 }
 
-function numeric(value: unknown) {
-  return typeof value === "number" && !Number.isFinite(value) ? String(value) : value;
-}
-
-async function query(cache: Cache, r: Query, { snapshot, files, size }: Awaited<ReturnType<Cache["prepare"]>>) {
-  const t = snapshot.axis < 0 ? "ordinal" : "c" + snapshot.axis;
-  const signals = r.signals.map(name => {
-    const excluded = snapshot.excluded.find(e => e.name === name);
-    if (excluded) throw new SeriesError("column", excluded.reason === "empty" ? "빈 열입니다." : "문자 값이 있는 열입니다.", { excluded: [excluded] });
-    const index = snapshot.names.indexOf(name);
-    if (index < 0 || index === snapshot.axis) throw new SeriesError("column", "시간축을 제외한 신호 이름을 확인하세요.");
-    return "c" + index;
-  });
-  if (r.action === "measure" && snapshot.bytes < size && (r.start < snapshot.start || r.end > snapshot.end)) {
-    throw new SeriesError("converting", "요청 구간의 변환이 끝나지 않았습니다. 변환 후 다시 측정하세요.");
-  }
-  const from = `FROM read_parquet([${files.map(file => literal(readPath(file))).join(",")}], hive_partitioning=false)
-    WHERE ${t} >= $1 AND ${t} < $2`;
-  const c = await cache.connect();
-  try {
-    if (r.action === "measure") {
-      const fields = signals.map(v => `count(${v}), avg(${v}), sqrt(avg(${v} * ${v})), min(${v}), max(${v})`);
-      const [row] = (await c.runAndReadAll(`SELECT ${fields} ${from}`, [r.start, r.end])).getRows();
-      return r.signals.map((name, i) => {
-        const [mean, rms, min, max] = row.slice(1 + i * 5, 5 + i * 5).map(numeric);
-        return { name, count: Number(row[i * 5]), mean, rms, min, max };
-      });
-    }
-    const fields = signals.map(v => {
-      const valid = `FILTER (WHERE ${v} IS NOT NULL)`;
-      return `min(${t}) ${valid}, arg_min(${v}, ${t}), max(${t}) ${valid}, arg_max(${v}, ${t}),
-        arg_min(${t}, (${v}, ${t})) ${valid}, min(${v}), arg_min(${t}, (-${v}, ${t})) ${valid}, max(${v}),
-        count(${v}) < count(*)`;
-    });
-    const rows = (await c.runAndReadAll(`
-      SELECT least($3 - 1, floor((${t} - $1) / ($2::DOUBLE - $1::DOUBLE) * $3)) AS pixel,
-        min(${t}), max(${t}), ${fields}
-      ${from} GROUP BY pixel ORDER BY pixel`, [r.start, r.end, r.width!])).getRows();
-    return r.signals.map((name, i) => {
-      let seen = false, pending = false;
-      const base = 3 + 9 * i;
-      const columns = rows.flatMap(row => {
-        if (row[base] === null) {
-          pending = true;
-          return [];
-        }
-        const sample = (offset: number) => ({ time: Number(row[base + offset]), value: row[base + 1 + offset] });
-        const gapBefore = seen && (pending || row[1] !== row[base]);
-        pending = row[2] !== row[base + 2];
-        seen = true;
-        return [{ pixel: row[0], first: sample(0), last: sample(2), min: sample(4), max: sample(6),
-          ...(gapBefore && { gapBefore: true }), ...(row[base + 8] && { gapInside: true }) }];
-      });
-      return { name, columns };
-    });
-  } finally { c.closeSync(); }
-}
-
-export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string, plugins?: Pick<PluginHost, "timeseriesPresets">) {
+export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string, plugins?: Pick<PluginHost, "timeseriesPresets" | "timeseriesReaders">) {
   let operation = "timeseries";
+  let readerTarget: { path?: string; reader?: string; revision?: string; definition?: string; definitionRevision?: string } | undefined;
   try {
     const resolve = (source: string) => {
       try { return canonicalFilePath(accessPath(source, access)); }
-      catch { throw new SeriesError("source", "Host에서 읽을 수 있는 CSV 파일을 선택하세요."); }
+      catch { throw new SeriesError("source", "Host에서 읽을 수 있는 파일을 선택하세요."); }
     };
     function prepare(r: { path: string; timeColumn?: string; csv?: Csv; preview?: boolean }) {
       const file = resolve(r.path);
@@ -98,7 +45,79 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         if (resolve(r.path) !== file) throw new SeriesError("changed", "파일 경로가 바뀌었습니다. 다시 조회하세요.");
       }, r.csv, r.preview);
     }
+    async function matching(file: string) {
+      return await plugins?.timeseriesReaders(file) ?? [];
+    }
+    async function readPlugin(r: Target & ({ action: "info" } | Query | { action: "definition"; mode: "get" | "save" | "delete" }
+      | { action: "preset-list"; name?: string })) {
+      if (r.timeColumn !== undefined || "csv" in r || "preview" in r || typeof r.reader !== "string" ||
+          typeof r.path !== "string" || !r.path.trim()) throw new SeriesError("request", "해석기와 파일을 지정하세요.");
+      readerTarget = { path: r.path, reader: r.reader };
+      const candidates = await matching(r.path);
+      const file = resolve(r.path);
+      const reader = candidates.find(item => item.declaration.operation === r.reader && fileActionMatchDepth(item.declaration, file));
+      if (!reader) throw new SeriesError("reader", "사용할 수 있는 해석기를 선택하세요.");
+      const { revision } = sourceRevision(file);
+      readerTarget.revision = revision;
+      const target = { operation, outcome: "success", path: r.path, reader: r.reader, revision, reused: undefined };
+      const memory = definitions(cache.directory, reader, file, revision, resolve);
+      const required = !!reader.declaration.definitionExtension;
+      if (r.action === "definition") {
+        if (!required || !["get", "save", "delete"].includes(r.mode) || (r.mode === "save") !== (r.definition !== undefined)) {
+          throw new SeriesError("request", "정의 파일 작업을 확인하세요.");
+        }
+        if (r.mode === "delete") { memory.forget(); return { code: undefined, receipt: target }; }
+        if (r.mode === "get") {
+          const result = memory.lookup();
+          return { code: undefined, receipt: { ...target, ...result }, ...result };
+        }
+      }
+      const remembered = required && r.definition === undefined ? memory.lookup().definition : undefined;
+      if (r.definition != null && typeof r.definition !== "string") throw new SeriesError("request", "정의 파일 경로를 확인하세요.");
+      const selected = r.definition ?? remembered;
+      if (required !== (selected !== undefined) || (required && typeof selected !== "string")) {
+        throw new SeriesError("definition", "정의 파일을 선택하세요.");
+      }
+      const choice = selected !== undefined ? memory.select(selected) : undefined;
+      const definition = choice?.definition, definitionRevision = choice?.definitionRevision;
+      Object.assign(readerTarget, { definition, definitionRevision });
+      const check = () => {
+        if (!reader.active() || resolve(r.path) !== file || (selected && memory.select(selected).definitionRevision !== definitionRevision)) {
+          throw new SeriesError("changed", "해석기 또는 입력 파일이 바뀌었습니다.");
+        }
+      };
+      const remember = choice ? () => memory.remember(choice) : undefined;
+      const prepared = await cache.prepareReader({ file, reader, definition, definitionRevision }, check, remember, r.action === "definition");
+      try {
+        const receipt = { ...target, definition, definitionRevision, reused: prepared.reused };
+        prepared.verify();
+        if (r.action === "definition") { remember!(); return { code: undefined, receipt, definition }; }
+        if (r.action === "preset-list") {
+          if (!presets) throw new Error("Missing preset directory");
+          const names = prepared.snapshot.groups.flatMap(group => group.signals.map(s => s.name));
+          return { code: undefined, receipt, ...listPresets(presets, names, r.name, plugins?.timeseriesPresets(), null, null, true) };
+        }
+        const groups = await readerGroups(cache, r.action === "info" ? undefined : r, prepared);
+        prepared.verify();
+        if (prepared.reused && r.definition) remember?.();
+        return { code: undefined, receipt, reader: r.reader, definition, remembered: !!remembered,
+          conversion: { state: prepared.snapshot.ready ? "ready" : "partial" }, groups };
+      } finally { prepared.release(); }
+    }
     if (input && typeof input === "object" && "action" in input) {
+      if (input.action === "readers") {
+        operation += ".readers";
+        if (!("path" in input) || typeof input.path !== "string" || !input.path.trim()) throw new SeriesError("request", "파일 이름을 지정하세요.");
+        const file = input.path;
+        const readers = (await matching(file)).map(({ declaration }) => ({
+          ...declaration, depth: fileActionMatchDepth(declaration, file),
+        }));
+        return { receipt: { operation, outcome: "success", path: file }, readers };
+      }
+      if (input.action === "definition") {
+        operation += ".definition";
+        return await readPlugin(input as Target & { action: "definition"; mode: "get" | "save" | "delete" });
+      }
       if (input.action === "preset-save" || input.action === "preset-delete" || input.action === "preset-list") {
         operation += "." + input.action;
         const r = presetRequest(input);
@@ -109,6 +128,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         }
         if (!r.path) return { receipt: { operation, outcome: "success" },
           readings: listReadings(presets, plugins?.timeseriesPresets()) };
+        if (r.reader !== undefined || r.definition !== undefined) return await readPlugin({ ...r, path: r.path });
         const prepared = await prepare({ ...r, path: r.path });
         try {
           const { names, excluded, defaultTime, axis } = prepared.snapshot;
@@ -137,10 +157,11 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
     }
     validate(input);
     operation += "." + input.action;
+    if (input.reader !== undefined || input.definition !== undefined) return await readPlugin(input);
     const prepared = await prepare(input);
     try {
       const { snapshot: s, size, revision, reused } = prepared;
-      const data = input.action === "info" ? undefined : await query(cache, input, prepared);
+      const data = input.action === "info" ? undefined : await query(cache, input, s, prepared.files, s.bytes < size);
       prepared.verify();
       return {
         receipt: { operation, outcome: "success", path: input.path, revision, reused },
@@ -155,7 +176,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
     } finally { prepared.release(); }
   } catch (error) {
     const refused = error instanceof SeriesError;
-    return { receipt: { operation, outcome: refused ? "refused" : "failed" },
+    return { receipt: { operation, ...readerTarget, outcome: refused ? "refused" : "failed" },
       preview: refused ? error.details?.preview : undefined, candidates: refused ? error.details?.candidates : undefined,
       excluded: refused ? error.details?.excluded : undefined, code: refused ? error.code : "engine",
       error: refused ? error.message : "시계열 변환이나 조회에 실패했습니다. 파일 접근 권한과 캐시 공간을 확인하세요." };

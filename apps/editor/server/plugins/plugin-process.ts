@@ -2,7 +2,7 @@ import { withoutGitHubTokens } from "./github-token.ts";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PLUGIN_ERROR_KINDS, SDK_VERSION, PluginPublicError, PluginOperationError, pluginErrorKind, type PluginCli, type PluginInstance, type PluginManifest } from "@litzio/plugin-sdk";
+import { TIMESERIES_BATCH_LIMITS, PLUGIN_ERROR_KINDS, SDK_VERSION, PluginPublicError, PluginOperationError, pluginErrorKind, type PluginCli, type PluginInstance, type PluginManifest } from "@litzio/plugin-sdk";
 
 const sdkUrls: Partial<Record<"root" | "node", Promise<string>>> = {};
 declare const __LITZIO_CLI_BUILD__: { desktop: boolean };
@@ -37,7 +37,7 @@ async function contextRequest(resource, action, key, value) {
     process.send({contextRequest: resource, id, action, key, value}, error => {
       if (!error) return;
       contextCalls.delete(id);
-      const label = {storage:"storage", notification:"notification", screen_channel:"screen channel"}[resource];
+      const label = {storage:"storage", notification:"notification", timeseries:"timeseries", screen_channel:"screen channel"}[resource];
       reject(new PublicError(resource + "_unavailable", "Plugin " + label + " connection is unavailable."));
     });
   });
@@ -52,6 +52,21 @@ const notify = async notification => contextRequest("notification", "notify", te
   message: textual(notification?.message), severity: textual(notification?.severity),
 });
 const clearNotification = id => contextRequest("notification", "clear", textual(id));
+// JSON IPC would silently turn non-finite values and undefined into missing samples.
+const appendTimeseries = async (id, batch) => {
+  // Before IPC, allow at most one time column. The Host knows the declared axis
+  // even when later calls omit groups and checks the exact signal count.
+  let cells = 0;
+  const valid = Array.isArray(batch?.rows) && batch.rows.length <= ${TIMESERIES_BATCH_LIMITS.rows} &&
+    batch.rows.every(row => {
+      if (!Array.isArray(row)) return false;
+      cells += row.length;
+      if (cells > ${TIMESERIES_BATCH_LIMITS.cells} + batch.rows.length) return false;
+      for (const value of row) if (value !== null && !Number.isFinite(value)) return false;
+      return true;
+    });
+  return contextRequest("timeseries", "append", id, valid ? batch : null);
+};
 const postScreenSignal = async message => contextRequest("screen_channel", "post", undefined, serializeScreenSignal(message));
 const storage = Object.freeze({
   get: key => storageRequest("get", key),
@@ -101,7 +116,7 @@ process.on('message', async ({id, method, args, contextReply, result: contextRes
       prepareStorageValue = sdk.preparePluginStorageValue;
       serializeScreenSignal = sdk.serializeScreenChannelMessage;
       const module = await import(pathToFileURL(args.entry).href);
-      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, notify, clearNotification, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
+      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, appendTimeseries, notify, clearNotification, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
       if (!instance || typeof instance.status !== 'function' || typeof instance.dispose !== 'function' || !instance.operations || args.operations.some(key => typeof instance.operations[key] !== 'function' || !Object.hasOwn(instance.operations, key)) || Object.keys(instance.operations).some(key => typeof instance.operations[key] !== 'function' || !args.codeScreen && !args.operations.includes(key))) throw new Error('Invalid handlers');
       result = Object.keys(instance.operations);
     } else if (method === 'status') result = await instance.status();
@@ -124,8 +139,9 @@ type PluginProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 export type PluginProcessActivationFailure = { kind: "processExit" } & PluginProcessExit;
 
 type ContextRequest = (action: unknown, key: unknown, value: unknown) => unknown;
-type ContextRequests = Record<"storage" | "notification" | "screen_channel", ContextRequest>;
+type ContextRequests = Record<"timeseries" | "storage" | "notification" | "screen_channel", ContextRequest>;
 const contextFailures = {
+  timeseries: { code: "timeseries_invalid", message: "Timeseries conversion unavailable or batch invalid." },
   storage: { code: "storage_io", message: "Plugin storage could not be accessed." },
   notification: { code: "notification_unavailable", message: "Plugin notifications are unavailable." },
   screen_channel: { code: "screen_channel_unavailable", message: "Plugin screen signals are unavailable." },
@@ -160,7 +176,7 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
   });
   child.on("message", (message: any) => {
     const resource: unknown = message?.contextRequest;
-    if (resource === "storage" || resource === "notification" || resource === "screen_channel") {
+    if (resource === "timeseries" || resource === "storage" || resource === "notification" || resource === "screen_channel") {
       if (dead || stopped || !Number.isSafeInteger(message.id)) return;
       const handler = contextRequests[resource];
       const reply = (data: { result?: unknown; error?: { code: string; message: string } }) => {

@@ -1,12 +1,12 @@
-# CSV 시계열 조회
+# 시계열 조회
 
 - Status: Implemented
-- Last verified: 2026-12-12 합성 CSV의 Host 질의와 CLI 연결, 부분 변환과 캐시 재사용, 확장 자동 설치·로드를 끈 첫 변환과 질의를 검사했다.
-- Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)와 [ADR-0028 3절](../adr/0028-timeseries-open-paths.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). 시각과 값의 단위는 원본 열의 단위를 따른다.
+- Last verified: 2026-12-12 합성 CSV 및 검사용 해석기의 Host 질의와 CLI 연결, 부분 변환과 캐시 재사용, 확장 자동 설치·로드를 끈 첫 변환과 질의를 검사했다.
+- Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)와 [ADR-0028 3절](../adr/0028-timeseries-open-paths.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). CSV의 시각과 값은 원본 열의 단위를 따르고 해석기의 시각은 초다.
 
 ## 호출
 
-[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI에서는 아래처럼 작업을 지정하고 요청에서 `action`을 뺀 JSON 파일을 준다. CLI가 입력 파일을 읽고, 지정한 Host가 CSV를 읽는다. 연결 실패 시 로컬에서 다시 실행하지 않는다.
+[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI에서는 아래처럼 작업을 지정하고 요청에서 `action`을 뺀 JSON 파일을 준다. CLI가 입력 파일을 읽고, 지정한 Host가 파일을 읽는다. 연결 실패 시 로컬에서 다시 실행하지 않는다.
 
 ```sh
 litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
@@ -23,6 +23,34 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 | timeseries.measure | measure | signals, start, end | 신호별 {name, count, mean, rms, min, max} 배열 |
 
 위 세 질의는 Host의 `path`와 선택적인 `timeColumn`, `csv`를 받는다. 매번 Root 접근을 검사한다. `signals`는 축과 제외 열을 뺀 신호 이름을 중복 없이 한 개 이상 담으며 결과는 그 순서를 따른다. 이름은 정확히 비교한다.
+
+## 플러그인 해석기
+
+[ADR-0027](../adr/0027-timeseries-presets-readers.md)과 [ADR-0028 1·2절](../adr/0028-timeseries-open-paths.md)에 따라 같은 HTTP 경로와 CLI 하위 명령을 쓴다. [해석기 등록과 전송](plugin-stage1-v1.md#시계열-해석기-2467)은 플러그인 계약을 따른다.
+
+| 작업 | action 및 CLI | 입력과 성공 결과 |
+| --- | --- | --- |
+| timeseries.readers | readers | `{path}`의 파일 이름에 맞는 모든 `readers`. 각 항목은 전체 작업 이름 operation, title, plugin, pluginName, extensions, 선택 definitionExtension과 일치하는 최대 확장자 구간 수 depth |
+| timeseries.definition | definition | `{path,reader,mode,definition?}`에서 mode는 get, save, delete 중 하나 |
+| timeseries.info, view, measure, preset-list | 같은 하위 명령 | 기존 요청에 전체 작업 이름 reader와 필요한 definition 경로를 추가한다. csv, timeColumn, preview는 함께 쓸 수 없다. |
+
+`readers`는 파일을 열지 않는다. 신뢰하고 켠 해석기만 반환한다. 기본 열기 후보는 depth가 가장 큰 항목들이다. 자동 선택이나 실패 뒤 다른 해석기 실행은 하지 않는다. 실제 조회 시 매번 확장자, 두 파일의 Root 접근과 해석기 신뢰·활성을 검사한다. receipt에는 operation과 outcome, 대상 path, 지정한 reader와 읽은 입력의 revision, definition 및 definitionRevision을 담는다. 해석기를 사용할 수 없거나 표본이 잘못되면 reader, 정의 파일 선택이 필요하면 definition으로 거절한다.
+
+```json
+{"path":"sample.test.bin","reader":"fixture.stream.read","definition":"a.def","signals":["A","B"],"start":0,"end":1}
+```
+
+- info는 모든 묶음을 주고 view와 measure는 요청한 신호가 속한 묶음별로 같은 구간을 조회한다. groups의 group은 최초 선언 순번이다. 신호 이름은 모든 묶음에서 고유하다. 각 묶음의 data는 요청한 순서다. preset-list도 전체 신호 이름을 비교하며 CSV 읽기 설정이나 축을 지정한 배치는 제외한다.
+- 첫 전송을 시간순 Parquet 조각으로 닫고 partial로 공개한다. 이후에는 묶음별로 행을 모아 시각을 포함한 65,536칸에 도달한 전송 뒤 그 묶음만 조각으로 닫는다. 완료 시 남은 행도 닫는다. conversion은 state만 준다. 공개된 행이 있으면 axis에 초 단위 start와 end가 있고 uniform은 interval도 준다. 행이 없으면 start와 end를 생략한다. 부분 변환 중 선택한 어느 한 묶음이라도 요청 구간을 덮지 못하면 측정 전체를 converting으로 거절한다. 명시한 null에만 기존 결측 규칙을 적용한다.
+- 변환본은 원본 revision, 해석기 전체 이름과 설치본 digest, 정의 파일 revision으로 구별한다. 각 revision은 정규 경로·크기·수정 시각을 반영한다. 변환 중 입력이 바뀌면 중단한다. 마지막 상태와 남은 행을 확인한 뒤 ready가 된다.
+
+### 정의 파일 기억
+
+정의 파일이 필요한 해석기에서 `definition` 작업의 get은 같은 원본 정규 경로와 해석기 작업의 유효한 연결을 `definition`으로 돌려준다. 연결이 없는 새 로그에는 해당 해석기가 마지막으로 변환을 마친 파일을 `candidate`로만 준다. 선택 이력이 없으면 둘 다 생략한다. 원본이나 설치본, 정의 파일이 바뀌거나 정의 파일 접근이 불가능하면 각각 reason에 source-changed, reader-changed, definition-changed, definition-unavailable을 준다.
+
+HTTP 조회에서 definition을 생략하면 같은 로그의 유효한 연결만 재사용한다. 명시한 경로가 우선이고 null은 기억을 쓰지 않는다. CLI 조회는 필요한 경로를 항상 명시한다. info에는 사용한 definition과 자동 재사용 여부 remembered가 들어간다.
+
+Host 사용자 데이터의 `timeseries-definitions.json`에 변환 완료 시 두 기록을 함께 갱신한다. 캐시 비우기는 기억을 지우지 않는다. save는 definition을 명시하고 같은 두 입력과 설치본의 완성본이 있어야 한다. 정의 경로를 명시한 info·view·measure가 완성본을 재사용해 성공한 경우에도 두 기록을 함께 갱신한다. delete는 현재 연결을 지우고 마지막 기록도 같은 정의 파일이면 함께 지운다. get과 delete에는 definition을 보내지 않는다.
 
 ## 자료와 수치
 
@@ -43,7 +71,7 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 - `receipt`는 operation, outcome(`success`), 요청 path, revision, reused를 담는다. revision은 정규 경로·크기·수정 시각의 해시다. reused는 완성된 변환본을 다시 읽었는지 나타낸다.
 - `conversion`은 state, bytes(공개한 부분까지의 원본 바이트 수), size(전체 크기)를 담는다. 첫 호출은 앞부분을 변환한 뒤 응답한다. `partial`이면 같은 Host에서 같은 파일과 축으로 다시 조회한다. 뒷부분 검증에 실패하면 다음 조회가 오류를 반환하며 앞선 부분 결과는 폐기한다. `ready`에서 전체 결과가 확정된다.
 - `csv`와 `timeColumn`은 확정한 설정이다. 행 번호 축에서는 timeColumn을 생략하고 axis.name은 row다. `excluded`는 `{name,reason:"text",row}`(첫 문자 값의 파일 줄 번호) 또는 `{name,reason:"empty"}` 배열이다. 이후 조회에서 제외 목록이 늘어나면 해당 신호의 부분 결과를 버린다. 제외 신호를 지정하면 `column`과 해당 제외 사유를 준다.
-- `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다. 균일 축의 `{kind:"uniform", start, interval}`과 신호 종류 `step`, `digital`은 구별을 위해 예약했다.
+- `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다.
 - 두 질의의 구간은 **[start, end)** 이다. start와 end는 유한한 수이며 start가 작아야 한다. Host 보기는 변환 중에도 공개된 표본을 반환한다. `partial`일 때 axis.end 뒤는 미변환 구간이다. axis.end까지 표본이 없는 구간과 구별한다.
 - 보기는 구간을 width(1~65536 정수)개의 같은 폭으로 나눈다. columns에는 해당 신호의 유효 표본이 있는 열만 pixel(0부터) 순으로 담는다. 각 열의 first, last, min, max는 각각 `{time, value}`이며 유효값에서만 뽑고 극값이 같으면 이른 시각을 택한다. 이전 유효 열의 마지막 값과 이번 열의 첫 값 사이에 결측이 있으면 `gapBefore:true`, 열 안에 결측이 있으면 `gapInside:true`를 붙인다.
 - Host는 `partial`일 때 요청 구간 전체가 공개 범위에 들어오는 경우(`axis.start ≤ start`이고 `end ≤ axis.end`)에만 측정한다. 그 밖에는 통계를 반환하지 않고 `converting`으로 거절한다. `ready`이면 파일 밖까지 걸친 요청도 전체 자료를 기준으로 계산한다. 측정은 신호별 원본 유효 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.

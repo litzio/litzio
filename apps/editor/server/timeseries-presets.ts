@@ -16,14 +16,14 @@ const pluginName = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*\/[a-z][a-
 const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preset-save"), name, preset: layout, overwrite: z.boolean().optional() }),
   z.strictObject({ action: z.literal("preset-delete"), name }),
-  z.strictObject({ action: z.literal("preset-list"), path: column.optional(), csv: layout.shape.csv, timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
+  z.strictObject({ action: z.literal("preset-list"), path: column.optional(), csv: layout.shape.csv, reader: column.optional(), definition: column.nullish(), timeColumn: column.optional(), name: z.union([name, pluginName]).optional() }),
 ]);
 
 export function presetRequest(input: unknown) {
   const parsed = request.safeParse(input);
   if (!parsed.success) throw new SeriesError("request", "프리셋 이름과 배치, 요청 항목을 확인하세요.");
   const r = parsed.data;
-  if (r.action === "preset-list" && (!r.path && (r.name || r.csv || r.timeColumn) || r.csv?.axis && r.timeColumn)) {
+  if (r.action === "preset-list" && (!r.path && (r.name || r.csv || r.timeColumn || r.reader || r.definition !== undefined) || r.csv?.axis && r.timeColumn)) {
     throw new SeriesError("request", "프리셋 조회 경로와 가로축을 확인하세요.");
   }
   return r;
@@ -110,18 +110,19 @@ export function listReadings(directory: string, plugins?: ReturnType<typeof read
 }
 
 export function listPresets(directory: string, columns: string[], selected?: string,
-  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback: string | null = columns[0], automatic = fallback) {
+  plugins: ReturnType<typeof readTimeseriesPresets> = [], fallback: string | null = columns[0], automatic = fallback, reader = false) {
   const { entries, invalid } = inventory(directory, selected, plugins);
   const available = new Set(columns);
   const candidates = [];
   for (const entry of entries) {
     const { preset, revision } = entry;
-    const axis = preset.csv?.axis ? null : preset.timeColumn ?? (preset.csv ? automatic : fallback);
+    const axis = reader || preset.csv?.axis ? null : preset.timeColumn ?? (preset.csv ? automatic : fallback);
     const matched: string[] = [], missing: string[] = [];
     for (const signal of new Set(preset.graphs.flatMap(graph => graph.signals))) {
       (signal !== axis && available.has(signal) ? matched : missing).push(signal);
     }
-    const reason = axis !== null && !available.has(axis) ? "missing-axis" : !matched.length ? "no-match" : undefined;
+    const missingAxis = reader ? preset.csv !== undefined || preset.timeColumn !== undefined : axis !== null && !available.has(axis);
+    const reason = missingAxis ? "missing-axis" : !matched.length ? "no-match" : undefined;
     if (reason) {
       if (selected) return { candidates: [], reason, matched, missing, revision };
       continue;

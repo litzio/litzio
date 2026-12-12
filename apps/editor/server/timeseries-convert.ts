@@ -66,7 +66,7 @@ async function convertPart(c: DuckDBConnection, csv: string, output: string, rea
   if (previous && previous.end >= start) throw timeError(offset + 1, "중복 또는 역행입니다.");
   if (reversed) throw timeError(reversed, "중복 또는 역행입니다.");
   const empty = unchecked.filter((_, i) => !counts[i]);
-  await c.run(`COPY samples TO ${literal(output)} (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 32768)`);
+  await writeSamples(c, output);
   return { start, end, rows: offset + Number(count), empty, excluded };
 }
 
@@ -78,7 +78,7 @@ export async function convert(connect: () => Promise<DuckDBConnection>, file: st
   check: () => void, publish: (snapshot: Snapshot) => void, chunkSize: number) {
   const base = path.join(dir, id);
   const csv = base + ".part";
-  const manifest = path.join(dir, key + ".json");
+
   const c = await connect();
   let snapshot: Snapshot | undefined;
   try {
@@ -113,11 +113,20 @@ export async function convert(connect: () => Promise<DuckDBConnection>, file: st
         if (bytes < size) publish(snapshot);
       } while (bytes < size);
     } finally { await input.close(); }
-    writeFileSync(base + ".pending", JSON.stringify(snapshot));
-    renameSync(base + ".pending", manifest);
+    saveManifest(dir, key, snapshot);
     publish(snapshot);
   } finally {
     c.closeSync();
     remove(csv);
   }
+}
+
+export function saveManifest(dir: string, key: string, snapshot: { id: string }) {
+  const pending = path.join(dir, snapshot.id + ".pending");
+  writeFileSync(pending, JSON.stringify(snapshot));
+  renameSync(pending, path.join(dir, key + ".json"));
+}
+
+export async function writeSamples(c: DuckDBConnection, output: string) {
+  await c.run(`COPY samples TO ${literal(output)} (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 32768)`);
 }
