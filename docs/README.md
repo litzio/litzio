@@ -161,6 +161,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | Document | Status | Authority / description |
 | --- | --- | --- |
 | [스파이크 기록](spikes/README.md) | Historical | 정책, 이름 규칙, 전체 색인. |
+| [2026-12-12 대용량 시계열 데이터 엔진](spikes/2026-12-12-timeseries-engine.md) | Historical | 합성 CSV의 열기·확대·측정 비용과 기존 부품을 사용한 요약의 효과. 결론 미정. |
 | [2026-12-11 업무 흐름 실행기](spikes/2026-12-11-workflow-runner.md) | Historical | 공개 플러그인 작업·승인·비서 연결과 Host 재시작 관찰. 후속 결정과 실행기 구현은 [ADR-0025](adr/0025-workflows.md), [#2377](https://github.com/litzio/litzio/pull/2377)·[#2385](https://github.com/litzio/litzio/pull/2385) 참조. |
 | [2026-10-28 Codex app-server 기반 AI 질의응답과 변경 제안](spikes/2026-10-28-codex-ai.md) | Historical | 스파이크 기록. 결론: 채택(일부). 코드는 태그·브랜치에만 있다. |
 | [2026-10-28 Draw.io 편집 연동 (.drawio.svg 그림)](spikes/2026-10-28-drawio-embed.md) | Historical | 스파이크 기록. 결론: 보류. 코드는 태그·브랜치에만 있다. |
