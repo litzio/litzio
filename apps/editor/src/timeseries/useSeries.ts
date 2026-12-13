@@ -8,8 +8,8 @@ export function problem(error: unknown) {
     if (error.code === "changed") return i18n.t("The input changed. Reopen the file.");
     if (error.code === "reader") return i18n.t("Check the reader and input files.");
     if (error.code === "settings" || error.code === "column") return i18n.t("Check the reading settings.");
-    if (error.code === "csv") return i18n.t("Check CSV headers, row widths and numeric signals.");
-    if (error.code === "time") return i18n.t("Time values must increase within the safe numeric range.");
+    if (error.code === "csv") return error.message.trim() ? error.message : i18n.t("Check CSV headers, row widths and numeric signals.");
+    if (error.code === "time") return error.message.trim() ? error.message : i18n.t("Time values must increase within the safe numeric range.");
   }
   return i18n.t("Could not read the time series.");
 }

@@ -9,7 +9,7 @@ import { folder, regular, seriesFiles, seriesStorage } from "./timeseries-storag
 import path from "node:path";
 import type { DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 
-const readingVersion = 1;
+const readingVersion = 2;
 const hash = (key: unknown) => createHash("sha256").update(JSON.stringify(key)).digest("hex").slice(0, 32);
 type Parts = { id: string; parts: number };
 type Job = { revision: string; first: Promise<Parts>; latest?: Parts; error?: unknown };

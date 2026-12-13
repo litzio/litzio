@@ -58,7 +58,10 @@ async function request({ client }: Source, body: object, signal?: AbortSignal) {
   });
   const result = await response.json();
   client.assertCurrent();
-  if (!response.ok) throw new QueryError(result.code, result.error ?? response.statusText, result.candidates?.length ? result : undefined);
+  if (!response.ok) {
+    const fallback = result.code === "csv" || result.code === "time" ? "" : response.statusText;
+    throw new QueryError(result.code, result.error ?? fallback, result.candidates?.length ? result : undefined);
+  }
   return result;
 }
 
