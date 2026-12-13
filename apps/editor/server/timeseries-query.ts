@@ -35,27 +35,29 @@ export async function query(cache: Cache, r: Query, snapshot: Pick<Snapshot, "na
         return { name, count: Number(row[i * 5]), mean, rms, min, max };
       });
     }
+    // CSV ordinals span all parts. Reader groups have strictly increasing times and no ordinal.
+    const order = "csv" in snapshot ? "ordinal" : t;
     const fields = signals.map(v => {
       const valid = `FILTER (WHERE ${v} IS NOT NULL)`;
-      return `min(${t}) ${valid}, arg_min(${v}, ${t}), max(${t}) ${valid}, arg_max(${v}, ${t}),
-        arg_min(${t}, (${v}, ${t})) ${valid}, min(${v}), arg_min(${t}, (-${v}, ${t})) ${valid}, max(${v}),
-        count(${v}) < count(*)`;
+      return `min(${t}) ${valid}, arg_min(${v}, ${order}), max(${t}) ${valid}, arg_max(${v}, ${order}),
+        arg_min(${t}, (${v}, ${order})) ${valid}, min(${v}), arg_min(${t}, (-${v}, ${order})) ${valid}, max(${v}),
+        count(${v}) < count(*), arg_min(${v} IS NULL, ${order}), arg_max(${v} IS NULL, ${order})`;
     });
     const rows = (await c.runAndReadAll(`
       SELECT least($3 - 1, floor((${t} - $1) / ($2::DOUBLE - $1::DOUBLE) * $3)) AS pixel,
-        min(${t}), max(${t}), ${fields}
+        ${fields}
       ${from} GROUP BY pixel ORDER BY pixel`, [r.start, r.end, r.width!])).getRows();
     return r.signals.map((name, i) => {
       let seen = false, pending = false;
-      const base = 3 + 9 * i;
+      const base = 1 + 11 * i;
       const columns = rows.flatMap(row => {
         if (row[base] === null) {
           pending = true;
           return [];
         }
         const sample = (offset: number) => ({ time: Number(row[base + offset]), value: row[base + 1 + offset] });
-        const gapBefore = seen && (pending || row[1] !== row[base]);
-        pending = row[2] !== row[base + 2];
+        const gapBefore = seen && (pending || row[base + 9]);
+        pending = row[base + 10] === true;
         seen = true;
         return [{ pixel: row[0], first: sample(0), last: sample(2), min: sample(4), max: sample(6),
           ...(gapBefore && { gapBefore: true }), ...(row[base + 8] && { gapInside: true }) }];

@@ -56,6 +56,46 @@ test("CSV non-finite signals become gaps across conversion parts and do not coun
   const invalidTime = await run(info);
   assert.equal(invalidTime.code, "time");
   assert.match(invalidTime.error ?? "", /3행.*T.*NaN/);
+
+  writeFileSync(file, first + "2,88,NaN\n4,9,NaN\n");
+  let reversed = await run(info);
+  assert.equal(reversed.conversion?.state, "partial");
+  while (reversed.conversion?.state === "partial") {
+    await new Promise(resolve => setImmediate(resolve));
+    reversed = await run(info);
+  }
+  assert.equal(reversed.code, "time");
+  assert.match(reversed.error ?? "", /5행.*T.*역행/);
+});
+
+test("CSV keeps equal times in file order across parts and detects gaps at their edges", async t => {
+  const first = "Elapsed,A,K,N\n0,2,5,1\n0,,5,2\n1,8,5,3\n";
+  const { file, run } = csvFixture(t, first.length);
+  writeFileSync(file, first + "1,3,5,4\n2,,5,5\n2,6,5,6\n");
+  const info = { path: file, action: "info" };
+  const preview = await run({ ...info, preview: true });
+  assert.equal(preview.code, "settings");
+  const candidate = preview.candidates?.[0];
+  assert.ok(candidate && "timeColumns" in candidate);
+  assert.deepEqual(candidate.timeColumns, ["Elapsed", "N"]);
+  let result = await run(info);
+  assert.ok(result.conversion && "bytes" in result.conversion);
+  assert.equal(result.conversion.bytes, first.length);
+  while (result.conversion?.state === "partial") {
+    await new Promise(resolve => setImmediate(resolve));
+    result = await run(info);
+  }
+  assert.equal(result.groups?.[0].axis.name, "Elapsed");
+  const range = { path: file, signals: ["A"], start: 0, end: 3 };
+  const view = await run({ ...range, action: "view", width: 3 });
+  const a = { time: 0, value: 2 }, b = { time: 1, value: 8 }, c = { time: 1, value: 3 }, d = { time: 2, value: 6 };
+  assert.deepEqual(view.groups?.[0].data, [{ name: "A", columns: [
+    { pixel: 0, first: a, last: a, min: a, max: a, gapInside: true },
+    { pixel: 1, first: b, last: c, min: c, max: b, gapBefore: true },
+    { pixel: 2, first: d, last: d, min: d, max: d, gapInside: true, gapBefore: true },
+  ] }]);
+  const measurement = await run({ ...range, action: "measure", start: 1, end: 2 });
+  assert.deepEqual(measurement.groups?.[0].data, [{ name: "A", count: 2, mean: 5.5, rms: Math.sqrt(73 / 2), min: 3, max: 8 }]);
 });
 
 test("CSV duplicate headers preserve original names and resolve generated names throughout queries", async t => {
@@ -102,6 +142,10 @@ test("CSV reports the row width mismatch found after the detection window", asyn
 });
 
 test("a missing sample inside a pixel separates its extrema but preserves the next continuous segment", () => {
+  const first = { time: 1, value: 8 }, last = { time: 1, value: 3 };
+  assert.deepEqual(samples({ name: "x", columns: [
+    { pixel: 0, first, last, min: last, max: first },
+  ] }), [first, last]);
   const point = (time: number) => ({ time, value: time });
   const points = samples({ name: "x", columns: [
     { pixel: 0, first: point(0), last: point(3), min: point(0), max: point(3), gapInside: true },
