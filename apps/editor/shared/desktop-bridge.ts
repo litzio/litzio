@@ -71,6 +71,7 @@ export type DesktopBridge = {
   /** OS folder action capability; only Host-listed roots can be synchronized. */
   setOpenedFolders(roots: string[]): Promise<void>;
   openFolderInExplorer(folder: string): Promise<void>;
+  showFileInExplorer(file: string): Promise<void>;
   /** Main chooses and creates the app's log directory; no renderer-supplied path. */
   openLogFolder(): Promise<void>;
   /** Open the connected local Host's plugin source folder in the OS. */

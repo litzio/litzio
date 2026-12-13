@@ -3,15 +3,18 @@ import path from "node:path";
 import { RootAccess } from "../../editor/server/file-access.ts";
 import { assertUnicode } from "@litzio/file-commit";
 
-function localDirectory(value: unknown): string {
+function localPath(value: unknown, kind: "folder" | "file"): string {
   if (typeof value !== "string" || !value || value !== value.trim() || !path.isAbsolute(value) ||
       /^[\\/]{2}/.test(value) || value.includes("\0") ||
       (process.platform === "win32" && value.replace(/^[a-z]:/i, "").includes(":"))) {
-    throw new Error("Invalid local folder path.");
+    throw new Error(`Invalid local ${kind} path.`);
   }
   assertUnicode(value);
   const real = realpathSync(value);
-  if (/^[\\/]{2}/.test(real) || !statSync(real).isDirectory()) throw new Error("Not a local directory.");
+  const invalidTarget = kind === "folder" ? "Not a local directory." : "Not a local regular file.";
+  if (/^[\\/]{2}/.test(real)) throw new Error(invalidTarget);
+  const stat = statSync(real);
+  if (kind === "folder" ? !stat.isDirectory() : !stat.isFile()) throw new Error(invalidTarget);
   return real;
 }
 
@@ -23,7 +26,7 @@ export class ExplorerFolders {
   listedRoot(root: string): void {
     // A successfully browsed UNC/unavailable root stays browseable but cannot launch the OS.
     try {
-      localDirectory(root);
+      localPath(root, "folder");
       this.listed.set(root, new RootAccess([root]));
     } catch { this.listed.set(root, null); }
   }
@@ -35,14 +38,22 @@ export class ExplorerFolders {
     this.opened = roots.map(root => this.listed.get(root)!).filter((root): root is RootAccess => root !== null);
   }
 
-  async open(value: unknown, openPath: (folder: string) => Promise<string>): Promise<void> {
+  private target(value: unknown, kind: "folder" | "file"): string {
     // Validate syntax before doing filesystem I/O, then enforce pinned lexical and real boundaries.
-    const real = localDirectory(value);
+    const real = localPath(value, kind);
     const allowed = this.opened.some(root => {
       try { root.resolve(value as string); root.resolve(real); return true; } catch { return false; }
     });
-    if (!allowed) throw new Error("Folder is outside the opened folders.");
-    const error = await openPath(real);
+    if (!allowed) throw new Error(`${kind === "folder" ? "Folder" : "File"} is outside the opened folders.`);
+    return real;
+  }
+
+  showFile(value: unknown, showItem: (file: string) => void): void {
+    showItem(this.target(value, "file"));
+  }
+
+  async open(value: unknown, openPath: (folder: string) => Promise<string>): Promise<void> {
+    const error = await openPath(this.target(value, "folder"));
     if (error) throw new Error(error);
   }
 }

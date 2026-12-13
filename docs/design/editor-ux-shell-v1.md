@@ -334,7 +334,7 @@ The [Activity bar](#activity-bar-671--1817) Explorer item shows **Explorer / 탐
 accessible name and tooltip are **Collapse Explorer / 탐색기 접기** while Explorer is open and
 **Expand Explorer / 탐색기 펼치기** while it is collapsed.
 The shortcut guide contains no Sidebar-specific entry or binding to rename.
-The folder-menu command **Open in File Explorer / 파일 탐색기에서 열기** (#487)
+The folder and file menu command **Open in File Explorer / 파일 탐색기에서 열기** (#487)
 still names the Windows application and keeps its existing wording.
 Only display strings change: icons, geometry, command IDs, keyboard/focus behavior,
 mounted tree and document semantics remain unchanged. No Core/CLI operation is needed.
@@ -427,19 +427,18 @@ the current selection, subfolder expansion, and scroll position.
 Korean 1440px examples show the [sort menu](assets/ux-2315/after-06-sort-menu.png) and the type order in
 [light](assets/explorer-sort-2297/after-list-light.png) and [dark](assets/explorer-sort-2297/after-list-dark.png).
 
-When the Host exposes `openFolderInExplorer`, every opened root's More actions menu adds
+When Desktop exposes `openFolderInExplorer`, every opened root's More actions menu adds
 **Open in File Explorer** / **파일 탐색기에서 열기** between Open folder and Refresh.
 Each child-folder row also offers More actions with this command. It uses the shared compact
 button and action menu components; activating it does not expand/collapse the folder.
-Vite and HTTP have no capability and display neither the command nor child-folder menu buttons.
+Vite and HTTP omit the Explorer command but retain the child-folder menu for other actions.
 Folder right-click menus remain outside the body-menu scope of #223. Failure shows the existing localized error surface.
 Closing a folder synchronizes Desktop's active roots without closing its documents.
 
-Browser verification uses a stand-in Desktop bridge and checks root/child paths, browser absence,
+Browser verification uses a stand-in Desktop bridge and checks root, child and file paths, browser absence,
 close synchronization and failure notification; it does not execute Explorer. A 1440px menu
 capture is retained in the [menu screenshot](../reviews/assets/reveal-folder-487-1440.png).
-Actual Windows root/child Explorer launches and a deleted-folder failure are manual acceptance
-items (not run). See the [Desktop boundary](desktop-distribution-v1.md#open-folders-in-file-explorer-487).
+Windows folder opening, file selection and deleted-target failures require manual acceptance. See the [Desktop boundary](desktop-distribution-v1.md#open-folders-in-file-explorer-487).
 
 ## Child-folder Trash (#1401)
 
@@ -472,7 +471,11 @@ operation boundary. [Host/CLI receipt](filesystem-host-boundary-v1.md#child-fold
 
 Each file tree row (native/foreign document, image or other file) offers Duplicate, Rename… and Delete file…
 in a shared Base UI ContextMenu. Right click and focused-row Shift+F10 / Menu key open the
-same menu in every Host. These file targets suppress the browser context menu;
+same [file menu](../reviews/assets/reveal-file-2478/after.png). When Desktop exposes `showFileInExplorer`, every file row
+offers **Open in File Explorer** / **파일 탐색기에서 열기** in the opening group,
+after Open to the right when present. It opens the containing folder and selects
+the clicked file. A rejected request shows a localized file error. Vite and HTTP
+omit the command. These file targets suppress the browser context menu;
 the document body follows the [block context-menu boundary](#body-block-context-menu-223),
 while Outline retains native behavior; child-folder rows, opened root headers and
 Explorer blank space follow the folder context-menu contract above. There are no new ellipsis,

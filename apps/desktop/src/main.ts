@@ -413,6 +413,7 @@ function registerIpc(): void {
       shell.showItemInFolder);
   });
   handle("desktop:open-folder", folder => explorerFolders.open(folder, target => shell.openPath(target)));
+  handle("desktop:show-file", file => explorerFolders.showFile(file, target => shell.showItemInFolder(target)));
   handle("desktop:open-log-folder", async () => {
     const directory = path.join(app.getPath("userData"), "logs");
     mkdirSync(directory, { recursive: true });

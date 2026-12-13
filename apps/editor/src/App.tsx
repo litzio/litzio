@@ -2678,6 +2678,14 @@ function EditorApp() {
             } catch { setError({ key: "Could not open the folder in File Explorer. Check that it still exists and is accessible." }); }
           })();
         } : undefined}
+        onRevealFile={desktop?.showFileInExplorer ? path => {
+          void (async () => {
+            try {
+              await desktop.setOpenedFolders(openedFolderPaths);
+              await desktop.showFileInExplorer(path);
+            } catch { setError({ key: "Could not show the file in File Explorer. Check that it still exists and is accessible." }); }
+          })();
+        } : undefined}
         onRefreshFolder={folders.refreshRoot}
         onCloseFolder={root => { if (fileOpenDialog?.root === root) setFileOpenDialog(undefined); folders.close(root); }}
       />
