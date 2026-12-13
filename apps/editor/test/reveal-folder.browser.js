@@ -24,8 +24,13 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await expect(page.getByRole('menuitem', {name:'Open in File Explorer', exact:true})).toHaveCount(0);
   await expect(page.getByRole('menuitem', {name:'Delete folder…', exact:true})).toHaveAttribute('aria-disabled','true');
   await closeMenu();
+  const index = folder.getByRole('treeitem', {name:'index.md', exact:true});
+  await index.click({button:'right'});
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitem', {name:'Open in File Explorer', exact:true})).toHaveCount(0);
+  await closeMenu();
   await page.addInitScript(() => {
-    window.__explorer = { calls: [], roots: [], fail: false };
+    window.__explorer = { calls: [], files: [], roots: [], fail: false };
     window.litzioDesktop = {
       reportPendingWork: () => {},
         hostConnection: async () => ({url:location.origin, productVersion:"test", desktopVersion:"test"}),
@@ -34,6 +39,10 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
       info: async () => ({version:'0.0.2', channel:'beta', updatesSupported:false, update:{phase:'idle'}, postponed:null}),
       onUpdateState: () => () => {}, onRestartCheck: () => () => {},
       setOpenedFolders: async roots => { window.__explorer.roots = roots; },
+      showFileInExplorer: async path => {
+        window.__explorer.files.push([path, window.__explorer.roots]);
+        if (window.__explorer.fail) throw Error('File deleted');
+      },
       openFolderInExplorer: async path => {
         window.__explorer.calls.push(path);
         if (window.__explorer.fail) throw Error('Folder deleted');
@@ -57,6 +66,10 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await action.click();
   await expect.poll(() => page.evaluate(() => window.__explorer.calls)).toEqual([root, root + sep + 'guides']);
   await expect(child).toHaveAttribute('aria-expanded', expanded);
+  await page.evaluate(() => { window.__explorer.roots = []; });
+  await index.click({button:'right'});
+  await action.click();
+  await expect.poll(() => page.evaluate(() => window.__explorer.files)).toEqual([[root + sep + 'index.md', [root]]]);
   await page.evaluate(() => { window.__explorer.fail = true; });
   await folder.getByRole('button', {name:'More actions', exact:true}).click(); await action.click();
   await expect(page.getByText('Could not open the folder in File Explorer. Check that it still exists and is accessible.', {exact:true})).toBeVisible();
@@ -102,6 +115,10 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
         await applyTheme(theme, false);
         await document.fonts.ready;
       }, theme);
+      await sortRoot.getByRole('treeitem', {name:'Notes.md', exact:true}).click({button:'right'});
+      await expect(page.getByRole('menu')).toBeVisible();
+      await page.screenshot({path:`tmp/file-${theme}.png`, animations:'disabled'});
+      await closeMenu();
       await sortRoot.getByRole('button', {name:'더 많은 작업', exact:true}).click();
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
@@ -110,5 +127,10 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
       await closeMenu();
       await page.screenshot({path:`tmp/explorer-sort-captures/after-list-${theme}.png`});
     }
+    await page.evaluate(async () => (await import('/src/i18n.ts')).i18n.changeLanguage('en'));
   }
+  await page.evaluate(() => { window.__explorer.fail = true; });
+  await sortRoot.getByRole('treeitem', {name:'Budget.pdf', exact:true}).click({button:'right'});
+  await action.click();
+  await expect(page.getByText('Could not show the file in File Explorer. Check that it still exists and is accessible.', {exact:true})).toBeVisible();
 }

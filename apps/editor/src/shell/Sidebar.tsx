@@ -64,13 +64,14 @@ type SidebarProps = {
   onCloseFolder?(root: string): void;
   onRefreshFolder?(root: string): void;
   onRevealFolder?(path: string): void;
+  onRevealFile?(path: string): void;
 };
 
 /** Explorer or Assistant roster panel beside the Activity bar, which owns its open/collapse toggles. File navigation
  * stays mounted when collapsed or showing the roster. Outline remains independent on the right. */
 export function Sidebar({
   view = "explorer", assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
-  folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onAddToChat,
+  folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onRevealFile, onAddToChat,
 }: SidebarProps) {
   useTranslation();
   const panel = useRef<HTMLElement>(null);
@@ -172,6 +173,7 @@ export function Sidebar({
             onCreate={onCreate}
             onOpenFolder={onOpenFolder}
             onRevealFolder={onRevealFolder}
+            onRevealFile={onRevealFile}
             onRefresh={() => onRefreshFolder?.(tree.root)}
             onClose={() => onCloseFolder?.(tree.root)}
           />;

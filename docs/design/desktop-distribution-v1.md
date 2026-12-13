@@ -167,22 +167,25 @@ would be needed to restore that specific coverage without redistributing a withd
 
 ## Open folders in File Explorer (#487)
 
-The Desktop preload exposes `openFolderInExplorer` as the Host capability, plus
-`setOpenedFolders` to synchronize the renderer's currently opened root paths. Vite and HTTP
-expose neither, so their folder menus omit the action. Root and child-folder More actions menus
-use **Open in File Explorer** / **파일 탐색기에서 열기**. This adds no folder context menu.
+The Desktop preload exposes `openFolderInExplorer` for roots and child folders and
+`showFileInExplorer` for file rows. Both commands use **Open in File Explorer** /
+**파일 탐색기에서 열기**. Vite and HTTP omit these commands. Before either call, the
+renderer synchronizes its currently opened roots with `setOpenedFolders`.
 
-Main's existing trusted top-frame IPC wrapper protects both calls. Main verifies shared daemon root listings and registers eligible local roots; synchronization accepts only those registered
-roots and closing a section removes it from the active set. Main reuses pinned `RootAccess`
-validation for lexical containment, real-path containment and root identity, and requires an
-existing local directory before passing its canonical path to `shell.openPath`. Files (including
-executables), absent paths, outside paths, UNC/device paths and escaping junctions are refused.
-An OS error string or a rejected call produces a localized Editor error notice.
+Main's trusted top-frame IPC wrapper protects all three calls. Main verifies shared
+daemon root listings and registers eligible local roots. Closing a section removes
+its root from the active set. Pinned `RootAccess` checks root identity and requires
+both the requested and canonical paths to be inside the same opened root. Missing
+targets, UNC/device paths, alternate data streams and escaping links are refused.
 
-Automated checks inject the OS opener and never start Explorer. Manual Windows acceptance:
-open both a root and a child via their menus; delete a displayed folder and confirm the failure
-notice. Actual Explorer execution is deliberately unverified locally. Packaging/update/install
-boundaries are unchanged; their tests remain Windows CI responsibilities.
+Main passes an existing local directory's canonical path to `shell.openPath`.
+For a regular file it passes the canonical path to `shell.showItemInFolder` to
+select the file in its containing folder without executing it. Rejected calls
+and folder-open error strings produce localized, target-specific Editor notices.
+The file call returns no OS success status.
+
+Automated checks inject the OS actions. Manual Windows acceptance covers opening
+a root and child folder, selecting a file and handling targets deleted after listing.
 
 ## File context actions (#505 / #504 PR A)
 

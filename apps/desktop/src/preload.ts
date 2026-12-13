@@ -30,6 +30,7 @@ const bridge: DesktopBridge = {
   setOpenedFolders: roots => ipcRenderer.invoke("desktop:opened-folders", roots),
   providerSessionLog: (id, provider, action) => ipcRenderer.invoke("desktop:provider-session-log", id, provider, action),
   openFolderInExplorer: folder => ipcRenderer.invoke("desktop:open-folder", folder),
+  showFileInExplorer: file => ipcRenderer.invoke("desktop:show-file", file),
   openLogFolder: () => ipcRenderer.invoke("desktop:open-log-folder"),
   openPluginFolder: () => ipcRenderer.invoke("desktop:open-plugin-folder"),
   setTheme: (theme) => ipcRenderer.invoke("desktop:set-theme", theme),

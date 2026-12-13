@@ -32,6 +32,8 @@ test("Explorer only opens existing directories in currently opened, Host-listed 
     const link = path.join(root, "escape");
     symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
     await assert.rejects(() => folders.open(link, open));
+    writeFileSync(path.join(outside, "escaped.txt"), "outside");
+    assert.throws(() => folders.showFile(path.join(link, "escaped.txt"), target => calls.push(target)), /outside/);
     assert.equal(calls.length, 2, "rejected inputs never invoke the OS");
     await assert.rejects(() => folders.open(child, async () => "OS refused"), /OS refused/);
     folders.setOpened([]);

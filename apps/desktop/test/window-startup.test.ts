@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { realpathSync, readFileSync } from "node:fs";
 
 
 import { createRequire } from "node:module";
@@ -33,6 +33,7 @@ const pluginSourceFolder = path.resolve("/fixture-daemon-data/plugins");
 async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean; pluginFolderInstance?: string } = {}) {
   const preferences: unknown[] = [];
   const logs: string[] = [], errors: unknown[][] = [], alerts: string[] = [];
+  const shown: string[] = [];
   const directories: string[] = [], opened: string[] = [];
   const daemonCalls: string[] = [], confirmations: any[] = [];
   const resetCalls: any[] = [];
@@ -132,7 +133,7 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
         },
         setPermissionCheckHandler(handler: typeof permissions.check) { permissions.check = handler; },
       } },
-      shell: { openPath: async (directory: string) => { opened.push(directory); return options.openError ?? ""; } },
+      shell: { showItemInFolder: (file: string) => shown.push(file), openPath: async (directory: string) => { opened.push(directory); return options.openError ?? ""; } },
     },
     "node:fs": {
       mkdirSync(directory: string) { if (options.logError && directory.endsWith("logs")) throw new Error("log directory denied"); directories.push(directory); },
@@ -213,7 +214,7 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
   const invoke = (channel: string, args: unknown[], trusted = true) => handlers.get(channel)!({
     sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {},
   }, ...args);
-  return { applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
+  return { applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions,
     seen: (version: unknown, trusted = true) => handlers.get("desktop:seen-update")!({ sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {} }, version), exits: () => exits, quits: () => quits };
 }
@@ -554,11 +555,25 @@ test("viewed updates persist only the current offered version from a trusted ren
 
 test("Explorer IPC rejects untrusted senders and invalid roots/paths through main's real wiring", async () => {
   const h = await start();
-  for (const channel of ["desktop:opened-folders", "desktop:open-folder"]) {
+  for (const channel of ["desktop:opened-folders", "desktop:open-folder", "desktop:show-file"]) {
     assert.throws(() => h.invoke(channel, [null], false), /Untrusted sender/);
   }
   await assert.rejects(async () => h.invoke("desktop:opened-folders", [[null]]), /Invalid folders/);
   await assert.rejects(async () => h.invoke("desktop:open-folder", [null]), /Invalid local folder path/);
+
+  const file = realpathSync(main);
+  const root = path.dirname(file);
+  const show = async (value: unknown) => h.invoke("desktop:show-file", [value]);
+  await assert.rejects(show(file), /outside/);
+  await h.invoke("desktop:opened-folders", [[root]]);
+  for (const invalid of [null, "relative", "//server/share/file", root, realpathSync(new URL(import.meta.url)), file + ":stream"]) {
+    await assert.rejects(show(invalid));
+  }
+  await show(file);
+  assert.deepEqual(h.shown, [file]);
+  assert.deepEqual(h.opened, []);
+  await h.invoke("desktop:opened-folders", [[]]);
+  await assert.rejects(show(file), /outside/);
 });
 
 test("log folder IPC creates and opens only main's fixed directory and reports failure", async () => {
