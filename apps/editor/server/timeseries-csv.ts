@@ -92,7 +92,7 @@ export function detect(file: string, size: number, timeColumn?: string, csv?: Cs
     const details = { preview: lines.slice(0, 20).map((line, i) => ({ row: i + 1, text: line.replace(/\r$/, "") })), candidates: options };
     if (!options.length) {
       const location = csv ? `${csv.headerRow}행을 머리 줄로 지정했습니다. ` : "";
-      throw new SeriesError("csv", location + "파일의 처음 1 MiB 안에 머리 줄과 같은 열 수의 표본 행을 넣으세요.", details);
+      throw new SeriesError("csv", location + "파일의 처음 1 MiB 안에 열 이름이 두 개 이상인 머리 줄과 같은 열 수의 표본 행을 넣으세요.", details);
     }
     if (timeColumn !== undefined && !choices.length) throw new SeriesError("column", "지정한 시간축 열이 없습니다.", details);
     throw new SeriesError("settings", "머리 줄과 구분자, 시간 열 또는 행 번호 축을 지정하세요.", details);
