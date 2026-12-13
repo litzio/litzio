@@ -279,6 +279,7 @@ async page => {
       throw new Error('Unsaveable applied heading was lost at initialization');
     }
     if (await page.evaluate(() => window.sessionHarness.current.save())) throw new Error('Unsaveable restored heading was saved');
+    await page.waitForFunction(() => window.sessionHarness.current.status === 'save-failed');
     if (!/empty heading/.test((await snapshot()).error) || JSON.stringify(beforeRefusal) !== JSON.stringify(await capture())) {
       throw new Error('Failed Save altered the recovered snapshots');
     }
