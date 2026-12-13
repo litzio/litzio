@@ -49,13 +49,14 @@ function candidates(lines: string[], delimiter: string, headerRow?: number) {
   const result: Candidate[] = [];
   let next: number[] = [];
   let increasing: boolean[] = [];
+  let last: number[] = [];
   for (let i = lines.length - 1; i >= (headerRow ?? 1) - 1; i--) {
     const line = lines[i];
     if (!line.includes(delimiter)) break;
     if (next.length && (!headerRow || i + 1 === headerRow)) {
       const names = header(line, delimiter);
       if (names?.length === next.length) {
-        const timeColumns = names.filter((_, j) => i + 2 < lines.length && increasing[j]);
+        const timeColumns = names.filter((_, j) => increasing[j] && next[j] < last[j]);
         result.push({ headerRow: i + 1, delimiter, names, timeColumns });
       }
     }
@@ -64,7 +65,8 @@ function candidates(lines: string[], delimiter: string, headerRow?: number) {
       value.slice(1, -1).replaceAll(delimiter, "\0")).split(delimiter) : line.split(delimiter);
     if (next.length && next.length !== cells.length) break;
     const values = cells.map(cell => cell.trim() ? Number(cell) : NaN);
-    increasing = values.map((v, j) => Number.isFinite(v) && (!next.length || (increasing[j] && v < next[j])));
+    if (!next.length) last = values;
+    increasing = values.map((v, j) => Number.isFinite(v) && (!next.length || (increasing[j] && v <= next[j])));
     next = values;
   }
   return result.reverse();

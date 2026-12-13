@@ -61,10 +61,10 @@ async function convertPart(c: DuckDBConnection, csv: string, output: string, rea
   }
   const unchecked = previous?.empty ?? columns.map((_, i) => i).filter(i => i !== axis);
   const [[first, last, count, nonFinite, missing, reversed, unsafe, ...counts]] = (await c.runAndReadAll(`
-    SELECT min(${time}), max(${time}), count(*),
+    SELECT arg_min(${time}, ordinal), max(${time}), count(*),
       min(ordinal) FILTER (WHERE NOT isfinite(${time})),
       min(ordinal) FILTER (WHERE ${time} IS NULL),
-      min(ordinal) FILTER (WHERE previous >= ${time}),
+      min(ordinal) FILTER (WHERE previous > ${time}),
       min(ordinal) FILTER (WHERE abs(${time}) > 9007199254740991)${unchecked.length ? "," : ""}
       ${unchecked.map(i => "count(" + columns[i] + ")")}
     FROM (SELECT *, lag(${time}) OVER () AS previous FROM samples)`)).getRows();
@@ -75,8 +75,8 @@ async function convertPart(c: DuckDBConnection, csv: string, output: string, rea
   if (nonFinite) throw timeError(nonFinite, "NaN 또는 무한대입니다.");
   if (missing) throw timeError(missing, "빈 칸 또는 문자입니다.");
   if (unsafe) throw timeError(unsafe, "안전한 수 범위를 넘습니다.");
-  if (previous && previous.end >= start) throw timeError(offset + 1, "중복 또는 역행입니다.");
-  if (reversed) throw timeError(reversed, "중복 또는 역행입니다.");
+  if (previous && previous.end > start) throw timeError(offset + 1, "역행합니다.");
+  if (reversed) throw timeError(reversed, "역행합니다.");
   const empty = unchecked.filter((_, i) => !counts[i]);
   await writeSamples(c, output);
   return { start, end, rows: offset + Number(count), empty, excluded };

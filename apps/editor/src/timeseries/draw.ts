@@ -57,9 +57,11 @@ export const format = (value: number | string | null | undefined) =>
 
 export function samples(trace: Trace) {
   return trace.columns.flatMap(({ first, last, min, max, gapBefore, gapInside }) => {
-    const points = first.time === last.time ? [first] : [first, min, max, last]
+    const same = (a: Point, b: Point) => a.time === b.time && a.value === b.value;
+    const points = [first, min, max, last]
+      .filter((point, i) => i === 0 || i === 3 || (!same(point, first) && !same(point, last)))
       .sort((a, b) => a.time - b.time)
-      .filter((point, i, all) => !i || point.time !== all[i - 1].time);
+      .filter((point, i, all) => !i || !same(point, all[i - 1]));
     // The summary does not locate a missing sample within a pixel.
     return points.map((point, i) => (i ? gapInside : gapBefore) ? { ...point, gap: true } : point);
   });

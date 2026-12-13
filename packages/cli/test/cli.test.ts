@@ -321,8 +321,11 @@ test("timeseries previews partial rows but refuses measurements beyond the conve
   assert.notEqual(rebuilt.receipt.revision, full.receipt.revision);
   assert.deepEqual(rebuilt.groups?.[0].data, [{ name: "x'v", count: 1, mean: 7, rms: 7, min: 7, max: 7 }]);
   assert.deepEqual((await run({ start: 2, timeColumn: "time" })).groups?.[0].data, [{ name: "x'v", count: 0, mean: null, rms: null, min: null, max: null }]);
+  writeFileSync(file, "t,v\n1,2\n1,3");
+  const equal = await run({ timeColumn: "t", signals: ["v"] });
+  assert.deepEqual(equal.groups?.[0].data, [{ name: "v", count: 2, mean: 2.5, rms: Math.sqrt(6.5), min: 2, max: 3 }]);
   for (const [csv, code] of [["0,1\n1,2", "csv"], ["t,v\n0,", "csv"], ["t,v\n1,text", "csv"],
-    ["t,v\nNaN,1", "time"], ["t,v\nInfinity,1", "time"], ["t,v\n1,2\n1,3", "time"],
+    ["t,v\nNaN,1", "time"], ["t,v\nInfinity,1", "time"],
     ["t,v\n1,2\n,3", "time"], ["t,v\n1,2\nabc,3", "time"], ["t,v\n1,2\n2,3,4", "csv"], ["t,v\n1,2\n0,3", "time"], ["t,v\n9007199254740993,1", "time"]]) {
     writeFileSync(file, csv);
     assert.equal((await run({ action: "info", timeColumn: "t" })).code, code, csv);
