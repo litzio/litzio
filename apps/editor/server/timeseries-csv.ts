@@ -26,8 +26,22 @@ export function validateCsv(csv: Csv | undefined, timeColumn?: string) {
 
 function header(line: string, delimiter: string) {
   const names = line.split(delimiter).map(name => name.trim().replace(/^"([^"]+)"$/, "$1").trim());
-  if (names.length >= 2 && names.every(name => name && !/["\0\uFFFD]/.test(name) &&
-      Number.isNaN(Number(name)) && !/^nan$/i.test(name)) && new Set(names).size === names.length) return names;
+  if (names.length < 2 || names.some(name => !name || /["\0\uFFFD]/.test(name) ||
+      !Number.isNaN(Number(name)) || /^nan$/i.test(name))) return;
+  const reserved = new Set(names);
+  if (reserved.size === names.length) return names;
+  const occurrences = new Map<string, number>();
+  return names.map(name => {
+    const previous = occurrences.get(name);
+    if (previous === undefined) {
+      occurrences.set(name, 1);
+      return name;
+    }
+    let number = previous + 1;
+    while (reserved.has(`${name} (${number})`)) number++;
+    occurrences.set(name, number);
+    return `${name} (${number})`;
+  });
 }
 
 // Walk backwards so even a long run of header-like text takes one pass per delimiter.
@@ -76,7 +90,10 @@ export function detect(file: string, size: number, timeColumn?: string, csv?: Cs
   });
   if (preview || choices.length !== 1) {
     const details = { preview: lines.slice(0, 20).map((line, i) => ({ row: i + 1, text: line.replace(/\r$/, "") })), candidates: options };
-    if (!options.length) throw new SeriesError("csv", "앞 1 MiB의 머리 줄과 표본 행의 열 수를 확인하세요.", details);
+    if (!options.length) {
+      const location = csv ? `${csv.headerRow}행을 머리 줄로 지정했습니다. ` : "";
+      throw new SeriesError("csv", location + "파일의 처음 1 MiB 안에 머리 줄과 같은 열 수의 표본 행을 넣으세요.", details);
+    }
     if (timeColumn !== undefined && !choices.length) throw new SeriesError("column", "지정한 시간축 열이 없습니다.", details);
     throw new SeriesError("settings", "머리 줄과 구분자, 시간 열 또는 행 번호 축을 지정하세요.", details);
   }
