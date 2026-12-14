@@ -12,7 +12,7 @@ import { InPlaceStatus } from "../ui/primitives.tsx";
 import { changeWorkflow, readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
 import { WorkflowDefinitionRow } from "./WorkflowDefinitionRow.tsx";
 import { WorkflowEditor } from "./WorkflowEditor.tsx";
-import { RunActions, RunDetails, RunRow, RunStatus, WaitingList } from "./WorkflowRuns.tsx";
+import { RunActions, RunDetails, RunRow, RunStatus, useWorkflowOperationNames, WaitingList } from "./WorkflowRuns.tsx";
 import { WorkflowStartDialog } from "./WorkflowStartDialog.tsx";
 import { VISIBLE_POLL_INTERVAL, type useWorkflowRuns } from "./useWorkflowRuns.ts";
 import "./workflows.css";
@@ -130,6 +130,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
     setSelected(id);
   }
 
+  const operations = useWorkflowOperationNames(client, active && !editing && !selected && !!runs?.some(run => run.operation));
   const primaryApproval = runs?.find(run => run.state === "waiting")?.id;
   const create = <Button id={editorIds} variant={primaryApproval ? "outline" : "default"} size="sm"
     disabled={unavailable} onClick={() => edit("new")}><Plus />{i18n.t("New workflow")}</Button>;
@@ -180,7 +181,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
           </Section> : definitionError ? null
             : !unavailable ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}
           {runs && (runs.length > 0 || Boolean(definitions?.length)) && <Section title={i18n.t("Runs")}>
-            {runs.length ? runs.map(run => <RunRow key={run.id} run={run} client={client} active={active && !selected}
+            {runs.length ? runs.map(run => <RunRow key={run.id} run={run} operations={operations} client={client} active={active && !selected}
               change={change} disabled={disabled} open={control => openRun(run.id, control)} />) : <InPlaceStatus>{i18n.t("No runs")}</InPlaceStatus>}
           </Section>}
         </div>

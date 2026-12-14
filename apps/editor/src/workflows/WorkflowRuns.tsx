@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/toolti
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { kindIcons, WorkflowMap } from "./WorkflowMap.tsx";
-import { readWorkflowOperationNames, stepKindLabel, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
+import { displayStepName, readWorkflowOperationNames, stepKindLabel, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
 import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
 
 const states = {
@@ -126,7 +126,24 @@ export function WaitingList({ runs, change, disabled, openConversation, client, 
   })}</Section> : null;
 }
 
-export function RunRow({ run, client, active, change, disabled, open }: {
+export function useWorkflowOperationNames(client: HostClient, enabled: boolean) {
+  const [catalog, setCatalog] = useState<{ client: HostClient; operations: WorkflowOperationName[] }>();
+  useEffect(() => {
+    if (!enabled) return;
+    const abort = new AbortController();
+    void readWorkflowOperationNames(client, abort.signal).then(operations => {
+      if (!abort.signal.aborted) setCatalog({ client, operations });
+    }).catch(() => {
+      if (!abort.signal.aborted) setCatalog(undefined);
+    });
+    return () => abort.abort();
+  }, [client, enabled]);
+
+  return catalog?.client === client ? catalog.operations : [];
+}
+
+export function RunRow({ run, client, active, change, disabled, open, operations }: {
+  operations: WorkflowOperationName[];
   run: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
   open(control: HTMLButtonElement): void;
 }) {
@@ -144,7 +161,7 @@ export function RunRow({ run, client, active, change, disabled, open }: {
     return () => abort.abort();
   }, [active, client, endedAt, failure, id, state]);
   const reason = state === "failed" && failure?.endedAt === endedAt ? failure?.message : undefined;
-  const detail = reason || run.title || run.step;
+  const detail = reason || (run.step && displayStepName(run, operations, run.step));
   return <Row label={<Button variant="ghost" size="sm" className="workflow-run-link" onClick={event => open(event.currentTarget)}>
     <span>{run.name}</span><ChevronRight />
   </Button>} description={<div className="workflow-meta">
@@ -204,24 +221,11 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
   run: WorkflowRun; summary?: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
 }) {
   const prefix = useId();
-  const [catalog, setCatalog] = useState<{ client: HostClient; operations: WorkflowOperationName[] }>();
-  const hasPluginStep = run.definition.steps.some(step => step.kind === "plugin");
-  useEffect(() => {
-    if (!active || !hasPluginStep) return;
-    const abort = new AbortController();
-    void readWorkflowOperationNames(client, abort.signal).then(operations => {
-      if (!abort.signal.aborted) setCatalog({ client, operations });
-    }).catch(() => {
-      if (!abort.signal.aborted) setCatalog(undefined);
-    });
-    return () => abort.abort();
-  }, [active, client, hasPluginStep]);
-
-  const operations = catalog?.client === client ? catalog.operations : [];
+  const operations = useWorkflowOperationNames(client, active && run.definition.steps.some(step => step.kind === "plugin"));
   const records = new Map(run.steps.map(step => [step.id, step]));
   const mapSteps = run.definition.steps.map(step => {
     const record = records.get(step.id);
-    return { id: step.id, kind: step.kind, label: record?.title?.trim() || stepName(step, operations, step.id),
+    return { id: step.id, kind: step.kind, label: stepName(step, operations, step.id, record?.title),
       status: record && <RunStatus state={record.state} /> };
   });
   const start = run.triggerKind === "folder" ? "Folder arrival" : run.triggerKind === "schedule" ? "Schedule" : "Manual";

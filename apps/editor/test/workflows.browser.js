@@ -516,11 +516,13 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const timestamp = new Date().toISOString();
   const { runs: before, receipt } = await workflow({ action: "runs" });
   const assistantRun = { id: "summary-run", workflow: "summary", name: "Meeting summary", step: "summary",
-    stepCount: 3, stepNumber: 3, startedAt: timestamp,
+    stepCount: 3, stepNumber: 3, startedAt: timestamp, title: "Summarize the approved notes",
     state: "running", createdAt: timestamp, queuedAt: timestamp, assistant: { conversationId: assistantId, waitingFor: "permission" } };
+  const preparing = { id: "prepare-run", workflow: "meeting", name: "Meeting notes", step: "prepare", operation,
+    stepCount: 2, stepNumber: 1, state: "running", startedAt: timestamp, createdAt: timestamp, queuedAt: timestamp };
   const mockRuns = route => {
     const { action, run } = route.request().postDataJSON();
-    if (action === "runs") return route.fulfill({ json: { receipt, runs: [assistantRun, ...before] } });
+    if (action === "runs") return route.fulfill({ json: { receipt, runs: [assistantRun, preparing, ...before] } });
     if (action === "run-show" && run === assistantRun.id) {
       return route.fulfill({ json: { receipt, run: { ...assistantRun, trigger: {}, definition: { steps: [
         { id: "prepare", kind: "plugin", operation }, approval, { ...assistantStep, prompt: "Summarize the approved notes" },
@@ -558,6 +560,8 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   for (const [route, handler] of mocks) await page.route(route, handler);
   const assistantWait = waiting.getByRole("button", { name: "Open conversation", exact: true });
   await expect(assistantWait).toBeVisible();
+  await expect(runs.getByText("Prepare recording", { exact: true })).toBeVisible();
+  await expect(runs.getByText("Summarize the approved notes", { exact: true })).toBeVisible();
   await expect(waiting.getByText("Permission request", { exact: true })).toBeVisible();
   await expect(card).toHaveCount(1);
   if (await center.getAttribute("data-presentation") !== "closed") await bell.click();

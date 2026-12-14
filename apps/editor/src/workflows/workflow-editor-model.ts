@@ -1,4 +1,4 @@
-import type { WorkflowDefinition, WorkflowIssue } from "../../shared/workflows.ts";
+import { workflowStepNameSource, type WorkflowDefinition, type WorkflowIssue, type WorkflowStepRecord } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 
@@ -87,12 +87,12 @@ export const stepKindLabel = (kind: Step["kind"]) => ({
   plugin: i18n.t("Plugin operation"), approval: i18n.t("Approval step"), assistant: i18n.t("Assistant step"),
 })[kind];
 
-export function stepName(step: Step, operations: WorkflowOperationName[], fallback = step.kind === "plugin" ? step.operation : "") {
-  let title: string | undefined;
-  if (step.kind === "assistant") title = step.prompt.trim().split(/\r?\n/u)[0];
-  if (step.kind === "approval") title = step.title;
-  if (step.kind === "plugin") title = operations.find(item => item.id === step.operation)?.title;
-  return title?.trim() || fallback || stepKindLabel(step.kind);
+export function displayStepName({ title, operation }: Pick<WorkflowStepRecord, "title" | "operation">, operations: WorkflowOperationName[], fallback: string) {
+  return title?.trim() || (operation && operations.find(item => item.id === operation)?.title?.trim()) || fallback;
+}
+
+export function stepName(step: Step, operations: WorkflowOperationName[], fallback = step.kind === "plugin" ? step.operation : "", recordedTitle?: string) {
+  return displayStepName(workflowStepNameSource(step, recordedTitle), operations, fallback || stepKindLabel(step.kind));
 }
 
 export function valueOptions(definition: WorkflowDefinition, operations: WorkflowOperation[], before: number): ValueOption[] {

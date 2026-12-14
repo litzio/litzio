@@ -56,8 +56,15 @@ export type WorkflowRun = {
   endedAt?: string;
   steps: WorkflowStepRecord[];
 };
+/** The list and detail use the run's original definition, even after it is edited or removed. */
+export function workflowStepNameSource(step: WorkflowDefinition["steps"][number], recordedTitle?: string): Pick<WorkflowStepRecord, "title" | "operation"> {
+  if (recordedTitle?.trim()) return { title: recordedTitle };
+  if (step.kind === "plugin") return { operation: step.operation };
+  return { title: step.kind === "approval" ? step.title : step.prompt.trim().split(/\r?\n/u, 1)[0] };
+}
+
 export type WorkflowRunSummary = Pick<WorkflowRun, "id" | "workflow" | "state" | "createdAt" | "queuedAt" | "endedAt" | "triggerKind">
-  & Pick<WorkflowStepRecord, "title" | "message" | "startedAt" | "assistant"> & {
+  & Pick<WorkflowStepRecord, "operation" | "title" | "message" | "startedAt" | "assistant"> & {
   name: string;
   triggerLabel?: string;
   stepCount: number;

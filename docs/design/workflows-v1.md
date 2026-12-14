@@ -148,7 +148,7 @@
 | `enable <id>` | `{id}` | `{id, enabled: true}` |
 | `disable <id>` | `{id}` | `{id, enabled: false}` |
 | `start <id> [--input <json-file>]` | `{id, input?}` | `{run}` — `input` 객체가 `trigger` |
-| `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, triggerKind, triggerLabel?, stepCount, stepNumber, createdAt, queuedAt, endedAt?, step?, title?, message?, startedAt?, assistant?}]}` — 최근 순. 실행 중인 단계의 시작 시각은 `startedAt`이다. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. 비서 단계 요약에 `assistant`를 담는다. |
+| `runs [<id>]` | `{id?}` | `{runs: [{id, workflow, name, state, triggerKind, triggerLabel?, stepCount, stepNumber, createdAt, queuedAt, endedAt?, step?, operation?, title?, message?, startedAt?, assistant?}]}` — 최근 순. 실행 중인 단계의 시작 시각은 `startedAt`이다. 승인 대기 요약에 `title`과 `startedAt`, 메시지가 있으면 `message`를 담는다. 비서 단계 요약에 `assistant`를 담는다. |
 | `run-show <run>` | `{run}` | `{run}` |
 | `approve <run> <step>` | `{run, step}` | `{run}` |
 | `reject <run> <step>` | `{run, step}` | `{run}` |
@@ -162,6 +162,8 @@ Host는 플러그인 입력, 승인 제목·메시지, 비서 지시문·산출�
 비서는 `litzio-workflows` 스킬을 읽고 흐름에 쓸 플러그인 작업을 CLI로 찾는다. 요청에 맞는 흐름 파일을 작성하고 CLI로 검증·등록하며, 자동 시작과 수동 실행 확인을 안내한다.
 
 `workflows.runs`와 CLI `workflows runs`는 전체 단계 수(`stepCount`)와 처음으로 성공하지 못한 단계의 1부터 시작하는 번호(`stepNumber`, 모두 성공했으면 마지막 번호)를 반환한다. `triggerLabel`은 `file`의 파일 이름을 우선하고, 없으면 첫 시작 값(객체·배열은 항목 이름)을 최대 80자로 줄여 뒤에 …을 붙인다. 표시할 값이 없으면 생략한다. 전체 시작 값은 `run-show`로 읽는다.
+
+`step`은 단계 ID다. 실행 당시 정의와 단계 기록에서 표시 이름에 필요한 값만 가져온다. 비서 단계의 `title`에는 지시문 첫 줄을 최대 80자로 줄여 담고 승인 단계에는 기록된 제목을 우선해 담는다. 플러그인 단계는 카탈로그에서 이름을 찾을 수 있게 작업 ID를 `operation`으로 보낸다.
 
 ## Editor의 업무 흐름
 
@@ -187,7 +189,7 @@ Host는 플러그인 입력, 승인 제목·메시지, 비서 지시문·산출�
 
 켜기·끄기를 요청하면 해당 스위치만 잠긴다. 요청을 마치면 흐름 목록을 바로 다시 읽는다. 거부되거나 실패하면 스위치를 기존 값으로 되돌리고 해당 행 아래에 이유를 표시한다. 흐름 목록은 탭이 보이는 동안 2초마다 다시 읽는다.
 
-**실행**은 최근 순이며 흐름 이름, 시작 값의 대표 표시, 상태, 단계 또는 실패 이유와 시작 시각을 보인다. 흐름 이름을 고르면 실행 상세 위쪽의 흐름 지도에서 실행이 시작될 때의 단계 순서와 현재 단계별 상태를 본다. 지도와 아래 단계 행은 같은 종류 아이콘과 이름을 쓴다. 실행 기록의 제목을 우선하며, 없으면 플러그인 작업 이름·승인 제목·비서 지시문 첫 줄을 쓰고 이 값도 없으면 단계 ID를 쓴다.
+**실행**은 최근 순이며 흐름 이름, 시작 값의 대표 표시, 상태, 단계 또는 실패 이유와 시작 시각을 보인다. 흐름 이름을 고르면 실행 상세 위쪽의 흐름 지도에서 실행이 시작될 때의 단계 순서와 현재 단계별 상태를 본다. 지도와 아래 단계 행은 같은 종류 아이콘을 쓴다. 실행 목록, 지도와 단계 행은 같은 규칙으로 이름을 정한다. 실행 기록의 제목을 우선하며, 없으면 플러그인 작업 이름·승인 제목·비서 지시문 첫 줄을 쓰고 이 값도 없으면 단계 ID를 쓴다.
 
 목록과 상세에 실행 중·승인 대기 중인 단계의 번호와 전체 단계 수, 단계 시작 시각부터의 경과 시간을 표시한다. 아직 실행 순서를 기다리면 다음 단계 번호와 `queuedAt`부터 기다린 시간을 표시한다. 경과 시간은 화면에서 계산한다.
 

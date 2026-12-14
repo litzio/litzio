@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { OperationReceipt } from "@litzio/plugin-sdk";
-import { WORKFLOW_ACTIONS, type WorkflowAction, type WorkflowDefinition, type WorkflowIssue, type WorkflowRun, type WorkflowRunSummary } from "../../shared/workflows.ts";
+import { WORKFLOW_ACTIONS, workflowStepNameSource, type WorkflowAction, type WorkflowDefinition, type WorkflowIssue, type WorkflowRun, type WorkflowRunSummary } from "../../shared/workflows.ts";
 import { checkDefinition, workflowTriggerInputs } from "./definition.ts";
 import { WorkflowRunError, WorkflowRunner, type WorkflowPlugins } from "./runner.ts";
 import { WorkflowStore, type WorkflowTriggerState } from "./store.ts";
@@ -38,6 +38,10 @@ function triggerLabel(trigger: WorkflowRun["trigger"]) {
     ? trigger.file.split(/[\\/]/).at(-1) : Object.values(trigger)[0];
   if (value == null) return undefined;
   const text = typeof value === "object" ? Object.keys(trigger)[0]! : String(value);
+  return shortLabel(text);
+}
+
+function shortLabel(text: string) {
   const limit = 80;
   const prefix = Array.from(text.slice(0, limit * 2)).slice(0, limit).join("");
   return prefix.length < text.length ? prefix + "…" : prefix || undefined;
@@ -46,13 +50,17 @@ function triggerLabel(trigger: WorkflowRun["trigger"]) {
 function summary(run: WorkflowRun): WorkflowRunSummary {
   const index = run.steps.findIndex(step => step.state !== "succeeded");
   const step = run.steps[index];
+  const current = step && step.state !== "queued" ? run.definition.steps[index] : undefined;
+  const { title, operation } = current ? workflowStepNameSource(current, step?.title) : {};
   return { id: run.id, workflow: run.workflow, name: run.definition.name, state: run.state, createdAt: run.createdAt, queuedAt: run.queuedAt,
     triggerKind: run.triggerKind ?? "manual", triggerLabel: triggerLabel(run.trigger),
     stepCount: run.steps.length, stepNumber: index < 0 ? run.steps.length : index + 1,
     ...(step?.state === "running" ? { startedAt: step.startedAt } : {}),
-    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step && step.state !== "queued" ? { step: step.id } : {}),
+    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(current ? { step: current.id } : {}),
+    ...(operation ? { operation } : {}),
+    ...(title ? { title: current?.kind === "assistant" ? shortLabel(title) : title } : {}),
     ...(step?.assistant ? { assistant: step.assistant } : {}),
-    ...(step?.state === "waiting" ? { title: step.title, message: step.message, startedAt: step.startedAt } : {}) };
+    ...(step?.state === "waiting" ? { message: step.message, startedAt: step.startedAt } : {}) };
 }
 
 /** Steps call public plugin operations through the same path, checks and receipts as `operation invoke`. */

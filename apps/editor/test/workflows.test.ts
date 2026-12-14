@@ -683,7 +683,7 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     { ...SHORT.steps[0], input: { name: "{{trigger.source}}" } },
     { kind: "approval", id: "review", title: "Review source" },
     { kind: "assistant", id: "write", permission: "opened-folders", folders: [root],
-      prompt: "Summarize {{steps.prepare.path}}", references: ["{{steps.prepare.path}}"], output: "{{trigger.output}}" },
+      prompt: "Summarize the source\nUse {{steps.prepare.path}}", references: ["{{steps.prepare.path}}"], output: "{{trigger.output}}" },
   ] };
   const registration = await call(service, "register", { definition });
   assert.equal(registration.status, 200, JSON.stringify(registration.issues));
@@ -730,6 +730,7 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
   const running = (await call(service, "runs")).runs.find((item: { id: string }) => item.id === run);
   assert.equal(running.startedAt, questioning.steps[2]!.startedAt);
   assert.equal(running.stepNumber, 3);
+  assert.equal(running.title, "Summarize the source");
   assert.deepEqual(running.assistant, { conversationId: retried.id, waitingFor: "question" });
   const reopened = await assistant.invoke("assistantConversation", { action: "resume", id: retried.id });
   assert.equal(reopened.permissionMode, "opened-folders");
@@ -904,6 +905,7 @@ test("a Host restart leaves the running step interrupted; retry continues from i
   await call(first, "register", { definition: FLOW });
   const { run } = await call(first, "start", { id: "meeting", input: { name: "hold" } });
   await until(first, run.id, current => current.steps[1]!.job !== undefined);
+  assert.equal((await call(first, "runs")).runs[0].operation, FLOW.steps[1]!.operation);
   // A crash leaves the record as it was while the step ran.
   const crashed = path.join(root, "crashed", "runs");
   mkdirSync(crashed, { recursive: true });
@@ -1293,6 +1295,7 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
   assert.equal(listed.triggerLabel, "sample.wav");
   assert.equal(listed.trigger, undefined);
   assert.equal(listed.stepNumber, 2);
+  assert.equal(listed.title, "Review cli.md");
   assert.equal((await cli("approve", started.value.run.id)).value.outcome, "failure");
   const approved = await cli("approve", started.value.run.id, "review");
   assert.equal(approved.code, 0);
