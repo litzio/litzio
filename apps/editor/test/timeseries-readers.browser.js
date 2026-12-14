@@ -50,7 +50,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.getByText("Group 2", { exact: true })).toBeVisible();
     await capture("groups");
     await page.getByText("Power stage", { exact: true }).click();
-    await page.getByRole("textbox", { name: "Search signals" }).fill("power stage");
+    await page.getByRole("textbox", { name: "Search signals" }).fill("STAGE power");
     await expect(page.getByRole("checkbox", { name: "Voltage" })).toBeVisible();
     // Other scenarios in the same run share this test Host's preset store.
     await button("Presets").click();
@@ -109,10 +109,28 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await option("Standard.def").dblclick();
     const search = page.getByRole("textbox", { name: "Search signals" });
     await expect(page.getByText("Group 200", { exact: true })).toBeVisible();
+    await expect(search).toHaveValue("");
+    const hidden = page.getByRole("checkbox", { name: "Hidden empty signals (198)" });
+    await expect(hidden).toBeChecked();
+    await expect(page.getByText("Group 3", { exact: true })).toHaveCount(0);
+    await hidden.uncheck();
+    await button("Sort by signal name").click();
+    await search.fill("Group");
+    const headings = page.locator(".series-list summary");
+    await expect(headings.first()).toHaveText("Group 3");
+    await expect(headings.last()).toHaveText("Group 200");
     await search.fill("Auxiliary");
     await expect(page.getByText("Auxiliary", { exact: true })).toHaveCount(2);
     await expect(page.getByRole("checkbox", { name: "Sensor 2", exact: true })).toBeVisible();
-    await search.fill("Sensor 200");
+    const sensor = page.getByRole("checkbox", { name: "Sensor 2", exact: true });
+    await sensor.check();
+    await page.getByRole("checkbox", { name: "Hide empty signals" }).check();
+    await expect(sensor).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Hidden empty signals (197)" })).toBeChecked();
+    await sensor.click();
+    await expect(sensor).toHaveCount(0);
+    await expect(hidden).toBeChecked();
+    await search.fill("200 sensor");
     await expect(page.getByRole("checkbox", { name: "Sensor 200" })).toBeVisible();
     // The tag appears before the debounced view. Keep the reader registered until the query
     // succeeds and close the recording to stop conversion polling before teardown.

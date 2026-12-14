@@ -6,6 +6,7 @@ import { Button } from "../components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
 import { displayName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { useConstants, useSeries } from "./useSeries.ts";
+import { SignalPanel } from "./SignalPanel.tsx";
 import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
@@ -91,9 +92,15 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   // A wide file needs extrema only, not the sample times and pixel buckets computed by view.
   const summary = useConstants(source, snapshot, names, full, view.pending);
   const foldable = useMemo(() => {
-    const constants = new Set(summary.data?.filter((s) => s.count > 0 && s.min === s.max).map((s) => s.name));
-    for (const name of selected) constants.delete(name);
-    return constants;
+    const constants = new Set<string>();
+    const empty = new Set<string>();
+    const shown = new Set(selected);
+    for (const row of summary.data ?? []) {
+      if (shown.has(row.name)) continue;
+      if (row.count === 0) empty.add(row.name);
+      else if (row.min === row.max) constants.add(row.name);
+    }
+    return { constants, empty, hasEmpty: summary.data?.some(row => row.count === 0) };
   }, [summary.data, selected]);
   const series = useMemo(() => new Map(view.data?.map((trace) => [trace.name, samples(trace)])), [view.data]);
   const stats = useSeries<Measurement>(source, snapshot, table && !(source.reader && conversion.state === "partial") ? selected : [], [
@@ -198,9 +205,9 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
         {error && <span role="alert">{error}</span>}
       </div>
       <div className="series-main">
-        <aside hidden={!sidebar}>
+        <SignalPanel open={sidebar}>
           <div className="type-item-name">{i18n.t("Add to graph {{n}}", { n: active + 1 })}</div>
-          <Signals
+          <Signals path={source.path}
             groups={groups} displayNames={displayNames}
             foldable={foldable}
             chosen={graphs[active].names}
@@ -216,7 +223,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
               {item.name} · {item.reason === "empty" ? i18n.t("Empty column") : i18n.t("First text at row {{n}}", { n: item.row })}
             </div>)}
           </details>}
-        </aside>
+        </SignalPanel>
         <PlotHover graphs={graphs} series={series} colors={colors} label={signalLabel} range={range} digits={digits} pending={view.pending}>
           <div className="series-stack">
             {graphs.map((g, i) => {
@@ -351,7 +358,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                 const row = stats.data?.find((r) => r.name === name);
                 return (
                   <tr key={name}>
-                    <th scope="row" title={name} style={{ color: "var(" + token(name) + ")" }}>
+                    <th scope="row" title={signalLabel(name) === name ? name : signalLabel(name) + " · " + name} style={{ color: "var(" + token(name) + ")" }}>
                       <span className="series-swatch" /> {signalLabel(name)}
                     </th>
                     <td>{format(a)}</td>

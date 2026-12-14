@@ -33,7 +33,8 @@ async (page, { expect, openFolderPicker }) => {
   expect(chosen).not.toBe(peakColor);
   expect(await color(peak)).toBe(chosen);
   expect(await color(peakRow)).toBe(chosen);
-  await search.clear();
+  await button("Clear signal search").click();
+  await expect(search).toBeFocused();
   const east = page.getByRole("checkbox", { name: "East" });
   await east.check();
   expect(await color(marker)).toBe(chosen);
@@ -58,6 +59,7 @@ async (page, { expect, openFolderPicker }) => {
   await expect(reference).not.toBeChecked();
   await button("Select signals for graph 2").click();
   await expect(page.getByRole("dialog").getByRole("checkbox", { name: "Reference" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Search signals" }).fill("rent CUR");
   await page.getByRole("dialog").getByRole("checkbox", { name: "Current" }).check();
   await page.keyboard.press("Escape");
   await button("Remove Reference").click();
@@ -82,7 +84,7 @@ async (page, { expect, openFolderPicker }) => {
   await expect(rename("출력 전압")).toHaveText("출력 전압");
   await expect(page.getByRole("rowheader", { name: "출력 전압" })).toBeVisible();
   await button("Graph 1").click();
-  for (const term of ["Voltage", "출력"]) {
+  for (const term of ["Voltage", "출력", "전압   vOL"]) {
     await search.fill(term);
     await expect(page.getByRole("checkbox", { name: /Voltage.*출력 전압/ })).toBeChecked();
   }
@@ -204,6 +206,13 @@ async (page, { expect, openFolderPicker }) => {
   await expect(row.getByRole("cell")).toHaveText(["0", "9", "9", "3", "4.358899", "0", "9"]);
   await page.getByText("Current", { exact: true }).filter({ visible: true }).first().dragTo(canvas);
   await expect(page.getByRole("checkbox", { name: "Current" })).toBeChecked();
+  const splitter = page.getByRole("separator", { name: "Signal panel width" });
+  const originalWidth = Number(await splitter.getAttribute("aria-valuenow"));
+  await splitter.press("ArrowRight");
+  await expect(splitter).toHaveAttribute("aria-valuenow", String(originalWidth + 20));
+  await button("Sort by signal name").click();
+  await search.fill("vOL");
+  await expect(page.getByText("Found 2", { exact: true })).toBeVisible();
   await button("Hide signals").click();
   await button("Hide measurements").click();
   await expect(page.getByRole("table", { name: "Interval measurements" })).toBeHidden();
@@ -236,6 +245,13 @@ async (page, { expect, openFolderPicker }) => {
   await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
   await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Voltage", exact: true })).toBeChecked();
+  await expect(search).toHaveValue("vOL");
+  await expect(button("Restore file order")).toBeVisible();
+  await expect(splitter).toHaveAttribute("aria-valuenow", String(originalWidth + 20));
+  await splitter.dblclick();
+  await expect(splitter).toHaveAttribute("aria-valuenow", String(originalWidth));
+  await button("Clear signal search").click();
+  await expect(page.locator(".series-list label").first()).toHaveText("Current");
   await expect(reference).toBeVisible();
   await east.check();
   await expect(button("Remove East")).toBeVisible();

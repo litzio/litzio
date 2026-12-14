@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useSignalPreference } from "./SignalPanel.tsx";
+import { useMemo, useRef, useState } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { displayName, type Preset } from "./api.ts";
 import { palette } from "./draw.ts";
-import { Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowDownAZ, ListOrdered, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
@@ -188,6 +189,7 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
 }
 
 export function Signals({
+  path,
   groups,
   displayNames,
   chosen,
@@ -198,55 +200,114 @@ export function Signals({
   displayNames: Preset["displayNames"];
   groups: import("./api.ts").Info["groups"];
   chosen: string[];
-  foldable: ReadonlySet<string>;
+  path?: string;
+  foldable: { constants: ReadonlySet<string>; empty: ReadonlySet<string>; hasEmpty?: boolean };
   toggle(name: string): void;
   drag?(name?: string): void;
 }) {
-  const [filter, setFilter] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useSignalPreference(path && "search." + path);
+  const [order, setOrder] = useSignalPreference(path && "order");
+  const [empty, setEmpty] = useSignalPreference(path && "empty");
   const [hide, setHide] = useState(true);
+  const alphabetical = order === "name";
+  const hideEmpty = !!path && empty !== "show";
   const search = filter.trim().toLowerCase();
+  const words = search.split(/\s+/);
   const grouped = groups.length > 1 || !!groups[0]?.name;
-  const visible = groups.map(({ name, signals, axis }, index) => {
-    const label = name ?? (i18n.t("Group {{n}}", { n: index + 1 }) + (axis.name ? " · " + axis.name : ""));
-    const all = grouped && label.toLowerCase().includes(search);
-    return { index, label, names: signals.map(s => s.name).filter(name =>
-      (!hide || !foldable.has(name)) && (all || name.toLowerCase().includes(search) || displayName(name, displayNames).toLowerCase().includes(search))) };
+  const language = i18n.language;
+  const ordered = useMemo(() => {
+    const compare = new Intl.Collator(language, { numeric: true, sensitivity: "base" }).compare;
+    const result = groups.map(({ name, signals, axis }, index) => {
+      const label = name ?? (i18n.t("Group {{n}}", { n: index + 1 }) + (axis.name ? " · " + axis.name : ""));
+      const names = signals.map(signal => signal.name);
+      if (alphabetical) names.sort(compare);
+      return { index, label, names };
+    });
+    if (alphabetical) result.sort((a, b) => compare(a.label, b.label));
+    return result;
+  }, [groups, alphabetical, language]);
+  const visible = ordered.map(group => {
+    const label = group.label.toLowerCase();
+    const all = !search || (grouped && words.every(word => label.includes(word)));
+    const names = group.names.filter(name => {
+      if ((hide && foldable.constants.has(name)) || (hideEmpty && foldable.empty.has(name))) return false;
+      if (all) return true;
+      const original = name.toLowerCase();
+      const alias = displayName(name, displayNames).toLowerCase();
+      return words.every(word => original.includes(word) || alias.includes(word));
+    });
+    return { ...group, names };
   }).filter(g => g.names.length);
   const matches = visible.flatMap(g => g.names);
-  const row = (name: string) => (
-    <label
-      key={name}
-      draggable={!!drag}
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/plain", name);
-        e.dataTransfer.effectAllowed = "copy";
-        drag?.(name);
-      }}
-      onDragEnd={() => drag?.()}
-    >
-      <input type="checkbox" checked={chosen.includes(name)} onChange={() => toggle(name)} />
-      <span title={name}>{name}</span>
-      {displayName(name, displayNames) !== name &&
-        <span className="type-helper" title={displayName(name, displayNames)}>{displayName(name, displayNames)}</span>}
-    </label>
-  );
+  const sort = i18n.t(alphabetical ? "Restore file order" : "Sort by signal name");
+  const clear = i18n.t("Clear signal search");
+  // Reuse unchanged rows while narrowing a large list.
+  const rows = useMemo(() => {
+    const selected = new Set(chosen);
+    const result = new Map<string, React.ReactNode>();
+    for (const group of ordered) for (const name of group.names) {
+      const alias = displayName(name, displayNames);
+      result.set(name, (
+        <label key={name} draggable={!!drag}
+          onDragStart={e => {
+            e.dataTransfer.setData("text/plain", name);
+            e.dataTransfer.effectAllowed = "copy";
+            drag?.(name);
+          }}
+          onDragEnd={() => drag?.()}>
+          <input type="checkbox" checked={selected.has(name)} onChange={() => toggle(name)} />
+          <span title={name}>{name}</span>
+          {alias !== name && <span className="type-helper" title={alias}>{alias}</span>}
+        </label>
+      ));
+    }
+    return result;
+  }, [ordered, chosen, displayNames, toggle, drag]);
+  const row = (name: string) => rows.get(name);
   return (
     <>
-      <Input
-        placeholder={i18n.t("Search signals")}
-        aria-label={i18n.t("Search signals")}
-        value={filter}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          const first = matches.find((name) => !chosen.includes(name));
-          if (first !== undefined) toggle(first);
-        }}
-        onChange={(e) => setFilter(e.target.value)}
-      />
+      <div className="flex items-center gap-1">
+        <div className="relative min-w-0 flex-1">
+          <Input
+            ref={input}
+            className={path && filter ? "pr-8" : ""}
+            placeholder={i18n.t("Search signals")}
+            aria-label={i18n.t("Search signals")}
+            value={filter}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              const first = matches.find((name) => !chosen.includes(name));
+              if (first !== undefined) toggle(first);
+            }}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          {path && filter && <Tooltip>
+            <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={clear}
+              className="absolute right-1 top-1/2 -translate-y-1/2"
+              onClick={() => { setFilter(""); input.current?.focus(); }} />}>
+              <X />
+            </TooltipTrigger>
+            <TooltipContent>{clear}</TooltipContent>
+          </Tooltip>}
+        </div>
+        {path && <Tooltip>
+          <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={sort}
+            onClick={() => setOrder(alphabetical ? "" : "name")} />}>
+            {alphabetical ? <ListOrdered /> : <ArrowDownAZ />}
+          </TooltipTrigger>
+          <TooltipContent>{sort}</TooltipContent>
+        </Tooltip>}
+      </div>
+      {search && path && <span className="type-helper" role="status">{i18n.t("Found {{n}}", { n: matches.length })}</span>}
       <label className="series-constants">
         <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
-        {hide && foldable.size ? i18n.t("Hidden constants ({{n}})", { n: foldable.size }) : i18n.t("Hide constant signals")}
+        {hide && foldable.constants.size ? i18n.t("Hidden constants ({{n}})", { n: foldable.constants.size }) : i18n.t("Hide constant signals")}
       </label>
+      {path && foldable.hasEmpty && <label className="series-constants">
+        <input type="checkbox" checked={hideEmpty} onChange={e => setEmpty(e.target.checked ? "" : "show")} />
+        {hideEmpty && foldable.empty.size ? i18n.t("Hidden empty signals ({{n}})", { n: foldable.empty.size }) : i18n.t("Hide empty signals")}
+      </label>}
       <div className="series-list" key={grouped && search ? "search" : "all"}>
         {!matches.length && <span className="type-helper">{i18n.t("No matches")}</span>}
         {!grouped ? matches.map(row) : visible.map(({ index, label, names }) =>

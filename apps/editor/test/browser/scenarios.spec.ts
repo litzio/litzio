@@ -164,6 +164,9 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         localStorage.removeItem("litzio.openFolders.v2");
         localStorage.removeItem("litzio.collapsedFolderSections.v2");
         localStorage.removeItem("litzio.explorerSort");
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith("litzio.signals.")) localStorage.removeItem(key);
+        }
         localStorage.removeItem("litzio.openTabs.v2");
         localStorage.removeItem("litzio.detachedScreenTargets");
         localStorage.removeItem("litzio.uiLanguage");
