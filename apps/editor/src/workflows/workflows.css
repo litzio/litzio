@@ -11,7 +11,13 @@
   align-items: center;
 }
 .workflow-surface .settings-label { min-width: 0; overflow-wrap: anywhere; }
-.workflow-clip { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workflow-clip,
+.workflow-run-step:not([open]) > summary .type-item-name > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .workflow-definition { border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
 .workflow-definition > .shared-row { border-bottom: 0; }
 .workflow-definition-meta { display: flex; align-items: baseline; gap: var(--space-2); }
@@ -42,6 +48,8 @@
   padding-block: var(--space-2);
 }
 .workflow-run-step > summary:focus-visible { box-shadow: var(--focus-ring); }
+.workflow-run-step > summary > span { min-width: 0; }
+.workflow-run-step:not([open]) > summary .type-item-name { flex-wrap: nowrap; white-space: nowrap; }
 .workflow-run-step > summary svg { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); }
 .workflow-run-step[open] > summary > svg { transform: rotate(90deg); }
 .workflow-run-step > .workflow-last-result-content {
@@ -69,6 +77,7 @@
 .workflow-map-toggle { display: none; justify-content: flex-start; }
 .workflow-map-nodes {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: 0;
