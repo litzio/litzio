@@ -162,7 +162,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
           if (automaticStartDisabledFor) data.noteAutomaticStartDisabled(automaticStartDisabledFor);
           refreshDefinitions();
           setEditing(undefined);
-        }} /> : <ScreenLayout width="narrow" back={selected ? { label: i18n.t("Runs"), onBack: () => setSelected(undefined) } : undefined}
+        }} /> : <ScreenLayout back={selected ? { label: i18n.t("Runs"), onBack: () => setSelected(undefined) } : undefined}
         details={selected ? summary?.name : undefined}
         status={selected && summary ? <RunStatus state={summary.state} /> : undefined}
         actions={selected && summary ? <div className="workflow-actions"><RunActions run={summary} change={change} disabled={disabled} /></div> : !selected && definitions?.length ? create : undefined}>

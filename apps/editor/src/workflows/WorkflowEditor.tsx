@@ -177,7 +177,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   }
   const results = new Map(lastRun?.steps.map(step => [step.id, step]));
   const automaticStartNotice = loaded && autoStartEnabled ? form + "-automatic-start" : undefined;
-  return <ScreenLayout width="narrow" details={name || t("New workflow")}
+  return <ScreenLayout details={name || t("New workflow")}
     back={{ label: t("Flows"), disabled: !!pending, onBack: () => {
       if (JSON.stringify(initial.current) === JSON.stringify(definition) && !editor.current?.querySelector("[data-workflow-invalid]")) return close();
       backButton.current = document.activeElement as HTMLElement;

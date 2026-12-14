@@ -37,24 +37,105 @@
 }
 .workflow-result-object dd { margin: 0; }
 .workflow-files { display: grid; min-width: 0; flex-basis: 100%; }
-.workflow-step-error { color: var(--id-color-danger); }
-.workflow-run-step { border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
+.workflow-surface > .screen-layout { max-width: var(--layout-content-width); margin-inline: auto; }
+.workflow-surface:has(.workflow-run-details) .task-header-heading { flex-basis: 0; }
+.workflow-surface:has(.workflow-run-details) .task-header-title { flex-shrink: 0; }
+.workflow-surface:has(.workflow-run-details) .task-header-trailing { flex-wrap: nowrap; white-space: nowrap; }
+.workflow-overview, .workflow-initial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.workflow-initial { justify-content: flex-start; max-width: 100%; }
+.workflow-initial[data-multiple] { flex-basis: 100%; }
+.workflow-initial > .workflow-result-object { min-width: 0; }
+.workflow-initial > .workflow-result-object > div { grid-template-columns: auto minmax(0, 1fr); }
+.workflow-review, .workflow-run-step[open] {
+  background: var(--id-color-surface-subtle);
+  border-radius: var(--id-radius-lg);
+}
+.workflow-review { padding-inline: var(--space-4); }
+.workflow-review > .shared-row { border: 0; }
+.shared-section > .workflow-review { margin-top: var(--space-2); }
+.workflow-step-error {
+  color: var(--id-color-danger);
+  background: var(--id-color-surface-danger);
+  padding: var(--space-3);
+  border-radius: var(--id-radius-md);
+}
+.workflow-run-details .shared-section > h2 { margin-top: var(--space-2); }
+.workflow-run-step {
+  --marker: var(--size-control-compact);
+  --gutter: calc(var(--marker) + var(--space-2));
+  position: relative;
+  margin-inline-start: var(--gutter);
+  padding-inline: var(--space-3);
+  scroll-margin-top: calc(var(--layout-header-row) + var(--space-6));
+}
+.workflow-run-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--marker) / 2 - var(--gutter));
+  top: var(--space-6);
+  height: 100%;
+  border-inline-start: var(--border-width) solid var(--id-color-border-control);
+}
+.workflow-marker {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--gutter));
+  top: calc(var(--space-6) - var(--marker) / 2);
+  display: grid;
+  place-items: center;
+  width: var(--marker);
+  height: var(--marker);
+  border-radius: 50%;
+  background: var(--id-color-text-muted);
+  color: var(--id-color-surface);
+}
+.workflow-marker[data-state="succeeded"] { background: var(--id-color-success); }
+.workflow-marker[data-state="running"] { background: var(--id-color-accent); }
+.workflow-marker[data-state="waiting"], .workflow-marker[data-state="interrupted"] { background: var(--id-color-warning); }
+.workflow-marker[data-state="failed"] { background: var(--id-color-danger); }
+.workflow-marker[data-state="queued"] { background: var(--id-color-surface); color: var(--id-color-text-muted); }
 .workflow-run-step > summary {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
   cursor: pointer;
   list-style: none;
-  padding-block: var(--space-2);
+  padding-block: var(--space-3);
 }
 .workflow-run-step > summary:focus-visible { box-shadow: var(--focus-ring); }
-.workflow-run-step > summary > span { min-width: 0; }
-.workflow-run-step:not([open]) > summary .type-item-name { flex-wrap: nowrap; white-space: nowrap; }
-.workflow-run-step > summary svg { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.workflow-step-heading { flex: 1; min-width: 0; }
+.workflow-step-time { justify-content: flex-end; font-variant-numeric: tabular-nums; max-width: 40%; }
+.workflow-run-step > summary .type-item-name { flex-wrap: nowrap; }
+.workflow-run-step:not([open]) > summary .type-item-name { white-space: nowrap; }
+.workflow-run-step > summary > svg, .workflow-run-step .type-item-name svg, .workflow-marker svg {
+  flex: none;
+  width: var(--size-icon-slot);
+  height: var(--size-icon-slot);
+}
 .workflow-run-step[open] > summary > svg { transform: rotate(90deg); }
-.workflow-run-step > .workflow-last-result-content {
-  padding-inline-start: calc(var(--size-icon-slot) + var(--space-2));
-  padding-block-end: var(--space-4);
+.workflow-run-step > .workflow-last-result-content { padding-block: 0 var(--space-4); }
+.workflow-run-details .workflow-map { background: none; border: 0; padding: 0; }
+.workflow-run-details .workflow-map-title {
+  border-bottom: var(--border-width) solid var(--id-color-border-subtle);
+  padding-bottom: var(--space-3);
+}
+.workflow-run-details .workflow-map-nodes, .workflow-run-details .workflow-map-node { gap: var(--space-1); }
+.workflow-run-details .workflow-map-item { max-width: min(100%, 14rem); border-color: transparent; }
+.workflow-run-details .workflow-map-item .workflow-map-label,
+.workflow-run-details .workflow-map-status { padding-inline: var(--space-2); }
+.workflow-run-details .workflow-map-item[aria-current] {
+  border-color: var(--id-color-border);
+  background: var(--id-color-surface-subtle);
+}
+@container (max-width: 600px) {
+  .workflow-run-step { --marker: var(--size-icon-slot); padding-inline: var(--space-2); }
+  .workflow-run-step > summary { gap: var(--space-2); }
+  .workflow-run-step .workflow-marker svg { width: var(--space-3); height: var(--space-3); }
 }
 .workflow-result-list { margin: 0; padding-inline-start: var(--space-4); }
 
