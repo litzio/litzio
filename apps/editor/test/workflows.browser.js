@@ -408,9 +408,21 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     try { await mapCapture("last-result-1440-light"); }
     finally { await pluginResult.getByRole("button", { name: /meeting-notes\.md$/ }).evaluate((element, value) => { element.textContent = value; }, path); }
   }
+  const outputTab = page.getByRole("tab", { name: /meeting-notes\.md/ });
+  const closeOutput = page.getByRole("button", { name: "Close meeting-notes.md", exact: true });
+  const groups = page.locator("[data-editor-group]");
+  await page.setViewportSize({ width: 640, height: 900 });
   await report.click();
-  await expect(page.getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
+  await expect(outputTab).toHaveAttribute("aria-selected", "true");
+  await expect(panel).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A document already in the workflow group stays there even when splitting is possible.
   await open.click();
+  await report.click();
+  await expect(outputTab).toHaveAttribute("aria-selected", "true");
+  await expect(groups).toHaveCount(1);
+  await closeOutput.press("Enter");
+  await expect(outputTab).toHaveCount(0);
   await panel.getByRole("button", { name: "Remove workflow", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Remove “" + buildName + "”?" });
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -422,10 +434,24 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const review = panel.getByRole("region", { name: "Check recording", exact: true });
   await expect(review.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
   await expect(review.getByRole("button", { name: /meeting-notes\.md$/ })).toBeVisible();
+  await review.getByRole("button", { name: /meeting-notes\.md$/ }).click();
+  await expect(groups).toHaveCount(2);
+  await expect(groups.last()).toHaveAttribute("data-focused", "true");
+  await expect(groups.last().getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
+  await expect(review).toBeVisible();
+  await closeOutput.press("Enter");
+  await expect(outputTab).toHaveCount(0);
   await map.getByRole("button", { name: /^1\./ }).click();
+  // Start with Workflows on the right and an unrelated document on the left.
+  const workflowTab = page.getByRole("tab", { name: "Workflows", exact: true });
+  await workflowTab.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open to the right", exact: true }).click();
+  await expect(groups).toHaveCount(2);
   await panel.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: /meeting-notes\.md$/ }).click();
-  await expect(page.getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
-  await open.click();
+  await expect(groups.first().getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
+  await expect(review).toBeVisible();
+  await workflowTab.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to other group", exact: true }).click();
   await panel.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(map.getByText("Succeeded", { exact: true })).toHaveCount(2);
   await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
