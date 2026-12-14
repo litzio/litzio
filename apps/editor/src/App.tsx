@@ -2850,7 +2850,14 @@ function EditorApp() {
             onFocusCapture={() => focusDocument("workflows")} onPointerDownCapture={() => focusDocument("workflows")}>
             <Suspense fallback={null}><WorkflowScreen client={workflowClient} data={workflowData}
               active={workflowsVisible}
-              openOutput={path => { void openFolderDocument(path, workflowGroup.id, undefined, workflowClient).catch(cause => setError(messageOf(cause))); }}
+              openOutput={path => {
+                const existing = openedTab(tabs, path) ?? viewTabs.find(tab => tab.pdf === path || tab.html === path);
+                const owner = existing && navigation.groups.find(group => group.tabs.includes(existing.id));
+                const target = owner?.id ?? (canSplit && !fullscreen
+                  ? navigation.groups.find(group => group.id !== workflowGroup.id)?.id ?? rightGroup
+                  : workflowGroup.id);
+                void openFolderDocument(path, target, undefined, workflowClient).catch(cause => setError(messageOf(cause)));
+              }}
                 openConversation={assistantAvailable ? (id, control) =>
                   assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
               openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>
