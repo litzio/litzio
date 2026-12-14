@@ -10,10 +10,8 @@ import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import { VIEW_TRANSPORT_LIMITS } from "../shared/view-limits.ts";
 import { executeViewOperation } from "./views.ts";
 import { hostIdentity } from "./host-identity.ts";
-import { executeTemplateOperation } from "./document-templates.ts";
 import { createDocumentSourceFile } from "./document-create.ts";
 import { createAuthoredDocumentFile } from "./document-authoring.ts";
-import { hostPaths } from "./host-paths.ts";
 import { folderVersion } from "./folder-watch.ts";
 import { OPEN_FILE_ROUTE } from "../shared/open-file.ts";
 import type { ScreenSignalPoll } from "../shared/screen-signals.ts";
@@ -263,7 +261,6 @@ export async function handleDocumentRequest(
   removeFile?: (file: string) => void | Promise<void>,
   sampleAvailability?: SampleAvailability,
   services?: HostServices,
-  templatesDirectory = hostPaths().templates,
 ): Promise<void> {
   const readBody = async (request: IncomingMessage) => decodeUtf8(await readRequestBody(request, bodyLimit));
   const documents = services?.documents;
@@ -345,18 +342,6 @@ export async function handleDocumentRequest(
       hostIdentity().catch(() => undefined),
     ]);
     sendJson(res, 200, { fileDeletion: canTrash ? "trash" : "permanent", pluginSdkVersion: SDK_VERSION, identity }); return;
-  }
-  if (url === "/api/templates" || url === "/api/template") {
-    try {
-      if (req.method === "GET") {
-        const input = { language: query.get("language") ?? "en" }, scope = { access, directory: templatesDirectory };
-        sendJson(res, 200, url === "/api/templates" ? executeTemplateOperation("list", input, scope)
-          : executeTemplateOperation("read", { ...input, template: query.get("id") ?? "" }, scope));
-      } else if (req.method === "POST" && url === "/api/templates") {
-        sendJson(res, 201, executeTemplateOperation("save", JSON.parse(await readBody(req)), { access, directory: templatesDirectory }));
-      } else { res.statusCode = 405; res.end(); }
-    } catch (error) { failure(error); }
-    return;
   }
   if (url === "/api/file") {
     if (req.method !== "DELETE" && req.method !== "PATCH") { res.statusCode = 405; res.end(); return; }
@@ -631,17 +616,15 @@ export async function handleDocumentRequest(
       return;
     }
     if (req.method === "PUT") {
-      const body = JSON.parse(await readBody(req)) as { path?: unknown; template?: unknown; language?: unknown; authoring?: unknown; images?: unknown };
+      const body = JSON.parse(await readBody(req)) as { path?: unknown; authoring?: unknown; images?: unknown };
+      if (Object.keys(body).some(key => !["path", "authoring", "images"].includes(key))) throw new Error("Unsupported document creation field");
       if (Object.hasOwn(body, "authoring")) {
-        if (body.template !== undefined || body.language !== undefined) throw new Error("authoring cannot be combined with template or language");
         if (typeof body.path !== "string" || !body.path.trim()) throw new Error("document path is required");
         const created = await createAuthoredDocumentFile(body.path, { authoring: body.authoring, images: body.images ?? [] }, access);
         sendJson(res, 201, created);
         return;
       }
-      const receipt = body.template === undefined ? undefined : executeTemplateOperation("create", body, { access, directory: templatesDirectory });
-      const created = receipt ? { ...receipt, kind: "native", ...readModel(receipt.source) }
-        : createDocumentFile(typeof body.path === "string" ? body.path : undefined, access);
+      const created = createDocumentFile(typeof body.path === "string" ? body.path : undefined, access);
       sendJson(res, 201, created);
       return;
     }

@@ -1018,7 +1018,6 @@ test("structured creation reuse Core batches and report image readiness separate
   const invalidOperations = [...operations, { command: "remove-block", at: 99999 }];
   for (const args of [
     { path: file, title: "Conflict", operations: invalidOperations },
-    { path: file, template: "missing" },
   ]) {
     const conflict = assistantToolValue(invoke("create_document", args), { threadId: "", turnId: "", callId: "", tool: "create_document", arguments: args });
     assert.equal(conflict.errorKind, "conflict");
@@ -1038,8 +1037,6 @@ test("structured creation reuse Core batches and report image readiness separate
     assert.equal(result.errorKind, "invalid_input");
     assert.equal(result.receipt.outcome, "failure");
     for (const key of [field, "path", "title", "blocks", "operations"]) assert.ok(result.error.includes(key));
-    if (field === "language") assert.ok(result.error.includes("template"));
-    else assert.ok(!result.error.includes("template"));
   }
   for (const input of [
     { path: bad, title: "Bad", operations, blocks: [] },

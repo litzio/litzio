@@ -35,17 +35,14 @@ export function assistantToolValue(value: any, call: HostToolCall): any {
   if (errorKind === "invalid_input") recovery = {action:"correct_input", instruction:call.tool === "import_document_image"
     ? "Check the original image source path and correct the reported input before submitting a new request."
     : "Correct the reported input using the tool schema and current data, then submit a new request."};
-  if (errorKind === "invalid_input" && (call.tool === "save_template" || call.tool === "create_document" && args.template !== undefined) && typeof (args.from ?? args.path) === "string" && !path.isAbsolute(args.from ?? args.path)) recovery = {action:"correct_input",instruction:"Resolve the relative path against the current opened folder, then submit a new request with an absolute path inside that opened folder. Ask the user to specify the target folder if it is missing; no permission change is required."};
   if (errorKind === "conflict") recovery = {action:"reread", tool:"read_document",
     arguments:{path:args.path}, instruction:"Read current state, reanalyse intended changes and submit a new request with the new revision. Do not resend stale input."};
   if (errorKind === "conflict" && call.tool === "manage_plugins") recovery = {action:"reread",tool:"manage_plugins",arguments:{action:"list"},instruction:"Read current registrationId/digest, reanalyse and issue a new request."};
-  if (errorKind === "conflict" && ["save_template","create_document"].includes(call.tool)) recovery = {action:"reread",tool:call.tool === "save_template" ? "list_templates" : "read_document",arguments:call.tool === "save_template" ? {} : {path:args.path},instruction:call.tool === "save_template"
-    ? "Inspect the existing target and choose a new unused name/path for the requested creation. Never overwrite."
-    : "To edit this file, use a permitted provider patch or litzio apply-batch in full-access. Choose an unused path only if the user requested a new document."};
+  if (errorKind === "conflict" && call.tool === "create_document") recovery = {action:"reread",tool:"read_document",arguments:{path:args.path},instruction:"To edit this file, use a permitted provider patch or litzio apply-batch in full-access. Choose an unused path only if the user requested a new document."};
   if (errorKind === "forbidden") recovery = {action:"request_permission", instruction:call.tool === "invoke_plugin_operation"
     ? "Inspect manage_plugins list: use a declared assistant:true read or health operation. Private/write operations require their dedicated authorized workflow; broader turn permission cannot enable them. For service auth/permission errors ask the user to configure credentials or service access."
     : "Ask the user for Opened folders or Full access and an allowed target folder if required. never change permissions yourself."};
-  if (errorKind === "unavailable") recovery = {action:"recheck", tool:call.tool.includes("template") ? "list_templates" : call.tool.includes("plugin") ? "manage_plugins" : "list_documents",
+  if (errorKind === "unavailable") recovery = {action:"recheck", tool:call.tool.includes("plugin") ? "manage_plugins" : "list_documents",
     ...(call.tool.includes("plugin") ? {arguments:{action:"list"}}
       : ["read_document", "create_document", "import_document_image"].includes(call.tool) && typeof args.path === "string" && path.isAbsolute(args.path)
         ? {arguments:{path:path.dirname(path.resolve(args.path))}} : {}),

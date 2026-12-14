@@ -11,7 +11,6 @@ import { AssistantMcp, type HostToolCall, type HostToolResult } from "./assistan
 import { copilotLogRoot, sessionIdPattern, validateProviderLog } from "./provider-session-log.ts";
 import { pluginTools, executePluginTool, pluginOperationTools, executePluginOperationTool } from "./assistant-plugin-tools.ts";
 import type { PluginHost } from "./plugins/plugin-host.ts";
-import { templateTools, executeTemplateOperation, templateOperations } from "./document-templates.ts";
 import { statSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
@@ -200,20 +199,16 @@ export class AssistantConversations {
         return { success: !!success, contentItems: [{ type: "inputText", text: JSON.stringify(result) }] };
       }
 
-      const templateScope = { ...scope, directory: this.connection.templatesDirectory };
       const result = params.tool === "manage_plugins" && this.plugins
         ? await executePluginTool(this.plugins, params.arguments, entry => {
           active.items.push({ id: randomUUID(), kind: "tool", text: `plugins.${entry.action}${entry.id ? ` (${entry.id})` : ""}: ${entry.outcome}`, status: entry.outcome });
         }, scope)
-        : params.tool === templateOperations.list.name ? executeTemplateOperation("list", params.arguments, templateScope)
-        : params.tool === templateOperations.read.name ? executeTemplateOperation("read", params.arguments, templateScope)
-        : params.tool === templateOperations.save.name ? executeTemplateOperation("save", params.arguments, templateScope)
-        : executeDocumentTool(params.tool, params.arguments, templateScope);
+        : executeDocumentTool(params.tool, params.arguments, scope);
       const text = JSON.stringify(result);
       return { contentItems: [{ type: "inputText", text }], success: !(result && typeof result === "object" && "error" in result && result.error) };
     };
 
-  get tools() { return [...documentTools, ...templateTools, questionTool, ...(this.plugins ? [...pluginTools, ...pluginOperationTools] : [])]; }
+  get tools() { return [...documentTools, questionTool, ...(this.plugins ? [...pluginTools, ...pluginOperationTools] : [])]; }
   readonly mcp = new AssistantMcp(() => this.tools, params => this.executeTool(params));
   list(): ConversationIndexEntry[] {
     this.connection.environment();

@@ -35,11 +35,10 @@ test("packaged RunAsNode satisfies CLI engines and the shim runs version/check/h
     const assistant = path.join(folder, "비서 path");
     const childEnv = assistantCliEnvironment(assistant, { bin: exe, args: [path.join(path.dirname(exe), "resources/cli/cli.mjs")] });
     assert.equal((await integration.state()).status, "off");
-    const template = spawnSync(process.env.ComSpec ?? "cmd.exe", windowsCommand(path.join((childEnv.PATH ?? childEnv.Path)!.split(path.delimiter)[0]!, `${brand.cliCommand}.cmd`),
-      ["templates", "read", "builtin:ai-report", "--json", "--language", "ko"]), { env: childEnv, windowsVerbatimArguments: true, windowsHide: true, encoding: "utf8" });
-    assert.equal(template.status, 0, template.stderr);
-    assert.equal(JSON.parse(template.stdout).id, "builtin:ai-report");
-    assert.match(JSON.parse(template.stdout).source, /작업 목적/);
+    const help = spawnSync(process.env.ComSpec ?? "cmd.exe", windowsCommand(path.join((childEnv.PATH ?? childEnv.Path)!.split(path.delimiter)[0]!, `${brand.cliCommand}.cmd`),
+      ["create", "--help"]), { env: childEnv, windowsVerbatimArguments: true, windowsHide: true, encoding: "utf8" });
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /create <file>.*--input/);
     assert.equal(process.env.PATH, parentPath);
     assert.equal((await integration.setEnabled(true)).status, "installed");
     const version = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")).version;

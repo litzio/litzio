@@ -29,7 +29,6 @@ export class ProviderConnections {
   /** ACP connections, one Copilot CLI process each: the GitHub account and Ollama. A process starts only when used. */
   readonly copilot: CopilotAcp;
   readonly ollama: CopilotAcp;
-  readonly templatesDirectory: string;
   private usageCache?: AssistantAccountUsage;
   private usageRead?: Promise<AssistantAccountUsage>;
   private accountRevision = 0;
@@ -47,7 +46,6 @@ export class ProviderConnections {
   private updated = new Set<AiProvider>();
   private relaunching = new Map<AiProvider, Promise<void>>();
   constructor(readonly cwd = assistantDirectory(), options?: ConstructorParameters<typeof CodexAppServer>[1], copilotOptions?: ConstructorParameters<typeof CopilotAcp>[1], run: HostRun = {}, hostOrigin?: () => string | undefined) {
-    this.templatesDirectory = hostPaths(run).templates;
     this.client = new CodexAppServer(cwd, { ...options, env: () => assistantCliEnvironment(cwd, hostCli(run), options?.env?.() ?? process.env, hostOrigin?.()), log: this.processLog, busy: () => this.providerBusy("codex") }); const acpEnv = () => assistantCliEnvironment(cwd, hostCli(run), copilotOptions?.env?.() ?? process.env, hostOrigin?.());
     this.copilot = new CopilotAcp(cwd, { ...copilotOptions, env: acpEnv, log: this.processLog, busy: () => this.providerBusy("copilot") });
     this.ollama = new CopilotAcp(cwd, { ...copilotOptions, env: acpEnv, local: true, log: this.processLog, busy: () => this.providerBusy("ollama") });
