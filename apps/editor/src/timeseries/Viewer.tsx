@@ -5,7 +5,7 @@ import { SelectControl } from "../components/ui/settings.tsx";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import { memory, info, inspect, QueryError, type Info, type Preset, type Preview, type Reading, type Source } from "./api.ts";
+import { presetNames, memory, info, inspect, QueryError, type Info, type Preset, type Preview, type Reading, type Source } from "./api.ts";
 import { problem, useProgress } from "./useSeries.ts";
 import { manualColors } from "./draw.ts";
 import { Charts } from "./Charts.tsx";
@@ -18,6 +18,7 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
   const { t } = useTranslation();
   const [current, setCurrent] = useState<Opened | undefined>("groups" in initial ? { initial, timeColumn: initial.reading?.timeColumn, preset: initial.preset } : undefined);
   const [preview, setPreview] = useState("preview" in initial ? initial : undefined);
+  const [displayNames, setDisplayNames] = useState(() => presetNames(current?.preset));
   const [manual, setManual] = useState(() => current?.preset ? manualColors(current.preset) : new Map<string, string>());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +28,10 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
 
   function open(next: Info, reading: Reading, preset?: Preset) {
     if (current && next.receipt.revision !== current.initial.receipt.revision) throw new QueryError("changed", "changed");
-    if (preset) setManual(manualColors(preset));
+    if (preset) {
+      setManual(manualColors(preset));
+      setDisplayNames(presetNames(preset));
+    }
     setCurrent({ generation: (current?.generation ?? 0) + 1, initial: next, timeColumn: reading.timeColumn, preset });
     setPreview(undefined);
     setError("");
@@ -70,6 +74,7 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
   return <>
     {current ? <Session key={current.generation ?? 0}
       current={current} source={source} settings={settings} loading={loading} manual={manual} setManual={setManual}
+      displayNames={displayNames} setDisplayNames={setDisplayNames}
       change={name => run(async () => {
         const reading = { ...source, timeColumn: name };
         open(await info(reading), reading);
@@ -93,6 +98,8 @@ function Session({ current, source, settings, change, apply, ...props }: {
   loading: boolean;
   manual: Map<string, string>;
   setManual(colors: Map<string, string>): void;
+  displayNames: Preset["displayNames"];
+  setDisplayNames(names: Preset["displayNames"]): void;
   change(name: string): void;
   apply(preset: Preset): Promise<void>;
   correct(message: string): void;

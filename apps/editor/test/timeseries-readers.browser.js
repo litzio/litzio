@@ -100,7 +100,9 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(option("Extended.def")).toHaveAttribute("aria-selected", "false");
     await page.keyboard.press("Escape");
 
-    await tree("Recording-" + "0123456789".repeat(8) + ".test.bin").click();
+    await button("Close First.test.bin").click();
+    const recording = "Recording-" + "0123456789".repeat(8) + ".test.bin";
+    await tree(recording).click();
     const dialog = page.getByRole("dialog", { name: /Choose definition file/ });
     await expect(dialog).toBeVisible();
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -112,8 +114,18 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.getByRole("checkbox", { name: "Sensor 2", exact: true })).toBeVisible();
     await search.fill("Sensor 200");
     await expect(page.getByRole("checkbox", { name: "Sensor 200" })).toBeVisible();
+    // The tag appears before the debounced view. Keep the reader registered until the query
+    // succeeds and close the recording to stop conversion polling before teardown.
+    const view = page.waitForResponse(response => {
+      if (!response.url().endsWith("/api/timeseries")) return false;
+      const body = response.request().postDataJSON();
+      return body.action === "view" && body.signals.includes("Sensor 200");
+    });
     await search.press("Enter");
     await expect(button("Remove Sensor 200")).toBeVisible();
+    expect((await view).ok()).toBeTruthy();
+    await button("Close " + recording).click();
+    await expect(page.getByRole("tabpanel", { name: recording })).toHaveCount(0);
   } finally {
     for (const id of ["fixture.stream", "fixture.scope"]) await manage({ action: "unregister", id });
   }

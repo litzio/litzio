@@ -97,6 +97,21 @@ export async function query(
 }
 
 export type { Preset };
+
+export function displayName(name: string, names?: Preset["displayNames"]) {
+  return names && Object.hasOwn(names, name) ? names[name]! : name;
+}
+
+export function selectedNames(selected: string[], names?: Preset["displayNames"]) {
+  if (!names) return;
+  const active = new Set(selected);
+  const entries = Object.entries(names).filter(([name]) => active.has(name));
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+export function presetNames(preset?: Preset) {
+  return preset && selectedNames(preset.graphs.flatMap(g => g.signals), preset.displayNames);
+}
 export type Candidate = (
   | { source: "user" }
   | { source: "plugin"; plugin: string; pluginName: string; id: string; label: string }

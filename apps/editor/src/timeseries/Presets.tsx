@@ -8,7 +8,7 @@ import { Input } from "../components/ui/input.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { problem } from "./useSeries.ts";
 import {
-  deletePreset, listPresets, matchingLayout, savePreset, QueryError,
+  displayName, deletePreset, listPresets, matchingLayout, savePreset, QueryError,
   type Candidate, type Preset, type PresetList, type Source,
 } from "./api.ts";
 
@@ -157,7 +157,7 @@ export function Presets({ source, revision, disabled, layout, apply, correct }: 
         >
           {missing.length > 0 && <div className="series-missing">
             <strong>{t("Missing signals ({{n}})", { n: missing.length })}</strong>
-            <ul>{missing.map(signal => <li key={signal}>{signal}</li>)}</ul>
+            <ul>{missing.map(signal => <li key={signal} title={signal}>{displayName(signal, candidate?.preset.displayNames)}</li>)}</ul>
           </div>}
         </DangerConfirmation>}
       </PopoverContent>

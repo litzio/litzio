@@ -122,7 +122,10 @@ test("CSV duplicate headers preserve original names and resolve generated names 
   const result = await run({ ...target, action: "measure", signals, start: 10, end: 20 });
   assert.deepEqual(result.groups?.[0].data, [2, 8, 12, 4].map((value, i) =>
     ({ name: signals[i], count: 1, mean: value, rms: value, min: value, max: value })));
-  const preset = { graphs: [{ signals }], timeColumn: target.timeColumn };
+  const preset = { graphs: [{ signals }], timeColumn: target.timeColumn, displayNames: { [signals[1]!]: "Peak" } };
+  const invalid = await run({ action: "preset-save", name: "Samples",
+    preset: { ...preset, displayNames: { [signals[1]!]: "Two\nlines" } } });
+  assert.equal(invalid.code, "request");
   const saved = await run({ action: "preset-save", name: "Samples", preset });
   assert.equal(saved.code, undefined);
   const presets = await run({ ...target, action: "preset-list", name: "Samples" });

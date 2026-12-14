@@ -72,6 +72,21 @@ async (page, { expect, openFolderPicker }) => {
     "3",
     "3",
   ]);
+  const rename = name => button("Change display name for " + name);
+  const editing = name => page.getByRole("textbox", { name: "Change display name for " + name });
+  const height = await canvas.evaluate(el => el.getBoundingClientRect().height);
+  await rename("Voltage").dblclick();
+  await editing("Voltage").fill("  출력 전압  ");
+  expect(await canvas.evaluate(el => el.getBoundingClientRect().height)).toBe(height);
+  await editing("Voltage").press("Enter");
+  await expect(rename("출력 전압")).toHaveText("출력 전압");
+  await expect(page.getByRole("rowheader", { name: "출력 전압" })).toBeVisible();
+  await button("Graph 1").click();
+  for (const term of ["Voltage", "출력"]) {
+    await search.fill(term);
+    await expect(page.getByRole("checkbox", { name: /Voltage.*출력 전압/ })).toBeChecked();
+  }
+  await search.clear();
   const box = await canvas.boundingBox();
   const point = (x, y) => ({ x: box.x + x, y: box.y + y });
   const center = point(box.width / 2, box.height / 2);
@@ -81,7 +96,7 @@ async (page, { expect, openFolderPicker }) => {
     );
   await page.mouse.move(center.x, center.y);
   const readout = page.locator(".series-readout");
-  await expect(readout.getByText("Voltage", { exact: true })).toBeVisible();
+  await expect(readout.getByText("출력 전압", { exact: true })).toBeVisible();
   await expect(readout.getByText("≈ 2", { exact: true })).toBeVisible();
   const guides = page.locator(".series-guide:visible");
   await expect(guides).toHaveCount(2);
@@ -90,6 +105,15 @@ async (page, { expect, openFolderPicker }) => {
   await page.mouse.move(center.x, box.y - 5);
   await expect(readout).toBeHidden();
   await expect(guides).toHaveCount(0);
+  await page.mouse.move(center.x, center.y);
+  await rename("출력 전압").press("F2");
+  await editing("출력 전압").fill("취소");
+  await editing("출력 전압").press("Escape");
+  await expect(rename("출력 전압")).toBeFocused();
+  await rename("출력 전압").press("Enter");
+  await editing("출력 전압").clear();
+  await editing("출력 전압").press("Enter");
+  await expect(rename("Voltage")).toHaveText("Voltage");
   await page.mouse.move(center.x, center.y);
   const zoom = request();
   await page.mouse.wheel(0, -100);
