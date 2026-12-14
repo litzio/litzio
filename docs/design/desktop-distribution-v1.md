@@ -28,6 +28,21 @@ The shipped CLI bundle includes `authoring-worker.mjs` beside its chunks. Under 
 
 The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md#windows-outbound-tls-trust) for its HTTPS requests and Node children.
 
+### Windows startup (#2515)
+
+Settings → About & updates offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
+The default is off. Desktop reads the current user's enabled Electron login item for its executable
+and sole positional argument `litzio-launch-at-login` each time the section opens. There is no
+preferences copy, installer choice, elevation or CLI command. The entry name uses the brand app ID
+and a hash of the case-folded executable path. Stable and Beta share the same installation identity
+at the same path. Updates and in-place reinstalls preserve the item, separate paths use separate
+names, and normal NSIS removal asks the installed app to unregister its own item before deletion.
+
+Only that login invocation keeps the initial window hidden through paint and startup timeouts.
+The live Editor, daemon connection and updater start normally. Until first open, the tray reports
+a failed daemon connection or an unseen available update. Opening and quitting use the same
+window and protections as close to tray.
+
 ### Close to tray (#1448)
 
 Ordinary close hides the existing BrowserWindow without unloading its renderer or disconnecting

@@ -94,6 +94,15 @@
       ${endif}
       ClearErrors
     ${endif}
+    ; Run as Electron (not RunAsNode) for the current user's login item.
+    ${if} ${FileExists} "$INSTDIR\@EXECUTABLE@.exe"
+      nsExec::ExecToStack '"$INSTDIR\@EXECUTABLE@.exe" --remove-login-item'
+      Pop $0
+      Pop $1
+      ${if} $0 != 0
+        DetailPrint "@PRODUCT@ Windows startup cleanup failed: $0"
+      ${endif}
+    ${endif}
     ; electron-builder's RMDir ignores deletion errors. Remove the app image explicitly
     ; before its tree/registration removal, with at most 15 waits of 200ms (3 seconds).
     ; No /REBOOTOK: a remaining image is a failed removal, never a successful one.

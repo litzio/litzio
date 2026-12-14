@@ -3,6 +3,7 @@ import { brand } from "../../../brand.ts";
 // Litzio Desktop: one window with the bundled Editor, the shared daemon HTTP Host, preferences
 // and updates. Documents are read and written only through the existing Host handlers.
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { loginSettings } from "./login-settings.ts";
 import os from "node:os";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { stopAgentProcess } from "../../editor/server/codex-app-server.ts";
@@ -50,6 +51,7 @@ if (!process.argv.some(arg => arg === "--user-data-dir" || arg.startsWith("--use
 
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
 const preferencesFile = () => path.join(app.getPath("userData"), "preferences.json");
+const login = loginSettings(app, process);
 let window: BrowserWindow | null = null;
 type DetachedWindow = { window: BrowserWindow; pending: boolean; veto?: () => void };
 const detachedWindows = new Map<WebContents, DetachedWindow>();
@@ -57,6 +59,7 @@ let closingDetached = false;
 let readyToShow = false;
 let appearanceReady = false;
 let startupPending = false;
+let startHidden = login.startHidden;
 let appearanceTimer: ReturnType<typeof setTimeout> | undefined;
 let startupTimer: ReturnType<typeof setTimeout> | undefined;
 // Local CSS/IPC normally finishes before mounting. Bound the cosmetic wait after first paint.
@@ -70,6 +73,7 @@ function showStartupWindow(reason?: string): void {
   clearTimeout(appearanceTimer);
   clearTimeout(startupTimer);
   if (reason) log(`window startup fallback: ${reason}`);
+  if (startHidden) return;
   window.show();
   log("window shown");
 }
@@ -97,6 +101,7 @@ let daemonShutdown: Promise<void> | undefined;
 let pendingWindowWork = true;
 
 function openWindow(): void {
+  startHidden = false;
   if (!window || window.isDestroyed()) return;
   if (window.isMinimized()) window.restore();
   if (startupPending) showStartupWindow("open requested the hidden window");
@@ -433,6 +438,8 @@ function registerIpc(): void {
     if (error) throw new Error("Could not open the plugin folder.");
   });
   handle("desktop:info", () => info());
+  handle("desktop:launch-at-login", login.read);
+  handle("desktop:set-launch-at-login", login.write);
   handle("desktop:cli-state", () => cliIntegration?.state() ?? { status: "off", unsupported: true });
   handle("desktop:cli-set", (enabled) => {
     if (typeof enabled !== "boolean") throw new Error("Invalid CLI integration choice.");
@@ -686,7 +693,10 @@ function createWindow(): void {
   void created.loadURL(DESKTOP_ENTRY).catch(error => failed(`renderer load failed: ${String(error)}`));
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (login.removing) {
+  // NSIS calls the installed Electron app on removal only. Never start a daemon or Editor.
+  app.whenReady().then(() => { login.write(false); app.exit(0); }).catch(() => app.exit(1));
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   // No application menu: its Reload and DevTools shortcuts are not part of the Editor.
@@ -737,7 +747,13 @@ if (!app.requestSingleInstanceLock()) {
       installed: app.getVersion(),
       channel: preferences.channel,
       ...(unsupported ? { unsupported } : {}),
-      emit: (state) => { if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state); },
+      emit: (state) => {
+        if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
+        if (startHidden && state.phase === "available" && state.version !== preferences.seenUpdate) {
+          tray?.displayBalloon({ iconType: "info", title: brand.name.ko,
+            content: `새 버전 ${state.version}이 있습니다. 트레이에서 ‘열기’를 선택해 설정에서 확인하세요.` });
+        }
+      },
       saveChannel: (channel) => {
         const next = { ...preferences, channel };
         writePreferences(preferencesFile(), next);
@@ -759,7 +775,12 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     initialConnection = daemon.connect();
     // The renderer reports connection/protocol errors; the bundled window stays usable.
-    void initialConnection.then(() => trayStatus(true), error => { trayStatus(false); log(`daemon connection failed: ${String(error)}`); });
+    void initialConnection.then(() => trayStatus(true), error => {
+      trayStatus(false);
+      log(`daemon connection failed: ${String(error)}`);
+      if (startHidden) tray?.displayBalloon({ iconType: "error", title: brand.name.ko,
+        content: "로컬 daemon에 연결하지 못했습니다. 트레이에서 ‘열기’를 선택해 다시 연결하세요." });
+    });
     updates.start();
   }).catch(error => {
     void daemon?.close().catch(error => log(`daemon cleanup failed: ${String(error)}`));

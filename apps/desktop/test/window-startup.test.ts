@@ -16,6 +16,7 @@ import { bundledUiResponse } from "../src/bundled-ui.ts";
 import * as detachedWindows from "../src/detached-windows.ts";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 import * as daemonLog from "../../editor/server/daemon-log.ts";
+import { loginSettings } from "../src/login-settings.ts";
 import { ExplorerFolders } from "../src/explorer.ts";
 import { INSTALLATION_CLOSE_MESSAGE } from "../src/installation-lifecycle.ts";
 import { brand } from "../../../brand.ts";
@@ -30,7 +31,7 @@ const source = transformSync(readFileSync(main, "utf8"), {
 
 const pluginSourceFolder = path.resolve("/fixture-daemon-data/plugins");
 
-async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean; pluginFolderInstance?: string } = {}) {
+async function start(options: { args?: string[]; loginWriteFails?: boolean; backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean; pluginFolderInstance?: string } = {}) {
   const preferences: unknown[] = [];
   const logs: string[] = [], errors: unknown[][] = [], alerts: string[] = [];
   const shown: string[] = [];
@@ -38,7 +39,7 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
   const daemonCalls: string[] = [], confirmations: any[] = [];
   const resetCalls: any[] = [];
   const daemons: any[] = [];
-  const mainProcess = Object.assign(new EventEmitter(), { argv: [], platform: "win32", env: {}, resourcesPath: "/fake-resources", pid: 123, execPath: "/fake-app.exe" });
+  const mainProcess = Object.assign(new EventEmitter(), { argv: ["/fake-app.exe", ...options.args ?? []], platform: "win32", env: {}, resourcesPath: "/fake-resources", pid: 123, execPath: "/fake-app.exe" });
   const timers = new Map<number, { run: () => void; ms: number }>();
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const listeners = new Map<string, (event: any, ...args: unknown[]) => void>();
@@ -107,10 +108,19 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
   }
   let applicationMenu: unknown;
   const windows: Window[] = [];
+  const loginWrites: boolean[] = [];
+  const loginItems: Electron.LaunchItems[] = [];
   const app = Object.assign(new EventEmitter(), {
+    getLoginItemSettings: () => ({ launchItems: loginItems }),
+    setLoginItemSettings: (item: Required<Electron.Settings>) => {
+      loginWrites.push(item.openAtLogin);
+      if (options.loginWriteFails) return;
+      loginItems.length = 0;
+      if (item.openAtLogin) loginItems.push({ name: item.name, path: item.path, args: item.args, scope: "user", enabled: item.enabled });
+    },
     isPackaged: options.packaged ?? false, requestSingleInstanceLock: () => options.lock !== false,
     relaunch: () => daemonCalls.push("relaunch"),
-    quit: () => { quits++; app.emit("before-quit"); if (windows[0] && !windows[0].destroyed) windows[0].close(); }, exit: (code: number) => { assert.equal(code, 1); exits++; },
+    quit: () => { quits++; app.emit("before-quit"); if (windows[0] && !windows[0].destroyed) windows[0].close(); }, exit: (code: number) => { assert.equal(code, options.args?.[0] === "--remove-login-item" ? 0 : 1); exits++; },
     setAppUserModelId() {}, setPath() {}, whenReady: () => Promise.resolve(), getPath: () => "/fake-user-data", getVersion: () => "0.0.3-beta.1",
   });
   const permissions: {
@@ -172,11 +182,15 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
       if (route === "/daemon/plugin-source-folder") return { directory: pluginSourceFolder, instanceId: options.pluginFolderInstance ?? record.instanceId };
       return { same: true };
     }, processStart: () => "fixture-parent" },
+    "./login-settings.ts": { loginSettings },
     "./explorer.ts": { ExplorerFolders },
     "./first-document.ts": { firstDocument() {} },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", seenUpdate: null, backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
-    "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" }; start() {} stop() {}
+    "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
+      constructor(_updater: unknown, private config: { emit(state: UpdateState): void }) {}
+      start() { if (options.update?.phase === "available") this.config.emit(options.update); }
+      stop() {}
       beginInstall() { return { version: "0.3.0-beta.1" }; }
       cancelInstall() { daemonCalls.push("cancel-install"); }
       finishInstall() { daemonCalls.push("install"); }
@@ -214,7 +228,7 @@ async function start(options: { backgroundNoticeShown?: boolean; restartAllowed?
   const invoke = (channel: string, args: unknown[], trusted = true) => handlers.get(channel)!({
     sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {},
   }, ...args);
-  return { applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
+  return { loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions,
     seen: (version: unknown, trusted = true) => handlers.get("desktop:seen-update")!({ sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {} }, version), exits: () => exits, quits: () => quits };
 }
@@ -272,6 +286,57 @@ test("reset handoff requires a reviewed plan, trusted sender and clean work; lat
   await unconfirmed.invoke("desktop:reset-app", [false, "reviewed-fixture"]);
   await setImmediate();
   assert.ok(unconfirmed.resetCalls.some(call => call.uncertainWriter), "unconfirmed daemon exit blocks the post-exit helper from deleting data");
+});
+
+test("Windows startup uses the current user's enabled registration and checks writes", async () => {
+  const h = await start({ packaged: true });
+  const read = () => h.invoke("desktop:launch-at-login", []);
+  assert.equal(read(), false);
+  assert.throws(() => h.invoke("desktop:set-launch-at-login", ["false"]));
+  assert.equal(h.invoke("desktop:set-launch-at-login", [true]), true);
+  const item = h.loginItems[0];
+  assert.equal(item.path, h.mainProcess.execPath);
+  assert.equal(item.args.join(" "), "litzio-launch-at-login");
+  item.enabled = false;
+  assert.equal(read(), false);
+  assert.equal(h.invoke("desktop:set-launch-at-login", [false]), false);
+  assert.equal(h.loginItems.length, 0);
+  const removal = await start({ packaged: true, args: ["--remove-login-item"] });
+  assert.deepEqual(removal.loginWrites, [false]);
+  assert.equal(removal.exits(), 1);
+  assert.deepEqual(removal.daemonCalls, []);
+  assert.equal(removal.trays.length, 0);
+  const denied = await start({ packaged: true, loginWriteFails: true });
+  assert.throws(() => denied.invoke("desktop:set-launch-at-login", [true]), /Could not change/);
+  const dev = await start({ args: item.args });
+  assert.equal(dev.invoke("desktop:launch-at-login", []), null);
+  assert.throws(() => dev.invoke("desktop:set-launch-at-login", [true]));
+  dev.timeout(15000);
+  assert.equal(dev.window.visible, true);
+});
+
+test("login keeps the live Editor hidden until an explicit open or quit", async () => {
+  const login = { packaged: true, args: ["litzio-launch-at-login"] };
+  const h = await start({ ...login, update: { phase: "available", version: "0.3.0", prerelease: false } });
+  assert.match(h.trays[0].balloons[0].content, /0\.3\.0/);
+  h.appearance();
+  h.window.emit("ready-to-show");
+  assert.equal(h.window.shows, 0);
+  assert.equal(h.timers.size, 0);
+  assert.deepEqual(h.daemonCalls, ["connect"]);
+  h.app.emit("second-instance");
+  assert.equal(h.window.visible, true);
+  const failed = await start({ ...login, daemonError: "offline" });
+  failed.timeout(15000);
+  assert.equal(failed.window.shows, 0);
+  assert.equal(failed.trays[0].balloons[0].iconType, "error");
+  failed.menu.find(item => item.label === "열기").click();
+  assert.equal(failed.window.visible, true);
+  const quit = await start({ ...login, stopChoice: 1 });
+  quit.menu.find(item => item.label === "종료").click();
+  await setImmediate();
+  assert.equal(quit.confirmations.length, 1);
+  assert.deepEqual(quit.daemonCalls, ["connect", "close"]);
 });
 
 test("startup waits for paint and appearance in either order; later updates never reveal a hidden window", async () => {
