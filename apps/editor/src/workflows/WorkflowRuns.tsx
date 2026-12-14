@@ -21,9 +21,9 @@ const states = {
   interrupted: ["Interrupted", "warning"],
 } as const satisfies Record<WorkflowRunState, readonly [string, string]>;
 
-export function RunStatus({ state }: { state: WorkflowRunState }) {
+export function RunStatus({ state, variant = "plain" }: { state: WorkflowRunState; variant?: "plain" | "tinted" }) {
   const [label, tone] = states[state];
-  return <Status variant="plain" label={i18n.t(label)} tone={tone} />;
+  return <Status variant={variant} label={i18n.t(label)} tone={tone} />;
 }
 
 function StepMarker({ state }: { state: WorkflowRunState }) {
