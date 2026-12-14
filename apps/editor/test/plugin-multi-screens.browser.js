@@ -451,4 +451,5 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
     await expect(waveformFile).toHaveAttribute("data-action", "open-waveform");
     await expect(tab("pfc.sim.circuit")).toHaveCount(0);
   }
+  await setPlugin("unregister");
 }
