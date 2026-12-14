@@ -2592,7 +2592,7 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
   const host = new PluginHost(path.join(root, "state.json"), { });
   try {
     const { scaffoldPlugin } = await import("../server/plugins/plugin-authoring.ts");
-    const directory = path.join(root, "plugin"); scaffoldPlugin(directory, "fixture.screen", undefined, undefined, "screen");
+    const directory = path.join(root, "plugin"); scaffoldPlugin(directory, "fixture.screen", undefined, undefined, "chart");
     const otherDrive = process.platform === "win32" ? ["C:", "D:"].map(drive => drive + path.sep).find(drive => drive.toLowerCase() !== path.parse(root).root.toLowerCase() && existsSync(drive)) : undefined;
     if (otherDrive) {
       const { compileScreen } = await import("../server/plugins/screen-code.ts");
@@ -2794,7 +2794,7 @@ test("install uses the authoring ID, preserves the active copy on failure and re
   const scope = { folders: new RootAccess([root]), access: new RootAccess([root]), permissionMode: "opened-folders" };
   const id = "local.install";
   try {
-    const created: any = await executePluginTool(host, {action:"scaffold",id,template:"screen"},()=>{},scope);
+    const created: any = await executePluginTool(host, {action:"scaffold",id,template:"chart"},()=>{},scope);
     assert.equal(created.error, undefined);
     const directory = created.result.directory;
     const entry = path.join(directory,"host.mjs");

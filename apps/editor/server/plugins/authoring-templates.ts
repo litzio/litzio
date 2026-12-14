@@ -1,9 +1,37 @@
-export function authoringTemplate(id: string, template: "screen" | "chart") {
-  if (template === "screen" || template === "chart") return {
-    manifest: { name: "측정값", contributes: {
-      operations: [],
-      screens: [{ id: "measurements", title: "측정값", icon: "ChartColumn", entry: "screen.jsx", primary: true }],
-    } },
+export function authoringTemplate(template: "screen" | "chart") {
+  if (template === "screen") return {
+    name: "작업 예제",
+    icon: "LayoutDashboard",
+    source: `export function activate() {
+  return {
+    operations: { load: () => "검토할 요청이 있습니다." },
+    status: () => ({ available: true, message: "Ready" }),
+    dispose() {},
+  };
+}\n`,
+    screen: `export default function Screen({React, ui, invoke}) {
+  const [task, setTask] = React.useState("");
+  const [items, setItems] = React.useState([]);
+  const sequence = React.useRef(0);
+  async function load() {
+    const attempt = ++sequence.current;
+    setItems([]);
+    try {
+      const result = await invoke("load");
+      if (attempt === sequence.current) setTask(result);
+    } catch (error) {
+      if (attempt === sequence.current) setItems([{id: "load:" + attempt, severity: "error", message: error.message}]);
+    }
+  }
+  return <ui.ScreenLayout description="검토할 작업 한 건을 불러옵니다." status={<ui.Status variant="plain" tone="neutral" label={task ? "불러옴" : "준비"}/>} actions={<ui.Button variant="default" onClick={load}>작업 불러오기</ui.Button>}>
+    <ui.Notifications items={items}/>
+    {task ? <p>{task}</p> : <ui.EmptyState title="불러온 작업이 없습니다"/>}
+  </ui.ScreenLayout>;
+}\n`,
+  };
+  if (template === "chart") return {
+    name: "측정값",
+    icon: "ChartColumn",
     source: `export function activate(context) {
   return {
     operations: {
@@ -49,8 +77,8 @@ export function authoringTemplate(id: string, template: "screen" | "chart") {
     </ui.Toolbar>
     <ui.Toolbar>
       <ui.SummaryCard label="합계" value={values.reduce((a,b)=>a+b,0)}/>
+      <ui.SummaryCard label="측정 개수" value={values.length}/>
     </ui.Toolbar>
-    <ui.Section title="데이터"><ui.Row kind="fact" label="측정 개수">{values.length}</ui.Row><ui.Row kind="fact" label="합계">{values.reduce((a,b)=>a+b,0)}</ui.Row></ui.Section>
     <ui.Chart kind={kind} title="측정값" data={rows} xKey="time" yKey="value" baseline={15}/>
     <ui.DataTable title="측정값" rows={rows} columns={["time","value"]} labels={{time:"시점",value:"측정값"}} fields={{time:{type:"number"},value:{type:"number"}}}/>
     </>}
