@@ -14,7 +14,7 @@ import { formatWorkflowTime } from "./WorkflowRuns.tsx";
 type Trigger = WorkflowSummary["triggers"][number];
 const weekdays = [...WORKFLOW_WEEKDAYS.slice(1), WORKFLOW_WEEKDAYS[0]];
 
-function triggerText(trigger: Trigger, fullPath = false): string {
+export function triggerText(trigger: Trigger, fullPath = false): string {
   if (trigger.kind === "folder") {
     const name = trigger.folder.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || trigger.folder;
     return i18n.t("On arrival in {{folder}} ({{extensions}})", {
@@ -23,7 +23,7 @@ function triggerText(trigger: Trigger, fullPath = false): string {
   }
   if (trigger.kind === "interval") return i18n.t("Every {{count}} minutes", { count: trigger.minutes });
   const daily = i18n.t("Daily at {{time}}", { time: trigger.time });
-  if (!trigger.days || trigger.days.length === weekdays.length) return daily;
+  if (!trigger.days?.length || trigger.days.length === weekdays.length) return daily;
   const days = trigger.days;
   const selected = weekdays.filter(day => days.includes(day));
   const formatter = new Intl.DateTimeFormat(i18n.language, { weekday: "short", timeZone: "UTC" });

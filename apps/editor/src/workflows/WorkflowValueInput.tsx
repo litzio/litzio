@@ -1,4 +1,5 @@
 import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
+import { Braces } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
@@ -89,8 +90,8 @@ export function WorkflowValueInput({ control, value, onChange, options, multilin
       </div>}
     </div>
     {!!options.length && <Popover open={!!selection} onOpenChange={open => { if (!open) setSelection(undefined); }}>
-      <Button ref={button} type="button" size="sm" variant="outline" disabled={disabled}
-        aria-haspopup="dialog" aria-expanded={!!selection} onMouseDown={event => event.preventDefault()} onClick={openAtCursor}>{i18n.t("Insert value")}</Button>
+      <Button ref={button} type="button" size="icon-sm" variant="ghost" aria-label={i18n.t("Insert value")} title={i18n.t("Insert value ({)")} disabled={disabled}
+        aria-haspopup="dialog" aria-expanded={!!selection} onMouseDown={event => event.preventDefault()} onClick={openAtCursor}><Braces /></Button>
       <PopoverContent anchor={button} align="end" aria-label={i18n.t("Insert value")}
         finalFocus={() => native.current ?? true}>
         <Input compact value={query} aria-label={i18n.t("Search values")}

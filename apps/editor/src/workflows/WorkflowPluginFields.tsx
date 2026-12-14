@@ -50,7 +50,7 @@ export function WorkflowPluginFields({ step, path, operations, options, issue, o
       </Popover>}
     </WorkflowField>
     {step.operation && (fields.length ? fields.map(([key, schema]) =>
-      <PluginInput key={step.operation + ":" + key} label={schema.title || key} path={inputPath + "." + key} schema={schema}
+      <PluginInput key={step.operation + ":" + key} label={schema.title?.trim() || schema.description?.trim() || key} path={inputPath + "." + key} schema={schema}
         value={Object.hasOwn(input, key) ? input[key] : undefined} options={options} issue={issue}
         onChange={value => {
           const next = { ...input };

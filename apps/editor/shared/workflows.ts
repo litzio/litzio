@@ -65,4 +65,4 @@ export type WorkflowRunSummary = Pick<WorkflowRun, "id" | "workflow" | "state" |
   /** The step that is running, waiting for approval or ended the run. */
   step?: string;
 };
-export type WorkflowIssue = { path: string; message: string };
+export type WorkflowIssue = { code?: string; path: string; message: string };
