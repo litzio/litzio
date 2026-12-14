@@ -6,7 +6,6 @@ import { updateDocumentStatus as updateDocumentStatusTree } from "./myst/status.
  * wrapper at runtime). MyST types and raw tree access are never exported here.
  */
 import { compareDocuments as compareTrees } from "./compare.ts";
-import * as templates from "./myst/template.ts";
 import type { Document } from "./document.ts";
 import { inspectDocument as inspectTree } from "./document.ts";
 import { getEditableDocument as editableTree } from "./editable.ts";
@@ -185,10 +184,6 @@ export const validateFigure = operations.validateFigure;
 export { evaluateBibliography, BIBLIOGRAPHY_LIMITS } from "./bibliography.ts";
 export type { BibliographySource, BibliographyDiagnostic, BibliographyPart, BibliographyReference, BibliographyEntry, BibliographyEvaluation } from "./bibliography.ts";
 
-export type { TemplateMetadata } from "./myst/template.ts";
-export const getTemplateMetadata = fence(templates.getTemplateMetadata);
-export const updateTemplateMetadata = fence(templates.updateTemplateMetadata);
-export const createDocumentFromTemplate = fence(templates.createDocumentFromTemplate);
 
 export type { DocumentComparison, BlockChange } from "./compare.ts";
 export const compareDocuments = fence(compareTrees);

@@ -1312,7 +1312,7 @@ test("litzio help exits successfully", () => {
     }
     const help = args.length === 0 ? result.stderr : result.stdout;
     const expectedGroups: Record<string, string[]> = {
-      "Create and inspect": ["compare", "create", "duplicate", "folder-trash", "inspect", "move", "save-as", "templates"],
+      "Create and inspect": ["compare", "create", "duplicate", "folder-trash", "inspect", "move", "save-as"],
       "Check": ["check"],
       "Edit — batch": ["apply-batch"],
       "Edit — insert blocks": ["insert-block", "insert-heading", "insert-admonition", "insert-quote", "insert-divider", "insert-equation", "insert-figure", "insert-list", "insert-code-block"],
@@ -3835,42 +3835,6 @@ test("CLI build constant selects distributed defaults even for checkout dist art
   const expected = hostPaths({ packaged: true }, {}), actual = bundled.hostPaths({}, {});
   assert.equal(actual.settingsFile("assistant"), expected.settingsFile("assistant"));
   assert.equal(actual.assistant, expected.assistant);
-});
-
-test("templates CLI lists, previews, saves and exclusively creates through the shared store", t => {
-  const directory = fileURLToPath(new URL("../../../.litzio-dev/templates/", import.meta.url));
-  const name = `cli-template-${process.pid}`;
-  const stored = path.join(directory, `${name}.md`);
-  const hadDirectory = fs.existsSync(directory);
-  t.after(() => { fs.rmSync(stored, { force: true }); if (!hadDirectory && fs.existsSync(directory) && !fs.readdirSync(directory).length) fs.rmdirSync(directory); });
-  const listed = run(["templates", "list", "--json", "--language", "ko"]);
-  assert.equal(listed.status, 0, listed.stderr);
-  assert.ok(JSON.parse(listed.stdout).templates.some((item: any) => item.name === "AI 작업 보고서" && item.kind === "builtin"));
-  const output = path.join(fixtures, "template-created.md");
-  const created = run(["create", output, "--template", "builtin:ai-report", "--language", "ko", "--format", "json"]);
-  assert.equal(created.status, 0, created.stderr);
-  const receipt = JSON.parse(created.stdout);
-  assert.equal(receipt.path, output); assert.ok(receipt.revision); assert.ok(receipt.identity.ino);
-  const source = readFileSync(output, "utf8");
-  assert.equal(receipt.source, source);
-  assert.ok(source.includes("작업 목적"));
-  assert.match(source, /^---\ntitle: AI 작업 보고서\nnumbering:\n/);
-  assert.doesNotMatch(source, /^litzio:/m);
-  assert.equal(run(["create", output, "--template", "builtin:technical-document"]).status, 1);
-  assert.equal(readFileSync(output, "utf8"), source);
-  const saved = run(["templates", "save", name, "--from", output, "--description", "CLI report"]);
-  assert.equal(saved.status, 0, saved.stderr);
-  assert.equal(run(["templates", "save", name, "--from", output]).status, 1);
-  assert.equal(run(["templates", "save", "기술 문서", "--from", output]).status, 1);
-  const preview = run(["templates", "read", `user:${name}`, "--json"]);
-  assert.equal(preview.status, 0, preview.stderr);
-  assert.equal(JSON.parse(preview.stdout).description, "CLI report");
-  const reused = path.join(fixtures, "user-template-created.md");
-  assert.equal(run(["create", reused, "--template", name]).status, 0);
-  assert.equal(readFileSync(reused, "utf8"), source);
-  assert.equal(run(["check", reused]).status, 0);
-  assert.equal(run(["templates", "list", "--language", "invalid"]).status, 1);
-  assert.equal(run(["templates", "read", name, "--json", "--json"]).status, 1);
 });
 
 test("assistant configure reports invalid fields without writing settings or calling a provider", () => {

@@ -4,7 +4,6 @@ import { duplicateFile, executeFolderTrash, ImageRenameError, renameFile, saveFi
 import type { MoveFileRequest } from "../../../apps/editor/shared/file-operations.ts";
 import { osTrashAvailable, trashFile } from "../../../apps/editor/server/os-trash.ts";
 import { createDocumentSourceFile } from "../../../apps/editor/server/document-create.ts";
-import { executeTemplateOperation, templateLanguage } from "../../../apps/editor/server/document-templates.ts";
 import { brand } from "../../../brand.ts";
 import { readBibliographySources } from "../../../apps/editor/server/bibliography.ts";
 import { versionText } from "./version.ts";
@@ -134,11 +133,6 @@ const COMMANDS: CommandSpec[] = [
   { name: "save-as", group: "Create and inspect", summary: "Save a file under a new name", usage: `${brand.cliCommand} save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`, details: ["The target must be unused and keep the original extension. --target-root defaults to --root. When a Markdown copy changes folders, local references must stay within the destination Root. Text Markdown can only be copied to the same folder. Use --bytes for an opaque plugin file. Bibliography files are excluded. Prints the new path, revision and identity."] },
   { name: "move", group: "Create and inspect", summary: "Move a file within a folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`, details: ["Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
-  { name: "templates", group: "Create and inspect", summary: "List, read or save document templates",
-    usage: `${brand.cliCommand} templates list [--json] [--language <ko|en>]`,
-    details: [`${brand.cliCommand} templates read <name|id> [--json] [--language <ko|en>]`,
-      `${brand.cliCommand} templates save <name> --from <file> [--description <text>]`,
-      "Save never overwrites. Names of app defaults in both languages are reserved."] },
   { name: "timeseries", readOnly: true, group: "Serve", summary: "Query CSV or plugin samples and manage Host presets and cache",
     usage: `${brand.cliCommand} timeseries <readers|definition|info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
     details: ["Use {path} for readers. Supply reader (full operation name) and required definition path for plugin queries. For definition use {path,reader,mode} with get, delete or save (include definition for save).", "Input: path, optional timeColumn and csv {headerRow,delimiter,axis?}. Use axis=row without timeColumn for row numbers. Info accepts preview=true. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear.", "Presets accept csv and timeColumn as in info. Use {name,preset,overwrite?} for preset-save, {path,csv?,timeColumn?,name?} for preset-list or {} to list saved CSV settings without opening a file and {name} for preset-delete."] },
@@ -212,9 +206,9 @@ const COMMANDS: CommandSpec[] = [
   {
     name: "create",
     group: "Create and inspect",
-    summary: `Create a ${brand.name.en} native document, optionally from a template`,
-    usage: `${brand.cliCommand} create <file> [--template <name|id> | --input <json-file>] [--language <ko|en>] [--format <text|json>]`,
-    details: ["Create a new .md file. Empty/template creation requires an existing directory; --input creates missing parent directories. --input accepts {authoring, images:[{key,mime,base64}]} through the shared Host authoring operation. Existing files are never overwritten. Success prints the created path; --format json prints the creation receipt.",
+    summary: `Create a ${brand.name.en} native document`,
+    usage: `${brand.cliCommand} create <file> [--input <json-file>] [--format <text|json>]`,
+    details: ["Create a new .md file. Empty creation requires an existing directory; --input creates missing parent directories. --input accepts {authoring, images:[{key,mime,base64}]} through the shared Host authoring operation. Existing files are never overwritten. Success prints the created path; --format json prints the creation receipt.",
       "A code block in --input can provide meta with the raw fence info, including the space or tab after the language."],
   },
 
@@ -960,32 +954,6 @@ function main(argv: string[]): number {
     process.stdout.write(JSON.stringify(executeCompareOperation({ before: readFile(rest[0]), after: readFile(rest[1]) })) + "\n");
     return 0;
   }
-  if (command === "templates") {
-    const [operation, ...args] = rest;
-    const tokens = operation === "list" ? args : args.slice(1);
-    const name = args[0];
-    const allowed = operation === "save" ? ["--from", "--description"] : ["--json", "--language"];
-    const seen = new Set<string>();
-    for (let index = 0; index < tokens.length; index++) {
-      const token = tokens[index];
-      if (!allowed.includes(token) || seen.has(token)) throw new Error(commandHelp(command));
-      seen.add(token);
-      if (token !== "--json" && (tokens[++index] === undefined || tokens[index].startsWith("--"))) throw new Error(`missing ${token}`);
-    }
-    const language = templateLanguage(optionalFlag(tokens, "--language"));
-    let result: unknown;
-    if (operation === "list") result = executeTemplateOperation("list", { language });
-    else if (operation === "read" && name) result = executeTemplateOperation("read", { template: name, language });
-    else if (operation === "save" && name) result = executeTemplateOperation("save", { name, from: flag(tokens, "--from"), description: optionalFlag(tokens, "--description") });
-    else throw new Error(commandHelp(command));
-    if (operation === "read" && !seen.has("--json")) process.stdout.write((result as { source: string }).source);
-    else if (operation === "list" && !seen.has("--json")) {
-      const inventory = result as import("../../../apps/editor/shared/template-protocol.ts").TemplateList;
-      process.stdout.write(inventory.templates.map(item => `${item.id} (${item.kind}) ${item.name}\n  ${item.description}`).join("\n") + "\n");
-      for (const problem of inventory.problems) process.stderr.write(`${problem.file}: ${problem.error}\n`);
-    } else process.stdout.write(JSON.stringify(result) + "\n");
-    return 0;
-  }
   if (command === "daemon") {
     if (rest.length === 0) { process.stdout.write(commandHelp(command)); return 0; }
     throw new Error(commandHelp(command));
@@ -1035,10 +1003,7 @@ function main(argv: string[]): number {
     case "create": {
       if (flags.includes("--input")) throw new Error("Structured creation requires runCliAsync or the CLI executable");
       if (path.extname(file).toLowerCase() !== ".md") throw new Error("document path must point to a .md file");
-      const template = optionalFlag(flags, "--template");
-      const language = templateLanguage(optionalFlag(flags, "--language"));
-      const receipt = template === undefined ? createDocumentSourceFile(file, serialize(createDocument()))
-        : executeTemplateOperation("create", { path: file, template, language });
+      const receipt = createDocumentSourceFile(file, serialize(createDocument()));
       process.stdout.write((format === "json" ? JSON.stringify(receipt) : receipt.path) + "\n");
       return 0;
     }
@@ -1610,7 +1575,6 @@ export async function runCliAsync(args: string[]): Promise<number> {
   if (args[0] === "create" && args.includes("--input") && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) {
     try {
       const { file, flags, format } = parseCommandArgs("create", args.slice(1));
-      if (flags.includes("--template") || flags.includes("--language")) throw new Error("--input cannot be combined with --template or --language");
       const input = flag(flags, "--input");
       const { DOCUMENT_REQUEST_MAX_BYTES } = await import("@litzio/plugin-sdk");
       if (fs.statSync(input).size > DOCUMENT_REQUEST_MAX_BYTES) throw new Error("Document payload exceeds 32 MiB");

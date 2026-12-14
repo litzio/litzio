@@ -941,17 +941,13 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     }
     await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(()=>document.documentElement.dataset.theme='light');
-    await page.getByTestId('activity-bar').getByRole('button',{name:'Template gallery',exact:true}).click();
-    await expect(page.locator('.template-gallery')).toBeVisible();
-    await page.screenshot({path:'tmp/consistency-gallery.png',mask:[page.locator('.sidebar')],maskColor:await page.locator('.sidebar').evaluate(n=>getComputedStyle(n).backgroundColor)});
-    await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   }
   await expect(workspace.getByRole('heading',{name:'Measurements',exact:true})).toHaveCount(1);
   const surfaceGeometry = element => { const style=getComputedStyle(element), title=element.querySelector('h1'), rect=element.getBoundingClientRect(), heading=title.getBoundingClientRect(); return {padding:style.padding, background:style.backgroundColor, inset:heading.left-rect.left, top:heading.top-rect.top, font:getComputedStyle(title).fontSize, weight:getComputedStyle(title).fontWeight}; };
   const pluginGeometry=await workspace.evaluate(surfaceGeometry);
-  await page.getByTestId('activity-bar').getByRole('button',{name:'Template gallery',exact:true}).click();
-  await expect(page.locator('.template-gallery')).toBeVisible();
-  expect(await page.locator('.template-gallery').evaluate(surfaceGeometry)).toEqual(pluginGeometry);
+  await page.getByTestId('activity-bar').getByRole('button',{name:'Workflows',exact:true}).click();
+  await expect(page.locator('.workflow-surface')).toBeVisible();
+  expect(await page.locator('.workflow-surface').evaluate(surfaceGeometry)).toEqual(pluginGeometry);
   await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   const load=workspace.getByRole('button',{name:'Load measurements',exact:true});
   await expect(load).toHaveCSS('background-color',pluginGeometry.background);

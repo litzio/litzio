@@ -752,15 +752,6 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.ok(PLUGIN_AUTHORING_SKILL_FILE.endsWith(PLUGIN_AUTHORING_SKILL));
   connection.pluginAuthoring = false;
   assert.deepEqual(connection.environment().skills.sort(), ["litzio-guide", "litzio-workflows"]);
-  assert.match(generatedGuide, /list_templates.*현재 이름/);
-  assert.match(generatedGuide, /templates list --json --language <ko\|en>/);
-  assert.match(generatedGuide, /templates read <id> --json --language <ko\|en>/);
-  assert.match(generatedGuide, /선택·적용에 별도 동의를 묻지 않는다/);
-  assert.match(generatedGuide, /없거나 잘못됐으면 다른 템플릿으로 몰래 대체하지/);
-  assert.match(generatedGuide, /create <new-file> --template <id> --language <ko\|en>/);
-  assert.match(generatedGuide, /templates save <name> --from <file> --description <text>/);
-  assert.match(generatedGuide, /save_template.*name,from,description/);
-  assert.match(generatedGuide, /미저장 편집 내용은 전달되지 않는다.*먼저 저장/);
   assert.match(generatedGuide, /답변의 파일 링크.*변경 행에서 되돌릴 수 있다/);
   assert.match(instructions, /uncertain.*쓰기를 재실행하지 않는다.*기존 requestId.*먼저 조회/);
   assert.match(instructions, /상태 미발견은 쓰기가 없었다는 증거가 아니다/);
@@ -779,10 +770,9 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   const [models, diagnostics] = await Promise.all([connection.models(), connection.diagnostics()]);
   assert.deepEqual(models.models.map(model => model.model), ["gpt-6.1-sol", "chosen-model", "next-model"]);
   assert.equal(process.env.PATH, parentPath, "Host process PATH must not change");
-  const cli = await connection.client.request("fixture/cli", { command: brand.cliCommand, args: ["templates", "read", "builtin:technical-document", "--json", "--language", "ko"] });
+  const cli = await connection.client.request("fixture/cli", { command: brand.cliCommand, args: ["create", "--help"] });
   assert.equal(cli.status, 0, cli.stderr);
-  assert.equal(JSON.parse(cli.stdout).id, "builtin:technical-document");
-  assert.match(JSON.parse(cli.stdout).source, /기술 문서/);
+  assert.match(cli.stdout, /create <file>.*--input/);
   const missingOrigin = await connection.client.request("fixture/cli", { command: brand.cliCommand, args: ["plugins", "list", "--json"], hostFromEnvironment: true });
   assert.equal(missingOrigin.hostOrigin, null);
   assert.equal(missingOrigin.status, 1);
@@ -1173,29 +1163,6 @@ test("dynamic document tools enforce turn scope and preserve results across proc
   assert.match(JSON.parse(read.contentItems[0].text).source, /Hello world/);
   const listed = (await call("list_documents", { path: folder })).result;
   assert.equal(listed.success, true); assert.equal(JSON.parse(listed.contentItems[0].text).entries[0].path, file);
-  const catalog = JSON.parse((await call("list_templates", { language: "ko" })).result.contentItems[0].text);
-  assert.equal(catalog.directory, path.join(root, ".litzio-dev", "templates"));
-  assert.ok(catalog.templates.some((item: any) => item.id === "builtin:technical-document"));
-  const templateFile = path.join(folder, "Template.md");
-  const fromTemplate = (await call("create_document", { path: templateFile, template: "builtin:technical-document", language: "ko" })).result;
-  assert.equal(fromTemplate.success, true);
-  const templateReceipt = JSON.parse(fromTemplate.contentItems[0].text);
-  assert.equal(templateReceipt.path, templateFile); assert.ok(templateReceipt.identity.ino);
-  const templateSource = readFileSync(templateFile, "utf8"); assert.ok(!templateSource.includes("template:"));
-  const saved = (await call("save_template", { name: "Reusable", from: templateFile, description: "From saved disk" })).result;
-  assert.equal(saved.success, true, JSON.stringify(saved));
-  const preview = JSON.parse((await call("read_template", { template: "user:Reusable" })).result.contentItems[0].text);
-  assert.equal(preview.description, "From saved disk");
-  assert.equal(readFileSync(templateFile, "utf8"), templateSource);
-  for (const [tool, input] of [
-    ["save_template", { name: "Outside", from: path.join(outside, "escape.md") }],
-    ["create_document", { path: path.join(outside, "escape.md"), template: "builtin:ai-report" }],
-    ["create_document", { path: templateFile, template: "builtin:ai-report" }],
-    ["create_document", { path: path.join(folder, "bad-template.md"), template: "missing" }],
-    ["create_document", { path: path.join(folder, "mixed.md"), template: "builtin:ai-report", title: "Ignored?", blocks: [] }],
-  ] as const) assert.equal((await call(tool, input)).result.success, false);
-  assert.equal(readFileSync(templateFile, "utf8"), templateSource);
-  assert.equal(existsSync(path.join(folder, "bad-template.md")), false);
   const before = readFileSync(file);
   assert.equal((await call("create_document", args)).result.success, false);
   assert.deepEqual(readFileSync(file), before);
@@ -1220,12 +1187,8 @@ test("dynamic document tools enforce turn scope and preserve results across proc
     await history.send({ ...input, id: conversation.id, folders: [], permissionMode: "read-only" }, settings);
     const denied = await next.client.request("fixture/tool", { threadId: conversation.id, tool: "create_document", arguments: { ...args, path: path.join(folder, "readonly.md") } });
     assert.equal(denied.result.success, false); assert.equal(existsSync(path.join(folder, "readonly.md")), false);
-    const templateDenied = await next.client.request("fixture/tool", { threadId: conversation.id, tool: "save_template", arguments: { name: "Denied", from: templateFile } });
-    assert.equal(templateDenied.result.success, false);
-    const catalogWithoutFolders = await next.client.request("fixture/tool", { threadId: conversation.id, tool: "list_templates", arguments: {} });
-    assert.equal(catalogWithoutFolders.result.success, true);
-    const persistedTemplate = resumed.turns[0]!.items.find(item => item.text === "create_document" && item.toolResult?.success && item.toolResult.contentItems?.some(content => content.type === "inputText" && typeof content.text === "string" && JSON.parse(content.text).path === templateFile));
-    assert.deepEqual(persistedTemplate?.toolResult, fromTemplate);
+    const persistedCreation = resumed.turns[0]!.items.find(item => item.text === "create_document" && item.toolResult?.success && item.toolResult.contentItems?.some(content => content.type === "inputText" && typeof content.text === "string" && JSON.parse(content.text).path === file));
+    assert.deepEqual(persistedCreation?.toolResult, created);
     await history.interrupt(conversation.id);
     await history.send({ ...input, id: conversation.id, permissionMode: "full-access" }, settings);
     const outsideFile = path.join(outside, "Full.md");
@@ -1236,7 +1199,7 @@ test("dynamic document tools enforce turn scope and preserve results across proc
     const hostDenied = await next.client.request("fixture/tool", { threadId: conversation.id, tool: "read_document", arguments: { path: path.join(root, "..", "outside-host.md") } });
     assert.equal(hostDenied.result.success, false, "Full access preserves Host roots");
     const rpc = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
-    assert.deepEqual(rpc.find(entry => entry.method === "thread/start").params.dynamicTools.map((tool: any) => tool.name), ["import_document_image", "create_document", "read_document", "list_documents", "list_templates", "read_template", "save_template", "request_litzio_user_input"]);
+    assert.deepEqual(rpc.find(entry => entry.method === "thread/start").params.dynamicTools.map((tool: any) => tool.name), ["import_document_image", "create_document", "read_document", "list_documents", "request_litzio_user_input"]);
     assert.equal("dynamicTools" in rpc.find(entry => entry.method === "thread/resume").params, false);
 
   } finally { await next.close(); }

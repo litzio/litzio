@@ -434,11 +434,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const workflows = bar.getByRole('button', {name:'Workflows', exact:true});
   check(await workflows.evaluate(node => node === document.activeElement), 'ArrowDown from Assistant did not reach Workflows');
   await page.keyboard.press('ArrowDown');
-  const gallery = bar.getByRole('button', {name:'Template gallery', exact:true});
-  check(await gallery.evaluate(node => node === document.activeElement), 'ArrowDown from Workflows did not reach Template gallery');
-  // Settings → About follows the screen entries.
   for (let step = 0; step < 20 && !await settings.evaluate(node => node === document.activeElement); step++) await page.keyboard.press('ArrowDown');
-  check(await settings.evaluate(node => node === document.activeElement), 'ArrowDown from Template gallery did not reach Settings');
+  check(await settings.evaluate(node => node === document.activeElement), 'ArrowDown from Workflows did not reach Settings');
   await page.keyboard.press('Enter');
   await dialog.waitFor();
   await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();

@@ -259,7 +259,7 @@ async (page, { closeSettingsDialog, openDocument, expect, screenshots, brand }) 
     await page.route('**/api/assistant/models*',route=>route.fulfill({json:{provider:'codex',models:[],updatedAt:0}}));
     await page.route('**/api/assistant/diagnostics*',route=>route.fulfill({json:{provider:'codex',connected:false,checkedAt:0}}));
     // Opened by shortcut from the Activity bar, the modal keeps the covered bar from taking keys.
-    const galleryTabs = await page.getByRole('tab', {name:/^(Template gallery|템플릿 갤러리)$/}).count();
+    const workflowTabs = await page.getByRole('tab', {name:/^(Workflows|업무 흐름)$/}).count();
     await explorer.focus();
     await page.keyboard.press('ControlOrMeta+Shift+Y');
     await expect(page.locator('.assistant-panel--overlay')).toBeVisible();
@@ -267,7 +267,7 @@ async (page, { closeSettingsDialog, openDocument, expect, screenshots, brand }) 
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page.locator('.assistant-panel--overlay')).toBeVisible();
-    await expect(page.getByRole('tab', {name:/^(Template gallery|템플릿 갤러리)$/})).toHaveCount(galleryTabs);
+    await expect(page.getByRole('tab', {name:/^(Workflows|업무 흐름)$/})).toHaveCount(workflowTabs);
     releaseSettings();
     expect(await page.getByTestId('sidebar').evaluate(n=>n.inert)).toBe(true);
     await page.locator('.assistant-panel').getByRole('button',{name:'비서 닫기',exact:true}).click();

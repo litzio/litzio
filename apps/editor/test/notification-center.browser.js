@@ -312,6 +312,14 @@ async (page, { openPath, expect }) => {
   await expect(toggle()).toBeFocused();
   await toggle().click();
   await expect(center.locator('#notification-list')).toHaveText('No notifications');
+  // Give the short window below real entries to fold into More, independent of installed plugins.
+  await page.route('**/api/plugin-screens', route => route.fulfill({ json: {
+    screens: ['Review', 'Report'].map((title, index) => ({
+      plugin: `sample.plugin-${index + 1}`, id: 'main', entry: 'screen.jsx', title, icon: 'Table', primary: true,
+      code: 'export default function(){return function Screen(){return null;}}', codeRevision: '1'
+    })),
+    receipt: { outcome: 'success' }
+  } }));
   // Reload clears window memory; dismiss the earlier fixture's unsaved-work prompt.
   await page.reload();
   await page.getByRole('dialog', {name:'Restore unsaved work?',exact:true}).getByRole('button', {name:'Not now',exact:true}).click();

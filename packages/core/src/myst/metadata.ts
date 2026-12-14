@@ -45,7 +45,7 @@ export function metadata(document: MystDocument) {
 }
 
 /** The frontmatter fields Litzio interprets; others belong to other tools. */
-const LITZIO_FIELDS: unknown[] = ["title", "numbering", "bibliography", "template", "status"];
+const LITZIO_FIELDS: unknown[] = ["title", "numbering", "bibliography", "status"];
 
 function pairOf(yaml: Document, key: string): Pair | undefined {
   return isMap(yaml.contents) ? yaml.contents.items.find(pair => (isScalar(pair.key) ? pair.key.value : pair.key) === key) : undefined;

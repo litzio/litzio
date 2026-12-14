@@ -152,8 +152,8 @@ async (page, { expect, showNotifications, openDocument }) => {
   await page.setViewportSize({width:1440,height:1000});
   const outline = page.getByRole('button',{name:'Outline',exact:true});
   if (await outline.getAttribute('aria-pressed') === 'true') await outline.click();
-  await page.getByRole('button',{name:'Template gallery',exact:true}).click();
-  await page.getByRole('tab',{name:'Template gallery',exact:true}).click({button:'right'});
+  await page.getByRole('button',{name:'Workflows',exact:true}).click();
+  await page.getByRole('tab',{name:'Workflows',exact:true}).click({button:'right'});
   await page.getByRole('menuitem',{name:'Open to the right',exact:true}).click();
   await page.getByRole('menu').waitFor({state:'detached'});
   // Enter the intended document through its keyboard path: focusing the other

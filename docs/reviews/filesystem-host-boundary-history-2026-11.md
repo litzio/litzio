@@ -24,7 +24,7 @@
 ## Additional previous verification metadata
 
 - Folder Trash verification: 2026-11-10 (#1401: injected Host/HTTP/CLI regressions, bounded inspection, Windows persistent-Chrome file-actions/folder-navigation/recovery-storage/folder-memory and production HTTP Save/Reload/recovery; real Windows Trash and packaged Desktop remain merge-queue CI scope).
-- Template verification: 2026-11-04 (#936 Core/CLI and shared Host route tests; [template API](../design/document-templates-v1.md)).
+- Template verification: 2026-11-04 (#936 Core/CLI and shared Host route tests; [template API](https://github.com/litzio/litzio/blob/archive/2026-12-14-document-templates/docs/design/document-templates-v1.md)).
 - Post-replacement cleanup verification: 2026-10-27 (PR #609 review P1: four regressions failed before the fix; Host/HTTP 26, Editor 313, shared file-commit 4 passed / 2 platform skips, dedicated-port file-actions browser passed; shared file-commit behavior unchanged).
 - Referenced image rename verification: 2026-10-27 (#504 PR B: Core/CLI/Host tests, file-actions browser dirty/draft protection and clean-tab reload, other-window Save conflict, production HTTP Save/Reload/recovery; rollback failures use real temporary files with injected I/O errors).
 - File operations verification: 2026-10-27 (#505 / #504 PR A: Editor/Host/Desktop unit tests, workspace typecheck, production Editor build and targeted persistent-Chrome browser checks; packaged Desktop is CI-only).

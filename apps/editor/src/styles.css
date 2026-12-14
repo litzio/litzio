@@ -164,7 +164,7 @@ button {
 /* Collapsed Explorer keeps its tree mounted; the Activity bar Explorer item expands it. */
 .sidebar--collapsed { display: none; }
 
-/* Activity bar: Explorer | Template gallery and plugin screens | Settings, Color mode, Desktop menu, connection. */
+/* Activity bar: Explorer, Assistant, Workflows | Plugin screens | Settings, Color mode, Desktop menu, connection. */
 .activity-bar {
   --activity-icon: calc(var(--size-icon-slot) + var(--space-1));
   z-index: 1;

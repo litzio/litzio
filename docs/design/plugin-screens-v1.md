@@ -182,7 +182,7 @@ SDK 0.41.0 이상 화면은 선택 prop `currentFileRevision`(타입 `ScreenFile
 
 비서 제작의 조건 협의와 계획 문서는 [비서 계약](main-agent-v1.md#플러그인)을 따른다. 질문 카드나 계획을 위한 새 화면 기능은 추가하지 않는다.
 
-기존 Button/Input/Select/DataTable/Chart/Slider/Toolbar/SummaryCard/ScreenLayout과 앱의 토큰을 재사용한다. 열어 보는 항목의 줄 목록은 [ui.ItemList](#공용-정보-부품)다. DataTable 행 타입은 DataTable 모듈이 소유하며 선언형 query 타입에 의존하지 않는다. 작업 탭의 틀은 템플릿 갤러리와 같은 surface·바깥 여백(`--space-6`)·[머리](#머리-구역과-작업-흐름)를 공유하며 전체 폭과 스크롤을 소유한다. 화면 제목은 manifest에서 한 번만 그리고 ScreenLayout의 title은 표시하지 않는다. ScreenLayout은 대상 정보·설명·상태·동작을 머리에, 내용을 본문에 그린다. 본문은 기본 전체 폭이며 narrow를 선택하면 기존 읽기 폭으로 가운데 정렬한다.
+기존 Button/Input/Select/DataTable/Chart/Slider/Toolbar/SummaryCard/ScreenLayout과 앱의 토큰을 재사용한다. 열어 보는 항목의 줄 목록은 [ui.ItemList](#공용-정보-부품)다. DataTable 행 타입은 DataTable 모듈이 소유하며 선언형 query 타입에 의존하지 않는다. 작업 탭의 틀은 업무 흐름과 같은 surface·바깥 여백(`--space-6`)·[머리](#머리-구역과-작업-흐름)를 공유하며 전체 폭과 스크롤을 소유한다. 화면 제목은 manifest에서 한 번만 그리고 ScreenLayout의 title은 표시하지 않는다. ScreenLayout은 대상 정보·설명·상태·동작을 머리에, 내용을 본문에 그린다. 본문은 기본 전체 폭이며 narrow를 선택하면 기존 읽기 폭으로 가운데 정렬한다.
 
 ui.ContextMenu는 기존 공통 ContextMenu를 사용한다. trigger는 focus 가능한 ReactElement, actions는 `{id,label,icon,group?,visible?,disabled?,disabledReason?,danger?,children?,checked?,run?}` 배열이며 전체 메뉴의 disabled도 받는다. icon은 ReactNode이고 글자만 쓰면 null로 둔다. 비활성 이유는 기존 hover·keyboard focus tooltip을 쓴다. SDK 0.48.0 이상에서 선택 문자열 `group`을 지정하면, 보이는 항목 중 서로 인접한 두 항목의 `group` 값이 다를 때 공통 구분선을 표시한다. 모든 항목에서 `group`을 생략하면 구분선 없이 표시한다. 우클릭·Shift+F10·메뉴 키로 열고 Esc·바깥 클릭으로 닫는다. 일반 항목 실행 후 명시적으로 다른 곳으로 focus를 옮기지 않았으면 trigger로 복귀한다. 메뉴는 주 동작의 유일한 진입점이 아니며 같은 동작을 화면 버튼에도 둔다.
 
@@ -196,7 +196,7 @@ ui.Button의 변형은 outline/default/ghost/destructive다. 생략 변형은 ou
 DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 단추가 있어도 값과 시작선(숫자는 끝선)이 같다. 스크롤 상자 전체에는 focus 테두리를 그리지 않고, 행 선택 표는 현재 선택 행(없으면 첫 행), 그 밖의 표는 현재 칸에 표시한다. 링크·정렬·필터의 키보드 동작은 유지한다. 진행 문구·그래프 값은 본문, 축 이름·개수는 보조, 입력 이름표·그래프 제목·빈 상태 제목은 항목 이름 역할을 쓴다.
 
 행이 없는 DataTable의 빈 안내는 표와 같은 폭을 쓰며, 한 열의 좁은 표에서도 안내 문구가 줄바꿈된다. 빈 안내의 문구와 status 역할은 유지한다.
-플러그인 내용 영역(screen-layout)의 h2는 type-section-title, h3·h4는 type-item-name과 기존 간격 토큰으로 소제목 위계를 표현한다. 화면 틀 제목과 템플릿 갤러리의 제목 규칙은 유지한다.
+플러그인 내용 영역(screen-layout)의 h2는 type-section-title, h3·h4는 type-item-name과 기존 간격 토큰으로 소제목 위계를 표현한다. 화면 틀의 제목 규칙은 유지한다.
 
 제작자·비서에게 전달하는 디자인 안내의 단일 출처는 SDK의 SCREEN_UI_GUIDANCE다. authoring skill은 이 문자열을 그대로 포함한다. 제공 부품 사용을 강제하지 않으며 디자인 품질을 자동 보장하지 않는다. 저장된 문서를 보거나 블록 안의 내용을 고칠 때는 DocumentView를, 자료와 문서 블록을 대응해서 볼 때는 [LinkedDocumentView](#자료와-문서-블록의-연결-띠)를 사용한다.
 
@@ -227,7 +227,6 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 | DocumentView 640 밝음 | [Before](assets/plugin-screen-consistency-1663/before-document-view-wide-640-light.png) | [After](assets/plugin-screen-consistency-1663/after-document-view-wide-640-light.png) |
 | 비서 질문 라디오 | [Before](assets/plugin-screen-consistency-1663/before-radio.png) | [After](assets/plugin-screen-consistency-1663/after-radio.png) |
 
-같은 조건의 템플릿 갤러리: [Before](assets/plugin-screen-consistency-1663/before-consistency-gallery.png), [After](assets/plugin-screen-consistency-1663/after-consistency-gallery.png). 캡처는 수동 비교 근거이며 실제 AI 제작·소유자 시각 승인은 포함하지 않는다.
 
 `ui.Input`과 `ui.Select`의 `compact?: boolean`을 켜면 공용 `--size-control-compact` 높이와 촘촘한 단추의 글자 크기·가로 여백을 쓴다. `ui.Input`의 HTML `size` 속성은 그대로 쓸 수 있다.
 
@@ -241,7 +240,7 @@ ui.Chart의 가로축 이름은 한 줄로 표시하며 긴 이름은 말줄임�
 
 ### 머리 구역과 작업 흐름
 
-화면 틀과 템플릿 갤러리는 TaskHeader를 공유한다. 머리는 한 줄이다. 왼쪽부터 돌아가기, 제목, 대상 정보, 설명 안내(ⓘ)를 두고 상태와 동작은 오른쪽 끝에 둔다. 제목은 구역 이름 역할(`type-section-title`)이며 시작선은 본문의 시작선과 같다. 대상 정보는 보조 역할의 크기(`--font-size-xs`)와 보조 글씨 색이다. 설명은 ⓘ(ghost icon-sm Button·Lucide `Info`)의 hover·keyboard focus 안내(Tooltip)로 보이며, 단추의 접근 가능한 이름은 “화면 안내”(영어 “About this screen”), 설명은 단추의 접근 가능한 설명이다. 설명이나 대상 정보가 없으면 그 자리를 그리지 않는다. 줄 높이는 기본 컨트롤 높이(`--size-control`)이고 위아래 여백은 `--space-3`이며, 머리와 본문 사이 간격(`--space-6`)은 그대로다. 긴 제목과 대상 정보는 한 줄로 말줄임하고 전체는 hover 안내(`title`)로 보인다. 제목 쪽에 문서 탭 이름 최대 폭(`--layout-document-tab-max-width`)이 남지 않을 때만 상태와 동작이 아래 줄로 내려가며, 640px에서는 늘 아래 줄이다. 머리는 sticky이며 본문과 구분선으로 나뉜다. 설정의 목록+상세 구조는 별도다.
+화면 틀은 TaskHeader를 사용한다. 머리는 한 줄이다. 왼쪽부터 돌아가기, 제목, 대상 정보, 설명 안내(ⓘ)를 두고 상태와 동작은 오른쪽 끝에 둔다. 제목은 구역 이름 역할(`type-section-title`)이며 시작선은 본문의 시작선과 같다. 대상 정보는 보조 역할의 크기(`--font-size-xs`)와 보조 글씨 색이다. 설명은 ⓘ(ghost icon-sm Button·Lucide `Info`)의 hover·keyboard focus 안내(Tooltip)로 보이며, 단추의 접근 가능한 이름은 “화면 안내”(영어 “About this screen”), 설명은 단추의 접근 가능한 설명이다. 설명이나 대상 정보가 없으면 그 자리를 그리지 않는다. 줄 높이는 기본 컨트롤 높이(`--size-control`)이고 위아래 여백은 `--space-3`이며, 머리와 본문 사이 간격(`--space-6`)은 그대로다. 긴 제목과 대상 정보는 한 줄로 말줄임하고 전체는 hover 안내(`title`)로 보인다. 제목 쪽에 문서 탭 이름 최대 폭(`--layout-document-tab-max-width`)이 남지 않을 때만 상태와 동작이 아래 줄로 내려가며, 640px에서는 늘 아래 줄이다. 머리는 sticky이며 본문과 구분선으로 나뉜다. 설정의 목록+상세 구조는 별도다.
 
 `ui.ScreenLayout({details?,description?,status?,actions?,back?,width?,fillHeight?,children})`의 details(문자열)는 화면이 다루는 대상의 짧은 정보(예: 파일 이름·쪽 수)로 제목 뒤에, description(문자열)은 ⓘ 안내로 표시한다. details를 주지 않는 화면은 설명만 ⓘ로 옮겨지고 그 밖의 모양은 같다. status에는 ui.Status, actions에는 ui.Button을 넣으며 채운 주 동작은 화면에 하나다. title은 받아도 그리지 않는다. width는 기본 full, narrow는 기존 settings-content-width 토큰으로 가운데 정렬한 읽기 폭이다. 표·그래프 중심은 full, 한 가지씩 진행하는 화면은 narrow를 쓴다.
 
@@ -253,7 +252,6 @@ ui.Chart의 가로축 이름은 한 줄로 표시하며 긴 이름은 말줄임�
 | --- | --- | --- | --- |
 | 대조형 1440 밝음 | 150 / 247 / 295 | 57 / 154 / 202 | [전](assets/task-header-2016/before-compare-1440-light.png) · [후](assets/task-header-2016/after-compare-1440-light.png) · [ⓘ 안내](assets/task-header-2016/after-compare-1440-light-description.png) |
 | 목록형 1440 밝음 | 114 / 211 / 259 | 57 / 154 / 202 | [전](assets/task-header-2016/before-list-1440-light.png) · [후](assets/task-header-2016/after-list-1440-light.png) |
-| 템플릿 갤러리 1440 밝음 | 85 / 182 / – | 57 / 154 / – | [전](assets/task-header-2016/before-gallery-1440-light.png) · [후](assets/task-header-2016/after-gallery-1440-light.png) |
 | 대조형 1440 어두움 | 150 / 247 / 295 | 57 / 154 / 202 | [전](assets/task-header-2016/before-compare-1440-dark.png) · [후](assets/task-header-2016/after-compare-1440-dark.png) |
 | 대조형 1920×1080 밝음 | 150 / 247 / 295 | 57 / 154 / 202 | [전](assets/task-header-2016/before-compare-1920-light.png) · [후](assets/task-header-2016/after-compare-1920-light.png) |
 | 대조형 640 어두움 | 198 / 295 / 343 | 105 / 202 / 250 | [전](assets/task-header-2016/before-compare-640-dark.png) · [후](assets/task-header-2016/after-compare-640-dark.png) |
@@ -483,7 +481,6 @@ Windows persistent Chrome에서 한국어 앱으로 공용 부품·합성 플러
 | 새 문서 | [전](assets/plugin-parts-rest-1687/before-new-1440-light.png) / [후](assets/plugin-parts-rest-1687/after-new-1440-light.png) | [전](assets/plugin-parts-rest-1687/before-new-1440-dark.png) / [후](assets/plugin-parts-rest-1687/after-new-1440-dark.png) | [전](assets/plugin-parts-rest-1687/before-new-640-light.png) / [후](assets/plugin-parts-rest-1687/after-new-640-light.png) |
 | 명령 센터 | [전](assets/plugin-parts-rest-1687/before-commands-1440-light.png) / [후](assets/plugin-parts-rest-1687/after-commands-1440-light.png) | [전](assets/plugin-parts-rest-1687/before-commands-1440-dark.png) / [후](assets/plugin-parts-rest-1687/after-commands-1440-dark.png) | [전](assets/plugin-parts-rest-1687/before-commands-640-light.png) / [후](assets/plugin-parts-rest-1687/after-commands-640-light.png) |
 | 단축키 | [전](assets/plugin-parts-rest-1687/before-shortcuts-1440-light.png) / [후](assets/plugin-parts-rest-1687/after-shortcuts-1440-light.png) | [전](assets/plugin-parts-rest-1687/before-shortcuts-1440-dark.png) / [후](assets/plugin-parts-rest-1687/after-shortcuts-1440-dark.png) | [전](assets/plugin-parts-rest-1687/before-shortcuts-640-light.png) / [후](assets/plugin-parts-rest-1687/after-shortcuts-640-light.png) |
-| 템플릿 | [전](assets/plugin-parts-rest-1687/before-templates-1440-light.png) / [후](assets/plugin-parts-rest-1687/after-templates-1440-light.png) | [전](assets/plugin-parts-rest-1687/before-templates-1440-dark.png) / [후](assets/plugin-parts-rest-1687/after-templates-1440-dark.png) | [전](assets/plugin-parts-rest-1687/before-templates-640-light.png) / [후](assets/plugin-parts-rest-1687/after-templates-640-light.png) |
 | 문서 주변 도구 | [전](assets/plugin-parts-rest-1687/before-editor-tools-1440-light.png) / [후](assets/plugin-parts-rest-1687/after-editor-tools-1440-light.png) | [전](assets/plugin-parts-rest-1687/before-editor-tools-1440-dark.png) / [후](assets/plugin-parts-rest-1687/after-editor-tools-1440-dark.png) | [전](assets/plugin-parts-rest-1687/before-editor-tools-640-light.png) / [후](assets/plugin-parts-rest-1687/after-editor-tools-640-light.png) |
 
 종이 안 글씨는 역할 계측에서 제외한다.

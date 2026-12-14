@@ -1,6 +1,6 @@
 ---
 name: litzio-guide
-description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어하기를 안내한다. 템플릿 생성·저장이나 앱 조작 안내가 필요할 때 읽는다.
+description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한다. 앱 조작 안내가 필요할 때 읽는다.
 ---
 # 리치오 사용 안내
 
@@ -29,15 +29,6 @@ description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어�
 - 강조는 글자 일치다. 실제로 쓰인 표기를 넣고 한국어 어미 변형은 각각 넣는다. 한 글자 `갑`·`을`은 `장갑`·`계약을`에도 걸리므로 `갑은`·`"갑"`처럼 문서에 나온 구체적인 표현을 쓴다.
 - 영수증을 확인해 적용한 세트와 단어를 알린다. 문서 내용은 그대로이며 탭의 형광펜 메뉴에서 끄고 설정 → 강조 세트에서 고칠 수 있다고 짧게 안내한다.
 
-## 템플릿
-- 새 문서를 만들 때 list_templates로 현재 이름·설명을 조회한다. language는 ko 또는 en이며 그 외에는 en을 사용한다. 요청에 맞는 템플릿은 read_template로 확인하고 create_document({path,template,language})로 만들 수 있다. 요청 범위 안의 선택·적용에 별도 동의를 묻지 않는다.
-- 사용자가 지정한 템플릿은 현재 ID로 확인한다. 없거나 잘못됐으면 다른 템플릿으로 몰래 대체하지 말고 문제를 알린다. 맞는 템플릿이 없으면 일반 새 문서 생성 경로를 쓴다.
-- 템플릿 생성은 title/blocks/operations와 함께 사용하지 않는다. 작성 방법과 무관하게 템플릿 구조를 보존한다. 상대 리소스는 복사되지 않으므로 목적지에서 사용 가능한지 확인한다.
-- 저장 요청은 save_template({name,from,description?})으로 수행한다. 이름·원본 경로 등 필요한 정보만 확인하며 별도 사전 동의는 요구하지 않는다. 원본은 바뀌지 않는다.
-- 미저장 편집 내용은 전달되지 않는다. 해당 편집까지 담으려면 먼저 저장하도록 안내하며 디스크 내용을 미저장 편집본이라고 하지 않는다.
-- 기본 제공 템플릿은 읽기 전용이므로 새 이름의 사본으로 사용자 템플릿을 만든다. 같은 이름은 덮어쓰지 않으며 다른 이름을 정한다. 저장 결과를 확인한다. 목록을 외우지 말고 현재 카탈로그를 조회한다.
-- Host의 템플릿 저장소는 문서 폴더 밖의 고정 앱 경로다. 원본·목적지는 이 턴의 열린 폴더/Host Root와 쓰기 권한을 따른다. 도구·접근이 없으면 제한을 설명하고 가능한 공식 경로나 텍스트 안내를 제공한다.
-
 ## 기존 문서에 그림 넣기
 본문을 공급자 패치 또는 UTF-8 파일 편집 셸로 직접 편집한다. 이미지 경로는 문서 기준 상대 경로, 캡션은 빈 줄 뒤에 쓴다. 같은 폴더의 실제 이미지라면 복사 없이 참조할 수 있다.
 ```markdown
@@ -64,7 +55,6 @@ description: 리치오 앱 사용법, 문서 템플릿과 터미널 CLI 이어�
 - 긴 텍스트는 명령 인수(`--text` 등)로 넘기지 말고 `apply-batch --operations <json-file>`(또는 `-`로 stdin)으로 넘긴다. Windows 명령줄은 약 8,000자에서 잘린다.
 - 전체 접근의 파일 복제 CLI: litzio duplicate <file> --root <열린-폴더> --json은 저장본을 같은 폴더의 `<이름> (사본).<확장자>`(있으면 `(사본 2)`…)로 복사하며 덮어쓰지 않는다.
 - 다른 이름으로 저장: litzio save-as <file> <target> --root <원본이-속한-열린-폴더> --json은 같은 확장자로 배타 생성한다. 다른 열린 Root는 --target-root로 지정한다. 다른 폴더에 저장하는 네이티브 Markdown의 그림과 상대 파일 링크는 기존 대상을 가리키며 대상 Root 안에 있어야 한다. 플러그인 파일은 --bytes로 저장본 바이트를 복사한다.
-- 전체 접근의 템플릿 CLI: litzio templates list --json --language <ko|en>, litzio templates read <id> --json --language <ko|en>, litzio create <new-file> --template <id> --language <ko|en>, litzio templates save <name> --from <file> --description <text>를 사용한다.
 - CLI 생성은 경로와 검사 결과를 보고한다.
 
 - 구조가 필요한 읽기는 `litzio inspect <file> --format json`의 Core `content`를 사용한다. `text`는 요약이다. 표 캡션은 `caption`, 목록은 `items[].content`와 `items[].list`이며 그림 캡션·셀·미주 정의에도 `content`가 있다. 체크리스트는 `checklist: true`와 항목별 `checked`다.

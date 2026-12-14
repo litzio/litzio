@@ -786,9 +786,11 @@ test("sidebar without a folder offers only Open folder, and the Activity bar tog
   assert.doesNotMatch(collapsed, /Open file…|Litzio/);
   assert.match(collapsed, /id="sidebar-files"[^>]*hidden/);
   assert.doesNotMatch(collapsed, /sidebar-tools|sidebar-display|aria-label="Display"/);
-  const bar = (explorerOpen: boolean) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} pinnedItem={pinnedItem} items={[]}
+  const bar = (explorerOpen: boolean, withScreen = false) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} pinnedItem={pinnedItem}
+    items={withScreen ? [{ id: "sample", label: "Sample", icon: null, active: false, run: noop }] : []}
     theme="light" onThemeChange={noop} onSettings={noop} settingsActive={false} />);
-  const top = bar(true).split('class="activity-bar-separator"')[0]!;
+  assert.doesNotMatch(bar(true), /activity-bar-separator/);
+  const top = bar(true, true).split('class="activity-bar-separator"')[0]!;
   assert.deepEqual([...top.matchAll(/data-activity-id="([^"]+)"/g)].map(match => match[1]), ["explorer", "workflows"]);
   assert.match(top, /<button\b(?=[^>]*aria-label="Workflows")(?=[^>]*aria-current="page")(?![^>]*aria-(expanded|controls)=)/);
   assert.match(bar(true), /<button\b(?=[^>]*aria-label="Collapse Explorer")(?=[^>]*aria-controls="sidebar-files")(?=[^>]*aria-expanded="true")/);

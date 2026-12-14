@@ -284,7 +284,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       ? `:::{table}\n\n| Item | Value |\n| --- | --- |\n| Row ${index} | ${index} |\n:::\n`
       : `Synthetic passage ${index + 1} for measuring content editing in a long document.\n`).join("\n")) },
   ], scenarios: ["document-view-editing"] },
-  "new-document": { files: [], scenarios: ["new-document", "recovery-structure", "template-gallery"] },
+  "new-document": { files: [], scenarios: ["new-document", "recovery-structure"] },
   "open-files": { files: [
     { name: "긴파일이름" + "unbrokendocumentname".repeat(7) + ".md", create: () => nativeSource("# Long name\n") },
     { name: "litzio-a.md", create: () => nativeSource("# A\n") },

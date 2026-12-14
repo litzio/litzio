@@ -27,14 +27,12 @@ test("source and packaged paths retain overrides and the packaged user locations
   const root = path.join(os.tmpdir(), "checkout");
   const source = hostPaths({ packaged: false, checkoutRoot: root }, {});
   assert.deepEqual(source.assistantDefaults, { model: "gpt-6-luna", reasoningEffort: "low" });
-  assert.equal(source.templates, path.join(root, ".litzio-dev", "templates"));
   assert.equal(source.plugins, path.join(root, ".litzio-dev", "plugins"));
   assert.equal(source.pluginData, path.join(root, ".litzio-dev", "plugin-data"));
   assert.equal(source.settingsFile("assistant"), path.join(root, ".litzio-dev", "assistant.json"));
   assert.equal(source.assistant, path.join(root, ".litzio-dev", "assistant"));
   const packaged = hostPaths({ packaged: true }, {});
   assert.deepEqual(packaged.assistantDefaults, { model: "gpt-6.1-sol", reasoningEffort: "medium" });
-  assert.equal(packaged.templates, path.join(os.homedir(), brand.folders.shared, "templates"));
   assert.equal(packaged.plugins, path.join(os.homedir(), brand.folders.shared, "plugins"));
   assert.equal(packaged.pluginData, path.join(os.homedir(), brand.folders.shared, "plugin-data"));
   assert.equal(packaged.settingsFile("assistant"), path.join(os.homedir(), brand.folders.shared, "assistant.json"));

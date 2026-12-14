@@ -319,15 +319,6 @@ test("document frontmatter does not consume dash-prefixed MyST callout text", ()
     (error: unknown) => core.writeIssueOf(error).code === "native-content");
 });
 
-test("applying a body-only user template leaves no frontmatter on creation or resave", () => {
-  const source = "Body.\n";
-  const template = core.updateTemplateMetadata(parse(source), { name: "Body only", description: "" });
-  const created = core.createDocumentFromTemplate(parse(serialize(template)));
-  const saved = serialize(created);
-  assert.equal(saved, source);
-  assert.equal(serialize(parse(saved)), saved);
-});
-
 test("removing the last metadata field omits the header on save and resave", () => {
   const source = "Body.\n";
   for (const [field, remove] of [
@@ -419,7 +410,7 @@ test("values of other tools' frontmatter fields are never rewritten through thei
 });
 
 test("Litzio's own field names keep their rules when another tool uses them differently", () => {
-  for (const field of ["title: |\n  Block title\n", "status: deprecated\n", "template: post\n"]) {
+  for (const field of ["title: |\n  Block title\n", "status: deprecated\n"]) {
     assert.throws(() => parse(`---\nlitzio: 1\nlayout: post\n${field}---\n`), (error: unknown) =>
       error instanceof NativeDocumentError && error.code === "native-metadata", field);
   }
@@ -909,44 +900,6 @@ test("installed MyST title extraction and output normalization do not define Nat
 });
 
 
-test("template metadata round-trips and creation removes only template semantics", () => {
-  const original = parse('---\nlitzio: 1 # marker\ntitle: Different document title\nnumbering: {headings: true, title: false}\nbibliography: [refs.bib]\n---\n\n## Goal\n\nBody.\n');
-  const meta = { name: "보고서 🙂", description: "  Plain description **kept literally**  " };
-  const template = core.updateTemplateMetadata(original, meta);
-  const saved = serialize(template);
-  assert.deepEqual(core.getTemplateMetadata(parse(saved)), meta);
-  assert.match(saved, /litzio: 1 # marker/);
-  assert.equal(serialize(parse(saved)), saved);
-  const edited = core.updateDocumentTitle(template, "Changed");
-  assert.deepEqual(core.getTemplateMetadata(parse(serialize(edited))), meta);
-  const created = core.createDocumentFromTemplate(parse(saved));
-  assert.equal(core.getTemplateMetadata(created), undefined);
-  assert.match(serialize(created), /litzio: 1 # marker/);
-  const before = original as unknown as MystDocument, after = created as unknown as MystDocument;
-  assert.deepEqual(parseYaml(String(after.children[0].value)), parseYaml(String(before.children[0].value)));
-  assert.deepEqual(after.children.slice(1).map(semanticFingerprint), before.children.slice(1).map(semanticFingerprint));
-  assert.equal(core.getTemplateMetadata(original), undefined, "operation leaves input intact");
-  assert.throws(() => core.createDocumentFromTemplate(original), /Template metadata/);
-});
-
-test("template malformed metadata refuses at admission, operations and final writes", () => {
-  for (const value of [null, [], "report", {}, { name: "Report" }, { name: "Report", description: "", extra: true },
-    { name: " ", description: "" }, { name: 1, description: "" }, { name: "Report", description: null },
-    { name: "Report", description: "two\nlines" }, { name: "Bad\u2028name", description: "" }]) {
-    const source = `---\nlitzio: 1\ntemplate: ${JSON.stringify(value)}\n---\n`;
-    assert.throws(() => parse(source), error => core.writeIssueOf(error).code === "native-metadata");
-    if (value !== null) assert.throws(() => core.updateTemplateMetadata(createDocument(), value as never));
-    const corrupt = structuredClone(createDocument()) as unknown as MystDocument;
-    corrupt.children[0].value = `litzio: 1\ntemplate: ${JSON.stringify(value)}\n`;
-    assert.throws(() => serialize(corrupt as never), error => core.writeIssueOf(error).code === "native-metadata");
-  }
-  for (const field of ['{name: Report, name: Again, description: ok}', '{name: Report, description: |\n    line\n  }',
-    '\n  name: Report\n  description: >-\n    line']) {
-    assert.throws(() => parse(`---\nlitzio: 1\ntemplate: ${field}\n---\n`), error => core.writeIssueOf(error).code === "native-metadata");
-  }
-  assert.throws(() => core.updateTemplateMetadata(createDocument(), { name: "Bad\uD800", description: "" }), /Unicode/);
-});
-
 
 test("structured authoring preserves keyed zero/multiple targets in the canonical snapshot", async () => {
   const result = await authorDocument({ title: "Imported document", inputs: [
@@ -1161,8 +1114,4 @@ test("document status is strict optional metadata preserved through body writes"
   const comparison = core.compareDocuments(original, core.updateDocumentStatus(original, "draft"));
   assert.deepEqual(comparison.changes, []);
   assert.equal(comparison.documentChanged, true);
-  const template = core.updateTemplateMetadata(core.updateDocumentStatus(original, "approved"), {name: "Example", description: ""});
-  const created = core.createDocumentFromTemplate(template);
-  assert.equal(getEditableDocument(created).status, undefined);
-  assert.deepEqual(getEditableDocument(created).blocks, getEditableDocument(original).blocks);
 });

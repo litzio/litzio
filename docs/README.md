@@ -54,7 +54,6 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 | Document | Status | Authority / description |
 | --- | --- | --- |
 | [Native document support](design/document-support-v1.md) | Implemented | 네이티브 문서의 선택적 머리말·지원 의미·Core 진입·생성·쓰기와 정규 직렬화·실패 시 보존을 정의한다. 별도 텍스트 종류의 열기·저장 경계를 포함한다. |
-| [Document templates](design/document-templates-v1.md) | Implemented | Core 템플릿 메타데이터, 공용 CLI·Host, 기본 템플릿·갤러리·사용자 저장과 생성 receipt·되돌리기를 정의한다. |
 | [비서: 현재 동작 계약](design/main-agent-v1.md) | Implemented | 비서의 공급자·권한·문서 직접 수정·대화·질문·변경 확인·되돌리기와 실행 수명, 현재 한계와 수락 기준을 정의한다. |
 | [Parser security boundary](design/parser-security-v1.md) | Implemented | 공개 parse·참조 진단의 보안 경계, URL·inline HTML 패치의 보호 범위와 제거 조건을 정의한다. |
 | [Continuous document editing](design/document-editing-v1.md) | Implemented | 연속 편집·selection·history·clipboard와 Core 기반 표·section 구조 변경의 보존 경계를 정의한다. |

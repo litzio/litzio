@@ -1150,7 +1150,7 @@ test("HTTP authored creation preserves Core validity, receipt and exclusive publ
   assert.equal(collision.status, 400);
   assert.match((await collision.json()).error, /already exists/);
   assert.equal(fs.readFileSync(file, "utf8"), receipt.source);
-  for (const payload of [{ path: path.join(a, "invalid.md"), authoring: {} }, { authoring }, { path: path.join(a, "mixed.md"), authoring, template: "builtin:technical-document" }]) {
+  for (const payload of [{ path: path.join(a, "invalid.md"), authoring: {} }, { authoring }, { path: path.join(a, "mixed.md"), authoring, unexpected: true }]) {
     assert.equal((await send("/api/document", "PUT", payload)).status, 400);
   }
   assert.equal(fs.existsSync(path.join(a, "invalid.md")), false);

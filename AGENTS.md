@@ -39,7 +39,7 @@
 
 다른 PC의 Host 등록·접속 UI는 제공하지 않는다. 같은 PC daemon·수동 다시 연결·CLI `--host`·개발/검사용 독립 HTTP Host는 유지한다. 화면은 단일 연결을 쓰되 세션·작업에 고정된 client를 유지한다. 탭·기억·복구는 path로 식별하고 새 namespace로 옛 Host별 기록과 분리한다. 옛 기록을 자동 변환하거나 지우지 않는다.
 
-보관 위치: `archive/plugins-docling-2026-11` 브랜치, `archive/plugins-declarative-2026-11-13` 브랜치, `archive/2026-11-13-plugins-declarative` 태그.
+보관 위치: `archive/plugins-docling-2026-11` 브랜치, `archive/plugins-declarative-2026-11-13` 브랜치, `archive/2026-11-13-plugins-declarative` 태그, `archive/2026-12-14-document-templates` 태그.
 
 이 원칙을 이유로 미래 구조나 기능을 선제적으로 구현하지 않는다.
 

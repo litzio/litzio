@@ -18,7 +18,6 @@ export function hostPaths(run: HostRun = {}, env: NodeJS.ProcessEnv = process.en
     assistantDefaults: (packaged ? DEFAULT_ASSISTANT_SETTINGS : { model: "gpt-6-luna", reasoningEffort: "low" }) as AssistantExecutionSettings,
     timeseriesCache: path.resolve(base, "timeseries"),
     timeseriesPresets: path.resolve(base, "timeseries-presets"),
-    templates: path.join(base, "templates"),
     plugins: path.join(base, "plugins"),
     pluginStorage: path.join(base, "plugin-storage"),
     pluginData: path.resolve(base, "plugin-data"),

@@ -436,7 +436,7 @@ export const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "insert-hard-break": ["--path", "--offset"],
   "split-paragraph": ["--path", "--offset"],
   "merge-paragraph": ["--path"],
-  create: ["--template", "--language", "--input", "--format"],
+  create: ["--input", "--format"],
   check: ["--format"],
   inspect: ["--format"],
   format: [],

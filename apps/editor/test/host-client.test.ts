@@ -10,7 +10,6 @@ import { createHostClient, createHostConnection, monitorDesktopHost, hostConnect
 import { createDocumentRequests } from "../src/document-session.ts";
 import { createAssetHost, chooseHostImage } from "../src/image-assets.ts";
 import { createAssistantRequest } from "../src/assistant-api.ts";
-import { createTemplateRequest } from "../src/template-api.ts";
 import { resolveFigureSource } from "../src/node-views/figure-view.tsx";
 import { saveScreenDocument } from "../src/views/screen-document.ts";
 
@@ -71,7 +70,6 @@ test("Host-bound operations retain origin, isolate outage, and never replay writ
     assert.equal(JSON.parse(fixture.requests.find(req => req.method === "DELETE")!.body).rollbackToken, id);
     assert.equal(await (await fetch(resolveFigureSource("assets/image.png", "/same.md", client))).json().then(body => body.host), id);
     assert.equal((await createAssistantRequest(client)<{ host: string }>("/api/assistant/conversations", { action: "create" })).host, id);
-    assert.equal((await createTemplateRequest(client)("templates") as unknown as { host: string }).host, id);
     assert.ok(fixture.requests.some(req => req.url === "/api/document" && req.method === "POST"));
   }
   const desktop = await import(new URL("../src/host-client.ts?receipt-reconnect", import.meta.url).href);
@@ -123,14 +121,13 @@ test("Desktop bootstrap and reconnect keep in-flight targets while new work uses
   const saving = client.request("/save"); await Promise.resolve(); await Promise.resolve();
   const assets = createAssetHost(client);
   const receipt = await assets.create(new File(["image"], "a.png", { type: "image/png" }), "/same.md", "paste");
-  const docs = createDocumentRequests(client), assistant = createAssistantRequest(client), templates = createTemplateRequest(client);
+  const docs = createDocumentRequests(client), assistant = createAssistantRequest(client);
   module.setDesktopHost("http://second");
   const workRequests = () => requests.filter(url => !url.endsWith("/api/host-capabilities"));
   const afterReconnect = workRequests().length;
   await assert.rejects(assets.rollback(receipt, "/same.md"), /connection changed/);
   await assert.rejects(docs.requestSave({ kind: "text", path: "/same.md", revision: "first", source: "edits" }), /connection changed/);
   await assert.rejects(assistant("/api/assistant/conversations", { action: "send", id: "first" }), /connection changed/);
-  await assert.rejects(templates("templates", { name: "first", from: "/same.md", description: "" }), /connection changed/);
   assert.equal(workRequests().length, afterReconnect, "stale follow-ups never reach either connection");
   module.setDesktopHost("http://first");
   await assets.rollback(receipt, "/same.md");

@@ -8,7 +8,6 @@ import { hostPaths } from "../../editor/server/host-paths.ts";
 import { readPreferences } from "../src/preferences.ts";
 import { clearOfflineResetStorage, resetStorageTargets, type ResetStorageTarget } from "../../editor/server/reset-storage.ts";
 import { fileURLToPath } from "node:url";
-import { listTemplates, saveTemplate } from "../../editor/server/document-templates.ts";
 import { ProviderConnections } from "../../editor/server/provider-connections.ts";
 import { createAssistantSettings } from "../../editor/server/assistant-settings.ts";
 import { firstDocument } from "../src/first-document.ts";
@@ -123,7 +122,7 @@ test("deletion errors and remaining data produce partial receipts while other ta
   assert.equal(fs.existsSync(good), false);
 });
 
-test("reset then normal startup matches clean template, skill, setting and sample loaders without a provider call", async t => {
+test("reset then normal startup matches clean skill, setting and sample loaders without a provider call", async t => {
   const f = fixture(t), application = f.file("application");
   fs.cpSync(fileURLToPath(new URL("../../editor/samples/", import.meta.url)), path.join(application, "sample"), { recursive: true });
   const baseline = firstDocument([], f.file("clean-profile"), application, undefined, "fixture");
@@ -131,7 +130,6 @@ test("reset then normal startup matches clean template, skill, setting and sampl
   assert.ok(baseline.samples && used.samples);
   const original = fs.readFileSync(baseline.samples.ko, "utf8");
   fs.appendFileSync(used.samples.ko, "\nUser sample edit\n");
-  saveTemplate({ name: "custom", from: used.samples.ko }, undefined, f.locations.host.templates);
   const defaults = createAssistantSettings(f.locations.host.settingsFile("assistant"));
   const baselineSettings = defaults.settings(); defaults.configure({ ...baselineSettings, model: "custom-model" });
   const cleanAgent = new ProviderConnections(f.file("clean-assistant")), usedAgent = new ProviderConnections(f.locations.host.assistant);
@@ -145,7 +143,6 @@ test("reset then normal startup matches clean template, skill, setting and sampl
   assert.ok(restarted.samples);
   assert.equal(fs.readFileSync(restarted.samples.ko, "utf8"), original);
   assert.deepEqual(defaults.settings(), baselineSettings);
-  assert.deepEqual(listTemplates("en", f.locations.host.templates).templates, listTemplates("en", f.file("clean-templates")).templates);
   const resetEnvironment = usedAgent.environment();
   assert.deepEqual(resetEnvironment.skills, cleanEnvironment.skills);
   assert.equal(fs.readFileSync(resetEnvironment.instructions, "utf8"), fs.readFileSync(cleanEnvironment.instructions, "utf8"));

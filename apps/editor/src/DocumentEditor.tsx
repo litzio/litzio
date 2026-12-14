@@ -168,8 +168,6 @@ type DocumentEditorProps = ReadingCallbacks & {
   initialSnapshot?: EditorSnapshot;
   documentPath?: string;
   onOpenFileLink?(href: string, documentPath: string): void;
-  /** The path's highlight set (#2020); off for template previews. */
-  highlights?: boolean;
   onStructuralReject: (reason?: UiMessage) => void;
   onNotice?: (message: UiMessage, action?: () => void) => void;
   onDraftChange?: (active: boolean) => void;
@@ -192,7 +190,7 @@ type DocumentEditorProps = ReadingCallbacks & {
 };
 
 export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorProps>(function DocumentEditor(
-  { readOnly = false, preview = false, contentOnly = false, validateReplacement, inputHeld = false, onBlockLeave, comparison, showHeadingLevels = !readOnly && !contentOnly, onReadingLayout, onReadingSelection, settingsExpanded = false, onSettingsExpandedChange, settingsDisabled = false, document, bibliography, initialSnapshot, documentPath, onOpenFileLink, highlights = true, onStructuralReject, onNotice, onDraftChange, onAssetPendingChange, onAssetError, onAssetChange, onDirtyChange, onAppliedEdit, onSaveLocationsChange, onHeadingNumberingChange, onReferenceTemplatesChange, validateFigure, chooseImage, renameImage, onOutlineChange },
+  { readOnly = false, preview = false, contentOnly = false, validateReplacement, inputHeld = false, onBlockLeave, comparison, showHeadingLevels = !readOnly && !contentOnly, onReadingLayout, onReadingSelection, settingsExpanded = false, onSettingsExpandedChange, settingsDisabled = false, document, bibliography, initialSnapshot, documentPath, onOpenFileLink, onStructuralReject, onNotice, onDraftChange, onAssetPendingChange, onAssetError, onAssetChange, onDirtyChange, onAppliedEdit, onSaveLocationsChange, onHeadingNumberingChange, onReferenceTemplatesChange, validateFigure, chooseImage, renameImage, onOutlineChange },
   ref,
 ) {
   useTranslation();
@@ -290,8 +288,6 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   const followFileRef = useRef(followFile);
   followFileRef.current = followFile;
   documentPathRef.current = documentPath;
-  const highlightsRef = useRef(highlights);
-  highlightsRef.current = highlights;
   // This component remounts for a new document. Keep extension and view option identities
   // stable during React updates so setOptions cannot rebuild NodeViews holding drafts.
   const assetClient = useHostClient();
@@ -317,7 +313,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         ...extensions,
         ...(comparison ? [comparisonLayout(comparison)] : [DocumentFind]),
         ...(!preview && !comparison ? [headingFolding(() => documentPathRef.current ?? "", () => onNotice?.(i18n.t("Sections expanded. Repeat the edit to apply it.")))] : []),
-        highlightExtension(() => highlightsRef.current ? activeHighlightSet(documentPathRef.current ?? "")?.set.words ?? null : null),
+        highlightExtension(() => activeHighlightSet(documentPathRef.current ?? "")?.set.words ?? null),
         // editable:false stops native input. Explicit keymaps, commands and async form
         // completions also dispatch transactions, so reject every content change here.
         ReadOnlyBoundary,
@@ -440,16 +436,16 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     }
   }, [editor, documentPath]);
 
-  // A gallery owns one disposable reading state, with no drafts, saving or history to retain.
+  // A preview owns one disposable reading state, with no drafts, saving or history to retain.
   // Replace state directly rather than authoring a transaction through the document write guard.
   useEffect(() => { if (editor && comparison) editor.view.dispatch(editor.state.tr.setMeta(comparisonLayoutKey, comparison)); }, [editor, comparison]);
   // Reuse unchanged words across Host reads. A redraw never changes the document or history.
   useEffect(() => {
     if (!editor) return;
-    const release = highlights && documentPath ? observeHighlightPath(documentPath) : undefined;
+    const release = documentPath ? observeHighlightPath(documentPath) : undefined;
     let previous: readonly unknown[] | null | undefined;
     const redraw = () => {
-      const next = highlights && documentPath ? activeHighlightSet(documentPath)?.set.words ?? null : null;
+      const next = documentPath ? activeHighlightSet(documentPath)?.set.words ?? null : null;
       if (previous === next || editor.isDestroyed) return;
       previous = next;
       editor.view.dispatch(highlightRedraw(editor.state.tr));
@@ -457,7 +453,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     redraw();
     const unsubscribe = subscribeHighlightSets(redraw);
     return () => { unsubscribe(); release?.(); };
-  }, [editor, documentPath, highlights]);
+  }, [editor, documentPath]);
   const previewModel = useRef(document);
   useLayoutEffect(() => {
     if (!editor || !preview || !readOnly || previewModel.current === document) return;
@@ -546,7 +542,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     const open = (index: number, x: number, y: number) => {
       const rect = host.current?.getBoundingClientRect();
       if (!rect || !editor.state.doc.maybeChild(index)) return false;
-      const word = highlightsRef.current ? highlightWordAt(editor.state, editor.state.selection.from) : undefined;
+      const word = highlightWordAt(editor.state, editor.state.selection.from);
       const snapshot = highlightSnapshot();
       const active = word ? activeHighlightSet(documentPathRef.current ?? "", snapshot) : null;
       const match = active && word ? highlightWordIn(active.set, word) : undefined;
@@ -1299,7 +1295,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
           anchor={caretAnchor(formatting!.from, formatting!.to, "top", true)}
           onReject={onStructuralReject}
           toolbarRef={toolbar}
-          highlightPath={highlights ? documentPath : undefined}
+          highlightPath={documentPath}
           onLeave={() => setFocused(false)}
           // The form takes focus; opened from the toolbar by keyboard, the editor had none.
           onEditLink={editLink}

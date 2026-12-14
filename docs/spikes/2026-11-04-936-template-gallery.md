@@ -21,7 +21,7 @@
 ## 결론/후속
 
 - 결론: **채택**. master의 템플릿 갤러리는 카드와 hover·키보드 미리보기를 쓴다(`document-templates-v1.md`). 스파이크 코드는 병합하지 않았다. 구현이 C안과 같은지는 기록으로 확인하지 못했다.
-- 관련 이슈·PR·문서: [#936 사람과 에이전트가 함께 활용할 문서 템플릿 관리](https://github.com/litzio/litzio/issues/936) · [Document templates v1](../design/document-templates-v1.md)
+- 관련 이슈·PR·문서: [#936 사람과 에이전트가 함께 활용할 문서 템플릿 관리](https://github.com/litzio/litzio/issues/936) · [Document templates v1](https://github.com/litzio/litzio/blob/archive/2026-12-14-document-templates/docs/design/document-templates-v1.md)
 
 ## 코드 위치
 

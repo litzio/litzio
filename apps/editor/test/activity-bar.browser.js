@@ -10,7 +10,6 @@ async (page, { closeSettingsDialog, expect }) => {
   };
   const names = ['Requirements review', 'Quality check', 'Process analysis', 'Supply documents', 'Project status report', 'References',
     'Drawing list', 'Release check', 'Meeting notes', 'Schedule', 'Glossary', 'Change history'];
-  const screenNames = ['Template gallery', ...names];
   const code = title => `export default function(React){return function Screen(){return React.createElement('p',null,${JSON.stringify(`${title} screen`)});}}`;
   await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:names.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
     icon:i === 1 ? 'Table' : '', ...(artwork[i + 1] ? {iconDigest:`d${i + 1}`} : {}), primary:true, code:code(title), codeRevision:'1'})), receipt:{outcome:'success'}}}));
@@ -36,7 +35,7 @@ async (page, { closeSettingsDialog, expect }) => {
         labelsClamped:[...node.querySelectorAll('.activity-bar-label')].every(label => label.scrollWidth <= label.clientWidth + 1 && label.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(label).lineHeight) + 0.5)};
     });
     expect(layout).toMatchObject({beforeMore:true, aboveBottom:true, hiddenInert:true, labelsClamped:true});
-    expect(layout.shown + layout.hidden).toBe(screenNames.length);
+    expect(layout.shown + layout.hidden).toBe(names.length);
     expect(layout.hidden).toBeGreaterThan(0);
     // Keyboard order skips hidden entries: More follows the last shown entry. Workflows stays above the separator.
     const assistant = bar.locator('[data-activity-id="assistant"]');
@@ -48,7 +47,7 @@ async (page, { closeSettingsDialog, expect }) => {
     await page.keyboard.press('ArrowDown');
     await expect(workflows).toBeFocused();
     await expect(workflows).toHaveAttribute('tabindex', '0');
-    for (const name of screenNames.slice(0, layout.shown)) {
+    for (const name of names.slice(0, layout.shown)) {
       await page.keyboard.press('ArrowDown');
       await expect(bar.getByRole('button', {name, exact:true})).toBeFocused();
     }
@@ -68,7 +67,7 @@ async (page, { closeSettingsDialog, expect }) => {
     const search = page.getByRole('textbox', {name:'Search screens', exact:true});
     await expect(search).toBeFocused();
     const list = page.locator('.activity-more-list');
-    await expect(list.getByRole('button')).toHaveText(screenNames);
+    await expect(list.getByRole('button')).toHaveText(names);
     await search.fill('glossary');
     await expect(list.getByRole('button')).toHaveText(['Glossary']);
     await search.fill('nothing like this');
@@ -80,10 +79,10 @@ async (page, { closeSettingsDialog, expect }) => {
     // The running entry is marked current in the list; choosing a row runs it and closes the list.
     await more.click();
     await expect(list.getByRole('button', {name:'Change history', exact:true})).toHaveAttribute('aria-current', 'page');
-    await list.getByRole('button', {name:'Template gallery', exact:true}).click();
+    await list.getByRole('button', {name:names[0], exact:true}).click();
     await expect(list).toHaveCount(0);
-    await expect(page.getByRole('tab', {name:'Template gallery', exact:true})).toHaveAttribute('aria-selected', 'true');
-    await expect(bar.getByRole('button', {name:'Template gallery', exact:true})).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('tab', {name:names[0], exact:true})).toHaveAttribute('aria-selected', 'true');
+    await expect(bar.getByRole('button', {name:names[0], exact:true})).toHaveAttribute('aria-current', 'page');
     // Escape closes the list and returns focus to More.
     await more.click();
     await expect(search).toBeFocused();
@@ -130,18 +129,18 @@ async (page, { closeSettingsDialog, expect }) => {
     const iconOnly = await barState();
     expect(iconOnly.hidden).toBeLessThan(named.hidden);
     expect(iconOnly.iconOffset).toBeLessThanOrEqual(0.5);
-    const gallery = bar.getByRole('button', {name:'Template gallery', exact:true});
+    const firstScreen = bar.getByRole('button', {name:names[0], exact:true});
     const tooltip = page.locator('[data-slot="tooltip-content"][data-open]');
-    await gallery.hover();
-    await expect(tooltip).toHaveText('Template gallery');
+    await firstScreen.hover();
+    await expect(tooltip).toHaveText(names[0]);
     await page.mouse.move(720, 400);
     await expect(tooltip).toHaveCount(0);
     await assistant.focus();
     await page.keyboard.press('ArrowDown');
     await expect(workflows).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(gallery).toBeFocused();
-    await expect(tooltip).toHaveText('Template gallery');
+    await expect(firstScreen).toBeFocused();
+    await expect(tooltip).toHaveText(names[0]);
     await page.reload();
     await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     await expect.poll(barState).toMatchObject({width:48, labels:0, hidden:iconOnly.hidden});

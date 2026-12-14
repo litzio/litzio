@@ -94,7 +94,7 @@ Plum·Blue·Violet·Teal·Green·Graphite 프리셋도 같은 역할을 바꾸�
 ## Layout
 
 주 창은 공용 머리줄, 왼쪽 끝의 작업 막대와 탐색기, 그룹별 탭 줄과 본문, 도킹 패널로 구성한다.
-작업 막대는 주 창의 탭 전체화면 밖에서 보이며 탐색기·비서 명단 열기·전환·접기, 템플릿 갤러리·업무 흐름·플러그인 화면, 설정으로 가는 길을 모은다. 떼어낸 창의 구성은 [Shell 계약](docs/design/editor-ux-shell-v1.md#move-a-document-to-another-window-2221)을 따른다.
+작업 막대는 주 창의 탭 전체화면 밖에서 보이며 탐색기·비서 명단 열기·전환·접기, 업무 흐름·플러그인 화면, 설정으로 가는 길을 모은다. 떼어낸 창의 구성은 [Shell 계약](docs/design/editor-ux-shell-v1.md#move-a-document-to-another-window-2221)을 따른다.
 탐색기를 접거나 창이 좁아도 화면과 설정으로 가는 길을 잃지 않게 하기 위해서다.
 문서 탐색과 비서는 각자의 패널 수명과 폭을 유지한다. 탭 안 내용이 창의 틀을 다시 만들지 않는다.
 창의 동작은 [Editor UX Shell](docs/design/editor-ux-shell-v1.md)이 소유한다.
@@ -104,10 +104,10 @@ Plum·Blue·Violet·Teal·Green·Graphite 프리셋도 같은 역할을 바꾸�
 `--layout-document-inline-padding`, `--layout-document-block-padding`을 따른다.
 도구를 위한 여백과 본문 축을 화면별로 다시 계산하지 않는다.
 
-작업 탭인 템플릿 갤러리·업무 흐름·플러그인 화면은 같은 바탕(`--id-color-surface`)을 쓴다.
-화면의 바깥 여백은 `--space-6`이며 템플릿 갤러리와 플러그인 화면은 같은 머리를 써서 제목의 위치도 같다.
+작업 탭인 업무 흐름·플러그인 화면은 같은 바탕(`--id-color-surface`)을 쓴다.
+화면의 바깥 여백은 `--space-6`이다.
 바탕·바깥 여백·제목 위치는 화면 틀이 소유하고 화면 내용이나 플러그인이 정하지 않는다.
-템플릿 갤러리와 플러그인 작업 탭의 머리는 돌아가기·제목·대상 정보·상태·동작을 한 줄에 둔 고정 구역이다.
+플러그인 작업 탭의 머리는 돌아가기·제목·대상 정보·상태·동작을 한 줄에 둔 고정 구역이다.
 설명은 제목 옆 ⓘ의 hover·keyboard focus 안내로 옮겨 본문이 위에서 시작하게 한다.
 내용을 스크롤해도 머리는 남으며 구분선으로 본문과 나눈다.
 설정은 공용 Dialog를 사용한다. 제목 아래에서 분류 탐색과 자체 여백을 가진 내용 열을 나누고, 내용 열에서 스크롤한다.
@@ -247,7 +247,6 @@ Tooltip이 입력 이름표나 필수 오류 안내를 대신하지 않는다.
 | --- | --- | --- |
 | 이름·값 줄과 묶음 | [shared-parts-example.tsx](apps/editor/src/dev/shared-parts-example.tsx) | item·fact·좁은 열, 이름 시작선과 값 끝선, 상태 두 variant |
 | 설정 화면·설정 행 | [SettingsDialog.tsx](apps/editor/src/shell/SettingsDialog.tsx) | 목록+상세 구조의 탐색 열과 내용 열, Row·Section·Status와 기기 설정 |
-| 카드 목록 작업 탭 | [TemplateGallery.tsx](apps/editor/src/shell/TemplateGallery.tsx) | 목록과 미리보기·생성의 분리 |
 | 파일·폴더 선택 대화상자 | [FolderDialog.tsx](apps/editor/src/shell/FolderDialog.tsx) | 목록 선택·탐색, 위치와 확정 footer |
 | 위험 확인 | [danger-confirmation.tsx](apps/editor/src/components/ui/danger-confirmation.tsx) | 취소 초기 focus와 pending 중 실행 방지 |
 | 속성 팝오버 | [metadata-properties.tsx](apps/editor/src/metadata-properties.tsx) | 대상 anchor와 문서 가용 영역 |

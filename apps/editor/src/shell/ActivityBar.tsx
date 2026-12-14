@@ -126,7 +126,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       </BarItem> : null}
       {itemButton(pinnedItem, false)}
     </div>
-    <div className="activity-bar-separator" aria-hidden="true" />
+    {items.length > 0 && <div className="activity-bar-separator" aria-hidden="true" />}
     <div ref={group} className="activity-bar-group activity-bar-screens">
       {items.slice(0, fit).map(item => itemButton(item, false))}
       {overflow ? <MoreItems items={items} tabIndex={tabIndex(MORE)} disabled={itemsDisabled} /> : null}

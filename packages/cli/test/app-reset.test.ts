@@ -19,10 +19,10 @@ test("CLI and shared reset operation require reviewed confirmation and restore f
   const locations = localResetLocations(flags[1], flags[3]);
   const absoluteData = process.env.LITZIO_DATA_DIR!;
   process.env.LITZIO_DATA_DIR = path.relative(process.cwd(), absoluteData);
-  assert.equal(localResetLocations(flags[1], flags[3]).host.templates, locations.host.templates, "relative Host overrides resolve in the owning process cwd");
+  assert.equal(localResetLocations(flags[1], flags[3]).host.plugins, locations.host.plugins, "relative Host overrides resolve in the owning process cwd");
   process.env.LITZIO_DATA_DIR = absoluteData;
-  fs.mkdirSync(locations.host.templates, { recursive: true });
-  fs.writeFileSync(path.join(locations.host.templates, "user.md"), "user template");
+  fs.mkdirSync(locations.host.plugins, { recursive: true });
+  fs.writeFileSync(path.join(locations.host.plugins, "user.md"), "test plugin");
   const settings = createAssistantSettings(locations.host.settingsFile("assistant"));
   const baseline = settings.settings(); settings.configure({ ...baseline, model: "custom-model" });
   const plan = inspectAppReset(locations);
@@ -36,7 +36,7 @@ test("CLI and shared reset operation require reviewed confirmation and restore f
   const external = path.join(root, "external.md"); fs.writeFileSync(external, "keep");
   assert.equal(await appResetCli(["apply", ...flags, "--confirm", "--revision", plan.revision, "--remove-folders"]), 0);
   assert.deepEqual(settings.settings(), baseline);
-  assert.equal(fs.existsSync(locations.host.templates), false);
+  assert.equal(fs.existsSync(locations.host.plugins), false);
   assert.equal(fs.readFileSync(external, "utf8"), "keep");
   assert.equal(await appResetCli(["inspect", ...flags, "--profile", root]), 1, "duplicate targets are not silently accepted");
 });
@@ -46,7 +46,7 @@ test("legacy live and malformed daemon records refuse reset before deleting app 
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = (...parts: string[]) => path.join(root, ...parts);
   const locations = { userData: file("profile"), updaterCache: file("cache"), daemonDirectories: [file("daemons", "stable")],
-    host: { jobHistory: file("host", "plugin-jobs.json"), assistantDefaults: { model: "model", reasoningEffort: "low" }, templates: file("host", "templates"), plugins: file("host", "plugins"), assistant: file("assistant"), settingsFile: (id: string) => file("host", `${id}.json`) } };
+    host: { jobHistory: file("host", "plugin-jobs.json"), assistantDefaults: { model: "model", reasoningEffort: "low" }, plugins: file("host", "plugins"), assistant: file("assistant"), settingsFile: (id: string) => file("host", `${id}.json`) } };
   fs.mkdirSync(locations.userData); fs.writeFileSync(file("profile", "canary"), "keep until confirmed");
   fs.mkdirSync(locations.daemonDirectories[0], { recursive: true });
   const lock = file("daemons", "stable", "daemon.lock");
@@ -66,7 +66,7 @@ test("gate cleanup errors cannot erase the actual deletion receipt", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-reset-receipt-")), file = (...parts: string[]) => path.join(root, ...parts);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const locations = { userData: file("profile"), updaterCache: file("cache"), daemonDirectories: [file("daemons", "stable")],
-    host: { jobHistory: file("host", "plugin-jobs.json"), assistantDefaults: { model: "model", reasoningEffort: "low" }, templates: file("host", "templates"), plugins: file("host", "plugins"), assistant: file("assistant"), settingsFile: (id: string) => file("host", `${id}.json`) } };
+    host: { jobHistory: file("host", "plugin-jobs.json"), assistantDefaults: { model: "model", reasoningEffort: "low" }, plugins: file("host", "plugins"), assistant: file("assistant"), settingsFile: (id: string) => file("host", `${id}.json`) } };
   class CleanupFailure extends ResetGuard {
     exclusive() { const release = super.exclusive(); return () => { release(); throw new Error("fixture cleanup failure"); }; }
   }
