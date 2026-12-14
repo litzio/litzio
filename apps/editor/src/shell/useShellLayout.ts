@@ -174,13 +174,27 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
       const gap = parseFloat(getComputedStyle(slot).scrollMarginRight) || 0;
       notifications.current?.style.setProperty("--notification-list-offset", `${bar.getBoundingClientRect().right - rect.right + gap}px`);
     };
+    // The fixed bell cannot scroll its reserved slot into view on focus or resize.
+    const outlet = notifications.current;
+    const reveal = () => {
+      if (outlet?.matches(":focus-within") || outlet?.querySelector('[data-presentation="manual"]')) {
+        slot.scrollIntoView({ block: "nearest" });
+      }
+      place();
+    };
     place();
-    const observer = new ResizeObserver(place);
+    outlet?.addEventListener("focusin", reveal);
+    const observer = new ResizeObserver(reveal);
     observer.observe(bar);
     observer.observe(slot.parentElement ?? slot);
     bar.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
-    return () => { observer.disconnect(); bar.removeEventListener("scroll", place); window.removeEventListener("resize", place); };
+    return () => {
+      observer.disconnect();
+      outlet?.removeEventListener("focusin", reveal);
+      bar.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+    };
   }, [fullscreen]);
 
   // Entering overlay closes it; returning to docked restores the explicit choice or default.

@@ -1843,9 +1843,10 @@ The owner decisions are recorded in [#671](https://github.com/litzio/litzio/issu
 at the window's left edge, from below the title strip to the bottom, at `--layout-activity-bar-width`
 (72px; 48px with names hidden) in every window width and Explorer state. Explorer opens beside it.
 
-- **Top group:** Explorer, then Assistant in the main window. Each names a Sidebar view: Explorer the folders
+- **Top group:** Explorer, Assistant when available, then [Workflows](workflows-v1.md#editor의-업무-흐름).
+  The first two controls name Sidebar views: Explorer the folders
   (`aria-controls="sidebar-files"`) and Assistant the [Assistant roster](#assistant-roster-2344--2351)
-  (`aria-controls="sidebar-assistant"`). Choosing an item opens a collapsed Sidebar on its view, switches an open
+  (`aria-controls="sidebar-assistant"`). Choosing a Sidebar view opens a collapsed Sidebar on its view, switches an open
   Sidebar to it, and collapses the Sidebar when its view is already shown. The item of the shown view has
   `aria-expanded="true"` and uses the selected surface/text and the shared current-navigation marker at the
   bar's left edge. The Sidebar remembers its last view as page memory beside its open state, so a layout change
@@ -1856,12 +1857,11 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   follows the conversation list's reads even while the Sidebar is closed. While the bar is visible this item is the
   status's only place and the title-strip Assistant button only opens and closes the Assistant panel; in
   [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
-  status name instead. Both items stay in the top
-  group, outside More.
-- **Middle group:** Template gallery, [Workflows](workflows-v1.md#editor의-업무-흐름), then each plugin's primary screen in the screen list's order.
-  Choosing one opens or selects its task tab (the same handlers as Command Center); the item for the
-  focused group's active tab uses the selected surface/text and `aria-current="page"`. Items are disabled
-  during window-level operations like other task entries.
+  status name instead. Workflows opens or selects its task tab and stays above the separator, outside More.
+- **Middle group:** Template gallery, then each plugin's primary screen in the screen list's order.
+  Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
+  All task entries including Workflows are disabled during window-level operations and use the selected
+  surface/text and `aria-current="page"` when their tab is active in the focused group.
 - **Bottom group:** Notifications, Settings (with the update dot), Color mode, the Desktop menu (Desktop only)
   and the connection status dot. While the [Settings modal](#settings-modal-2410)
   is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
@@ -1883,10 +1883,7 @@ hover and keyboard focus and in its accessible name. Every geometry that follows
 brand, Explorer and its overlay, document area, split availability, notifications) follows the narrower
 bar, and the shorter items let more of the middle group fit before More. The choice is a device
 preference like theme and accent ([preferences](editor-visual-language-v1.md#adjustable-values-and-preferences));
-Show changes nothing in the bar. Captures (Korean, synthetic plugins):
-[1440 Show](assets/activity-bar-1877/1440-show-light.png), [1440 Hide](assets/activity-bar-1877/1440-hide-light.png),
-[1440 Hide dark](assets/activity-bar-1877/1440-hide-dark.png), [Hide tooltip](assets/activity-bar-1877/1440-hide-tooltip.png)
-and [640 Hide dark overlay](assets/activity-bar-1877/640-hide-dark-overlay.png).
+Show changes nothing in the bar.
 
 When the window height cannot hold every middle item, the items that fit stay and a **More / 더 보기**
 item replaces the rest. It opens a Popover beside the bar with a **Search screens / 화면 검색** Input and
@@ -1901,12 +1898,9 @@ last item, Enter/Space run the item, and the last focused item is the Tab stop. 
 not an item. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
 Command Center keeps its Explorer, screen, Template gallery, Workflows and Settings commands, and has a matching
-Expand / Collapse Assistant roster command in the main window. Captures (Korean,
-synthetic documents and plugins): [1440 before](assets/activity-bar-1817/before-1440-light.png),
-[1440 light](assets/activity-bar-1817/after-1440-light.png), [1440 dark](assets/activity-bar-1817/after-1440-dark.png),
-[collapsed with a plugin screen](assets/activity-bar-1817/after-1440-collapsed-plugin.png),
-[1440×700 More](assets/activity-bar-1817/after-1440x700-more.png) and
-[640 dark overlay](assets/activity-bar-1817/after-640-dark-overlay.png).
+Expand / Collapse Assistant roster command in the main window.
+Korean captures with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
+[1440 dark](assets/activity-bar-2484/dark.png) and [1440×640 More](assets/activity-bar-2484/more.png).
 This is shell interaction only; no Core semantic operation or CLI command is needed.
 
 ## Localized feature samples (#528)
