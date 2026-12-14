@@ -110,6 +110,15 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
     setEditing(workflow);
   }
 
+  function openRun(id: string, control: HTMLButtonElement) {
+    lastRow.current = control;
+    listPosition.current = surface.current?.scrollTop ?? 0;
+    setDetail(undefined);
+    setDetailError(false);
+    setSelected(id);
+  }
+
+  const primaryApproval = runs?.find(run => run.state === "waiting")?.id;
   const disabled = pending || unavailable;
   const change = (action: WorkflowChange) => { void perform(action); };
   return <section ref={surface} className="task-surface workflow-surface" aria-label={i18n.t("Workflows")}>
@@ -131,10 +140,11 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
         actions={selected && summary ? <div className="workflow-actions"><RunActions run={summary} change={change} disabled={disabled} /></div> : undefined}>
         <div className="workflow-content" hidden={Boolean(selected)}>
           {unavailable ? <InPlaceStatus tone="error">{i18n.t("Workflow information is unavailable.")}</InPlaceStatus> : null}
-          <WaitingList runs={runs ?? []} change={change} disabled={disabled} openConversation={openConversation} />
+          <WaitingList client={client} active={active && !selected} open={openRun} openOutput={openOutput}
+            primaryApproval={primaryApproval} runs={runs ?? []} change={change} disabled={disabled} openConversation={openConversation} />
           {definitionError && <InPlaceStatus tone="error">{i18n.t("The workflow list is unavailable.")}</InPlaceStatus>}
           {definitions ? <Section title={i18n.t("Flows")}>
-            <div className="workflow-list-actions"><Button id={editorIds} size="sm" disabled={unavailable} onClick={() => edit("new")}>
+            <div className="workflow-list-actions"><Button id={editorIds} variant={primaryApproval ? "outline" : "default"} size="sm" disabled={unavailable} onClick={() => edit("new")}>
               <Plus />{i18n.t("New workflow")}
             </Button></div>
             {definitions.length ? definitions.map(workflow =>
@@ -149,19 +159,14 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
             : !unavailable ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}
           {runs && (runs.length > 0 || Boolean(definitions?.length)) && <Section title={i18n.t("Runs")}>
             {runs.length ? runs.map(run => <RunRow key={run.id} run={run} client={client} active={active && !selected}
-              change={change} disabled={disabled} open={control => {
-                lastRow.current = control;
-                listPosition.current = surface.current?.scrollTop ?? 0;
-                setDetail(undefined);
-                setDetailError(false);
-                setSelected(run.id);
-              }} />) : <InPlaceStatus>{i18n.t("No runs")}</InPlaceStatus>}
+              change={change} disabled={disabled} open={control => openRun(run.id, control)} />) : <InPlaceStatus>{i18n.t("No runs")}</InPlaceStatus>}
           </Section>}
         </div>
         {selected && <div className="workflow-content">
           <h2 ref={detailHeading} tabIndex={-1} className="sr-only">{i18n.t("Run details")}</h2>
           {unavailable || detailError ? <InPlaceStatus tone="error">{i18n.t("Run details are unavailable.")}</InPlaceStatus>
-            : detail?.id === selected ? <RunDetails run={detail} client={client} active={active} /> : <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus>}
+            : detail?.id === selected ? <RunDetails run={detail} summary={summary} change={change}
+              disabled={disabled} openOutput={openOutput} openConversation={openConversation} client={client} active={active} /> : <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus>}
         </div>}
       </ScreenLayout>}
       {starting && <WorkflowStartDialog workflow={starting.workflow} opener={starting.opener} client={client}

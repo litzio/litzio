@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { stepKindLabel, valueChipColors, type Step } from "./workflow-editor-model.ts";
 
-const kindIcons = { plugin: Plug, approval: CircleCheck, assistant: Bot };
+export const kindIcons = { plugin: Plug, approval: CircleCheck, assistant: Bot };
 
 type MapStep = { id: string; kind: Step["kind"]; label: string; status?: ReactNode };
 
-export function WorkflowMap({ start, steps, openCard, highlight, onInspect }: {
+export function WorkflowMap({ start, steps, openStep, openCard, highlight, onInspect }: {
   start: string; steps: MapStep[];
+  openStep?: (id: string) => void;
   openCard?: (id?: string) => void;
   highlight?: Set<number>;
   onInspect?: (source: "pointer" | "focus", index?: number) => void;
@@ -38,9 +39,9 @@ export function WorkflowMap({ start, steps, openCard, highlight, onInspect }: {
       {index > 0 && <ArrowRight className="workflow-map-arrow" aria-hidden="true" />}
       <div className="workflow-map-item" data-color={color} data-highlighted={highlight?.has(index) || undefined}
         onPointerEnter={() => onInspect?.("pointer", index)} onPointerLeave={() => onInspect?.("pointer")}>
-        {openCard
+        {openCard || (key && openStep)
           ? <Button type="button" variant="ghost" size="sm" className="workflow-map-label" title={index === 0 ? start : label}
-            aria-description={description} onClick={() => openCard(key)}
+            aria-description={description} onClick={() => openCard ? openCard(key) : key && openStep?.(key)}
             onFocus={() => onInspect?.("focus", index)} onBlur={() => onInspect?.("focus")}>{title}</Button>
           : <div className="workflow-map-label type-item-name" title={label} aria-description={description}>{title}</div>}
         {index === 0 && !openCard && <div className="workflow-map-status type-helper">{start}</div>}
