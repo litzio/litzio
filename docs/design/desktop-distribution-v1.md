@@ -30,7 +30,7 @@ The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md
 
 ### Windows startup (#2515)
 
-Settings → About & updates offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
+[Settings → About & updates](assets/windows-startup-2515/after-1440.png) offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
 The default is off. Desktop reads the current user's enabled Electron login item for its executable
 and sole positional argument `litzio-launch-at-login` each time the section opens. There is no
 preferences copy, installer choice, elevation or CLI command. The entry name uses the brand app ID
