@@ -76,7 +76,7 @@
   margin: 0;
   list-style: none;
 }
-.workflow-map-node { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
+.workflow-map-node { max-width: min(100%, calc(16rem + var(--size-icon-slot) + var(--space-2))); display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
 .workflow-map-arrow { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); color: var(--id-color-text-muted); }
 .workflow-map-item {
   display: flex;
@@ -119,7 +119,15 @@
   border: 0;
   padding: 0;
 }
-.workflow-editor-fields > .workflow-add { margin-block: calc(-1 * var(--space-2)); }
+.workflow-editor-fields > .workflow-add {
+  display: flex;
+  justify-content: center;
+  margin-block: calc(-1 * var(--space-4));
+  padding-block: var(--space-2);
+  background: linear-gradient(var(--id-color-border-control) 0 0) center / var(--border-width) 100% no-repeat;
+}
+.workflow-card-toggle[aria-expanded="true"] { background-color: transparent; }
+.workflow-card-toggle[aria-expanded="true"]:hover { background-color: var(--id-color-surface-hover); }
 .workflow-card {
   min-width: 0;
   border: var(--border-width) solid var(--id-color-border-subtle);

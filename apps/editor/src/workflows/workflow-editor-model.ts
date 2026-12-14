@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from "../../shared/workflows.ts";
+import type { WorkflowDefinition, WorkflowIssue } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 
@@ -89,6 +89,7 @@ export const stepKindLabel = (kind: Step["kind"]) => ({
 
 export function stepName(step: Step, operations: WorkflowOperationName[], fallback = step.kind === "plugin" ? step.operation : "") {
   let title: string | undefined;
+  if (step.kind === "assistant") title = step.prompt.trim().split(/\r?\n/u)[0];
   if (step.kind === "approval") title = step.title;
   if (step.kind === "plugin") title = operations.find(item => item.id === step.operation)?.title;
   return title?.trim() || fallback || stepKindLabel(step.kind);
@@ -108,6 +109,32 @@ export function valueOptions(definition: WorkflowDefinition, operations: Workflo
       }));
     }),
   ];
+}
+
+export function workflowIssueText({ code, path }: WorkflowIssue) {
+  switch (code) {
+    case "invalid_reference": return i18n.t("Check the value reference.");
+    case "not_earlier_step": return i18n.t("Choose a value from an earlier step.");
+    case "unknown_result": return i18n.t("This result is unavailable.");
+    case "operation_unavailable":
+    case "operation_not_offered": return i18n.t("Choose an available workflow operation.");
+    case "duplicate_step": return i18n.t("Step IDs must be unique.");
+    case "invalid_field":
+      switch (path.split(".").at(-1)?.split("[")[0]) {
+        case "name": return i18n.t("Enter a name on one line.");
+        case "title": return i18n.t("Expected a non-empty single-line title");
+        case "steps": return i18n.t("Add at least one step.");
+        case "folder":
+        case "folders": return i18n.t("Enter an absolute folder path.");
+        case "extensions": return i18n.t("Enter extensions starting with a dot.");
+        case "minutes": return i18n.t("Enter a whole number from 5 to 1440.");
+        case "time": return i18n.t("Enter a time in HH:MM format.");
+        case "days": return i18n.t("Select at least one weekday.");
+        case "operation": return i18n.t("Choose plugin operation");
+        default: return i18n.t("Enter a value.");
+      }
+    default: return i18n.t("Check the workflow definition.");
+  }
 }
 
 export function newStep(kind: Step["kind"]): Step {

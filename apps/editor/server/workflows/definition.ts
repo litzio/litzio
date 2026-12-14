@@ -121,23 +121,23 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
   const early = unsupported(object);
   if (early.length) return { issues: early };
   const parsed = definitionSchema.safeParse(object);
-  if (!parsed.success) return { issues: parsed.error.issues.map(issue => ({ path: pathText(issue.path), message: issue.message })) };
+  if (!parsed.success) return { issues: parsed.error.issues.map(issue => ({ code: "invalid_field", path: pathText(issue.path), message: issue.message })) };
   const definition = parsed.data as WorkflowDefinition;
   const issues: WorkflowIssue[] = [];
   const names = new Map<string, string[] | undefined>();
   for (const [index, current] of definition.steps.entries()) {
     const at = `steps[${index}]`;
     if (names.has(current.id)) {
-      issues.push({ path: `${at}.id`, message: `Step id "${current.id}" is used more than once.` });
+      issues.push({ code: "duplicate_step", path: `${at}.id`, message: `Step id "${current.id}" is used more than once.` });
     }
     for (const found of stepReferences(current, at)) {
       const reference = found.reference;
-      if (!reference) { issues.push({ path: found.path, message: `${found.text} is not a value reference. Use {{trigger.<name>}} or {{steps.<step id>.<name>}}.` }); continue; }
+      if (!reference) { issues.push({ code: "invalid_reference", path: found.path, message: `${found.text} is not a value reference. Use {{trigger.<name>}} or {{steps.<step id>.<name>}}.` }); continue; }
       if (reference.source !== "steps") continue; // Manual input is checked when a run reaches this step.
-      if (!names.has(reference.step)) { issues.push({ path: found.path, message: `${found.text} refers to "${reference.step}", which is not an earlier step.` }); continue; }
+      if (!names.has(reference.step)) { issues.push({ code: "not_earlier_step", path: found.path, message: `${found.text} refers to "${reference.step}", which is not an earlier step.` }); continue; }
       const declared = names.get(reference.step);
       if (declared && !declared.includes(reference.name)) {
-        issues.push({ path: found.path, message: `${found.text}: "${reference.name}" is not declared in the result schema of step "${reference.step}".` });
+        issues.push({ code: "unknown_result", path: found.path, message: `${found.text}: "${reference.name}" is not declared in the result schema of step "${reference.step}".` });
       }
     }
     if (current.kind !== "plugin") {
@@ -145,7 +145,7 @@ export async function checkDefinition(raw: unknown, lookup: WorkflowOperationLoo
       continue;
     }
     const { declaration, status, refusals } = await checkStepOperation(current.operation, lookup);
-    for (const { message } of refusals) issues.push({ path: `${at}.operation`, message });
+    for (const { code, message } of refusals) issues.push({ code, path: `${at}.operation`, message });
     let available: string[] | undefined;
     if (declaration && (!declaration.status || status)) {
       const schema = status ? record(record(status.outputSchema.properties)?.result) : declaration.outputSchema;

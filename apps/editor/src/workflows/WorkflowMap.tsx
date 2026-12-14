@@ -1,10 +1,10 @@
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, Bot, ChevronDown, ChevronRight, CircleCheck, Play, Plug } from "lucide-react";
+import { ArrowRight, Bot, ChevronDown, ChevronRight, Hand, Play, Plug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { stepKindLabel, valueChipColors, type Step } from "./workflow-editor-model.ts";
 
-export const kindIcons = { plugin: Plug, approval: CircleCheck, assistant: Bot };
+export const kindIcons = { start: Play, plugin: Plug, approval: Hand, assistant: Bot };
 
 type MapStep = { id: string; kind: Step["kind"]; label: string; status?: ReactNode };
 
@@ -26,7 +26,7 @@ export function WorkflowMap({ start, steps, openStep, openCard, highlight, onIns
       {t("Flow map · {{count}} steps", { count: steps.length })}
     </Button>
     <ol id={id} className="workflow-map-nodes" data-expanded={expanded || undefined}>
-      {node(undefined, 0, t("Start condition"), Play, start)}
+      {node(undefined, 0, openCard ? start : t("Start condition"), Play, t("Start condition"))}
       {steps.map((step, index) => node(step.id, index + 1, (index + 1) + ". " + step.label,
         kindIcons[step.kind], stepKindLabel(step.kind), step.status))}
     </ol>
@@ -36,7 +36,6 @@ export function WorkflowMap({ start, steps, openStep, openCard, highlight, onIns
     const title = <><Icon aria-hidden="true" /><span className="workflow-clip">{label}</span></>;
     const color = valueChipColors[index % valueChipColors.length];
     return <li key={key ?? 0} className="workflow-map-node">
-      {index > 0 && <ArrowRight className="workflow-map-arrow" aria-hidden="true" />}
       <div className="workflow-map-item" data-color={color} data-highlighted={highlight?.has(index) || undefined}
         onPointerEnter={() => onInspect?.("pointer", index)} onPointerLeave={() => onInspect?.("pointer")}>
         {openCard || (key && openStep)
@@ -47,6 +46,7 @@ export function WorkflowMap({ start, steps, openStep, openCard, highlight, onIns
         {index === 0 && !openCard && <div className="workflow-map-status type-helper">{start}</div>}
         {status && <div className="workflow-map-status">{status}</div>}
       </div>
+      {index < steps.length && <ArrowRight className="workflow-map-arrow" aria-hidden="true" />}
     </li>;
   }
 }
