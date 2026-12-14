@@ -204,41 +204,54 @@ export const SCREEN_UI = {
   Chart: 'title:string, data:object[], xKey:string, yKey:string, optional kind:"line"|"bar" (line), baseline:number, showValues:boolean (true), emptyMessage:string. Full width, token colors, hover and keyboard values. Slice data with Slider for zoom.',
 } as const;
 
-export const SCREEN_UI_GUIDANCE = Object.entries(SCREEN_UI).map(([name, props]) => `ui.${name}: ${props}`).join('\n') + `
+export const SCREEN_UI_GUIDANCE = `Build the screen around the work. Shared parts are familiar defaults for the frame, forms, simple lists and tables. Use custom layouts, React components, CSS, SVG, Canvas or bundled npm libraries when they serve the task better. Match Litzio interactions, fonts and base colors. Use explicit source coordinates, canvas sizes, shape positions and data colors for series or differences as needed. Keep contrast legible in both themes.
+Scope all CSS (including library styles) under your plugin's own root element. Global styles can break other screens in the shared tree.
+
+Possible layouts, freely adaptable:
+- List + editor: fillHeight flex row, fixed-width navigation left, flexible details right, each scrolling independently.
+- Comparison: paired source and result panes with linked scrolling and matching highlights.
+- Diagram: SVG or Canvas owns pan and zoom, shared tools stay fixed.
+- Long job: keep progress visible above scrollable run history.
+
+Shared component reference:
+` + Object.entries(SCREEN_UI).map(([name, props]) => `ui.${name}: ${props}`).join('\n') + `
 - Use ui.Dialog for a separate form and ui.Popover for a short edit beside its target. Both support ui.FieldError without a portalContainer. When the screen tab is hidden, the surface stops receiving input and retains its draft for the return to the tab. Reload or unmount removes the surface. The screen owns open state. Require SDK 0.37.0 or later in the manifest description and release instructions and publish with --min-sdk 0.37.0 or higher.
-Design rules:
-- Start with one screen. Split screens only when users need both visible side by side and independently placed. Otherwise divide the work inside one screen.
+Screen structure and lifecycle:
+- One tab with multiple regions usually suits a single workflow. Use additional screens for independently placed views, e.g. side by side.
 - Keep the main entry in screen. With SDK 0.34.0 or later, add optional screens such as [{id:"waveform",title:"Waveform",icon:"ChartColumn",entry:"waveform.jsx"}]. Only main appears in the activity bar. From a screen, openScreen("waveform", {beside: true}) uses another document group when space permits and returns whether it accepted the request.
 - With SDK 0.44.0 or later, openScreen("waveform", {beside: true, file: fileOpen.path}) opens or activates a tab for that screen and file. Pass an absolute Host path inside the screen's opened folders. Use the exact path Litzio provides in fileOpen.path, currentFileRevision.path or a pickPath result, since a differently cased spelling identifies a different file tab. An invalid path returns false. The target receives fileOpen with the path, a request number and actionId set to the empty string. SDK 0.34 through 0.43 ignore file and open the single fileless tab for that screen. If the workflow requires per-file tabs, state SDK 0.44.0+ in the manifest description and release instructions and publish with --min-sdk 0.44.0 or higher.
 - Keep data in one place (Node processing, storage, or a file). Post only a change signal such as channel.post({type:"updated"}). Each screen reads the current data on mount and again on a signal via channel.subscribe(handler). Return its unsubscribe function from the React effect. Signals use at most 4 KiB of UTF-8 JSON and reach other open screens of the same plugin revision on the same Host connection, including detached windows. Moving a screen to another window mounts it again.
 - With Host SDK 0.42.0 or later, Node processing can use await context.postScreenSignal?.({type:"updated"}) after saving shared state. Screen code uses the same channel.subscribe(handler). Signals are transient. Keep the optional call for Host SDK 0.41 and earlier. Publish with --min-sdk 0.42.0 or higher if live updates from processing code are required.
-- The frame owns background, page padding and the screen title; do not add them yourself.
+- Let the frame and ui.ScreenLayout own background, padding, title and sticky header. Inherit fonts. Use tokens for control surfaces, text, borders and spacing.
+- Use ui.ContextMenu for target menus. Use shared feedback and overlays, never custom toasts or portals.
 - For input validation and failures inside dialogs, attach ui.FieldError to the affected input or action via a unique React.useId(). Example: <ui.Input aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}/><ui.FieldError id={errorId}>{error}</ui.FieldError>. Preserve existing help IDs in aria-describedby; append the error ID while the error is present. Only an invalid input sets aria-invalid. For a modal with its own portal or a native dialog, pass its container element as portalContainer.
 - For loading, error, empty or disconnected content, replace the content inside its existing region: <div style={{height:240}}>{problem ? <ui.InPlaceStatus tone="error">{problem}</ui.InPlaceStatus> : <Preview/>}</div>. Keep the region dimensions and any applicable recovery action. FieldError and InPlaceStatus require Litzio with SDK 0.35.0 or later. State the requirement in the manifest description and release instructions and publish with --min-sdk 0.35.0 or higher.
 - Use ui.Notifications for action results and background updates. Pass plain text and keep the list in screen state. Reuse an ID only to update the same cause, including after dismissal. For a new edit refusal, remove the previous refusal of that kind and add a new ID (for example "reject:" + kind + ":" + sequence). For run-start warnings and run failures, use IDs such as "start:" + runId and "fail:" + runId. Remove resolved items from the list. The center supplies the screen name and removes the source on unmount, including after a reload that remounts the screen. A reload that keeps the screen mounted also keeps its notifications. This part requires Litzio with SDK 0.23.0 or later. The info severity requires SDK 0.33.0 or later and lights the bell without opening cards. State the requirement in the manifest description and release instructions.
+Host actions: use pickPath instead of native file inputs, destructive buttons with confirm() for dangerous actions, and saveDocument for new Litzio documents.
+Shared component defaults when they fit:
 - Put screen status and main actions in ScreenLayout status/actions, in the header; put short information about what the screen shows, such as a file name and page count, in details.
 - A screen showing one item opened from a list gives the way back to the list with ScreenLayout back; do not add a separate button doing the same in actions.
 - Use ui.Row for a name and value/control; ui.Section for several rows. Do not repeat group/item names or group a single item.
 - Use ui.Status with human language, never raw status identifiers.
 - Use ui.Steps for ordered work, ui.EmptyState for one next action when empty, and ui.Progress with status text for long work.
-- Use width="narrow" for one-step-at-a-time work; full for tables and charts.
-- Button defaults to outline; use variant="default" for only the screen's one main action.
-- Use destructive buttons and confirm() for dangerous actions; do not build inline confirmation buttons.
-- Choose files with pickPath; do not use native file inputs.
-- Use ui.Select for choices instead of native select. hideLabel is only for toolbars alongside buttons; show labels in settings/forms. When no value is selected, supply a placeholder describing the choice.
-- Menus are never the only entry to a main action; provide the same action as a screen button.
-- Use ui.ItemList for items people open, such as documents or tasks, and ui.DataTable (row selection for picking a row) for data compared by value; do not stack buttons.
+- Prefer width="narrow" for sequential forms, full for splits, comparisons, canvases, tables and charts. Use fillHeight for independently scrolling panes.
+- For ordinary actions use outline buttons at content width. Within each action area, reserve variant="default" for a single clear primary action.
+- For a standard single-choice dropdown prefer ui.Select. hideLabel is only for toolbars alongside buttons; show labels in settings/forms. When no value is selected, supply a placeholder describing the choice.
+- Keep main actions visible outside menus, e.g. as buttons. Context menus can hold secondary actions.
+- Prefer ui.ItemList for simple openable lists and ui.DataTable for standard sortable, filterable data. For inline diffs, custom cells or spatial layouts, build token-styled lists or tables with keyboard navigation.
 - Use shared parts for headings and summaries. Keep ordinary values and prose normal.
 - Use ui.DataTable at default density, fitting content within the screen width; declare numeric columns with fields type:"number".
-- Put controls in ui.Toolbar; group summary cards in a separate ui.Toolbar.
-- Use token variables for colors and spacing, never arbitrary hex or px values.
-- Native inputs inherit the accent color; do not set their colors.
+- When needed, use ui.Toolbar for a control row and a separate one for a summary row. Skip unnecessary Toolbar and SummaryCard in split, comparison or canvas layouts. Native inputs inherit the accent.
 Document view example (inside Screen):
 const [read,setRead]=React.useState(), [reload,setReload]=React.useState(0);
 <ui.DocumentView path={absoluteDocumentPath} target={targetFromInspect} reloadKey={reload} onStateChange={setRead} height={480} />;
 For paired scroll panes, prefer the pane currently receiving user input and ignore delayed settled reports from the other pane until the user returns to it. Use target={{revision,path,highlight:false}} for following an external source; onVisibleBlockChange and onBlockClick report {revision,path} to move that source back. onBlockClick reports a simple primary click immediately; a double-click reports its first click once and not its second. Drag selection, Shift+click, links, references and footnote numbers are not reported. Target changes do not reread the snapshot; reloadKey remounts the view and can clear text selection, so prefer moving only external material from onBlockClick. Change reload to read an externally changed saved file. targetFromInspect is {revision:inspect.revision,path:inspect.nodes.find(n=>n.type==="cell").path}; that exact cell is highlighted. Wide tables reveal the cell using their own horizontal scroller and clip its highlight to that scroller. Manual horizontal or vertical scrolling pauses target following until the target or reload changes. A stale target is reported without navigation. Read state.revision before supplying new snapshot locators. DocumentView is bound to this screen's Host/opened folders and exposes saved revisions and the content-edit state described above. Use Screen's separate pickPath/openDocument actions for path selection and document tabs, and setUnsaved to report the screen's own edits.
 Each mounted DocumentView reads its own saved snapshot and creates its own DocumentEditor/Tiptap instance, with separate read, rendering, layout and memory costs. Prefer mounting only the views currently needed. One fixed 407-block sample was measured; this is not a performance guarantee. Memory and responsiveness for several simultaneous views, including packaged Desktop, have not been verified.
-Prefer these components; custom SVG/styles and external libraries remain allowed. Buttons use content width (Toolbar), not grid stretch. Inherit background and font. Color: var(--id-color-text), var(--id-color-text-muted), var(--id-color-accent), var(--id-color-danger), var(--id-color-success), var(--id-color-surface); SVG stroke/fill accept these same var() values. Motion uses var(--duration-fast), var(--duration-normal) and var(--ease-motion); do not set durations directly. Spacing: var(--space-2), var(--space-3), var(--space-4); typography: var(--font-size-sm), var(--font-size-xl). Keep charts full width and tables fitted to content within the screen width with minWidth:0; DataTable owns horizontal scroll. The work-tab frame owns title, padding, background and scrolling; ScreenLayout supplies header details/description/status/actions and body.
+Theme tokens for custom surfaces (also usable in SVG): --id-color-surface, --id-color-text, --id-color-text-muted, --id-color-accent, --id-color-danger, --id-color-success, --id-color-border-subtle, --shadow-overlay, --id-radius-md, --space-2, --space-3, --space-4, --font-size-sm, --font-size-xl, --duration-fast, --duration-normal, --ease-motion.
+.my-plugin .aside { background:var(--id-color-surface-muted); border:var(--border-width) solid var(--id-color-border-subtle); }
+.my-plugin .selected { background:color-mix(in srgb, var(--id-color-accent) 12%, var(--id-color-surface)); }
+.my-plugin .error { background:color-mix(in srgb, var(--id-color-danger) 10%, var(--id-color-surface)); }
+Let ui.Chart fill its region. Give ui.DataTable room to shrink (minWidth:0) for its own horizontal scroll.
 Use h2–h4 for in-screen subheadings to receive the default styling.
 Screen also receives confirm({title:string,message?:string,confirmLabel:string}) -> Promise<boolean>. This is a destructive confirmation dialog, initially focused on Cancel. Cancel/Escape returns false, confirm returns true. Reload/unmount rejects pending confirmation with AbortError, like pickPath. Handle AbortError on cancellation and report other action failures with ui.Notifications.
 Screen also receives pickPath({kind:"pdf"|"folder"|"document"|"file",initialPath?,extensions?}) -> Promise<{path,kind}|null> and openDocument({path}) -> Promise<{status:"opened",path}|{status:"refused",path,message}>. initialPath is a starting folder (default: first opened folder). Use only paths within this screen's opened folders. File selection or folder selection never opens another sidebar folder. For kind:"file", extensions is an optional array of dotted extensions (e.g. [".csv",".json"]), matched case-insensitively; omit it to list all files. Only file accepts extensions. File contents stay in Node: const picked=await pickPath({kind:"file",extensions:[".csv"]}); if(picked) await invoke("import",{path:picked.path}); User cancel returns null. Listing and confirmation errors are shown in the picker while selection stays pending. Invalid initial paths and duplicate requests reject. Reload/unmount or any opened-folder list change aborts pending selection with AbortError. Handle AbortError on cancellation and report other action failures with ui.Notifications. openDocument supports .md only, retains unsaved tabs and never moves to a target position. Example inside Screen: const picked=await pickPath({kind:"document"}); if(picked) { const opened=await openDocument({path:picked.path}); if(opened.status==="refused")setError(opened.message); } For a destination use pickPath({kind:"folder"}), then saveDocument({name:"result.md",authoring,folder:picked.path,open:true}); creation returns its receipt plus opening, whose refusal must never trigger recreating the document.
@@ -250,27 +263,12 @@ With SDK 0.40.0 or later, Screen receives setUnsaved (SDK type ScreenSetUnsaved)
 Hosts using SDK 0.40 through 0.45 ignore the second argument and offer Discard changes and close and Cancel. For compatibility with Hosts using SDK 0.39 or earlier, call setUnsaved?.(dirty, { save }). State the required SDK minimum in the manifest description and release instructions and set --min-sdk to at least that version when publishing.
 Opened-folder scope checks compare path strings, not the physical destination behind directory/file links (including junctions). This applies to pickPath, openDocument, saveDocument, openScreen's file option and setCurrentFile. The Host's allowed-Root real-path restriction still applies; the screen's opened-folder scope is not a security boundary.
 For a new plugin file, pickPath({kind:"newFile",extension:".litzsim",defaultName:"circuit",title:"New circuit",initialPath?}) returns Promise<{path:string,kind:"newFile"}|null>. Requires Litzio with SDK 0.30.0 or later; state this in the plugin description and distribution notes. Use one dotted extension made of ASCII letters, digits, underscores or hyphens. Use saveDocument for .md. defaultName and the localized single-line title are optional. initialPath is an opened folder or a descendant; the default is the visible document's folder within the opened folders, or the first opened folder. With no opened folder, Litzio opens its folder chooser first and uses the chosen folder. The form fixes the suffix and keeps an occupied name in the form with an error. Cancel either dialog to get null. Pass the returned path to Node invoke and create exclusively; the picker neither creates nor reserves the file. If exclusive creation reports a name conflict, surface it and let the user pick again with the previous folder and name.
-Example body (inside Screen with React/ui/invoke supplied):
-const [kind,setKind]=React.useState("line");
-const [rows,setRows]=React.useState([]), [items,setItems]=React.useState([]);
-const sequence=React.useRef(0);
-const load=()=>{
-  const attempt=++sequence.current;
-  setItems([]);
-  invoke("load").then(rows=>{
-    if (attempt===sequence.current) setRows(rows);
-  }).catch(error=>{
-    if (attempt===sequence.current) setItems([{id:"load:"+attempt,message:error.message,severity:"error"}]);
-  });
-};
-return <ui.ScreenLayout description="Measurements over time" status={<ui.Status variant="plain" tone="neutral" label={rows.length ? "Loaded" : "Ready"}/>} actions={<ui.Button variant="default" onClick={load}>Load measurements</ui.Button>}>
+Example inside Screen for reporting an action failure:
+const sequence=React.useRef(0), [items,setItems]=React.useState([]);
+const [result,setResult]=React.useState(""); // load returns text
+const report=error=>setItems([{id:"load:"+ ++sequence.current,message:error.message,severity:"error"}]);
+return <ui.ScreenLayout actions={<ui.Button onClick={()=>invoke("load").then(setResult).catch(report)}>Load</ui.Button>}>
   <ui.Notifications items={items}/>
-  {!rows.length ? <ui.EmptyState title="Load measurements to begin"/> : <>
-  <ui.Toolbar><ui.Select label="Chart" value={kind} options={[{value:"line",label:"Line"},{value:"bar",label:"Bar"}]} onValueChange={setKind}/></ui.Toolbar>
-  <ui.Section title="Dataset"><ui.Row kind="fact" label="Records">{rows.length}</ui.Row><ui.Row kind="fact" label="Chart style">{kind === "line" ? "Line" : "Bar"}</ui.Row></ui.Section>
-  <ui.Toolbar><ui.SummaryCard label="Total" value={rows.reduce((s,r)=>s+r.value,0)}/></ui.Toolbar>
-  <ui.Chart kind={kind} title="Measurements" data={rows} xKey="time" yKey="value" baseline={15}/>
-  <ui.DataTable title="Measurements" rows={rows} columns={["time","value"]} labels={{time:"Time",value:"Value"}} fields={{value:{type:"number"}}}/>
-  </>}
+  {result}
 </ui.ScreenLayout>;
 `;
