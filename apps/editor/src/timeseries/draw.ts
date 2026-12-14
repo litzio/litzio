@@ -94,30 +94,45 @@ export function limits(series: Point[][]): Range {
   return [low - pad, high + pad];
 }
 
+export type PlotLine = { points: Point[]; token: string };
+
 export function draw(
   canvas: HTMLCanvasElement,
   x: Range,
   y: Range,
   cursors: Range,
-  lines: { points: Point[]; token: string }[],
+  lines: PlotLine[],
 ) {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
-  const width = w - left - right,
-    height = h - top - bottom;
-  if (width < 1 || height < 1) return;
+  if (w <= left + right || h <= top + bottom) return;
   const ratio = window.devicePixelRatio;
   if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
   if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
   const ctx = canvas.getContext("2d")!;
   const style = getComputedStyle(canvas);
-  const ink = style.getPropertyValue("--id-color-text-muted");
-  const grid = style.getPropertyValue("--id-color-border-subtle");
-  const px = (time: number) => left + fraction(time, x) * width;
-  const py = (v: number) => top + (1 - fraction(v, y)) * height;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  ctx.font = "12px " + style.fontFamily;
+  paintPlot(ctx, w, h, style.fontFamily, token => style.getPropertyValue(token), x, y, cursors, lines);
+}
+
+export function paintPlot(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  font: string,
+  color: (token: string) => string,
+  x: Range,
+  y: Range,
+  cursors: Range,
+  lines: PlotLine[],
+) {
+  const width = w - left - right, height = h - top - bottom;
+  const ink = color("--id-color-text-muted");
+  const grid = color("--id-color-border-subtle");
+  const px = (time: number) => left + fraction(time, x) * width;
+  const py = (v: number) => top + (1 - fraction(v, y)) * height;
+  ctx.font = "12px " + font;
   ctx.fillStyle = ink;
   ctx.textBaseline = "middle";
   ctx.textAlign = "right";
@@ -147,7 +162,7 @@ export function draw(
   ctx.rect(left - 1, top, width + 2, height);
   ctx.clip();
   for (const { points, token } of lines) {
-    ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue(token);
+    ctx.strokeStyle = ctx.fillStyle = color(token);
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     points.forEach((point, i) => {
@@ -160,7 +175,7 @@ export function draw(
     ctx.stroke();
   }
   ctx.restore();
-  ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue("--id-color-text");
+  ctx.strokeStyle = ctx.fillStyle = color("--id-color-text");
   cursors.forEach((v, i) => {
     if (v < x[0] || v > x[1]) return;
     const pos = px(v);
