@@ -15,6 +15,7 @@ async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assist
     const connection=()=>Promise.resolve({url:location.origin,productVersion:version,desktopVersion:version});
     window.litzioDesktop={hostConnection:connection,reconnectDaemon:connection,startup:async()=>({}),
       setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:()=>{},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'},seenUpdate:null}),
+      launchAtLogin:async()=>null,
       daemonInfo:async()=>({state:'running',url:location.origin,launcher:'desktop',productVersion:version,protocolVersion:'1',pid:1,startedAt:'2026-11-18T00:00:00Z',daemonHome:'daemon-home',executable:'litzio',roots:[],nonLoopback:false}),cliIntegration:async()=>({status:'off'}),
       onUpdateState:()=>()=>{},onRestartCheck:()=>()=>{}};
   },{version:health.productVersion,prefix:brand.storagePrefix});

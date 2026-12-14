@@ -55,6 +55,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
         if (cli.fail) { cli.state = {status:'broken'}; throw Error('Injected CLI registration failure'); }
         return cli.state = {status:enabled ? 'installed' : 'off'};
       },
+      launchAtLogin: async () => !!info.login,
+      setLaunchAtLogin: async enabled => info.login = enabled,
       setChannel: async (channel) => { calls.push(['channel', channel]); info.channel = channel; return {...info}; },
       checkForUpdates: async () => { calls.push(['check']); },
       downloadUpdate: async () => { calls.push(['download']); },
@@ -119,6 +121,12 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     await page.getByRole('button', {name:'About & updates',exact:true}).click();
     await page.getByText('Running', {exact:true}).waitFor();
     check(await page.getByText('http://127.0.0.1:25887', {exact:true}).isVisible(), 'Daemon address missing');
+    const login = page.getByRole('switch',{name:'Start automatically with Windows'});
+    await expect(login).not.toBeChecked();
+    await login.click();
+    await expect(login).toBeChecked();
+    await login.click();
+    await expect(login).not.toBeChecked();
     await capture(`daemon-status-${width}`);
     if(screenshots && width === 1440) {
       // Deterministic settings read fixtures for visual review; no provider invocation.

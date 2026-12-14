@@ -82,6 +82,8 @@ export type DesktopBridge = {
   /** Opaque sRGB #rrggbb canvas and caption roles; also marks the initial appearance ready to show. */
   setWindowBackground(color: string, overlay: { color: string; symbolColor: string }): Promise<void>;
   info(): Promise<DesktopInfo>;
+  launchAtLogin(): Promise<boolean | null>;
+  setLaunchAtLogin(enabled: boolean): Promise<boolean>;
   cliIntegration(): Promise<CliIntegrationState>;
   setCliIntegration(enabled: boolean): Promise<CliIntegrationState>;
   setChannel(channel: ReleaseChannel): Promise<DesktopInfo>;
