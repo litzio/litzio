@@ -29,7 +29,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   expect(barBox.x).toBe(0);
   expect((await page.locator('.sidebar--overlay').boundingBox()).x).toBe(barBox.width);
   // Activity bar pointer use is not an outside pointer for the overlay.
-  await page.getByTestId('activity-bar').locator('.activity-bar-separator').click({force:true});
+  await page.getByTestId('activity-bar').locator('.activity-bar-screens').click();
   await expect(page.locator('.sidebar--overlay')).toBeVisible();
   await page.locator('.sidebar--overlay').locator('button').first().focus();
   await page.keyboard.press('Escape');
