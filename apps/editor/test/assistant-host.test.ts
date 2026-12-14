@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { createAssistantHost } from "../server/assistant-host.ts";
+import { turnFrom } from "../server/assistant-provider-items.ts";
 import { assistantToolValue } from "../server/assistant-tool-results.ts";
 import { ProviderConnections } from "../server/provider-connections.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
@@ -16,6 +17,21 @@ import { createOpenFileOperation } from "../server/open-file.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { runCliAsync } from "../../../packages/cli/src/cli.ts";
 import { fakeProviderCli, useReleaseSource } from "./helpers/provider-cli.ts";
+
+test("Codex history restores a command started before a steer without sorting unrelated items", () => {
+  const first = { type: "userMessage", id: "first", startedAtMs: 1 };
+  const steer = { type: "userMessage", id: "steer", startedAtMs: 3 };
+  const command = { type: "commandExecution", id: "command", startedAtMs: 2, command: "echo" };
+  const restored = (...items: object[]) => turnFrom({ items: [first, ...items] }, "provider-history").items.map(item => item.id);
+  assert.deepEqual(restored(steer, command), ["first", "command", "steer"]);
+  assert.deepEqual(restored(command, steer), ["first", "command", "steer"]);
+  for (const startedAtMs of [undefined, null, 3, 4]) {
+    assert.deepEqual(restored(steer, { ...command, startedAtMs }), ["first", "steer", "command"]);
+  }
+  const plugin = { type: "dynamicToolCall", id: "plugin", tool: "invoke_plugin_operation", startedAtMs: 2 };
+  assert.deepEqual(restored(steer, plugin, command), ["first", "steer", "plugin", "command"]);
+  assert.deepEqual(turnFrom({ items: [first, steer, command] }).items.map(item => item.id), ["first", "steer", "command"]);
+});
 
 test("Codex skill discovery proceeds during plugin activation; Copilot retains tool-only support", { timeout: 10_000 }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-plugin-skill-catalog-"));

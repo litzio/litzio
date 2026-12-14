@@ -26,6 +26,7 @@ import { isScreenPath } from "../views/screen-path.ts";
 import type { FolderPlace } from "../../shared/document-protocol.ts";
 import { pathName, providerLabel } from "./AssistantHistory.tsx";
 import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } from "./AssistantComposer.tsx";
+import { responseRows } from "./assistant-transcript.ts";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
@@ -290,7 +291,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     // For `AssistantConversationView`.
     conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
-    setConversation, enabled, draft, input, message, references, changeLabels, visibleSubmissions, submitAnswer, retrySubmission, discard, send, pasteImages,
+    setConversation, enabled, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard, send, pasteImages,
     uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot, effortHelp, currentEffortHelp,
     efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction,
@@ -313,7 +314,7 @@ export function AssistantActionError({ view, portalContainer }: { view: Assistan
 export function AssistantConversationView({ view, history }: { view: AssistantConversationViewState; history?: ReactNode }) {
   const { conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
-    conversation, setConversation, ready, enabled, setup, pending, run, draft, input, message, references, changeLabels, visibleSubmissions, submitAnswer, retrySubmission, discard,
+    conversation, setConversation, ready, enabled, setup, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
     send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled,
@@ -336,6 +337,12 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       {status !== "pending" ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => discard(value)}>{i18n.t("Discard message")}</Button> : null}
     </div>;
   };
+  const steerTurn = !acp && conversation?.turns.find(turn => turn.status === "inProgress");
+  const localRows = unresolved.map(value =>
+        <div key={value.receipt.id} className="assistant-submission">
+          <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
+          {submissionActions(value)}
+        </div>);
   return <>
     {changeComparison ? <Dialog open onOpenChange={value => { if (!value) setChangeComparison(undefined); }}>
       <DialogContent className="recovery-prompt-comparing" finalFocus={changeFocus}><DialogHeader><DialogTitle>{i18n.t("View changes")}: {changeComparison.label}</DialogTitle></DialogHeader>
@@ -347,11 +354,10 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
       {history ?? conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
-          {turn.items.filter(item => item.kind === "user" && !item.questionAnswer).map(item => <div key={item.id}>
-            <UserMessage text={item.text} references={item.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
-          </div>)}
-          <div role="group" aria-label={i18n.t("Assistant response")}>
-            {responseRows(turn.items).map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
+          {responseRows(turn.items).map(part => "user" in part ? <div key={part.user.id}>
+            <UserMessage text={part.user.text} references={part.user.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
+          </div> : <div key={part.id} role="group" aria-label={i18n.t("Assistant response")}>
+            {part.rows.map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
               : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} rest={rest} running={turn.status === "inProgress"} last={turn.items.at(-1)} onDisclosure={holdDisclosure} actions={paths => paths.map(path => {
               const name = pathName(path);
               const label = changeLabels.get(path) ?? name;
@@ -368,7 +374,8 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
                 }, event.currentTarget)}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
               </div>;
             })} /> : null)}
-          </div>
+          </div>)}
+          {turn === steerTurn && localRows}
           {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
             composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
@@ -379,13 +386,9 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
             <CopyButton iconOnly text={turn.items.filter(item => item.kind === "assistant").map(item => item.text).join("\n\n")} label={i18n.t("Copy answer")} portalContainer={panel.current} />
           </div> : null}
         </section>)}
-      {!historyOpen && visibleSubmissions.filter(value => !conversation?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))).map(value =>
-        <div key={value.receipt.id} className="assistant-submission">
-          <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
-          {submissionActions(value)}
-        </div>)}
+      {!historyOpen && !steerTurn && localRows}
       {/* A tab's conversation is on its way; only the panel starts an empty one. */}
-      {!historyOpen && !conversation && !conversationId && !visibleSubmissions.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
+      {!historyOpen && !conversation && !conversationId && !unresolved.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>
@@ -449,22 +452,6 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />
   </>;
 }
-function responseRows(items: AssistantConversationItem[]) {
-  const rows: AssistantConversationItem[][] = [];
-  let group: AssistantConversationItem[] | undefined;
-  for (const item of items) {
-    if (item.kind === "reasoning" && !item.text.trim()) continue;
-    if (!item.question && (item.kind === "tool" || item.kind === "reasoning")) {
-      if (!group) rows.push(group = []);
-      group.push(item);
-    } else {
-      group = undefined;
-      rows.push([item]);
-    }
-  }
-  return rows;
-}
-
 function workSummary(items: AssistantConversationItem[]) {
   let edits = 0, commands = 0, tools = 0;
   for (const item of items) {

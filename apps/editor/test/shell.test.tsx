@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
+import { responseRows } from "../src/shell/assistant-transcript.ts";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
@@ -101,6 +102,18 @@ test("an open plugin screen receives the window language and keeps its draft whe
     await act(async () => root.unmount());
     await i18n.changeLanguage(previousLanguage);
   }
+});
+
+test("a steer splits consecutive work steps and question replies stay out of the transcript", () => {
+  const first = { id: "first", kind: "user", text: "Read" } as const;
+  const step = { id: "step", kind: "tool", text: "Read file" } as const;
+  const thought = { id: "thought", kind: "reasoning", text: "Checking" } as const;
+  const steer = { ...first, id: "steer", text: "Compare" };
+  const next = { ...step, id: "next", text: "Compare files" };
+  const reply = { ...first, id: "reply", questionAnswer: { turnId: "turn", requestId: 1, answers: {} } };
+  assert.deepEqual(responseRows([first, step, thought, steer, next, reply]), [
+    { user: first }, { id: step.id, rows: [[step, thought]] }, { user: steer }, { id: next.id, rows: [[next]] },
+  ]);
 });
 
 test("assistant account and quota use readable localized units, login labels and compact reset times", async t => {
