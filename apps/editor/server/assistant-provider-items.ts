@@ -89,4 +89,33 @@ function pluginActivityText(item: any): string | null {
   }
   return null;
 }
-export function turnFrom(turn: any, userMessageSource: AssistantConversationItem["userMessageSource"] = "provider-live"): AssistantConversationTurn { return { id: turn.id, status: turn.status, items: (turn.items ?? []).map((item: any) => itemFrom(item, userMessageSource, turn.id)).filter(Boolean), ...(turn.error ? { error: turn.error.message } : {}) }; }
+
+// Codex history can list a command at completion, after steers received while it ran.
+// Only cross adjacent, strictly later steers. Other provider items retain their positions.
+function historyItems(items: any[], turnId: string) {
+  const ordered: { item: AssistantConversationItem; startedAtMs?: number }[] = [];
+  let firstUser = -1;
+  for (const raw of items) {
+    const item = itemFrom(raw, "provider-history", turnId);
+    if (!item) continue;
+    const { startedAtMs } = raw;
+    let index = ordered.length;
+    if (item.kind === "user" && firstUser < 0) firstUser = index;
+    if (raw.type === "commandExecution" && firstUser >= 0 && Number.isFinite(startedAtMs)) {
+      while (index > firstUser + 1) {
+        const previous = ordered[index - 1]!;
+        if (previous.item.kind !== "user" || previous.item.questionAnswer ||
+            !Number.isFinite(previous.startedAtMs) || previous.startedAtMs! <= startedAtMs) break;
+        index--;
+      }
+    }
+    ordered.splice(index, 0, { item, startedAtMs });
+  }
+  return ordered.map(entry => entry.item);
+}
+
+export function turnFrom(turn: any, userMessageSource: AssistantConversationItem["userMessageSource"] = "provider-live"): AssistantConversationTurn {
+  const items = userMessageSource === "provider-history" ? historyItems(turn.items ?? [], turn.id)
+    : (turn.items ?? []).map((item: any) => itemFrom(item, userMessageSource, turn.id)).filter(Boolean);
+  return { id: turn.id, status: turn.status, items, ...(turn.error ? { error: turn.error.message } : {}) };
+}

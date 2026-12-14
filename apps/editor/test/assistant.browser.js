@@ -672,6 +672,9 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(draftChips).toHaveCount(0);
   await expect(panel.getByRole('group', { name: 'Your message', exact: true })).toHaveCount(2);
   await expect(panel.locator('.assistant-submission .assistant-reference')).toHaveCount(1);
+  const transcriptGroups = panel.locator('.assistant-turn').first().getByRole('group', { name: /^(Your message|Assistant response)$/ });
+  await expect(transcriptGroups).toHaveText([/What changed/, /Checking the document/, /document.md/]);
+  await expect(transcriptGroups.last()).toBeInViewport();
   releaseSend(); sendGate = undefined;
   await expect(panel.locator('.assistant-steps').first()).not.toHaveAttribute('open');
   await panel.locator('.assistant-steps').filter({ hasText: 'File reference received.' }).locator('summary').click();
@@ -693,6 +696,15 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(panel.getByText('Direction updated: focus on the unsaved paragraph.', { exact: true }).last()).toBeVisible();
   expect(sent.at(-1).skills).toEqual([{ name: skill.name, path: skill.path }]);
   expect(sent.at(-1).message).toBe('$litzio-guide Focus on the unsaved paragraph.');
+  // Check the accessible reading order both live and after reopening the same turn.
+  const checkSteers = async () => {
+    await expect(transcriptGroups).toHaveText([
+      /What changed/, /Checking the document/, /document.md/, /File reference received/,
+      /Focus on the unsaved paragraph/, /Direction updated/,
+    ]);
+    await expect(panel.getByRole('group', { name: 'Assistant response' }).getByRole('group', { name: 'Your message' })).toHaveCount(0);
+  };
+  await checkSteers();
   await expect(draftChips).toHaveCount(0);
   expect(sent[1].id).toBe('thread-1');
   await expect(panel.getByText('Context is nearly full. Start a new conversation soon.', { exact: true })).toBeVisible();
@@ -1092,13 +1104,14 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await panel.getByRole('button', { name: 'Copy answer', exact: true }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText().then(text => text.replace(/\r\n/g, '\n')))).toBe(markdownSource);
 
+  await checkSteers();
   // One turn can contain commentary followed by a separate final answer.
   const finalSource = '**마지막 답변**\n\n조건을 확인하세요.';
   selected.turns[0].items.push({ id: 'final-1051', kind: 'assistant', text: finalSource });
   await expect(panel.getByText('마지막 답변', { exact: true })).toBeVisible();
   const turn = panel.locator('.assistant-turn').first();
   await expect(turn.getByRole('group', { name: 'Your message', exact: true }).first()).toContainText('What changed');
-  await expect(turn.getByRole('group', { name: 'Assistant response', exact: true })).toContainText('마지막 답변');
+  await expect(turn.getByRole('group', { name: 'Assistant response', exact: true }).last()).toContainText('마지막 답변');
   const copyAnswer = turn.getByRole('button', { name: 'Copy answer', exact: true });
   expect(await copyAnswer.count(), 'One answer action per turn').toBe(1);
   expect(await turn.evaluate(element => element.lastElementChild.contains(element.querySelector('button[aria-label="Copy answer"]'))), 'Answer action follows all turn content').toBe(true);
