@@ -255,9 +255,9 @@ for (const name of scenarios) {
       writeCodePluginManifest(pluginDirectory, {
         id: "fixture.workflow", name: "Workflow fixture", entry: "host.mjs", screen: "screen.jsx",
         operations: [{ id: "draft", title: "Draft notes", workflow: true,
-          inputSchema: { type: "object", properties: { draftPath: { type: "string" } } }, outputSchema: { type: "object" } },
+          inputSchema: { type: "object", properties: { draftPath: { type: "string", description: "Draft location" } } }, outputSchema: { type: "object" } },
         { id: "prepare", title: "Prepare recording", description: "Normalize the meeting input.", effect: "read", scope: "host", workflow: true,
-          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, file: { type: "string" } }, additionalProperties: false },
+          inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string", title: "Recording name" }, file: { type: "string", description: "Recording file" } }, additionalProperties: false },
           outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, report: { type: "string" } } } }],
       });
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `export function activate() {

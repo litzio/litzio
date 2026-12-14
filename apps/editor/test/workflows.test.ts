@@ -602,6 +602,7 @@ test("registration refuses invalid workflow files with every reason", async t =>
     { id: "review", kind: "approval", title: "Review\nthis" },
   ] } });
   assert.equal(invalidTitle.status, 400);
+  assert.equal(invalidTitle.issues[0].code, "invalid_field");
   assert.equal(invalidTitle.issues[0].path, "steps[0].title");
 
   const approvalReferences = await call(service, "register", { definition: { ...SHORT, steps: [

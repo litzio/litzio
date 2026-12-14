@@ -7,7 +7,7 @@ import { WORKFLOW_WEEKDAYS } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
+import { browseHostFolder, folderPlaces, requestFolder } from "../shell/folder-requests.ts";
 import { FieldError } from "../ui/primitives.tsx";
 import { WorkflowField, WorkflowValueInput } from "./WorkflowValueInput.tsx";
 import type { Trigger, ValueOption } from "./workflow-editor-model.ts";
@@ -88,10 +88,25 @@ export function WorkflowApprovalFields({ step, path, issue, options, onChange }:
   </>;
 }
 
-export function WorkflowAssistantFields({ step, path, issue, options, onChange }: {
-  step: WorkflowAssistantStep; path: string; issue: IssueAt; options: ValueOption[];
+export function WorkflowAssistantFields({ client, step, path, issue, options, onChange }: {
+  client: HostClient; step: WorkflowAssistantStep; path: string; issue: IssueAt; options: ValueOption[];
   onChange(step: WorkflowAssistantStep): void;
 }) {
+  const [picking, setPicking] = useState<"folders" | "references" | "output">();
+  const opener = useRef<HTMLButtonElement>(null);
+  const browse = useCallback(async (path: string) => {
+    const location = await browseHostFolder(path, undefined, client);
+    if (picking === "folders") return location;
+    const { entries } = await requestFolder(location.path, undefined, false, client);
+    return { ...location, entries };
+  }, [client, picking]);
+  const places = useCallback(() => folderPlaces(client), [client]);
+  function picker(field: NonNullable<typeof picking>) {
+    return <Button type="button" size="sm" variant="outline" onClick={event => {
+      opener.current = event.currentTarget;
+      setPicking(field);
+    }}>{i18n.t(field === "folders" ? "Choose folder" : "Choose file")}</Button>;
+  }
   const [folders, setFolders] = useState<string>();
   const [references, setReferences] = useState<string>();
   return <>
@@ -99,7 +114,10 @@ export function WorkflowAssistantFields({ step, path, issue, options, onChange }
       {control => <WorkflowValueInput control={control} value={step.prompt} options={options} multiline onChange={prompt => onChange({ ...step, prompt })} />}
     </WorkflowField>
     <WorkflowField label={i18n.t("Output path")} path={path + ".output"} error={issue(path + ".output")}>
-      {control => <WorkflowValueInput control={control} value={step.output} options={options} onChange={output => onChange({ ...step, output })} />}
+      {control => <div className="workflow-value-row">
+        <WorkflowValueInput control={control} value={step.output} options={options} onChange={output => onChange({ ...step, output })} />
+        {picker("output")}
+      </div>}
     </WorkflowField>
     <WorkflowField label={i18n.t("Permission mode")} path={path + ".permission"} error={issue(path + ".permission")}>
       {control => <SelectControl {...control} value={step.permission} options={[
@@ -109,17 +127,36 @@ export function WorkflowAssistantFields({ step, path, issue, options, onChange }
       ]} onValueChange={permission => onChange({ ...step, permission: permission as WorkflowAssistantStep["permission"] })} />}
     </WorkflowField>
     <WorkflowField label={i18n.t("Folders (one path per line)")} path={path + ".folders"} error={issue(path + ".folders")}>
-      {control => <WorkflowValueInput control={control} value={folders ?? step.folders?.join("\n") ?? ""} options={[]} multiline onChange={value => {
-        setFolders(value);
-        onChange({ ...step, folders: lines(value) });
-      }} />}
+      {control => <div className="workflow-value-row">
+        <WorkflowValueInput control={control} value={folders ?? step.folders?.join("\n") ?? ""} options={[]} multiline onChange={value => {
+          setFolders(value);
+          onChange({ ...step, folders: lines(value) });
+        }} />
+        {picker("folders")}
+      </div>}
     </WorkflowField>
     <WorkflowField label={i18n.t("References (one path per line)")} path={path + ".references"} error={issue(path + ".references")}>
-      {control => <WorkflowValueInput control={control} value={references ?? step.references?.join("\n") ?? ""} options={options} multiline onChange={value => {
-        setReferences(value);
-        onChange({ ...step, references: lines(value) });
-      }} />}
+      {control => <div className="workflow-value-row">
+        <WorkflowValueInput control={control} value={references ?? step.references?.join("\n") ?? ""} options={options} multiline onChange={value => {
+          setReferences(value);
+          onChange({ ...step, references: lines(value) });
+        }} />
+        {picker("references")}
+      </div>}
     </WorkflowField>
+    {picking && <FolderDialog open selectOnly choose={picking === "folders" ? "folder" : "file"}
+      title={i18n.t(picking === "folders" ? "Choose folder" : "Choose file")} initialPath={step.folders?.[0] ?? ""}
+      recent={[]} browse={browse} places={places} returnFocus={opener} onClose={() => setPicking(undefined)}
+      onOpen={async selected => {
+        if (picking === "output") onChange({ ...step, output: selected });
+        else {
+          const next = [...(step[picking] ?? []), selected];
+          (picking === "folders" ? setFolders : setReferences)(next.join("\n"));
+          onChange({ ...step, [picking]: next });
+        }
+        setPicking(undefined);
+        return "";
+      }} />}
   </>;
 }
 

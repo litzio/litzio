@@ -146,12 +146,13 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await map.getByRole("button", { name: "2. Review notes", exact: true }).click();
   await expect(reviewToggle).toBeFocused();
   await expect(reviewToggle).toHaveAttribute("aria-expanded", "true");
-  await map.getByRole("button", { name: "1. Assistant step", exact: true }).press("Enter");
+  await expect(reviewToggle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await map.getByRole("button", { name: "1. Prepare notes for {{trigger.topic}}", exact: true }).press("Enter");
   const instructions = panel.getByRole("textbox", { name: "Instructions", exact: true });
   await instructions.focus();
   await instructions.press("Tab");
   await expect(panel.getByText("{{trigger.topic}}", { exact: true })).toBeFocused();
-  await expect(map.locator("[data-highlighted]")).toHaveText([/Start condition/, /1\. Assistant step/]);
+  await expect(map.locator("[data-highlighted]")).toHaveText([/Every 15 minutes/, /1\. Prepare notes for/]);
   await panel.getByRole("textbox", { name: "Approval title", exact: true }).fill("Review the summary");
   await save();
   await expect(editFlow(imported.name)).toBeVisible();
@@ -182,7 +183,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await operationPicker.click();
   await page.getByRole("button", { name: "Draft notes", exact: true }).click();
   await expect(operationPicker).toBeFocused();
-  await panel.getByRole("textbox", { name: "draftPath", exact: true }).fill("draft.md");
+  await panel.getByRole("textbox", { name: "Draft location", exact: true }).fill("draft.md");
   if (screenshots) await folder.fill("C:/Automation/Meetings/Incoming recordings");
   await operationPicker.click();
   await page.getByRole("textbox", { name: "Search operations" }).fill("normalize");
@@ -192,7 +193,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(operationPicker).toBeFocused();
   if (screenshots) await folder.fill(folderPath);
   const plugin = panel.getByRole("region", { name: /^1\. Prepare recording/ });
-  const pluginName = plugin.getByRole("textbox", { name: "name", exact: true });
+  const pluginName = plugin.getByRole("textbox", { name: "Recording name", exact: true });
   await pluginName.click();
   await pluginName.pressSequentially("{");
   const values = page.getByRole("dialog", { name: "Insert value", exact: true });
@@ -224,26 +225,30 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const producer = map.getByRole("button", { name: "1. Prepare recording", exact: true });
   const highlighted = map.locator("[data-highlighted]");
   await producer.hover();
-  await expect(highlighted).toHaveText([/Start condition/, /1\. Prepare recording/, /2\. Approval step/]);
+  await expect(highlighted).toHaveText([/On arrival in/, /1\. Prepare recording/, /2\. Approval step/]);
   await panel.getByRole("heading", { name: "Workflows", exact: true }).hover();
   await approvalText.press("Tab");
   const chip = field.getByText("1. Prepare recording · name", { exact: true });
   await expect(chip).toBeFocused();
   await expect(highlighted).toHaveText([/1\. Prepare recording/, /2\. Approval step/]);
   if (screenshots) {
-    await startCard.click();
+    await startCard.press("Enter");
     const pluginToggle = plugin.getByRole("button", { name: "1. Prepare recording", exact: true });
-    await pluginToggle.click();
+    await pluginToggle.press("Enter");
+    await expect(startCard).toHaveAttribute("aria-expanded", "false");
+    await expect(pluginToggle).toHaveAttribute("aria-expanded", "false");
     await approvalText.focus();
     await approvalText.press("Tab");
     await expect(chip).toBeFocused();
     await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
     await mapCapture("value-focus-1440-light");
-    await pluginToggle.click();
-    await startCard.click();
+    await pluginToggle.press("Enter");
+    await startCard.press("Enter");
+    await expect(folder).toBeVisible();
   }
   await save();
   const approvalTitle = panel.getByRole("textbox", { name: "Approval title", exact: true });
+  await expect(approvalTitle).toBeFocused();
   await expect(approvalTitle).toHaveAttribute("aria-invalid", "true");
   await expect(approvalTitle).toHaveAccessibleDescription("Expected a non-empty single-line title");
   if (screenshots) {
@@ -264,14 +269,18 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await output.fill("C:/Automation/Meeting notes and follow-up reports/{{trigger.name}}-summary.md");
   if (screenshots) {
     await output.blur();
+    await folder.fill("C:/Automation/Meetings/Incoming recordings");
+    await output.evaluate(element => element.scrollIntoView({ block: "center" }));
+    await mapCapture("assistant-1440-light");
     await page.setViewportSize({ width: 640, height: 900 });
     await output.evaluate(element => element.scrollIntoView({ block: "center" }));
     await editorCapture("references-640-dark", 640, 900, "dark");
     await page.setViewportSize({ width: 1440, height: 900 });
     await folder.fill("C:/Automation/Meetings/Incoming recordings/Sample team/Weekly incoming materials");
-    await newAssistantCard.getByRole("button", { name: "3. Assistant step", exact: true }).click();
-    await startCard.click();
+    await panel.getByRole("region", { name: /^3\. Summarize/ }).getByRole("button", { name: /^3\. Summarize/ }).click();
+    await startCard.press("Enter");
     await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
+    await page.mouse.move(0, 0);
     await editorCapture("editor-1440-light");
     await editorCapture("editor-1440-dark", 1440, 900, "dark");
     await editorCapture("editor-1920-light", 1920, 1080);
@@ -283,7 +292,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await editorCapture("editor-640-dark", 640, 900, "dark");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
-    await startCard.click();
+    await startCard.press("Enter");
     await folder.fill(folderPath);
   }
   await save();
@@ -323,6 +332,10 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
       { id: "share", kind: "approval", title: "공유 전 최종 확인" }] };
     await workflow({ action: "register", definition: sixSteps });
     await koreanEditor.getByRole("button", { name: "돌아가기: 흐름", exact: true }).click();
+    const confirmDiscard = page.getByRole("dialog", { name: "변경을 버리고 닫을까요?" });
+    await expect(confirmDiscard).toBeVisible();
+    await mapCapture("discard-ko-1440-light");
+    await confirmDiscard.getByRole("button", { name: "변경을 버리고 닫기" }).click();
     await koreanEditor.getByRole("button", { name: sixSteps.name, exact: true }).click();
     await koreanEditor.getByRole("textbox", { name: "폴더", exact: true }).fill("C:/Automation/Meetings/Incoming recordings");
     await mapCapture("six-steps-ko-1440-light");
@@ -336,10 +349,28 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
 
   // Remove the Assistant step, then exercise the two remaining steps through the normal run flow.
   await editFlow(buildName).click();
-  const assistantCard = panel.getByRole("region", { name: /^3\. Assistant step/ });
+  const assistantCard = panel.getByRole("region", { name: /^3\. Summarize/ });
+  await assistantCard.getByRole("button", { name: /^3\. Summarize/ }).press("Enter");
+  await assistantCard.getByRole("button", { name: "Choose folder" }).click();
+  await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).fill(pluginFixture.folder + separator);
+  await folderPicker.getByTestId("folder-open").click();
+  await expect(assistantCard.getByRole("textbox", { name: /Folders/ })).toHaveValue(folderPath);
+  const references = assistantCard.getByRole("textbox", { name: /References/ });
+  await references.fill("{{trigger.name}}");
+  await assistantCard.locator(".workflow-input").filter({ has: page.getByRole("textbox", { name: /References/ }) }).getByRole("button", { name: "Choose file" }).click();
+  const referencePicker = page.getByRole("dialog", { name: "Choose file" });
+  await referencePicker.getByRole("option", { name: /sample\.wav/ }).click();
+  await referencePicker.getByTestId("folder-open").click();
+  await expect(references).toHaveValue("{{trigger.name}}\n" + pluginFixture.folder + separator + "sample.wav");
   await assistantCard.getByRole("button", { name: "Remove step" }).press("Enter");
-  await save();
+  await panel.getByRole("button", { name: "Back to Flows" }).click();
+  const discard = page.getByRole("dialog", { name: "Discard changes and close?" });
+  await discard.getByRole("button", { name: "Cancel" }).click();
+  await expect(assistantCard).toHaveCount(0);
+  await panel.getByRole("button", { name: "Save and run" }).click();
   const buildRun = panel.getByRole("button", { name: "Run " + buildName, exact: true });
+  await page.getByRole("dialog", { name: "Run " + buildName, exact: true }).getByRole("button", { name: "Cancel" }).click();
   await expect(buildRun).toBeVisible();
   await buildRun.click();
   const runDialog = page.getByRole("dialog", { name: "Run " + buildName, exact: true });
@@ -359,7 +390,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(approvalResult.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
   const report = pluginResult.getByRole("button", { name: /meeting-notes\.md$/ });
   if (screenshots) {
-    await startCard.click();
+    await startCard.press("Enter");
     if (await center.getAttribute("data-presentation") !== "closed") await bell.click();
     await panel.locator(".workflow-surface").evaluate(element => { element.scrollTop = 0; });
     const path = await report.textContent();

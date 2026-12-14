@@ -33,6 +33,8 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
   const [detail, setDetail] = useState<WorkflowRun>();
   const [detailError, setDetailError] = useState(false);
   const [starting, setStarting] = useState<{ workflow: WorkflowSummary; opener: HTMLElement }>();
+  const [runAfterSave, setRunAfterSave] = useState<string>();
+  const [startReadFailed, setStartReadFailed] = useState(false);
   const [editing, setEditing] = useState<"new" | WorkflowSummary>();
   const editOpener = useRef<string>(undefined);
   const editorIds = useId();
@@ -107,11 +109,25 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
     listPosition.current = surface.current?.scrollTop ?? 0;
     setDetail(undefined);
     setDetailError(false);
+    setStartReadFailed(false);
     setEditing(workflow);
   }
 
-  const disabled = pending || unavailable;
+  const disabled = pending || unavailable || !!runAfterSave;
+  function startWorkflow(workflow: WorkflowSummary, opener: HTMLElement) {
+    setStartReadFailed(false);
+    if (workflow.triggerInputs.length) setStarting({ workflow, opener });
+    else change({ action: "start", id: workflow.id });
+  }
   const change = (action: WorkflowChange) => { void perform(action); };
+  useEffect(() => {
+    if (!runAfterSave || (!definitions && !definitionError && !unavailable)) return;
+    const workflow = definitions?.find(item => item.id === runAfterSave);
+    const opener = document.getElementById(editorIds + runAfterSave);
+    if (workflow && opener && !pending && !unavailable) startWorkflow(workflow, opener);
+    else setStartReadFailed(true);
+    setRunAfterSave(undefined);
+  }, [runAfterSave, definitions, definitionError, unavailable, pending, editorIds]);
   return <section ref={surface} className="task-surface workflow-surface" aria-label={i18n.t("Workflows")}>
     <ScreenFrame title={i18n.t("Workflows")}>
       {editing ? <WorkflowEditor client={client} active={active} id={editing === "new" ? undefined : editing.id}
@@ -119,8 +135,14 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
         name={editing === "new" ? undefined : editing.name}
         autoStartEnabled={editing !== "new" && (definitions?.find(workflow => workflow.id === editing.id)?.enabled ?? editing.enabled)}
         hasLiveRun={editing !== "new" && !!runs?.some(run => run.workflow === editing.id && ["running", "queued", "waiting"].includes(run.state))}
-        close={() => setEditing(undefined)} changed={({ removed, automaticStartDisabledFor } = {}) => {
+        runDisabled={disabled} close={() => setEditing(undefined)} changed={({ run, removed, automaticStartDisabledFor } = {}) => {
           definitionRead.current?.abort();
+          setStartReadFailed(false);
+          if (run) {
+            setDefinitions(undefined);
+            setDefinitionError(false);
+            setRunAfterSave(run);
+          }
           if (removed && editing !== "new") setDefinitions(previous => previous?.filter(workflow => workflow.id !== editing.id));
           if (automaticStartDisabledFor) data.noteAutomaticStartDisabled(automaticStartDisabledFor);
           refreshDefinitions();
@@ -132,6 +154,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
         <div className="workflow-content" hidden={Boolean(selected)}>
           {unavailable ? <InPlaceStatus tone="error">{i18n.t("Workflow information is unavailable.")}</InPlaceStatus> : null}
           <WaitingList runs={runs ?? []} change={change} disabled={disabled} openConversation={openConversation} />
+          {startReadFailed && <InPlaceStatus tone="error">{i18n.t("Workflow saved. Start it from the flow list.")}</InPlaceStatus>}
           {definitionError && <InPlaceStatus tone="error">{i18n.t("The workflow list is unavailable.")}</InPlaceStatus>}
           {definitions ? <Section title={i18n.t("Flows")}>
             <div className="workflow-list-actions"><Button id={editorIds} size="sm" disabled={unavailable} onClick={() => edit("new")}>
@@ -140,10 +163,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
             {definitions.length ? definitions.map(workflow =>
               <WorkflowDefinitionRow key={workflow.id} workflow={workflow} editId={editorIds + workflow.id} onEdit={() => edit(workflow)}
                 runDisabled={disabled || definitionError}
-                switchDisabled={unavailable || definitionError} onEnablement={setEnablement} onRun={opener => {
-                  if (workflow.triggerInputs.length) setStarting({ workflow, opener });
-                  else change({ action: "start", id: workflow.id });
-                }} />) : <EmptyState title={i18n.t("No workflows")}
+                switchDisabled={unavailable || definitionError} onEnablement={setEnablement} onRun={opener => startWorkflow(workflow, opener)} />) : <EmptyState title={i18n.t("No workflows")}
               action={openAssistant && <Button size="sm" variant="outline" onClick={event => openAssistant(event.currentTarget)}>{i18n.t("Open Assistant")}</Button>} />}
           </Section> : definitionError ? null
             : !unavailable ? <InPlaceStatus>{i18n.t("Loading…")}</InPlaceStatus> : null}

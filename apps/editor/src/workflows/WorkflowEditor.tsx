@@ -12,11 +12,13 @@ import type { HostClient } from "../host-client.ts";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import { messageText } from "../ui-message.ts";
 import { WorkflowApprovalFields, WorkflowAssistantFields, WorkflowTriggerFields, triggerLabel } from "./WorkflowFields.tsx";
-import { WorkflowMap } from "./WorkflowMap.tsx";
+import { UnsavedChangesDialog } from "../shell/UnsavedChangesDialog.tsx";
+import { triggerText } from "./WorkflowDefinitionRow.tsx";
+import { kindIcons, WorkflowMap } from "./WorkflowMap.tsx";
 import { WorkflowPluginFields } from "./WorkflowPluginFields.tsx";
 import { LastStepResult } from "./WorkflowRuns.tsx";
 import { InspectValue, WorkflowField } from "./WorkflowValueInput.tsx";
-import { newStep, newTrigger, readWorkflowOperations, stepKindLabel, stepName, valueConnections, valueOptions, valueSource, type Step, type Trigger, type WorkflowOperation } from "./workflow-editor-model.ts";
+import { newStep, newTrigger, workflowIssueText, readWorkflowOperations, stepKindLabel, stepName, valueConnections, valueOptions, valueSource, type Step, type Trigger, type WorkflowOperation } from "./workflow-editor-model.ts";
 import { WorkflowRefusal, changeWorkflow, readWorkflows } from "./workflow-requests.ts";
 
 const stepKinds = ["plugin", "approval", "assistant"] as const;
@@ -26,14 +28,18 @@ const addStepKey = "$add-step";
 
 type Inspection = { token: string; source: number; target: number } | { index: number };
 
-export function WorkflowEditor({ client, id, name, active, autoStartEnabled, hasLiveRun, lastRun, openOutput, close, changed }: {
+export function WorkflowEditor({ client, id, name, active, autoStartEnabled, hasLiveRun, lastRun, openOutput, runDisabled, close, changed }: {
   client: HostClient; id?: string; name?: string; active: boolean; autoStartEnabled: boolean; hasLiveRun: boolean;
   lastRun?: WorkflowRun; openOutput(path: string): void;
-  close(): void; changed(result?: { removed?: boolean; automaticStartDisabledFor?: string }): void;
+  runDisabled: boolean;
+  close(): void; changed(result?: { run?: string; removed?: boolean; automaticStartDisabledFor?: string }): void;
 }) {
   const { t } = useTranslation();
   const [definition, setDefinition] = useState<WorkflowDefinition | undefined>(() => id ? undefined
     : { id: "flow-" + crypto.randomUUID(), name: "", steps: [] });
+  const initial = useRef(definition);
+  const [discarding, setDiscarding] = useState(false);
+  const backButton = useRef<HTMLElement | null>(null);
   const [triggers, setTriggerKeys] = useState<string[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [operations, setOperations] = useState<WorkflowOperation[]>([]);
@@ -45,6 +51,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   const [removeError, setRemoveError] = useState("");
   const [openCards, setOpenCards] = useState(new Set([startCardKey]));
   const [cardFocus, setCardFocus] = useState<{ key: string; scroll?: boolean }>();
+  const [focusError, setFocusError] = useState(false);
   const [hoverInspection, setHoverInspection] = useState<Inspection>();
   const [focusInspection, setFocusInspection] = useState<Inspection>();
   const editor = useRef<HTMLFormElement>(null);
@@ -57,6 +64,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
     const abort = new AbortController();
     void readWorkflows(client, { action: "show", id }, abort.signal).then(({ workflow }) => {
       if (abort.signal.aborted) return;
+      initial.current = workflow;
       setDefinition(workflow);
       setTriggerKeys((workflow.triggers ?? []).map(() => crypto.randomUUID()));
     }).catch(() => { if (!abort.signal.aborted) setLoadError(true); });
@@ -80,6 +88,14 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
     setCardFocus(undefined);
   }, [cardFocus]);
 
+  useLayoutEffect(() => {
+    if (focusError && !pending) {
+      const field = editor.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      (field?.querySelector<HTMLElement>("input") ?? field)?.focus();
+      setFocusError(false);
+    }
+  }, [focusError, pending]);
+
   function change(next: WorkflowDefinition, path?: string) {
     setDefinition(next);
     if (!path) { setIssues(new Map()); setGeneral([]); }
@@ -88,27 +104,29 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   function expand(key: string) { setOpenCards(previous => new Set([...previous, key])); }
   const issue = (path: string) => issues.get(path);
 
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!definition || pending) return;
     const invalid = editor.current?.querySelector("[data-workflow-invalid]");
     if (invalid) {
       const card = invalid.closest<HTMLElement>("[data-card-key]")?.dataset.cardKey;
-      if (card) { expand(card); setCardFocus({ key: card }); }
+      if (card) expand(card);
+      setFocusError(true);
       return;
     }
+    const run = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "run";
     setPending("save");
     setIssues(new Map());
     setGeneral([]);
     try {
       await changeWorkflow(client, { action: "register", definition });
-      changed(autoStartEnabled ? { automaticStartDisabledFor: definition.name.trim() } : undefined);
+      changed({ run: run ? definition.id : undefined, automaticStartDisabledFor: autoStartEnabled ? definition.name.trim() : undefined });
     } catch (error) {
       const fields = Array.from(editor.current?.querySelectorAll<HTMLElement>("[data-workflow-field]") ?? []);
       const messages = new Map<string, string>();
       const unmatched: WorkflowIssue[] = [];
       const cards = new Set<string>();
-      const failures = error instanceof WorkflowRefusal && error.issues.length ? error.issues
+      const failures = error instanceof WorkflowRefusal && error.issues.length ? error.issues.map(issue => ({ ...issue, message: workflowIssueText(issue) }))
         : [{ path: "$", message: messageText(error instanceof Error ? error : String(error)) }];
       for (const failure of failures) {
         const field = fields.filter(field => within(failure.path, field.dataset.workflowField!))
@@ -122,8 +140,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
       setIssues(messages);
       setGeneral(unmatched);
       setOpenCards(previous => new Set([...previous, ...cards]));
-      const [first] = cards;
-      if (first) setCardFocus({ key: first });
+      setFocusError(true);
     } finally { setPending(undefined); }
   }
 
@@ -139,7 +156,11 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   }
 
   const startTriggers = definition?.triggers ?? [];
-  const startLabel = startTriggers.length ? startTriggers.map(trigger => triggerLabel(trigger.kind)).join(" · ") : t("Manual");
+  const startLabel = startTriggers.length ? startTriggers.map(trigger => {
+    if (trigger.kind === "folder" && !trigger.folder || trigger.kind === "interval" && !Number.isFinite(trigger.minutes)
+      || trigger.kind === "daily" && !trigger.time) return triggerLabel(trigger.kind);
+    return triggerText(trigger);
+  }).join(" · ") : t("Manual");
   const inspection = hoverInspection ?? focusInspection;
   const highlight = new Set<number>();
   if (definition && inspection) {
@@ -157,20 +178,26 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   const results = new Map(lastRun?.steps.map(step => [step.id, step]));
   const automaticStartNotice = loaded && autoStartEnabled ? form + "-automatic-start" : undefined;
   return <ScreenLayout width="narrow" details={name || t("New workflow")}
-    back={{ label: t("Flows"), disabled: !!pending, onBack: close }}
-    status={automaticStartNotice && <Status tone="warning" variant="plain"
-      label={<span id={automaticStartNotice}>{t("Saving turns off automatic start. Turn it back on in the flow list.")}</span>} />}
+    back={{ label: t("Flows"), disabled: !!pending, onBack: () => {
+      if (JSON.stringify(initial.current) === JSON.stringify(definition) && !editor.current?.querySelector("[data-workflow-invalid]")) return close();
+      backButton.current = document.activeElement as HTMLElement;
+      setDiscarding(true);
+    } }}
     actions={<div className="workflow-actions">
       {id && loaded && <Button ref={removeButton} size="sm" variant="destructive" type="button" disabled={!!pending} onClick={() => {
         setRemoveError(""); setRemoving(true);
       }}>{t("Remove workflow")}</Button>}
       <Button size="sm" type="submit" form={form} disabled={!loaded || !!pending}
         aria-describedby={automaticStartNotice}>{t("Save workflow")}</Button>
+      <Button size="sm" variant="outline" type="submit" value="run" form={form} disabled={!loaded || !!pending || runDisabled}
+        aria-describedby={automaticStartNotice}>{t("Save and run")}</Button>
     </div>}>
     {!definition ? <InPlaceStatus tone={loadError ? "error" : undefined}>{t(loadError ? "Workflow information is unavailable." : "Loading…")}</InPlaceStatus>
       : <form ref={editor} id={form} className="workflow-editor" noValidate onSubmit={event => void save(event)}>
+        {automaticStartNotice && <Status tone="warning" variant="plain"
+          label={<span id={automaticStartNotice}>{t("Saving turns off automatic start. Turn it back on in the flow list.")}</span>} />}
         {general.length > 0 && <InPlaceStatus tone="error">
-          <ul className="workflow-issues">{general.map(({ path, message }, index) => <li key={index}>{path === "$" ? message : path + " · " + message}</li>)}</ul>
+          <ul className="workflow-issues">{general.map(({ message }, index) => <li key={index}>{message}</li>)}</ul>
         </InPlaceStatus>}
         <fieldset className="workflow-editor-fields" disabled={!!pending}>
           <WorkflowMap start={startLabel} highlight={highlight}
@@ -215,7 +242,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
             const result = results.get(step.id);
             return <Fragment key={step.id}>
               {addStep(index)}
-              <Card cardKey={step.id} title={(index + 1) + ". " + stepName(step, operations)}
+              <Card kind={step.kind} cardKey={step.id} title={(index + 1) + ". " + stepName(step, operations)}
                 summary={step.kind === "approval" && step.title ? t("Approval step") : undefined}
                 open={openCards.has(step.id)} toggle={toggle} hasIssue={hasIssue(path)}
                 footer={result && <LastStepResult key={lastRun?.id} step={result} openOutput={openOutput} />}
@@ -237,7 +264,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
                   {step.kind === "plugin" ? <WorkflowPluginFields step={step} path={path} options={options} operations={operations}
                     issue={issue} onChange={changeStep} unavailable={operationsUnavailable} />
                     : step.kind === "approval" ? <WorkflowApprovalFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />
-                      : <WorkflowAssistantFields step={step} path={path} issue={issue} options={options} onChange={changeStep} />}
+                      : <WorkflowAssistantFields client={client} step={step} path={path} issue={issue} options={options} onChange={changeStep} />}
                 </InspectValue.Provider>
               </Card>
             </Fragment>;
@@ -245,6 +272,8 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
           {addStep(definition.steps.length, addStepKey)}
         </fieldset>
       </form>}
+    {discarding && <UnsavedChangesDialog open pending={false} tabName={definition?.name.trim() || name || t("New workflow")}
+      hasDrafts={false} finalFocus={() => backButton.current} onCancel={() => setDiscarding(false)} onDiscard={close} />}
     {removing && <DangerConfirmation title={t("Remove “{{name}}”?", { name: name ?? definition?.name ?? "" })}
       description={t("Run history is kept.") + (hasLiveRun ? " " + t("Active runs continue with the definition they started with.") : "")}
       action={t("Remove workflow")} pending={pending === "remove"} error={removeError} returnFocus={removeButton}
@@ -267,7 +296,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
   }
 
   function addStep(index: number, key?: string) {
-    return <AddMenu label={t("Add step")} cardKey={key} items={stepKinds.map(kind => ({ kind, label: stepKindLabel(kind) }))} onAdd={kind => {
+    return <AddMenu compact label={t("Add step")} cardKey={key} items={stepKinds.map(kind => ({ kind, label: stepKindLabel(kind) }))} onAdd={kind => {
       if (!definition) return;
       const step = newStep(kind);
       const steps = definition.steps.slice();
@@ -292,17 +321,19 @@ function within(path: string, field: string) {
   return path === field || path.startsWith(field + ".") || path.startsWith(field + "[");
 }
 
-function Card({ cardKey, title, summary, open, hasIssue, toggle, actions, footer, children }: {
-  cardKey: string; title: string; summary?: string; open: boolean; hasIssue: boolean;
+function Card({ kind = "start", cardKey, title, summary, open, hasIssue, toggle, actions, footer, children }: {
+  kind?: keyof typeof kindIcons; cardKey: string; title: string; summary?: string; open: boolean; hasIssue: boolean;
   toggle(key: string): void; actions?: ReactNode; footer?: ReactNode; children: ReactNode;
 }) {
   const id = useId();
   const { t } = useTranslation();
+  const Icon = kindIcons[kind];
   return <section className="workflow-card" aria-labelledby={id + "-title"} data-card-key={cardKey} data-invalid={hasIssue || undefined}>
     <div className="workflow-card-heading">
       <Button id={id + "-title"} data-workflow-card={cardKey} variant="ghost" type="button" className="workflow-card-toggle"
         aria-expanded={open} aria-controls={id} onClick={() => toggle(cardKey)}>
         {open ? <ChevronDown /> : <ChevronRight />}
+        <Icon aria-hidden="true" />
         <span className="workflow-clip" title={title}>{title}</span>
         {!open && summary && <span className="workflow-clip text-muted-foreground" title={summary}>{summary}</span>}
         {!open && hasIssue && <span className="sr-only">{t("Check the highlighted fields.")}</span>}
@@ -314,12 +345,12 @@ function Card({ cardKey, title, summary, open, hasIssue, toggle, actions, footer
   </section>;
 }
 
-function AddMenu<Kind extends string>({ label, items, onAdd, cardKey }: {
-  label: string; items: { kind: Kind; label: string }[]; onAdd(kind: Kind): void; cardKey?: string;
+function AddMenu<Kind extends string>({ label, items, onAdd, cardKey, compact }: {
+  compact?: boolean; label: string; items: { kind: Kind; label: string }[]; onAdd(kind: Kind): void; cardKey?: string;
 }) {
   return <div className="workflow-add">
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button data-workflow-card={cardKey} type="button" size="sm" variant="outline" />}><Plus />{label}</DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button data-workflow-card={cardKey} type="button" size={compact ? "icon-sm" : "sm"} variant="outline" aria-label={label} title={label} />}><Plus />{!compact && label}</DropdownMenuTrigger>
       <DropdownMenuContent>{items.map(item => <DropdownMenuItem key={item.kind} onClick={() => onAdd(item.kind)}>{item.label}</DropdownMenuItem>)}</DropdownMenuContent>
     </DropdownMenu>
   </div>;
