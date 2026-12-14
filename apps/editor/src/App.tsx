@@ -2580,9 +2580,8 @@ function EditorApp() {
       run: () => { shortcutsReturnFocus.current = commandReturnFocus.current; setShortcutsOpen(true); } },
   ];
 
-  // Middle Activity bar group: built-in work tabs, then each plugin's primary screen.
+  const workflowItem: ActivityItem = { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" />, active: workflowsFocused, run: openWorkflows };
   const activityItems: ActivityItem[] = [{ id: "templates", label: i18n.t("Template gallery"), icon: <FileText aria-hidden="true" />, active: activeId === "templates", run: openTemplateGallery },
-    { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" />, active: workflowsFocused, run: openWorkflows },
     ...screens.filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
       const Icon = viewScreenIcon(screen.icon);
       return { id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
@@ -2627,7 +2626,7 @@ function EditorApp() {
       style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelShown ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       {!detached && <><ActivityBar explorerOpen={sidebarOpen && sidebarView === "explorer"} explorerRef={sidebarToggle} onExplorer={() => toggleSidebarView("explorer")}
         assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistant.status, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
-        items={activityItems} itemsDisabled={busy || Boolean(continuation)}
+        pinnedItem={workflowItem} items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
         settingsActive={settingsOpen} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}

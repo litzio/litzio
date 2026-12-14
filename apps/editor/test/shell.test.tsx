@@ -648,6 +648,7 @@ test("translated messages and commands follow language changes while operation i
 });
 
 const noop = () => {};
+const pinnedItem = { id: "workflows", label: "Workflows", icon: null, active: true, run: noop };
 const PATH = String.raw`C:\docs\guide.md`;
 
 test("tabs use Host paths, choose the right then left neighbour, and leave an inactive close alone", () => {
@@ -785,8 +786,11 @@ test("sidebar without a folder offers only Open folder, and the Activity bar tog
   assert.doesNotMatch(collapsed, /Open file…|Litzio/);
   assert.match(collapsed, /id="sidebar-files"[^>]*hidden/);
   assert.doesNotMatch(collapsed, /sidebar-tools|sidebar-display|aria-label="Display"/);
-  const bar = (explorerOpen: boolean) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} items={[]}
+  const bar = (explorerOpen: boolean) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} pinnedItem={pinnedItem} items={[]}
     theme="light" onThemeChange={noop} onSettings={noop} settingsActive={false} />);
+  const top = bar(true).split('class="activity-bar-separator"')[0]!;
+  assert.deepEqual([...top.matchAll(/data-activity-id="([^"]+)"/g)].map(match => match[1]), ["explorer", "workflows"]);
+  assert.match(top, /<button\b(?=[^>]*aria-label="Workflows")(?=[^>]*aria-current="page")(?![^>]*aria-(expanded|controls)=)/);
   assert.match(bar(true), /<button\b(?=[^>]*aria-label="Collapse Explorer")(?=[^>]*aria-controls="sidebar-files")(?=[^>]*aria-expanded="true")/);
   assert.match(bar(false), /<button\b(?=[^>]*aria-label="Expand Explorer")(?=[^>]*aria-controls="sidebar-files")(?=[^>]*aria-expanded="false")/);
   assert.match(bar(false), /<button\b(?=[^>]*aria-label="Settings")/);
@@ -1058,7 +1062,7 @@ test("Settings exposes the offered update without relying on color in both Explo
     i18n.changeLanguage(language);
     for (const open of [true, false]) {
       const render = (updateVersion?: string) => renderToStaticMarkup(
-        <ActivityBar explorerOpen={open} onExplorer={noop} explorerRef={{ current: null }} items={[]} theme="light" onThemeChange={noop}
+        <ActivityBar explorerOpen={open} onExplorer={noop} explorerRef={{ current: null }} pinnedItem={pinnedItem} items={[]} theme="light" onThemeChange={noop}
           onSettings={noop} settingsActive={false} updateVersion={updateVersion} />);
       assert.doesNotMatch(render(), /settings-update-dot/);
       const offered = render("0.3.0-beta.1");

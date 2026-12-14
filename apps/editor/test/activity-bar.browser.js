@@ -10,7 +10,7 @@ async (page, { closeSettingsDialog, expect }) => {
   };
   const names = ['Requirements review', 'Quality check', 'Process analysis', 'Supply documents', 'Project status report', 'References',
     'Drawing list', 'Release check', 'Meeting notes', 'Schedule', 'Glossary', 'Change history'];
-  const screenNames = ['Template gallery', 'Workflows', ...names];
+  const screenNames = ['Template gallery', ...names];
   const code = title => `export default function(React){return function Screen(){return React.createElement('p',null,${JSON.stringify(`${title} screen`)});}}`;
   await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:names.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
     icon:i === 1 ? 'Table' : '', ...(artwork[i + 1] ? {iconDigest:`d${i + 1}`} : {}), primary:true, code:code(title), codeRevision:'1'})), receipt:{outcome:'success'}}}));
@@ -38,12 +38,20 @@ async (page, { closeSettingsDialog, expect }) => {
     expect(layout).toMatchObject({beforeMore:true, aboveBottom:true, hiddenInert:true, labelsClamped:true});
     expect(layout.shown + layout.hidden).toBe(screenNames.length);
     expect(layout.hidden).toBeGreaterThan(0);
-    // Keyboard order skips hidden entries: More follows the last shown entry. Explorer and Assistant stay above every screen entry.
+    // Keyboard order skips hidden entries: More follows the last shown entry. Workflows stays above the separator.
     const assistant = bar.locator('[data-activity-id="assistant"]');
+    const workflows = bar.getByRole('button', {name:'Workflows', exact:true});
+    await expect(bar.locator('.activity-bar-group:has([data-activity-id=assistant])').getByRole('button')).toHaveText(['Explorer', 'Assistant', 'Workflows']);
     await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
     await page.keyboard.press('ArrowDown');
     await expect(assistant).toBeFocused();
-    for (let step = 0; step < layout.shown; step++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(workflows).toBeFocused();
+    await expect(workflows).toHaveAttribute('tabindex', '0');
+    for (const name of screenNames.slice(0, layout.shown)) {
+      await page.keyboard.press('ArrowDown');
+      await expect(bar.getByRole('button', {name, exact:true})).toBeFocused();
+    }
     await expect(more).not.toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(more).toBeFocused();
@@ -87,6 +95,8 @@ async (page, { closeSettingsDialog, expect }) => {
       await expect(bar.locator('.activity-bar-screens > [data-activity-item]:not([data-overflow])')).toHaveCount(0);
       await assistant.focus();
       await page.keyboard.press('ArrowDown');
+      await expect(workflows).toBeFocused();
+      await page.keyboard.press('ArrowDown');
       await expect(more).toBeFocused();
       const reach = await more.evaluate(node => {
         const item = node.getBoundingClientRect(), group = node.closest('.activity-bar').getBoundingClientRect();
@@ -127,6 +137,8 @@ async (page, { closeSettingsDialog, expect }) => {
     await page.mouse.move(720, 400);
     await expect(tooltip).toHaveCount(0);
     await assistant.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(workflows).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(gallery).toBeFocused();
     await expect(tooltip).toHaveText('Template gallery');

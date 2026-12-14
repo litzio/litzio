@@ -14,7 +14,7 @@ import { DesktopMenu } from "./DesktopDaemon.tsx";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
 
-/** One screen entry of the middle group: the Template gallery or a plugin's primary screen. */
+/** A task tab entry, pinned above the separator or in the middle group. */
 export type ActivityItem = { id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
 
 type ActivityBarProps = {
@@ -24,6 +24,7 @@ type ActivityBarProps = {
   explorerRef: RefObject<HTMLButtonElement | null>;
   /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
   assistant?: { open: boolean; status: AssistantButtonStatus; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
+  pinnedItem: ActivityItem;
   items: ActivityItem[];
   itemsDisabled?: boolean;
   theme: ThemePreference;
@@ -63,10 +64,10 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
 }
 
 /**
- * Always-visible left bar: Explorer and Assistant, screen entries, then Notifications, Settings, Color mode, Desktop menu and
+ * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode, Desktop menu and
  * connection status. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, items, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const group = useRef<HTMLDivElement>(null);
@@ -97,7 +98,8 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   }, [itemKey, language.language, explorerRef]);
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
-  const stops = ["explorer", ...(assistant ? ["assistant"] : []), ...(itemsDisabled ? [] : items.slice(0, fit).map(item => item.id)), ...(overflow && !itemsDisabled ? [MORE] : []),
+  const stops = ["explorer", ...(assistant ? ["assistant"] : []),
+    ...(itemsDisabled ? [] : [pinnedItem.id, ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
     ...(settingsDisabled ? [] : ["settings"]), "theme", ...(desktop ? ["desktop"] : [])];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
@@ -122,6 +124,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
         <MessageSquare aria-hidden="true" />
         {assistant.status ? <span className="assistant-status agent-dot" data-status={assistant.status} aria-hidden="true" /> : null}
       </BarItem> : null}
+      {itemButton(pinnedItem, false)}
     </div>
     <div className="activity-bar-separator" aria-hidden="true" />
     <div ref={group} className="activity-bar-group activity-bar-screens">
