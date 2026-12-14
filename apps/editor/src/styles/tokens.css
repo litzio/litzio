@@ -269,7 +269,8 @@
   --id-color-surface-info: var(--id-color-surface-subtle);
   --id-color-surface-danger: #fff1f0;
   --id-color-surface-warning: #fff8ed;
-  --id-color-text: #20242c;
+  --id-color-text-paper: #20242c;
+  --id-color-text: var(--id-color-text-paper);
   --id-color-text-muted: #545c68;
 
   /* Adjustable Explorer file icon colors. */
@@ -311,13 +312,16 @@
   --id-color-accent-hover: #6d2c69;
   --id-color-interaction-soft: var(--id-color-surface-selected);
   --id-color-border: #d9dde4;
-  --id-color-border-subtle: #e7eaf0;
+  --id-color-border-subtle-paper: #e7eaf0;
+  --id-color-border-subtle: var(--id-color-border-subtle-paper);
   --id-color-border-strong: #bbc2cd;
   /* Recognizable fields and outlined input-like controls; >=3:1 on adjacent surfaces. */
   --id-color-border-control: #7b8390;
   --id-color-border-focus: var(--id-color-interaction);
-  --id-color-success: #14734b;
-  --id-color-danger: #a12b32;
+  --id-color-success-paper: #14734b;
+  --id-color-success: var(--id-color-success-paper);
+  --id-color-danger-paper: #a12b32;
+  --id-color-danger: var(--id-color-danger-paper);
   --id-color-info: var(--id-color-text-muted);
   --id-color-warning-paper: #875717;
   --id-color-warning: var(--id-color-warning-paper);
