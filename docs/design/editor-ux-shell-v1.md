@@ -215,7 +215,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, plugin screens, Template gallery and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, plugin screens, Workflows and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -1490,7 +1490,7 @@ Highlights are view decorations like [Find](#find-in-document-1982): they change
 state, Undo history, save edit or recovery snapshot, and are not part of copied content, printing or anything
 sent to the assistant. They show in a document tab's Read and Edit views, plugin document views
 (`ui.DocumentView`, `ui.LinkedDocumentView`) and comparisons, each resolving the set by its document path; Source,
-text-mode tabs and template previews show none. A current Find match keeps its own face over a highlighted word.
+text-mode tabs show none. A current Find match keeps its own face over a highlighted word.
 
 PDF tabs use the same matching rules and resolve the set by PDF path, with the containing folder's default as a fallback.
 Matches stay inside one pdf.js text fragment and never span fragments or lines.
@@ -1858,7 +1858,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   status's only place and the title-strip Assistant button only opens and closes the Assistant panel; in
   [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
   status name instead. Workflows opens or selects its task tab and stays above the separator, outside More.
-- **Middle group:** Template gallery, then each plugin's primary screen in the screen list's order.
+- **Middle group:** Each plugin's primary screen in the screen list's order. When there are no primary screens, the bar omits the separator above this group.
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
@@ -1897,10 +1897,10 @@ Tab stop (`role="toolbar"`, vertical): Up/Down move between items and wrap, Home
 last item, Enter/Space run the item, and the last focused item is the Tab stop. The connection status is
 not an item. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
-Command Center keeps its Explorer, screen, Template gallery, Workflows and Settings commands, and has a matching
+Command Center keeps its Explorer, screen, Workflows and Settings commands, and has a matching
 Expand / Collapse Assistant roster command in the main window.
-Korean captures with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
-[1440 dark](assets/activity-bar-2484/dark.png) and [1440×640 More](assets/activity-bar-2484/more.png).
+Korean captures [without screens](assets/activity-bar-2484/empty.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
+[1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
 This is shell interaction only; no Core semantic operation or CLI command is needed.
 
 ## Localized feature samples (#528)
@@ -2078,15 +2078,6 @@ absent, the version label and value are omitted.
 배포 제거 화면은 1440px 영문 밝은 테마의 [목록 행](assets/plugin-unpublish-2245/row-1440-light.png)과 [확인창](assets/plugin-unpublish-2245/confirm-1440-light.png)을 기준으로 한다.
 [1920×1080 목록 행](assets/plugin-unpublish-2245/row-1920-light.png) · 640px 한국어 어두운 테마의 [목록 행](assets/plugin-unpublish-2245/row-640-dark-ko.png)과 [확인창](assets/plugin-unpublish-2245/confirm-640-dark-ko.png)
 
-## Template gallery task tab (#936)
-
-The Activity bar and command center open a single Template gallery tab in the existing
-editor groups. It can be closed or moved like Settings, without a document Save,
-recovery record or Outline. Reentry selects its owning group; other document tabs
-retain their draft and scroll state. The command center also provides Save as
-template… for a saved native document. The [template contract](document-templates-v1.md#editor-gallery-phase-2)
-owns card preview, name errors, folder access and creation behavior.
-
 ## Assistant roster (#2344 / #2351)
 
 In the main window, the Sidebar has a second view, the Assistant roster, chosen with the Activity bar's
@@ -2180,8 +2171,7 @@ it overlays the document beside the Activity bar, from the title strip to the bo
 existing width, surface and shadow. The document keeps all space beside the 72px Activity bar (568px at
 the minimum 640px window); Explorer expansion consumes no extra document width.
 
-File activation (including PDF), task navigation (Template
-gallery and plugin screens), outside pointer and Escape dismiss the
+File activation (including PDF), task navigation (Workflows and plugin screens), outside pointer and Escape dismiss the
 overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
 to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
 control may take focus through its normal action. Portalled menus, dialogs and the

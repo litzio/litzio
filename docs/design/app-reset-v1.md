@@ -7,7 +7,7 @@
 
 ## 목표와 제거기의 경계
 
-처음 설치한 것처럼 깨끗한 상태로 되돌리며 Litzio 소유 저장소의 사용자 데이터도 남기지 않는다. 템플릿·스킬·편집된 샘플·로컬 대화·설정·secret·복구는 모두 삭제 대상이다.
+처음 설치한 것처럼 깨끗한 상태로 되돌리며 Litzio 소유 저장소의 사용자 데이터도 남기지 않는다. 스킬·편집된 샘플·로컬 대화·설정·secret·복구는 모두 삭제 대상이다.
 
 현재 [packageConfiguration](../../apps/desktop/scripts/package.ts)은 `deleteAppDataOnUninstall: false`이며 [NSIS helper](../../apps/desktop/installer/cli.nsh)는 앱 데이터·updater cache를 보존한다. 따라서 현재 제거·재설치만으로 이 목표를 충족한다고 주장하지 않는다. 초기화는 설치물과 CLI 통합을 유지하면서 앱 소유 데이터를 비우는 별도 작업이다. 설치·제거 정책은 바꾸지 않는다.
 
@@ -39,7 +39,6 @@ Windows에서 profile·cache를 생략하면 공식 기본 위치를 사용한�
 | --- | --- | --- |
 | Desktop 데이터 | `%APPDATA%/litzio`, 명시한 `--user-data-dir` 우선 | preferences, logs, 모든 버전의 편집 sample, Chromium storage·복구 포함 전체 내용 |
 | Host 전체 저장소 | `LITZIO_DATA_DIR` 또는 설치본 `~/.litzio`, 개발 실행 checkout의 `.litzio-dev` | 알려진 항목만 보존 예외로 거르지 않고 전체 내용 제거; 중단된 쓰기와 추가 사용자 데이터도 포함 |
-| 템플릿 | `<Host base>/templates` | 전체 제거; 번들 기본 템플릿은 다음 시작에서도 제공 |
 | AI 설정 | `<Host base>/assistant.json` 또는 `LITZIO_ASSISTANT_SETTINGS_FILE` | 파일과 UUID 임시 sibling 제거 |
 | 플러그인 등록·신뢰·설정 | `<Host base>/plugins.json` 또는 `LITZIO_PLUGINS_SETTINGS_FILE` | 파일과 UUID 임시 sibling 제거 |
 | secret | 실제 plugins 설정 파일 경로 + `.secrets` | DPAPI 암호문 전체 제거; 복호화/값 출력 없음 |
@@ -90,7 +89,7 @@ Desktop 경로:
 
 주된 보호 계층을 나누며 같은 파일 삭제 사례를 브라우저에서 반복하지 않는다.
 
-- [파일 fixture](../../apps/desktop/test/reset-storage.test.ts): override·모든 데이터 분류·빈 폴더 옵션·중첩 삭제·외부 문서/artifact·junction·실패/잔존 결과. 정상 startup의 실제 templates/settings/skills/sample loader로 초기화 후와 깨끗한 최초 실행 결과를 비교한다. 실제 AI 호출은 없다.
+- [파일 fixture](../../apps/desktop/test/reset-storage.test.ts): override·모든 데이터 분류·빈 폴더 옵션·중첩 삭제·외부 문서/artifact·junction·실패/잔존 결과. 정상 startup의 실제 settings/skills/sample loader로 초기화 후와 깨끗한 최초 실행 결과를 비교한다. 실제 AI 호출은 없다.
   custom Desktop profile과 별도 OS 앱 데이터의 무관한 logs ancestor junction도 검사한다. 수정 전에는 불필요한 경로 preflight로 전체 거부됐고, 수정 후 현행 profile·Host base·assistant cwd의 canary는 제거하면서 외부 로그와 junction을 보존한다. 기존 위험 root/junction 사전 거부 검사는 유지한다. 새 subprocess·전수 조합 없이 기존 파일 검사에 한 대표 사례를 추가했으며 Windows 단독 약 20ms다. home과 APPDATA/XDG를 fixture로 격리해 실제 사용자 앱 데이터는 사용하지 않는다.
 - [gate fixture](../../apps/desktop/test/reset-guard.test.ts): 여러 actor 역할·새 writer·PID 세대·중단된 exclusive와 종료 실패 보호. 손상된 optional-cleanup SystemRoot에서도 필수 OS identity 확인이 되고 호출자 환경은 바꾸지 않는지 확인한다. Windows에서는 실제 자식 프로세스로 다음을 확인한다. 연 actor는 그 PID의 OS 조회 없이 초기화를 막는다. 등록의 세 단계(빈 파일 생성 뒤, 내용을 쓴 뒤 열기 전, 연 뒤 확인 전)에서 멈춘 writer는 살아 있는 동안 초기화를 막는다. 강제 종료하면 파일이 남고 다음 초기화가 회수한다. 살아 있는 다른 프로세스가 PID를 재사용한 기록은 회수한다. 잠금 없는 살아 있는 writer는 파일 생성 시각을 과거로 바꿔도 거부된다. 주입한 생성 시각으로는 다음을 확인한다. 시작 근사값보다 늦게 생긴 PID는 회수한다. 여유 안의 생성 시각, 알 수 없거나 비교할 수 없는 생성 시각, 조회 실패(ENOENT 포함), 비었거나 깨진 기록, 시작 근사값이 없거나 깨진 기록은 거부하고 기록을 남긴다. 종료된 PID의 기록은 조회 없이 회수한다. 자식 프로세스 6개가 필요하다. 종료와 OS 핸들 정리는 인메모리로 대체할 수 없다. Windows 로컬에서 합계 약 3초다.
 - [CLI fixture](../../packages/cli/test/app-reset.test.ts): 공용 작업 호출·검토 revision/명시 확인·live/불명확 owner 거부와 최초 설정 복원. 임시 경로만 삭제한다.

@@ -20,7 +20,7 @@
 | `protocol` | `litzio`; Desktop의 `litzio://app` origin |
 | `folders.desktopData` | `litzio`; `%APPDATA%\litzio`의 설정·sample·로그·Chromium 저장소 |
 | `folders.cli` | `litzio`; `%LOCALAPPDATA%\litzio\bin`의 opt-in CLI와 제거 진단 |
-| `folders.shared` | `.litzio`; 공식 AI 설정과 templates의 공용 상위 폴더 |
+| `folders.shared` | `.litzio`; 공식 AI 설정과 플러그인의 공용 상위 폴더 |
 | `cliCommand` | `litzio`; 생성 npm manifest의 bin, Desktop shim·충돌 탐지·도움말·버전 출력 |
 | `storagePrefix` | `litzio`; localStorage 키와 `litzio-recovery-v3` IndexedDB |
 | `defaultPluginSource` | `https://github.com/litzio/plugins/releases/latest/download/`; 공식 배포처로 제공할 절대 폴더 경로 또는 HTTP(S) 폴더 주소 |

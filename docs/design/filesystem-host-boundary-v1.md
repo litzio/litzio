@@ -729,10 +729,6 @@ new Core or CLI operation.
 
 Open, Reload, Save, Source and asset creation share Core's [native contract](document-support-v1.md). New file serializes `createDocument()`. Rejected Open/Reload returns diagnostics without installing a document model or changing existing editor work. `/api/block-source` and source-replacement replay are removed.
 
-## Document templates (#936)
-
-The shared handler exposes the [template catalog, preview and save routes](document-templates-v1.md#host-api-for-the-gallery-and-assistant). Existing `PUT /api/document` additionally accepts `template` and `language` to create through Core with the same Root and exclusive-write boundaries. The fixed app-owned template directory is a separate capability, not a caller-selected document Root.
-
 ## Root identity metadata
 
 Existing folder responses include an opaque rootId computed from the chosen directory’s bigint file identity (dev, ino, birthtimeMs), after RootAccess and real-path checks. Plugin document opening rechecks that identity before the existing document-open callback; missing, changed or unknown bindings remain unavailable. This metadata grants no additional filesystem access or Host persistence.

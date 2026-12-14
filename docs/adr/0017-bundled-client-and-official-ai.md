@@ -32,7 +32,7 @@ AI 에이전트는 기본 포함 플러그인에서 daemon의 공식 기능으�
 
 Desktop은 앱에 번들된 UI를 로드한다. 문서·AI 등 코어 Host 작업과 자산 접근은 HTTP Host API를 사용한다. Desktop bridge는 daemon 탐색·시작·종료·연결 정보와 기존 OS shell 기능을 유지하되 별도 문서 Host 경로가 되지 않는다. daemon은 브라우저용 웹 UI를 계속 제공한다.
 
-Editor의 모든 Host 호출과 렌더링 URL은 대상 Host를 아는 Host 클라이언트를 거친다. 문서·폴더·복구·템플릿·비서 API와 폴링, 문서 이미지·미리보기 등 코어 자산 URL을 포함한다. 원문의 상대 URI는 보존하고 렌더링 경계에서 Host 주소를 적용한다. 문서에 daemon 절대 주소를 저장하지 않는다. 앱 UI의 BASE_URL을 Host 주소로 간주하지 않는다.
+Editor의 모든 Host 호출과 렌더링 URL은 대상 Host를 아는 Host 클라이언트를 거친다. 문서·폴더·복구·비서 API와 폴링, 문서 이미지·미리보기 등 코어 자산 URL을 포함한다. 원문의 상대 URI는 보존하고 렌더링 경계에서 Host 주소를 적용한다. 문서에 daemon 절대 주소를 저장하지 않는다. 앱 UI의 BASE_URL을 Host 주소로 간주하지 않는다.
 
 이 ADR의 #1150 전환 대상은 같은 PC의 로컬 daemon 하나다. daemon 중단 중에도 번들 화면과 연결 상태가 남아야 한다. ADR-0016의 수동 다시 연결·주체별 종료·명시적 종료, 제품/프로토콜 버전 정책과 Host 실패 시 로컬 재실행 금지는 유지한다.
 

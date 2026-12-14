@@ -207,9 +207,8 @@ The #1128 assistant launcher is separate from this optional integration. Before
 Codex launch, the Host prepends an assistant-cwd private bin to that child PATH,
 using the bundled CLI and Electron RunAsNode. It works while this setting is off;
 no user/system PATH or registry is changed. Source Desktop instead uses the source
-CLI with tsx. See [template operations](document-templates-v1.md#shared-host-operations-and-assistant-1128).
-The existing packaged CLI CI exercises one template read through that launcher
-before enabling the optional integration. Local packaging is not part of #1128 verification.
+CLI with tsx. Packaged CLI CI runs `create --help` through the private launcher
+before enabling the optional integration.
 
 Settings exposes **Command-line tools (CLI)** only when the Desktop bridge exists. The initial
 state is Off; neither setup nor update adds anything to PATH. Enabled reports On, while
@@ -301,10 +300,6 @@ Long-running `daemon run`, actual console Ctrl+C and all `%`/`^`/`!` argument co
 Real Settings captures with a Desktop bridge mock: [1440px](../reviews/assets/desktop-cli-604/settings-1440.png)
 and [640px](../reviews/assets/desktop-cli-604/settings-640.png). These show the Korean initial Off
 state and existing Settings layout; the mock does not establish native registry/install behavior.
-
-## Document templates (#936)
-
-Desktop uses the HTTP daemon's shared [template catalog and creation routes](document-templates-v1.md#host-api-for-the-gallery-and-assistant) through its fixed Host client. The `litzio://app` protocol serves only bundled static UI. User templates use the daemon's `hostPaths(run).templates`; default ko/en templates remain read-only bundled Markdown resources rather than startup copies. Packaged execution is CI-only.
 
 ## Native sample
 
