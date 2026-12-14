@@ -320,7 +320,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
                     const menuItem = <DropdownMenuItem key={action.id} aria-disabled={action.disabled || undefined}
                       disabled={action.disabled && !action.disabledReason} closeOnClick={!action.disabled}
                       className={`${action.danger ? "text-destructive" : ""} ${action.disabledReason ? "opacity-50" : ""}`}
-                      onClick={() => { if (!action.disabled) action.run(); }}>{action.icon}{action.label}</DropdownMenuItem>;
+                      onClick={() => { if (!action.disabled) action.run?.(); }}>{action.icon}{action.label}</DropdownMenuItem>;
                     return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={menuItem} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : menuItem;
                   })}
                 </DropdownMenuContent>
