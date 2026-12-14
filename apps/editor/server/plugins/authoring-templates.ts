@@ -23,7 +23,7 @@ export function authoringTemplate(template: "screen" | "chart") {
       if (attempt === sequence.current) setItems([{id: "load:" + attempt, severity: "error", message: error.message}]);
     }
   }
-  return <ui.ScreenLayout status={<ui.Status variant="plain" tone="neutral" label={task ? "불러옴" : "준비"}/>} actions={<ui.Button onClick={load}>작업 불러오기</ui.Button>}>
+  return <ui.ScreenLayout description="검토할 작업 한 건을 불러옵니다." status={<ui.Status variant="plain" tone="neutral" label={task ? "불러옴" : "준비"}/>} actions={<ui.Button variant="default" onClick={load}>작업 불러오기</ui.Button>}>
     <ui.Notifications items={items}/>
     {task ? <p>{task}</p> : <ui.EmptyState title="불러온 작업이 없습니다"/>}
   </ui.ScreenLayout>;
@@ -77,8 +77,8 @@ export function authoringTemplate(template: "screen" | "chart") {
     </ui.Toolbar>
     <ui.Toolbar>
       <ui.SummaryCard label="합계" value={values.reduce((a,b)=>a+b,0)}/>
+      <ui.SummaryCard label="측정 개수" value={values.length}/>
     </ui.Toolbar>
-    <ui.Row kind="fact" label="측정 개수">{values.length}</ui.Row>
     <ui.Chart kind={kind} title="측정값" data={rows} xKey="time" yKey="value" baseline={15}/>
     <ui.DataTable title="측정값" rows={rows} columns={["time","value"]} labels={{time:"시점",value:"측정값"}} fields={{time:{type:"number"},value:{type:"number"}}}/>
     </>}
