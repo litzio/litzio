@@ -267,6 +267,7 @@
   --id-color-surface-selected: #f6eaf5;
   --id-color-surface-selected-hover: #f0e2ee;
   --id-color-surface-info: var(--id-color-surface-subtle);
+  --id-color-surface-success: #e8f7ef;
   --id-color-surface-danger: #fff1f0;
   --id-color-surface-warning: #fff8ed;
   --id-color-text-paper: #20242c;
@@ -438,6 +439,7 @@
   --id-color-surface-pressed: #37404d;
   --id-color-surface-selected: #432e40;
   --id-color-surface-selected-hover: #50384c;
+  --id-color-surface-success: #1e3c34;
   --id-color-surface-danger: #422b30;
   --id-color-surface-warning: #3e3323;
   --id-color-text: #edf0f5;
