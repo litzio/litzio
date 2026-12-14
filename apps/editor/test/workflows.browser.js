@@ -33,6 +33,11 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   };
   const mapCapture = (name, width, height, theme) => capture(name, width, height, theme, "workflows-2421");
   const map = panel.getByRole("region", { name: "Flow map", exact: true });
+  const expectMapFits = async () => {
+    for (const area of [map, panel.locator(".workflow-surface")]) {
+      expect(await area.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    }
+  };
   const triggers = async () => {
     const steps = [{ id: "review", kind: "approval", title: "Review" }];
     const folder = { kind: "folder", folder: pluginFixture.folder, extensions: [".wav", ".m4a"] };
@@ -127,12 +132,20 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     await page.getByRole("menuitem", { name: item, exact: true }).click();
   };
   const save = () => panel.getByRole("button", { name: "Save workflow", exact: true }).click();
+  const followUp = [
+    { id: "assign", kind: "assistant", permission: "read-only", output: "/reports/tasks.md",
+      prompt: "List all action items from the approved meeting notes with the responsible team, due date, dependencies and outstanding questions for each task." },
+    { id: "confirm", kind: "approval", title: "Confirm the assigned owners and deadlines before distribution" },
+    { id: "publish", kind: "assistant", permission: "read-only", output: "/reports/agenda.md",
+      prompt: "Prepare the next meeting agenda from the confirmed action items and any outstanding questions." },
+  ];
   const imported = { id: "imported", name: "Imported flow", triggers: [
     { kind: "interval", minutes: 15 }, { kind: "daily", time: "09:30", days: ["mon"] },
   ], steps: [
     { id: "summary", kind: "assistant", permission: "read-only", prompt: "Prepare notes for {{trigger.topic}}", output: "/reports/notes.md",
       provider: "codex", model: "fixture-model", effort: "low" },
     { id: "review", kind: "approval", title: "Review notes" },
+    ...followUp,
   ] };
   const registeredImport = pluginFixture.registerWorkflow ? pluginFixture.registerWorkflow(imported)
     : await workflow({ action: "register", definition: imported });
@@ -152,6 +165,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const reviewCard = panel.getByRole("region", { name: /^2\. Review notes/ });
   const reviewToggle = reviewCard.getByRole("button", { name: /^2\. Review notes/ });
   await expect(reviewToggle).toHaveAttribute("aria-expanded", "false");
+  await expectMapFits();
   await map.getByRole("button", { name: "2. Review notes", exact: true }).click();
   await expect(reviewToggle).toBeFocused();
   await expect(reviewToggle).toHaveAttribute("aria-expanded", "true");
@@ -170,7 +184,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(saveNotice).toBeVisible();
   await saveNotice.getByRole("button", { name: "Dismiss notification" }).click();
   const { workflow: editedImport } = await workflow({ action: "show", id: imported.id });
-  expect(editedImport).toEqual({ ...imported, steps: [imported.steps[0], { ...imported.steps[1], title: "Review the summary" }] });
+  expect(editedImport).toEqual({ ...imported, steps: [imported.steps[0], { ...imported.steps[1], title: "Review the summary" }, ...followUp] });
   await workflow({ action: "remove", id: imported.id });
 
   const buildName = "Recording summary";
@@ -516,7 +530,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const timestamp = new Date().toISOString();
   const { runs: before, receipt } = await workflow({ action: "runs" });
   const assistantRun = { id: "summary-run", workflow: "summary", name: "Meeting summary", step: "summary",
-    stepCount: 3, stepNumber: 3, startedAt: timestamp, title: "Summarize the approved notes",
+    stepCount: 3 + followUp.length, stepNumber: 3, startedAt: timestamp, title: "Summarize the approved notes",
     state: "running", createdAt: timestamp, queuedAt: timestamp, assistant: { conversationId: assistantId, waitingFor: "permission" } };
   const preparing = { id: "prepare-run", workflow: "meeting", name: "Meeting notes", step: "prepare", operation,
     stepCount: 2, stepNumber: 1, state: "running", startedAt: timestamp, createdAt: timestamp, queuedAt: timestamp };
@@ -526,6 +540,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
     if (action === "run-show" && run === assistantRun.id) {
       return route.fulfill({ json: { receipt, run: { ...assistantRun, trigger: {}, definition: { steps: [
         { id: "prepare", kind: "plugin", operation }, approval, { ...assistantStep, prompt: "Summarize the approved notes" },
+        ...followUp,
       ] }, steps: [
         { id: "prepare", state: "succeeded", startedAt: timestamp, endedAt: timestamp },
         { id: approval.id, state: "succeeded", title: approval.title, startedAt: timestamp, endedAt: timestamp },
@@ -571,6 +586,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await runs.getByRole("button", { name: "Meeting summary", exact: true }).click();
   await expect(steps.getByRole("button", { name: "Open conversation", exact: true })).toBeVisible();
   await expect(map.getByRole("button", { name: "3. Summarize the approved notes" })).toBeVisible();
+  await expectMapFits();
   await expect(steps.getByText("Summarize the approved notes", { exact: true })).toBeVisible();
   if (screenshots) {
     await expect(map.getByRole("button", { name: "1. Prepare recording" })).toBeVisible();
