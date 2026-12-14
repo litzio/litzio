@@ -40,8 +40,8 @@ names, and normal NSIS removal asks the installed app to unregister its own item
 
 Only that login invocation keeps the initial window hidden through paint and startup timeouts.
 The live Editor, daemon connection and updater start normally. Until first open, the tray reports
-a failed daemon connection or an unseen available update. Opening and quitting use the same
-window and protections as close to tray.
+a failed daemon connection and announces each unseen update version only once per run.
+Opening and quitting use the same window and protections as close to tray.
 
 ### Close to tray (#1448)
 

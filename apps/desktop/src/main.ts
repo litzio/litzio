@@ -743,14 +743,17 @@ if (login.removing) {
     autoUpdater.logger = { info: (m: unknown) => log(`updater: ${String(m)}`), warn: (m: unknown) => log(`updater warning: ${String(m)}`),
       error: (m: unknown) => log(`updater error: ${String(m)}`), debug: () => {} };
     const unsupported = updatesUnsupported(autoUpdater);
+    const announcedVersions = new Set<string>();
     updates = new UpdateController(autoUpdater as unknown as UpdaterPort, {
       installed: app.getVersion(),
       channel: preferences.channel,
       ...(unsupported ? { unsupported } : {}),
       emit: (state) => {
         if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
-        if (startHidden && state.phase === "available" && state.version !== preferences.seenUpdate) {
-          tray?.displayBalloon({ iconType: "info", title: brand.name.ko,
+        if (startHidden && tray && state.phase === "available" &&
+            state.version !== preferences.seenUpdate && !announcedVersions.has(state.version)) {
+          announcedVersions.add(state.version);
+          tray.displayBalloon({ iconType: "info", title: brand.name.ko,
             content: `새 버전 ${state.version}이 있습니다. 트레이에서 ‘열기’를 선택해 설정에서 확인하세요.` });
         }
       },

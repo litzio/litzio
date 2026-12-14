@@ -128,6 +128,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     check: Parameters<Session["setPermissionCheckHandler"]>[0];
   } = { request: null, check: null };
   const require = createRequire(import.meta.url);
+  let emitUpdate!: (state: UpdateState) => void;
   const dependencies: Record<string, unknown> = {
     "./detached-windows.ts": detachedWindows,
     "./provider-session-log.ts": { openProviderSessionLog: async () => assert.fail("Provider logs must not open during startup.") },
@@ -188,8 +189,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", seenUpdate: null, backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
     "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
-      constructor(_updater: unknown, private config: { emit(state: UpdateState): void }) {}
-      start() { if (options.update?.phase === "available") this.config.emit(options.update); }
+      constructor(_updater: unknown, config: { emit(state: UpdateState): void }) { emitUpdate = config.emit; }
+      start() { if (options.update?.phase === "available") emitUpdate(options.update); }
       stop() {}
       beginInstall() { return { version: "0.3.0-beta.1" }; }
       cancelInstall() { daemonCalls.push("cancel-install"); }
@@ -229,7 +230,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {},
   }, ...args);
   return { loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
-    permissions,
+    permissions, emitUpdate,
     seen: (version: unknown, trusted = true) => handlers.get("desktop:seen-update")!({ sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {} }, version), exits: () => exits, quits: () => quits };
 }
 
@@ -319,6 +320,12 @@ test("login keeps the live Editor hidden until an explicit open or quit", async 
   const login = { packaged: true, args: ["litzio-launch-at-login"] };
   const h = await start({ ...login, update: { phase: "available", version: "0.3.0", prerelease: false } });
   assert.match(h.trays[0].balloons[0].content, /0\.3\.0/);
+  for (const version of ["0.3.0", "0.4.0", "0.3.0"]) {
+    h.emitUpdate({ phase: "checking" });
+    h.emitUpdate({ phase: "available", version, prerelease: false });
+  }
+  assert.equal(h.trays[0].balloons.length, 2, "each version is announced once per run");
+  assert.match(h.trays[0].balloons[1].content, /0\.4\.0/);
   h.appearance();
   h.window.emit("ready-to-show");
   assert.equal(h.window.shows, 0);
