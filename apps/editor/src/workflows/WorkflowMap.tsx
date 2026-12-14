@@ -8,8 +8,9 @@ export const kindIcons = { start: Play, plugin: Plug, approval: Hand, assistant:
 
 type MapStep = { id: string; kind: Step["kind"]; label: string; status?: ReactNode };
 
-export function WorkflowMap({ start, steps, openStep, openCard, highlight, onInspect }: {
+export function WorkflowMap({ start, steps, currentStep, openStep, openCard, highlight, onInspect }: {
   start: string; steps: MapStep[];
+  currentStep?: string;
   openStep?: (id: string) => void;
   openCard?: (id?: string) => void;
   highlight?: Set<number>;
@@ -19,8 +20,8 @@ export function WorkflowMap({ start, steps, openStep, openCard, highlight, onIns
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   return <section className="workflow-map" aria-label={t("Flow map")}>
-    <div className="workflow-map-title type-section-title" aria-hidden="true">{t("Flow map")}</div>
-    <Button className="workflow-map-toggle" type="button" size="sm" variant="ghost"
+    <div className={`workflow-map-title ${openStep ? "type-group-title" : "type-section-title"}`} aria-hidden="true">{t("Flow map")}</div>
+    <Button className={openStep ? "workflow-map-toggle type-group-title" : "workflow-map-toggle"} type="button" size="sm" variant="ghost"
       aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
       {expanded ? <ChevronDown /> : <ChevronRight />}
       {t("Flow map · {{count}} steps", { count: steps.length })}
@@ -36,7 +37,7 @@ export function WorkflowMap({ start, steps, openStep, openCard, highlight, onIns
     const title = <><Icon aria-hidden="true" /><span className="workflow-clip">{label}</span></>;
     const color = valueChipColors[index % valueChipColors.length];
     return <li key={key ?? 0} className="workflow-map-node">
-      <div className="workflow-map-item" data-color={color} data-highlighted={highlight?.has(index) || undefined}
+      <div className="workflow-map-item" aria-current={key && key === currentStep ? "step" : undefined} data-color={color} data-highlighted={highlight?.has(index) || undefined}
         onPointerEnter={() => onInspect?.("pointer", index)} onPointerLeave={() => onInspect?.("pointer")}>
         {openCard || (key && openStep)
           ? <Button type="button" variant="ghost" size="sm" className="workflow-map-label" title={index === 0 ? start : label}

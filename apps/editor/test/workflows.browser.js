@@ -445,14 +445,31 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(editFlow(buildName)).toBeHidden();
   await expect(waiting.getByRole("button", { name: /meeting-notes\.md$/ })).toBeVisible();
   await waiting.getByRole("button", { name: "Run details", exact: true }).click();
+  const steps = panel.getByRole("region", { name: "Steps", exact: true });
   const review = panel.getByRole("region", { name: "Check recording", exact: true });
   await expect(review.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
   await expect(review.getByRole("button", { name: /meeting-notes\.md$/ })).toBeVisible();
+  const message = steps.getByText("Confirm the notes for Monday before sending the summary.");
+  await expect(message).toBeHidden();
+  expect(await steps.ariaSnapshot()).toContain("Waiting for approval");
+  await steps.getByText("Check recording", { exact: true }).click();
+  await expect(message).toBeVisible();
   await review.getByRole("button", { name: /meeting-notes\.md$/ }).click();
   await expect(groups).toHaveCount(2);
   await expect(groups.last()).toHaveAttribute("data-focused", "true");
   await expect(groups.last().getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
   await expect(review).toBeVisible();
+  const cancelRun = panel.getByRole("button", { name: "Cancel run", exact: true });
+  const back = panel.getByRole("button", { name: "Back to Runs", exact: true });
+  const middle = async locator => {
+    const { y, height } = await locator.boundingBox();
+    return y + height / 2;
+  };
+  const headerY = await middle(back);
+  for (const control of [cancelRun, panel.locator("header").getByText("Waiting for approval", { exact: true })]) {
+    expect(Math.abs(await middle(control) - headerY)).toBeLessThan(2);
+  }
+  await expectMapFits();
   await closeOutput.press("Enter");
   await expect(outputTab).toHaveCount(0);
   await map.getByRole("button", { name: /^1\./ }).click();
@@ -466,7 +483,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(review).toBeVisible();
   await workflowTab.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to other group", exact: true }).click();
-  await panel.getByRole("button", { name: "Approve", exact: true }).click();
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(map.getByText("Succeeded", { exact: true })).toHaveCount(2);
   await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
   await expect(runs.getByRole("button", { name: buildName, exact: true })).toBeVisible();
@@ -511,7 +528,6 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(waiting).toBeHidden();
   await expect(bell).toHaveAccessibleDescription("Notifications: none");
   await runs.getByRole("button", { name: "Meeting notes", exact: true }).click();
-  const steps = panel.getByRole("region", { name: "Steps", exact: true });
   await map.getByRole("button", { name: "1. Prepare recording" }).click();
   await expect(steps.getByText("Step input", { exact: true })).toBeVisible();
   await expect(steps.getByText("Step result", { exact: true })).toBeVisible();
@@ -571,6 +587,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
         { id: "prepare", state: "succeeded", startedAt: timestamp, endedAt: timestamp },
         { id: approval.id, state: "succeeded", title: approval.title, startedAt: timestamp, endedAt: timestamp },
         { id: assistantStep.id, state: "running", assistant: assistantRun.assistant, startedAt: timestamp },
+        ...followUp.map(({ id }) => ({ id, state: "queued" })),
       ] } } });
     }
     return route.continue();
@@ -613,6 +630,8 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(steps.getByRole("button", { name: "Open conversation", exact: true })).toBeVisible();
   await expect(map.getByRole("button", { name: "3. Summarize the approved notes" })).toBeVisible();
   await expectMapFits();
+  const progress = await steps.ariaSnapshot();
+  for (const state of ["Succeeded", "Running", "Queued"]) expect(progress).toContain(state);
   await expect(steps.getByText("Summarize the approved notes", { exact: true })).toBeVisible();
   if (screenshots) {
     await expect(map.getByRole("button", { name: "1. Prepare recording" })).toBeVisible();
@@ -628,11 +647,11 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await workflow({ action: "remove", id: "summary" });
 
   const clean = async () => {
-    await workflow({ action: "cancel", run: second.id });
+    if (screenshots) await workflow({ action: "cancel", run: second.id });
     await workflow({ action: "remove", id: definition.id });
     await post("/api/plugins", { action: "unregister", id: "fixture.workflow" });
   };
-  if (!screenshots) { await clean(); return; }
+
   if (await center.getAttribute("data-presentation") !== "closed") await bell.click();
   const failed = { id: "unavailable", name: "Recording check", steps: [
     { id: "prepare", kind: "plugin", operation, input: { name: "Unavailable recording" } },
@@ -642,7 +661,18 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await runs.getByRole("button", { name: failed.name, exact: true }).click();
   await expect(panel.getByRole("region", { name: "Steps" }).getByText(/Plugin operation failed/)).toBeVisible();
   await expect(map.getByText("1. Prepare recording", { exact: true })).toBeVisible();
+  expect(await steps.ariaSnapshot()).toContain("Failed");
   await capture("detail-failed-1440-light");
+  if (!screenshots) {
+    await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
+    await waiting.getByRole("button", { name: "Run details", exact: true }).click();
+    await panel.getByRole("region", { name: approval.title, exact: true }).getByRole("button", { name: "Reject" }).click();
+    await expect(map.getByText("Cancelled", { exact: true })).toBeVisible();
+    await expect.poll(async () => (await workflow({ action: "run-show", run: second.id })).run.state).toBe("cancelled");
+    await workflow({ action: "remove", id: failed.id });
+    await clean();
+    return;
+  }
 
   await page.evaluate(prefix => localStorage.setItem(prefix + ".uiLanguage", "ko"), brand.storagePrefix);
   await page.setViewportSize({ width: 640, height: 900 });

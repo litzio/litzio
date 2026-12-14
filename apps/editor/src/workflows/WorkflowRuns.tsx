@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Circle, Clock, LoaderCircle, X, CircleAlert } from "lucide-react";
 import type { WorkflowRun, WorkflowRunState, WorkflowRunSummary, WorkflowStepRecord } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Row, Section } from "../components/ui/row.tsx";
@@ -21,9 +21,18 @@ const states = {
   interrupted: ["Interrupted", "warning"],
 } as const satisfies Record<WorkflowRunState, readonly [string, string]>;
 
-export function RunStatus({ state }: { state: WorkflowRunState }) {
+export function RunStatus({ state, variant = "plain" }: { state: WorkflowRunState; variant?: "plain" | "tinted" }) {
   const [label, tone] = states[state];
-  return <Status variant="plain" label={i18n.t(label)} tone={tone} />;
+  return <Status variant={variant} label={i18n.t(label)} tone={tone} />;
+}
+
+function StepMarker({ state }: { state: WorkflowRunState }) {
+  const Icon = { succeeded: Check, running: LoaderCircle, waiting: Clock, queued: Circle,
+    failed: CircleAlert, interrupted: CircleAlert, cancelled: X }[state];
+  // The adjacent Status supplies the accessible name in the disclosure.
+  return <span className="workflow-marker" data-state={state} aria-hidden="true">
+    <Icon className={state === "running" ? "motion-safe:animate-spin" : undefined} strokeWidth={3} />
+  </span>;
 }
 
 export function formatWorkflowTime(start: Date) {
@@ -112,7 +121,7 @@ export function WaitingList({ runs, change, disabled, openConversation, client, 
     const assistant = run.state === "running" ? run.assistant : undefined;
     const title = assistant ? i18n.t(assistant.waitingFor === "permission" ? "Permission request" : "Assistant question")
       : run.title || i18n.t("Waiting for approval");
-    return <Row key={run.id} label={title} description={
+    return <div className="workflow-review" key={run.id}><Row label={title} description={
       <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} />}
         {run.message && <span className="workflow-approval-message">{run.message}</span>}
         <WaitingFiles key={run.step} client={client} active={active} run={run} openOutput={openOutput} />
@@ -122,7 +131,7 @@ export function WaitingList({ runs, change, disabled, openConversation, client, 
       {assistant
       ? <Button variant="outline" size="sm" disabled={disabled || !openConversation}
         onClick={event => openConversation?.(assistant.conversationId, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
-      : <RunActions run={run} change={change} disabled={disabled} primary={primaryApproval === run.id} approvalOnly />}</div></Row>;
+      : <RunActions run={run} change={change} disabled={disabled} primary={primaryApproval === run.id} approvalOnly />}</div></Row></div>;
   })}</Section> : null;
 }
 
@@ -232,6 +241,7 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
   const current = run.steps.findIndex(step => step.state !== "succeeded");
   const review = run.steps.find(step => step.state === "waiting");
   const files = outputPaths(run.steps.map(step => step.result));
+  const initialCount = Object.keys(run.trigger).length;
   function openStep(id: string) {
     const row = document.getElementById(prefix + id);
     if (row instanceof HTMLDetailsElement) {
@@ -241,41 +251,52 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
     }
   }
   return <div className="workflow-run-details type-body">
-    <div className="workflow-meta">
-      <span className="type-item-name">{i18n.t("Step {{number}} of {{total}}", {
-        number: current < 0 ? run.steps.length : current + 1, total: run.steps.length,
-      })}</span>
-      {active && (run.state === "queued" ? <Elapsed since={run.queuedAt} queued />
-        : (run.state === "running" || run.state === "waiting") && run.steps[current]?.startedAt &&
-          <Elapsed since={run.steps[current].startedAt} queued={false} />)}
-      <span>{i18n.t(start)}</span><WorkflowTime value={run.createdAt} />
-    </div>
-    {Object.keys(run.trigger).length > 0 && <div className="workflow-result">
-      <div className="type-item-name">{i18n.t("Initial values")}</div><ResultValue value={run.trigger} />
-    </div>}
-    {(review || files.length > 0) && <Section title={review?.title || i18n.t("Result files")}>
-      <div className="workflow-last-result-content">
-        {review?.message && <div className="workflow-approval-message">{review.message}</div>}
-        <OutputFiles paths={files} openOutput={openOutput} />
-        {review && summary?.state === "waiting" && summary.step === review.id &&
-          <div className="workflow-actions"><RunActions run={summary} disabled={disabled} change={change} approvalOnly primary /></div>}
+    <div className="workflow-overview">
+      <div className="workflow-meta type-helper">
+        <span className="type-item-name">{i18n.t("Step {{number}} of {{total}}", {
+          number: current < 0 ? run.steps.length : current + 1, total: run.steps.length,
+        })}</span>
+        {active && (run.state === "queued" ? <Elapsed since={run.queuedAt} queued />
+          : (run.state === "running" || run.state === "waiting") && run.steps[current]?.startedAt &&
+            <Elapsed since={run.steps[current].startedAt} queued={false} />)}
+        <span>{i18n.t(start)}</span><WorkflowTime value={run.createdAt} />
       </div>
+      {initialCount > 0 && <div className="workflow-result workflow-initial" data-multiple={initialCount > 1 || undefined}>
+        <div className="type-item-name">{i18n.t("Initial values")}</div><ResultValue value={run.trigger} />
+      </div>}
+    </div>
+    {review ? <section className="workflow-review" aria-label={review.title || i18n.t("Waiting for approval")}>
+      <Row label={review.title || i18n.t("Waiting for approval")} description={<>
+        {review.message && <div className="workflow-approval-message">{review.message}</div>}
+        <OutputFiles paths={files} openOutput={openOutput} />
+      </>}>
+        {summary?.state === "waiting" && summary.step === review.id &&
+          <div className="workflow-actions"><RunActions run={summary} disabled={disabled} change={change} approvalOnly primary /></div>}
+      </Row>
+    </section> : files.length > 0 && <Section title={i18n.t("Result files")}>
+      <OutputFiles paths={files} openOutput={openOutput} />
     </Section>}
-    <WorkflowMap start={i18n.t(start)} steps={mapSteps} openStep={openStep} />
+    <WorkflowMap start={i18n.t(start)} steps={mapSteps} currentStep={run.steps[current]?.id} openStep={openStep} />
     <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
       const item = mapSteps[index]!;
       const conversation = step.assistant?.conversationId;
       const Icon = kindIcons[item.kind];
+      const hasDetail = step.input !== undefined || step.result !== undefined || !!step.error || !!conversation;
       return <details className="workflow-run-step" id={prefix + step.id} key={step.id}
-        open={["running", "waiting", "failed", "interrupted"].includes(step.state)}>
+        open={["running", "failed", "interrupted"].includes(step.state) ||
+          (step.state === "waiting" && hasDetail)}>
         <summary>
-          <ChevronRight aria-hidden="true" />
-          <span>
+          <StepMarker state={step.state} />
+          <span className="workflow-step-heading">
             <span className="workflow-meta type-item-name">{index + 1}. <Icon aria-label={stepKindLabel(item.kind)} /><span>{item.label}</span></span>
-            <span className="workflow-meta type-helper"><RunStatus state={step.state} />
-              {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
-            </span>
+            {step.state === "succeeded" || step.state === "queued"
+              ? <span className="sr-only">{i18n.t(states[step.state][0])}</span>
+              : <RunStatus state={step.state} />}
           </span>
+          {step.startedAt && <span className="workflow-meta workflow-step-time type-helper">
+            <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />
+          </span>}
+          <ChevronRight aria-hidden="true" />
         </summary>
         <div className="workflow-last-result-content">
           {step.error && <div className="workflow-result workflow-step-error">{step.error.message}
@@ -285,7 +306,7 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
             <Button variant="outline" size="sm" disabled={!openConversation}
               onClick={event => openConversation?.(conversation, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
           </div>}
-          {step.input !== undefined && <div className="workflow-result">
+          {step.input !== undefined && <div className="workflow-result workflow-step-input">
             <div className="type-item-name">{i18n.t("Step input")}</div><ResultValue value={step.input} /></div>}
           {step.result !== undefined && <div className="workflow-result">
             <div className="type-item-name">{i18n.t("Step result")}</div><ResultValue value={step.result} openOutput={openOutput} /></div>}
