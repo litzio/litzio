@@ -17,7 +17,7 @@ Brand defaults and packager overrides follow [the branding guide](../guides/bran
 
 탭 admission과 복구 복원은 `apps/editor/src/tab-admission.ts`가 담당한다. 시작 복원 effect와 탐색 기억 수명은 `apps/editor/src/host-tab-restore.ts`의 훅이 담당한다. 작업 상태·콜백·focus ref는 App에 남기며, 문서 열기 거절·Reload 확인의 Dialog 표시만 `apps/editor/src/shell/DocumentOperationDialogs.tsx`에 둔다.
 
-모든 탭 레코드는 작업 시작 시점의 client를 가진다. 열기·새 문서/갤러리 생성·복구 복원·시작 시 기억 탭 복원은 같은 client를 탭까지 전달하고, 탭 생성 직전에 assertCurrent로 연결을 확인한다. 늦은 응답의 연결이 달라졌으면 host-connection-changed로 거부하며 열린 작업·기억·복구 데이터는 버리지 않는다. DocumentTab은 현재 client를 다시 조회하지 않는다. 세션 mount 시 고정한 client가 Reload·Save·Source·자산 생성과 미사용 자산 rollback을 담당하고, 저장 비교·이미지 선택기의 목록·시작 위치·미리보기는 소유 세션의 고정 client를 전달받고, 복구 비교는 열릴 때 캡처한 client로 요청한다. 다른 탭 활성화로 대상을 바꾸지 않는다. 로컬 Save/Restore/409 계약과 Core 저장 의미는 유지한다.
+모든 탭 레코드는 작업 시작 시점의 client를 가진다. 열기·새 문서 생성·복구 복원·시작 시 기억 탭 복원은 같은 client를 탭까지 전달하고, 탭 생성 직전에 assertCurrent로 연결을 확인한다. 늦은 응답의 연결이 달라졌으면 host-connection-changed로 거부하며 열린 작업·기억·복구 데이터는 버리지 않는다. DocumentTab은 현재 client를 다시 조회하지 않는다. 세션 mount 시 고정한 client가 Reload·Save·Source·자산 생성과 미사용 자산 rollback을 담당하고, 저장 비교·이미지 선택기의 목록·시작 위치·미리보기는 소유 세션의 고정 client를 전달받고, 복구 비교는 열릴 때 캡처한 client로 요청한다. 다른 탭 활성화로 대상을 바꾸지 않는다. 로컬 Save/Restore/409 계약과 Core 저장 의미는 유지한다.
 
 ## 단일 연결의 기억·복구 형식 (#1595 PR 3)
 

@@ -407,8 +407,8 @@ not implement a checkbox editor. Its items edit like other list items.
   which follows the other Markdown block shortcuts (Undo right after restores the text).
 - Check: click the checkbox, or press Ctrl+Enter (Cmd+Enter on macOS) in the item's own text;
   in a nested non-checklist item it stays a line break. Each check, by click or key, is its
-  own Undo step, separate from the edits just before and after it. Read-only views (Read, plugin `ui.DocumentView`, comparison, template
-  preview) show the state and do not change it.
+  own Undo step, separate from the edits just before and after it. Read-only views (Read,
+  plugin `ui.DocumentView`, and comparison) show the state and do not change it.
 - Enter adds an unchecked item, Enter on an empty item lifts it and then leaves the list,
   Tab/Shift+Tab nest and lift, and Backspace behaves as in other lists. Ctrl/Cmd+Shift+9
   makes a list a checklist and Ctrl/Cmd+Shift+8 / 7 make it bullets or numbers, nested
