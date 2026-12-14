@@ -22,11 +22,42 @@
 .workflow-run-link { padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
 .workflow-result { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .workflow-result-object { margin: 0; }
-.workflow-result-object dd { margin-inline-start: var(--space-3); }
+.workflow-result-object > div {
+  display: grid;
+  grid-template-columns: minmax(0, 22%) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+  align-items: baseline;
+}
+.workflow-result-object dd { margin: 0; }
+.workflow-files { display: grid; min-width: 0; flex-basis: 100%; }
+.workflow-step-error { color: var(--id-color-danger); }
+.workflow-run-step { border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
+.workflow-run-step > summary {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  padding-block: var(--space-2);
+}
+.workflow-run-step > summary:focus-visible { box-shadow: var(--focus-ring); }
+.workflow-run-step > summary svg { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.workflow-run-step[open] > summary > svg { transform: rotate(90deg); }
+.workflow-run-step > .workflow-last-result-content {
+  padding-inline-start: calc(var(--size-icon-slot) + var(--space-2));
+  padding-block-end: var(--space-4);
+}
 .workflow-result-list { margin: 0; padding-inline-start: var(--space-4); }
 
 .workflow-surface { container-type: inline-size; }
-.workflow-run-details { display: grid; min-width: 0; gap: var(--space-4); }
+.workflow-run-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--layout-content-width);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
 .workflow-map {
   display: grid;
   min-width: 0;

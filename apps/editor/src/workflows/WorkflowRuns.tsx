@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { WorkflowRun, WorkflowRunState, WorkflowRunSummary, WorkflowStepRecord } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
@@ -7,8 +7,8 @@ import { Status } from "../components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
-import { WorkflowMap } from "./WorkflowMap.tsx";
-import { readWorkflowOperationNames, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
+import { kindIcons, WorkflowMap } from "./WorkflowMap.tsx";
+import { readWorkflowOperationNames, stepKindLabel, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
 import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
 
 const states = {
@@ -42,15 +42,15 @@ function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
 
 type ChangeRun = (change: WorkflowChange) => void;
 
-export function RunActions({ run, change, disabled, approvalOnly = false }: {
-  run: WorkflowRunSummary; change: ChangeRun; disabled: boolean; approvalOnly?: boolean;
+export function RunActions({ run, change, disabled, primary = false, approvalOnly = false }: {
+  run: WorkflowRunSummary; change: ChangeRun; disabled: boolean; primary?: boolean; approvalOnly?: boolean;
 }) {
   const { id, step, state } = run;
   const approval = approvalOnly && state === "waiting" && step;
   const cancellable = state === "queued" || state === "running" || state === "waiting";
   const retryable = state === "failed" || state === "cancelled" || state === "interrupted";
   return <>{approval && <>
-    <Button variant="outline" size="sm" disabled={disabled} onClick={() => change({ action: "approve", run: id, step })}>{i18n.t("Approve")}</Button>
+    <Button variant={primary ? "default" : "outline"} size="sm" disabled={disabled} onClick={() => change({ action: "approve", run: id, step })}>{i18n.t("Approve")}</Button>
     <Button variant="outline" size="sm" disabled={disabled} onClick={() => change({ action: "reject", run: id, step })}>{i18n.t("Reject")}</Button>
   </>}
     {!approvalOnly && cancellable && <Button variant="outline" size="sm" disabled={disabled}
@@ -60,9 +60,34 @@ export function RunActions({ run, change, disabled, approvalOnly = false }: {
   </>;
 }
 
-export function WaitingList({ runs, change, disabled, openConversation }: {
-  runs: WorkflowRunSummary[]; change: ChangeRun; disabled: boolean;
+type RunLinks = {
+  openOutput(path: string): void;
   openConversation?: (id: string, control: HTMLElement) => void;
+};
+
+function WaitingFiles({ client, active, run, openOutput }: {
+  client: HostClient; active: boolean; run: WorkflowRunSummary; openOutput(path: string): void;
+}) {
+  const [paths, setPaths] = useState<string[]>([]);
+  const { id, step } = run;
+  useEffect(() => {
+    if (!active) return;
+    const abort = new AbortController();
+    void readWorkflows(client, { action: "run-show", run: id }, abort.signal).then(({ run }) => {
+      if (!abort.signal.aborted && run.id === id) {
+        const index = run.steps.findIndex(item => item.id === step);
+        setPaths(index > 0 ? outputPaths(run.steps.slice(0, index).map(item => item.result)) : []);
+      }
+    }).catch(() => { if (!abort.signal.aborted) setPaths([]); });
+    return () => abort.abort();
+  }, [client, active, id, step]);
+  return <OutputFiles paths={paths} openOutput={openOutput} />;
+}
+
+export function WaitingList({ runs, change, disabled, openConversation, client, active, open, openOutput, primaryApproval }: RunLinks & {
+  client: HostClient; active: boolean; primaryApproval?: string;
+  open(id: string, control: HTMLButtonElement): void;
+  runs: WorkflowRunSummary[]; change: ChangeRun; disabled: boolean;
 }) {
   const waiting = runs.filter(run => run.state === "waiting" || run.state === "running" && run.assistant?.waitingFor);
   return waiting.length ? <Section title={i18n.t("Waiting for you")}>{waiting.map(run => {
@@ -71,11 +96,15 @@ export function WaitingList({ runs, change, disabled, openConversation }: {
       : run.title || i18n.t("Waiting for approval");
     return <Row key={run.id} label={title} description={
       <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} />}
-        {run.message && <span className="workflow-approval-message">{run.message}</span>}</div>
-    }><div className="workflow-actions">{assistant
+        {run.message && <span className="workflow-approval-message">{run.message}</span>}
+        <WaitingFiles key={run.step} client={client} active={active} run={run} openOutput={openOutput} />
+      </div>
+    }><div className="workflow-actions">
+      <Button variant="outline" size="sm" onClick={event => open(run.id, event.currentTarget)}>{i18n.t("Run details")}</Button>
+      {assistant
       ? <Button variant="outline" size="sm" disabled={disabled || !openConversation}
         onClick={event => openConversation?.(assistant.conversationId, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
-      : <RunActions run={run} change={change} disabled={disabled} approvalOnly />}</div></Row>;
+      : <RunActions run={run} change={change} disabled={disabled} primary={primaryApproval === run.id} approvalOnly />}</div></Row>;
   })}</Section> : null;
 }
 
@@ -108,15 +137,49 @@ export function RunRow({ run, client, active, change, disabled, open }: {
   </div>}><div className="workflow-actions"><RunActions run={run} change={change} disabled={disabled} /></div></Row>;
 }
 
-function ResultValue({ value }: { value: unknown }) {
+function outputPaths(result: unknown) {
+  const paths = new Set<string>();
+  function collect(value: unknown) {
+    if (typeof value === "string" && /^(?:\/(?!\/)|[a-z]:[/\\]|\\\\[^\\]+\\)[^\r\n\0]+$/iu.test(value)) paths.add(value);
+    else if (value && typeof value === "object") Object.values(value).forEach(collect);
+  }
+  collect(result);
+  return [...paths];
+}
+
+function OutputFiles({ paths, openOutput }: { paths: string[]; openOutput(path: string): void }) {
+  return paths.length ? <div className="workflow-files">{paths.map(path =>
+    <Tooltip key={path}><TooltipTrigger render={<Button type="button" size="sm" variant="ghost"
+      className="workflow-output-link" onClick={() => openOutput(path)} />}>{path}</TooltipTrigger>
+      <TooltipContent>{i18n.t("Open the current file at this path")}</TooltipContent></Tooltip>
+  )}</div> : null;
+}
+
+function ResultValue({ value, expanded, openOutput }: { value: unknown; expanded?: boolean; openOutput?: RunLinks["openOutput"] }) {
   if (value === null) return <span>{i18n.t("No value")}</span>;
-  if (Array.isArray(value)) return <ul className="workflow-result-list">{value.map((item, index) => <li key={index}><ResultValue value={item} /></li>)}</ul>;
-  if (typeof value === "object" && value) return <dl className="workflow-result-object">{Object.entries(value).map(([key, item]) =>
-    <div key={key}><dt className="type-value-name">{key}</dt><dd><ResultValue value={item} /></dd></div>)}</dl>;
+  if (!expanded && (typeof value === "string" ? value.length > 240 || value.split("\n").length > 5
+    : typeof value === "object" && Object.keys(value).length > 8)) {
+    return <details className="workflow-last-result"><summary className="type-control">
+      <ChevronRight aria-hidden="true" />{i18n.t("Show full value")}</summary>
+      <ResultValue value={value} expanded openOutput={openOutput} /></details>;
+  }
+  if (Array.isArray(value)) return value.length ? <ul className="workflow-result-list">{value.map((item, index) =>
+    <li key={index}><ResultValue value={item} openOutput={openOutput} /></li>)}</ul> : <>[]</>;
+  if (typeof value === "object") {
+    const entries = Object.entries(value);
+    const labels = new Map([["name", i18n.t("Name")], ["file", i18n.t("File")], ["output", i18n.t("Output")], ["references", i18n.t("References")]]);
+    return entries.length ? <dl className="workflow-result-object">{entries.map(([key, item]) =>
+      <div key={key}><dt className="type-value-name">{labels.get(key) ?? key}</dt>
+        <dd><ResultValue value={item} openOutput={openOutput} /></dd></div>)}</dl> : <>{"{}"}</>;
+  }
+  if (openOutput && outputPaths(value).length) return <OutputFiles paths={[String(value)]} openOutput={openOutput} />;
   return <span>{String(value)}</span>;
 }
 
-export function RunDetails({ run, client, active }: { run: WorkflowRun; client: HostClient; active: boolean }) {
+export function RunDetails({ run, summary, client, active, change, disabled, openOutput, openConversation }: RunLinks & {
+  run: WorkflowRun; summary?: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
+}) {
+  const prefix = useId();
   const [catalog, setCatalog] = useState<{ client: HostClient; operations: WorkflowOperationName[] }>();
   const hasPluginStep = run.definition.steps.some(step => step.kind === "plugin");
   useEffect(() => {
@@ -137,31 +200,72 @@ export function RunDetails({ run, client, active }: { run: WorkflowRun; client: 
     return { id: step.id, kind: step.kind, label: record?.title?.trim() || stepName(step, operations, step.id),
       status: record && <RunStatus state={record.state} /> };
   });
-  const names = new Map(mapSteps.map(step => [step.id, step.label]));
   const start = run.triggerKind === "folder" ? "Folder arrival" : run.triggerKind === "schedule" ? "Schedule" : "Manual";
-  return <div className="workflow-run-details">
-    <WorkflowMap start={i18n.t(start)} steps={mapSteps} />
-    <Section title={i18n.t("Steps")}>{run.steps.map(step =>
-      <Row key={step.id} label={names.get(step.id) ?? step.id}
-        description={<div className="workflow-meta">
-          <RunStatus state={step.state} />
-          {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
-          {step.error && <span className="workflow-approval-message">{step.error.message}</span>}
-          {step.message && <span className="workflow-approval-message">{step.message}</span>}
-        </div>}>{step.result !== undefined && <div className="workflow-result type-body">
-          <span className="type-value-name">{i18n.t("Step result")}</span><ResultValue value={step.result} />
-        </div>}</Row>
-    )}</Section>
+  const current = run.steps.findIndex(step => step.state !== "succeeded");
+  const review = run.steps.find(step => step.state === "waiting");
+  const files = outputPaths(run.steps.map(step => step.result));
+  function openStep(id: string) {
+    const row = document.getElementById(prefix + id);
+    if (row instanceof HTMLDetailsElement) {
+      row.open = true;
+      row.querySelector("summary")?.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "start" });
+    }
+  }
+  return <div className="workflow-run-details type-body">
+    <div className="workflow-meta">
+      <span className="type-item-name">{i18n.t("Step {{number}} of {{total}}", {
+        number: current < 0 ? run.steps.length : current + 1, total: run.steps.length,
+      })}</span>
+      <span>{i18n.t(start)}</span><WorkflowTime value={run.createdAt} />
+    </div>
+    {Object.keys(run.trigger).length > 0 && <div className="workflow-result">
+      <div className="type-item-name">{i18n.t("Initial values")}</div><ResultValue value={run.trigger} />
+    </div>}
+    {(review || files.length > 0) && <Section title={review?.title || i18n.t("Result files")}>
+      <div className="workflow-last-result-content">
+        {review?.message && <div className="workflow-approval-message">{review.message}</div>}
+        <OutputFiles paths={files} openOutput={openOutput} />
+        {review && summary?.state === "waiting" && summary.step === review.id &&
+          <div className="workflow-actions"><RunActions run={summary} disabled={disabled} change={change} approvalOnly primary /></div>}
+      </div>
+    </Section>}
+    <WorkflowMap start={i18n.t(start)} steps={mapSteps} openStep={openStep} />
+    <Section title={i18n.t("Steps")}>{run.steps.map((step, index) => {
+      const item = mapSteps[index]!;
+      const conversation = step.assistant?.conversationId;
+      const Icon = kindIcons[item.kind];
+      return <details className="workflow-run-step" id={prefix + step.id} key={step.id}
+        open={["running", "waiting", "failed", "interrupted"].includes(step.state)}>
+        <summary>
+          <ChevronRight aria-hidden="true" />
+          <span>
+            <span className="workflow-meta type-item-name">{index + 1}. <Icon aria-label={stepKindLabel(item.kind)} /><span>{item.label}</span></span>
+            <span className="workflow-meta type-helper"><RunStatus state={step.state} />
+              {step.startedAt && <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />}
+            </span>
+          </span>
+        </summary>
+        <div className="workflow-last-result-content">
+          {step.error && <div className="workflow-result workflow-step-error">{step.error.message}
+            <div>{i18n.t("Error code")} · {step.error.code}</div></div>}
+          {step.message && <div className="workflow-approval-message">{step.message}</div>}
+          {conversation && <div className="workflow-actions">
+            <Button variant="outline" size="sm" disabled={!openConversation}
+              onClick={event => openConversation?.(conversation, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
+          </div>}
+          {step.input !== undefined && <div className="workflow-result">
+            <div className="type-item-name">{i18n.t("Step input")}</div><ResultValue value={step.input} /></div>}
+          {step.result !== undefined && <div className="workflow-result">
+            <div className="type-item-name">{i18n.t("Step result")}</div><ResultValue value={step.result} openOutput={openOutput} /></div>}
+        </div>
+      </details>;
+    })}</Section>
   </div>;
 }
 
 export function LastStepResult({ step, openOutput }: { step: WorkflowStepRecord; openOutput(path: string): void }) {
-  const paths = new Set<string>();
-  function collect(value: unknown) {
-    if (typeof value === "string" && /^(?:\/(?!\/)|[a-z]:[/\\]|\\\\[^\\]+\\)[^\r\n\0]+$/iu.test(value)) paths.add(value);
-    else if (value && typeof value === "object") Object.values(value).forEach(collect);
-  }
-  collect(step.result);
+  const paths = outputPaths(step.result);
   return <details className="workflow-last-result">
     <summary className="type-control"><ChevronRight aria-hidden="true" />{i18n.t("Last result")}</summary>
     <div className="workflow-last-result-content">
@@ -173,7 +277,7 @@ export function LastStepResult({ step, openOutput }: { step: WorkflowStepRecord;
       </div>
       {step.title && <div className="type-item-name">{step.title}</div>}
       {step.message && <div className="workflow-approval-message">{step.message}</div>}
-      {[...paths].map(path => <Button key={path} type="button" size="sm" variant="ghost"
+      {paths.map(path => <Button key={path} type="button" size="sm" variant="ghost"
         className="workflow-output-link" onClick={() => openOutput(path)}>{path}</Button>)}
     </div>
   </details>;
