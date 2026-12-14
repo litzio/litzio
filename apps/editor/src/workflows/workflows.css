@@ -17,9 +17,9 @@
 .workflow-definition-meta { display: flex; align-items: baseline; gap: var(--space-2); }
 .workflow-definition-meta > :not(.workflow-clip) { flex-shrink: 0; }
 .workflow-trigger-tooltip { overflow-wrap: anywhere; }
-.workflow-switch-space { flex: 0 0 var(--size-control); }
+.shared-row:has(.workflow-run-link):hover { background: var(--id-color-surface-hover); }
 .workflow-approval-message { flex-basis: 100%; white-space: pre-wrap; }
-.workflow-run-link { padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
+.workflow-run-link { max-width: 100%; padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
 .workflow-result { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .workflow-result-object { margin: 0; }
 .workflow-result-object > div {
@@ -54,7 +54,6 @@
 .workflow-run-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  max-width: var(--layout-content-width);
   gap: var(--space-4);
   overflow-wrap: anywhere;
 }
@@ -103,10 +102,6 @@
   .workflow-map-toggle { display: flex; }
 }
 
-.workflow-list-actions {
-  display: flex;
-  justify-content: flex-end;
-}
 .workflow-editor,
 .workflow-editor-fields,
 .workflow-card-fields,

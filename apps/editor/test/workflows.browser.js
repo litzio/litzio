@@ -345,6 +345,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const runDialog = page.getByRole("dialog", { name: "Run " + buildName, exact: true });
   await runDialog.getByRole("textbox", { name: "Name", exact: true }).fill("Monday");
   await runDialog.getByRole("button", { name: "Run workflow", exact: true }).click();
+  await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
   await expect(waiting.getByText("Check recording", { exact: true })).toBeVisible();
   await expect(waiting.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
   await editFlow(buildName).click();
@@ -405,11 +406,17 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await form.getByRole("textbox", { name: "Name", exact: true }).fill("Weekly review");
   await form.getByRole("button", { name: "Run workflow", exact: true }).click();
   await expect(form).toBeHidden();
+  await expect(panel.getByRole("heading", { name: "Run details" })).toBeFocused();
+  await expect(panel.getByText(/elapsed$/)).toBeVisible();
+  await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
   await expect(waiting.getByText(approval.title, { exact: true })).toBeVisible();
   await expect(runs.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   await expect(runs.getByRole("button", { name: "Reject", exact: true })).toHaveCount(0);
   await expect(runs.getByRole("button", { name: "Cancel run", exact: true })).toBeVisible();
   const meetingRun = runs.locator(".shared-row").filter({ has: page.getByRole("button", { name: "Meeting notes", exact: true }) });
+  await expect(meetingRun.getByText("sample.wav", { exact: true })).toBeVisible();
+  await expect(meetingRun.getByText("Step 2 of 2")).toBeVisible();
+  await expect(meetingRun.getByText(/elapsed$/)).toBeVisible();
   await expect(meetingRun.locator("time")).toHaveText(/^\d{1,2}:\d{2} [AP]M$/);
   await expect(card).toHaveCount(1);
   const { runs: started } = await workflow({ action: "runs", id: definition.id });

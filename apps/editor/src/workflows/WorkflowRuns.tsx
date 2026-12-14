@@ -31,13 +31,27 @@ export function formatWorkflowTime(start: Date) {
   return new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
 }
 
-function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
-  const start = new Date(value);
-  const seconds = endedAt ? Math.max(0, Math.floor((Date.parse(endedAt) - start.getTime()) / 1000)) : undefined;
-  const duration = seconds === undefined ? undefined : new Intl.NumberFormat(i18n.language, {
+function formatDuration(start: number, end: number) {
+  const seconds = Math.max(0, Math.floor((end - start) / 1000));
+  return new Intl.NumberFormat(i18n.language, {
     style: "unit", unit: seconds < 60 ? "second" : "minute", unitDisplay: "short",
   }).format(seconds < 60 ? seconds : Math.floor(seconds / 60));
+}
+
+function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
+  const start = new Date(value);
+  const duration = endedAt && formatDuration(start.getTime(), Date.parse(endedAt));
   return <><time className="type-helper workflow-time" dateTime={value}>{formatWorkflowTime(start)}</time>{duration && <span>{duration}</span>}</>;
+}
+
+function Elapsed({ since, queued }: { since: string; queued: boolean }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(value => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const duration = formatDuration(Date.parse(since), Date.now());
+  return <span>{i18n.t(queued ? "Waiting in queue for {{duration}}" : "{{duration}} elapsed", { duration })}</span>;
 }
 
 type ChangeRun = (change: WorkflowChange) => void;
@@ -53,10 +67,14 @@ export function RunActions({ run, change, disabled, primary = false, approvalOnl
     <Button variant={primary ? "default" : "outline"} size="sm" disabled={disabled} onClick={() => change({ action: "approve", run: id, step })}>{i18n.t("Approve")}</Button>
     <Button variant="outline" size="sm" disabled={disabled} onClick={() => change({ action: "reject", run: id, step })}>{i18n.t("Reject")}</Button>
   </>}
-    {!approvalOnly && cancellable && <Button variant="outline" size="sm" disabled={disabled}
-      onClick={() => change({ action: "cancel", run: id })}>{i18n.t("Cancel run")}</Button>}
-    {!approvalOnly && retryable && <Button variant="outline" size="sm" disabled={disabled}
-      onClick={() => change({ action: "retry", run: id })}>{i18n.t("Run again")}</Button>}
+    {!approvalOnly && (cancellable || retryable) && <Tooltip>
+      <TooltipTrigger render={<Button variant="outline" size="sm" disabled={disabled}
+        onClick={() => change({ action: retryable ? "retry" : "cancel", run: id })} />}>
+        {i18n.t(retryable ? "Run again" : "Cancel run")}
+      </TooltipTrigger>
+      <TooltipContent>{i18n.t(retryable ? "Resume at the first unfinished step and reuse earlier results."
+        : "Plugin work may continue if the plugin does not support cancellation.")}</TooltipContent>
+    </Tooltip>}
   </>;
 }
 
@@ -128,9 +146,15 @@ export function RunRow({ run, client, active, change, disabled, open }: {
   const reason = state === "failed" && failure?.endedAt === endedAt ? failure?.message : undefined;
   const detail = reason || run.title || run.step;
   return <Row label={<Button variant="ghost" size="sm" className="workflow-run-link" onClick={event => open(event.currentTarget)}>
-    {run.name}
+    <span>{run.name}</span><ChevronRight />
   </Button>} description={<div className="workflow-meta">
+    {run.triggerLabel && <span className="type-item-name">{run.triggerLabel}</span>}
     <RunStatus state={run.state} />
+    {["running", "waiting", "queued"].includes(state) && <>
+      <span>{i18n.t("Step {{number}} of {{total}}", { number: run.stepNumber, total: run.stepCount })}</span>
+      {active && (state === "queued" ? <Elapsed since={run.queuedAt} queued />
+        : run.startedAt && <Elapsed since={run.startedAt} queued={false} />)}
+    </>}
     {detail && <Tooltip><TooltipTrigger render={<span className="workflow-clip" tabIndex={0} />}>{detail}</TooltipTrigger>
       <TooltipContent>{detail}</TooltipContent></Tooltip>}
     <WorkflowTime value={run.createdAt} />
@@ -217,6 +241,9 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
       <span className="type-item-name">{i18n.t("Step {{number}} of {{total}}", {
         number: current < 0 ? run.steps.length : current + 1, total: run.steps.length,
       })}</span>
+      {active && (run.state === "queued" ? <Elapsed since={run.queuedAt} queued />
+        : (run.state === "running" || run.state === "waiting") && run.steps[current]?.startedAt &&
+          <Elapsed since={run.steps[current].startedAt} queued={false} />)}
       <span>{i18n.t(start)}</span><WorkflowTime value={run.createdAt} />
     </div>
     {Object.keys(run.trigger).length > 0 && <div className="workflow-result">

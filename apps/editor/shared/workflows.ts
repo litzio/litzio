@@ -59,6 +59,9 @@ export type WorkflowRun = {
 export type WorkflowRunSummary = Pick<WorkflowRun, "id" | "workflow" | "state" | "createdAt" | "queuedAt" | "endedAt" | "triggerKind">
   & Pick<WorkflowStepRecord, "title" | "message" | "startedAt" | "assistant"> & {
   name: string;
+  triggerLabel?: string;
+  stepCount: number;
+  stepNumber: number;
   /** The step that is running, waiting for approval or ended the run. */
   step?: string;
 };

@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 import { WORKFLOW_WEEKDAYS, type WorkflowSummary } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
@@ -74,7 +75,7 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
 
   return <section className="workflow-definition" aria-label={name}>
     <Row label={<Button id={editId} type="button" variant="ghost" size="sm" className="workflow-run-link"
-      onClick={onEdit}>{name}</Button>} description={<div className="workflow-definition-meta">
+      onClick={onEdit}><span>{name}</span><ChevronRight /></Button>} description={<div className="workflow-definition-meta">
       <span>{steps}</span>
       {first && <><span aria-hidden="true">·</span><Tooltip>
         <TooltipTrigger render={<span className="workflow-clip" tabIndex={0} />}>
@@ -88,12 +89,11 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
         <time dateTime={nextRunAt}>{i18n.t("Next run {{time}}", { time: formatWorkflowTime(new Date(nextRunAt)) })}</time>
       </>}
     </div>}>
+      {first && <div className="workflow-actions type-helper">{i18n.t("Automatic start")}<Switch checked={enabled} disabled={switchDisabled || requested !== undefined}
+        aria-label={i18n.t("Automatic start for {{name}}", { name })} onCheckedChange={next => void toggle(next)}
+        aria-invalid={issue ? true : undefined} aria-describedby={issue ? issueId : undefined} /></div>}
       <Button variant="outline" size="sm" aria-label={i18n.t("Run {{name}}", { name })}
         disabled={runDisabled} onClick={event => onRun(event.currentTarget)}>{i18n.t("Run")}</Button>
-      {first ? <Switch checked={enabled} disabled={switchDisabled || requested !== undefined}
-        aria-label={i18n.t("Automatic start for {{name}}", { name })} onCheckedChange={next => void toggle(next)}
-        aria-invalid={issue ? true : undefined} aria-describedby={issue ? issueId : undefined} />
-        : <span className="workflow-switch-space" aria-hidden="true" />}
     </Row>
     {issue && <FieldError inline id={issueId}>{messageText(issue)}</FieldError>}
   </section>;

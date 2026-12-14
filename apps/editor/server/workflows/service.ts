@@ -33,11 +33,24 @@ class Refusal extends Error {
   constructor(readonly code: string, message: string, readonly status: number, readonly issues?: WorkflowIssue[]) { super(message); }
 }
 
+function triggerLabel(trigger: WorkflowRun["trigger"]) {
+  const value = typeof trigger.file === "string" && trigger.file
+    ? trigger.file.split(/[\\/]/).at(-1) : Object.values(trigger)[0];
+  if (value == null) return undefined;
+  const text = typeof value === "object" ? Object.keys(trigger)[0]! : String(value);
+  const limit = 80;
+  const prefix = Array.from(text.slice(0, limit * 2)).slice(0, limit).join("");
+  return prefix.length < text.length ? prefix + "…" : prefix || undefined;
+}
+
 function summary(run: WorkflowRun): WorkflowRunSummary {
-  const step = run.steps.find(step => step.state === "running") ?? (run.state === "succeeded" ? undefined : run.steps.find(step => step.state !== "succeeded" && step.state !== "queued"));
+  const index = run.steps.findIndex(step => step.state !== "succeeded");
+  const step = run.steps[index];
   return { id: run.id, workflow: run.workflow, name: run.definition.name, state: run.state, createdAt: run.createdAt, queuedAt: run.queuedAt,
-    triggerKind: run.triggerKind ?? "manual",
-    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step ? { step: step.id } : {}),
+    triggerKind: run.triggerKind ?? "manual", triggerLabel: triggerLabel(run.trigger),
+    stepCount: run.steps.length, stepNumber: index < 0 ? run.steps.length : index + 1,
+    ...(step?.state === "running" ? { startedAt: step.startedAt } : {}),
+    ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(step && step.state !== "queued" ? { step: step.id } : {}),
     ...(step?.assistant ? { assistant: step.assistant } : {}),
     ...(step?.state === "waiting" ? { title: step.title, message: step.message, startedAt: step.startedAt } : {}) };
 }

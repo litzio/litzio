@@ -26,8 +26,8 @@ export function changeWorkflow(client: HostClient, change: WorkflowChange | Work
   return requestWorkflow(client, change);
 }
 
-async function requestWorkflow(client: HostClient, input: WorkflowRead[0] | WorkflowChange | WorkflowEnablement | WorkflowEdit, signal?: AbortSignal): Promise<unknown> {
-  let response: Response, result: { error?: string; code?: string; issues?: WorkflowIssue[]; receipt?: OperationReceipt } | null;
+async function requestWorkflow(client: HostClient, input: WorkflowRead[0] | WorkflowChange | WorkflowEnablement | WorkflowEdit, signal?: AbortSignal) {
+  let response: Response, result: { run?: WorkflowRun; error?: string; code?: string; issues?: WorkflowIssue[]; receipt?: OperationReceipt } | null;
   try {
     response = await client.request(WORKFLOWS_API, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal,

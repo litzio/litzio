@@ -39,14 +39,14 @@ export function useWorkflowRuns(client: HostClient, enabled: boolean, visible: b
   }, [client, enabled, revision, visible]);
 
   // A submitted action can finish after its task tab has closed. The window still owns its feedback.
-  async function perform(change: WorkflowChange, inForm = false): Promise<{ applied: boolean; issue?: UiMessage }> {
+  async function perform(change: WorkflowChange, inForm = false): Promise<{ applied: boolean; runId?: string; issue?: UiMessage }> {
     if (changing.current || !enabled || unavailable) return { applied: false, issue: { key: "Workflow information is unavailable." } };
     changing.current = true;
     setPending(true);
     setProblem(undefined);
     try {
-      await changeWorkflow(client, change);
-      return { applied: true };
+      const { run } = await changeWorkflow(client, change);
+      return { applied: true, runId: run?.id };
     } catch (cause) {
       if (cause instanceof WorkflowRefusal && cause.code === "approval_not_waiting") return { applied: false };
       const message = cause instanceof Error ? cause : String(cause);
