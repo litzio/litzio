@@ -103,12 +103,8 @@ import type { DesktopInfo, RestartCheck } from "../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { DIALOG_SHORTCUT_BLOCKER, Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 
-import { SaveTemplateDialog } from "./shell/SaveTemplateDialog.tsx";
-import type { TemplateSummary } from "../shared/template-protocol.ts";
-import { templateLanguage } from "./template-api.ts";
 const SeriesViewer = lazy(() => import("./timeseries/Viewer.tsx"));
 const PdfViewer = lazy(() => import("./shell/PdfViewer.tsx").then(module => ({ default: module.PdfViewer })));
-const TemplateGallery = lazy(() => import("./shell/TemplateGallery.tsx").then(module => ({ default: module.TemplateGallery })));
 const WorkflowScreen = lazy(() => import("./workflows/WorkflowScreen.tsx").then(module => ({ default: module.WorkflowScreen })));
 const SaveCompare = lazy(() => import("./shell/SaveCompare.tsx"));
 
@@ -127,7 +123,7 @@ type ClosedTab =
   | { kind: "file"; path: string; series?: boolean }
   | ({ kind: "screen" } & ScreenTarget)
   | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
-  | { kind: "templates" | "workflows" };
+  | { kind: "workflows" };
 
 const CLOSED_TAB_LIMIT = 10;
 
@@ -231,9 +227,6 @@ function EditorApp() {
   const recentFoldersRef = useRef(recentFolders);
   const [allowedRoots, setAllowedRoots] = useState<string[] | undefined>(undefined);
   const visibleRecent = visibleRecentFolders(recentFolders, allowedRoots);
-  const [newTemplate, setNewTemplate] = useState<TemplateSummary & { client: HostClient }>();
-  const [templateRevision, setTemplateRevision] = useState(0);
-  const [saveTemplate, setSaveTemplate] = useState<{ client: HostClient; path: string; returnFocus: HTMLElement | null }>();
   const [newDialog, setNewDialog] = useState(false);
   const [saveAsForm, setSaveAsForm] = useState<SaveAsForm>();
   const saveAsReturn = useRef<HTMLElement | null>(null);
@@ -439,9 +432,6 @@ function EditorApp() {
   useEffect(() => {
     if (!activeId && fullscreen) setTabFullscreen(false);
   }, [activeId, fullscreen]);
-  const galleryGroup = navigation.groups.find(group => group.tabs.includes("templates"));
-  const galleryOpen = galleryGroup?.active === "templates";
-  const galleryFocused = activeId === "templates";
   const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
   const workflowsFocused = activeId === "workflows";
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
@@ -457,7 +447,7 @@ function EditorApp() {
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
     title: screenTabTitle(tab),
-  })), ...(galleryGroup ? [{ id: "templates", path: "templates", title: i18n.t("Template gallery") }] : []),
+  })),
     ...(workflowGroup ? [{ id: "workflows", path: "workflows", title: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> }] : [])];
   const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
   useEffect(() => {
@@ -716,7 +706,7 @@ function EditorApp() {
     } } });
   const allTabs = [...taskTabs, ...conversationTabItems(assistant.tabs.open, assistant.list), ...tabs];
   // Show Outline only beside a native document while retaining the user's docking choice.
-  const documentPanelOpen = panelOpen && !galleryFocused && !activeViewTab && session?.kind === "native";
+  const documentPanelOpen = panelOpen && !activeViewTab && session?.kind === "native";
   const { splitLeftFocus, splitLeftDockedPanel, panelHeld } = useSplitPanelGroup({
     showSplit, focusedGroupIndex, documentPanelOpen, assistantOpen, panelOverlay, fullscreen,
   });
@@ -1603,7 +1593,7 @@ function EditorApp() {
       if (closed) rememberClosedTab({ kind: "conversation", ...closed });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
-    if (id === "templates" || id === "workflows") {
+    if (id === "workflows") {
       if (busy || continuation) return false;
       rememberClosedTab({ kind: id });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
@@ -1740,13 +1730,6 @@ function EditorApp() {
       return messageOf(cause);
     } finally { guard?.signal.removeEventListener("abort", abort); if (pendingOpens.current.get(group) === pending) { pendingOpens.current.delete(group); refreshOpens(); } }
   }
-  function openTemplateGallery(): void {
-    if (busy || continuation) return;
-    if (sidebarOverlay) closeSidebar();
-    if (assistantOverlay) setAssistantOpen(false);
-    focusAfterClose.current = true;
-    placeTab("templates", galleryGroup?.id ?? navigation.focused);
-  }
   function openWorkflows(): void {
     if (busy || continuation) return;
     if (sidebarOverlay) closeSidebar();
@@ -1823,7 +1806,6 @@ function EditorApp() {
           setError({ key: "Wait for the current operation to finish." });
         }
       } else if (tab.kind === "workflows") openWorkflows();
-      else openTemplateGallery();
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
@@ -1839,11 +1821,11 @@ function EditorApp() {
     if (!explorer) setError("");
     setNotice("");
     try {
-      const client = explorer?.client ?? newTemplate?.client ?? getHostClient();
+      const client = explorer?.client ?? getHostClient();
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
       const root = explorer?.root ?? folders.rootOf(path);
-      const file = await createDocumentRequests(client).requestDocument("PUT", path, root, !explorer && newTemplate ? { template: newTemplate.id, language: templateLanguage() } : undefined);
+      const file = await createDocumentRequests(client).requestDocument("PUT", path, root);
       if (!await focusDetachedDocument(client, file.path)) {
         acceptFile(file, client, navigation.focused);
         if (explorer) {
@@ -1859,9 +1841,8 @@ function EditorApp() {
   function newDirectoryIn(root: string): string {
     return folderChain(root, openedPath).at(-1) ?? root;
   }
-  function newDocument(returnFocus: HTMLElement | null, template?: TemplateSummary & { client: HostClient }): void {
+  function newDocument(returnFocus: HTMLElement | null): void {
     if (busy || continuation) return;
-    setNewTemplate(template);
     newFileButton.current = returnFocus;
     const roots = folders.roots;
     const root = roots.find(root => folderChain(root, openedPath).length > 0) ?? roots[0];
@@ -1874,7 +1855,7 @@ function EditorApp() {
       setFolderDialog(true);
     }
   }
-  const folderDialogClient = screenFolderRequest.current?.client ?? newTemplate?.client;
+  const folderDialogClient = screenFolderRequest.current?.client;
   const openFolderBrowse = useCallback((path: string) => browseHostFolder(path, undefined, folderDialogClient), [folderDialogClient]);
   const openFolderPlaces = useCallback(() => folderPlaces(folderDialogClient), [folderDialogClient]);
   function openScreenFolder(client: HostClient, returnFocus: HTMLElement | null, signal: AbortSignal): Promise<string | null> {
@@ -2481,17 +2462,8 @@ function EditorApp() {
         });
       },
     })),
-    { id: "template-gallery", kind: "command", label: i18n.t("Template gallery"), icon: FileText, takesFocus: true,
-      disabled: busy || Boolean(continuation), keywords: ["templates", "템플릿"], run: openTemplateGallery },
     { id: "workflows", kind: "command", label: i18n.t("Workflows"), icon: Workflow, takesFocus: true,
       disabled: busy || Boolean(continuation), keywords: ["workflow", "업무 흐름"], run: openWorkflows },
-    { id: "save-template", kind: "command", label: i18n.t("Save as template…"), icon: Save, takesFocus: true,
-      disabled: !session || session.kind !== "native" || busy || Boolean(continuation), keywords: ["template", "템플릿 저장"],
-      run: () => {
-        if (!session || session.kind !== "native") return;
-        if (session.editorRef.current?.hasUnsavedChanges()) { setError({ key: "Save the document before saving it as a template." }); return; }
-        setSaveTemplate({ client: session.client, path: session.openedPath, returnFocus: commandReturnFocus.current });
-      } },
     { id: "new-document", kind: "command", label: i18n.t("New document…"), icon: FileText, takesFocus: true,
       disabled: busy || Boolean(continuation), keywords: ["new document", "new file", "새 문서", "새 파일"],
       run: () => newDocument(commandReturnFocus.current) },
@@ -2581,12 +2553,12 @@ function EditorApp() {
   ];
 
   const workflowItem: ActivityItem = { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" />, active: workflowsFocused, run: openWorkflows };
-  const activityItems: ActivityItem[] = [{ id: "templates", label: i18n.t("Template gallery"), icon: <FileText aria-hidden="true" />, active: activeId === "templates", run: openTemplateGallery },
-    ...screens.filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
+  const activityItems: ActivityItem[] = screens
+    .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
       const Icon = viewScreenIcon(screen.icon);
       return { id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
         icon: <PluginIcon client={getHostClient()} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} /> };
-    })];
+    });
 
   /** What the window does for an Assistant view, the panel or a conversation tab. */
   const assistantActions = {
@@ -2803,7 +2775,7 @@ function EditorApp() {
           if (event.button === 0 && event.target instanceof HTMLElement && event.target.classList.contains("document-column") && (owner?.kind === "text" || owner?.view === "visual") &&
             owner.editorRef.current?.focusEnd(event.clientY)) event.preventDefault();
         }}>
-          {tabs.length === 0 && !galleryGroup && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
+          {tabs.length === 0 && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
               mark={productMark} darkMark={darkIcon}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
@@ -2872,13 +2844,6 @@ function EditorApp() {
               onFocus={() => { focusDocument(tab.id); props.onFocus(); }}
               onUnavailable={(id, message) => { assistant.tabs.close(id); navigate({ type: "close", id }); setError(message); }} />;
           })}
-          {galleryGroup ? <div className="shell-tab" role="tabpanel" tabIndex={-1} id="panel-templates" aria-labelledby="tab-templates"
-            hidden={focusOnly ? !galleryFocused : !galleryOpen} inert={focusOnly ? !galleryFocused : !galleryOpen} data-document-tab="templates" data-active={galleryFocused ? "true" : "false"}
-            data-group-index={navigation.groups.indexOf(galleryGroup)}
-            onFocusCapture={() => focusDocument("templates")} onPointerDownCapture={() => focusDocument("templates")}>
-            <Suspense fallback={null}><TemplateGallery key="local" active={galleryOpen} revision={templateRevision} disabled={busy || Boolean(continuation)}
-              onCreate={(item, focus, client) => newDocument(focus, { ...item, client })} onOpenFolder={openFolder} /></Suspense>
-          </div> : null}
           {workflowGroup ? <div className="shell-tab" role="tabpanel" tabIndex={-1} id="panel-workflows" aria-labelledby="tab-workflows"
             hidden={!workflowsVisible} inert={!workflowsVisible}
             data-document-tab="workflows" data-active={workflowsFocused ? "true" : "false"} data-group-index={navigation.groups.indexOf(workflowGroup)}
@@ -2991,7 +2956,7 @@ function EditorApp() {
         returnFocus={dialogReturnFocus}
         preserveOutsideFocus
         finalFocus={() => folderNewReady.current || pendingFolderFocus.current || screenFolderRequest.current?.root ? false : shellReturnFocus(dialogReturnFocus.current)}
-        onClose={() => { setFolderDialog(false); setNewAfterFolder(false); if (!folderNewReady.current) setNewTemplate(undefined); }}
+        onClose={() => { setFolderDialog(false); setNewAfterFolder(false); }}
       />
       <HostClientContext.Provider value={imageClient}><FolderDialog
         open={imageChoice !== null}
@@ -3007,8 +2972,6 @@ function EditorApp() {
         preserveOutsideFocus
         onClose={closeImageChoice}
       /></HostClientContext.Provider>
-      {saveTemplate ? <SaveTemplateDialog {...saveTemplate} onClose={() => setSaveTemplate(undefined)}
-        onSaved={() => { setSaveTemplate(undefined); setTemplateRevision(value => value + 1); setNotice({ key: "Template saved." }); }} /> : null}
       <NewDialog open={!!saveAsForm} busy={busy}
         newFile={{ extension: saveAsForm?.extension ?? "", defaultName: saveAsForm?.name, title: i18n.t("Save as…"), submitLabel: i18n.t("Save") }}
         destinations={saveAsForm ? [
@@ -3040,7 +3003,7 @@ function EditorApp() {
         createdFocusTarget={() => editorRef.current?.getFocusTarget() ?? null}
         finalFocus={() => shellReturnFocus(newFileButton.current)}
         returnFocus={newFileButton}
-        onClose={() => { if (!switching) { setNewDialog(false); setNewTemplate(undefined); folderNewReady.current = false; } }}
+        onClose={() => { if (!switching) { setNewDialog(false); folderNewReady.current = false; } }}
       />
       <Dialog open={figureRenamePending}>
         <DialogContent showCloseButton={false} finalFocus={false}>

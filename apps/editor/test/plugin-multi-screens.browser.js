@@ -108,13 +108,13 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
   await waveformFilter.click();
   await expect(waveformFilter).toBeFocused();
   await expect(waveformPanel).toHaveAttribute("data-active", "true");
-  await bar.getByRole("button", { name: /^(Template gallery|템플릿 갤러리)$/ }).click();
+  await bar.getByRole("button", { name: /^(Workflows|업무 흐름)$/ }).click();
   await expect(tab("파형")).toHaveAttribute("aria-selected", "false");
   await openWaveformKeepingFocus(page).press("Enter");
   await expect(tab("파형")).toHaveAttribute("aria-selected", "true");
   await expect(tab("회로")).toHaveAttribute("aria-selected", "true");
   await expect(openWaveformKeepingFocus(page)).toBeFocused();
-  await page.getByRole("button", { name: /^(Close Template gallery|템플릿 갤러리 닫기)$/ }).click();
+  await page.getByRole("button", { name: /^(Close Workflows|업무 흐름 닫기)$/ }).click();
 
   await tab("파형").locator("..").locator(".document-tab-close").click();
   await page.setViewportSize({ width: 640, height: 900 });

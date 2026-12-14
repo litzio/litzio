@@ -307,7 +307,7 @@ export const en = {
   "All local Litzio data listed below will be permanently deleted. Save your work first. The app will close and restart.": "All local Litzio data listed below will be permanently deleted. Save your work first. The app will close and restart.",
   "Delete data and restart": "Delete data and restart",
   "Data to delete": "Data to delete",
-  "Settings, secrets, templates, skills, edited samples, local conversations, recovery and caches.": "Settings, secrets, templates, skills, edited samples, local conversations, recovery and caches.",
+  "Settings, secrets, skills, edited samples, local conversations, recovery and caches.": "Settings, secrets, skills, edited samples, local conversations, recovery and caches.",
   "Deletion locations": "Deletion locations",
   "Data kept outside Litzio": "Data kept outside Litzio",
   "External documents and plugin source files, other browser profiles (including Litzio origin data), Codex/Copilot accounts, Ollama models and provider-side data are not deleted. The application and CLI stay installed.": "External documents and plugin source files, other browser profiles (including Litzio origin data), Codex/Copilot accounts, Ollama models and provider-side data are not deleted. The application and CLI stay installed.",
@@ -622,12 +622,10 @@ export const en = {
   "Provider is fixed after a conversation starts. Start a new conversation to change it.": "AI provider is fixed after a conversation starts. Start a new conversation to change it.",
 
 
-  "Template gallery": "Template gallery",
   "Activity bar": "Activity bar",
   "More": "More",
   "Search screens": "Search screens",
   "No matching screens": "No matching screens",
-  "Save as template…": "Save as template…",
   "Save as…": "Save as…",
   "Save your changes before using Save as.": "Save your changes before using Save as. To preserve the original, make a copy before editing.",
   "Open the file’s folder before using Save as.": "Open the file’s folder before using Save as.",
@@ -638,8 +636,6 @@ export const en = {
   "This document can only be saved in the same folder because its image and link paths cannot be rewritten.": "This document can only be saved in the same folder because its image and link paths cannot be rewritten.",
   "Saved {{name}}. Could not open it: {{reason}}": "Saved {{name}}. Could not open it: {{reason}}",
   "file already exists": "file already exists",
-  "Template saved.": "Template saved.",
-  "Save the document before saving it as a template.": "Save the document before saving it as a template.",
 
   "max": "max",
   "Full access is not allowed in this environment. Continuing with Opened folders.": "Full access is not allowed in this environment. Continuing with Opened folders.",
@@ -2112,7 +2108,7 @@ export const ko: Record<keyof typeof en, string> = {
   "All local Litzio data listed below will be permanently deleted. Save your work first. The app will close and restart.": "아래의 로컬 Litzio 데이터를 모두 영구 삭제합니다. 작업을 먼저 저장하세요. 앱이 종료된 뒤 다시 시작합니다.",
   "Delete data and restart": "데이터 삭제 후 다시 시작",
   "Data to delete": "삭제할 데이터",
-  "Settings, secrets, templates, skills, edited samples, local conversations, recovery and caches.": "설정, 비밀값, 템플릿, 스킬, 편집한 샘플, 로컬 대화, 복구 기록과 캐시를 삭제합니다.",
+  "Settings, secrets, skills, edited samples, local conversations, recovery and caches.": "설정, 비밀값, 스킬, 편집한 샘플, 로컬 대화, 복구 기록과 캐시를 삭제합니다.",
   "Deletion locations": "삭제할 위치",
   "Data kept outside Litzio": "Litzio 외부에 유지되는 데이터",
   "External documents and plugin source files, other browser profiles (including Litzio origin data), Codex/Copilot accounts, Ollama models and provider-side data are not deleted. The application and CLI stay installed.": "별도로 저장한 문서와 플러그인 원본, 다른 브라우저 프로필의 Litzio 데이터, Codex/Copilot 계정, Ollama의 모델과 공급자 서버의 데이터는 삭제하지 않습니다. 앱과 CLI 설치는 유지됩니다.",
@@ -2427,12 +2423,10 @@ export const ko: Record<keyof typeof en, string> = {
   "Provider is fixed after a conversation starts. Start a new conversation to change it.": "대화를 시작한 뒤에는 AI 공급자를 바꿀 수 없습니다. 새 대화를 시작해 주세요.",
 
 
-  "Template gallery": "템플릿 갤러리",
   "Activity bar": "작업 막대",
   "More": "더 보기",
   "Search screens": "화면 검색",
   "No matching screens": "일치하는 화면이 없습니다",
-  "Save as template…": "템플릿으로 저장…",
   "Save as…": "다른 이름으로 저장…",
   "Save your changes before using Save as.": "변경 사항을 저장한 뒤 다른 이름으로 저장할 수 있습니다. 원본을 보존하려면 편집 전에 사본을 만드세요.",
   "Open the file’s folder before using Save as.": "파일이 들어 있는 폴더를 먼저 여세요.",
@@ -2443,8 +2437,6 @@ export const ko: Record<keyof typeof en, string> = {
   "This document can only be saved in the same folder because its image and link paths cannot be rewritten.": "이 문서는 그림이나 링크의 경로를 바꿀 수 없어 같은 폴더에만 저장할 수 있습니다.",
   "Saved {{name}}. Could not open it: {{reason}}": "{{name}}을(를) 저장했지만 열지 못했습니다. {{reason}}",
   "file already exists": "이름이 같은 파일이 이미 있습니다.",
-  "Template saved.": "템플릿을 저장했습니다.",
-  "Save the document before saving it as a template.": "템플릿으로 저장하려면 먼저 문서를 저장하세요.",
 
   "max": "최대",
   "Full access is not allowed in this environment. Continuing with Opened folders.": "이 환경에서는 전체 접근이 허용되지 않아 열린 폴더로 진행함",

@@ -25,25 +25,25 @@ const DOCUMENT_READ_TIMEOUT_MS = 15_000;
 export function createDocumentRequests(client: HostClient) {
   const reads = new Set<AbortController>();
   function cancelReads() { for (const controller of reads) controller.abort(); reads.clear(); }
-  function requestDocument(method: "PUT", filePath: string, bibliographyRoot?: string, template?: { template: string; language: "ko" | "en" }): Promise<DocumentFileResponse>;
+  function requestDocument(method: "PUT", filePath: string, bibliographyRoot?: string): Promise<DocumentFileResponse>;
   function requestDocument(method: "GET", filePath?: string, bibliographyRoot?: string, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse>;
-  async function requestDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, templateOrSignal?: { template: string; language: "ko" | "en" } | AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
-    if (method === "PUT") return performDocument(method, filePath, bibliographyRoot, templateOrSignal as { template: string; language: "ko" | "en" } | undefined);
+  async function requestDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, externalSignal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
+    if (method === "PUT") return performDocument(method, filePath, bibliographyRoot);
     const controller = new AbortController();
     reads.add(controller);
     const timer = setTimeout(() => controller.abort(new DOMException("Document read timed out after 15 seconds.", "TimeoutError")), DOCUMENT_READ_TIMEOUT_MS);
-    const signal = templateOrSignal ? AbortSignal.any([controller.signal, templateOrSignal as AbortSignal]) : controller.signal;
+    const signal = externalSignal ? AbortSignal.any([controller.signal, externalSignal]) : controller.signal;
     let onAbort: () => void = () => {};
     try {
       signal.throwIfAborted();
       return await Promise.race([
-        performDocument(method, filePath, bibliographyRoot, undefined, signal),
+        performDocument(method, filePath, bibliographyRoot, signal),
         new Promise<never>((_, reject) => { onAbort = () => reject(signal.reason); signal.addEventListener("abort", onAbort, { once: true }); }),
       ]);
     } finally { clearTimeout(timer); signal.removeEventListener("abort", onAbort); reads.delete(controller); }
   }
-  async function performDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, template?: { template: string; language: "ko" | "en" }, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
-    const body = method === "PUT" ? { path: filePath, ...template } : undefined;
+  async function performDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
+    const body = method === "PUT" ? { path: filePath } : undefined;
     const query = method === "GET" && filePath ? `?path=${encodeURIComponent(filePath)}` : "";
     const response = await client.request(`/api/document${query}`, {
       method, signal,
@@ -167,11 +167,11 @@ export function createDocumentRequests(client: HostClient) {
   return { requestDocument, requestBibliography, requestSave, requestSource, validateFigure, cancelReads };
 }
 // Shell entry points begin a new local operation; sessions use the bound factory above.
-export function requestDocument(method: "PUT", filePath: string, bibliographyRoot?: string, template?: { template: string; language: "ko" | "en" }): Promise<DocumentFileResponse>;
+export function requestDocument(method: "PUT", filePath: string, bibliographyRoot?: string): Promise<DocumentFileResponse>;
 export function requestDocument(method: "GET", filePath?: string, bibliographyRoot?: string): Promise<DocumentResponse | DocumentStartResponse>;
-export function requestDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, template?: { template: string; language: "ko" | "en" }) {
+export function requestDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string) {
   const requests = createDocumentRequests(getHostClient());
-  return method === "GET" ? requests.requestDocument(method, filePath, bibliographyRoot) : requests.requestDocument(method, filePath!, bibliographyRoot, template);
+  return method === "GET" ? requests.requestDocument(method, filePath, bibliographyRoot) : requests.requestDocument(method, filePath!, bibliographyRoot);
 }
 export const requestBibliography = (...args: Parameters<ReturnType<typeof createDocumentRequests>["requestBibliography"]>) => createDocumentRequests(getHostClient()).requestBibliography(...args);
 

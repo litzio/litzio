@@ -13,12 +13,16 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: 'codex', models: [{ id: 'sol', model: settings.model, displayName: 'GPT Sol', defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] }] } }));
   await page.route('**/api/assistant/diagnostics*', route => route.fulfill({ json: { provider: 'codex', connected: true, account: { type: 'chatgpt' } } }));
-  // #1128: use an actual template creation receipt in the conversation fixture.
+  // #1128: use an actual document creation receipt in the conversation fixture.
   expect((await page.request.delete(origin + '/api/file', { headers: { Origin: origin, Connection: "close" }, data: { root, path: paths[0] } })).ok()).toBe(true);
-  const templated = await page.request.put(origin + '/api/document', { headers: { Origin: origin, Connection: "close" }, data: { path: paths[0], template: 'builtin:ai-report', language: 'en' } });
-  expect(templated.ok()).toBe(true);
-  const templateReceipt = await templated.json();
-  expect(templateReceipt.source).not.toContain('template:');
+  const created = await page.request.put(origin + '/api/document', {
+    headers: { Origin: origin, Connection: "close" },
+    data: { path: paths[0], authoring: { title: "Plan", inputs: [{ key: "goal", blocks: [
+      { kind: "heading", level: 2, text: "Goal" }, { kind: "paragraph", text: "Review the plan." }
+    ] }] } }
+  });
+  expect(created.ok()).toBe(true);
+  expect((await created.json()).path).toBe(paths[0]);
   const files = await Promise.all(paths.map(async path => (await page.request.get(origin + '/api/document?path=' + encodeURIComponent(path), { headers: { Connection: "close" } })).json()));
   const fileHref = name => encodeURI((root + sep + name).replaceAll('\\', '/'));
   const pluginHref = fileHref('Proposal.DOCX');
