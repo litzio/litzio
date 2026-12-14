@@ -6,7 +6,10 @@ import { useScreenConfirmation } from "../views/screen-confirmation.tsx";
 import { useHostClient } from "../host-context.tsx";
 
 export function ScreenPartsExample({ state }: { state: string }) {
-  const {t}=useTranslation();
+  const {t, i18n}=useTranslation();
+  const ko = i18n.language.startsWith("ko");
+  const [voltage, setVoltage] = useState(true);
+  const [current, setCurrent] = useState(false);
   const lifetime = useRef(new AbortController());
   const {confirm, dialog} = useScreenConfirmation(useHostClient(), lifetime);
   const [selectedKey,setSelectedKey] = useState<string | number>();
@@ -18,7 +21,20 @@ export function ScreenPartsExample({ state }: { state: string }) {
   return <ui.ScreenLayout title="Screen parts" actions={<ui.Toolbar label="Header actions"><ui.Select hideLabel label="Header chart" value={kind} options={[{value:"line",label:"Line"},{value:"bar",label:"Bar"}]} onValueChange={value=>setKind(value as "line" | "bar")} /><ui.Button onClick={()=>setKind(kind === "line" ? "bar" : "line")}>Switch header chart</ui.Button></ui.Toolbar>}>
     <ui.Toolbar label="Measurements tools"><label>Threshold<ui.Input aria-label="Threshold" defaultValue="15"/></label><ui.Select label="Chart kind" value={kind} options={[{value:"line",label:"Line"},{value:"bar",label:"Bar"}]} onValueChange={value=>setKind(value as "line" | "bar")} disabled={state === "disabled"}/><ui.Button variant="destructive" onClick={()=>confirm({title:"Clear measurements?",message:"This removes the loaded measurements.",confirmLabel:"Clear"}).then(value=>setConfirmation(String(value))).catch(error=>setConfirmation(error.name))}>Clear measurements</ui.Button><details hidden={!confirmation}><summary>{t("Details")}</summary><output aria-label="Confirmation result">{confirmation}</output></details><ui.Button disabled={state === "disabled"} onClick={() => setKind(kind === "line" ? "bar" : "line")}>Switch chart</ui.Button></ui.Toolbar><ui.Toolbar><ui.SummaryCard label="Count" value={rows.length} description="Loaded measurements" /><ui.SummaryCard label="Total" value={rows.reduce((sum, row) => sum + row.value, 0)} /></ui.Toolbar>
     <ui.Section title={t("Dataset")}><ui.Row kind="fact" label={t("Records")}>{rows.length}</ui.Row><ui.Row kind="fact" label={t("Selection")}>{selectedKey ?? t("None")}</ui.Row><ui.Row label={t("Connection")}><ui.Status variant="plain" tone="ok" label={t("Connected")} /></ui.Row></ui.Section>
-    <ui.Toolbar label="Target actions"><ui.Select hideLabel label="Target measurement" placeholder="Choose measurement" value={selectedKey === undefined ? "" : String(selectedKey)} options={rows.map(row=>({value:String(row.time),label:`Measurement ${row.time+1}`}))} onValueChange={value=>setSelectedKey(Number(value))} /><ui.ContextMenu trigger={<ui.Button>Measurement target</ui.Button>} actions={[{id:"inspect",label:"Inspect measurement",icon:null,run:()=>setMenuResult("Inspected")},{id:"remove",label:"Remove measurement",icon:null,disabled:true,disabledReason:"Select a saved measurement first",run:()=>{}}]} /><ui.Button onClick={()=>setMenuResult("Inspected")}>Inspect measurement</ui.Button><output>{menuResult}</output></ui.Toolbar>
+    <ui.Toolbar label="Target actions"><ui.Select hideLabel label="Target measurement" placeholder="Choose measurement" value={selectedKey === undefined ? "" : String(selectedKey)} options={rows.map(row=>({value:String(row.time),label:`Measurement ${row.time+1}`}))} onValueChange={value=>setSelectedKey(Number(value))} />
+      <ui.ContextMenu trigger={<ui.Button>{ko ? "측정 대상" : "Measurement target"}</ui.Button>} actions={[
+        {id:"inspect",label:ko ? "측정값 보기" : "Inspect measurement",icon:null,run:()=>setMenuResult("Inspected")},
+        {id:"record",label:ko ? "기록" : "Record",icon:null,children:[
+          {id:"voltage",label:ko ? "전압" : "Voltage",icon:null,checked:voltage,run:()=>setVoltage(!voltage)},
+          {id:"current",label:ko ? "전류" : "Current",icon:null,checked:current,run:()=>setCurrent(!current)},
+          {id:"add",label:ko ? "파형에 추가" : "Add to waveform",icon:null,group:"chart",children:[
+            {id:"graph",label:ko ? "그래프 1" : "Graph 1",icon:null,run:()=>setMenuResult(ko ? "그래프 1" : "Graph 1")},
+            {id:"new",label:ko ? "새 그래프" : "New graph",icon:null,run:()=>setMenuResult(ko ? "새 그래프" : "New graph")},
+          ]},
+        ]},
+        {id:"remove",label:ko ? "측정값 삭제" : "Remove measurement",icon:null,disabled:true,disabledReason:ko ? "저장한 측정값을 먼저 선택하세요" : "Select a saved measurement first",run:()=>{}},
+      ]} />
+      <ui.Button onClick={()=>setMenuResult("Inspected")}>Inspect measurement</ui.Button><output>{menuResult}</output></ui.Toolbar>
     <ui.Slider label="Visible range" min={0} max={4} value={range} onValueChange={setRange} disabled={state === "disabled"} />
     <SurfaceExamples invalid={state === "error"} />
     <ui.Notifications items={state === "error" ? [{id:"example-load",message:"Example load failure. Previous values are kept.",severity:"error"}] : []} />

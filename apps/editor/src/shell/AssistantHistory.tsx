@@ -130,7 +130,7 @@ export function ConversationMenu({ title, actions, pending }: { title: string; a
         const item = <DropdownMenuItem key={action.id} aria-disabled={action.disabled || undefined}
           disabled={action.disabled && !action.disabledReason} closeOnClick={!action.disabled}
           className={action.disabledReason ? "opacity-50" : undefined}
-          onClick={() => { if (!action.disabled) action.run(); }}>{action.icon}{action.label}</DropdownMenuItem>;
+          onClick={() => { if (!action.disabled) action.run?.(); }}>{action.icon}{action.label}</DropdownMenuItem>;
         return [separator, action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={item} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : item];
       })}
     </DropdownMenuContent>

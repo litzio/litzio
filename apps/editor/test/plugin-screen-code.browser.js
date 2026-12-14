@@ -92,6 +92,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   const probeCode = () => `export default function(React){return function Screen({ui,openDocument}) {
     const h = React.createElement;
     const [value,setValue] = React.useState('Ready');
+    const [voltage,setVoltage] = React.useState(true);
+    const [current,setCurrent] = React.useState(false);
     const [query,setQuery] = React.useState('측정 그룹');
     const [error,setError] = React.useState('');
     const errorId = React.useId();
@@ -109,6 +111,14 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       h(ui.ContextMenu,{trigger:h(ui.Button,null,'Menu target'),actions:[
         {id:'blocked',label:'Unavailable action',icon:null,group:'preview',disabled:true,disabledReason:'Not available yet',run:()=>setValue('Unexpected')},
         {id:'run',label:'Run action',icon:null,group:'execute',run:()=>setValue('Done')},
+        {id:'empty',label:'No choices',icon:null,children:[{id:'hidden',label:'Hidden',visible:false,icon:null,run:()=>{}}]},
+        {id:'record',label:'Record',icon:null,group:'execute',run:()=>setValue('Unexpected'),children:[
+          {id:'voltage',label:'Voltage',icon:null,checked:voltage,run:()=>setVoltage(!voltage)},
+          {id:'current',label:'Current',icon:null,checked:current,run:()=>setCurrent(!current)},
+          {id:'add',label:'Add to graph',icon:null,children:[
+            {id:'graph',label:'Graph 1',icon:null,run:()=>setValue('Graph 1')},
+          ]},
+        ]},
       ]}),
       h('output',null,value),
       h('form',{onSubmit:event=>{event.preventDefault();if (!query.trim()) setError('측정 그룹 이름을 입력한 뒤 다시 확인하세요.');}},
@@ -646,6 +656,40 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await target.click({button:'right'});
   await page.getByRole('menuitem',{name:'Run action'}).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(target).toBeFocused();
+  const record = page.getByRole('menuitem',{name:'Record',exact:true});
+  const add = page.getByRole('menuitem',{name:'Add to graph'});
+  const graph = page.getByRole('menuitem',{name:'Graph 1'});
+  const voltage = page.getByRole('menuitemcheckbox',{name:'Voltage'});
+  const current = page.getByRole('menuitemcheckbox',{name:'Current'});
+  await target.click({button:'right'});
+  await expect(record).toHaveAttribute('aria-haspopup','menu');
+  await expect(page.getByRole('menuitem',{name:'No choices'})).toHaveCount(0);
+  await record.hover();
+  await expect(record).toHaveAttribute('aria-expanded','true');
+  await expect(voltage).toHaveAttribute('aria-checked','true');
+  await voltage.click();
+  await expect(voltage).toHaveAttribute('aria-checked','false');
+  await current.click();
+  await expect(current).toHaveAttribute('aria-checked','true');
+  await expect(workspace.locator('output')).toHaveText('Done');
+  await add.hover();
+  await graph.click();
+  await expect(menu).toHaveCount(0);
+  await expect(target).toBeFocused();
+  await expect(workspace.locator('output')).toHaveText('Graph 1');
+  await target.press('Shift+F10');
+  await record.press('ArrowRight');
+  await voltage.press('Space');
+  await expect(voltage).toHaveAttribute('aria-checked','true');
+  await add.press('Enter');
+  await expect(graph).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(add).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(graph).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
   await expect(target).toBeFocused();
   const groupName = workspace.getByRole('textbox',{name:'측정 그룹 이름'});
   const previewSlot = workspace.getByRole('region',{name:'측정 미리보기'});
