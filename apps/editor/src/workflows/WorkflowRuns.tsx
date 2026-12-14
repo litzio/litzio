@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/toolti
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { kindIcons, WorkflowMap } from "./WorkflowMap.tsx";
-import { readWorkflowOperationNames, stepKindLabel, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
+import { displayStepName, readWorkflowOperationNames, stepKindLabel, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
 import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
 
 const states = {
@@ -31,13 +31,27 @@ export function formatWorkflowTime(start: Date) {
   return new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
 }
 
-function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
-  const start = new Date(value);
-  const seconds = endedAt ? Math.max(0, Math.floor((Date.parse(endedAt) - start.getTime()) / 1000)) : undefined;
-  const duration = seconds === undefined ? undefined : new Intl.NumberFormat(i18n.language, {
+function formatDuration(start: number, end: number) {
+  const seconds = Math.max(0, Math.floor((end - start) / 1000));
+  return new Intl.NumberFormat(i18n.language, {
     style: "unit", unit: seconds < 60 ? "second" : "minute", unitDisplay: "short",
   }).format(seconds < 60 ? seconds : Math.floor(seconds / 60));
+}
+
+function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
+  const start = new Date(value);
+  const duration = endedAt && formatDuration(start.getTime(), Date.parse(endedAt));
   return <><time className="type-helper workflow-time" dateTime={value}>{formatWorkflowTime(start)}</time>{duration && <span>{duration}</span>}</>;
+}
+
+function Elapsed({ since, queued }: { since: string; queued: boolean }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(value => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const duration = formatDuration(Date.parse(since), Date.now());
+  return <span>{i18n.t(queued ? "Waiting in queue for {{duration}}" : "{{duration}} elapsed", { duration })}</span>;
 }
 
 type ChangeRun = (change: WorkflowChange) => void;
@@ -53,10 +67,14 @@ export function RunActions({ run, change, disabled, primary = false, approvalOnl
     <Button variant={primary ? "default" : "outline"} size="sm" disabled={disabled} onClick={() => change({ action: "approve", run: id, step })}>{i18n.t("Approve")}</Button>
     <Button variant="outline" size="sm" disabled={disabled} onClick={() => change({ action: "reject", run: id, step })}>{i18n.t("Reject")}</Button>
   </>}
-    {!approvalOnly && cancellable && <Button variant="outline" size="sm" disabled={disabled}
-      onClick={() => change({ action: "cancel", run: id })}>{i18n.t("Cancel run")}</Button>}
-    {!approvalOnly && retryable && <Button variant="outline" size="sm" disabled={disabled}
-      onClick={() => change({ action: "retry", run: id })}>{i18n.t("Run again")}</Button>}
+    {!approvalOnly && (cancellable || retryable) && <Tooltip>
+      <TooltipTrigger render={<Button variant="outline" size="sm" disabled={disabled}
+        onClick={() => change({ action: retryable ? "retry" : "cancel", run: id })} />}>
+        {i18n.t(retryable ? "Run again" : "Cancel run")}
+      </TooltipTrigger>
+      <TooltipContent>{i18n.t(retryable ? "Resume at the first unfinished step and reuse earlier results."
+        : "Plugin work may continue if the plugin does not support cancellation.")}</TooltipContent>
+    </Tooltip>}
   </>;
 }
 
@@ -108,7 +126,24 @@ export function WaitingList({ runs, change, disabled, openConversation, client, 
   })}</Section> : null;
 }
 
-export function RunRow({ run, client, active, change, disabled, open }: {
+export function useWorkflowOperationNames(client: HostClient, enabled: boolean) {
+  const [catalog, setCatalog] = useState<{ client: HostClient; operations: WorkflowOperationName[] }>();
+  useEffect(() => {
+    if (!enabled) return;
+    const abort = new AbortController();
+    void readWorkflowOperationNames(client, abort.signal).then(operations => {
+      if (!abort.signal.aborted) setCatalog({ client, operations });
+    }).catch(() => {
+      if (!abort.signal.aborted) setCatalog(undefined);
+    });
+    return () => abort.abort();
+  }, [client, enabled]);
+
+  return catalog?.client === client ? catalog.operations : [];
+}
+
+export function RunRow({ run, client, active, change, disabled, open, operations }: {
+  operations: WorkflowOperationName[];
   run: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
   open(control: HTMLButtonElement): void;
 }) {
@@ -126,11 +161,17 @@ export function RunRow({ run, client, active, change, disabled, open }: {
     return () => abort.abort();
   }, [active, client, endedAt, failure, id, state]);
   const reason = state === "failed" && failure?.endedAt === endedAt ? failure?.message : undefined;
-  const detail = reason || run.title || run.step;
+  const detail = reason || (run.step && displayStepName(run, operations, run.step));
   return <Row label={<Button variant="ghost" size="sm" className="workflow-run-link" onClick={event => open(event.currentTarget)}>
-    {run.name}
+    <span>{run.name}</span><ChevronRight />
   </Button>} description={<div className="workflow-meta">
+    {run.triggerLabel && <span className="type-item-name">{run.triggerLabel}</span>}
     <RunStatus state={run.state} />
+    {["running", "waiting", "queued"].includes(state) && <>
+      <span>{i18n.t("Step {{number}} of {{total}}", { number: run.stepNumber, total: run.stepCount })}</span>
+      {active && (state === "queued" ? <Elapsed since={run.queuedAt} queued />
+        : run.startedAt && <Elapsed since={run.startedAt} queued={false} />)}
+    </>}
     {detail && <Tooltip><TooltipTrigger render={<span className="workflow-clip" tabIndex={0} />}>{detail}</TooltipTrigger>
       <TooltipContent>{detail}</TooltipContent></Tooltip>}
     <WorkflowTime value={run.createdAt} />
@@ -180,24 +221,11 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
   run: WorkflowRun; summary?: WorkflowRunSummary; client: HostClient; active: boolean; change: ChangeRun; disabled: boolean;
 }) {
   const prefix = useId();
-  const [catalog, setCatalog] = useState<{ client: HostClient; operations: WorkflowOperationName[] }>();
-  const hasPluginStep = run.definition.steps.some(step => step.kind === "plugin");
-  useEffect(() => {
-    if (!active || !hasPluginStep) return;
-    const abort = new AbortController();
-    void readWorkflowOperationNames(client, abort.signal).then(operations => {
-      if (!abort.signal.aborted) setCatalog({ client, operations });
-    }).catch(() => {
-      if (!abort.signal.aborted) setCatalog(undefined);
-    });
-    return () => abort.abort();
-  }, [active, client, hasPluginStep]);
-
-  const operations = catalog?.client === client ? catalog.operations : [];
+  const operations = useWorkflowOperationNames(client, active && run.definition.steps.some(step => step.kind === "plugin"));
   const records = new Map(run.steps.map(step => [step.id, step]));
   const mapSteps = run.definition.steps.map(step => {
     const record = records.get(step.id);
-    return { id: step.id, kind: step.kind, label: record?.title?.trim() || stepName(step, operations, step.id),
+    return { id: step.id, kind: step.kind, label: stepName(step, operations, step.id, record?.title),
       status: record && <RunStatus state={record.state} /> };
   });
   const start = run.triggerKind === "folder" ? "Folder arrival" : run.triggerKind === "schedule" ? "Schedule" : "Manual";
@@ -217,6 +245,9 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
       <span className="type-item-name">{i18n.t("Step {{number}} of {{total}}", {
         number: current < 0 ? run.steps.length : current + 1, total: run.steps.length,
       })}</span>
+      {active && (run.state === "queued" ? <Elapsed since={run.queuedAt} queued />
+        : (run.state === "running" || run.state === "waiting") && run.steps[current]?.startedAt &&
+          <Elapsed since={run.steps[current].startedAt} queued={false} />)}
       <span>{i18n.t(start)}</span><WorkflowTime value={run.createdAt} />
     </div>
     {Object.keys(run.trigger).length > 0 && <div className="workflow-result">

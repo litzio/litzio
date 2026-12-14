@@ -683,7 +683,7 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     { ...SHORT.steps[0], input: { name: "{{trigger.source}}" } },
     { kind: "approval", id: "review", title: "Review source" },
     { kind: "assistant", id: "write", permission: "opened-folders", folders: [root],
-      prompt: "Summarize {{steps.prepare.path}}", references: ["{{steps.prepare.path}}"], output: "{{trigger.output}}" },
+      prompt: "Summarize the source\nUse {{steps.prepare.path}}", references: ["{{steps.prepare.path}}"], output: "{{trigger.output}}" },
   ] };
   const registration = await call(service, "register", { definition });
   assert.equal(registration.status, 200, JSON.stringify(registration.issues));
@@ -720,14 +720,18 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     arguments: { questions: [{ title: "Which title?", options: ["Summary", "Decisions"] }] } });
   await finish(retried.id);
   const waitFor = (reason: "question" | "permission") => until(service, run, current => current.steps[2]?.assistant?.waitingFor === reason);
-  assert.equal((await waitFor("question")).state, "running");
+  const questioning = await waitFor("question");
+  assert.equal(questioning.state, "running");
   const list = await assistant.invoke("assistantConversations");
   const listed = list.find((item: { id: string }) => item.id === retried.id);
   assert.equal(listed.title, "Report · write");
   assert.deepEqual(listed.workflow, { workflowId: "report", workflowName: "Report", runId: run, stepId: "write" });
   assert.equal(listed.activity.status, "waitingForUser");
-  assert.deepEqual((await call(service, "runs")).runs.find((item: { id: string }) => item.id === run).assistant,
-    { conversationId: retried.id, waitingFor: "question" });
+  const running = (await call(service, "runs")).runs.find((item: { id: string }) => item.id === run);
+  assert.equal(running.startedAt, questioning.steps[2]!.startedAt);
+  assert.equal(running.stepNumber, 3);
+  assert.equal(running.title, "Summarize the source");
+  assert.deepEqual(running.assistant, { conversationId: retried.id, waitingFor: "question" });
   const reopened = await assistant.invoke("assistantConversation", { action: "resume", id: retried.id });
   assert.equal(reopened.permissionMode, "opened-folders");
   assert.equal(reopened.userInput.questions[0].question, "Which title?");
@@ -901,6 +905,7 @@ test("a Host restart leaves the running step interrupted; retry continues from i
   await call(first, "register", { definition: FLOW });
   const { run } = await call(first, "start", { id: "meeting", input: { name: "hold" } });
   await until(first, run.id, current => current.steps[1]!.job !== undefined);
+  assert.equal((await call(first, "runs")).runs[0].operation, FLOW.steps[1]!.operation);
   // A crash leaves the record as it was while the step ran.
   const crashed = path.join(root, "crashed", "runs");
   mkdirSync(crashed, { recursive: true });
@@ -1016,6 +1021,9 @@ test("approval frees the lane, survives recovery and resumes at the back of the 
   const initial = await until(service, first.id, waitingAt("review"));
   const request = { run: first.id, step: "review" };
   const { runs: [summary] } = await call(service, "runs");
+  assert.equal(summary.triggerLabel, "first");
+  assert.equal(summary.stepNumber, 2);
+  assert.equal(summary.stepCount, 4);
   assert.equal(summary.step, "review");
   assert.equal(summary.title, "Review first.md");
   assert.equal(summary.message, "first");
@@ -1269,7 +1277,7 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
   writeFileSync(file, "﻿" + JSON.stringify({ id: "short", name: "Short", triggers: [intervalTrigger], steps: [
     FLOW.steps[0], { id: "review", kind: "approval", title: "Review {{steps.prepare.path}}" },
   ] }));
-  writeFileSync(input, JSON.stringify({ name: "cli" }));
+  writeFileSync(input, JSON.stringify({ name: "cli", file: "incoming\\sample.wav" }));
   assert.equal((await cli("register", file)).code, 0);
   const enabled = await cli("enable", "short");
   assert.equal(enabled.code, 0);
@@ -1283,6 +1291,11 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
   assert.equal(started.code, 0);
   assert.equal(started.value.target, origin);
   await until(service, started.value.run.id, run => run.state === "waiting");
+  const [listed] = (await cli("runs", "short")).value.runs;
+  assert.equal(listed.triggerLabel, "sample.wav");
+  assert.equal(listed.trigger, undefined);
+  assert.equal(listed.stepNumber, 2);
+  assert.equal(listed.title, "Review cli.md");
   assert.equal((await cli("approve", started.value.run.id)).value.outcome, "failure");
   const approved = await cli("approve", started.value.run.id, "review");
   assert.equal(approved.code, 0);
