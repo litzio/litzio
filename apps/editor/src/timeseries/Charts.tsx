@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Plus, X, Maximize2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Plus, X, Maximize2, Copy, Download, Image } from "lucide-react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -9,6 +9,11 @@ import { useConstants, useSeries } from "./useSeries.ts";
 import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
+import { MessageArea } from "../shell/MessageArea.tsx";
+import { splitDocumentPath } from "../shell/document-path.ts";
+import { graphImage, downloadPng } from "./graph-image.ts";
 import { PlotHover } from "./PlotHover.tsx";
 import { Plot } from "./Plot.tsx";
 import { Presets } from "./Presets.tsx";
@@ -102,6 +107,37 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   ]);
   const signalLabel = (name: string) => displayName(name, displayNames);
   const token = (name: string) => colors.get(name)!;
+  const stack = useRef<HTMLDivElement>(null);
+  const [feedback, report] = useState({ error: "", notice: "", id: 0 });
+  const plots = graphs.map(g => {
+    const lines = g.names.map(name => ({ points: series.get(name) ?? [], token: token(name), label: signalLabel(name) }));
+    return { lines, y: g.fixed ?? limits(lines.map(line => line.points)) };
+  });
+
+  async function exportImage(action: "copy" | "save", index?: number) {
+    const file = splitDocumentPath(source.path).name;
+    let error = "", notice = "";
+    try {
+      const canvases = stack.current!.querySelectorAll("canvas");
+      const targets = plots.flatMap((plot, i) => index === undefined || index === i
+        ? [{ ...plot, canvas: canvases[i], title: i18n.t("Graph {{n}}", { n: i + 1 }) }] : []);
+      const png = await graphImage(file, targets, range, cursors);
+      if (action === "copy") {
+        error = i18n.t("Could not copy the image. Try saving as PNG.");
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+        notice = i18n.t("Image copied.");
+      } else {
+        error = i18n.t("Could not download the PNG.");
+        downloadPng(png, file + (index === undefined ? "-all" : "-graph-" + (index + 1)) + ".png");
+        notice = i18n.t("PNG download started.");
+      }
+      error = "";
+    } catch {
+      error ||= i18n.t("Could not create the graph image.");
+    }
+    report(previous => ({ error, notice, id: previous.id + 1 }));
+  }
+
   function change(i: number, g: Graph) {
     setGraphs(graphs.map((old, index) => (index === i ? g : old)));
   }
@@ -143,6 +179,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const error = view.error || summary.error || (table && stats.error);
   return (
     <div className="series-view type-body">
+      <MessageArea key={feedback.id} error={feedback.error} notice={feedback.notice}
+        onNoticeExpired={() => report(previous => ({ ...previous, notice: "" }))} />
       <div className="series-row series-tools">
         <Fold side open={sidebar} toggle={() => setSidebar(!sidebar)} />
         {header}
@@ -189,6 +227,15 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             {i18n.t("Cursor {{letter}}", { letter })}
           </Button>
         ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+            <Image />{i18n.t("Graph images")}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => exportImage("save")}><Download />{i18n.t("Save all graphs as PNG")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {conversion.state === "partial" && (
           <span role="status">
             {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
@@ -218,9 +265,10 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
           </details>}
         </aside>
         <PlotHover graphs={graphs} series={series} colors={colors} label={signalLabel} range={range} digits={digits} pending={view.pending}>
-          <div className="series-stack">
+          <div ref={stack} className="series-stack">
             {graphs.map((g, i) => {
               const label = i18n.t("Graph {{n}}", { n: i + 1 });
+              const copy = i18n.t("Copy graph {{n}} as image", { n: i + 1 });
               const pick = i18n.t("Select signals for graph {{n}}", { n: i + 1 });
               return (
                 <section key={i} {...drop(i)}>
@@ -248,11 +296,17 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                       size="sm"
                       variant="ghost"
                       onClick={() =>
-                        setEdit({ graph: i, bounds: g.fixed ?? limits(g.names.map((n) => series.get(n) ?? [])) })
+                        setEdit({ graph: i, bounds: plots[i].y })
                       }
                     >
                       {i18n.t(g.fixed ? "Y fixed" : "Y auto")}
                     </Button>
+                    <Tooltip>
+                      <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={copy} onClick={() => exportImage("copy", i)} />}>
+                        <Copy />
+                      </TooltipTrigger>
+                      <TooltipContent>{copy}</TooltipContent>
+                    </Tooltip>
                     <div className="series-tags">
                       {g.names.map((name) => (
                         <div key={name} className="flex items-center has-[input]:shrink-0">
@@ -297,10 +351,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     label={label}
                     range={range}
                     full={full}
-                    fixed={g.fixed}
+                    y={plots[i].y}
+                    actions={[
+                      { id: "copy", icon: <Copy />, label: i18n.t("Copy image"), run: () => exportImage("copy", i) },
+                      { id: "png", icon: <Download />, label: i18n.t("Save as PNG"), run: () => exportImage("save", i) },
+                    ]}
                     cursors={cursors}
                     tool={tool}
-                    lines={g.names.map((name) => ({ points: series.get(name) ?? [], token: token(name) }))}
+                    lines={plots[i].lines}
                     resize={resize}
                     zoom={(bounds) => (bounds ? zoom(bounds) : reset())}
                     zoomY={(fixed) => change(i, { ...g, fixed })}

@@ -87,6 +87,36 @@ async (page, { expect, openFolderPicker }) => {
     await expect(page.getByRole("checkbox", { name: /Voltage.*출력 전압/ })).toBeChecked();
   }
   await search.clear();
+  // Decode the actual clipboard payload without touching the shared OS clipboard.
+  await page.evaluate(() => {
+    navigator.clipboard.write = async ([item]) => {
+      const bitmap = await createImageBitmap(await item.getType("image/png"));
+      window.graphSize = [bitmap.width, bitmap.height];
+      bitmap.close();
+    };
+  });
+  try {
+    await button("Copy graph 1 as image").click();
+    await expect.poll(() => page.evaluate(() => window.graphSize)).toBeTruthy();
+    const [width, height] = await page.evaluate(() => window.graphSize);
+    expect(width).toBe(await canvas.evaluate(el => el.clientWidth * 2));
+    expect(height).toBeGreaterThan(await canvas.evaluate(el => el.clientHeight * 2));
+    await page.evaluate(() => {
+      navigator.clipboard.write = async () => { throw new DOMException("Denied", "NotAllowedError"); };
+    });
+    await button("Graph images").click();
+    await page.getByRole("menuitem", { name: "Copy all graphs as image" }).click();
+    await expect(page.getByTestId("error")).toContainText("Try saving as PNG");
+    await canvas.click({ button: "right" });
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "Save as PNG" }).click();
+    expect((await download).suggestedFilename()).toBe("Test.csv-graph-1.png");
+  } finally {
+    await page.evaluate(() => {
+      delete navigator.clipboard.write;
+      delete window.graphSize;
+    });
+  }
   const box = await canvas.boundingBox();
   const point = (x, y) => ({ x: box.x + x, y: box.y + y });
   const center = point(box.width / 2, box.height / 2);

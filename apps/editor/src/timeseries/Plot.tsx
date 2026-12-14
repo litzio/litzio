@@ -1,16 +1,17 @@
 import { useLayoutEffect, useRef } from "react";
 import { bottom, left, right, span, top, at, fraction, viewport, type Range } from "./geometry.ts";
-import { draw, limits } from "./draw.ts";
-import type { Point } from "./api.ts";
+import { draw, type PlotLine } from "./draw.ts";
+import { ContextMenu, type ContextMenuAction } from "../components/ui/context-menu.tsx";
 
 type PlotProps = {
   label: string;
   range: Range;
   full: Range;
-  fixed?: Range;
+  y: Range;
+  actions: ContextMenuAction[];
   cursors: Range;
   tool?: number;
-  lines: { points: Point[]; token: string }[];
+  lines: PlotLine[];
   resize(width: number): void;
   zoom(x?: Range): void;
   zoomY(y: Range): void;
@@ -23,7 +24,7 @@ export function Plot(props: PlotProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ start: number; range: Range; cursor: number } | undefined>(undefined);
   const { range, full, cursors, lines, resize, zoom } = props;
-  const y = props.fixed ?? limits(lines.map((line) => line.points));
+  const { y } = props;
   function zoomX(p: number, factor: number) {
     const length = span(range) * factor;
     zoom(viewport(at(p, range) - p * length, length, full, range));
@@ -106,7 +107,7 @@ export function Plot(props: PlotProps) {
   }
   return (
     <div className="series-plot">
-      <canvas
+      <ContextMenu actions={props.actions} trigger={<canvas
         ref={ref}
         aria-label={props.label}
         tabIndex={0}
@@ -146,7 +147,7 @@ export function Plot(props: PlotProps) {
           else if (area === "y") props.edit(y);
           else if (!area) zoom();
         }}
-      />
+      />} />
       <span aria-hidden="true" className="series-guide" style={{ top, bottom }} />
     </div>
   );
