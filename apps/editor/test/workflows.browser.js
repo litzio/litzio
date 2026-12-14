@@ -376,7 +376,18 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(confirm).toContainText("Active runs continue with the definition they started with.");
   await confirm.getByRole("button", { name: "Remove workflow" }).click();
   await expect(editFlow(buildName)).toBeHidden();
-  await waiting.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(waiting.getByRole("button", { name: /meeting-notes\.md$/ })).toBeVisible();
+  await waiting.getByRole("button", { name: "Run details", exact: true }).click();
+  const review = panel.getByRole("region", { name: "Check recording", exact: true });
+  await expect(review.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
+  await expect(review.getByRole("button", { name: /meeting-notes\.md$/ })).toBeVisible();
+  await map.getByRole("button", { name: /^1\./ }).click();
+  await panel.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: /meeting-notes\.md$/ }).click();
+  await expect(page.getByRole("tab", { name: /meeting-notes\.md/ })).toHaveAttribute("aria-selected", "true");
+  await open.click();
+  await panel.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(map.getByText("Succeeded", { exact: true })).toHaveCount(2);
+  await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
   await expect(runs.getByRole("button", { name: buildName, exact: true })).toBeVisible();
   await expect.poll(async () => (await workflow({ action: "runs", id: builtId })).runs[0]?.state).toBe("succeeded");
 
@@ -414,7 +425,12 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(bell).toHaveAccessibleDescription("Notifications: none");
   await runs.getByRole("button", { name: "Meeting notes", exact: true }).click();
   const steps = panel.getByRole("region", { name: "Steps", exact: true });
-  await expect(steps.getByText("Weekly review", { exact: true })).toBeVisible();
+  await map.getByRole("button", { name: "1. Prepare recording" }).click();
+  await expect(steps.getByText("Step input", { exact: true })).toBeVisible();
+  await expect(steps.getByText("Step result", { exact: true })).toBeVisible();
+  const recordedNames = steps.getByText("Weekly review", { exact: true });
+  await expect(recordedNames.first()).toBeVisible();
+  await expect(recordedNames.nth(1)).toBeVisible();
   await expect(map.getByText("Succeeded", { exact: true })).toHaveCount(2);
   await expect(map.getByText("1. Prepare recording", { exact: true })).toBeVisible();
   await expect(steps.getByText("Prepare recording", { exact: true })).toBeVisible();
@@ -455,8 +471,15 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const { runs: before, receipt } = await workflow({ action: "runs" });
   const assistantRun = { id: "summary-run", workflow: "summary", name: "Meeting summary", step: "summary",
     state: "running", createdAt: timestamp, queuedAt: timestamp, assistant: { conversationId: assistantId, waitingFor: "permission" } };
-  const mockRuns = route => route.request().postDataJSON().action === "runs"
-    ? route.fulfill({ json: { receipt, runs: [assistantRun, ...before] } }) : route.continue();
+  const mockRuns = route => {
+    const { action, run } = route.request().postDataJSON();
+    if (action === "runs") return route.fulfill({ json: { receipt, runs: [assistantRun, ...before] } });
+    if (action === "run-show" && run === assistantRun.id) {
+      return route.fulfill({ json: { receipt, run: { ...assistantRun, trigger: {}, definition: { steps: [assistantStep] },
+        steps: [{ id: assistantStep.id, state: "running", assistant: assistantRun.assistant, startedAt: timestamp }] } } });
+    }
+    return route.continue();
+  };
   const assistantSettings = { provider: "codex", model: "gpt-6.1-sol", reasoningEffort: "medium", permissionMode: "read-only" };
   const assistantModel = { id: assistantSettings.model, model: assistantSettings.model, displayName: "Codex",
     defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }] };
@@ -489,6 +512,9 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await capture("assistant-waiting-1440-light");
   await capture("assistant-waiting-1440-dark", 1440, 900, "dark");
   if (screenshots) await page.locator("html").evaluate(html => { html.dataset.theme = "light"; });
+  await runs.getByRole("button", { name: "Meeting summary", exact: true }).click();
+  await expect(steps.getByRole("button", { name: "Open conversation", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Back to Runs", exact: true }).click();
   await assistantWait.click();
   const assistantPanel = page.getByTestId("assistant-panel");
   await expect(assistantPanel.getByText("Use the meeting notes?", { exact: true })).toBeVisible();
