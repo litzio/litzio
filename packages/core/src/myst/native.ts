@@ -20,7 +20,6 @@ import { isComplexGrid, tableCellBlocks, usePipeGrid } from "./table-grid.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 import { NUMBERED_KINDS, referenceTemplatesError, type NumberedKind } from "../numbering.ts";
 import { referenceTemplateValue } from "./reference-templates.ts";
-import { getTemplateMetadata } from "./template.ts";
 import { getDocumentStatus } from "./status.ts";
 import { getDocumentTitle } from "./title.ts";
 import { declaredBibliography } from "./citation.ts";
@@ -54,7 +53,7 @@ function metadata(document: MystDocument): void {
   if (yaml.errors.length || !isMap(yaml.contents)) throw new NativeDocumentError("native-metadata", `Invalid native frontmatter: ${yaml.errors[0]?.message ?? "expected a YAML mapping"}`, [0], 1);
   // Other fields belong to other tools; they are kept as written and never read as Litzio metadata.
   if (yaml.contents.items.some(pair => !isScalar(pair.key))) throw new NativeDocumentError("native-metadata", "Native frontmatter keys must be plain scalars", [0], 1);
-  try { getDocumentStatus(document); getDocumentTitle(document); declaredBibliography(document); getTemplateMetadata(document); }
+  try { getDocumentStatus(document); getDocumentTitle(document); declaredBibliography(document); }
   catch (error) {
     const refusal = new NativeDocumentError("native-metadata", (error as Error).message, [0], 1);
     refusal.location.action = writeIssueOf(error).action;
