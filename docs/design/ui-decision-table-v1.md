@@ -173,4 +173,6 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 | 사람의 말로 된 상태 | Status, ui.Status; HostStatus도 같은 표시 | Shared parts의 pill·plain·tinted × 다섯 tone |
 | 포함 여부와 여러 줄 의견 | Checkbox, Textarea (ui.Checkbox, ui.Textarea) | Shared parts의 연결과 작업 상태, 업무 흐름의 요일·여러 줄 값 |
 
+1440px 갤러리에서 상태와 입력([밝음](assets/screen-parts-2522/after-status-1440-light.png) · [어두움](assets/screen-parts-2522/after-status-1440-dark.png)), 현재 항목에 hover와 키보드 초점이 겹친 목록([밝음](assets/screen-parts-2522/after-list-1440-light.png) · [어두움](assets/screen-parts-2522/after-list-1440-dark.png))을 확인할 수 있다.
+
 규칙과 남은 화면 적용은 [DESIGN Components](../../DESIGN.md#components)를 따른다.
