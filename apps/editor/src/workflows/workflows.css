@@ -51,7 +51,8 @@
 .workflow-initial { justify-content: flex-start; max-width: 100%; }
 .workflow-initial[data-multiple] { flex-basis: 100%; }
 .workflow-initial > .workflow-result-object { min-width: 0; }
-.workflow-initial > .workflow-result-object > div { grid-template-columns: auto minmax(0, 1fr); }
+.workflow-initial > .workflow-result-object > div,
+.workflow-step-input > .workflow-result-object > div { grid-template-columns: auto minmax(0, 1fr); }
 .workflow-review, .workflow-run-step[open] {
   background: var(--id-color-surface-subtle);
   border-radius: var(--id-radius-lg);
@@ -119,11 +120,10 @@
 }
 .workflow-run-step[open] > summary > svg { transform: rotate(90deg); }
 .workflow-run-step > .workflow-last-result-content { padding-block: 0 var(--space-4); }
+.workflow-run-step > .workflow-last-result-content > .workflow-actions { margin-bottom: var(--space-1); }
+.workflow-overview + .workflow-map { margin-top: var(--space-1); }
 .workflow-run-details .workflow-map { background: none; border: 0; padding: 0; }
-.workflow-run-details .workflow-map-title {
-  border-bottom: var(--border-width) solid var(--id-color-border-subtle);
-  padding-bottom: var(--space-3);
-}
+.workflow-run-details .workflow-map-title { padding-bottom: var(--space-3); }
 .workflow-run-details .workflow-map-nodes, .workflow-run-details .workflow-map-node { gap: var(--space-1); }
 .workflow-run-details .workflow-map-item { max-width: min(100%, 14rem); border-color: transparent; }
 .workflow-run-details .workflow-map-item .workflow-map-label,

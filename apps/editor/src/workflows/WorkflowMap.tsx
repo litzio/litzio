@@ -20,8 +20,8 @@ export function WorkflowMap({ start, steps, currentStep, openStep, openCard, hig
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   return <section className="workflow-map" aria-label={t("Flow map")}>
-    <div className="workflow-map-title type-section-title" aria-hidden="true">{t("Flow map")}</div>
-    <Button className="workflow-map-toggle" type="button" size="sm" variant="ghost"
+    <div className={`workflow-map-title ${openStep ? "type-group-title" : "type-section-title"}`} aria-hidden="true">{t("Flow map")}</div>
+    <Button className={openStep ? "workflow-map-toggle type-group-title" : "workflow-map-toggle"} type="button" size="sm" variant="ghost"
       aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
       {expanded ? <ChevronDown /> : <ChevronRight />}
       {t("Flow map · {{count}} steps", { count: steps.length })}

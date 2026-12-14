@@ -289,7 +289,9 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
           <StepMarker state={step.state} />
           <span className="workflow-step-heading">
             <span className="workflow-meta type-item-name">{index + 1}. <Icon aria-label={stepKindLabel(item.kind)} /><span>{item.label}</span></span>
-            <RunStatus state={step.state} />
+            {step.state === "succeeded" || step.state === "queued"
+              ? <span className="sr-only">{i18n.t(states[step.state][0])}</span>
+              : <RunStatus state={step.state} />}
           </span>
           {step.startedAt && <span className="workflow-meta workflow-step-time type-helper">
             <WorkflowTime value={step.startedAt} endedAt={step.endedAt} />
@@ -304,7 +306,7 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
             <Button variant="outline" size="sm" disabled={!openConversation}
               onClick={event => openConversation?.(conversation, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
           </div>}
-          {step.input !== undefined && <div className="workflow-result">
+          {step.input !== undefined && <div className="workflow-result workflow-step-input">
             <div className="type-item-name">{i18n.t("Step input")}</div><ResultValue value={step.input} /></div>}
           {step.result !== undefined && <div className="workflow-result">
             <div className="type-item-name">{i18n.t("Step result")}</div><ResultValue value={step.result} openOutput={openOutput} /></div>}
