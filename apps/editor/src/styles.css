@@ -1292,7 +1292,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 }
 .status[data-operation="Saved"] { color: var(--id-color-text-subtle); }
 
-.editable:focus-visible {
+:where(.document-editor) .editable:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1518,34 +1518,34 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   outline-offset: var(--space-1);
 }
 
-.heading {
+:where(.document-editor) .heading {
   margin: var(--space-document-heading-before) 0 var(--space-document-heading-after);
   font-weight: var(--font-weight-document-heading);
   line-height: var(--line-height-document-heading);
   text-wrap: pretty;
 }
 
-h1.heading {
+:where(.document-editor) h1.heading {
   font-size: var(--font-size-document-h1);
 }
 
-h2.heading {
+:where(.document-editor) h2.heading {
   font-size: var(--font-size-document-h2);
 }
 
-h3.heading { font-size: var(--font-size-document-h3); }
-h4.heading { font-size: var(--font-size-document-h4); }
-h5.heading { font-size: var(--font-size-document-h5); }
-h6.heading { font-size: var(--font-size-document-h6); }
+:where(.document-editor) h3.heading { font-size: var(--font-size-document-h3); }
+:where(.document-editor) h4.heading { font-size: var(--font-size-document-h4); }
+:where(.document-editor) h5.heading { font-size: var(--font-size-document-h5); }
+:where(.document-editor) h6.heading { font-size: var(--font-size-document-h6); }
 .document-editor > :first-child { margin-top: 0; }
 
-.paragraph,
+:where(.document-editor) .paragraph,
 .document-editor > .paragraph {
   margin: var(--space-document-block) 0;
   padding: 0;
 }
 
-.block-kind {
+:where(.document-editor) .block-kind {
   margin: 0 0 var(--space-2);
   color: var(--id-color-text-muted);
   font-size: var(--font-size-xs);
@@ -1554,14 +1554,14 @@ h6.heading { font-size: var(--font-size-document-h6); }
   font-family: var(--font-family-sans);
 }
 
-.editable {
+:where(.document-editor) .editable {
   border-radius: var(--id-radius-sm);
 }
 
-.table-block,
-.admonition,
-.figure,
-.equation {
+:where(.document-editor) .table-block,
+:where(.document-editor) .admonition,
+:where(.document-editor) .figure,
+:where(.document-editor) .equation {
   margin: var(--space-document-block) 0;
 }
 
@@ -1576,7 +1576,7 @@ h6.heading { font-size: var(--font-size-document-h6); }
   color: var(--id-color-text-muted);
 }
 
-.quote-body {
+:where(.document-editor) .quote-body {
   margin: 0;
 }
 
@@ -1584,44 +1584,44 @@ h6.heading { font-size: var(--font-size-document-h6); }
   padding: var(--space-3) 0;
 }
 
-.divider hr {
+:where(.document-editor) .divider hr {
   margin: 0;
   border: 0;
   border-top: var(--border-width) solid var(--id-color-border-strong);
 }
 
-.list {
+:where(.document-editor) .list {
   padding-left: var(--space-document-list-indent);
 }
 
-ul.list { list-style: disc; }
-ul.list ul.list { list-style: circle; }
-ol.list { list-style: decimal; }
-ol.list[data-list-style="lower-alpha"] { list-style-type: lower-alpha; }
-ol.list[data-list-style="upper-alpha"] { list-style-type: upper-alpha; }
-ol.list[data-list-style="lower-roman"] { list-style-type: lower-roman; }
-ol.list[data-list-style="upper-roman"] { list-style-type: upper-roman; }
-ol.list[data-list-delimiter=")"] > li::marker { content: counter(list-item) ") "; }
-ol.list[data-list-delimiter=")"][data-list-style="lower-alpha"] > li::marker { content: counter(list-item, lower-alpha) ") "; }
-ol.list[data-list-delimiter=")"][data-list-style="upper-alpha"] > li::marker { content: counter(list-item, upper-alpha) ") "; }
-ol.list[data-list-delimiter=")"][data-list-style="lower-roman"] > li::marker { content: counter(list-item, lower-roman) ") "; }
-ol.list[data-list-delimiter=")"][data-list-style="upper-roman"] > li::marker { content: counter(list-item, upper-roman) ") "; }
+:where(.document-editor) ul.list { list-style: disc; }
+:where(.document-editor) ul.list ul.list { list-style: circle; }
+:where(.document-editor) ol.list { list-style: decimal; }
+:where(.document-editor) ol.list[data-list-style="lower-alpha"] { list-style-type: lower-alpha; }
+:where(.document-editor) ol.list[data-list-style="upper-alpha"] { list-style-type: upper-alpha; }
+:where(.document-editor) ol.list[data-list-style="lower-roman"] { list-style-type: lower-roman; }
+:where(.document-editor) ol.list[data-list-style="upper-roman"] { list-style-type: upper-roman; }
+:where(.document-editor) ol.list[data-list-delimiter=")"] > li::marker { content: counter(list-item) ") "; }
+:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="lower-alpha"] > li::marker { content: counter(list-item, lower-alpha) ") "; }
+:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="upper-alpha"] > li::marker { content: counter(list-item, upper-alpha) ") "; }
+:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="lower-roman"] > li::marker { content: counter(list-item, lower-roman) ") "; }
+:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="upper-roman"] > li::marker { content: counter(list-item, upper-roman) ") "; }
 
-.list .paragraph,
-.table [data-table-cell] > :is(.paragraph, .list) {
+:where(.document-editor) .list .paragraph,
+:where(.document-editor) .table [data-table-cell] > :is(.paragraph, .list) {
   margin: 0;
 }
 
 /* A complex table cell's paragraphs and lists (ADR-0024) are as far apart as the cell padding. */
-.table [data-table-cell] > :is(.paragraph, .list) + :is(.paragraph, .list) {
+:where(.document-editor) .table [data-table-cell] > :is(.paragraph, .list) + :is(.paragraph, .list) {
   margin-top: var(--space-document-table-cell-block);
 }
 
 /* A checklist keeps the list indent; its checkbox stands where a bullet would, on the first line.
    The 16px native checkbox sits in a 28px label target that ends where the item text starts. */
-ul.list[data-type="taskList"], ul.list ul.list[data-type="taskList"] { list-style: none; }
-ul.list[data-type="taskList"] > li { position: relative; }
-ul.list[data-type="taskList"] > li > label {
+:where(.document-editor) ul.list[data-type="taskList"], :where(.document-editor) ul.list ul.list[data-type="taskList"] { list-style: none; }
+:where(.document-editor) ul.list[data-type="taskList"] > li { position: relative; }
+:where(.document-editor) ul.list[data-type="taskList"] > li > label {
   position: absolute;
   inset-inline-start: calc(-1 * var(--size-control-compact));
   width: var(--size-control-compact);
@@ -1631,20 +1631,20 @@ ul.list[data-type="taskList"] > li > label {
   align-items: center;
   justify-content: center;
 }
-ul.list[data-type="taskList"] > li > label > input {
+:where(.document-editor) ul.list[data-type="taskList"] > li > label > input {
   width: var(--size-icon-slot);
   height: var(--size-icon-slot);
   margin: 0;
   cursor: pointer;
 }
 /* Read-only views show the state; Tiptap would revert a click there anyway. */
-.ProseMirror[contenteditable="false"] ul.list[data-type="taskList"] > li > label > input { pointer-events: none; cursor: default; }
+:where(.document-editor).ProseMirror[contenteditable="false"] ul.list[data-type="taskList"] > li > label > input { pointer-events: none; cursor: default; }
 
 .document-editor > .code-block {
   margin: var(--space-document-block) 0;
 }
 
-.code-block pre {
+:where(.document-editor, .assistant-markdown) .code-block pre {
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border: var(--border-width) solid var(--id-color-border);
@@ -1680,27 +1680,27 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 
 /* Display-only syntax highlighting (lowlight decorations); the saved Markdown is unchanged. */
-.code-block .hljs-comment,
-.code-block .hljs-quote {
+:where(.document-editor) .code-block .hljs-comment,
+:where(.document-editor) .code-block .hljs-quote {
   color: var(--id-color-text-subtle);
   font-style: italic;
 }
 
-.code-block .hljs-keyword,
-.code-block .hljs-selector-tag,
-.code-block .hljs-built_in {
+:where(.document-editor) .code-block .hljs-keyword,
+:where(.document-editor) .code-block .hljs-selector-tag,
+:where(.document-editor) .code-block .hljs-built_in {
   color: var(--id-color-info);
 }
 
-.code-block .hljs-string,
-.code-block .hljs-regexp,
-.code-block .hljs-template-string {
+:where(.document-editor) .code-block .hljs-string,
+:where(.document-editor) .code-block .hljs-regexp,
+:where(.document-editor) .code-block .hljs-template-string {
   color: var(--id-color-warning);
 }
 
-.code-block .hljs-number,
-.code-block .hljs-literal,
-.code-block .hljs-type {
+:where(.document-editor) .code-block .hljs-number,
+:where(.document-editor) .code-block .hljs-literal,
+:where(.document-editor) .code-block .hljs-type {
   color: var(--id-color-danger);
 }
 
@@ -1712,7 +1712,7 @@ ul.list[data-type="taskList"] > li > label > input {
   font-size: var(--font-size-document-inline-code);
 }
 
-.admonition {
+:where(.document-editor) .admonition {
   --callout-color: var(--id-color-info);
   padding: var(--space-3) var(--space-4);
   border-left: var(--size-document-side-rule) solid var(--callout-color);
@@ -1723,25 +1723,25 @@ ul.list[data-type="taskList"] > li > label > input {
   line-height: var(--line-height-body);
 }
 
-.admonition-warning {
+:where(.document-editor) .admonition-warning {
   --callout-color: var(--id-color-warning);
   background: var(--id-color-surface-warning);
 }
 
-.admonition-tip {
+:where(.document-editor) .admonition-tip {
   --callout-color: var(--id-color-success);
 }
 
-.admonition-important {
+:where(.document-editor) .admonition-important {
   --callout-color: var(--id-color-accent-violet);
 }
 
-.admonition-danger {
+:where(.document-editor) .admonition-danger {
   --callout-color: var(--id-color-danger);
   background: var(--id-color-surface-danger);
 }
 
-.admonition-label {
+:where(.document-editor) .admonition-label {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1751,33 +1751,33 @@ ul.list[data-type="taskList"] > li > label > input {
   text-transform: capitalize;
 }
 
-.admonition-label svg {
+:where(.document-editor) .admonition-label svg {
   flex: none;
   width: var(--size-icon-slot);
   height: var(--size-icon-slot);
 }
 
-.admonition-body {
+:where(.document-editor) .admonition-body {
   font-family: var(--font-family-document);
   font-size: var(--font-size-document);
   line-height: var(--line-height-document);
   margin: 0;
 }
 
-.figure {
+:where(.document-editor) .figure {
   position: relative;
   padding: var(--space-2) 0;
   text-align: center;
 }
 
-.figure img {
+:where(.document-editor) .figure img {
   display: block;
   height: auto;
   max-width: 100%;
   margin-inline: auto;
 }
 
-.figure img[hidden] {
+:where(.document-editor) .figure img[hidden] {
   display: none;
 }
 
@@ -1804,16 +1804,16 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 
 .empty-equation,
-.admonition-body[data-empty-prompt]::before,
-.quote[data-empty-prompt]::before,
+:where(.document-editor) .admonition-body[data-empty-prompt]::before,
+:where(.document-editor) .quote[data-empty-prompt]::before,
 .document-editor li > p[data-empty-prompt]::before {
   color: var(--id-color-text-subtle);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-sm);
 }
 
-.admonition-body[data-empty-prompt]::before,
-.quote[data-empty-prompt]::before,
+:where(.document-editor) .admonition-body[data-empty-prompt]::before,
+:where(.document-editor) .quote[data-empty-prompt]::before,
 .document-editor li > p[data-empty-prompt]::before {
   content: attr(data-empty-prompt);
   float: left;
@@ -1821,7 +1821,7 @@ ul.list[data-type="taskList"] > li > label > input {
   pointer-events: none;
 }
 
-.caption {
+:where(.document-editor) .caption {
   display: block;
   margin-top: var(--space-document-caption);
   color: var(--id-color-text-readonly);
@@ -1830,7 +1830,7 @@ ul.list[data-type="taskList"] > li > label > input {
   font-family: var(--font-family-sans);
 }
 
-.table-scroll { overflow-x: auto; container-type: inline-size; }
+:where(.document-editor) .table-scroll { overflow-x: auto; container-type: inline-size; }
 
 /* Wide tables and formulas scroll inside their block. A thin scrollbar stays visible (overlay
  * scrollbars would hide it until hovered), and the edge with more content fades out. The fade
@@ -1842,13 +1842,13 @@ ul.list[data-type="taskList"] > li > label > input {
   from { --overflow-fade-start: 0px; --overflow-fade-end: var(--size-overflow-fade); }
   to { --overflow-fade-start: var(--size-overflow-fade); --overflow-fade-end: 0px; }
 }
-.table-scroll,
+:where(.document-editor) .table-scroll,
 .equation-math {
   scrollbar-width: thin;
   scrollbar-color: var(--id-color-border-strong) transparent;
 }
 @supports (animation-timeline: scroll()) {
-  .table-scroll,
+  :where(.document-editor) .table-scroll,
   .equation-math {
     animation: overflow-fade linear both;
     animation-timeline: scroll(self inline);
@@ -1858,7 +1858,7 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 /* Content geometry is identical in editable and read-only displays. The metadata
  * row is content; tools live in the block overlay outside horizontal scrolling. */
-.table-grid { position: relative; width: 100%; padding: var(--size-control-compact) 0 0; box-sizing: border-box; }
+:where(.document-editor) .table-grid { position: relative; width: 100%; padding: var(--size-control-compact) 0 0; box-sizing: border-box; }
 .table-row-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .table-tools { visibility: visible; }
 .table-tools button { position: absolute; width: var(--size-control-compact); height: var(--size-control-compact); padding: 0; border: 0; background: transparent; color: var(--id-color-text-muted); cursor: pointer; font-family: var(--font-family-sans);  line-height: var(--line-height-label);  border-radius: var(--id-radius-md); opacity: 0; pointer-events: none; }
@@ -1876,11 +1876,11 @@ ul.list[data-type="taskList"] > li > label > input {
 .table-tools .table-row-handle::before { left: auto; width: var(--size-table-tool-face); }
 .table-row-handle svg { position: absolute !important; right: calc((var(--size-table-tool-face) - var(--size-icon-slot)) / 2); }
 .table-tools .table-row-handle[data-scrolled="true"] { transform: translate(calc(-1 * var(--size-control-compact) - var(--space-table-tool-edge)), -50%); }
-.table [data-table-menu-target="true"] { background: var(--id-color-surface-selected); box-shadow: inset 0 0 0 var(--border-width) var(--id-color-interaction); }
-.table-block > .table-action-bar { opacity: 0; pointer-events: none; }
-.table-block:has(.table-tools[data-active="true"]) > .table-action-bar, .table-block > .table-action-bar:focus-within { opacity: 1; pointer-events: auto; }
+:where(.document-editor) .table [data-table-menu-target="true"] { background: var(--id-color-surface-selected); box-shadow: inset 0 0 0 var(--border-width) var(--id-color-interaction); }
+:where(.document-editor) .table-block > .table-action-bar { opacity: 0; pointer-events: none; }
+:where(.document-editor) .table-block:has(.table-tools[data-active="true"]) > .table-action-bar, :where(.document-editor) .table-block > .table-action-bar:focus-within { opacity: 1; pointer-events: auto; }
 /* The shared object tool row sits on the metadata row, outside the grid's scroller. */
-.table-block > .table-action-bar {
+:where(.document-editor) .table-block > .table-action-bar {
   font-family: var(--font-family-sans);
   line-height: var(--line-height-label);
   top: 0;
@@ -1889,7 +1889,7 @@ ul.list[data-type="taskList"] > li > label > input {
   align-items: center;
   gap: var(--space-1);
 }
-.table-block > .block-metadata {
+:where(.document-editor) .table-block > .block-metadata {
   top: 0;
   bottom: auto;
   z-index: 1;
@@ -1899,14 +1899,14 @@ ul.list[data-type="taskList"] > li > label > input {
   text-overflow: ellipsis;
 }
 .table-command-popover { padding: 0; width: auto; gap: 0; border: 0; box-shadow: none; }
-.table [data-current-cell="true"],
+:where(.document-editor) .table [data-current-cell="true"],
 .screen-document-view-highlight[data-target-kind="cell"] {
   outline: 2px solid var(--id-color-interaction);
   outline-offset: -2px;
 }
 
 
-.table {
+:where(.document-editor) .table {
   width: 100%;
   margin: 0;
   border-collapse: collapse;
@@ -1915,7 +1915,7 @@ ul.list[data-type="taskList"] > li > label > input {
   line-height: var(--line-height-document-table);
 }
 
-.table [data-table-cell] {
+:where(.document-editor) .table [data-table-cell] {
   min-width: var(--size-table-cell-min-width);
   /* Preserve word-based intrinsic sizing, but cap an unbroken identifier's claim.
    * Auto table layout can still distribute spare space beyond this intrinsic cap. */
@@ -1928,31 +1928,31 @@ ul.list[data-type="taskList"] > li > label > input {
 
 /* Keep word widths intact when the document column is narrow, including comparison panes. */
 @container (max-width: 30rem) {
-  .table { --space-document-table-cell-inline: var(--space-2); }
+  :where(.document-editor) .table { --space-document-table-cell-inline: var(--space-2); }
 }
 
-.table th {
+:where(.document-editor) .table th {
   background: var(--id-color-surface-subtle);
   font-weight: var(--font-weight-semibold);
 }
 
-.table [data-table-cell] { cursor: text; }
+:where(.document-editor) .table [data-table-cell] { cursor: text; }
 
-.table [data-table-notes] {
+:where(.document-editor) .table [data-table-notes] {
   display: table-caption;
   caption-side: bottom;
   padding-top: var(--space-document-caption);
   overflow-wrap: anywhere;
 }
-.table [data-table-note] { margin: 0; }
-.table [data-table-note] + [data-table-note] { margin-top: var(--space-1); }
+:where(.document-editor) .table [data-table-note] { margin: 0; }
+:where(.document-editor) .table [data-table-note] + [data-table-note] { margin-top: var(--space-1); }
 
-.cell {
+:where(.document-editor) .cell {
   display: inline-block;
   min-width: 2rem;
 }
 
-.equation {
+:where(.document-editor) .equation {
   position: relative;
   padding: var(--space-2) 0;
   text-align: center;
@@ -1983,14 +1983,14 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 
 /* A Figure's computed number leads its caption; the caption text stays editable after it. */
-.caption[data-number]::before {
+:where(.document-editor) .caption[data-number]::before {
   content: attr(data-caption-prefix);
   color: var(--id-color-text);
   font-weight: var(--font-weight-semibold);
 }
 
-.caption[data-number] [data-node-view-content],
-.caption[data-number] [data-node-view-content-react] {
+:where(.document-editor) .caption[data-number] [data-node-view-content],
+:where(.document-editor) .caption[data-number] [data-node-view-content-react] {
   display: inline;
 }
 
@@ -2017,7 +2017,7 @@ ul.list[data-type="taskList"] > li > label > input {
   white-space: nowrap;
 }
 
-:is(.figure, .equation, .table-block):is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata {
+:where(.document-editor) :is(.figure, .equation, .table-block):is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata {
   visibility: visible;
 }
 
@@ -2935,7 +2935,7 @@ ul.list[data-type="taskList"] > li > label > input {
 }
 
 /* A narrow document column keeps the tool row clear of a centered formula or image. */
-.figure, .equation { container-type: inline-size; }
+:where(.document-editor) .figure, :where(.document-editor) .equation { container-type: inline-size; }
 .object-tool-icon { display: none; }
 @container (max-width: 30rem) {
   .object-tool-icon { display: block; }
@@ -2955,13 +2955,13 @@ ul.list[data-type="taskList"] > li > label > input {
   z-index: 1;
 }
 
-:is(.figure, .equation, .table-block):is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) .object-tools,
-.table-block:has(.table-tools[data-menu-open="true"]) > .object-tools {
+:where(.document-editor) :is(.figure, .equation, .table-block):is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) .object-tools,
+:where(.document-editor) .table-block:has(.table-tools[data-menu-open="true"]) > .object-tools {
   opacity: 1;
   pointer-events: auto;
 }
 
-:is(.figure, .equation, .table-block, .footnote-definition):is([data-selected="true"], [data-editing="true"])::after,
+:where(.document-editor) :is(.figure, .equation, .table-block, .footnote-definition):is([data-selected="true"], [data-editing="true"])::after,
 .linked-document-outline::after,
 .screen-document-view-highlight[data-target-kind="block"]::after {
   /* The same outer rectangle and inset stroke as hover; selection paints above it. */
@@ -3174,21 +3174,21 @@ ul.list[data-type="taskList"] > li > label > input {
   user-select: none;
 }
 
-.table-block { position: relative; }
-.table-block .caption p { display: inline; margin: 0; }
+:where(.document-editor) .table-block { position: relative; }
+:where(.document-editor) .table-block .caption p { display: inline; margin: 0; }
 /* Caption math and references look as in the document but are display only: no pointer or hover. */
-.table-block .caption :is(.inline-math-rendered, .cross-reference-chip) { cursor: default; }
-.table-block .caption .inline-math-rendered:hover { background: none; box-shadow: none; }
-.table-block .caption .cross-reference[data-resolved="true"] .cross-reference-chip:hover { text-decoration: none; }
+:where(.document-editor) .table-block .caption :is(.inline-math-rendered, .cross-reference-chip) { cursor: default; }
+:where(.document-editor) .table-block .caption .inline-math-rendered:hover { background: none; box-shadow: none; }
+:where(.document-editor) .table-block .caption .cross-reference[data-resolved="true"] .cross-reference-chip:hover { text-decoration: none; }
 
 /* Same-level heading text starts on one line (#1839): the number fills its level's column
  * (heading-number-columns.ts), and wrapped lines hang at the text start. */
-h1.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h1); }
-h2.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h2); }
-h3.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h3); }
-h4.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h4); }
-h5.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h5); }
-h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h6); }
+:where(.document-editor) h1.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h1); }
+:where(.document-editor) h2.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h2); }
+:where(.document-editor) h3.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h3); }
+:where(.document-editor) h4.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h4); }
+:where(.document-editor) h5.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h5); }
+:where(.document-editor) h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-column-h6); }
 [data-block="heading"][data-heading-number] {
   padding-left: calc(var(--heading-number-column) + var(--space-heading-number-gap));
   text-indent: calc(-1 * (var(--heading-number-column) + var(--space-heading-number-gap)));
@@ -3447,13 +3447,13 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 
 /* The table block's content lays out as one table: the grid, then its caption and notes as table
  * captions below it, at the grid's width, as a native caption inside the grid would. */
-.table > [data-node-view-content-react] { display: table; width: 100%; border-collapse: collapse; }
-.table table { width: 100%; border-collapse: collapse; }
-.table-caption { display: table-caption; caption-side: bottom; text-align: left; padding-top: var(--space-document-caption); }
+:where(.document-editor) .table > [data-node-view-content-react] { display: table; width: 100%; border-collapse: collapse; }
+:where(.document-editor) .table table { width: 100%; border-collapse: collapse; }
+:where(.document-editor) .table-caption { display: table-caption; caption-side: bottom; text-align: left; padding-top: var(--space-document-caption); }
 /* Native caption padding owns the shared gap; its inner Figure-style caption adds none. */
-.table-caption .caption { margin-top: 0; }
-.caption[data-number] [data-empty-caption], .caption [data-empty-caption] { display: inline-block; min-width: 8em; }
-.caption [data-placeholder]::before {
+:where(.document-editor) .table-caption .caption { margin-top: 0; }
+:where(.document-editor) .caption[data-number] [data-empty-caption], :where(.document-editor) .caption [data-empty-caption] { display: inline-block; min-width: 8em; }
+:where(.document-editor) .caption [data-placeholder]::before {
   content: attr(data-placeholder) / "";
   float: left;
   height: 0;
@@ -3463,7 +3463,7 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 }
 
 /* The Table metadata is its object-selection surface; cells retain text editing. */
-.table-block:is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata { pointer-events: auto; }
+:where(.document-editor) .table-block:is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata { pointer-events: auto; }
 
 /* Settings update cue on the Activity bar Settings icon slot. */
 .settings-entry-icon { position: relative; display: inline-flex; flex-shrink: 0; }
@@ -3548,7 +3548,7 @@ h6.heading[data-heading-number] { --heading-number-column: var(--heading-number-
 .text-document-input { field-sizing: content; width: 100%; min-height: calc(100dvh - var(--app-header-height, var(--layout-header-row)) - var(--layout-document-block-padding) - var(--layout-document-end-space)); resize: none; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--id-color-text); font-family: var(--font-family-mono); font-size: var(--font-size-sm); line-height: var(--line-height-label); white-space: pre-wrap; word-break: var(--word-break-document); overflow-wrap: anywhere; overflow: hidden; outline: none; caret-color: var(--id-color-interaction); }
 
 /* Document-local presentation, shared by Edit and Read. */
-[data-table-wrap="false"] .table [data-table-cell] {
+[data-table-wrap="false"] :where(.document-editor) .table [data-table-cell] {
   max-width: none;
   white-space: nowrap;
   overflow-wrap: normal;
