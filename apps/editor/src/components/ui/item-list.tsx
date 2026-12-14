@@ -9,7 +9,7 @@ import "./item-list.css";
  * Rows share one grid through subgrids, so each details position is one column in every row.
  * Group expansion belongs to this instance: the caller supplies only the initial state.
  */
-export function ItemList({ items, groups, onOpen, hideStatusLabel = false }: ScreenItemListProps) {
+export function ItemList({ items, groups, currentId, onOpen, hideStatusLabel = false }: ScreenItemListProps) {
   const id = useId();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   if (!items.length) return null;
@@ -19,7 +19,7 @@ export function ItemList({ items, groups, onOpen, hideStatusLabel = false }: Scr
   const style = metaColumns ? { "--item-list-meta-columns": `repeat(${metaColumns}, auto)` } as CSSProperties : undefined;
   const known = new Set(groups?.map(group => group.id));
   const rows = (members: readonly ScreenItemListItem[]) => members.map(item => <li key={item.id}>
-    <Button variant="ghost" className="item-list-row" data-item-list-target="" onClick={() => onOpen(item)}>
+    <Button variant="ghost" className="item-list-row" data-item-list-target="" aria-current={item.id === currentId || undefined} onClick={() => onOpen(item)}>
       <span className="item-list-name type-item-name">{item.label}</span>
       <span className="item-list-mark">{item.status ? <Status tone={item.status.tone} variant="plain" label="" /> : null}</span>
       {item.status && !statusColumn ? <span className="sr-only">{item.status.label}</span> : null}

@@ -241,6 +241,10 @@ test('documentViewChange gives the changed blocks with the changed document read
 });
 
 test('SDK advertises the feedback parts and uses public error messages in screen guidance', () => {
+  assert.ok('Checkbox' in sdk.SCREEN_UI);
+  assert.ok('Textarea' in sdk.SCREEN_UI);
+  assert.match(sdk.SCREEN_UI.Status, /tinted/);
+  assert.match(sdk.SCREEN_UI.ItemList, /currentId/);
   assert.ok('FieldError' in sdk.SCREEN_UI);
   assert.ok('InPlaceStatus' in sdk.SCREEN_UI);
   assert.ok('Notifications' in sdk.SCREEN_UI);
