@@ -260,6 +260,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "Diagram.excalidraw.svg", create: () => '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#2563eb"/></svg>' },
     { name: "Plain.svg", create: () => '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="14" fill="#16a34a"/></svg>' },
     { name: "README", create: () => "Synthetic source" },
+    { name: "Sample.csv", create: () => "Time,Signal\n0,2\n1,5\n2,4\n3,7\n4,3\n" },
     { name: "Outline.md", create: () => nativeSource("# Project outline\n\nA sample document with a [linked proposal](Proposal.DOCX).\n") },
   ], scenarios: ["plugin-file-actions"] },
   // Content editing in a plugin document view (#1976), inside the HTTP Host's first root.

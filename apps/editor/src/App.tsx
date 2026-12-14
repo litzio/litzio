@@ -705,7 +705,7 @@ function EditorApp() {
   const assistant = useAssistantWindow({ available: assistantAvailable, windowId, open: assistantOpen, setOpen: setAssistantOpen,
     returnFocus: assistantReturn, toggle: assistantToggle, commandOpen,
     sidebar: { rosterShown: !fullscreen && sidebarOpen && sidebarView === "assistant", overlay: sidebarOverlay, close: closeSidebar },
-    folders: openedFolderPaths, activeScreen: viewTabs.find(tab => tab.id === assistantReadId && tab.screen),
+    folders: openedFolderPaths, activeView: viewTabs.find(tab => tab.id === assistantReadId),
     session: assistantReadId ? sessions.current.get(assistantReadId) : undefined,
     notificationButton: () => notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null,
     tabs: { navigation, focusOnly, besideDisabled: !canSplit || fullscreen, select: id => activateTab(id), place: (id, beside) => {

@@ -356,6 +356,13 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
   await expect(viewed).toHaveText("Preview.pdf");
   expect(await sendViewed()).toEqual({ path: pdfPath });
+  // #2482: the built-in viewer supplies its own file, independently of plugin screens.
+  const csv = row("Sample.csv");
+  await csv.click();
+  await expect(tab("Sample.csv")).toHaveAttribute("aria-selected", "true");
+  await expect(viewed).toHaveText("Sample.csv");
+  expect(await sendViewed()).toEqual({ path: await csv.getAttribute("data-path") });
+  await screenTab("Proposal.DOCX").click();
   // A closed folder's file is neither shown nor sent; reopening the folder brings the tab's file back.
   const folderSection = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
   await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
@@ -363,11 +370,17 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await folderSection.waitFor({ state: "hidden" });
   await expect(viewed).toHaveText("No file opened");
   expect(await sendViewed()).toBeUndefined();
+  await tab("Sample.csv").click();
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
+  await screenTab("Proposal.DOCX").click();
   await openFolderPicker(page);
   await page.getByTestId("folder-path").fill(folder);
   await page.getByTestId("folder-open").click();
   await expect(pdf).toBeVisible();
   await expect(viewed).toHaveText("Preview.pdf");
+  await tab("Sample.csv").click();
+  await expect(viewed).toHaveText("Sample.csv");
   await tab("Outline.md").click();
   await expect(viewed).toHaveText("Outline.md");
   expect(await sendViewed()).toEqual({ path: await row("Outline.md").getAttribute("data-path") });

@@ -2,6 +2,7 @@ import { useCallback, useState, type ComponentProps, type MutableRefObject, type
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
+import type { ViewTab } from "../views/view-page.ts";
 import { isScreenPath } from "../views/screen-path.ts";
 import type { AssistantConversationInfo } from "../../shared/assistant.ts";
 import type { EditorGroups } from "../document-tabs.ts";
@@ -21,7 +22,7 @@ type TabProps = ComponentProps<typeof AssistantConversationTab>;
  * title-strip button's in full screen). The window layout keeps the panel's opening, size and focus return, and the
  * editor groups keep tab navigation.
  */
-export function useAssistantWindow({ available, windowId, open, setOpen, returnFocus, toggle, commandOpen, sidebar, folders, activeScreen, session, notificationButton, tabs: tabPlaces }: {
+export function useAssistantWindow({ available, windowId, open, setOpen, returnFocus, toggle, commandOpen, sidebar, folders, activeView, session, notificationButton, tabs: tabPlaces }: {
   available: boolean; windowId: string;
   /** The Assistant panel's opening and where closing it returns focus. */
   open: boolean; setOpen(open: boolean): void; returnFocus: MutableRefObject<HTMLElement | null>;
@@ -31,8 +32,8 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   /** The sidebar shows the roster view; an overlay sidebar closes once a row opens the panel. */
   sidebar: { rosterShown: boolean; overlay: boolean; close(): void };
   folders: string[];
-  /** The screen of the tab the Assistant reads, when it is one. */
-  activeScreen?: { currentFile?: string };
+  /** The plugin screen or built-in viewer the Assistant reads. */
+  activeView?: ViewTab;
   /** The document session of the tab the Assistant reads. */
   session?: { openedPath: string; documentDirty: boolean; draftActive: boolean };
   /** Where focus returns after a notification opens a conversation. */
@@ -76,9 +77,11 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const openConversation = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null) => {
     if (!conversationTabs.reveal(entry.id)) setConversationRequest({ entry, control });
   };
-  // A screen's file reaches the assistant only while one of the opened folders contains it.
+  // A view tab's file reaches the assistant only while one of the opened folders contains it.
   const screenFileInFolders = (path?: string) => path && isScreenPath(path, folders) ? path : undefined;
-  const documentPath = (activeScreen ? screenFileInFolders(activeScreen.currentFile) : session?.openedPath) ?? "";
+  const documentPath = (activeView
+    ? screenFileInFolders(activeView.currentFile ?? activeView.series?.path ?? activeView.pdf ?? activeView.html)
+    : session?.openedPath) ?? "";
   const shared = {
     client, request, list, submissions, setSubmissions, settingsRevision, providerReadRevision: providerRevision,
     onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
