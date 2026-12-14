@@ -9,6 +9,7 @@ import { useConstants, useSeries } from "./useSeries.ts";
 import { AxisDialog, Fold, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
+import { PlotHover } from "./PlotHover.tsx";
 import { Plot } from "./Plot.tsx";
 import { Presets } from "./Presets.tsx";
 
@@ -211,7 +212,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </div>)}
           </details>}
         </aside>
-        <div className="series-plots">
+        <PlotHover graphs={graphs} series={series} colors={colors} range={range} digits={digits} pending={view.pending}>
           <div className="series-stack">
             {graphs.map((g, i) => {
               const label = i18n.t("Graph {{n}}", { n: i + 1 });
@@ -249,21 +250,23 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     </Button>
                     <div className="series-tags">
                       {g.names.map((name) => (
-                        <div key={name} className="flex min-w-0 items-center">
+                        <div key={name} className="flex items-center">
                           <SignalColor
                             name={name}
                             token={token(name)}
                             automatic={!manual.has(name)}
                             choose={(color) => chooseColor(name, color)}
                           />
+                          <span title={name} className="type-control" style={{ color: "var(" + token(name) + ")" }}>
+                            {name}
+                          </span>
                           <Button
-                            size="sm"
+                            size="icon-sm"
                             variant="ghost"
                             style={{ color: "var(" + token(name) + ")" }}
                             onClick={() => toggle(i, name)}
                             aria-label={i18n.t("Remove {{name}}", { name })}
                           >
-                            <span title={name}>{name}</span>
                             <X />
                           </Button>
                         </div>
@@ -307,7 +310,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
               {i18n.t("Drop on a new graph")}
             </div>
           )}
-        </div>
+        </PlotHover>
       </div>
       <div className="series-row series-tools">
         <Fold open={table} toggle={() => setTable(!table)} />

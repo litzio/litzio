@@ -42,7 +42,10 @@ async (page, { expect, openFolderPicker }) => {
   await marker.click();
   await button("Automatic").click();
   await expect(marker).toHaveCSS("color", peakColor);
+  await page.locator(".series-tags").getByText("VoltagePeak", { exact: true }).click();
+  await expect(peak).toBeVisible();
   await peak.click();
+  await expect(peak).toHaveCount(0);
   const folded = page.getByRole("checkbox", { name: "Hidden constants (1)" });
   const reference = page.getByRole("checkbox", { name: "Reference" });
   await expect(folded).toBeChecked();
@@ -76,6 +79,17 @@ async (page, { expect, openFolderPicker }) => {
     page.waitForRequest(
       (r) => r.url().endsWith("/api/timeseries") && r.postDataJSON().action === "view" && r.postDataJSON().width > 1,
     );
+  await page.mouse.move(center.x, center.y);
+  const readout = page.locator(".series-readout");
+  await expect(readout.getByText("Voltage", { exact: true })).toBeVisible();
+  await expect(readout.getByText("≈ 2", { exact: true })).toBeVisible();
+  const guides = page.locator(".series-guide:visible");
+  await expect(guides).toHaveCount(2);
+  const positions = await guides.evaluateAll(lines => lines.map(line => line.getBoundingClientRect().x));
+  for (const x of positions) expect(Math.abs(x - center.x)).toBeLessThan(2);
+  await page.mouse.move(center.x, box.y - 5);
+  await expect(readout).toBeHidden();
+  await expect(guides).toHaveCount(0);
   await page.mouse.move(center.x, center.y);
   const zoom = request();
   await page.mouse.wheel(0, -100);

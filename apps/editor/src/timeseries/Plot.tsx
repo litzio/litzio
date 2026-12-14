@@ -105,46 +105,49 @@ export function Plot(props: PlotProps) {
     }
   }
   return (
-    <canvas
-      ref={ref}
-      aria-label={props.label}
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-        if (event.key === "Home") zoom();
-        else if (event.key === "+") zoomX(0.5, 0.8);
-        else if (event.key === "-" || event.key === "−") zoomX(0.5, 1.25);
-        else return;
-        event.preventDefault();
-      }}
-      onPointerDown={(event) => {
-        const { offsetX: x, offsetY: y } = event.nativeEvent;
-        if (event.button !== 0 || axis(x, y)) return;
-        props.activate();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { start: x, range, cursor: cursor(x) };
-        if (drag.current.cursor >= 0) move(x);
-      }}
-      onPointerMove={(event) => {
-        const { offsetX: x, offsetY: y } = event.nativeEvent;
-        event.currentTarget.style.cursor = drag.current
-          ? "grabbing"
-          : axis(x, y)
-            ? "pointer"
-            : cursor(x) >= 0
-              ? "ew-resize"
-              : "grab";
-        move(x);
-      }}
-      onLostPointerCapture={() => {
-        drag.current = undefined;
-      }}
-      onDoubleClick={(event) => {
-        const area = axis(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-        if (area === "x") props.edit();
-        else if (area === "y") props.edit(y);
-        else if (!area) zoom();
-      }}
-    />
+    <div className="series-plot">
+      <canvas
+        ref={ref}
+        aria-label={props.label}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+          if (event.key === "Home") zoom();
+          else if (event.key === "+") zoomX(0.5, 0.8);
+          else if (event.key === "-" || event.key === "−") zoomX(0.5, 1.25);
+          else return;
+          event.preventDefault();
+        }}
+        onPointerDown={(event) => {
+          const { offsetX: x, offsetY: y } = event.nativeEvent;
+          if (event.button !== 0 || axis(x, y)) return;
+          props.activate();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { start: x, range, cursor: cursor(x) };
+          if (drag.current.cursor >= 0) move(x);
+        }}
+        onPointerMove={(event) => {
+          const { offsetX: x, offsetY: y } = event.nativeEvent;
+          event.currentTarget.style.cursor = drag.current
+            ? "grabbing"
+            : axis(x, y)
+              ? "pointer"
+              : cursor(x) >= 0
+                ? "ew-resize"
+                : "grab";
+          move(x);
+        }}
+        onLostPointerCapture={() => {
+          drag.current = undefined;
+        }}
+        onDoubleClick={(event) => {
+          const area = axis(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+          if (area === "x") props.edit();
+          else if (area === "y") props.edit(y);
+          else if (!area) zoom();
+        }}
+      />
+      <span aria-hidden="true" className="series-guide" style={{ top, bottom }} />
+    </div>
   );
 }

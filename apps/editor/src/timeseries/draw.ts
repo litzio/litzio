@@ -67,7 +67,7 @@ export function samples(trace: Trace) {
   });
 }
 
-export function nearest(points: Point[], time: number) {
+export function nearest(points: Point[], time: number, requireCoverage = false) {
   let lo = 0,
     hi = points.length;
   while (lo < hi) {
@@ -77,6 +77,7 @@ export function nearest(points: Point[], time: number) {
   }
   const before = points[lo - 1],
     after = points[lo];
+  if (requireCoverage && after?.time !== time && (!before || !after || after.gap)) return undefined;
   return (before && (!after || time - before.time <= after.time - time) ? before : after)?.value;
 }
 
