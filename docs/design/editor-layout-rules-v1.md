@@ -293,6 +293,8 @@ dismissals, progress/actions and error auto-expansion keep their owners. The
 nonediting notification DOM/history boundary remains outside `.app-shell`: the bar
 reserves an `aria-hidden` slot, and the shell places the fixed button over the slot's
 measured rectangle, following window-height changes and a short window's bar scroll.
+When the notification center receives focus or the bar resizes with the manual list open
+or focus in the center, the bar scrolls just enough to show the reserved slot.
 Up/Down/Home/End in the bar include the button at that slot, but the button keeps its
 own Tab stop after the shell because it is not inside the toolbar's DOM. The narrow
 modal assistant's hidden/inert boundary remains in effect.
