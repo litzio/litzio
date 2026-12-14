@@ -24,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.57.0";
+export const SDK_VERSION = "0.58.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -290,5 +290,5 @@ export type { ScreenOpenScreen, ScreenChannel, ScreenSetCurrentFile, ScreenFileR
 export type { ScreenChartProps, ScreenSelectProps, ScreenSliderProps, ScreenSummaryProps, ScreenDocumentViewProps, ScreenDocumentViewLayout, ScreenDocumentViewState, ScreenDocumentEditState, ScreenDocumentSavedBlock, ScreenDocumentViewApply, ScreenDocumentApplyState } from "./screen-ui.ts";
 export { documentViewChange, type ScreenDocumentViewChange } from "./document-view-change.ts";
 export type { ScreenLinkedDocumentItem, ScreenLinkedDocumentViewProps } from "./screen-ui.ts";
-export type { ScreenItemListItem, ScreenItemListGroup, ScreenItemListProps } from "./screen-ui.ts";
+export type { ScreenCheckboxProps, ScreenStatusProps, ScreenItemListItem, ScreenItemListGroup, ScreenItemListProps } from "./screen-ui.ts";
 export type { ScreenLayoutBack } from "./screen-ui.ts";

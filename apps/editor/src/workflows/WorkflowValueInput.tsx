@@ -1,7 +1,7 @@
 import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
 import { Braces } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
-import { Input } from "../components/ui/input.tsx";
+import { Input, Textarea } from "../components/ui/input.tsx";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { FieldError } from "../ui/primitives.tsx";
 import { i18n } from "../i18n.ts";
@@ -71,8 +71,8 @@ export function WorkflowValueInput({ control, value, onChange, options, multilin
 
   return <div className="workflow-value-row">
     <div className="workflow-value-control" data-chips={hasToken && !focused || undefined}>
-      {multiline ? <textarea {...common} rows={2} className="workflow-textarea" /> : <Input {...common} />}
-      {hasToken && <div className="workflow-value-preview">
+      {multiline ? <Textarea rows={2} {...common} /> : <Input {...common} />}
+      {hasToken && <div className="workflow-value-preview ui-textarea-preview">
         {parts.map((part, index) => {
           if (index % 2 === 0) return <span key={index} aria-hidden="true">{part}</span>;
           const option = options.find(item => item.token === part);

@@ -2,7 +2,7 @@ import { Row, Section } from "../components/ui/row.tsx";
 import { createContext, createElement, useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { SCREEN_UI, ScreenDialogProps, ScreenNotification, ScreenPopoverProps } from "@litzio/plugin-sdk";
 import { Button } from "../components/ui/button.tsx";
-import { Input } from "../components/ui/input.tsx";
+import { Checkbox, Input, Textarea } from "../components/ui/input.tsx";
 import { DataTable } from "../components/DataTable.tsx";
 import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { Status, Steps, EmptyState, Progress, Select, Chart, ScreenLayout, Slider, SummaryCard, Toolbar } from "../components/ui/screen-parts.tsx";
@@ -19,7 +19,7 @@ export const ScreenVisibility = createContext(true);
 // Undefined means there is no enclosing surface. Null means its popup ref is pending.
 const FieldErrorContainer = createContext<HTMLElement | null | undefined>(undefined);
 
-export const screenUI = { ContextMenu, Dialog: ScreenDialog, Popover: ScreenPopover, Row, Section, Button: ScreenButton, Input, Select, Status, Steps, EmptyState, Progress, ItemList, DataTable: ScreenDataTable, FieldError: ScreenFieldError, InPlaceStatus, Notifications: ScreenNotifications, Chart, ScreenLayout, Slider, SummaryCard, Toolbar, DocumentView, LinkedDocumentView } satisfies Record<keyof typeof SCREEN_UI, unknown>;
+export const screenUI = { ContextMenu, Dialog: ScreenDialog, Popover: ScreenPopover, Row, Section, Button: ScreenButton, Checkbox, Input, Textarea, Select, Status, Steps, EmptyState, Progress, ItemList, DataTable: ScreenDataTable, FieldError: ScreenFieldError, InPlaceStatus, Notifications: ScreenNotifications, Chart, ScreenLayout, Slider, SummaryCard, Toolbar, DocumentView, LinkedDocumentView } satisfies Record<keyof typeof SCREEN_UI, unknown>;
 
 function ScreenDialog({ open, onOpenChange, title, description, children, actions, size }: ScreenDialogProps<ReactNode>) {
   const visible = useContext(ScreenVisibility);

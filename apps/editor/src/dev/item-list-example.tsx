@@ -27,12 +27,12 @@ function items(count: number): ScreenItemListItem[] {
 }
 
 export function ItemListExample() {
-  const [count, setCount] = useState("5"), [grouping, setGrouping] = useState("status"), [opened, setOpened] = useState("없음");
+  const [count, setCount] = useState("5"), [grouping, setGrouping] = useState("status"), [opened, setOpened] = useState<ScreenItemListItem>();
   const grouped = grouping === "status";
   return <div className="task-surface"><ScreenFrame title="Item list"><ui.ScreenLayout
     actions={<ui.Toolbar label="Item list example"><ui.Select hideLabel label="Example items" value={count} options={["5", "30", "300"].map(value => ({ value, label: `${value} items` }))} onValueChange={setCount} />
       <ui.Select hideLabel label="Example grouping" value={grouping} options={[{ value: "status", label: "Grouped by status" }, { value: "none", label: "No groups" }]} onValueChange={setGrouping} /></ui.Toolbar>}>
-    <ui.ItemList key={`${count}-${grouping}`} items={items(Number(count))} groups={grouped ? GROUPS : undefined} hideStatusLabel={grouped} onOpen={item => setOpened(item.label)} />
-    <p className="type-helper">Opened: <output aria-label="Opened item">{opened}</output></p>
+    <ui.ItemList key={`${count}-${grouping}`} items={items(Number(count))} groups={grouped ? GROUPS : undefined} hideStatusLabel={grouped} currentId={opened?.id} onOpen={setOpened} />
+    <p className="type-helper">Opened: <output aria-label="Opened item">{opened?.label ?? "없음"}</output></p>
   </ui.ScreenLayout></ScreenFrame></div>;
 }

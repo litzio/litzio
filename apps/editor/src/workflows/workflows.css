@@ -281,25 +281,12 @@
   border: 0;
   padding: 0;
 }
-.workflow-days label { display: inline-flex; align-items: center; gap: var(--space-1); }
-.workflow-days input { accent-color: var(--id-color-accent); }
 .workflow-value-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-2); }
 .workflow-value-row:has(> button) { grid-template-columns: minmax(0, 1fr) auto; }
 .workflow-value-row > button { align-self: start; margin-block-start: calc((var(--size-control) - var(--size-control-compact)) / 2); }
 .workflow-value-control { display: grid; min-width: 0; }
 .workflow-value-control > * { grid-area: 1 / 1; }
-.workflow-textarea, .workflow-value-preview {
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--id-radius-md);
-  border: var(--border-width) solid var(--input);
-  background: var(--background);
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-label);
-  outline: none;
-}
-.workflow-textarea { field-sizing: content; resize: vertical; min-height: calc(2 * var(--size-control-compact)); }
-.workflow-textarea:focus-visible { border-color: var(--ring); box-shadow: var(--focus-ring); }
+.workflow-value-control > textarea { field-sizing: content; min-height: calc(2 * var(--size-control-compact)); }
 .workflow-value-preview { pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .workflow-value-control:not([data-chips]) .workflow-value-preview { opacity: 0; }
 .workflow-value-control[data-chips] > :is(input, textarea) { color: transparent; }
