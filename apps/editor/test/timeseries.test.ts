@@ -5,8 +5,15 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
-import { samples, signalColors } from "../src/timeseries/draw.ts";
+import { nearest, samples, signalColors } from "../src/timeseries/draw.ts";
 import { formatSI, parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
+
+test("pointer values require coverage and keep the first sample at an exact time", () => {
+  const points = [{ time: 1, value: 3 }, { time: 3, value: 5, gap: true }, { time: 3, value: 7 }];
+  for (const time of [0, 2, 4]) assert.equal(nearest(points, time, true), undefined);
+  assert.equal(nearest(points, 3, true), 5);
+  assert.equal(nearest(points, 2), 3);
+});
 
 function csvFixture(t: TestContext, chunkSize?: number) {
   const root = new URL("../../../tmp/", import.meta.url);
