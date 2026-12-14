@@ -8,6 +8,7 @@ type Props = {
   children: ReactNode;
   graphs: { names: string[] }[];
   series: Map<string, Point[]>;
+  label(name: string): string;
   colors: Map<string, string>;
   range: Range;
   digits: number;
@@ -17,7 +18,7 @@ type Props = {
 type Pointer = { index: number; x: number; y: number; fraction: number; height: number; offset: number };
 
 // The charts are stable children during pointer motion. Only the readout renders again.
-export function PlotHover({ children, graphs, series, colors, range, digits, pending }: Props) {
+export function PlotHover({ children, graphs, series, colors, label, range, digits, pending }: Props) {
   const [pointer, setPointer] = useState<Pointer>();
   const plots = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -76,7 +77,7 @@ export function PlotHover({ children, graphs, series, colors, range, digits, pen
             return (
               <div key={name}>
                 <span className="series-swatch" style={{ color: "var(" + colors.get(name) + ")" }} />
-                <span className="truncate">{name}</span>
+                <span className="truncate" title={name}>{label(name)}</span>
                 <span>{value !== undefined && "≈ "}{format(value)}</span>
               </div>
             );

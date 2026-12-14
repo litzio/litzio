@@ -595,7 +595,7 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   const dates = await manage("measure", { ...byRow, csv: { ...byRow.csv, headerRow: 1 }, signals: ["v"] });
   assert.deepEqual(dates.excluded, [{ name: "stamp", reason: "text", row: 2 }]);
   assert.equal(dates.groups[0].data[0].mean, 1);
-  const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], colors: { v: "red" }, collapsed: ["table"] };
+  const preset = { graphs: [{ signals: ["v", "absent"], y: [-5, 5] }, { signals: ["v"] }], colors: { v: "red" }, displayNames: { v: "출력 전압" }, collapsed: ["table"] };
   const save = (name: string, preset: object, status = 0) => manage("preset-save", { name, preset }, status);
   const list = (name?: string) => manage("preset-list", { path: file, timeColumn: "t", name });
   {

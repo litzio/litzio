@@ -4,9 +4,9 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
-import { type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
+import { displayName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { useConstants, useSeries } from "./useSeries.ts";
-import { AxisDialog, Fold, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
+import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
 import { PlotHover } from "./PlotHover.tsx";
@@ -24,9 +24,11 @@ function graphLayout(graphs: Graph[], manual: Map<string, string>, previous?: Ma
   return { graphs, selected, colors: signalColors(selected, previous, manual) };
 }
 
-export function Charts({ source, snapshot, header, preset, loading, correct, switchAxis, manual, setManual }: {
+export function Charts({ source, snapshot, header, preset, loading, correct, switchAxis, manual, setManual, displayNames, setDisplayNames }: {
   manual: Map<string, string>;
   setManual(colors: Map<string, string>): void;
+  displayNames: Preset["displayNames"];
+  setDisplayNames(names: Preset["displayNames"]): void;
   source: Source;
   snapshot: Info;
   header: React.ReactNode;
@@ -98,6 +100,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     Math.min(...cursors),
     Math.max(...cursors),
   ]);
+  const signalLabel = (name: string) => displayName(name, displayNames);
   const token = (name: string) => colors.get(name)!;
   function change(i: number, g: Graph) {
     setGraphs(graphs.map((old, index) => (index === i ? g : old)));
@@ -153,12 +156,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             timeColumn: source.timeColumn,
             graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
             colors: presetColors(selected, manual),
+            displayNames: selectedNames(selected, displayNames),
             collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
           }}
           apply={async next => {
             if (!source.reader && (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn)) return switchAxis(next);
             const chosen = manualColors(next);
             setManual(chosen);
+            setDisplayNames(presetNames(next));
             setLayout(graphLayout(graphsFrom(next), chosen));
             select(0);
             setSidebar(!next.collapsed?.includes("signals"));
@@ -189,14 +194,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
           </span>
         )}
-        {!!removed.length && <span role="status">{i18n.t("Removed signals: {{names}}", { names: removed.join(", ") })}</span>}
+        {!!removed.length && <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(signalLabel).join(", ") })}</span>}
         {error && <span role="alert">{error}</span>}
       </div>
       <div className="series-main">
         <aside hidden={!sidebar}>
           <div className="type-item-name">{i18n.t("Add to graph {{n}}", { n: active + 1 })}</div>
           <Signals
-            groups={groups}
+            groups={groups} displayNames={displayNames}
             foldable={foldable}
             chosen={graphs[active].names}
             toggle={(name) => toggle(active, name)}
@@ -212,7 +217,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </div>)}
           </details>}
         </aside>
-        <PlotHover graphs={graphs} series={series} colors={colors} range={range} digits={digits} pending={view.pending}>
+        <PlotHover graphs={graphs} series={series} colors={colors} label={signalLabel} range={range} digits={digits} pending={view.pending}>
           <div className="series-stack">
             {graphs.map((g, i) => {
               const label = i18n.t("Graph {{n}}", { n: i + 1 });
@@ -232,7 +237,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                       <PopoverContent align="start" className="series-picker" aria-label={pick}>
                         <div className="type-item-name">{pick}</div>
                         <Signals
-                          groups={groups}
+                          groups={groups} displayNames={displayNames}
                           foldable={foldable}
                           chosen={g.names}
                           toggle={(name) => toggle(i, name)}
@@ -250,22 +255,24 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     </Button>
                     <div className="series-tags">
                       {g.names.map((name) => (
-                        <div key={name} className="flex items-center">
+                        <div key={name} className="flex items-center has-[input]:shrink-0">
                           <SignalColor
-                            name={name}
+                            name={signalLabel(name)}
                             token={token(name)}
                             automatic={!manual.has(name)}
                             choose={(color) => chooseColor(name, color)}
                           />
-                          <span title={name} className="type-control" style={{ color: "var(" + token(name) + ")" }}>
-                            {name}
-                          </span>
+                          <SignalName name={name} label={signalLabel(name)} token={token(name)} change={value => {
+                            const next = { ...displayNames, [name]: value };
+                            if (!value || value === name) delete next[name];
+                            setDisplayNames(next);
+                          }} />
                           <Button
                             size="icon-sm"
                             variant="ghost"
                             style={{ color: "var(" + token(name) + ")" }}
                             onClick={() => toggle(i, name)}
-                            aria-label={i18n.t("Remove {{name}}", { name })}
+                            aria-label={i18n.t("Remove {{name}}", { name: signalLabel(name) })}
                           >
                             <X />
                           </Button>
@@ -344,8 +351,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                 const row = stats.data?.find((r) => r.name === name);
                 return (
                   <tr key={name}>
-                    <th scope="row" style={{ color: "var(" + token(name) + ")" }}>
-                      <span className="series-swatch" /> {name}
+                    <th scope="row" title={name} style={{ color: "var(" + token(name) + ")" }}>
+                      <span className="series-swatch" /> {signalLabel(name)}
                     </th>
                     <td>{format(a)}</td>
                     <td>{format(b)}</td>

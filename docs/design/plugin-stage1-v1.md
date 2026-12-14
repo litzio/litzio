@@ -56,6 +56,7 @@
 | 시계열 프리셋의 CSV 설정 | 0.51.0 | 배치에 `csv`를 담으면 `--min-sdk 0.51.0` 이상으로 게시한다. |
 | 시계열 해석기 | 0.54.0 | `timeseriesReaders`와 `context.appendTimeseries`를 쓰면 `--min-sdk 0.54.0` 이상으로 게시한다. |
 | 시계열 묶음 이름 | 0.55.0 | `TimeseriesGroup.name`을 보내면 `--min-sdk 0.55.0` 이상으로 게시한다. |
+| 시계열 프리셋의 신호 표시 이름 | 0.56.0 | 배치에 `displayNames`를 담으면 `--min-sdk 0.56.0` 이상으로 게시한다. |
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |

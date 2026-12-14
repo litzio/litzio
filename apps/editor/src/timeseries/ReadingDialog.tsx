@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/
 import { Input } from "../components/ui/input.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
 import {
-  info, listPresets, matchingLayout, readings, QueryError, type Candidate, type Info, type Preset,
+  displayName, info, listPresets, matchingLayout, readings, QueryError, type Candidate, type Info, type Preset,
   type Preview, type Reading, type SavedReading, type Source,
 } from "./api.ts";
 import { problem } from "./useSeries.ts";
@@ -137,7 +137,7 @@ export function ReadingDialog({ source, preview, current, message, close, open }
         </fieldset>
         {confirm && <div className="max-h-28 overflow-auto [overflow-wrap:anywhere]">
           {current ? t("Replace the current layout?") : t("Apply matching signals?")}
-          {!!confirm.missing.length && <div>{t("Missing signals ({{n}})", { n: confirm.missing.length })} · {confirm.missing.join(", ")}</div>}
+          {!!confirm.missing.length && <div>{t("Missing signals ({{n}})", { n: confirm.missing.length })} · <span title={confirm.missing.join(", ")}>{confirm.missing.map(name => displayName(name, confirm.preset.displayNames)).join(", ")}</span></div>}
         </div>}
         {error && <span role="alert" className="text-destructive">{error}</span>}
         <DialogFooter>

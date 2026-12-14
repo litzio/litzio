@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
+import { displayName, type Preset } from "./api.ts";
 import { palette } from "./draw.ts";
 import { Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
@@ -9,6 +10,52 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { parseSI, type Range } from "./geometry.ts";
+
+export function SignalName({ name, label, token, change }: {
+  name: string;
+  label: string;
+  token: string;
+  change(value: string): void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const restore = useRef(false);
+  const action = i18n.t("Change display name for {{name}}", { name: label });
+  if (editing) return (
+    <Input compact autoFocus aria-label={action} defaultValue={label}
+      className="w-40 shrink-0 px-2 ring-inset"
+      onFocus={event => event.currentTarget.select()}
+      onBlur={() => setEditing(false)}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Enter") change(event.currentTarget.value.replace(/[\u0000-\u001f\u0085\u2028\u2029\uD800-\uDFFF]/gu, "").trim());
+        restore.current = true;
+        setEditing(false);
+      }}
+    />
+  );
+  return (
+    <Button size="sm" variant="ghost" className="min-w-0 shrink px-1 ring-inset" aria-label={action}
+      ref={button => {
+        if (button && restore.current) {
+          restore.current = false;
+          button.focus();
+        }
+      }}
+      title={name === label ? name : label + " · " + name}
+      style={{ color: "var(" + token + ")" }}
+      onDoubleClick={() => setEditing(true)}
+      onKeyDown={event => {
+        if (event.key !== "Enter" && event.key !== "F2") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setEditing(true);
+      }}>
+      <span>{label}</span>
+    </Button>
+  );
+}
 
 export function SignalColor({ name, token, automatic, choose }: {
   name: string;
@@ -142,11 +189,13 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
 
 export function Signals({
   groups,
+  displayNames,
   chosen,
   foldable,
   toggle,
   drag,
 }: {
+  displayNames: Preset["displayNames"];
   groups: import("./api.ts").Info["groups"];
   chosen: string[];
   foldable: ReadonlySet<string>;
@@ -161,7 +210,7 @@ export function Signals({
     const label = name ?? (i18n.t("Group {{n}}", { n: index + 1 }) + (axis.name ? " · " + axis.name : ""));
     const all = grouped && label.toLowerCase().includes(search);
     return { index, label, names: signals.map(s => s.name).filter(name =>
-      (!hide || !foldable.has(name)) && (all || name.toLowerCase().includes(search))) };
+      (!hide || !foldable.has(name)) && (all || name.toLowerCase().includes(search) || displayName(name, displayNames).toLowerCase().includes(search))) };
   }).filter(g => g.names.length);
   const matches = visible.flatMap(g => g.names);
   const row = (name: string) => (
@@ -177,6 +226,8 @@ export function Signals({
     >
       <input type="checkbox" checked={chosen.includes(name)} onChange={() => toggle(name)} />
       <span title={name}>{name}</span>
+      {displayName(name, displayNames) !== name &&
+        <span className="type-helper" title={displayName(name, displayNames)}>{displayName(name, displayNames)}</span>}
     </label>
   );
   return (

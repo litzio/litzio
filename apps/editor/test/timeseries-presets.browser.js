@@ -93,6 +93,10 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await voltage.click();
   await button("Teal").click();
   const chosen = await voltage.evaluate(el => getComputedStyle(el).color);
+  await button("Change display name for Voltage").dblclick();
+  const displayName = page.getByRole("textbox", { name: "Change display name for Voltage" });
+  await displayName.fill("Supply");
+  await displayName.press("Enter");
   await save(pair);
   await tree("Second.csv").click();
   await expect(axis).toHaveValue("Elapsed");
@@ -102,7 +106,8 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(axis).toHaveValue("Seconds");
   await expect(button("Y fixed")).toBeVisible();
   await expect(button("Show measurements")).toBeVisible();
-  await expect(voltage).toHaveCSS("color", chosen);
+  await expect(button("Change display name for Supply")).toHaveText("Supply");
+  await expect(button("Signal color: Supply")).toHaveCSS("color", chosen);
   await button("Signal color: " + signal).click();
   await expect(button("Automatic")).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
@@ -152,7 +157,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await button("Apply").click();
   await expect(axis).toHaveValue("Seconds");
   await expect(button("Y fixed")).toBeVisible();
-  await expect(button("Remove Voltage")).toBeVisible();
+  await expect(button("Remove Supply")).toBeVisible();
   await expect(button("Graph 2")).toHaveCount(0);
   await menu.click();
   await expect(page.getByText("1/1 match")).toBeVisible();
