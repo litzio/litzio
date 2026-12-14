@@ -1518,28 +1518,28 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   outline-offset: var(--space-1);
 }
 
-:where(.document-editor) .heading {
+:where(.document-editor, .assistant-markdown) .heading {
   margin: var(--space-document-heading-before) 0 var(--space-document-heading-after);
   font-weight: var(--font-weight-document-heading);
   line-height: var(--line-height-document-heading);
   text-wrap: pretty;
 }
 
-:where(.document-editor) h1.heading {
+:where(.document-editor, .assistant-markdown) h1.heading {
   font-size: var(--font-size-document-h1);
 }
 
-:where(.document-editor) h2.heading {
+:where(.document-editor, .assistant-markdown) h2.heading {
   font-size: var(--font-size-document-h2);
 }
 
-:where(.document-editor) h3.heading { font-size: var(--font-size-document-h3); }
-:where(.document-editor) h4.heading { font-size: var(--font-size-document-h4); }
-:where(.document-editor) h5.heading { font-size: var(--font-size-document-h5); }
-:where(.document-editor) h6.heading { font-size: var(--font-size-document-h6); }
+:where(.document-editor, .assistant-markdown) h3.heading { font-size: var(--font-size-document-h3); }
+:where(.document-editor, .assistant-markdown) h4.heading { font-size: var(--font-size-document-h4); }
+:where(.document-editor, .assistant-markdown) h5.heading { font-size: var(--font-size-document-h5); }
+:where(.document-editor, .assistant-markdown) h6.heading { font-size: var(--font-size-document-h6); }
 .document-editor > :first-child { margin-top: 0; }
 
-:where(.document-editor) .paragraph,
+:where(.document-editor, .assistant-markdown) .paragraph,
 .document-editor > .paragraph {
   margin: var(--space-document-block) 0;
   padding: 0;
@@ -1590,24 +1590,24 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   border-top: var(--border-width) solid var(--id-color-border-strong);
 }
 
-:where(.document-editor) .list {
+:where(.document-editor, .assistant-markdown) .list {
   padding-left: var(--space-document-list-indent);
 }
 
-:where(.document-editor) ul.list { list-style: disc; }
-:where(.document-editor) ul.list ul.list { list-style: circle; }
-:where(.document-editor) ol.list { list-style: decimal; }
-:where(.document-editor) ol.list[data-list-style="lower-alpha"] { list-style-type: lower-alpha; }
-:where(.document-editor) ol.list[data-list-style="upper-alpha"] { list-style-type: upper-alpha; }
-:where(.document-editor) ol.list[data-list-style="lower-roman"] { list-style-type: lower-roman; }
-:where(.document-editor) ol.list[data-list-style="upper-roman"] { list-style-type: upper-roman; }
-:where(.document-editor) ol.list[data-list-delimiter=")"] > li::marker { content: counter(list-item) ") "; }
-:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="lower-alpha"] > li::marker { content: counter(list-item, lower-alpha) ") "; }
-:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="upper-alpha"] > li::marker { content: counter(list-item, upper-alpha) ") "; }
-:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="lower-roman"] > li::marker { content: counter(list-item, lower-roman) ") "; }
-:where(.document-editor) ol.list[data-list-delimiter=")"][data-list-style="upper-roman"] > li::marker { content: counter(list-item, upper-roman) ") "; }
+:where(.document-editor, .assistant-markdown) ul.list { list-style: disc; }
+:where(.document-editor, .assistant-markdown) ul.list ul.list { list-style: circle; }
+:where(.document-editor, .assistant-markdown) ol.list { list-style: decimal; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-style="lower-alpha"] { list-style-type: lower-alpha; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-style="upper-alpha"] { list-style-type: upper-alpha; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-style="lower-roman"] { list-style-type: lower-roman; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-style="upper-roman"] { list-style-type: upper-roman; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-delimiter=")"] > li::marker { content: counter(list-item) ") "; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-delimiter=")"][data-list-style="lower-alpha"] > li::marker { content: counter(list-item, lower-alpha) ") "; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-delimiter=")"][data-list-style="upper-alpha"] > li::marker { content: counter(list-item, upper-alpha) ") "; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-delimiter=")"][data-list-style="lower-roman"] > li::marker { content: counter(list-item, lower-roman) ") "; }
+:where(.document-editor, .assistant-markdown) ol.list[data-list-delimiter=")"][data-list-style="upper-roman"] > li::marker { content: counter(list-item, upper-roman) ") "; }
 
-:where(.document-editor) .list .paragraph,
+:where(.document-editor, .assistant-markdown) .list .paragraph,
 :where(.document-editor) .table [data-table-cell] > :is(.paragraph, .list) {
   margin: 0;
 }
@@ -1906,7 +1906,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 }
 
 
-:where(.document-editor) .table {
+:where(.document-editor, .assistant-markdown) .table {
   width: 100%;
   margin: 0;
   border-collapse: collapse;
@@ -1928,10 +1928,10 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 
 /* Keep word widths intact when the document column is narrow, including comparison panes. */
 @container (max-width: 30rem) {
-  :where(.document-editor) .table { --space-document-table-cell-inline: var(--space-2); }
+  :where(.document-editor, .assistant-markdown) .table { --space-document-table-cell-inline: var(--space-2); }
 }
 
-:where(.document-editor) .table th {
+:where(.document-editor, .assistant-markdown) .table th {
   background: var(--id-color-surface-subtle);
   font-weight: var(--font-weight-semibold);
 }
