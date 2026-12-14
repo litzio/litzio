@@ -1062,7 +1062,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await message.fill('');
   await expect(panel).not.toContainText('# Litzio plugin authoring skill');
   await expect(panel).not.toContainText('Litzio read-only context (JSON):');
-  const markdownSource = '# 답변 요약\n\n**중요한 조건**과 $x^2$, \\(x^2\\)를 확인합니다.[^n]\n\n- 첫 번째 항목\n- 두 번째 항목\n\n```js\nconst answer = "' + 'long-code-'.repeat(30) + '";\n```\n\n| 항목 | 설명 |\n| --- | --- |\n| 표 | ' + '긴내용'.repeat(70) + ' |\n\n\\[\na+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z\n\\]\n\n[공식 안내](https://example.com/docs)\n\n[^n]: 답변 각주';
+  const markdownSource = '# 답변 요약\n\n**중요한 조건**과 $x^2$, \\(x^2\\)를 확인합니다.[^n]\n\n- 첫 번째 항목\n- 두 번째 항목\n\n1. 조건 확인\n2. 결과 확인\n\n```js\nconst answer = "' + 'long-code-'.repeat(30) + '";\n```\n\n| 항목 | 설명 |\n| --- | --- |\n| 표 | ' + '긴내용'.repeat(70) + ' |\n\n\\[\na+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z\n\\]\n\n[공식 안내](https://example.com/docs)\n\n[^n]: 답변 각주';
   selected.turns[0].status = 'inProgress';
   const streamingAnswer = selected.turns[0].items.find(item => item.kind === 'assistant');
   streamingAnswer.text = '```js\nconst partial = 1';
@@ -1074,9 +1074,20 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   selected.turns[0].status = 'completed';
   selected.turns[0].items.find(item => item.kind === 'assistant').text = markdownSource;
   const answer = panel.locator('.assistant-answer');
-  await expect(answer.getByRole('heading', { name: '답변 요약' })).toBeVisible();
+  const summary = answer.getByRole('heading', { name: '답변 요약' });
+  await expect(summary).toBeVisible();
   await expect(answer.locator('.math.inline .katex')).toHaveCount(2);
   await expect(answer.locator('.math.block .katex-display')).toHaveCount(1);
+  await expect(answer.locator('ul > li').first()).toHaveCSS('list-style-type', 'disc');
+  await expect(answer.locator('ol > li').filter({ hasText: '조건 확인' })).toHaveCSS('list-style-type', 'decimal');
+  expect(await summary.evaluate(node => Number(getComputedStyle(node).fontWeight))).toBeGreaterThan(
+    await answer.locator('p').first().evaluate(node => Number(getComputedStyle(node).fontWeight)));
+  expect(await summary.evaluate(node => parseFloat(getComputedStyle(node).marginBottom))).toBeGreaterThan(0);
+  expect(await answer.locator('pre').evaluate(node => parseFloat(getComputedStyle(node).paddingLeft))).toBeGreaterThan(0);
+  const header = answer.getByRole('columnheader').first();
+  const cell = answer.getByRole('cell').first();
+  expect(await header.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(
+    await cell.evaluate(node => getComputedStyle(node).backgroundColor));
   // Windows clipboard normalizes LF to CRLF; compare logical text after OS readback.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await sentMessage.hover(); await sentMessage.getByRole('button', { name: 'Copy message', exact: true }).click();
@@ -1099,7 +1110,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await panel.getByRole('button', { name: 'New conversation' }).click();
   await panel.getByRole('button', { name: 'Conversation history' }).click();
   await panel.getByRole('button', { name: /^What changed in the current document/ }).click();
-  await expect(answer.getByRole('heading', { name: '답변 요약' })).toBeVisible();
+  await expect(summary).toBeVisible();
   expect(await answer.locator('.assistant-markdown').innerText()).toBe(renderedText.replace(/Copied/g, 'Copy code'));
   await panel.getByRole('button', { name: 'Copy answer', exact: true }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText().then(text => text.replace(/\r\n/g, '\n')))).toBe(markdownSource);

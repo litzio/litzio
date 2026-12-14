@@ -32,7 +32,10 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
     const tones={clean:'ok',unsaved:'neutral',saving:'progress',failed:'error',conflict:'warning'};
     const status=edit?React.createElement(ui.Status,{variant:'plain',tone:tones[edit.state],label:labels[edit.state]}):null;
     const items=config.paths.map((path,index)=>({id:String(index),label:'Source '+(index+1),path,colorToken:'--id-color-info',boxes:[{left:16,top:16+index*64,width:160,height:48}]}));
-    const source=React.createElement('div',{style:{position:'relative',height:32+items.length*64}},items.map(item=>React.createElement(ui.Button,{key:item.id,'data-linked-item':item.id,'aria-pressed':selected===item.id,
+    const source=React.createElement('div',{style:{position:'relative',height:32+items.length*64}},
+      React.createElement('div',{hidden:true,'data-plugin-classes':''},['','list','heading','paragraph','table','figure','admonition','caption','equation','cell','code-block'].map(name=>
+        React.createElement('div',{key:name,className:name},React.createElement('pre',null,'Sample')))),
+      items.map(item=>React.createElement(ui.Button,{key:item.id,'data-linked-item':item.id,'aria-pressed':selected===item.id,
       onClick:()=>setSelected(item.id),style:{position:'absolute',...item.boxes[0],justifyContent:'start'}},item.label)));
     const body=config.linked?React.createElement(ui.LinkedDocumentView,{document,revision,source,sourceLabel:'Source pages',items,selectedId:selected,onSelect:setSelected})
       :React.createElement(ui.DocumentView,document);
@@ -78,6 +81,19 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   };
   await expect(paragraph('Teh first paragraph')).toBeVisible();
   await expect(editor).toHaveAttribute('contenteditable', 'true');
+  // A plugin can reuse document class names alongside its embedded document.
+  const affected = await workspace.locator('[data-plugin-classes]').evaluate(root => {
+    // Compare document properties only. Tailwind also supplies .table { display: table }.
+    const styles = node => {
+      const block = getComputedStyle(node);
+      const code = getComputedStyle(node.firstElementChild);
+      return [block.paddingLeft, block.marginTop, block.fontWeight, block.fontSize, block.borderCollapse,
+        block.minWidth, block.containerType, block.textAlign, code.paddingLeft, code.fontSize].join(' ');
+    };
+    const baseline = styles(root.firstElementChild);
+    return Array.from(root.children).filter(node => styles(node) !== baseline).map(node => node.className);
+  });
+  expect(affected).toEqual([]);
   const kinds = await blockKinds();
   // Content editing hides block and document authoring; the header shows the edit state.
   await expect(content.locator('.block-controls')).toHaveCount(0);
