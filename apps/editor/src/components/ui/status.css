@@ -8,4 +8,8 @@
 .screen-status[data-tone="warning"] { color: var(--id-color-warning); }
 .screen-status[data-tone="error"] { color: var(--id-color-danger); }
 
+.screen-status[data-variant="tinted"][data-tone="ok"] { background: var(--id-color-surface-success); }
+.screen-status[data-variant="tinted"][data-tone="progress"] { background: var(--id-color-surface-selected); }
+.screen-status[data-variant="tinted"][data-tone="warning"] { background: var(--id-color-surface-warning); }
+.screen-status[data-variant="tinted"][data-tone="error"] { background: var(--id-color-surface-danger); }
 .screen-status[data-variant="plain"] { padding: 0; border-radius: 0; background: none; }

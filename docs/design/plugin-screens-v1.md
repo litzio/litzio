@@ -260,7 +260,7 @@ ui.Chart의 가로축 이름은 한 줄로 표시하며 긴 이름은 말줄임�
 
 루트 ScreenLayout에서 `fillHeight={true}`를 지정하면 본문은 머리 아래의 높이가 정해진 flex 열(column)이 된다. 작업 칸은 `flex: 1; min-height: 0`으로 맞추고 각 칸에 스크롤을 둔다. 탭은 작업 영역의 최소 높이(12rem)도 확보할 수 없을 때만 콘텐츠에 접근하도록 스크롤된다. 기본값 false는 콘텐츠 높이에 따라 기존처럼 탭을 스크롤한다. [갤러리 채우기 예제](assets/screen-fill-height-1742/screen-fill-after-1440x1000-light.png)는 문서와 자료 칸을 같은 높이로 표시한다.
 
-- `ui.Status({tone,label,variant?,hideIndicator?})`: tone은 ok/progress/warning/error/neutral. 표시와 사람의 말로 된 글자의 알약이다. 원래 상태 식별자는 label로 넘기지 않는다. variant는 기본 pill이며 plain은 바탕과 안쪽 여백 없이 같은 점·색·고리를 쓴다. HostStatus도 이 부품의 plain을 쓴다. progress는 작게 도는 열린 고리이며 움직임 줄이기 설정에서는 정지한다. 다른 tone은 채운 점을 쓴다. hideIndicator는 기본 false이며 반복되는 완료 줄은 neutral/plain과 true를 함께 써 점 없이 보조 글씨로 표시한다. ok는 정상 의미 색(`--id-color-success`), neutral은 보조 글씨 색, progress는 포인트, warning/error는 기존 의미 색으로 표시와 글씨를 그린다. 바탕은 조용한 표면(`--id-color-surface-subtle`)을 유지한다. 본문에서도 쓸 수 있다.
+- `ui.Status({tone,label,variant?,hideIndicator?})`: tone은 ok/progress/warning/error/neutral. 표시와 사람의 말로 된 글자의 알약이다. 원래 상태 식별자는 label로 넘기지 않는다. variant는 기본 pill이며 tinted는 상태색을 옅게 채운 알약이다. plain은 바탕과 안쪽 여백 없이 같은 점·색·고리를 쓴다. HostStatus도 이 부품의 plain을 쓴다. progress는 작게 도는 열린 고리이며 움직임 줄이기 설정에서는 정지한다. 다른 tone은 채운 점을 쓴다. hideIndicator는 기본 false이며 반복되는 완료 줄은 neutral/plain과 true를 함께 써 점 없이 보조 글씨로 표시한다. ok는 정상 의미 색(`--id-color-success`), neutral은 보조 글씨 색, progress는 포인트, warning/error는 기존 의미 색으로 표시와 글씨를 그린다. 바탕은 조용한 표면(`--id-color-surface-subtle`)을 유지한다. 본문에서도 쓸 수 있다.
 - `ui.Steps({steps,current})`: 문자열 목록과 0부터 시작하는 현재 단계. 지난·현재·남은 단계를 구별하고 목록의 현재 항목은 aria-current="step"이다. 기본 위치는 머리 아래 내용 맨 위이며 클릭 이동은 없다.
 - `ui.EmptyState({title,description?,action?})`: 화면 바탕 위에 제목, 필요한 설명과 다음 행동 하나를 테두리 없이 가운데 정렬한다. [공용 빈 화면 안내](ui-patterns-v1.md#p06-빈-상태와-작성-시작)를 따른다.
 - `ui.Progress({value?,label?})`: 기존 native progress와 포인트 색을 사용한다. value는 0..1, 생략하면 진행 정도를 모르는 상태다. progressbar 역할과 값·접근성 이름을 제공한다. 오래 걸리는 작업은 진행과 상태 문구를 함께 표시한다.
@@ -427,13 +427,20 @@ Green에서는 ok와 progress의 색조 차이가 작아 색만으로 구별하�
 
 ## 공용 정보 부품
 
+상태색 배지(`ui.Status`의 `variant="tinted"`), `ui.ItemList`의 `currentId`, `ui.Checkbox`, `ui.Textarea`를 쓰려면 SDK 0.58.0 이상을 포함한 Litzio가 필요하다. 신분증 description과 배포 안내에 명시하고 `--min-sdk 0.58.0` 이상으로 게시한다.
+
+- `ui.Checkbox({label,checked,onCheckedChange,disabled?,hideLabel?,id?})`는 독립적인 포함 여부를 표시한다. 라벨 클릭이나 Space로 바꾸면 다음 boolean 값을 전달한다. 밀집 행에서 hideLabel로 글자를 숨겨도 접근성 이름은 유지된다. id와 aria-invalid·aria-describedby로 오류를 연결한다.
+- `ui.Textarea`는 rows·value·onChange·disabled 등 표준 textarea 속성을 전달하며 세로 크기를 조절할 수 있다. 보이는 label로 감싸거나 htmlFor와 id를 맞춘다. `onChange`에서 `event.currentTarget.value`를 읽는다. 오류는 Input과 같이 `aria-invalid`와 `aria-describedby`로 FieldError에 연결한다.
+
 `ui.Row({label,description?,children,kind?})`는 본체 SettingsRow와 동일한 Row 구현이다. 기본 item의 이름은 type-item-name, 읽기 전용 fact의 이름은 type-value-name, 값은 type-body다. 이름은 왼쪽, 값·컨트롤은 오른쪽 끝에 놓이고 여러 컨트롤은 가로로 놓인다. 값 자리는 내용 폭이며 행 폭의 60% 안에서 줄바꿈한다. 이름은 나머지 폭을 사용한다. select와 텍스트 입력칸만 기존 `--layout-settings-control-width` 토큰을 자신의 폭으로 사용한다. 부모 폭이 좁으면 아래 왼쪽으로 내려가므로 narrow 열에서도 동작한다. fact는 각 줄마다 dl/dt/dd 한 쌍으로 만든다. 혼합 Section과 단독 줄에도 유효한 정의 목록 의미를 보존하기 위해서다. 숫자·날짜·버전은 tabular-nums, 경로·식별자는 code로 감싸 mono 보조 크기를 쓴다. Row가 code 안의 문자열을 `/`, `\`, `.`, `-`, `_` 뒤의 wbr 요소로 나눠 먼저 그 위치에서 줄바꿈하고, 구분자 없는 긴 조각만 글자 단위로 접는다. 보이지 않는 문자를 넣지 않아 복사한 원문은 그대로다. 행 자체를 focus 대상으로 만들지 않으며 내부 컨트롤의 label·Tab 순서를 보존한다.
 
 `ui.Section({title,description?,children})`은 여러 줄의 묶음이다. 이름은 type-group-title과 아래 구분선이며 묶음 간 간격은 space-6이다. 항목 하나에는 묶음을 만들지 않고 항목 이름을 제목으로 반복하지 않는다. description은 결과를 바꾸는 설명만 준다.
 
-`ui.ItemList({items,groups?,onOpen,hideStatusLabel?})`는 문서·작업처럼 사람이 열어 보는 항목의 줄 목록이다. 값을 비교하는 데이터는 DataTable을 쓴다. 항목은 `{id,label,status?:{tone,label},details?,group?}`이며 tone은 ui.Status와 같은 다섯 가지다. 줄은 앞의 고정 칸에 Status와 같은 상태 표시, 이름(type-item-name), 오른쪽의 세부 정보(type-helper) 순이다. details의 같은 위치는 모든 줄에서 같은 열에 맞고 null은 그 칸을 비운다. 목록 전체가 한 grid이고 묶음·목록·줄이 subgrid라 빈 칸이 다음 열을 당기지 않는다. 상태 글자는 세부 정보 앞의 열에 ui.Status plain(점 없음)으로 보이며, 묶음 제목이 상태를 말할 때 `hideStatusLabel`로 숨겨도 줄의 접근성 이름에는 남는다. 접근성 이름은 이름·상태·세부 정보 순이다. 열 머리글·필터·건수 표시는 없다.
+`ui.ItemList({items,groups?,onOpen,currentId?,hideStatusLabel?})`는 문서·작업처럼 사람이 열어 보는 항목의 줄 목록이다. 값을 비교하는 데이터는 DataTable을 쓴다. 항목은 `{id,label,status?:{tone,label},details?,group?}`이며 tone은 ui.Status와 같은 다섯 가지다. 줄은 앞의 고정 칸에 Status와 같은 상태 표시, 이름(type-item-name), 오른쪽의 세부 정보(type-helper) 순이다. details의 같은 위치는 모든 줄에서 같은 열에 맞고 null은 그 칸을 비운다. 목록 전체가 한 grid이고 묶음·목록·줄이 subgrid라 빈 칸이 다음 열을 당기지 않는다. 상태 글자는 세부 정보 앞의 열에 ui.Status plain(점 없음)으로 보이며, 묶음 제목이 상태를 말할 때 `hideStatusLabel`로 숨겨도 줄의 접근성 이름에는 남는다. 접근성 이름은 이름·상태·세부 정보 순이다. 열 머리글·필터·건수 표시는 없다.
 
-줄 전체가 공용 Button(ghost) 하나이며 줄 안에 다른 조작은 없다. 클릭·Enter·Space가 `onOpen(item)`을 부른다. hover는 surface-hover, 키보드 focus는 다른 목록 줄과 같은 안쪽 고리(focus-ring-inset)를 현재 줄에만 그린다. 각 줄과 묶음 제목은 Tab 정지점이며 위·아래·Home·End는 보이는 줄과 묶음 제목 사이를 옮긴다(문서 개요 목록과 같은 관례). groups는 배열 순서로 보이고 항목이 없는 묶음은 그리지 않는다. 알려진 묶음이 없는 항목은 제목 없이 맨 앞에 둔다. 묶음 제목은 알림 묶음·문서 설정과 같은 ghost sm Button·Lucide chevron·aria-expanded/aria-controls이며 type-group-title과 아래 구분선을 쓴다. 클릭·Enter·Space로 접고 펴며 접힌 묶음은 제목 옆에 항목 수를 보인다. `collapsed`는 처음 상태만 정하고 이후 접힘은 그 부품 인스턴스가 기억한다. 탭을 닫으면 사라지며 Host·저장소에 남기지 않는다. 접히는 묶음 안의 줄에 focus가 있으면 묶음 제목으로 옮긴다. 항목이 없으면 아무것도 그리지 않으므로 빈 안내는 호출자가 ui.EmptyState로 한다. 폭은 놓인 자리를 채우며 ScreenLayout width로 정한다. 부품 폭이 40rem 미만이면 세부 정보가 이름 아래 같은 시작선으로 내려가 줄바꿈한다. 가상 스크롤 없이 모든 항목을 그린다.
+화면이 보고 있는 항목의 고유 id를 `currentId`로 넘기면 일치하는 줄에만 `aria-current="true"`와 선택 배경·앞쪽 막대를 표시한다. hover에서도 선택 배경의 hover 색과 막대가 남고 방향키는 초점만 옮긴다. 생략하거나 일치하는 항목이 없으면 표시하지 않는다.
+
+줄 전체가 공용 Button(ghost) 하나이며 줄 안에 다른 조작은 없다. 클릭·Enter·Space가 `onOpen(item)`을 부른다. 일반 줄 hover는 surface-hover, 키보드 focus는 다른 목록 줄과 같은 안쪽 고리(focus-ring-inset)를 현재 줄에만 그린다. 각 줄과 묶음 제목은 Tab 정지점이며 위·아래·Home·End는 보이는 줄과 묶음 제목 사이를 옮긴다(문서 개요 목록과 같은 관례). groups는 배열 순서로 보이고 항목이 없는 묶음은 그리지 않는다. 알려진 묶음이 없는 항목은 제목 없이 맨 앞에 둔다. 묶음 제목은 알림 묶음·문서 설정과 같은 ghost sm Button·Lucide chevron·aria-expanded/aria-controls이며 type-group-title과 아래 구분선을 쓴다. 클릭·Enter·Space로 접고 펴며 접힌 묶음은 제목 옆에 항목 수를 보인다. `collapsed`는 처음 상태만 정하고 이후 접힘은 그 부품 인스턴스가 기억한다. 탭을 닫으면 사라지며 Host·저장소에 남기지 않는다. 접히는 묶음 안의 줄에 focus가 있으면 묶음 제목으로 옮긴다. 항목이 없으면 아무것도 그리지 않으므로 빈 안내는 호출자가 ui.EmptyState로 한다. 폭은 놓인 자리를 채우며 ScreenLayout width로 정한다. 부품 폭이 40rem 미만이면 세부 정보가 이름 아래 같은 시작선으로 내려가 줄바꿈한다. 가상 스크롤 없이 모든 항목을 그린다.
 
 | UI gallery 합성 목록 | 1440 밝음 | 1440 어두움 | 640 밝음 |
 | --- | --- | --- | --- |

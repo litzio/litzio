@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button.tsx";
-import { Input } from "../components/ui/input.tsx";
+import { Checkbox, Input } from "../components/ui/input.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
 import type { WorkflowAssistantStep, WorkflowApprovalStep } from "../../shared/workflows.ts";
 import { WORKFLOW_WEEKDAYS } from "../../shared/workflows.ts";
@@ -62,13 +62,11 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
     <fieldset className="workflow-days" data-workflow-field={path + ".days"} aria-invalid={!!daysError || undefined}
       aria-describedby={daysError ? daysErrorId : undefined}>
       <legend className="form-label">{i18n.t("Days")}</legend>
-      {WORKFLOW_WEEKDAYS.map((day, index) => <label key={day}>
-        <input type="checkbox" checked={days.includes(day)} onChange={event => {
-          const next = event.target.checked ? [...days, day] : days.filter(item => item !== day);
+      {WORKFLOW_WEEKDAYS.map((day, index) => <Checkbox key={day} label={formatter.format(Date.UTC(2024, 0, 7 + index))}
+        checked={days.includes(day)} onCheckedChange={checked => {
+          const next = checked ? [...days, day] : days.filter(item => item !== day);
           onChange({ ...trigger, days: next.length === WORKFLOW_WEEKDAYS.length ? undefined : next });
-        }} />
-        {formatter.format(Date.UTC(2024, 0, 7 + index))}
-      </label>)}
+        }} />)}
       <FieldError inline id={daysErrorId}>{daysError}</FieldError>
     </fieldset>
   </>;
