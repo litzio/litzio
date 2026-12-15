@@ -44,7 +44,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
   const surface = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!active || unavailable) return;
+    if (!active || !data.windowVisible || unavailable) return;
     const abort = new AbortController();
     definitionRead.current = abort;
     let timer: ReturnType<typeof setTimeout>;
@@ -60,7 +60,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
     };
     void poll();
     return () => { clearTimeout(timer); abort.abort(); };
-  }, [active, client, definitionRevision, revision, unavailable]);
+  }, [active, client, data.windowVisible, definitionRevision, revision, unavailable]);
 
   async function setEnablement(id: string, enabled: boolean) {
     try {

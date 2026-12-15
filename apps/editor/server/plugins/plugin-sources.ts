@@ -4,7 +4,7 @@ import path from "node:path";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import { type FileAccess } from "../file-access.ts";
-import { CatalogError, assertWritableSource, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, isWebSource, normalizeSourceAddress, readCatalog, sha256, sourceName, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleFile, catalogDeadline, catalogDirectory, createEmptyCatalog, isWebSource, normalizeSourceAddress, readCatalog, sha256, sourceName, type Catalog, type CatalogEntry } from "./plugin-catalog.ts";
 
 const sourceSchema = z.strictObject({ sourceId: sha256, path: z.string().refine(value => {
   if (!isWebSource(value)) return path.isAbsolute(value) && !value.includes("\0");
@@ -147,8 +147,23 @@ export class PluginSources {
     return { ...source, directory };
   }
 
-  async entry(directory: string, id: string) {
-    const entry = (await readCatalog(directory)).plugins.find(item => item.id === id);
+  updateEntries() {
+    const load = async (sourceId: string) => {
+      const { directory } = await this.open(sourceId);
+      return { directory, catalog: await readCatalog(directory) };
+    };
+    // Share failures too, but only within one check-updates invocation.
+    const catalogs = new Map<string, ReturnType<typeof load>>();
+    return async (sourceId: string, id: string) => {
+      const pending = catalogs.get(sourceId) ?? load(sourceId);
+      catalogs.set(sourceId, pending);
+      const { directory, catalog } = await pending;
+      return this.entry(directory, id, catalog);
+    };
+  }
+
+  async entry(directory: string, id: string, catalog?: Catalog) {
+    const entry = (catalog ?? await readCatalog(directory)).plugins.find(item => item.id === id);
     if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by this source.");
     if (!isWebSource(directory)) await bundleFile(directory, entry);
     return entry;
