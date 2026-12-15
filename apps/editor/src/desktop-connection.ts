@@ -31,6 +31,7 @@ export async function connectDesktop(intent: "initial" | "reopen" | "manual" = "
     bindDesktopConnection(version);
   } catch (error) {
     hostConnection.disconnect(String(error));
-    update({ phase: "disconnected", problem: String(error) });
+    // Reopening the window only retries discovery. Keep monitoring the last verified instance.
+    update({ phase: "disconnected", problem: String(error), version: intent === "reopen" ? state.version : undefined });
   }
 }

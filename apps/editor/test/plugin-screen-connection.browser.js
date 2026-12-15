@@ -17,8 +17,10 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
       startup: async () => ({}),
       onReopen: listener => { window.reopen = listener; },
       checkDaemon: async () => window.offline ? { problem: "Temporary failure", ended: false } : undefined,
-      reconnectDaemon: () => new Promise(resolve => {
-        window.resume = () => {
+      reconnectDaemon: () => new Promise((resolve, reject) => {
+        window.resume = fail => {
+          window.resume = undefined;
+          if (fail) return reject(new Error("Temporary failure"));
           window.offline = false;
           resolve(window.litzioDesktop.hostConnection());
         };
@@ -146,8 +148,26 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await expect(memo(page)).toHaveValue("main draft");
     await expect(memo(child)).toHaveValue("detached draft");
 
+    // Two failed tray reopens must keep both drafts and the last binding for background recovery.
+    await page.evaluate(() => { window.offline = true; });
+    const disconnected = page.locator("button.activity-bar-status");
+    await expect(disconnected).toContainText("Unreachable", { timeout: 10_000 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.evaluate(() => window.reopen());
+      await page.waitForFunction(() => !!window.resume);
+      await expect(disconnected).toHaveCount(0);
+      await page.evaluate(() => window.resume(true));
+      await expect(disconnected).toContainText("Unreachable");
+    }
+    await expect(memo(page)).toHaveValue("main draft");
+    await expect(memo(child)).toHaveValue("detached draft");
+    await page.evaluate(() => { window.offline = false; });
+    await expect(hostStatus).toHaveAttribute("data-tone", "connected", { timeout: 10_000 });
+    await expect(memo(page)).toHaveValue("main draft");
+    await expect(memo(child)).toHaveValue("detached draft");
+
     // An explicit Reconnect still ends both screens before the new binding arrives.
-    await page.evaluate(() => { window.offline = true; window.resume = undefined; });
+    await page.evaluate(() => { window.offline = true; });
     await page.locator("button.activity-bar-status").click();
     await page.getByTestId("daemon-disconnected").getByRole("button", { name: "Reconnect" }).click();
     await page.waitForFunction(() => !!window.resume);
