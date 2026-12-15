@@ -2,16 +2,16 @@
 // screen entry; plugin artwork is drawn in the bar's one color, an opaque picture keeps its named icon.
 // Plugin screens and icons are synthetic responses. Shell toggling, keyboard order and overlay geometry
 // stay in editor-shell, layout-rules and folder-navigation. Settings can hide the names (#1877).
-async (page, { closeSettingsDialog, expect }) => {
+async (page, { closeSettingsDialog, expect, screenshots }) => {
   const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`;
   const artwork = {
     1: svg('<circle cx="12" cy="12" r="10" fill="#2f7fd1"/>'),
     2: svg('<rect width="24" height="24" fill="#ffffff"/><rect x="4" y="4" width="16" height="16" fill="#2e9b6a"/>'),
   };
-  const names = ['Requirements review', 'Quality check', 'Process analysis', 'Supply documents', 'Project status report', 'References',
+  const catalog = ['Requirements review', 'Quality check', 'Process analysis', 'Supply documents', 'Project status report', 'References',
     'Drawing list', 'Release check', 'Meeting notes', 'Schedule', 'Glossary', 'Change history'];
   const code = title => `export default function(React){return function Screen(){return React.createElement('p',null,${JSON.stringify(`${title} screen`)});}}`;
-  await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:names.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
+  await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:catalog.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
     icon:i === 1 ? 'Table' : '', ...(artwork[i + 1] ? {iconDigest:`d${i + 1}`} : {}), primary:true, code:code(title), codeRevision:'1'})), receipt:{outcome:'success'}}}));
   await page.route('**/api/plugins/icon?*', route => {
     const body = artwork[Number(((/[?&]id=([^&]+)/.exec(route.request().url()) ?? [])[1] ?? '').split('-').pop())];
@@ -23,6 +23,39 @@ async (page, { closeSettingsDialog, expect }) => {
     await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     const bar = page.getByTestId('activity-bar');
     const more = bar.getByRole('button', {name:'More', exact:true});
+    await expect(more).toBeVisible();
+    // Reorder visible entries without running either one. The catalog stays unchanged on reload.
+    const names = [catalog[1], catalog[0], ...catalog.slice(2)];
+    const entries = bar.locator('.activity-bar-screens > [data-activity-item]');
+    const moveSecondUp = async (expected, capture) => {
+      const theme = await page.locator('html').getAttribute('data-theme');
+      const first = await entries.first().boundingBox();
+      await entries.nth(1).hover();
+      await page.mouse.down();
+      await page.mouse.move(first.x + first.width / 2, first.y + 8, {steps:8});
+      await expect(bar.locator('.editor-tab-drop-indicator')).toBeVisible();
+      if (capture) await page.screenshot({path:`tmp/activity-order/${theme}-drag.png`});
+      await page.mouse.up();
+      await expect(entries).toHaveText(expected);
+      await expect(bar.locator('.editor-tab-drop-indicator')).toHaveCount(0);
+      for (const name of catalog.slice(0, 2)) await expect(page.getByRole('tab', {name, exact:true})).toHaveCount(0);
+      await page.mouse.move(720, 400);
+      if (capture) await page.screenshot({path:`tmp/activity-order/${theme}-drop.png`});
+    };
+    await expect(entries).toHaveText(catalog);
+    await moveSecondUp(names, screenshots);
+    if (screenshots) {
+      await moveSecondUp(catalog, false);
+      const toggle = bar.locator('[data-activity-id=theme]');
+      const initial = await page.locator('html').getAttribute('data-theme');
+      await toggle.click();
+      await expect(page.locator('html')).not.toHaveAttribute('data-theme', initial);
+      await moveSecondUp(names, true);
+      await toggle.click();
+    }
+    await page.reload();
+    await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
+    await expect(entries).toHaveText(names);
     await expect(more).toBeVisible();
     // Shown entries end before More, which stays above the bottom group; the rest are neither visible nor reachable.
     const layout = await bar.evaluate(node => {
@@ -147,7 +180,7 @@ async (page, { closeSettingsDialog, expect }) => {
     await chooseLabels('shown');
     await expect.poll(barState).toEqual(named);
   } finally {
-    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.endsWith('.activityLabels')) localStorage.removeItem(key); document.documentElement.dataset.activityLabels = 'shown'; });
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.endsWith('.activityLabels') || key.endsWith('.activityOrder')) localStorage.removeItem(key); document.documentElement.dataset.activityLabels = 'shown'; });
     await page.unroute('**/api/plugin-screens');
     await page.unroute('**/api/plugins/icon?*');
     await page.setViewportSize({width:1440, height:1000});

@@ -35,7 +35,7 @@ import { SaveDisplayError } from "../src/save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
 import { NewDialog } from "../src/shell/NewDialog.tsx";
 import { Sidebar } from "../src/shell/Sidebar.tsx";
-import { ActivityBar } from "../src/shell/ActivityBar.tsx";
+import { ActivityBar, activityOrder } from "../src/shell/ActivityBar.tsx";
 import { DocumentActions } from "../src/shell/DocumentActions.tsx";
 import { DocumentTabs } from "../src/shell/DocumentTabs.tsx";
 import { TopBar } from "../src/shell/TopBar.tsx";
@@ -783,6 +783,15 @@ test("document path splits for display without changing the address", () => {
   assert.equal(unquotePath('"unfinished'), '"unfinished');
 });
 
+test("Activity order appends new screens and preserves disabled plugin slots across moves", () => {
+  const saved = ["b", "missing", "a"];
+  const screens = ["a", "b", "d", "c"];
+  assert.deepEqual(activityOrder(saved, screens).visible, ["b", "a", "d", "c"]);
+  const moved = activityOrder(saved, screens, { from: 0, to: 2 });
+  assert.deepEqual(moved.visible, ["a", "d", "b", "c"]);
+  assert.deepEqual(activityOrder(moved.saved, [...screens, "missing"]).visible, ["a", "missing", "d", "b", "c"]);
+});
+
 test("sidebar without a folder offers only Open folder, and the Activity bar toggles it", () => {
   const open = renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} />);
   assert.match(open, />Explorer</);
@@ -800,7 +809,7 @@ test("sidebar without a folder offers only Open folder, and the Activity bar tog
   assert.match(collapsed, /id="sidebar-files"[^>]*hidden/);
   assert.doesNotMatch(collapsed, /sidebar-tools|sidebar-display|aria-label="Display"/);
   const bar = (explorerOpen: boolean, withScreen = false) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} pinnedItem={pinnedItem}
-    items={withScreen ? [{ id: "sample", label: "Sample", icon: null, active: false, run: noop }] : []}
+    items={withScreen ? [{ plugin: "sample", id: "sample", label: "Sample", icon: null, active: false, run: noop }] : []}
     theme="light" onThemeChange={noop} onSettings={noop} settingsActive={false} />);
   assert.doesNotMatch(bar(true), /activity-bar-separator/);
   const top = bar(true, true).split('class="activity-bar-separator"')[0]!;
