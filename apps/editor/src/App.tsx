@@ -28,7 +28,7 @@ import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff, type ScreenPoint } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
-import { getHostClient, hostConnection, monitorDesktopHost, type HostClient } from "./host-client.ts";
+import { getHostClient, hostConnection, monitorDesktopHost, waitingForDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -2288,12 +2288,14 @@ function EditorApp() {
     return () => { active = false; stop?.(); };
   }, []);
   const restartCheck = useRef<() => RestartCheck>(() => ({ ok: false, reason: i18n.t("The editor is not ready.") }));
+  // Discovery can wait indefinitely. Only the initial read, once it can start, is work.
+  const waitingForAddress = () => !detached && !tabsRestored && operation === "loading" && waitingForDesktopHost();
   function localPendingWork(): string | null {
-    return allTabsPendingWork(sessions.current.values(), operationRef.current) ??
+    return allTabsPendingWork(sessions.current.values(), operationRef.current && !waitingForAddress()) ??
       (screenUnsavedRef.current.size ? i18n.t("Save or discard changes in open plugin screens before continuing.") : null);
   }
   restartCheck.current = () => {
-    if (!tabsRestored) return { ok: false, reason: i18n.t("The editor is not ready.") };
+    if (!tabsRestored && !waitingForAddress()) return { ok: false, reason: i18n.t("The editor is not ready.") };
     const reason = localPendingWork() ??
       [...detachedTabs.current.values()].map(item => childPendingWork(item.child)).find(Boolean);
     return reason ? { ok: false, reason } : { ok: true };
@@ -2352,7 +2354,7 @@ function EditorApp() {
       const next = desktopConnection.get();
       const changed = next.phase === "connected" && next.version !== version;
       if (changed) version = next.version;
-      if (!changed && next.phase !== "connecting" && !next.ended) return;
+      if (!changed && !next.ended) return;
       for (const item of detachedTabs.current.values()) {
         if (item.moved && item.target.kind === "screen" && !item.child.closed) {
           item.child.litzioChildWindow?.syncConnection?.(changed ? next.version : undefined);

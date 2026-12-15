@@ -34,11 +34,18 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     let restartCheck = null;
     const info = {version:'0.2.0', channel:sessionStorage.getItem('update-channel') || 'stable', updatesSupported:true, update:{phase:'idle'}, seenUpdate:sessionStorage.getItem('update-seen')};
     const calls = JSON.parse(sessionStorage.getItem('update-calls') || '[]');
-    window.__desktop = {connected:true, calls, info, push(state) { info.update = state; for (const listener of listeners) listener(state); }};
+    window.__desktop = {restart: () => restartCheck(), connected:true, calls, info, push(state) { info.update = state; for (const listener of listeners) listener(state); }};
     window.__cli = {state:{status:'off'}, calls:[], pending:false, fail:false};
     window.litzioDesktop = {
       reportPendingWork: pending => { window.__desktop.pendingWork = pending; },
-      hostConnection: async () => ({url: location.origin, productVersion: info.version, desktopVersion: info.version}),
+      onReopen: listener => { window.__desktop.reopen = listener; },
+      hostConnection: async () => {
+        if (!sessionStorage.getItem("tested-offline-start")) {
+          sessionStorage.setItem("tested-offline-start", "1");
+          throw Error("Daemon startup failed");
+        }
+        return {url: location.origin, productVersion: info.version, desktopVersion: info.version};
+      },
       daemonInfo: async () => ({state: window.__desktop.connected ? 'running' : 'unreachable', url:'http://127.0.0.1:25887', launcher:'cli-start', productVersion:'0.2.0', protocolVersion:'1', pid:1234, startedAt:'2026-11-04T00:00:00Z', daemonHome:'C:/temporary/daemon/beta', executable:'C:/Litzio/Litzio.exe', roots:[], nonLoopback:false}),
       checkDaemon: async () => { if (!window.__desktop.connected) throw Error('Disconnected'); },
       reconnectDaemon: async () => { calls.push(['reconnect']); if (window.__desktop.failure) throw Error(window.__desktop.failure); window.__desktop.connected = true; return {url:location.origin, productVersion:info.version, desktopVersion:info.version}; },
@@ -85,8 +92,22 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     };
   });
   await page.unrouteAll();
+  const protocolVersion = await page.evaluate(async () => (await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL);
+  await page.route("**/daemon/health", route => route.fulfill({json:{protocolVersion, productVersion:"0.2.0"}}));
   await page.reload();
+  const failedStatus = page.locator('button.activity-bar-status');
+  await expect(failedStatus).toContainText("Unreachable");
+  await page.getByRole("listitem").filter({has:page.getByTestId("daemon-disconnected")}).getByRole("button", {name:"Dismiss notification"}).click();
+  await failedStatus.press("Enter");
+  await expect(page.getByTestId("daemon-disconnected").getByRole("button", {name:"Reconnect"})).toBeFocused();
+  expect(await page.evaluate(() => ({
+    pending: window.__desktop.pendingWork,
+    restart: window.__desktop.restart().ok,
+    prevented: !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  }))).toEqual({pending:false, restart:true, prevented:false});
+  await page.evaluate(() => window.__desktop.reopen());
   await ready();
+  expect(await page.evaluate(() => window.__desktop.calls.filter(([name]) => name === "reconnect").length)).toBe(1);
   await page.waitForFunction(() => window.__desktop.pendingWork === false);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Plugins',exact:true}).click();

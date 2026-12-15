@@ -94,7 +94,7 @@ const explorerFolders = new ExplorerFolders();
 let installing = false;
 let resetting = false;
 // App-owned exit intent: ordinary window close must never destroy the editing session.
-let exiting = false;
+let exiting: boolean | "tray" = false;
 let tray: Tray | undefined;
 let daemonConnected = false;
 let daemonShutdown: Promise<void> | undefined;
@@ -110,6 +110,12 @@ function openWindow(): void {
   window.focus();
 }
 
+let explicitlyStopped = false;
+function reopenWindow() {
+  openWindow();
+  if (!explicitlyStopped && !exiting && window && !window.isDestroyed()) window.webContents.send("desktop:reopened");
+}
+
 function trayStatus(connected: boolean): void {
   daemonConnected = connected;
   tray?.setToolTip(`${brand.name.ko}: ${connected ? "백그라운드 실행 중" : "연결 끊김"}`);
@@ -120,13 +126,21 @@ const daemonName = (record: { pid: number; instanceId: string } | undefined) => 
 const connectionLog = repeatLog(log);
 
 async function checkDaemon(): Promise<void> {
+  const connection = initialConnection;
+  const reconnectError = await connection.catch((error: unknown) => error);
   try {
-    await daemon.check(); trayStatus(true);
+    await daemon.check();
+    // A reconnect may have superseded this probe while it was in flight.
+    if (connection !== initialConnection) return initialConnection;
+    if (reconnectError) initialConnection = Promise.resolve();
+    trayStatus(true);
     if (connectionLog.end("health")) log(`daemon connection restored: same instance ${daemonName(daemon.record)}`);
   } catch (error) {
+    if (connection !== initialConnection) return initialConnection;
     trayStatus(false);
     connectionLog.report("health", "daemon connection lost", `daemon connection lost: ${daemonName(daemon.record)}: ${shortenPaths(String(error))}`);
-    throw error;
+    // Keep the discovery failure visible until this instance responds again.
+    throw reconnectError ?? error;
   }
 }
 
@@ -143,14 +157,14 @@ async function observeDaemon() {
 
 function closeDaemon(): Promise<void> {
   updates?.stop();
-  return daemonShutdown ??= daemon?.close() ?? Promise.resolve();
+  return daemonShutdown ??= daemon?.close(exiting === "tray") ?? Promise.resolve();
 }
 
 function createTray(): void {
   tray = new Tray(path.join(appRoot, "icon.ico"));
   trayStatus(daemonConnected);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "열기", click: openWindow },
+    { label: "열기", click: reopenWindow },
     { label: "종료", click: () => {
       if (!window || installing || resetting || restartAnswers.size) return;
       openWindow();
@@ -158,11 +172,11 @@ function createTray(): void {
         message: `${brand.name.ko}를 종료할까요?`,
         detail: "Desktop이 시작한 로컬 daemon과 진행 중인 비서·플러그인 작업이 종료됩니다. CLI로 시작한 daemon은 계속 실행됩니다.",
         buttons: ["취소", "종료"], defaultId: 0, cancelId: 0, noLink: true }) !== 1) return;
-      exiting = true;
+      exiting = "tray";
       window.close();
     } },
   ]));
-  tray.on("double-click", openWindow);
+  tray.on("double-click", reopenWindow);
 }
 
 function log(message: string): void {
@@ -413,12 +427,15 @@ function registerIpc(): void {
   });
   handle("desktop:daemon-stop", async () => {
     if (!window || dialog.showMessageBoxSync(window, { type: "warning", message: "Stop daemon?", detail: "Connected tabs will disconnect and ongoing work will stop.", buttons: ["Cancel", "Stop"], defaultId: 0, cancelId: 0, noLink: true }) !== 1) return false;
-    await daemon.stopExplicitly(); trayStatus(false); return true;
+    await daemon.stopExplicitly(); explicitlyStopped = true; trayStatus(false); return true;
   });
   handle("desktop:daemon-check", () => observeDaemon(), true);
-  handle("desktop:daemon-reconnect", async () => {
+  handle("desktop:daemon-restart-target", () => daemon.restartTarget());
+  handle("desktop:daemon-reconnect", async restartInstance => {
+    if (restartInstance !== undefined && typeof restartInstance !== "string") throw new Error("Invalid daemon instance.");
+    explicitlyStopped = false;
     const previous = daemon.record;
-    initialConnection = daemon.connect();
+    initialConnection = daemon.connect(restartInstance);
     try {
       const connection = await hostConnection(); trayStatus(true);
       connectionLog.end("health");
@@ -717,7 +734,7 @@ if (login.removing) {
 } else {
   // No application menu: its Reload and DevTools shortcuts are not part of the Editor.
   Menu.setApplicationMenu(null);
-  app.on("second-instance", openWindow);
+  app.on("second-instance", reopenWindow);
   app.on("before-quit", () => { exiting = true; });
   app.on("will-quit", () => { tray?.destroy(); tray = undefined; });
   app.on("web-contents-created", (_event, contents) => {
@@ -746,7 +763,7 @@ if (login.removing) {
     preferences = readPreferences(preferencesFile(), app.getVersion());
     const cliRoot = path.join(app.isPackaged ? process.resourcesPath : path.dirname(appRoot), "cli");
     first = firstDocument(process.argv.slice(app.isPackaged ? 1 : 2), app.getPath("userData"), appRoot, log, app.getVersion());
-    daemon = new DesktopDaemon(app.getVersion(), process.execPath, path.join(cliRoot, "cli.mjs"));
+    daemon = new DesktopDaemon(app.getVersion(), process.execPath, path.join(cliRoot, "cli.mjs"), log);
     const target = `http://127.0.0.1:${daemonPort(daemon.channel)}`;
     protocol.handle("litzio", request => bundledUiResponse(path.join(appRoot, "ui"), request, target));
     if (app.isPackaged && process.platform === "win32" && process.env.LOCALAPPDATA) {
@@ -814,7 +831,7 @@ if (login.removing) {
     try { await closeDaemon(); } catch (error) {
       if (resetting) new ResetGuard().blockAfterFailedShutdown();
       log(`daemon shutdown failed: ${String(error)}`);
-      dialog.showErrorBox(brand.name.en, String(error));
+      dialog.showErrorBox(brand.name.en, "백그라운드 서비스가 종료됐는지 확인할 수 없습니다. 다시 실행한 뒤 로그를 확인하세요.");
       // A timeout is not proof that the installed executable is no longer in use.
       if (installing) { installing = false; updates.cancelInstall(); }
     }

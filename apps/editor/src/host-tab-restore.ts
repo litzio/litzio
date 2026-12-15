@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { DesktopBridge } from "../shared/desktop-bridge.ts";
 import type { DocumentStartResponse, EditorFileResponse } from "../shared/document-protocol.ts";
-import { getHostClient, type HostClient } from "./host-client.ts";
+import { desktopReady, getHostClient, type HostClient } from "./host-client.ts";
 import { openedTab, type EditorGroups, type GroupAction } from "./document-tabs.ts";
 import { createDocumentRequests } from "./document-session.ts";
 import { readOpenTabs, writeOpenTabs } from "./preferences.ts";
@@ -72,6 +72,8 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial, detach
       let first: EditorFileResponse | DocumentStartResponse;
       try {
         const startup = await desktop?.startup?.();
+        // Start the read deadline only after Desktop has verified the first address.
+        if (desktop) await desktopReady;
         if (!current) return;
         first = await requestDocument("GET", startup?.document);
         if (startup) first = { ...first, samples: startup.samples, sampleProblem: startup.sampleProblem };

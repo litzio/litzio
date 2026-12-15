@@ -10,6 +10,7 @@ import { HostStatus } from "../components/HostStatus.tsx";
 import { hostConnection } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { ACTIVITY_ORDER_KEY, readActivityOrder, writeActivityOrder, THEME_LABELS, type ThemePreference } from "../preferences.ts";
+import { desktopConnection } from "../desktop-connection.ts";
 import { DesktopMenu } from "./DesktopDaemon.tsx";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
@@ -147,12 +148,15 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   }
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
+  const connection = useSyncExternalStore(desktopConnection.subscribe, desktopConnection.get, desktopConnection.get);
+  const [reveal, setReveal] = useState(0);
+  const runtime = hostConnection.get();
+  const failed = desktop && (connection.phase === "disconnected" || (connection.phase === "connected" && runtime.state === "disconnected"));
   const stops = ["explorer", ...(assistant ? ["assistant"] : []),
     ...(itemsDisabled ? [] : [pinnedItem.id, ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
-    ...(settingsDisabled ? [] : ["settings"]), "theme", ...(desktop ? ["desktop"] : [])];
+    ...(settingsDisabled ? [] : ["settings"]), "theme", ...(desktop ? ["desktop"] : []), ...(failed ? ["connection"] : [])];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
-  const runtime = hostConnection.get();
   const account = runtime.state === "connected" ? runtime.identity?.runAs : undefined;
   const settingsLabel = updateVersion ? i18n.t("Settings, new version available") : i18n.t("Settings");
   const themeLabel = `${i18n.t("Color mode")}: ${i18n.t(THEME_LABELS[theme])}`;
@@ -219,11 +223,13 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       <IconItem id="theme" label={themeLabel} tooltip={themeLabel} tabIndex={tabIndex("theme")} onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
       </IconItem>
-      {desktop ? <DesktopMenu desktop={desktop} tabIndex={tabIndex("desktop")} /> : null}
-      {/* Read-only connection state: not a Tab stop; the execution account is in its accessible name and Settings About. */}
-      <div role="group" className="activity-bar-status" aria-label={`${i18n.t("Background service")} · ${i18n.t("Run as")}${account ? `: ${account}` : ""}`}>
+      {desktop ? <DesktopMenu desktop={desktop} reveal={reveal} tabIndex={tabIndex("desktop")} /> : null}
+      {failed ? <Button variant="ghost" size="icon-sm" className="activity-bar-status" data-activity-id="connection"
+        aria-label={i18n.t("Disconnected from daemon") + " · " + i18n.t("Connection details")} tabIndex={tabIndex("connection")} onClick={() => setReveal(value => value + 1)}>
+        <HostStatus runtime={{ state: "disconnected", failure: runtime.failure }} compact showDetails={false} iconOnly />
+      </Button> : <div role="group" className="activity-bar-status" aria-label={`${i18n.t("Background service")} · ${i18n.t("Run as")}${account ? `: ${account}` : ""}`}>
         <HostStatus runtime={runtime} compact showDetails={false} iconOnly />
-      </div>
+      </div>}
     </div>
   </div>;
 }

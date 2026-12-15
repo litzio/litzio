@@ -16,7 +16,7 @@ import { build } from "esbuild";
 import { createServer } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import { CliDiagnostics } from "../../../test/helpers/cli-diagnostics.ts";
-import { acquireDaemonLock, processStart, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
+import { prepareDaemonStart, acquireDaemonLock, processStart, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
 
 test("daemon CLI keeps one local instance, rejects occupied ports and warns for unrestricted remote mode", async t => {
   const userA = "sid:S-1-5-21-111-222-333-1001", userB = "sid:S-1-5-21-111-222-333-1002";
@@ -207,6 +207,67 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     const attached = new DesktopDaemon("development", process.execPath, entry);
     await attached.connect();
     assert.equal(attached.health.launcher, "cli-start");
+    if (process.platform === "win32") {
+      const timeout = async () => { throw new DOMException("Timeout", "TimeoutError"); };
+      const probe = t.mock.method(globalThis, "fetch", timeout);
+      try {
+        await assert.rejects(attached.check(), /Timeout/);
+        await assert.rejects(attached.connect(record.instanceId), /Cannot verify/, "one failed check cannot authorize a restart");
+        probe.mock.mockImplementation(async () => Response.json({ error: "Daemon protocol mismatch." }, { status: 409 }));
+        assert.equal(await attached.restartTarget(), undefined, "a protocol refusal is a response");
+        probe.mock.mockImplementation(timeout);
+        await assert.rejects(attached.check(), /Timeout/);
+        assert.equal(await attached.restartTarget(), record.instanceId);
+        // A healthy response withdraws the offer even if an older probe times out later.
+        let expire!: () => void;
+        probe.mock.mockImplementationOnce(() => new Promise<Response>((_, reject) => {
+          expire = () => reject(new DOMException("Timeout", "TimeoutError"));
+        }));
+        const pending = attached.restartTarget();
+        probe.mock.mockImplementationOnce(async () => Response.json(record));
+        await attached.check();
+        assert.equal(await attached.restartTarget(), undefined, "a response withdraws the offer immediately");
+        expire();
+        assert.equal(await pending, undefined);
+        assert.equal(await attached.restartTarget(), undefined, "a late failure must not restore a withdrawn offer");
+
+        const attempts: number[] = [];
+        probe.mock.mockImplementation(async () => {
+          attempts.push(performance.now());
+          throw new TypeError("fetch failed", { cause: Object.assign(new Error(), { code: "ECONNREFUSED" }) });
+        });
+        // Reconnect reads fresh discovery objects. Periodic checks still use the last successful binding.
+        await assert.rejects(attached.connect(), /fetch failed/);
+        await assert.rejects(attached.connect(), /fetch failed/);
+        const target = attached.restartTarget();
+        await assert.rejects(attached.check(), /fetch failed/);
+        assert.equal(await target, record.instanceId, "an overlapping check must not replace the stalled generation");
+        assert.ok(attempts[3]! - attempts[1]! >= 10_000, "an immediate refusal must not shorten the second check interval");
+        await assert.rejects(attached.check(), /fetch failed/);
+        probe.mock.mockImplementation(async () => Response.json({ error: "Daemon protocol mismatch." }, { status: 409 }));
+        await assert.rejects(attached.connect(record.instanceId), /no longer stalled/);
+        let finishStop!: (response: Response) => void;
+        probe.mock.mockImplementationOnce(() => new Promise<Response>(resolve => { finishStop = resolve; }));
+        const stop = attached.stopExplicitly();
+        probe.mock.mockImplementation(timeout);
+        await assert.rejects(attached.check(), /Timeout/);
+        assert.equal(await attached.restartTarget(), undefined, "do not offer a restart during shutdown");
+        finishStop(Response.json({ error: "Stop refused" }, { status: 409 }));
+        await assert.rejects(stop, /Stop refused/);
+        await assert.rejects(attached.check(), /Timeout/);
+        assert.equal(await attached.restartTarget(), record.instanceId);
+        const lock = path.join(directory, "daemon.lock");
+        const original = fs.readFileSync(lock);
+        try {
+          fs.writeFileSync(lock, JSON.stringify({ ...record, instanceId: "replacement" }));
+          await assert.rejects(attached.connect(record.instanceId), /Cannot verify/);
+          fs.writeFileSync(lock, JSON.stringify({ ...record, processStartedAt: "reused" }));
+          await assert.rejects(attached.restartTarget(), /Cannot verify/);
+        } finally { fs.writeFileSync(lock, original); }
+      } finally { probe.mock.restore(); }
+      await attached.check();
+      assert.equal(await attached.restartTarget(), undefined);
+    }
     await attached.close();
     assert.equal((await execute(["status", "--json"])).code, 0, "Desktop close preserves a CLI daemon");
     await attached.stopExplicitly();
@@ -334,6 +395,42 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
     removeTestDirectory(base);
     t.diagnostic(`CLI lifecycle subprocess integration: ${Date.now() - started} ms (includes bundle, concurrent start/status/stop and port conflict).`);
   }
+});
+
+test("startup preserves occupied or changing records and recovers stable damage on a free port", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-damage-"));
+  t.after(() => removeTestDirectory(dir));
+  const lock = path.join(dir, "daemon.lock"), file = path.join(dir, "instance.json");
+  const blocker = createServer();
+  blocker.listen(0, "127.0.0.1");
+  await once(blocker, "listening");
+  const address = blocker.address();
+  assert.ok(address && typeof address !== "string");
+  const { port } = address;
+  fs.writeFileSync(lock, "");
+  try {
+    await assert.rejects(prepareDaemonStart(dir, port), /EADDRINUSE/);
+    assert.equal(fs.readFileSync(lock, "utf8"), "");
+  } finally { await new Promise<void>(resolve => blocker.close(() => resolve())); }
+  const racing = prepareDaemonStart(dir, port);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+  await assert.rejects(racing, /changed/);
+  fs.writeFileSync(file, "");
+  await assert.rejects(prepareDaemonStart(dir, port), /running process/);
+  assert.ok(fs.existsSync(file));
+  fs.writeFileSync(lock, "");
+  await prepareDaemonStart(dir, port);
+  assert.ok(!fs.existsSync(lock) && !fs.existsSync(file));
+  fs.writeFileSync(lock, "");
+  fs.writeFileSync(file, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), instanceId: "old",
+    processStartedAt: "previous-generation", launcher: "desktop", productVersion: "test", protocolVersion: DAEMON_PROTOCOL,
+    daemonHome: dir, executable: process.execPath, roots: [], nonLoopback: false, url: `http://127.0.0.1:${port}` }));
+  assert.ok(readDaemonRecord(dir));
+  await prepareDaemonStart(dir, port);
+  assert.ok(!fs.existsSync(lock) && !fs.existsSync(file), "a reused PID does not own an old record");
+  fs.writeFileSync(file, "{");
+  await prepareDaemonStart(dir, port);
+  assert.equal(fs.existsSync(file), false);
 });
 
 test("exclusive lock never reclaims a PID or releases another generation", () => {

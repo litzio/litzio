@@ -1,11 +1,12 @@
-async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots }) => {
+async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, pluginFixture, screenshots }) => {
   const origin = page.url().split("/").slice(0, 3).join("/");
   const health = await page.request.get(origin + "/daemon/health", {
     headers: { Connection: "close", "X-Litzio-Protocol": "4" },
   });
   expect(health.ok()).toBe(true);
   const { instanceId, productVersion, screenInstanceGuard } = await health.json();
-  await page.addInitScript(({ instanceId, productVersion, screenInstanceGuard }) => {
+  const version = { instanceId, productVersion, screenInstanceGuard };
+  const installBridge = ({ instanceId, productVersion, screenInstanceGuard }) => {
     const legacy = sessionStorage.getItem("fixture-legacy-daemon") === "true";
     window.litzioDesktop = {
       hostConnection: async () => ({
@@ -13,11 +14,22 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
         screenInstanceGuard: legacy ? undefined : screenInstanceGuard, desktopVersion: productVersion,
       }),
       info: async () => ({ version: productVersion, channel: "stable", updatesSupported: false, update: { phase: "idle" }, seenUpdate: null }),
-      startup: async () => ({}), checkDaemon: async () => {},
+      startup: async () => ({}),
+      onReopen: listener => { window.reopen = listener; },
+      checkDaemon: async () => window.offline ? { problem: "Temporary failure", ended: false } : undefined,
+      reconnectDaemon: () => new Promise((resolve, reject) => {
+        window.resume = fail => {
+          window.resume = undefined;
+          if (fail) return reject(new Error("Temporary failure"));
+          window.offline = false;
+          resolve(window.litzioDesktop.hostConnection());
+        };
+      }),
       setTheme: async () => false, setWindowBackground: async () => {}, setOpenedFolders: async () => {},
       onUpdateState: () => () => {}, onRestartCheck: () => () => {}, reportPendingWork: () => {},
     };
-  }, { instanceId, productVersion, screenInstanceGuard });
+  };
+  await page.addInitScript(installBridge, version);
   const code = legacy => `export default function(React) {
     return function Screen({ ui, saveDocument, setCurrentFile }) {
       const [status, setStatus] = React.useState("Ready");
@@ -30,17 +42,19 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
       }
       return React.createElement(ui.ScreenLayout, { status: React.createElement(ui.Status, { tone: "neutral", label: status }),
         actions: React.createElement(React.Fragment, null,
+          React.createElement("input", { "aria-label": "Memo" }),
           React.createElement(ui.Button, { onClick: () => save(${JSON.stringify(legacy ? "legacy-save.md" : "slow-save.md")}) }, "Save sample"),
           ${legacy ? 'React.createElement(ui.Button, { onClick: () => save("replacement-save.md") }, "Save after replacement")' : "null"},
           ${["README", "measurements.CSV"].map(name => `React.createElement(ui.Button, { onClick: () => setCurrentFile(${JSON.stringify(pluginFixture.folder + "/" + name)}) }, ${JSON.stringify("Work on " + name)})`).join(", ")}) });
     };
   }`;
   let legacy = false;
-  await page.route("**/api/plugin-screens", route => route.fulfill({ json: {
+  const catalog = route => route.fulfill({ json: {
     screens: [{ plugin: "fixture.slow", id: "main", entry: "screen.jsx", title: "Slow save", primary: true, code: code(legacy), codeRevision: "1",
       fileActions: [{ id: "open-sample", label: "Open measurement screen", extensions: [".csv"], screenId: "main", icon: "FileText", openByDefault: false }] }],
     receipt: { outcome: "success" },
-  } }));
+  } });
+  await page.route("**/api/plugin-screens", catalog);
   await page.reload();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openPath(page, pluginFixture.document);
@@ -112,6 +126,64 @@ async (page, { expect, openPath, openFolderPicker, pluginFixture, screenshots })
   await page.getByRole("menuitem", { name: "Open measurement screen", exact: true }).click();
   const fileTab = page.getByRole("tab", { name: "measurements.CSV", exact: true });
   await expect(fileTab).toHaveAttribute("aria-selected", "true");
+
+  // A tray reopen retries discovery without ending either screen while the same daemon is alive.
+  const childBridge = await page.context().addInitScript(installBridge, version);
+  await page.context().route("**/api/plugin-screens", catalog);
+  await fileTab.click({ button: "right" });
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("menuitem", { name: "Move to new window", exact: true }).click();
+  const child = await popup;
+  try {
+    const memo = target => target.getByRole("textbox", { name: "Memo" });
+    await page.getByRole("tab", { name: "Slow save", exact: true }).click();
+    await memo(page).fill("main draft");
+    await memo(child).fill("detached draft");
+    await page.evaluate(() => { window.offline = true; });
+    await expect(page.locator("button.activity-bar-status")).toContainText("Unreachable", { timeout: 10_000 });
+    await page.evaluate(() => window.reopen());
+    await page.waitForFunction(() => !!window.resume);
+    await page.evaluate(() => window.resume());
+    await expect(hostStatus).toHaveAttribute("data-tone", "connected");
+    await expect(memo(page)).toHaveValue("main draft");
+    await expect(memo(child)).toHaveValue("detached draft");
+
+    // Two failed tray reopens must keep both drafts and the last binding for background recovery.
+    await page.evaluate(() => { window.offline = true; });
+    const disconnected = page.locator("button.activity-bar-status");
+    await expect(disconnected).toContainText("Unreachable", { timeout: 10_000 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.evaluate(() => window.reopen());
+      await page.waitForFunction(() => !!window.resume);
+      await expect(disconnected).toHaveCount(0);
+      await page.evaluate(() => window.resume(true));
+      await expect(disconnected).toContainText("Unreachable");
+    }
+    await expect(memo(page)).toHaveValue("main draft");
+    await expect(memo(child)).toHaveValue("detached draft");
+    await page.evaluate(() => { window.offline = false; });
+    await expect(hostStatus).toHaveAttribute("data-tone", "connected", { timeout: 10_000 });
+    await expect(memo(page)).toHaveValue("main draft");
+    await expect(memo(child)).toHaveValue("detached draft");
+
+    // An explicit Reconnect still ends both screens before the new binding arrives.
+    await page.evaluate(() => { window.offline = true; });
+    await page.locator("button.activity-bar-status").click();
+    await page.getByTestId("daemon-disconnected").getByRole("button", { name: "Reconnect" }).click();
+    await page.waitForFunction(() => !!window.resume);
+    await expect(memo(page)).toHaveCount(0);
+    await expect(memo(child)).toHaveCount(0);
+    await page.evaluate(() => window.resume());
+    await expect(memo(page)).toHaveValue("");
+    await expect(memo(child)).toHaveValue("");
+    await child.getByRole("tab", { name: "measurements.CSV", exact: true }).click({ button: "right" });
+    await clickAndWaitForPageClose(child.getByRole("menuitem", { name: "Return to main window", exact: true }));
+  } finally {
+    if (!child.isClosed()) await child.close();
+    await childBridge.dispose();
+    await page.context().unroute("**/api/plugin-screens", catalog);
+  }
+  await fileTab.click();
   await row("measurements.CSV").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete file…", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move to Trash", exact: true }).click();

@@ -11,19 +11,27 @@ export const desktopConnection = {
 function update(value: Connection) { state = value; listeners.forEach(listener => listener()); }
 export function disconnectDesktop(problem?: string, ended = false) {
   if (ended) hostConnection.endScreenConnection();
-  if (state.phase === "connected" || ended) update({ ...state, phase: "disconnected", problem, ended });
+  if (state.phase === "connected" || ended || (state.phase === "disconnected" && !state.ended && state.problem !== problem)) {
+    hostConnection.disconnect(problem);
+    update({ ...state, phase: "disconnected", problem, ended });
+  }
 }
 export function bindDesktopConnection(version: HostConnection): void {
   setDesktopHost(version.url, version.instanceId, version.screenInstanceGuard);
   update({ phase: "connected", version });
 }
-export async function connectDesktop(reconnect = false): Promise<void> {
+export async function connectDesktop(intent: "initial" | "reopen" | "manual" = "initial", restartInstance?: string): Promise<void> {
   const desktop = window.litzioDesktop;
   if (!desktop) return;
-  if (reconnect) hostConnection.endScreenConnection();
-  update({ ...state, phase: "connecting", problem: undefined });
+  const ended = intent === "manual";
+  if (ended) hostConnection.endScreenConnection();
+  update({ ...state, phase: "connecting", problem: undefined, ended });
   try {
-    const version = await (reconnect ? desktop.reconnectDaemon() : desktop.hostConnection());
+    const version = await (intent === "initial" ? desktop.hostConnection() : desktop.reconnectDaemon(restartInstance));
     bindDesktopConnection(version);
-  } catch (error) { update({ ...state, phase: "disconnected", problem: String(error) }); }
+  } catch (error) {
+    hostConnection.disconnect(String(error));
+    // Reopening the window only retries discovery. Keep monitoring the last verified instance.
+    update({ phase: "disconnected", problem: String(error), version: intent === "reopen" ? state.version : undefined });
+  }
 }
