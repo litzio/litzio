@@ -1031,7 +1031,10 @@ all content transactions; input/paste/Undo cannot mutate snapshots. Ctrl+S is al
 stopped at the comparison surface, and existing modal Save protection stays intact.
 
 Visual currently allows at most **1000 total before+after blocks** before constructing
-two NodeView trees. This conservative provisional rendering limit is separate from
+two NodeView trees. When the edited snapshot alone exceeds this limit after excluding
+session placeholders, Save and recovery start in Source with the same warning and
+skip the Visual request. Otherwise the combined count is checked on the response.
+This conservative provisional rendering limit is separate from
 Core and source diff budgets; large-document render latency is not guaranteed. It
 does not weaken source limits or admission. Exceeding it explains Source fallback.
 

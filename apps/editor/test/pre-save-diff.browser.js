@@ -302,5 +302,14 @@ async (page, { openPath, reloadDocument, activeDocument, screenshots = false, re
   await compare();
   await dialog().getByText('File missing. All content Save would write is shown as added.', { exact: true }).waitFor();
   await close();
+  await openPath(page, [root, 'tmp', 'document-tabs', 'large-compare.md'].join(sep));
+  await activeDocument(page).locator('.document-title-input').fill('Large comparison');
+  let visualRequests = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/document-compare')) visualRequests++; });
+  await compare();
+  await dialog().getByRole('region', { name: 'Source differences' }).waitFor();
+  await expect(dialog()).toContainText('Visual preview exceeds 1000 blocks');
+  check(visualRequests === 0, `Oversized comparison made ${visualRequests} Visual requests`);
+  await close();
   return { layouts, timing: { requestMs: responseReady - requestStarted, responseToTwoEditorsMs: twoEditorsReady - responseReady } };
 }

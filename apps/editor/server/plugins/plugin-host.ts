@@ -925,7 +925,7 @@ export class PluginHost {
     } finally { await rm(stage, { recursive: true, force: true }); }
   }
   /** New content means the source differs from what this registration last applied, whatever its version text says. */
-  private async checkUpdate(id: string, source: GitHubSource): Promise<UpdateCheck> {
+  private async checkUpdate(id: string, source: GitHubSource, entryFor: ReturnType<PluginSources["updateEntries"]>): Promise<UpdateCheck> {
     const record = this.record(id);
     if (!("installationId" in record)) return { currentVersion: null, sourceVersion: null, available: false, error: PLUGIN_SOURCE_READD_REQUIRED };
     let currentVersion: string | null = null;
@@ -934,8 +934,7 @@ export class PluginHost {
     if (record.catalog) {
       currentVersion = record.catalog.entry.version;
       try {
-        const { directory } = await this.sources.open(record.catalog.sourceId);
-        const entry = await this.sources.entry(directory, id);
+        const entry = await entryFor(record.catalog.sourceId, id);
         const issue = compatibility(entry, this.productVersion);
         check = { currentVersion, sourceVersion: entry.version, sourceSha256: entry.sha256, available: entry.sha256 !== record.catalog.entry.sha256,
           ...(issue ? { code: issue.code, error: issue.message } : {}) };
@@ -1493,7 +1492,8 @@ export class PluginHost {
       if (action === "check-updates") {
         const ids = args.id === undefined ? Object.keys(this.installed) : [args.id];
         const updates = [];
-        for (const id of ids) updates.push({ id, ...await this.checkUpdate(id, github) });
+        const entryFor = this.sources.updateEntries();
+        for (const id of ids) updates.push({ id, ...await this.checkUpdate(id, github, entryFor) });
         return { updates, plugins: await this.list(), receipt: receipt(updates.some(update => update.error) ? "failure" : "success") };
       }
       if (action === "register") {

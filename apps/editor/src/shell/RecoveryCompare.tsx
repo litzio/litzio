@@ -6,6 +6,7 @@ import { prepareRecovery, recoverySaveRequest, requestRecoveryPreview } from "..
 import { recoveryText, type RecoveryRecord } from "../recovery-storage.ts";
 import { toTiptapDocument } from "../tiptap-document.ts";
 import type { DocumentFileResponse, SaveRequest } from "../../shared/document-protocol.ts";
+import { visualBlockWarning } from "./VisualCompare.tsx";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 
 async function compare(record: RecoveryRecord, signal: AbortSignal, client: HostClient): Promise<Comparison> {
@@ -49,5 +50,5 @@ export default function RecoveryCompare({ record }: { record: RecoveryRecord }) 
   const client = useMemo(() => getHostClient(), []);
   const load = useCallback((signal: AbortSignal) => { return compare(record, signal, client); }, [record, client]);
   return <SourceCompare load={load} recovery visual={{ client, path: record.path,
-    unsupported: record.snapshot?.kind === "text" ? i18n.t("Text sessions use Source comparison.") : undefined }} />;
+    unsupported: record.snapshot?.kind === "text" ? i18n.t("Text sessions use Source comparison.") : visualBlockWarning(record.snapshot?.editor?.editorDocument) }} />;
 }
