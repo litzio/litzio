@@ -11,7 +11,11 @@ export function useTranscriptScroll({ open, historyOpen, conversationId, content
   const transcriptContent = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [away, setAway] = useState(false), [unread, setUnread] = useState(false);
+  const clearJumpSpace = () => {
+    if (transcriptContent.current) transcriptContent.current.style.minHeight = "";
+  };
   const jumpToBottom = () => {
+    clearJumpSpace();
     following.current = true; setAway(false); setUnread(false);
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
   };
@@ -20,7 +24,7 @@ export function useTranscriptScroll({ open, historyOpen, conversationId, content
     if (!element) return;
     const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= 2;
     following.current = atBottom; setAway(!atBottom);
-    if (atBottom) setUnread(false);
+    if (atBottom) { clearJumpSpace(); setUnread(false); }
   };
   const holdDisclosure = () => {
     // A reader opening details owns the viewport, including when previously following.
