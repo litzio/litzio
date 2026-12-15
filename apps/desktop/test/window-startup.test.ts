@@ -185,6 +185,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     }, processStart: () => "fixture-parent" },
     "./login-settings.ts": { loginSettings },
     "./explorer.ts": { ExplorerFolders },
+    "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
     "./first-document.ts": { firstDocument() {} },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", seenUpdate: null, backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
@@ -226,8 +227,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     timers.delete(id);
     run();
   };
-  const invoke = (channel: string, args: unknown[], trusted = true) => handlers.get(channel)!({
-    sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {},
+  const invoke = (channel: string, args: unknown[], trusted = true, source = window) => handlers.get(channel)!({
+    sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
   return { loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions, emitUpdate,
@@ -623,6 +624,16 @@ test("viewed updates persist only the current offered version from a trusted ren
   const idle = await start();
   idle.seen("0.3.0-beta.1");
   assert.equal(idle.preferences.length, 0);
+});
+
+test("only the primary window's own main frame can request a plugin screen capture", async () => {
+  const h = await start();
+  const channel = "desktop:capture-plugin-screen";
+  const bounds = { x: 30, y: 50, width: 400, height: 300 };
+  const popup = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!;
+  assert.throws(() => h.invoke(channel, [bounds], true, popup.child), /Untrusted sender/);
+  assert.throws(() => h.invoke(channel, [bounds], false), /Untrusted sender/);
+  assert.deepEqual(await h.invoke(channel, [bounds]), { target: h.window, bounds });
 });
 
 test("Explorer IPC rejects untrusted senders and invalid roots/paths through main's real wiring", async () => {
