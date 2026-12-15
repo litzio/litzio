@@ -4,9 +4,9 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
-import { displayName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
+import { query, displayName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { useConstants, useSeries } from "./useSeries.ts";
-import { SignalPanel } from "./SignalPanel.tsx";
+import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
 import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
 import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
@@ -14,7 +14,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
 import { splitDocumentPath } from "../shell/document-path.ts";
-import { graphImage, downloadPng } from "./graph-image.ts";
+import { ImageSizeMenu, ImageSizeDialog } from "./ImageSize.tsx";
+import { graphImage, downloadPng, imageLayout, imageSize } from "./graph-image.ts";
 import { PlotHover } from "./PlotHover.tsx";
 import { Plot } from "./Plot.tsx";
 import { Presets } from "./Presets.tsx";
@@ -117,23 +118,49 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const stack = useRef<HTMLDivElement>(null);
   const [feedback, report] = useState({ error: "", notice: "", id: 0 });
   const plots = graphs.map(g => {
-    const lines = g.names.map(name => ({ points: series.get(name) ?? [], token: token(name), label: signalLabel(name) }));
+    const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), label: signalLabel(name) }));
     return { lines, y: g.fixed ?? limits(lines.map(line => line.points)) };
   });
 
+  const [savedSize, rememberSize] = useSignalPreference("imageSize");
+  const size = imageSize(savedSize);
+  const [custom, setCustom] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
   async function exportImage(action: "copy" | "save", index?: number) {
+    if (exporting) return;
+    setExporting(true);
     const file = splitDocumentPath(source.path).name;
     let error = "", notice = "";
     try {
       const canvases = stack.current!.querySelectorAll("canvas");
       const targets = plots.flatMap((plot, i) => index === undefined || index === i
         ? [{ ...plot, canvas: canvases[i], title: i18n.t("Graph {{n}}", { n: i + 1 }) }] : []);
-      const png = await graphImage(file, targets, range, cursors);
+      const fixed = size === "screen" ? undefined : imageLayout(size);
+      const signals = index === undefined ? selected : graphs[index].names;
+      async function render() {
+        if (fixed && signals.length) {
+          const traces: Trace[] = await query(source, snapshot, signals, range, fixed.queryWidth, new AbortController().signal);
+          const points = new Map(traces.map(trace => [trace.name, samples(trace)]));
+          for (const target of targets) {
+            target.lines = target.lines.map(line => ({ ...line, points: points.get(line.name) ?? [] }));
+          }
+        }
+        return graphImage(file, targets, range, cursors, fixed, index === undefined);
+      }
       if (action === "copy") {
-        error = i18n.t("Could not copy the image. Try saving as PNG.");
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+        const png = render();
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+        } catch (cause) {
+          // A rejected PNG promise is a rendering failure, even if write also rejects.
+          await png;
+          error = i18n.t("Could not copy the image. Try saving as PNG.");
+          throw cause;
+        }
         notice = i18n.t("Image copied.");
       } else {
+        const png = await render();
         error = i18n.t("Could not download the PNG.");
         downloadPng(png, file + (index === undefined ? "-all" : "-graph-" + (index + 1)) + ".png");
         notice = i18n.t("PNG download started.");
@@ -142,6 +169,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     } catch {
       error ||= i18n.t("Could not create the graph image.");
     }
+    setExporting(false);
     report(previous => ({ error, notice, id: previous.id + 1 }));
   }
 
@@ -236,13 +264,15 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
         ))}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-            <Image />{i18n.t("Graph images")}
+            <Image />{exporting ? i18n.t("Creating image…") : i18n.t("Graph images")}
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => exportImage("save")}><Download />{i18n.t("Save all graphs as PNG")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={exporting} onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={exporting} onClick={() => exportImage("save")}><Download />{i18n.t("Save all graphs as PNG")}</DropdownMenuItem>
+            <ImageSizeMenu size={size} choose={rememberSize} custom={() => setCustom(true)} />
           </DropdownMenuContent>
         </DropdownMenu>
+        {custom && <ImageSizeDialog size={size} close={() => setCustom(false)} apply={rememberSize} />}
         {conversion.state === "partial" && (
           <span role="status">
             {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
@@ -309,7 +339,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                       {i18n.t(g.fixed ? "Y fixed" : "Y auto")}
                     </Button>
                     <Tooltip>
-                      <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={copy} onClick={() => exportImage("copy", i)} />}>
+                      <TooltipTrigger render={<Button size="icon-sm" variant="ghost" disabled={exporting} aria-label={copy} onClick={() => exportImage("copy", i)} />}>
                         <Copy />
                       </TooltipTrigger>
                       <TooltipContent>{copy}</TooltipContent>

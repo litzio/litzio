@@ -5,8 +5,25 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
+import { imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
 import { nearest, samples, signalColors } from "../src/timeseries/draw.ts";
 import { formatSI, parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
+
+test("graph image sizes preserve composition and make room for legends", () => {
+  for (const invalid of ["", "800x450", "640×359", "3841×2160", "900.5×500", "800×450×2"]) {
+    assert.equal(imageSize(invalid), "1600×900");
+  }
+  assert.equal(imageSize("640×360"), "640×360");
+  assert.equal(imageSize("3840×2160"), "3840×2160");
+  const small = imageLayout("800×450");
+  const large = imageLayout("1920×1080");
+  assert.equal(large.plotHeight(0), small.plotHeight(0));
+  assert.equal(large.scale, 2.4);
+  assert.equal(large.queryWidth, Math.round(small.queryWidth * large.scale));
+  assert.equal(small.plotHeight(2), small.plotHeight(0) - 44);
+  assert.equal(small.plotHeight(20), 170);
+  assert.equal(imageLayout("3840×360").plotHeight(0), 170);
+});
 
 test("pointer values require coverage and keep the first sample at an exact time", () => {
   const points = [{ time: 1, value: 3 }, { time: 3, value: 5, gap: true }, { time: 3, value: 7 }];

@@ -500,7 +500,10 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(page.getByTestId("folder-path")).toHaveValue(pluginFixture.directory);
   await expect(page.getByTestId("folder-path")).toBeFocused();
   await page.unrouteAll({ behavior: "wait" });
+  const responseFor = action => page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().postDataJSON()?.action === action);
+  const registration = responseFor("register");
   await page.getByTestId("folder-open").click();
+  expect((await registration).ok()).toBe(true);
   await expect(page.getByTestId("folder-path")).not.toBeVisible();
   await installedTab.click();
   await expect(page.getByRole("switch", { name: "Enable Drive fixture", exact: true })).toBeEnabled();
@@ -881,7 +884,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   const damaged = pluginList.getByRole("region", { name: "fixture.drive", exact: true });
   const details = damaged.getByRole("button", { name: "Plugin status details", exact: true });
   const reinstall = damaged.getByRole("button", { name: "Reinstall", exact: true });
-  const responseFor = action => page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().postDataJSON()?.action === action);
   const capture = name => page.screenshot({ path: `tmp/plugin-error-row-1909/${name}.png`, mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path, .document-tab-name")] });
   if (screenshots) await page.setViewportSize({ width: 1440, height: 900 });
 

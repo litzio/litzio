@@ -8,22 +8,48 @@ type ImagePlot = {
   y: Range;
 };
 
-export function graphImage(file: string, plots: ImagePlot[], range: Range, cursors: Range) {
+export const presets = ["800×450", "1280×720", "1600×900", "1920×1080"];
+export const defaultSize = "1600×900";
+
+export function imageSize(value: string) {
+  if (value === "screen") return value;
+  const [w, h] = value.split("×").map(Number);
+  return value === w + "×" + h && validDimension(w, 640, 3840) && validDimension(h, 360, 2160)
+    ? value : defaultSize;
+}
+
+export function validDimension(value: number, min: number, max: number) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+const pad = 16, row = 22, header = 40;
+
+export function imageLayout(size: string) {
+  const [pixels, height] = size.split("×").map(Number);
+  const width = 800;
+  const scale = pixels / width;
+  const available = height / scale - header - row - pad;
+  // Leave at least three 40px tick intervals between the axis margins.
+  const plotHeight = (extraRows: number) => Math.max(top + bottom + 120, available - extraRows * row);
+  return { width, scale, plotHeight, queryWidth: Math.round((width - left - right) * scale) };
+}
+
+export function graphImage(file: string, plots: ImagePlot[], range: Range, cursors: Range, fixed: ReturnType<typeof imageLayout> | undefined, all: boolean) {
   const output = document.createElement("canvas");
   const ctx = output.getContext("2d")!;
-  const style = getComputedStyle(plots[0].canvas);
+  const style = getComputedStyle(plots[0].canvas.isConnected ? plots[0].canvas : document.documentElement);
   const color = (token: string) => style.getPropertyValue(token === "--id-color-text-muted" ? "--id-color-accent-graphite-paper" : token + "-paper");
   const ink = color("--id-color-text");
   const font = style.fontFamily;
-  const width = plots[0].canvas.clientWidth;
-  const pad = 16, row = 22;
+  const width = fixed?.width ?? plots[0].canvas.clientWidth;
+  const scale = fixed?.scale ?? 2;
   const heading = "600 14px " + font;
   const body = "14px " + font;
-  let height = 40;
+  let height = header;
 
-  // Measure before resizing the canvas. Each legend grows independently of its plot.
+  // Measure legend wrapping before resizing the canvas.
   const layout = plots.map(({ canvas, title, lines, y }) => {
-    if (width <= left + right || canvas.clientHeight <= top + bottom) throw new Error("Empty plot");
+    if (!fixed && (width <= left + right || canvas.clientHeight <= top + bottom)) throw new Error("Empty plot");
     ctx.font = heading;
     const titleY = height;
     let x = pad + ctx.measureText(title).width + 20;
@@ -40,13 +66,14 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
     });
     height += row;
     const plotY = height;
-    height += canvas.clientHeight + pad;
-    return { title, titleY, legend, plotY, h: canvas.clientHeight, lines, y };
+    const h = fixed ? fixed.plotHeight(all ? 0 : (plotY - titleY) / row - 1) : canvas.clientHeight;
+    height += h + pad;
+    return { title, titleY, legend, plotY, h, lines, y };
   });
 
-  output.width = width * 2;
-  output.height = height * 2;
-  ctx.scale(2, 2);
+  output.width = Math.round(width * scale);
+  output.height = Math.round(height * scale);
+  ctx.scale(scale, scale);
   ctx.fillStyle = style.getPropertyValue("--id-color-pdf-paper");
   ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = "middle";

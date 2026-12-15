@@ -97,12 +97,63 @@ async (page, { expect, openFolderPicker }) => {
       bitmap.close();
     };
   });
+  const images = button("Graph images");
+  const size = name => page.getByRole("menuitemradio", { name });
+  const copy = button("Copy graph 1 as image");
+  const dimensions = () => page.evaluate(() => window.graphSize);
   try {
+    await images.click();
+    await expect(size("1600×900")).toHaveAttribute("aria-checked", "true");
+    await size("Custom size").click();
+    await page.getByLabel("Width (px)").fill("639");
+    await expect(button("Apply")).toBeDisabled();
+    await expect(page.getByRole("alert")).toContainText("640");
+    await page.getByLabel("Width (px)").fill("901");
+    await page.getByLabel("Height (px)").fill("400.5");
+    await expect(button("Apply")).toBeDisabled();
+    await page.getByLabel("Height (px)").fill("501");
+    await button("Apply").click();
+    await copy.click();
+    await expect.poll(dimensions).toEqual([901, 501]);
+
+    await images.click();
+    await size("800×450").click();
+    await copy.click();
+    await expect.poll(dimensions).toEqual([800, 450]);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(() => { delete window.graphSize; });
+    await copy.click();
+    await expect.poll(dimensions).toEqual([800, 450]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await images.click();
+    await size("Match screen").click();
+    await page.evaluate(() => { delete window.graphSize; });
     await button("Copy graph 1 as image").click();
     await expect.poll(() => page.evaluate(() => window.graphSize)).toBeTruthy();
     const [width, height] = await page.evaluate(() => window.graphSize);
     expect(width).toBe(await canvas.evaluate(el => el.clientWidth * 2));
     expect(height).toBeGreaterThan(await canvas.evaluate(el => el.clientHeight * 2));
+    await images.click();
+    await size("1920×1080").click();
+    const view = page.waitForRequest(r => r.url().endsWith("/api/timeseries") && r.postDataJSON().width === 1637);
+    await copy.click();
+    await view;
+    await expect.poll(dimensions).toEqual([1920, 1080]);
+    await images.click();
+    await page.getByRole("menuitem", { name: "Copy all graphs as image" }).click();
+    await expect.poll(dimensions).toEqual([1920, 2064]);
+
+    const changed = async route => {
+      if (route.request().postDataJSON().width !== 1637) return route.continue();
+      const response = await route.fetch();
+      const json = await response.json();
+      json.receipt.revision = "changed";
+      await route.fulfill({ response, json });
+    };
+    await page.route("**/api/timeseries", changed);
+    await copy.click();
+    await expect(page.getByTestId("error")).toContainText("Could not create the graph image");
+    await page.unroute("**/api/timeseries", changed);
     await page.evaluate(() => {
       navigator.clipboard.write = async () => { throw new DOMException("Denied", "NotAllowedError"); };
     });
@@ -112,7 +163,17 @@ async (page, { expect, openFolderPicker }) => {
     await canvas.click({ button: "right" });
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "Save as PNG" }).click();
-    expect((await download).suggestedFilename()).toBe("Test.csv-graph-1.png");
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe("Test.csv-graph-1.png");
+    const header = new Uint8Array(24);
+    let offset = 0;
+    for await (const chunk of await saved.createReadStream()) {
+      const part = chunk.subarray(0, header.length - offset);
+      header.set(part, offset);
+      offset += part.length;
+    }
+    const png = new DataView(header.buffer);
+    expect([png.getUint32(16), png.getUint32(20)]).toEqual([1920, 1080]);
   } finally {
     await page.evaluate(() => {
       delete navigator.clipboard.write;
@@ -301,4 +362,7 @@ async (page, { expect, openFolderPicker }) => {
   await button("Show signals").click();
   await expect(folded).toBeChecked();
   await expect(reference).toHaveCount(0);
+  await images.click();
+  await expect(size("1920×1080")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
 }
