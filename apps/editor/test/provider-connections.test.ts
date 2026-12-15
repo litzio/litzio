@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync, chmodSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CopilotAcp } from "../server/copilot-acp.ts";
 import { CodexAppServer, LineDecoder } from "../server/codex-app-server.ts";
 import { onlyStorePowerShell, ProviderConnections, ASSISTANT_INSTRUCTIONS, LITZIO_GUIDE } from "../server/provider-connections.ts";
 import { AssistantConversations } from "../server/assistant-conversations.ts";
@@ -113,7 +114,12 @@ test("Ollama lists its own models, launches its process with the chosen model an
   const lines = daemonLines(connection);
   t.after(async () => { await connection.close(); await ollama.stop(); removeTestDirectory(root); });
   // Auto is GitHub's account routing and is not an Ollama model.
-  const local = await connection.models("ollama", "fresh");
+  const local = await connection.models("ollama", {
+    settings: { provider: "ollama", permissionMode: "read-only", model: "local-b:latest", reasoningEffort: "medium", ollamaUrl: ollama.url },
+    prepare: () => conversations.prepareSession("ollama"),
+  });
+  const prepared = acpLaunches(log)[0];
+  assert.equal(prepared.byok.model, "local-b:latest");
   assert.equal(local.provider, "ollama");
   assert.deepEqual(local.models.map(model => model.model), ["local-a:4b", "local-b:latest"]);
   ollama.models.push("disabled", "unknown", "failed");
@@ -129,6 +135,7 @@ test("Ollama lists its own models, launches its process with the chosen model an
   ollama.shown.length = 0;
   const conversation = await conversations.send(input, settings);
   await turnSettled(conversation);
+  assert.equal(sessionPid(conversation.id), prepared.pid, "the saved Ollama model and effective effort survive the first send");
   assert.deepEqual(ollama.shown, [input.model], "a send never waits for another model's unresponsive show endpoint");
   ollama.models.pop();
   assert.equal(conversation.turns.at(-1)!.status, "completed");
@@ -139,7 +146,7 @@ test("Ollama lists its own models, launches its process with the chosen model an
   assert.ok(lines.some(line => new RegExp(`^assistant turn completed provider=ollama conversation=${conversation.id} elapsedMs=\\d+$`).test(line)));
   assert.equal(ollamaAddress("http://gpu-box.corp.example:11434"), "remote:11434");
   assert.equal(conversation.provider, "ollama");
-  assert.deepEqual(acpLaunches(log).at(-1).byok, { baseUrl: `${ollama.url}/v1`, apiKey: "", wireApi: "responses", model: "local-b:latest", vision: "true", offline: null });
+  assert.deepEqual(prepared.byok, { baseUrl: `${ollama.url}/v1`, apiKey: "", wireApi: "responses", model: "local-b:latest", vision: "true", offline: null });
   // One Ollama process serves one model; another model relaunches it between turns and reloads the conversation.
   await turnSettled(await conversations.send({ ...input, id: conversation.id, model: "local-a:4b" }, settings));
   assert.equal(acpLaunches(log).at(-1).byok.model, "local-a:4b");
@@ -225,6 +232,12 @@ test("Copilot account and Ollama run as separate processes that never take over 
   const local = await conversations.send({ message: "Wait for approval", folders: [root], model: "local-b:latest", reasoningEffort: "medium" }, ollamaSettings);
   await until(() => account.userInput && local.userInput, "both approval cards");
   assert.notEqual(sessionPid(account.id), sessionPid(local.id), "two processes");
+  const sessions = () => acpRows(log).filter(row => row.method === "session/new").length;
+  const sessionCount = sessions();
+  await assert.rejects(connection.models("ollama", "fresh", ollama.url + "/missing"), /model list/);
+  await connection.models("ollama", "fresh", ollama.url);
+  assert.equal(sessions(), sessionCount, "a failed list and a refresh cannot create sessions during a turn");
+  assert.equal(local.turns.at(-1)!.status, "inProgress");
   const launch = (pid: number) => acpLaunches(log).find(entry => entry.pid === pid);
   assert.deepEqual([launch(sessionPid(account.id)).byok, launch(sessionPid(local.id)).byok?.model], [null, "local-b:latest"]);
   // A permission request is active only for a turn of the connection that sent it.
@@ -1091,6 +1104,30 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
   while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
   const browser = updates.state("copilot", true);
   assert.deepEqual([browser.status, browser.loginMethod, browser.deviceCode, browser.output, copilot.read().args, reread], ["succeeded", "browser", undefined, "", ["login"], 5]);
+});
+
+test("diagnostic results precede probe exit, but another probe and Host shutdown wait for it", async t => {
+  const owner = new CopilotAcp(".");
+  const exits = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const catalog = t.mock.method(CopilotAcp.prototype, "catalog", async () => ({ sessionId: "test" }));
+  const close = CopilotAcp.prototype.close;
+  let index = 0;
+  t.mock.method(CopilotAcp.prototype, "close", function (this: CopilotAcp) {
+    return this === owner ? close.call(this) : exits[index++]!.promise;
+  });
+  await owner.diagnose();
+  const second = owner.diagnose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(catalog.mock.callCount(), 1);
+  exits[0]!.resolve();
+  await second;
+  assert.equal(catalog.mock.callCount(), 2);
+  let stopped = false;
+  const stopping = owner.close().then(() => { stopped = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stopped, false);
+  exits[1]!.resolve();
+  await stopping;
 });
 
 test("Copilot diagnostics report a needed sign-in when the CLI refuses a session with ACP's auth_required", async t => {

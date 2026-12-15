@@ -156,9 +156,14 @@ Host는 Ollama 대화가 쓴 모델을 대화 기록에 남기고, 다시 열 �
 AI 공급자 [전](assets/assistant-ollama-1917/before-settings-1440-light-ko.png) / [후](assets/assistant-ollama-1917/settings-1440-light-ko.png) · Ollama 진단 [정상](assets/assistant-ollama-1917/diagnostics-1440-light-ko.png) / [연결할 수 없음](assets/assistant-ollama-1917/diagnostics-unreachable-1440-light-ko.png) / [모델 없음](assets/assistant-ollama-1917/diagnostics-no-models-1440-light-ko.png) / [CLI 미설치](assets/assistant-ollama-1917/diagnostics-cli-missing-1440-light-ko.png) / [CLI 미설치 어두움](assets/assistant-ollama-1917/diagnostics-cli-missing-1440-dark-ko.png) / [연결할 수 없음과 CLI 미설치](assets/assistant-ollama-1917/diagnostics-unreachable-cli-missing-1440-light-ko.png) / [어두움](assets/assistant-ollama-1917/diagnostics-1440-dark-ko.png) / [640](assets/assistant-ollama-1917/diagnostics-640-dark-ko.png) · [입력창 공급자 선택](assets/assistant-ollama-1917/composer-providers-1440-light-ko.png) · [설정과 비서 1920](assets/assistant-ollama-1917/settings-panel-1920-light-ko.png)
 
 연결됨은 전송 준비 상태이며 로그인·모델 사용 자격·잔여 한도를 증명하지 않는다. GitHub Copilot 진단은 Copilot CLI가 세션 생성을 ACP의 `auth_required`(코드 -32000)로 거절하면 진단 결과의 `account`를 `null`로 보고하고, 설정의 공급자 줄과 진단의 ACP 줄은 ‘로그인 필요’(경고)를, 입력창은 ‘대화를 시작하려면 GitHub Copilot에 로그인하세요.’와 [비서 설정 열기]를 보인다. 이 구분은 CLI가 로그인 정보를 찾지 못할 때만이며, 다른 세션 오류는 지금처럼 사용 불가다.
-Host는 마지막 모델 목록·진단 결과를 공급자별로 daemon 메모리에 보관한다. 설정과 사이드바는 진입 시 마지막 결과를 먼저 표시하고 백그라운드에서 확인한 뒤 갱신한다. 같은 확인은 진행 중인 요청을 공유하며, 3초 이내에 완료된 결과도 재사용해 두 화면을 연달아 열 때 공급자를 반복 실행하지 않는다.
-설정의 상태에 마우스를 올리거나 키보드로 포커스하면 마지막 확인 시각을 볼 수 있다. 모델 목록의 새로고침과 진단 실행은 공급자를 다시 조회하며 확인 중에도 기존 결과를 표시한다. Copilot·Ollama 진단은 진행 대화와 분리된 짧은 연결을 사용한다. 끊기거나 초기화에 실패한 Copilot CLI 프로세스와 초기화에 실패한 Codex 프로세스의 종료를 확인하지 못하면 그 시점에 기다리던 요청만 실패하고, 다음 요청은 새 프로세스로 연결한다.
-공급자 확인 중에도 설정과 대화 입력을 조작할 수 있다. 모델·추론 강도 선택에는 모델 목록이 필요하다. 목록에서 현재 모델이 사라지면 현재 선택을 보존하고 사용 가능한 다른 모델을 고르도록 안내한다. 새 작업이 공급자 사용 불가 또는 모델 제거로 거절되면 Host는 해당 공급자의 결과를 무효화하고 재확인한다.
+
+비서 패널의 공급자 안내(`summary=readiness`)는 Codex의 계정 조회, Copilot과 Ollama의 실제 연결과 모델 목록 조회 결과를 쓴다. 새 턴을 보낼 때 Codex는 계정과 모델을 확인한다. Copilot은 실제 연결의 초기화, 세션 생성·복원, 모델 적용과 프롬프트 결과로 판단한다. Ollama는 전송을 시작할 때의 주소에서 모델 목록과 선택한 모델의 정보를 확인한다. 전송은 MCP 상태, 사용량, CLI 도움말이나 업데이트 확인을 기다리지 않는다. 접수 뒤 공급자가 프롬프트를 거절하면 해당 턴에 오류를 표시하고 자동으로 다시 보내지 않는다.
+
+모델 목록은 대화에 쓰는 연결에서 읽는다. Copilot과 Ollama는 연결을 처음 열 때 저장된 추론 강도와 전체 접근 여부, Ollama 모델을 반영한다. 대화 연결의 CLI 버전은 ACP 초기화 응답에서 읽는다. 목록을 읽을 때 준비한 빈 세션은 같은 연결의 첫 새 대화에 한 번 쓴다. 턴이 접수되기 전에는 Host 도구를 실행할 수 없다. 응답 중에는 목록용 세션을 만들지 않고 연결에 있는 목록을 쓰며, 목록 조회가 실패하거나 시간 제한을 넘겨도 그 연결을 닫지 않는다.
+
+Host는 마지막 모델 목록과 종합 진단 결과를 공급자별로 daemon 메모리에 보관한다. 설정과 비서 패널은 진입 시 마지막 모델 목록을 먼저 표시하고 백그라운드에서 확인한 뒤 갱신한다. 설정은 종합 진단에도 같은 방식을 쓴다. 같은 확인은 진행 중인 요청을 공유하며, 3초 이내에 완료된 결과도 재사용한다.
+설정의 상태에 마우스를 올리거나 키보드로 포커스하면 마지막 확인 시각을 볼 수 있다. 모델 목록의 새로고침과 진단 실행은 공급자를 다시 조회하며 확인 중에도 기존 결과를 표시한다. 종합 진단은 설정 화면과 명시적인 진단 요청에서 실행한다. Copilot·Ollama 진단은 진행 대화와 분리된 짧은 연결을 쓴다. 결과를 얻으면 진단 프로세스의 종료를 기다리지 않고 반환한다. 다음 진단과 Host 종료는 앞선 진단 프로세스의 종료 확인을 기다린다. 끊기거나 초기화에 실패한 Copilot CLI 프로세스와 초기화에 실패한 Codex 프로세스의 종료를 확인하지 못하면 그 시점에 기다리던 요청만 실패하고, 다음 요청은 새 프로세스로 연결한다.
+공급자 확인 중에도 설정과 대화 입력을 조작할 수 있다. 모델·추론 강도 선택에는 모델 목록이 필요하다. 목록에서 현재 모델이 사라지면 현재 선택을 보존하고 사용 가능한 다른 모델을 고르도록 안내한다. 새 작업이 공급자 사용 불가 또는 모델 제거로 거절되면 Host는 해당 공급자의 종합 진단 결과를 버리고 모델 목록을 다시 확인한다.
 
 [공급자 상태와 마지막 확인 시각](assets/assistant-provider-1699/settings-1440-light.png)
 

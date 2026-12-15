@@ -2,11 +2,11 @@ import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatS
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
-import { DEFAULT_OLLAMA_URL, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
+import { DEFAULT_OLLAMA_URL, type AssistantSettings, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
 import { CodexAppServer } from "./codex-app-server.ts";
 import { ProviderUpdates, type ProviderCliRequest } from "./provider-updates.ts";
 import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
-import { CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
+import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
 import { repeatLog } from "./daemon-log.ts";
@@ -23,7 +23,7 @@ export function assistantDirectory() {
   return hostPaths().assistant;
 }
 /** ACP's error code for a request that needs a signed-in account. */
-const ACP_AUTH_REQUIRED = -32000;
+export const ACP_AUTH_REQUIRED = -32000;
 /** Provider connections share the official Assistant Host's daemon lifetime. */
 export class ProviderConnections {
   readonly client: CodexAppServer;
@@ -92,6 +92,11 @@ export class ProviderConnections {
     return true;
   }
   private invalidateUsage() { this.accountRevision++; this.usageCache = undefined; }
+  async signedIn() {
+    this.environment();
+    const { account } = await this.client.request("account/read", { refreshToken: false });
+    return account ? { type: account.type === "chatgpt" ? "chatgpt" : "apiKey" } : null;
+  }
   async accountUsage(refresh = false): Promise<AssistantAccountUsage> {
     if (!refresh && this.usageCache && Date.now() - this.usageCache.checkedAt < 60_000) return this.usageCache;
     if (this.usageRead) { await this.usageRead; return this.accountUsage(); }
@@ -148,26 +153,34 @@ export class ProviderConnections {
    * running process's model when it is still listed, otherwise the first one.
    */
   async ollamaCatalog(url: string, listed?: string[]): Promise<{ launch: CopilotOllama; models: string[] }> {
-    const models = listed ?? await ollamaModels(url);
-    if (!models.length) throw new Error(`No models are installed in Ollama at ${url}.`);
+    const models = listed ?? await ollamaModels(url).catch(error => {
+      throw Object.assign(error, { unavailable: "unreachable" });
+    });
+    if (!models.length) throw Object.assign(new Error(`No models are installed in Ollama at ${url}.`), { unavailable: "no-models" });
     const current = this.ollama.ollama;
     return { models, launch: { url, model: current?.url === url && models.includes(current.model) ? current.model : models[0]! } };
   }
-  /** `ollamaUrl` is the Ollama address to read; a send passes the one it started with. */
-  async models(provider: AiProvider = "codex", inspectAcp?: "fresh" | "recent", ollamaUrl = this.ollamaUrl(), selectedOllamaModel?: string): Promise<AiModels> {
+  /** Only a panel catalog can supply a session for a later conversation. A send checks its own Ollama model. */
+  async models(provider: AiProvider = "codex", read?: "fresh" | { settings: AssistantSettings; prepare?(): ReturnType<CopilotAcp["catalog"]> },
+    ollamaUrl = this.ollamaUrl(), selectedOllamaModel?: string): Promise<AiModels> {
     if (providerEngine(provider) === "acp") {
       this.environment();
       const acp = this.acp(provider);
+      const panel = typeof read === "object" ? read : undefined;
+      const settings = panel?.settings;
       const ollama = provider === "ollama" ? await this.ollamaCatalog(ollamaUrl) : undefined;
-      // The running process keeps its address until its next launch; read another address with a probe.
-      const session = inspectAcp === "fresh" ? (await acp.inspect(ollama?.launch)).session
-        : (inspectAcp === "recent" ? acp.recentlyInspectedSession(ollama?.launch) : undefined)
-          ?? (acp.ollama?.url === ollama?.launch.url ? await acp.catalog() : (await acp.inspect(ollama?.launch)).session);
-      if (ollama) {
-        const names = selectedOllamaModel === undefined ? ollama.models : ollama.models.filter(name => name === selectedOllamaModel);
-        return { provider, updatedAt: Date.now(), copilot: copilotOptions(session, true),
-          models: await Promise.all(names.map(name => ollamaModel(ollamaUrl, name))) };
-      }
+      const names = ollama?.models.filter(name => selectedOllamaModel === undefined || name === selectedOllamaModel);
+      const models = names && await Promise.all(names.map(name => ollamaModel(ollamaUrl, name)));
+      if (models && !models.length) return { provider, updatedAt: Date.now(), models };
+      const local = models?.find(model => model.model === settings?.model) ?? models?.[0];
+      const effort = settings?.provider === provider && COPILOT_EFFORTS.includes(settings.reasoningEffort) ? settings.reasoningEffort : "medium";
+      const launchEffort = local && !local.supportedReasoningEfforts.some(option => option.reasoningEffort === effort)
+        ? local.defaultReasoningEffort : effort;
+      acp.prepare(launchEffort, settings?.permissionMode === "full-access", local && {
+        url: ollamaUrl, model: local.model, supportsVision: local.supportsVision,
+      });
+      const session = await acp.catalog(!!read, panel?.prepare);
+      if (models) return { provider, updatedAt: Date.now(), copilot: copilotOptions(session, true), models };
       return copilotModels(provider, session);
     }
     this.environment(); const models: AiModel[] = []; let cursor: string | null = null;

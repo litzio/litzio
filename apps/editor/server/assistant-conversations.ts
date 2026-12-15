@@ -17,13 +17,13 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, isAiProvider } from "../shared/assistant.ts";
 import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AssistantWorkflowOrigin, AiProvider } from "../shared/assistant.ts";
-import type { ProviderConnections } from "./provider-connections.ts";
+import { ACP_AUTH_REQUIRED, type ProviderConnections } from "./provider-connections.ts";
 import { AI_PROVIDERS, conversationProvider, providerEngine } from "./provider-engine.ts";
 import { ollamaModels, ollamaModel } from "./acp-models.ts";
 import { accessPath, type FileAccess } from "./file-access.ts";
 
 import { documentFolders, documentTools, executeDocumentTool, type DocumentToolScope } from "./assistant-document-tools.ts";
-import type { SessionNotification, RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk";
+import type { NewSessionResponse, SessionNotification, RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { COPILOT_EFFORTS, copilotOptions, copilotReasoning, copilotChoices, copilotModelOption, sameOllama, type CopilotOllama } from "./copilot-acp.ts";
 import { codexErrorFields, conversationField, errorFields, modelToken, token } from "./provider-daemon-log.ts";
 
@@ -33,8 +33,9 @@ const ollamaUrl = (settings: AssistantSettings) => settings.ollamaUrl ?? DEFAULT
 import { questionTool } from "./assistant-question-tool.ts";
 
 export class AssistantModelUnavailable extends Error {}
+const COPILOT_SIGN_IN = "Sign in to GitHub Copilot to start a conversation.";
 /** Where one send stopped if it starts no turn, for the daemon log. */
-type SendAttempt = { stage: "prepare" | "resume" | "session" | "configure" | "turn"; session: "new" | "resumed" | "continued"; started: number; conversation?: string; admitted?: boolean };
+type SendAttempt = { stage: "check" | "prepare" | "resume" | "session" | "configure" | "turn"; session: "new" | "resumed" | "continued"; started: number; conversation?: string; admitted?: boolean };
 
 /** Providers own message content. Litzio's index also owns correlated question interactions. */
 export class AssistantConversations {
@@ -126,6 +127,22 @@ export class AssistantConversations {
     this.connection.log(`assistant turn ${result} provider=${turn.provider} ${conversationField(conversationId)}${result === "failed" ? ` ${failure}` : ""} elapsedMs=${Math.round(performance.now() - turn.started)}`);
   }
 
+  /** One empty catalog session per ACP connection. No tools are authorized until dispatch. */
+  private prepared = new Map<AiProvider, { session: NewSessionResponse; lease: ReturnType<AssistantMcp["create"]> }>();
+  private discardPrepared(provider: AiProvider) {
+    const entry = this.prepared.get(provider);
+    if (entry) { this.mcp.revoke(entry.lease); this.prepared.delete(provider); }
+  }
+  async prepareSession(provider: AiProvider) {
+    const acp = this.connection.acp(provider), client = await acp.connect();
+    this.discardPrepared(provider);
+    const lease = this.mcp.create();
+    try {
+      const session = await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }));
+      this.prepared.set(provider, { session, lease });
+      return session;
+    } catch (error) { this.mcp.revoke(lease); throw error; }
+  }
   private loaded = new Set<string>();
   /** A provider is busy with an admitted turn or a send already on its way to it; `except` is the caller's own send. */
   private busy(provider: AiProvider, except?: string) {
@@ -136,13 +153,14 @@ export class AssistantConversations {
   private sendKey(provider: AiProvider, id?: string) { return providerEngine(provider) === "acp" ? provider : id ?? "new"; }
   private get plugins() { return this.pluginHost?.(); }
 
-  constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined) {
+  constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined, private recheck?: (provider: AiProvider) => void) {
     this.index = new AssistantConversationIndex(connection.cwd);
     this.attachments = new AssistantAttachments(connection.cwd, this.index);
     for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
       const acp = connection.acp(provider);
       acp.on("update", (params: SessionNotification) => this.copilotUpdate(provider, params));
       acp.on("disconnected", (message: string) => {
+        this.discardPrepared(provider);
         for (const conversation of this.conversations.values()) if (conversationProvider(conversation) === provider) {
 
           this.loaded.delete(conversation.id); this.scopes.delete(conversation.id); this.mcp.revokeConversation(conversation.id);
@@ -379,7 +397,14 @@ export class AssistantConversations {
         this.latestInfo(conversation);
         this.restoreQuestions(conversation, info.questions);
         return conversation;
-      } catch (error) { this.mcp.revokeConversation(id); throw error; }
+      } catch (error) {
+        this.mcp.revokeConversation(id);
+        if (provider === "copilot" && (error as { providerCode?: number }).providerCode === ACP_AUTH_REQUIRED) {
+          this.recheck?.(provider);
+          throw new Error(COPILOT_SIGN_IN);
+        }
+        throw error;
+      }
     }
     const result = await this.connection.client.request("thread/resume", { threadId: id, cwd: this.connection.cwd,
       approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", excludeTurns: true });
@@ -523,12 +548,20 @@ export class AssistantConversations {
       this.save(conversation);
       return conversation;
     } catch (error) {
+      const { providerCode, unavailable } = error as { providerCode?: number; unavailable?: string };
+      const signedOut = settings.provider === "copilot" && providerCode === ACP_AUTH_REQUIRED;
       if (!steering && !attempt.admitted) {
         const id = conversation?.id ?? attempt.conversation;
-        this.connection.log(`assistant turn failed provider=${settings.provider} ${id ? conversationField(id) : "session=new"} stage=${attempt.stage} ${error instanceof AssistantModelUnavailable ? "error=model-unavailable" : errorFields(error)} elapsedMs=${Math.round(performance.now() - attempt.started)}`);
+        const reason = signedOut ? "signed-out" : settings.provider === "ollama" && unavailable && ["unreachable", "no-models", "cli-missing"].includes(unavailable) ? unavailable : "unavailable";
+        const fields = attempt.stage === "check" ? `error=${reason}` : error instanceof AssistantModelUnavailable ? "error=model-unavailable" : errorFields(error);
+        this.connection.log(`assistant turn failed provider=${settings.provider} ${id ? conversationField(id) : "session=new"} stage=${attempt.stage} ${fields} elapsedMs=${Math.round(performance.now() - attempt.started)}`);
       }
       if (conversation && !conversation.turns.some(turn => turn.status === "inProgress")) this.scopes.delete(conversation.id);
       if (error instanceof AssistantModelUnavailable) throw error;
+      if (providerEngine(settings.provider) === "acp" && !steering && (attempt.stage !== "prepare" || providerCode !== undefined)) {
+        this.recheck?.(settings.provider);
+      }
+      if (signedOut) throw new Error(COPILOT_SIGN_IN);
       throw new Error(permissionError((error as Error).message));
     } finally { this.pending.delete(key); }
   }
@@ -619,7 +652,9 @@ export class AssistantConversations {
     if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
     // Read the Ollama address once: validation and launch use the address this send started with.
     const ollama = settings.provider === "ollama" ? ollamaUrl(settings) : undefined;
-    const catalog = await this.connection.models(settings.provider, "recent", ollama, ollama ? input.model : undefined);
+    attempt.stage = "check";
+    const catalog = await this.connection.models(settings.provider, undefined, ollama, ollama ? input.model : undefined);
+    attempt.stage = "prepare";
     const selected = catalog.models.find(model => model.model === input.model);
     if (!selected) throw new AssistantModelUnavailable("Invalid Copilot model.");
     if (input.mode !== undefined && !catalog.copilot?.modes.some(mode => mode.id === input.mode)) throw new Error("Invalid Copilot session mode.");
@@ -648,11 +683,13 @@ export class AssistantConversations {
     }
     attempt.stage = "prepare";
     const client = await acp.connect();
-    const lease = conversation ? this.mcp.lease(conversation.id) : this.mcp.create();
+    const prepared = !conversation ? this.prepared.get(settings.provider) : undefined;
+    if (prepared) this.prepared.delete(settings.provider);
+    const lease = conversation ? this.mcp.lease(conversation.id) : prepared?.lease ?? this.mcp.create();
     try {
       if (!conversation) {
         attempt.stage = "session";
-        const session = acp.remember(await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
+        const session = acp.remember(prepared ? { ...prepared.session } : await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
         conversation = { id: session.sessionId, provider: settings.provider, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
           folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: copilotOptions(session, !!acp.ollama) };
@@ -729,7 +766,9 @@ export class AssistantConversations {
         }
         this.turnEnded(id, turn.id, turn.status, `stage=response error=${token(result.stopReason)}`);
       }, error => {
-        failedPrompt(typeof error?.message === "string" ? error.message : String(error));
+        failedPrompt(settings.provider === "copilot" && error?.code === ACP_AUTH_REQUIRED && /authenticat|sign in|log in/i.test(error?.message)
+          ? COPILOT_SIGN_IN : typeof error?.message === "string" ? error.message : String(error));
+        this.recheck?.(settings.provider);
         this.turnEnded(id, turn.id, "failed", `stage=response ${errorFields(error)}`);
       }).finally(() => {
 
@@ -743,6 +782,9 @@ export class AssistantConversations {
       // Keep its endpoint idle so a corrected send can reuse the loaded session.
       if (!lease.conversationId) this.mcp.revoke(lease);
       else lease.turnId = undefined;
+      if (/invalid model|unknown model|model (?:is )?(?:not found|unavailable)/i.test((error as Error).message)) {
+        throw new AssistantModelUnavailable("Invalid Copilot model.");
+      }
       throw error;
     }
   }

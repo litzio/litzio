@@ -19,8 +19,8 @@ export function providerIssue(status: AssistantDiagnostics) {
 }
 
 /**
- * Model list and diagnostics of the chosen provider while the panel is open and set up.
- * Each is read from the cache and then revalidated; a reply for an earlier provider, read revision or opening is dropped.
+ * Revalidate the cached model list and check readiness without running Settings diagnostics.
+ * Drop replies for an earlier provider, read revision or opening.
  */
 export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem, onModels }: {
   request: Request; open: boolean; ready: boolean; provider: AiProvider; providerReadRevision: number;
@@ -37,7 +37,7 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
       setModels(value);
       onModels(value);
     }).catch(error => { if (alive) setProblem(error.message); });
-    void observeAssistantProvider(request<AssistantDiagnostics>, ASSISTANT.diagnosticsRoute, provider, value => {
+    void request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness`).then(value => {
       if (!alive) return;
       setProviderProblem(providerIssue(value));
     }).catch(error => { if (alive) setProviderProblem(error.message); });

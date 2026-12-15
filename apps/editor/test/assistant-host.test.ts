@@ -439,6 +439,14 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
   const request = (route: string, method: string, body?: unknown) => fetch(`${origin}${route}`, { method, headers: { "Content-Type": "application/json", Connection: "close" }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const before = await (await request("/api/assistant/diagnostics?provider=copilot", "GET")).json() as any;
   assert.deepEqual([before.path, before.installable], [null, true]);
+  const readiness = async () => (await request("/api/assistant/diagnostics?provider=copilot&summary=readiness", "GET")).json() as Promise<any>;
+  const send = () => host.invoke("assistantConversation", { action: "send", provider: "copilot", model: "auto", reasoningEffort: "medium", message: "Test", folders: [] });
+  const missing = await readiness();
+  assert.equal(missing.connected, false);
+  assert.match(missing.error, /Copilot CLI is unavailable/);
+  const catalog = t.mock.method(agent, "models");
+  await assert.rejects(send(), /Copilot CLI is unavailable/);
+  assert.equal(catalog.mock.callCount(), 2, "send checks the CLI, then the Host refreshes the list");
   const output: string[] = [], errors: string[] = [];
   const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
   const stderr = t.mock.method(process.stderr, "write", ((value: string) => { errors.push(value); return true; }) as typeof process.stderr.write);
@@ -447,6 +455,11 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
     const install = JSON.parse(output.pop()!);
     // The result carries diagnostics read again after the run: the CLI is found and asks for a sign-in.
     assert.deepEqual([install.install.action, install.install.status, install.path, install.version], ["install", "succeeded", installed, "codex-cli 1.0.124"]);
+    const signedOut = await readiness();
+    assert.deepEqual([signedOut.connected, signedOut.account], [false, null]);
+    const reads = catalog.mock.callCount();
+    await assert.rejects(send(), /Sign in to GitHub Copilot/);
+    assert.equal(catalog.mock.callCount(), reads + 2);
     const again = await request("/api/assistant/provider-install", "POST", { provider: "copilot" });
     assert.equal(again.status, 400); assert.match((await again.json() as any).error, /already installed/);
 
@@ -657,6 +670,68 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   assert.equal((await listed()).find(entry => entry.id === running.id).title, "Renamed during send", "a send admitted after a rename keeps the rename");
 });
 
+test("the panel prepares the real ACP session, and sending and reading during a turn need no extra process", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "assistant-ready-")), log = path.join(root, "acp.jsonl");
+  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath,
+    args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
+  const file = path.join(root, "settings.json");
+  const settings = { provider: "copilot", model: "auto", reasoningEffort: "high", permissionMode: "full-access" };
+  writeFileSync(file, JSON.stringify(settings));
+  const host = createAssistantHost(null, file, { agent: connection, origin: () => "http://127.0.0.1:12345" });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  const rpc = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const diagnostic = t.mock.method(connection, "diagnostics");
+  const version = t.mock.method(connection.copilot, "installedVersion");
+  const models = () => host.invoke("assistantModels", { provider: "copilot" });
+  const [, status] = await Promise.all([models(), host.invoke("assistantDiagnostics", { provider: "copilot", summary: "readiness", cache: "prefer" })]);
+  assert.equal(status.connected, true);
+  assert.equal(diagnostic.mock.callCount(), 0);
+  const session = rpc().find(row => row.method === "session/new");
+  assert.equal(session.params.mcpServers.length, 1);
+  const send = (id?: string, message = "Wait for cancellation") => host.invoke("assistantConversation", { ...settings, id, action: "send", message, folders: [] });
+  const first = await send();
+  assert.deepEqual((await models()).models.map((item: any) => item.model), ["auto", "copilot-model"]);
+  assert.equal((await host.invoke("assistantConversations", { id: first.id })).turns[0].status, "inProgress");
+  await host.invoke("assistantConversation", { action: "interrupt", id: first.id });
+  const waitForTurn = async (status: string) => {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const turn = (await host.invoke("assistantConversations", { id: first.id })).turns.at(-1);
+      if (turn.status === status) return turn;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.fail(`Missing ${status} turn`);
+  };
+  await waitForTurn("interrupted");
+  await send(first.id);
+  await waitForTurn("inProgress");
+  await host.invoke("assistantConversation", { action: "interrupt", id: first.id });
+  await waitForTurn("interrupted");
+  assert.equal(diagnostic.mock.callCount(), 0);
+  assert.equal(version.mock.callCount(), 0);
+  assert.equal(connection.copilot.version, "1.0.0");
+  assert.equal(rpc().filter(row => row.pid).length, 1);
+  assert.equal(rpc().filter(row => row.method === "session/new").length, 1);
+  assert.deepEqual(rpc().filter(row => row.method === "session/prompt").map(row => row.params.sessionId), [first.id, first.id]);
+
+  // A still-running CLI can reject an admitted prompt after sign-out. Refresh, but never replay it.
+  await send(first.id, "AUTH REQUIRED");
+  assert.match((await waitForTurn("failed")).error, /Sign in to GitHub Copilot/);
+  await host.invoke("assistantModels", { provider: "copilot", cache: "revalidate" });
+  assert.equal(rpc().filter(row => row.method === "session/new").length, 2);
+  assert.equal(rpc().filter(row => row.method === "session/prompt").length, 3);
+
+  // A model from the cached catalog was withdrawn before the CLI applied it.
+  t.mock.method(await connection.copilot.connect(), "unstable_setSessionModel", async () => {
+    throw { code: -32602, message: "Invalid modelId 'auto': not one of this session's models." };
+  });
+  await assert.rejects(send(first.id), /Invalid Copilot model/);
+  await host.invoke("assistantModels", { provider: "copilot", cache: "revalidate" });
+  assert.equal(rpc().filter(row => row.method === "session/new").length, 3);
+  assert.equal(rpc().filter(row => row.method === "session/prompt").length, 3);
+  assert.equal(diagnostic.mock.callCount(), 0);
+});
+
 test("unavailable provider rejects new work with a reason; settings do not close admitted conversations", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-ai-lifetime-"));
   const log = path.join(root, "provider.jsonl");
@@ -698,6 +773,9 @@ test("unavailable provider rejects new work with a reason; settings do not close
   });
   const conversation = await host.invoke("assistantConversation", { action: "send", message: "Question", folders: [root], model: settings.model, reasoningEffort: settings.reasoningEffort });
   const id = conversation.id, turn = conversation.turns[0];
+  const methods = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line).method);
+  assert.ok(methods.includes("account/read") && methods.includes("model/list"));
+  assert.ok(!methods.includes("account/rateLimits/read") && !methods.includes("mcpServerStatus/list"));
   await connection.client.request("fixture/async-question", { threadId: id, itemId: "provider-switch-question", questions: [{ title: "Choose before switching", options: ["A", "B"] }] });
   const pid = JSON.parse(readFileSync(log, "utf8").split("\n")[0]!).pid as number;
   assert.equal(typeof pid, "number");
@@ -708,6 +786,7 @@ test("unavailable provider rejects new work with a reason; settings do not close
     await gate;
     return { provider: provider ?? "codex", connected: false, path: null, version: null, checkedAt: Date.now(), error: "Fixture provider unavailable" };
   });
+  const accountCheck = t.mock.method(connection, "signedIn", async () => { throw new Error("Fixture provider unavailable"); });
   const cached = await host.invoke("assistantDiagnostics", { provider: "codex", cache: "prefer" });
   assert.equal(cached.connected, true);
   const first = host.invoke("assistantDiagnostics", { provider: "copilot", cache: "prefer" });
@@ -716,6 +795,10 @@ test("unavailable provider rejects new work with a reason; settings do not close
   completeCheck();
   assert.deepEqual(await first, await second);
   await assert.rejects(host.invoke("assistantConversation", { action: "send", provider: "codex", message: "New work", folders: [root], model: settings.model, reasoningEffort: settings.reasoningEffort }), /AI provider codex is unavailable: Fixture provider unavailable/);
+  assert.equal(accountCheck.mock.callCount(), 1);
+  accountCheck.mock.restore();
+  await connection.client.request("fixture/usage", { notification: "account/updated", account: null, limits: {} });
+  await assert.rejects(host.invoke("assistantConversation", { action: "send", message: "Signed out", folders: [], model: settings.model, reasoningEffort: settings.reasoningEffort }), /Sign in on the Host/);
   // A refused send writes the stage and the Host's kind, never the provider's reason or the message.
   const text = lines.join("\n");
   assert.ok(lines.includes("assistant turn failed provider=codex session=new stage=check error=unavailable"), text);
@@ -732,7 +815,9 @@ test("unavailable provider rejects new work with a reason; settings do not close
   assert.equal(JSON.parse(readFileSync(path.join(connection.cwd, "conversations.json"), "utf8"))[0].questions[0].question.status, "pending", "provider defaults do not close unanswered questions");
   assert.doesNotThrow(() => process.kill(pid, 0));
   assert.equal((await host.invoke("assistantConversations", { id })).turns[0], turn);
-  await assert.rejects(host.invoke("assistantConversation", { action: "send", message: "New work", folders: [root], model: settings.model, reasoningEffort: settings.reasoningEffort }), /AI provider copilot is unavailable: Fixture provider unavailable/);
+  const unavailable = t.mock.method(connection.copilot, "connect", async () => { throw new Error("Copilot CLI is unavailable on the Host."); });
+  await assert.rejects(host.invoke("assistantConversation", { action: "send", message: "New work", folders: [root], model: "auto", reasoningEffort: "medium" }), /Copilot CLI is unavailable/);
+  assert.equal(unavailable.mock.callCount(), 1);
   await host.invoke("assistantConversation", { action: "interrupt", id });
   await Promise.all([host.close(), host.close()]);
   await host.close();

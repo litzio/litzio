@@ -284,7 +284,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     catch (error) {
       if (!isCurrent()) return;
       const selected = entry.provider ?? "codex";
-      const issue = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${selected}`)
+      const issue = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${selected}&summary=readiness`)
         .then(providerIssue, (failure: Error) => failure.message);
       if (!isCurrent()) return;
       setResumeProblem({ message: issue || resumeErrorText(error), providerUnavailable: !!issue });
