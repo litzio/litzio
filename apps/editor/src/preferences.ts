@@ -67,6 +67,20 @@ export function writeAccentColor(color: AccentColor): boolean {
   } catch { return false; }
 }
 
+export const ACTIVITY_ORDER_KEY = `${brand.storagePrefix}.activityOrder`;
+
+export function readActivityOrder(): string[] {
+  try {
+    const ids: unknown = JSON.parse(globalThis.localStorage?.getItem(ACTIVITY_ORDER_KEY) ?? "[]");
+    return Array.isArray(ids) && ids.every(id => typeof id === "string" && id.trim()) && new Set(ids).size === ids.length ? ids : [];
+  } catch { return []; }
+}
+
+export function writeActivityOrder(ids: string[]) {
+  try { globalThis.localStorage?.setItem(ACTIVITY_ORDER_KEY, JSON.stringify(ids)); }
+  catch { /* The current window keeps its order even if storage is disabled. */ }
+}
+
 /** Names under the Activity bar icons; hidden leaves icons whose names stay in tooltips and accessible names. */
 export const ACTIVITY_LABELS = ["shown", "hidden"] as const;
 export type ActivityLabels = typeof ACTIVITY_LABELS[number];

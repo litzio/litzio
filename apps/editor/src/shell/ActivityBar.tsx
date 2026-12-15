@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { HostStatus } from "../components/HostStatus.tsx";
 import { hostConnection } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
-import { THEME_LABELS, type ThemePreference } from "../preferences.ts";
+import { ACTIVITY_ORDER_KEY, readActivityOrder, writeActivityOrder, THEME_LABELS, type ThemePreference } from "../preferences.ts";
 import { DesktopMenu } from "./DesktopDaemon.tsx";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
@@ -25,7 +25,7 @@ type ActivityBarProps = {
   /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
   assistant?: { open: boolean; status: AssistantButtonStatus; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
   pinnedItem: ActivityItem;
-  items: ActivityItem[];
+  items: (ActivityItem & { plugin: string })[];
   itemsDisabled?: boolean;
   theme: ThemePreference;
   onThemeChange(theme: ThemePreference): void;
@@ -37,6 +37,21 @@ type ActivityBarProps = {
   /** Reserved place of the window notification button, which stays outside the shell history boundary. */
   notificationSlot?: RefObject<HTMLSpanElement | null>;
 };
+
+const ACTIVITY_TYPE = "application/x-litzio-activity";
+
+/** Keep absent plugins in their saved slots, even across another reorder. */
+export function activityOrder(saved: string[], available: string[], move?: { from: number; to: number }) {
+  const present = new Set(available);
+  const all = [...new Set([...saved, ...available])];
+  const visible = all.filter(id => present.has(id));
+  if (move) {
+    const [id] = visible.splice(move.from, 1);
+    visible.splice(move.to, 0, id!);
+  }
+  let index = 0;
+  return { visible, saved: all.map(id => present.has(id) ? visible[index++]! : id) };
+}
 
 const MORE = "more";
 
@@ -67,10 +82,21 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
  * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode, Desktop menu and
  * connection status. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const group = useRef<HTMLDivElement>(null);
+  const [saved, setSaved] = useState(readActivityOrder);
+  useLayoutEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.storageArea === window.localStorage && (event.key === null || event.key === ACTIVITY_ORDER_KEY)) setSaved(readActivityOrder());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  const byPlugin = new Map(screens.map(item => [item.plugin, item]));
+  const available = [...byPlugin.keys()];
+  const items = activityOrder(saved, available).visible.map(id => byPlugin.get(id)!);
   const [fit, setFit] = useState(items.length);
   const [current, setCurrent] = useState("explorer");
   const itemKey = items.map(item => `${item.id}\u0000${item.label}`).join("\u0001");
@@ -96,6 +122,29 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
     observer.observe(element);
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [itemKey, language.language, explorerRef]);
+  const source = useRef<string | null>(null);
+  const [line, setLine] = useState<React.CSSProperties>();
+  function endDrag() {
+    source.current = null;
+    setLine(undefined);
+  }
+  useLayoutEffect(endDrag, [itemKey, fit, itemsDisabled]);
+
+  function dragTarget(event: React.DragEvent<HTMLDivElement>) {
+    if (!source.current || itemsDisabled || !event.dataTransfer.types.includes(ACTIVITY_TYPE)) return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(":scope > [draggable=true]")];
+    const from = rows.findIndex(row => row.dataset.activityId === source.current);
+    if (from < 0) return;
+    const boxes = rows.map(row => row.getBoundingClientRect());
+    const y = event.clientY;
+    if (y < boxes[0]!.top || y > boxes.at(-1)!.bottom) return;
+    const next = boxes.findIndex(box => y < box.top + box.height / 2);
+    const slot = next < 0 ? rows.length : next;
+    const to = slot > from ? slot - 1 : slot;
+    if (from === to) return;
+    const edge = boxes[slot]?.top ?? boxes.at(-1)!.bottom;
+    return { from, to, line: { left: boxes[0]!.left, top: edge - 1, width: boxes[0]!.width, height: 2 } };
+  }
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
   const stops = ["explorer", ...(assistant ? ["assistant"] : []),
@@ -111,7 +160,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   const assistantStatus = assistantStatusLabel(assistant?.status);
   const assistantLabel = `${i18n.t(assistant?.open ? "Collapse Assistant roster" : "Expand Assistant roster")}${assistantStatus ? ` — ${assistantStatus}` : ""}`;
   const itemButton = (item: ActivityItem, hidden: boolean) => <BarItem key={item.id} id={item.id} label={item.label} tabIndex={hidden ? -1 : tabIndex(item.id)}
-    hidden={hidden} disabled={itemsDisabled} active={item.active} loading={item.loading}
+    hidden={hidden} draggable={!hidden && !itemsDisabled && item !== pinnedItem} disabled={itemsDisabled} active={item.active} loading={item.loading}
     tooltip={item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label} onClick={event => item.run(event.currentTarget)}>{item.icon}</BarItem>;
   return <div className="activity-bar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t("Activity bar")} data-testid="activity-bar"
     onFocus={event => { const id = (event.target as Element).closest<HTMLElement>("[data-activity-id]")?.dataset.activityId; if (id) setCurrent(id); }}
@@ -127,7 +176,35 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       {itemButton(pinnedItem, false)}
     </div>
     {items.length > 0 && <div className="activity-bar-separator" aria-hidden="true" />}
-    <div ref={group} className="activity-bar-group activity-bar-screens">
+    <div ref={group} className="activity-bar-group activity-bar-screens"
+      onDragStart={event => {
+        const row = (event.target as Element).closest<HTMLElement>("[draggable=true][data-activity-item]");
+        if (!row || itemsDisabled) { event.preventDefault(); return; }
+        source.current = row.dataset.activityId!;
+        event.dataTransfer.setData(ACTIVITY_TYPE, source.current);
+        event.dataTransfer.effectAllowed = "move";
+      }}
+      onDragOver={event => {
+        const target = dragTarget(event);
+        setLine(target?.line);
+        if (!target) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+      }}
+      onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setLine(undefined);
+      }}
+      onDragEnd={endDrag}
+      onDrop={event => {
+        const target = dragTarget(event);
+        if (!target || event.dataTransfer.getData(ACTIVITY_TYPE) !== source.current) return;
+        event.preventDefault();
+        endDrag();
+        const order = activityOrder(saved, available, target).saved;
+        setSaved(order);
+        writeActivityOrder(order);
+      }}>
+      {line && <div className="editor-tab-drop-indicator" style={line} aria-hidden="true" />}
       {items.slice(0, fit).map(item => itemButton(item, false))}
       {overflow ? <MoreItems items={items} tabIndex={tabIndex(MORE)} disabled={itemsDisabled} /> : null}
       {items.slice(fit).map(item => itemButton(item, true))}
@@ -155,7 +232,7 @@ type BarItemProps = {
   id: string; label: string; tooltip?: string; ariaLabel?: string; tabIndex: number; hidden?: boolean; disabled?: boolean;
   selected?: boolean; active?: boolean; loading?: boolean; buttonRef?: RefObject<HTMLButtonElement | null>; children: ReactNode;
   onClick(event: React.MouseEvent<HTMLButtonElement>): void;
-  "aria-expanded"?: boolean; "aria-controls"?: string;
+  draggable?: boolean; "aria-expanded"?: boolean; "aria-controls"?: string;
 };
 
 /** An icon with its name below, up to two lines; the full name is the tooltip and accessible name. */

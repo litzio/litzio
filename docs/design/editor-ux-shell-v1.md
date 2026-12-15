@@ -1858,7 +1858,13 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   status's only place and the title-strip Assistant button only opens and closes the Assistant panel; in
   [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
   status name instead. Workflows opens or selects its task tab and stays above the separator, outside More.
-- **Middle group:** Each plugin's primary screen in the screen list's order. When there are no primary screens, the bar omits the separator above this group.
+- **Middle group:** Each plugin's primary screen in the device's saved plugin ID order (#2532).
+  Unlisted plugins follow in screen list order, which is also the fallback for invalid storage.
+  Absent plugins retain their slots. Other windows follow local storage changes.
+  Drag between visible, enabled middle items to reorder without opening a screen. The tab strip's insertion
+  line marks the destination without shifting items. Escape or dropping elsewhere cancels the drag.
+  Top and bottom groups stay fixed. More and keyboard navigation follow this order without reordering controls.
+  When there are no primary screens, the bar omits the separator above this group.
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
@@ -1901,6 +1907,8 @@ Command Center keeps its Explorer, screen, Workflows and Settings commands, and 
 Expand / Collapse Assistant roster command in the main window.
 Korean captures [without screens](assets/activity-bar-2484/empty.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
 [1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
+Reordering at 1440×700 in light mode ([drag](assets/activity-order-2532/light-drag.png), [drop](assets/activity-order-2532/light-drop.png))
+and dark mode ([drag](assets/activity-order-2532/dark-drag.png), [drop](assets/activity-order-2532/dark-drop.png)).
 This is shell interaction only; no Core semantic operation or CLI command is needed.
 
 ## Localized feature samples (#528)
