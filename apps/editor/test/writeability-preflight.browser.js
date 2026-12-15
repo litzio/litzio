@@ -66,7 +66,7 @@ async (page, { openDocument }) => {
     await page.getByRole('treeitem', {name:'blocked-markdown.md',exact:true}).click();
     await assertAlert('blocked-markdown.md', refusal);
     assert(reads === 1 && await page.locator('.document-tabs [role=tab]').count() === tabCount, 'Failed Open added a tab or skipped the Host');
-    assert(await page.getByRole('dialog', {name:'Save changes?',exact:true}).count() === 0 && await page.getByTestId('error').count() === 0, 'Open failure duplicated confirmation/error surfaces');
+    assert(await page.getByRole('dialog', {name:/^Save changes to “.+”\?$/}).count() === 0 && await page.getByTestId('error').count() === 0, 'Open failure duplicated confirmation/error surfaces');
     assert(await snapshot() === local && await page.getByTestId('equation-latex').inputValue() === 'x + draft', 'Failed Open discarded local work');
     await alert.getByRole('button', {name:'OK',exact:true}).click();
     await alert.waitFor({state:'detached'});

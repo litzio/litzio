@@ -229,7 +229,7 @@ async (page, { openPath, expect, screenshots }) => {
   await expect(fileActions).toBeFocused();
   const closeMath = page.getByRole('button', {name:'Close math.md',exact:true});
   await closeMath.click();
-  const closeGuard = page.getByRole('dialog', {name:'Save changes?',exact:true});
+  const closeGuard = page.getByRole('dialog', {name:'Save changes to “math.md”?',exact:true});
   await closeGuard.getByRole('button', {name:'Cancel',exact:true}).click();
   // Finish the prior modal's dismissal and finalFocus before starting a property action.
   // Otherwise its late return to Close math.md can receive Enter and reopen this dialog.

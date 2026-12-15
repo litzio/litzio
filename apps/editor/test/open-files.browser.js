@@ -197,7 +197,7 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await openPath(page, longPath);
     await editParagraph(page, ' Long name dirty');
     await page.getByRole('button', {name:`Close ${longName}`,exact:true}).click();
-    await measureLongDialog('unsaved', page.getByRole('dialog', {name:'Save changes?',exact:true}));
+    await measureLongDialog('unsaved', page.getByRole('dialog', {name:`Save changes to “${longName}”?`,exact:true}));
     await page.getByRole('button', {name:"Don't save",exact:true}).click();
     await page.getByRole('dialog').waitFor({state:'detached'});
     const rejectLong = route => route.fulfill({status:400,json:{code:'native-metadata',error:'Not a native document',issue:{reason:`Invalid frontmatter: ${longPath}`,action:'Create a new document and paste the text.'}}});
@@ -237,9 +237,10 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await page.getByRole('tab', {name:'litzio-b.md',exact:true}).waitFor();
     if (await page.getByRole('dialog').count()) throw new Error('Opening with dirty work asked to discard it');
     await page.getByRole('tab', {name:'litzio-a.md, Unsaved changes',exact:true}).click();
-    const confirmation = page.getByRole('dialog', {name:'Save changes?', exact:true});
+    const confirmation = page.getByRole('dialog', {name:'Save changes to “litzio-a.md”?', exact:true});
     await closeA();
     await confirmation.getByRole('button',{name:'Cancel',exact:true}).and(page.locator(':focus')).waitFor({state:'visible', timeout:5000});
+    await expect(confirmation).not.toHaveAttribute('aria-describedby');
     if (!await confirmation.getByRole('button',{name:'Cancel',exact:true}).evaluate(el => el === document.activeElement)) throw new Error('Confirmation did not initially focus Cancel');
     await page.keyboard.press('Shift+Tab');
     await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.contains(document.activeElement));
@@ -307,7 +308,7 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await page.locator('[data-block="equation"][data-editing="true"]').getByTestId('equation-edit-source').click();
     await page.getByTestId('equation-latex').fill('x + draftClose');
     await closeA();
-    await confirmation.getByText('Unapplied property drafts will be lost if you close this tab. Cancel to keep editing.', {exact:true}).waitFor();
+    await expect(confirmation).toHaveAccessibleDescription("Unapplied property drafts won't be saved.");
     await expect.poll(() => confirmation.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
     await capture('drafts');
     await page.keyboard.press('Escape');
@@ -402,7 +403,7 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
 
   async function closeA() {
     await page.getByRole('button',{name:'Close litzio-a.md',exact:true}).click();
-    await page.getByRole('dialog',{name:'Save changes?',exact:true}).waitFor();
+    await page.getByRole('dialog',{name:'Save changes to “litzio-a.md”?',exact:true}).waitFor();
   }
 
   async function snapshot() {

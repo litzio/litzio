@@ -69,6 +69,19 @@ async (page, { openPath, reloadDocument, activeDocument, expect, removeTabFixtur
   check(!(await editor().innerText()).includes('A independent'), 'A undo history was lost');
   await page.keyboard.press('Control+Shift+z');
 
+  const closeA = page.getByRole('button',{name:'Close technical-1.md',exact:true});
+  const dialog = page.getByRole('dialog',{name:'Save changes to “technical-1.md”?',exact:true});
+  const anchor = await closeA.evaluate(n=>({x:n.closest('.document-tab').getBoundingClientRect().left,
+    bottom:n.closest('.document-tab-row').getBoundingClientRect().bottom}));
+  await closeA.dblclick();
+  await expect(dialog).toBeVisible();
+  await expect.poll(async()=>Math.abs((await dialog.boundingBox()).x-anchor.x)).toBeLessThan(1);
+  const box = await dialog.boundingBox();
+  check(box.y>anchor.bottom && box.y<anchor.bottom+16, 'Confirmation must open just below the closed tab');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(closeA).toBeVisible();
+  await expect(editor()).toContainText('A independent');
   // An exact already-normalized path keeps the existing instance and edits.
   await openPath(page, b); await activate('technical-1.md');
   check(await page.getByRole('tablist', {name:'Documents', exact:true}).getByRole('tab').count() === 2, 'Reopening B made a duplicate tab');
@@ -186,6 +199,21 @@ async (page, { openPath, reloadDocument, activeDocument, expect, removeTabFixtur
     n.editor.commands.insertContentAt(1, 'Retained after disk removal ');
     n.editor.commands.setTextSelection({from:2,to:8});
   });
+  await page.setViewportSize({width:640,height:900});
+  const hiddenTab = page.getByRole('tab',{name:/^technical-1.md,/});
+  await hiddenTab.focus();
+  const listLeft = await hiddenTab.evaluate(node => {
+    const list = node.closest('.document-tabs');
+    list.scrollLeft = list.scrollWidth;
+    return list.getBoundingClientRect().left;
+  });
+  check((await hiddenTab.boundingBox()).x < listLeft, 'Expected a clipped tab');
+  await page.keyboard.press('Delete');
+  await expect(dialog).toBeVisible();
+  await expect.poll(async()=>Math.abs((await dialog.boundingBox()).x-listLeft)).toBeLessThan(1);
+  await page.mouse.click(20,500);
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({width:1440,height:900});
   const beforeRemoval = await editor().evaluate(n => ({json:JSON.stringify(n.editor.getJSON()), selection:n.editor.state.selection.toJSON()}));
   await activate('technical-2.md');
   // This case exercises activation from a stale listing. Hold real listing responses so
@@ -279,7 +307,7 @@ async (page, { openPath, reloadDocument, activeDocument, expect, removeTabFixtur
       await editor().evaluate(n => n.editor.commands.insertContentAt(1,'Visual review dirty '));
       await page.getByTestId('status').filter({hasText:'Unsaved changes'}).waitFor(); await shot('dirty');
       await page.getByRole('button',{name:'Close guide.md — beta',exact:true}).click();
-      await page.getByRole('dialog',{name:'Save changes?',exact:true}).waitFor(); await shot('close-dialog');
+      await page.getByRole('dialog',{name:'Save changes to “guide.md”?',exact:true}).waitFor(); await shot('close-dialog');
       await page.getByRole('button',{name:'Cancel',exact:true}).click();
       await page.getByRole('dialog').waitFor({state:'detached'});
       await editor().evaluate(n => n.editor.commands.undo());

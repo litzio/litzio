@@ -671,7 +671,7 @@ function EditorApp() {
   const [notice, setNotice, noticeCause] = useMessageState("");
   const [openRefusal, setOpenRefusal] = useState<{ path: string; reason: string; action: string; code?: string } | null>(null);
   const openRefusalReturnFocus = useRef<HTMLElement | null>(null);
-  const [continuation, setContinuation] = useState<CloseRequest | null>(null);
+  const [continuation, setContinuation] = useState<(CloseRequest & { batch?: boolean }) | null>(null);
   const documentClose = continuation?.kind === "document" ? continuation.session : undefined;
   const [continuationPending, setContinuationPending] = useState(false);
   const continuationRunning = useRef(false);
@@ -1615,12 +1615,13 @@ function EditorApp() {
     const protectedTabs: typeof remainingCloseRequests.current = [];
     for (const id of ids) closeTab(id, protectedTabs);
     remainingCloseRequests.current = protectedTabs;
-    advanceCloseRequest();
+    advanceCloseRequest(protectedTabs.length > 1);
   }
-  function advanceCloseRequest(): void {
+  function advanceCloseRequest(batch = continuation?.batch): void {
     remainingCloseRequests.current = remainingCloseRequests.current.filter(request =>
       request.kind === "document" || screenUnsavedRef.current.get(request.id)?.lifetime === request.lifetime);
-    setContinuation(remainingCloseRequests.current.shift() ?? null);
+    const next = remainingCloseRequests.current.shift();
+    setContinuation(next ? { ...next, batch } : null);
   }
   useLayoutEffect(() => {
     if (!continuationRunning.current && continuation?.kind === "screen" &&
@@ -3024,6 +3025,7 @@ function EditorApp() {
       </Dialog>
       <UnsavedChangesDialog
         open={continuation !== null}
+        anchorId={continuation?.batch ? undefined : continuation?.id}
         remaining={remainingCloseRequests.current.length}
         pending={continuationPending}
         tabName={continuation?.kind === "screen" ? continuation.title : splitDocumentPath(documentClose?.openedPath ?? "").name}

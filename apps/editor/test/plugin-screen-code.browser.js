@@ -196,10 +196,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     const measurementName = page.getByRole('textbox',{name:'Measurement name'});
     const dirtyScreen = page.getByRole('tab',{name:'Measurements, Unsaved changes',exact:true});
     const closeConfirmation = page.getByRole('dialog');
-    const discardScreen = closeConfirmation.getByRole('button',{name:'Discard changes and close',exact:true});
+    const discardScreen = page.getByRole('dialog',{name:'Discard changes to “Measurements”?',exact:true}).getByRole('button',{name:'Discard and close',exact:true});
     const chooseSaveResponse = (response, windowPage = page) =>
       windowPage.getByRole('combobox',{name:'Save response'}).selectOption({label:response});
-    const saveConfirmation = page.getByRole('dialog',{name:'Save changes?'});
+    const saveConfirmation = page.getByRole('dialog',{name:'Save changes to “Measurements”?',exact:true});
     const saveScreen = saveConfirmation.getByRole('button',{name:'Save',exact:true});
     const dontSaveScreen = saveConfirmation.getByRole('button',{name:"Don't save",exact:true});
     const unloadProtected = () => page.evaluate(() => {
@@ -241,7 +241,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         if (supported) {
           await expect(page.getByRole('tab',{name:'Measurements, 저장하지 않은 변경 사항',exact:true})).toBeVisible();
           await page.getByRole('button',{name:'Measurements 닫기',exact:true}).click();
-          await expect(closeConfirmation.getByRole('button',{name:'변경을 버리고 닫기',exact:true})).toBeVisible();
+          await expect(closeConfirmation.getByRole('button',{name:'버리고 닫기',exact:true})).toBeVisible();
           await capture('after');
           await closeConfirmation.getByRole('button',{name:'취소',exact:true}).click();
           await expect(closeConfirmation).toHaveCount(0);
@@ -256,8 +256,11 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await measurementName.fill('Voltage sweep');
     await chooseSaveResponse('Succeed');
     await chooseSaveResponse('No save');
+    const screenTab = await dirtyScreen.boundingBox();
     await closeMeasurements.click();
     await expect(discardScreen).toBeVisible();
+    await expect.poll(async()=>Math.abs((await closeConfirmation.boundingBox()).x-screenTab.x)).toBeLessThan(1);
+    expect((await closeConfirmation.boundingBox()).y).toBeGreaterThan(screenTab.y+screenTab.height);
     await expect(closeConfirmation.getByRole('button')).toHaveCount(2);
     await closeConfirmation.getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(closeMeasurements).toBeFocused();
@@ -335,7 +338,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(saveScreen).toBeVisible();
     if (screenshots) {
       await preference('uiLanguage','ko');
-      await expect(page.getByRole('dialog',{name:'변경 사항을 저장할까요?'})).toBeVisible();
+      await expect(page.getByRole('dialog',{name:'“Measurements”의 변경 사항을 저장할까요?',exact:true})).toBeVisible();
       await page.screenshot({path:'tmp/2388-screen-save-dialog-1440-ko-light.png',animations:'disabled',mask:[page.locator('.activity-bar-status')]});
       await preference('uiLanguage','en');
     }
@@ -420,13 +423,19 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await page.getByRole('tab',{name:'figure-reference.md',exact:true}).click({button:'right'});
     await page.getByRole('menuitem',{name:'Close Others',exact:true}).click();
     await expect(saveConfirmation).toContainText('Measurements');
-    await expect(closeConfirmation).toContainText('Additional tabs to review: 1');
+    const centered = () => expect.poll(() => closeConfirmation.evaluate(node => {
+      const r = node.getBoundingClientRect();
+      return Math.max(Math.abs(r.x+r.width/2-innerWidth/2),Math.abs(r.y+r.height/2-innerHeight/2));
+    })).toBeLessThan(1);
+    await expect(closeConfirmation).toHaveAccessibleDescription('1 more to review');
+    await centered();
     await saveScreen.click();
-    await expect(closeConfirmation).toContainText('a.md');
-    await expect(saveScreen).toBeVisible();
+    await expect(closeConfirmation).toHaveAccessibleName('Save changes to “a.md”?');
+    await centered();
+    await expect(closeConfirmation.getByRole('button',{name:'Save',exact:true})).toBeVisible();
     if (screenshots) {
       await preference('uiLanguage','ko');
-      await expect(page.getByRole('dialog',{name:'변경 사항을 저장할까요?'})).toBeVisible();
+      await expect(page.getByRole('dialog',{name:'“a.md”의 변경 사항을 저장할까요?',exact:true})).toBeVisible();
       await page.screenshot({path:'tmp/2388-document-save-dialog-1440-ko-light.png',animations:'disabled',mask:[page.locator('.activity-bar-status')]});
       await preference('uiLanguage','en');
     }
@@ -475,7 +484,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await expect(dirtyReview).toBeVisible();
     await expect(measurementName).toHaveValue('Keep the review');
     await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
-    await dontSaveScreen.click();
+    await page.getByRole('dialog',{name:'Save changes to “review.csv”?',exact:true})
+      .getByRole('button',{name:"Don't save",exact:true}).click();
     await expect(dirtyReview).toHaveCount(0);
     await page.unroute('**/api/folder-trash');
     await page.unroute('**/api/host-capabilities');

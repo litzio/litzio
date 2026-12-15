@@ -355,10 +355,10 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
       { id: "share", kind: "approval", title: "공유 전 최종 확인" }] };
     await workflow({ action: "register", definition: sixSteps });
     await koreanEditor.getByRole("button", { name: "돌아가기: 흐름", exact: true }).click();
-    const confirmDiscard = page.getByRole("dialog", { name: "변경을 버리고 닫을까요?" });
+    const confirmDiscard = page.getByRole("dialog", { name: `“${buildName}”의 변경 사항을 버릴까요?`, exact: true });
     await expect(confirmDiscard).toBeVisible();
     await mapCapture("discard-ko-1440-light");
-    await confirmDiscard.getByRole("button", { name: "변경을 버리고 닫기" }).click();
+    await confirmDiscard.getByRole("button", { name: "버리고 닫기" }).click();
     await koreanEditor.getByRole("button", { name: sixSteps.name, exact: true }).click();
     await koreanEditor.getByRole("textbox", { name: "폴더", exact: true }).fill("C:/Automation/Meetings/Incoming recordings");
     await mapCapture("six-steps-ko-1440-light");
@@ -388,7 +388,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(references).toHaveValue("{{trigger.name}}\n" + pluginFixture.folder + separator + "sample.wav");
   await assistantCard.getByRole("button", { name: "Remove step" }).press("Enter");
   await panel.getByRole("button", { name: "Back to Flows" }).click();
-  const discard = page.getByRole("dialog", { name: "Discard changes and close?" });
+  const discard = page.getByRole("dialog", { name: `Discard changes to “${buildName}”?`, exact: true });
   await discard.getByRole("button", { name: "Cancel" }).click();
   await expect(assistantCard).toHaveCount(0);
   await panel.getByRole("button", { name: "Save and run" }).click();

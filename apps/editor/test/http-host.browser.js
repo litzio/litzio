@@ -110,11 +110,11 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.getByRole('tab', {name:'a.md, Unsaved changes',exact:true}).click();
   check((await editor.innerText()).includes('HTTP saved.'), 'Cross-root Open lost A');
   await page.getByRole('button', {name:'Close a.md',exact:true}).click();
-  await page.getByRole('dialog', {name:'Save changes?',exact:true}).getByRole('button', {name:'Cancel',exact:true}).click();
-  await page.getByRole('dialog', {name:'Save changes?',exact:true}).waitFor({state:'detached'});
+  await page.getByRole('dialog', {name:'Save changes to “a.md”?',exact:true}).getByRole('button', {name:'Cancel',exact:true}).click();
+  await page.getByRole('dialog', {name:'Save changes to “a.md”?',exact:true}).waitFor({state:'detached'});
   check(await page.getByTestId('current-file').getAttribute('title') === fileA, 'Close Cancel lost the dirty session');
   await page.getByRole('button', {name:'Close a.md',exact:true}).click();
-  await page.getByRole('dialog', {name:'Save changes?',exact:true}).getByRole('button', {name:'Save',exact:true}).click();
+  await page.getByRole('dialog', {name:'Save changes to “a.md”?',exact:true}).getByRole('button', {name:'Save',exact:true}).click();
   await page.getByRole('dialog').waitFor({state:'detached'}); await ready();
   check(await page.getByTestId('current-file').getAttribute('title') === fileB, 'Close Save did not select the neighbour');
   await openPath(page, fileA);

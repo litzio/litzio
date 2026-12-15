@@ -244,7 +244,7 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
   await page.locator('[data-document-tab][data-active=true] .document-editor p').first().click();
   await page.keyboard.type(" Unsaved circuit note.");
   await page.getByRole("tab", { name: /^a\.md(?:,|$)/ }).locator("..").locator(".document-tab-close").click();
-  const saveChanges = page.getByRole("dialog", { name: screenshots ? "변경 사항을 저장할까요?" : "Save changes?", exact: true });
+  const saveChanges = page.getByRole("dialog", { name: screenshots ? "“a.md”의 변경 사항을 저장할까요?" : "Save changes to “a.md”?", exact: true });
   await expect(saveChanges).toBeVisible();
   await detachedOpenMissingWaveform.press("Enter");
   await expect(detachedResult).toHaveText("true");

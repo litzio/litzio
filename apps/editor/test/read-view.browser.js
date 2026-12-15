@@ -487,8 +487,9 @@ async (page, { closeSettingsDialog, openPath, expect, screenshots, recoveryRecor
   await expect(page.getByTestId('mermaid-source')).toHaveValue('graph LR\n  UNAPPLIED --> Draft');
   await right.getByTestId('view-read').click();
   await right.getByRole('button', {name:'Close reading.md',exact:true}).click();
-  const guard = page.getByRole('dialog', {name:'Save changes?',exact:true});
+  const guard = page.getByRole('dialog', {name:'Save changes to “reading.md”?',exact:true});
   await expect(guard).toBeVisible();
+  await expect(guard).toHaveAccessibleDescription("Switch to Edit to save. Unapplied property drafts won't be saved.");
   await expect(guard.getByRole('button',{name:'Save applied changes only',exact:true})).toBeDisabled();
   await guard.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(right.getByTestId('view-read')).toHaveAttribute('aria-pressed','true');
