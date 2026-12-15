@@ -384,8 +384,22 @@ function registerIpc(): void {
   handle("desktop:opened-folders", async roots => {
     if (!Array.isArray(roots) || !roots.every(root => typeof root === "string")) throw new Error("Invalid folders.");
     const request = ++folderRequest;
-    for (const root of roots) { await daemonRpc(daemon.record, `/api/folder?${new URLSearchParams({ root })}`); explorerFolders.listedRoot(root); }
-    if (request === folderRequest) explorerFolders.setOpened(roots);
+    const verified: string[] = [];
+    let firstError: unknown;
+    for (const root of roots) {
+      try {
+        await daemonRpc(daemon.record, `/api/folder?${new URLSearchParams({ root })}`);
+      } catch (error) {
+        if (request !== folderRequest) return;
+        firstError ??= error;
+        continue;
+      }
+      if (request !== folderRequest) return;
+      explorerFolders.listedRoot(root);
+      verified.push(root);
+    }
+    explorerFolders.setOpened(verified);
+    if (roots.length && !verified.length) throw firstError;
   });
   handle("desktop:startup", () => first);
   handle("desktop:reset-plan", () => resetPlan());
