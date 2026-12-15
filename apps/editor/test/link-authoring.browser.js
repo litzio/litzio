@@ -79,6 +79,16 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
     await page.getByRole('treeitem', {name:'relative.md', exact:true}).click();
     const note = editor.getByRole('link', {name:'nearby note'});
     const target = page.getByRole('tab', {name:'Nearby note.md', exact:true});
+    await note.hover();
+    await expect(note).toHaveCSS('cursor', 'text');
+    await page.keyboard.down('Control');
+    await expect(note).toHaveCSS('cursor', 'pointer');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(note).toHaveCSS('cursor', 'text');
+    await note.hover();
+    await expect(note).toHaveCSS('cursor', 'pointer');
+    await page.keyboard.up('Control');
+    await expect(note).toHaveCSS('cursor', 'text');
     await note.click();
     await expect(target).toHaveCount(0);
     await note.click({modifiers:['ControlOrMeta']});
@@ -93,6 +103,8 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
     await page.getByTestId('link-cancel').click();
     await page.getByTestId('view-read').click();
     await expect(editor.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false');
+    await note.hover();
+    await expect(note).toHaveCSS('cursor', 'pointer');
     await note.press('Enter');
     await expect(target).toHaveAttribute('aria-selected', 'true');
     await linkSourceTab.click();
@@ -223,6 +235,10 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await page.keyboard.up('Control');
   await assertOpens(2);
   await editor.locator('.ProseMirror').dispatchEvent('compositionstart', {data:'한'});
+  await page.keyboard.down('Control');
+  await existingLink.hover();
+  await expect(existingLink).toHaveCSS('cursor', 'text');
+  await page.keyboard.up('Control');
   await existingLink.click({modifiers:['Control']});
   await assertOpens(2);
   await editor.locator('.ProseMirror').dispatchEvent('compositionend', {data:'한'});

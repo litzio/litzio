@@ -2934,6 +2934,10 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   cursor: text;
 }
 
+.document-editor[data-link-pointer] a[href]:hover {
+  cursor: pointer;
+}
+
 /* A narrow document column keeps the tool row clear of a centered formula or image. */
 :where(.document-editor) .figure, :where(.document-editor) .equation { container-type: inline-size; }
 .object-tool-icon { display: none; }

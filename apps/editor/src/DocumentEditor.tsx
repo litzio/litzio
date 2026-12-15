@@ -8,7 +8,7 @@ import { useDocumentReading, type ReadingCallbacks } from "./document-reading.ts
 import { NumberingNotice, editorNumberingReport, changeEditorNumbering } from "./numbering-properties.tsx";
 import { documentScrollContainer } from "./document-scroll.ts";
 import type { OverlayAnchor } from "./ui/use-overlay-bounds.ts";
-import { fragmentTarget, handleFileLinkKeyDown, handleLinkActivation, handleLinkClick, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
+import { bindLinkCursor, fragmentTarget, handleFileLinkKeyDown, handleLinkActivation, handleLinkClick, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
@@ -481,6 +481,10 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
     setBlockMenu(null);
   }, [editor, readOnly]);
+  const hasFileHandler = !!onOpenFileLink;
+  useEffect(() => {
+    if (editor && visible && !comparison) return bindLinkCursor(editor.view, hasFileHandler);
+  }, [editor, visible, comparison, hasFileHandler, readOnly]);
   const settings = useEditorState({ editor, selector: ({ editor: current }) => current ? {
     status: (current.state.doc.attrs.status ?? null) as NonNullable<EditableDocument["status"]> | null,
     numberingMode: editorNumberingReport(current.state.doc).mode,

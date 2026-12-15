@@ -94,16 +94,53 @@ export function handleLinkMouseDown(view: EditorView, event: MouseEvent): boolea
   return true;
 }
 
+type LinkModifiers = Pick<MouseEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
+
+export function linkClickAction(href: string, editable: boolean, keys: LinkModifiers, hasFileHandler: boolean) {
+  const fragment = href.startsWith("#");
+  const file = hasFileHandler && relativeFileLink(href);
+  // handleLinkActivation cancels native Read navigation only for these two destinations.
+  if (!editable && href && !fragment && !file) return "native";
+  if (keys.altKey || keys.shiftKey || (editable && !keys.ctrlKey && !keys.metaKey)) return undefined;
+  if (fragment) return "fragment";
+  if (file) return "file";
+  return externalLinkUrl(href) ? "external" : undefined;
+}
+
+/** Keep cursor feedback on the view DOM, outside ProseMirror's document content. */
+export function bindLinkCursor(view: EditorView, hasFileHandler: boolean) {
+  const { dom } = view;
+  const win = dom.ownerDocument.defaultView!;
+  const clear = () => dom.removeAttribute("data-link-pointer");
+  function update(event: MouseEvent | KeyboardEvent) {
+    if (event instanceof KeyboardEvent && !dom.matches(":hover")) return;
+    const target = event instanceof MouseEvent ? event.target : dom.querySelector("a[href]:hover");
+    const link = linkMarkAt(view, target);
+    dom.toggleAttribute("data-link-pointer", !!link && !view.composing &&
+      !!linkClickAction(link.href, view.editable, event, hasFileHandler) && canEditEndnoteAt(view.state, link.pos));
+  }
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  dom.addEventListener("mouseover", update, options);
+  dom.addEventListener("mousemove", update, options);
+  dom.addEventListener("mouseleave", clear, { signal: controller.signal });
+  dom.addEventListener("compositionstart", clear, options);
+  win.addEventListener("keydown", update, options);
+  win.addEventListener("keyup", update, options);
+  win.addEventListener("blur", clear, { signal: controller.signal });
+  return () => { controller.abort(); clear(); };
+}
+
 /** ProseMirror calls handleClick only after a single click, excluding selection drags. */
 export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent, followFragment: (href: string) => void, followFile?: (href: string) => void): boolean {
   if (view.composing || event.button !== 0 || event.detail !== 1 ||
-      (view.editable && !(event.ctrlKey || event.metaKey)) || event.altKey || event.shiftKey ||
       !canEditEndnoteAt(view.state, pos)) return false;
-  const href = linkMarkHref(view, event);
+  const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
-  if (href.startsWith("#")) followFragment(href);
-  else if (followFile && relativeFileLink(href)) followFile(href);
-  else if (view.editable && externalLinkUrl(href)) openExternalLink(href);
+  const action = linkClickAction(href, view.editable, event, !!followFile);
+  if (action === "fragment") followFragment(href);
+  else if (action === "file" && followFile) followFile(href);
+  else if (action === "external") openExternalLink(href);
   else return false;
   event.preventDefault();
   return true;
@@ -112,7 +149,7 @@ export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent
 /** Read view anchors have native click defaults. Fragment and file navigation belong to the editor,
  * including keyboard activation (which has no ProseMirror mousedown/up pair). */
 export function handleLinkActivation(view: EditorView, event: MouseEvent, followFragment: (href: string) => void, followFile?: (href: string) => void): boolean {
-  const href = linkMarkHref(view, event);
+  const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
   const follow = href.startsWith("#") ? followFragment : relativeFileLink(href) ? followFile : undefined;
   if (!follow) return false;
@@ -124,21 +161,22 @@ export function handleLinkActivation(view: EditorView, event: MouseEvent, follow
 export function handleFileLinkKeyDown(view: EditorView, event: KeyboardEvent, followFile?: (href: string) => void): boolean {
   if (!followFile || view.editable || view.composing || event.isComposing || event.key !== "Enter" ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
-  const href = linkMarkHref(view, event);
+  const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined || !relativeFileLink(href)) return false;
   event.preventDefault();
   if (!event.repeat) followFile(href);
   return true;
 }
 
-function linkMarkHref(view: EditorView, event: Event): string | undefined {
-  const target = event.target instanceof Element ? event.target : null;
+function linkMarkAt(view: EditorView, source: EventTarget | null) {
+  const target = source instanceof Element ? source : null;
   const anchor = target?.closest("a[href]");
   if (!anchor || !view.dom.contains(anchor)) return undefined;
   const boundary = target?.closest('[contenteditable="false"], [aria-readonly="true"]');
   if (boundary && boundary !== view.dom && view.dom.contains(boundary)) return undefined;
   // Only ordinary link marks, never anchors rendered by other NodeViews.
   const href = anchor.getAttribute("href")!;
-  const mark = view.state.doc.nodeAt(view.posAtDOM(anchor, 0))?.marks.find(mark => mark.type.name === "link" && mark.attrs.href === href);
-  return mark ? href : undefined;
+  const pos = view.posAtDOM(anchor, 0);
+  const mark = view.state.doc.nodeAt(pos)?.marks.find(mark => mark.type.name === "link" && mark.attrs.href === href);
+  return mark ? { href, pos } : undefined;
 }
