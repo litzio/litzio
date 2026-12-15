@@ -3244,8 +3244,8 @@ test("web sources follow file redirects and apply verified bundles through the H
   const origin = "http://127.0.0.1:" + address.port;
   const url = origin + "/latest/download";
   const invoke = async (action: string, args?: Parameters<PluginHost["invoke"]>[1]) => await host.invoke(action, args) as any;
-  const publish = async (version: string, minHostVersion?: string) => {
-    writeCodePluginManifest(directory, { id, name: "Web fixture", version, entry: "host.mjs", screen: "screen.jsx" });
+  const publish = async (version: string, minHostVersion?: string, pluginId = id) => {
+    writeCodePluginManifest(directory, { id: pluginId, name: "Web fixture", version, entry: "host.mjs", screen: "screen.jsx" });
     writeFileSync(path.join(directory, "host.mjs"), "export function activate() { return {operations:{},status:()=>({available:true,message:'Web fixture ready'}),dispose(){}}; }");
     const result = await invoke("publish", { input: directory, to: source, sourceName: "Web source", minHostVersion });
     assert.equal(result.receipt.outcome, "success", JSON.stringify(result));
@@ -3361,6 +3361,20 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(existsSync(officialSettings + ".sources"), false);
   await publish("3.0.0", "9.0.0");
   assert.equal((await invoke("update", { id })).code, "host_version_required");
+  const other = "fixture.web-other";
+  await publish("1.0.0", undefined, other);
+  assert.equal((await invoke("install", { id: other, source: url })).receipt.outcome, "success");
+  routes.length = 0;
+  const checked = await invoke("check-updates", {});
+  assert.equal(checked.updates.find((item: any) => item.id === id).code, "host_version_required");
+  assert.equal(checked.updates.find((item: any) => item.id === other).available, false);
+  const successfulReads = routes.filter(route => route === "/assets/plugins.json").length;
+  fs.unlinkSync(path.join(source, "plugins.json"));
+  routes.length = 0;
+  const failed = await invoke("check-updates", {});
+  assert.equal(failed.receipt.outcome, "failure");
+  assert.deepEqual(failed.updates.map((item: any) => item.code), ["catalog_missing", "catalog_missing"]);
+  assert.deepEqual([successfulReads, routes.filter(route => route === "/assets/plugins.json").length], [1, 1]);
   const closed = once(server, "close");
   server.close();
   await closed;

@@ -1,3 +1,4 @@
+import { isSessionPlaceholder, type TiptapJSON } from "../tiptap-document.ts";
 import type { DocumentFileResponse } from "../../shared/document-protocol.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { comparisonDescription, comparisonSummary } from "../comparison-description.ts";
@@ -12,6 +13,19 @@ import { comparisonRows } from "../comparison-rows.ts";
 import { layoutSlots, type ComparisonLayout } from "../comparison-layout.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
+
+const visualBlockLimit = 1000;
+const blockLimitMessage = () => i18n.t("Visual preview exceeds 1000 blocks. Use Source comparison.");
+
+export function visualBlockWarning(document?: TiptapJSON) {
+  const nodes = document?.content;
+  if (!Array.isArray(nodes) || nodes.length <= visualBlockLimit) return;
+  // Save drops session placeholders. Only the edited side is known before the request.
+  let blocks = 0;
+  for (const node of nodes) {
+    if (node && !isSessionPlaceholder(node) && ++blocks > visualBlockLimit) return blockLimitMessage();
+  }
+}
 
 class PreviewBoundary extends Component<{ children: ReactNode; fail(reason: string): void }, { failed: boolean }> {
   state = { failed: false };
@@ -50,7 +64,7 @@ export default function VisualCompare({ result, client, path, bibliography, reco
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
       // Bound two full NodeView trees separately from Core's comparison budget.
-      if (body.before.blocks.length + body.after.blocks.length > 1000) throw new Error(i18n.t("Visual preview exceeds 1000 blocks. Use Source comparison."));
+      if (body.before.blocks.length + body.after.blocks.length > visualBlockLimit) throw new Error(blockLimitMessage());
       if (live) setComparison(body);
     }).catch(error => { if (live) onUnavailable(String(error.message ?? error)); }).finally(() => clearTimeout(timeout));
     return () => { live = false; clearTimeout(timeout); controller.abort(); };

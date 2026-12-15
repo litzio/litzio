@@ -9,6 +9,7 @@ import type { TiptapJSON } from "../tiptap-document.ts";
 import { i18n } from "../i18n.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import { visualBlockWarning } from "./VisualCompare.tsx";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 
 export type SaveComparison = { client: HostClient; path: string; revision: string; initialView?: "source"; request?: SaveRequest; submitted?: TiptapJSON; failure?: Error; text?: string; bibliography?: DocumentFileResponse["bibliography"] };
@@ -42,7 +43,7 @@ export default function SaveCompare({ comparison, returnFocus, onClose }: {
           </div>
         </DialogDescription>
       </DialogHeader>
-      <SourceCompare load={load} initialView={comparison.initialView} visual={{ client: comparison.client, path: comparison.path, bibliography: comparison.bibliography, unsupported: comparison.text !== undefined ? i18n.t("Text sessions use Source comparison.") : undefined }} />
+      <SourceCompare load={load} initialView={comparison.initialView} visual={{ client: comparison.client, path: comparison.path, bibliography: comparison.bibliography, unsupported: comparison.text !== undefined ? i18n.t("Text sessions use Source comparison.") : comparison.request ? visualBlockWarning(comparison.submitted) : undefined }} />
       <DialogFooter><Button ref={closeButton} variant="outline" size="sm" onClick={onClose}>{i18n.t("Close")}</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
