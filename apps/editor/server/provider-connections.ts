@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
-import { DEFAULT_OLLAMA_URL, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
+import { DEFAULT_OLLAMA_URL, type AssistantSettings, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
 import { CodexAppServer } from "./codex-app-server.ts";
 import { ProviderUpdates, type ProviderCliRequest } from "./provider-updates.ts";
-import { CopilotAcp, COPILOT_EFFORTS, copilotReasoning, copilotChoices, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
+import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
+import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
 import { repeatLog } from "./daemon-log.ts";
@@ -22,7 +24,7 @@ export function assistantDirectory() {
   return hostPaths().assistant;
 }
 /** ACP's error code for a request that needs a signed-in account. */
-const ACP_AUTH_REQUIRED = -32000;
+export const ACP_AUTH_REQUIRED = -32000;
 /** Provider connections share the official Assistant Host's daemon lifetime. */
 export class ProviderConnections {
   readonly client: CodexAppServer;
@@ -91,6 +93,11 @@ export class ProviderConnections {
     return true;
   }
   private invalidateUsage() { this.accountRevision++; this.usageCache = undefined; }
+  async signedIn() {
+    this.environment();
+    const { account } = await this.client.request("account/read", { refreshToken: false });
+    return account ? { type: account.type === "chatgpt" ? "chatgpt" : "apiKey" } : null;
+  }
   async accountUsage(refresh = false): Promise<AssistantAccountUsage> {
     if (!refresh && this.usageCache && Date.now() - this.usageCache.checkedAt < 60_000) return this.usageCache;
     if (this.usageRead) { await this.usageRead; return this.accountUsage(); }
@@ -130,10 +137,24 @@ export class ProviderConnections {
       mkdirSync(authoringDirectory, { recursive: true });
       writeFileSync(path.join(authoringDirectory, "SKILL.md"), PLUGIN_AUTHORING_SKILL_FILE);
     } else rmSync(path.join(authoringDirectory, "SKILL.md"), { force: true });
-    let skills: string[] = [];
-    try { skills = readdirSync(skillsDirectory, { withFileTypes: true }).filter(entry => entry.isDirectory() && existsSync(path.join(skillsDirectory, entry.name, "SKILL.md"))).map(entry => entry.name); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    return { cwd: this.cwd, instructions, skills };
+    return { cwd: this.cwd, instructions, skills: this.skillNames(skillsDirectory) };
+  }
+  private skillNames(directory: string) {
+    try { return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && existsSync(path.join(directory, entry.name, "SKILL.md"))).map(entry => entry.name); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
+  }
+  /** ACP discovers skills at session creation. Host-owned files are rewritten even when unchanged. */
+  skillSnapshot() {
+    const directory = path.join(this.cwd, ".agents", "skills");
+    try {
+      const entries = [];
+      for (const name of this.skillNames(directory).sort()) {
+        const file = path.join(directory, name, "SKILL.md");
+        if (!lstatSync(file).isFile()) return undefined;
+        entries.push([name, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+      }
+      return JSON.stringify(entries);
+    } catch { return undefined; } // If the snapshot is uncertain, start a fresh session.
   }
   async skills(): Promise<AssistantSkills> {
     this.environment();
@@ -147,38 +168,35 @@ export class ProviderConnections {
    * running process's model when it is still listed, otherwise the first one.
    */
   async ollamaCatalog(url: string, listed?: string[]): Promise<{ launch: CopilotOllama; models: string[] }> {
-    const models = listed ?? await ollamaModels(url);
-    if (!models.length) throw new Error(`No models are installed in Ollama at ${url}.`);
+    const models = listed ?? await ollamaModels(url).catch(error => {
+      throw Object.assign(error, { unavailable: "unreachable" });
+    });
+    if (!models.length) throw Object.assign(new Error(`No models are installed in Ollama at ${url}.`), { unavailable: "no-models" });
     const current = this.ollama.ollama;
     return { models, launch: { url, model: current?.url === url && models.includes(current.model) ? current.model : models[0]! } };
   }
-  /** `ollamaUrl` is the Ollama address to read; a send passes the one it started with. */
-  async models(provider: AiProvider = "codex", inspectAcp?: "fresh" | "recent", ollamaUrl = this.ollamaUrl(), selectedOllamaModel?: string): Promise<AiModels> {
+  /** A panel or cold send can supply the first session. Only explicit refresh and invalidation force a new catalog. */
+  async models(provider: AiProvider = "codex", read?: "fresh" | { settings: AssistantSettings; force?: boolean; prepare?(): ReturnType<CopilotAcp["catalog"]> },
+    ollamaUrl = this.ollamaUrl(), selectedOllamaModel?: string): Promise<AiModels> {
     if (providerEngine(provider) === "acp") {
       this.environment();
       const acp = this.acp(provider);
+      const panel = typeof read === "object" ? read : undefined;
+      const settings = panel?.settings;
       const ollama = provider === "ollama" ? await this.ollamaCatalog(ollamaUrl) : undefined;
-      // The running process keeps its address until its next launch; read another address with a probe.
-      const session = inspectAcp === "fresh" ? (await acp.inspect(ollama?.launch)).session
-        : (inspectAcp === "recent" ? acp.recentlyInspectedSession(ollama?.launch) : undefined)
-          ?? (acp.ollama?.url === ollama?.launch.url ? await acp.catalog() : (await acp.inspect(ollama?.launch)).session);
-      if (ollama) {
-        const names = selectedOllamaModel === undefined ? ollama.models : ollama.models.filter(name => name === selectedOllamaModel);
-        return { provider, updatedAt: Date.now(), copilot: copilotOptions(session, true),
-          models: await Promise.all(names.map(name => ollamaModel(ollamaUrl, name))) };
-      }
-      const reasoning = copilotReasoning(session);
-      const supportedReasoningEfforts = reasoning ? copilotChoices(reasoning).map(value => ({ reasoningEffort: value.value, description: value.description ?? "" }))
-        : COPILOT_EFFORTS.map(reasoningEffort => ({ reasoningEffort, description: "" }));
-      const available: { modelId: string; name: string; description?: string | null }[] = session.models?.availableModels ?? [];
-      // Copilot may return auto twice. Retain the first provider description, and synthesize only if absent.
-      // Auto is GitHub's account routing, so Ollama lists only its own models.
-      const models = available.filter((model, index) => available.findIndex(value => value.modelId === model.modelId) === index);
-      if (!models.some(model => model.modelId === "auto")) models.unshift({ modelId: "auto", name: "Auto", description: "Let Copilot pick the best model" });
-      return { provider, updatedAt: Date.now(), copilot: copilotOptions(session), models: models.map(model => ({
-        id: model.modelId, model: model.modelId, displayName: model.name, description: model.description ?? "",
-        defaultReasoningEffort: reasoning?.currentValue ?? "medium", supportedReasoningEfforts,
-      })) };
+      const names = ollama?.models.filter(name => selectedOllamaModel === undefined || name === selectedOllamaModel);
+      const models = names && await Promise.all(names.map(name => ollamaModel(ollamaUrl, name)));
+      if (models && !models.length) return { provider, updatedAt: Date.now(), models };
+      const local = models?.find(model => model.model === settings?.model) ?? models?.[0];
+      const effort = settings?.provider === provider && COPILOT_EFFORTS.includes(settings.reasoningEffort) ? settings.reasoningEffort : "medium";
+      const launchEffort = local && !local.supportedReasoningEfforts.some(option => option.reasoningEffort === effort)
+        ? local.defaultReasoningEffort : effort;
+      acp.prepare(launchEffort, local && {
+        url: ollamaUrl, model: local.model, supportsVision: local.supportsVision,
+      });
+      const session = await acp.catalog(read === "fresh" || panel?.force, panel?.prepare);
+      if (models) return { provider, updatedAt: Date.now(), copilot: copilotOptions(session, true), models };
+      return copilotModels(provider, session);
     }
     this.environment(); const models: AiModel[] = []; let cursor: string | null = null;
     do {
@@ -277,43 +295,6 @@ function usageNumber(value: unknown): number | null {
   if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
-}
-
-export async function ollamaModel(url: string, name: string): Promise<AiModel> {
-  const model: AiModel = { id: name, model: name, displayName: name, description: "", defaultReasoningEffort: "", supportedReasoningEfforts: [] };
-  try {
-    const response = await fetch(`${url}/api/show`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: name }), signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) return model;
-    const details = await response.json();
-    if (Array.isArray(details?.capabilities) && details.capabilities.includes("vision")) model.supportsVision = true;
-    const thinking = details?.thinking;
-    const values: unknown = thinking?.values;
-    if (!Array.isArray(values) || !values.length || !values.includes(thinking.default) || new Set(values).size !== values.length) return model;
-    if (values.length === 1 && values[0] === false) model.defaultReasoningEffort = "none";
-    else if (values.length === 2 && values.includes(false) && values.includes(true)) {
-      model.defaultReasoningEffort = thinking.default ? "medium" : "none";
-      model.supportedReasoningEfforts = [{ reasoningEffort: "none", description: "Thinking off" }, { reasoningEffort: "medium", description: "Thinking on" }];
-    } else if (values.every(value => COPILOT_EFFORTS.includes(value))) {
-      model.defaultReasoningEffort = thinking.default;
-      model.supportedReasoningEfforts = values.map(reasoningEffort => ({ reasoningEffort, description: "" }));
-    }
-  } catch { /* A model without readable thinking information uses its own default. */ }
-  return model;
-}
-
-/** Ollama's own model list; the Copilot CLI's OpenAI-compatible connection serves inference only. */
-export async function ollamaModels(url: string): Promise<string[]> {
-  let response: Response;
-  try { response = await fetch(`${url}/api/tags`, { signal: AbortSignal.timeout(5_000) }); }
-  catch (error) {
-    const cause = (error as Error & { cause?: { code?: string; message?: string } }).cause;
-    throw new Error(`Ollama is unavailable at ${url} (${cause?.code ?? cause?.message ?? (error as Error).message}). Start Ollama on the Host or check the Ollama address.`);
-  }
-  if (!response.ok) throw new Error(`Ollama at ${url} returned HTTP ${response.status} for its model list.`);
-  const value = await response.json().catch(() => undefined) as { models?: { name?: unknown }[] } | undefined;
-  if (!Array.isArray(value?.models)) throw new Error(`Ollama at ${url} returned an unexpected model list.`);
-  return value.models.flatMap(model => typeof model?.name === "string" && model.name ? [model.name] : []);
 }
 
 export const LITZIO_GUIDE = typeof __LITZIO_ASSISTANT_GUIDE__ === "string"

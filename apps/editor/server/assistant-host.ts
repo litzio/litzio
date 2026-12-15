@@ -3,61 +3,15 @@ import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { PluginService } from "./plugin-service.ts";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { type FileAccess, LOCAL_FILE_ACCESS } from "./file-access.ts";
-import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProvider, type AssistantConversationInput, type AssistantWorkflowOrigin, type ProviderCli } from "../shared/assistant.ts";
+import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProvider, type AssistantDiagnostics, type AssistantConversationInput, type AssistantWorkflowOrigin, type ProviderCli } from "../shared/assistant.ts";
 import type { WorkflowAssistantStep } from "../shared/workflows.ts";
 import { createAssistantSettings, checkedAssistantSettings } from "./assistant-settings.ts";
-import { ProviderConnections } from "./provider-connections.ts";
+import { ACP_AUTH_REQUIRED, ProviderConnections } from "./provider-connections.ts";
 import type { ProviderCliRequest } from "./provider-updates.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { AssistantConversations, AssistantModelUnavailable, conversationForDisplay } from "./assistant-conversations.ts";
-import { conversationField, errorFields } from "./provider-daemon-log.ts";
-
-const PROVIDER_RECHECK_INTERVAL_MS = 3_000;
-function providerReads<T>(read: (provider: AiProvider) => Promise<T>) {
-  const latest = new Map<AiProvider, { value: T; completedAt: number }>();
-  const pending = new Map<AiProvider, Promise<T>>();
-  const invalidating = new Set<AiProvider>();
-  const refresh = (provider: AiProvider): Promise<T> => {
-    const active = pending.get(provider);
-    if (active) return active;
-    const next = read(provider).then(value => {
-      if (pending.get(provider) === next) latest.set(provider, { value, completedAt: Date.now() });
-      return value;
-    }).finally(() => { if (pending.get(provider) === next) pending.delete(provider); });
-    pending.set(provider, next);
-    return next;
-  };
-  return {
-    read(provider: AiProvider, cache?: string): Promise<T> {
-      const previous = latest.get(provider);
-      const fresh = previous && Date.now() - previous.completedAt < PROVIDER_RECHECK_INTERVAL_MS;
-      if (cache === "prefer" && previous) {
-        if (!fresh) void refresh(provider).catch(() => {});
-        return Promise.resolve(previous.value);
-      }
-      if (cache === "revalidate" && fresh) return pending.get(provider) ?? Promise.resolve(previous.value);
-      return refresh(provider);
-    },
-    invalidate(provider: AiProvider) {
-      if (invalidating.has(provider)) return;
-      latest.delete(provider);
-      const active = pending.get(provider);
-      invalidating.add(provider);
-      let replacement: Promise<T>;
-      if (active) {
-        // Complete the current probe before replacing it. Later readers join the replacement.
-        replacement = active.catch(() => {}).then(() => {
-          pending.delete(provider);
-          return refresh(provider);
-        });
-        pending.set(provider, replacement);
-      } else replacement = refresh(provider);
-      void replacement.catch(() => {}).finally(() => invalidating.delete(provider));
-    },
-    /** Settings changed what a read means: earlier reads are neither reused nor cached; the next read starts anew. */
-    forget(provider: AiProvider) { latest.delete(provider); pending.delete(provider); },
-  };
-}
+import { conversationField } from "./provider-daemon-log.ts";
+import { providerReads } from "./provider-reads.ts";
 
 /** Official daemon feature. Connections and turns live until daemon shutdown. */
 export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, settingsFile?: string, options?: { agent?: ProviderConnections; run?: HostRun; plugins?: PluginService; paths?: ReturnType<typeof hostPaths>; origin?(): string | undefined; log?: (message: string) => void }) {
@@ -74,24 +28,45 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (options?.log) agent.log = options.log;
     return agent;
   };
-  const readModels = providerReads(async selected => {
+  const readModels = providerReads(async (selected, force) => {
+    // Let resume choose the process and supply its catalog. A failed restore still needs a provider check.
+    const restoring = conversations?.pendingRestore(selected);
+    if (restoring) await restoring.catch(() => {});
     if (closed) throw new Error("The Assistant Host is closing.");
-    return providerConnection().models(selected, "fresh");
+    return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
   });
   const readDiagnostics = providerReads(async selected => {
     if (closed) throw new Error("The Assistant Host is closing.");
     return providerConnection().diagnostics(selected);
   });
+  // Panel reads share the real connection with the model list; only Settings needs a full diagnostic.
+  const readiness = async (selected: AiProvider) => {
+    const connection = providerConnection();
+    const result: AssistantDiagnostics = { provider: selected, checkedAt: Date.now(), connected: false, path: null, version: null };
+    try {
+      if (selected === "codex") result.account = await connection.signedIn();
+      else await readModels.read(selected, "revalidate");
+      result.connected = true;
+    } catch (error) {
+      result.error = (error as Error).message;
+      if (selected === "copilot" && (error as { providerCode?: number }).providerCode === ACP_AUTH_REQUIRED) result.account = null;
+      if (selected === "ollama") {
+        const { unavailable } = error as { unavailable?: "no-models" | "unreachable" | "cli-missing" };
+        result.ollama = { url: connection.ollamaUrl(), models: unavailable === "no-models" ? 0 : null, unavailable };
+      }
+    }
+    return result;
+  };
   const recheckProvider = (selected: AiProvider) => {
     if (closed) return;
     readModels.invalidate(selected);
-    readDiagnostics.invalidate(selected);
+    readDiagnostics.forget(selected);
   };
   let conversations: AssistantConversations | undefined;
   let mcpBase: string | undefined;
   const history = () => {
     if (!conversations) {
-      conversations = new AssistantConversations(providerConnection(), access, () => plugins?.host);
+      conversations = new AssistantConversations(providerConnection(), access, () => plugins?.host, recheckProvider);
     }
     conversations.mcp.base = mcpBase ?? options?.origin?.();
     return conversations;
@@ -112,7 +87,12 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     return value as ProviderCli;
   };
   const startCli = (selected: ProviderCli, request: ProviderCliRequest) =>
-    providerConnection().updateCli(selected, () => { for (const value of AI_PROVIDERS) if (providerCli(value) === selected) recheckProvider(value); }, request);
+    providerConnection().updateCli(selected, () => {
+      for (const value of AI_PROVIDERS) if (providerCli(value) === selected && (request.action !== "login" || value === "copilot")) {
+        readModels.forget(value);
+        readDiagnostics.invalidate(value);
+      }
+    }, request);
   const assistantOperations = {
     assistantSkills: async (args?: { provider?: AiProvider }) => {
       if (providerEngine(provider(args)) !== "codex") throw new Error("Skill selection is available only with Codex.");
@@ -127,6 +107,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     assistantDiagnostics: async (args?: { provider?: AiProvider; summary?: string; cache?: string }) => {
       const selected = provider(args);
       const connection = providerConnection();
+      if (args?.summary === "readiness") return readiness(selected);
       if (args?.summary !== "account-usage") return readDiagnostics.read(selected, args?.cache);
       if (selected !== "codex") return { provider: selected, checkedAt: Date.now() };
       const value = await connection.accountUsage();
@@ -183,13 +164,13 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
         const existing = args.id ? history().current(args.id) : undefined;
         const selected = provider({ provider: existing?.provider ?? args.provider ?? currentSettings.provider });
         // Steering and cancellation retain their admitted turn and connection.
-        if (!existing?.turns.some(turn => turn.status === "inProgress")) {
+        if (selected === "codex" && !existing?.turns.some(turn => turn.status === "inProgress")) {
           // A send the provider check refuses never reaches the conversation; its line has the check's kind only.
           const refused = (kind: string) => providerConnection().log(`assistant turn failed provider=${selected} ${existing ? conversationField(existing.id) : "session=new"} stage=check ${kind}`);
-          const status = await readDiagnostics.read(selected).catch(error => { recheckProvider(selected); refused(errorFields(error)); throw error; });
-          if (!status.connected || selected === "codex" && !status.account) {
+          const status = await readiness(selected);
+          if (!status.connected || !status.account) {
             recheckProvider(selected);
-            refused(`error=${status.ollama?.unavailable ?? (status.connected || status.account === null ? "signed-out" : "unavailable")}`);
+            refused(`error=${status.connected ? "signed-out" : "unavailable"}`);
             throw new Error(`AI provider ${selected} is unavailable: ${status.error ?? status.accountError ?? "Sign in on the Host."}`);
           }
           if (closed) throw new Error("The Assistant Host is closing.");
@@ -223,9 +204,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     const addressChanged = next.ollamaUrl !== current?.ollamaUrl;
     if (!current || selected !== current.provider || next.model !== current.model || next.reasoningEffort !== current.reasoningEffort) {
       // Recovery has no saved address to read. An Ollama change uses the address being saved.
-      const catalog = !current || (selected === "ollama" && addressChanged)
-        ? await providerConnection().models(selected, "fresh", next.ollamaUrl ?? DEFAULT_OLLAMA_URL)
-        : await assistantOperations.assistantModels({ provider: selected });
+      const catalog = await providerConnection().models(selected, { settings: next }, next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
       const model = catalog.models.find(model => model.model === next.model);
       if (!model) throw new Error(`AI model: allowed values for ${selected}: ${catalog.models.map(model => model.model).join(", ") || "none available"}.`);
       if (!model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === next.reasoningEffort)) {

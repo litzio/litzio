@@ -97,6 +97,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   let sendGate, releaseSend, sendReplyGate, releaseSendReply, lostResult;
   let forgottenSubmissions = false, allowNewSend = false;
   let revealLost = false, receiptGate, releaseReceipt, receiptReads = 0;
+  const loginChecks = [];
   let selected, sequence = 0, setupMode = 'ready', snapshots = 0, snapshotGate, snapshotGateEntered = 0, answerGate;
   await page.unroute('**/api/assistant/diagnostics*');
   await page.route('**/api/assistant/diagnostics*', async route => {
@@ -104,6 +105,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     const url = route.request().url();
     if (url.includes('summary=account-usage')) return diagnosticReply(route);
     if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: true } });
+    if (setupMode === 'login') loginChecks.push(/[?&]summary=readiness(?:&|$)/.test(url));
     return route.fulfill({ json: { provider: 'codex', connected: setupMode !== 'missing',
       error: setupMode === 'missing' ? 'Codex CLI is unavailable on the Host.' : undefined,
       account: setupMode === 'login' ? null : { type: 'chatgpt' } } });
@@ -1006,6 +1008,8 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
   await expect(panel.getByText('Sign in to Codex to start a conversation.', { exact: true })).toBeVisible();
+  expect(loginChecks).toContain(true);
+  expect(loginChecks, 'The panel shows sign-in without running full diagnostics').not.toContain(false);
   const setupSnapshots = snapshots;
   await expect.poll(() => snapshots, 'A historical provider warning does not stop observing a restored conversation').toBeGreaterThan(setupSnapshots);
   await panel.getByRole('button', { name: 'Close assistant' }).click();

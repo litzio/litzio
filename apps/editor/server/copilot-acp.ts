@@ -16,13 +16,12 @@ export class CopilotAcp extends EventEmitter {
   private closed = false;
   private stopping?: Promise<void>;
   private diagnostic?: CopilotAcp;
-  private diagnosis?: Promise<{ version: string | null; session: NewSessionResponse }> & { ollama?: CopilotOllama };
-  private lastInspection?: { session: NewSessionResponse; completedAt: number; ollamaUrl?: string };
-  private probe?: Promise<Awaited<ReturnType<ClientSideConnection["newSession"]>>>;
+  private diagnosis?: Promise<string | null> & { ollama?: CopilotOllama };
+  private cleanup?: Promise<void>;
+  private probe?: Promise<NewSessionResponse>;
   version: string | null = null;
   loadSession = false;
   reasoningEffort = "medium";
-  fullAccess = false;
   /** Launch setting of the Ollama connection: one process serves exactly one Ollama model. */
   ollama?: CopilotOllama;
   readonly sessions = new Map<string, NewSessionResponse>();
@@ -55,10 +54,11 @@ export class CopilotAcp extends EventEmitter {
     } catch (error) { log.failed(state, error); throw error; }
   }
   private async launch(state: Launch) {
-    const bin = state.bin = this.executable; if (!bin) throw new Error("Copilot CLI is unavailable on the Host.");
+    const bin = state.bin = this.executable; if (!bin) throw Object.assign(new Error("Copilot CLI is unavailable on the Host."), { unavailable: "cli-missing" });
     if (this.options.local && !this.ollama) throw new Error("No Ollama model is chosen for this connection.");
     const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin), command = shell ? `"${bin}"` : bin;
-    this.version = state.version = await this.installedVersion();
+    // Only Settings asks for the CLI's version banner. ACP identifies the running process itself.
+    if (this.options.probe) this.version = state.version = await this.installedVersion();
     state.stage = "spawn";
     if (this.closed) throw new Error("Copilot ACP is closed.");
     const child = state.child = spawn(command, [...(this.options.args ?? []), "--acp", "--allow-tool=litzio_host", ...(this.reasoningEffort ? ["--reasoning-effort", this.reasoningEffort] : [])],
@@ -76,8 +76,12 @@ export class CopilotAcp extends EventEmitter {
       requestPermission: async request => this.permission?.(request) ?? { outcome: { outcome: "cancelled" } },
       sessionUpdate: async params => {
         const session = this.sessions.get(params.sessionId), update = params.update;
-        if (session && update.sessionUpdate === "config_option_update") session.configOptions = update.configOptions;
-        if (session && update.sessionUpdate === "current_mode_update" && session.modes) session.modes.currentModeId = update.currentModeId;
+        if (session && update.sessionUpdate === "config_option_update") this.applyConfig(session, update.configOptions);
+        if (session && update.sessionUpdate === "current_mode_update") {
+          if (session.modes) session.modes.currentModeId = update.currentModeId;
+          const mode = session.configOptions?.find(option => option.category === "mode");
+          if (mode?.type === "select") mode.currentValue = update.currentModeId;
+        }
         this.emit("update", params);
       },
     }), ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, input));
@@ -103,22 +107,77 @@ export class CopilotAcp extends EventEmitter {
     state.stage = "initialize";
     const response = await this.call(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } }));
     if (this.child !== child) throw new Error("Copilot ACP disconnected during initialization.");
+    if (!this.options.probe) this.version = state.version = response.agentInfo?.version ?? null;
     this.loadSession = response.agentCapabilities?.loadSession ?? false;
     initialized = true;
     return connection;
   }
-  /** No prompt: reuse one catalog session until the process exits. */
-  async catalog() {
+  /** Only a cold connection takes its launch options from the panel. A send owns any later change. */
+  prepare(effort: string, ollama?: CopilotOllama) {
+    if (this.ready) return;
+    this.reasoningEffort = effort; this.ollama = ollama;
+  }
+  /** A panel read can prepare one empty session. An in-flight turn only lends its existing catalog. */
+  async catalog(fresh = false, prepare?: () => Promise<NewSessionResponse>) {
     const client = await this.connect();
-    return this.probe ??= this.call(() => client.newSession({ cwd: this.cwd, mcpServers: [] }), true).then(session => this.remember(session)).catch(error => { this.probe = undefined; throw error; });
+    if (this.options.busy?.()) {
+      if (this.probe) return this.probe;
+      const loaded = this.sessions.values().next().value;
+      if (loaded) return loaded;
+      if (fresh) throw new Error("Copilot session is being prepared.");
+    }
+    if (!fresh && this.probe) return this.probe;
+    // A late catalog reply owns no turn. Never retire a shared transport for this RPC.
+    const read = prepare ? prepare() : this.call(() => client.newSession({ cwd: this.cwd, mcpServers: [] }));
+    return this.shareCatalog(read);
+  }
+  /** A session being restored supplies its own catalog, including to concurrent panel reads. */
+  restore(request: Parameters<ClientSideConnection["loadSession"]>[0]) {
+    return this.shareCatalog(this.connect().then(async client => {
+      if (!this.loadSession) throw new Error("This Copilot CLI cannot resume sessions. Start a new conversation.");
+      const session = await this.call(() => client.loadSession(request), true);
+      return this.remember({ ...session, sessionId: request.sessionId });
+    }));
+  }
+  private async shareCatalog(read: Promise<NewSessionResponse>) {
+    // Later model changes can narrow one session's effort choices. Keep the original catalog independent.
+    const catalog = this.probe = read.then(session => structuredClone(session));
+    try { return await catalog; }
+    catch (error) { if (this.probe === catalog) this.probe = undefined; throw error; }
   }
   remember(session: NewSessionResponse) { this.sessions.set(session.sessionId, session); return session; }
+  private applyConfig(session: NewSessionResponse, options: SessionConfigOption[]) {
+    session.configOptions = options;
+    const mode = options.find(option => option.category === "mode");
+    if (session.modes && mode?.type === "select") session.modes.currentModeId = mode.currentValue;
+  }
+  async setOption(client: ClientSideConnection, session: NewSessionResponse, configId: string, value: string) {
+    const option = session.configOptions?.find(option => option.id === configId);
+    if (option?.type === "select" && option.currentValue === value) return;
+    // A lost reply must not leave the old value trusted, especially for a later permission downgrade.
+    if (option?.type === "select") option.currentValue = "";
+    const result = await this.call(() => client.setSessionConfigOption({ sessionId: session.sessionId, configId, value }));
+    this.applyConfig(session, result.configOptions);
+  }
+  async setAllowAll(client: ClientSideConnection, session: NewSessionResponse, grant: "on" | "off") {
+    const option = () => session.configOptions?.find(item => item.id === "allow_all");
+    const advertised = !!option();
+    try { await this.setOption(client, session, "allow_all", grant); }
+    catch (error) {
+      // Older CLIs have no session grant. Other invalid-parameter errors must still block the prompt.
+      if (!advertised && !option() && error instanceof Error && "providerCode" in error &&
+          error.providerCode === -32602 && error.message === "Unknown config option 'allow_all'.") return;
+      throw error;
+    }
+    const applied = option();
+    if (applied?.type !== "select" || applied.currentValue !== grant) throw new Error("Copilot did not confirm the requested permission mode.");
+  }
   /** CLI fallback is fixed for a conversation. Caller must exclude active turns before restarting. */
-  async useLaunchSettings(effort: string, fullAccess: boolean, ollama?: CopilotOllama) {
+  async useLaunchSettings(effort: string, ollama?: CopilotOllama) {
     if (!(ollama && effort === "") && !COPILOT_EFFORTS.includes(effort)) throw new Error("Invalid Copilot reasoning effort.");
-    if (effort === this.reasoningEffort && fullAccess === this.fullAccess && sameOllama(ollama, this.ollama)) return;
-    await this.restart();
-    this.reasoningEffort = effort; this.fullAccess = fullAccess; this.ollama = ollama;
+    if (effort === this.reasoningEffort && sameOllama(ollama, this.ollama)) return;
+    if (this.ready) await this.restart();
+    this.reasoningEffort = effort; this.ollama = ollama;
   }
   /** The next connection launches the executable again. Caller must exclude active turns. */
   async restart() {
@@ -155,36 +214,33 @@ export class CopilotAcp extends EventEmitter {
     finally { clearTimeout(timer); this.off("disconnected", onDisconnect); }
   }
   /** Independent probe: diagnostics must never disconnect an admitted turn. */
-  async diagnose(ollama?: CopilotOllama): Promise<string | null> { return (await this.inspect(ollama)).version; }
-  /** Model source must match; modes do not depend on the local model name. */
-  recentlyInspectedSession(ollama?: CopilotOllama): NewSessionResponse | undefined {
-    if (this.lastInspection && this.lastInspection.ollamaUrl === ollama?.url && Date.now() - this.lastInspection.completedAt < 3_000) return this.lastInspection.session;
-  }
-  inspect(ollama?: CopilotOllama): Promise<{ version: string | null; session: NewSessionResponse }> {
+  diagnose(ollama?: CopilotOllama): Promise<string | null> {
     if (this.closed) return Promise.reject(new Error("Copilot ACP is closed."));
     if (this.diagnosis && sameOllama(this.diagnosis.ollama, ollama)) return this.diagnosis;
-    const probe = new CopilotAcp(this.cwd, { ...this.options, probe: true, busy: undefined });
-    probe.reasoningEffort = this.reasoningEffort; probe.fullAccess = this.fullAccess; probe.ollama = ollama;
     const previous = this.diagnosis;
-    this.lastInspection = undefined;
-    const diagnosis: Promise<{ version: string | null; session: NewSessionResponse }> & { ollama?: CopilotOllama } = (async () => {
-      // A probe for another model source waits; one diagnostic process runs at a time.
+    const diagnosis: Promise<string | null> & { ollama?: CopilotOllama } = (async () => {
       await previous?.catch(() => {});
+      try { await this.cleanup; }
+      finally { this.cleanup = undefined; }
       if (this.closed) throw new Error("Copilot ACP is closed.");
-      this.diagnostic = probe;
-      try { return { session: await probe.catalog(), version: probe.version }; }
-      finally { await probe.close(); }
-    })().then(value => {
-      if (this.diagnosis === diagnosis) this.lastInspection = { session: value.session, completedAt: Date.now(), ollamaUrl: ollama?.url };
-      return value;
-    }).finally(() => { if (this.diagnosis === diagnosis) { this.diagnostic = undefined; this.diagnosis = undefined; } });
+      const probe = this.diagnostic = new CopilotAcp(this.cwd, { ...this.options, probe: true, busy: undefined });
+      probe.prepare(this.reasoningEffort, ollama);
+      try { await probe.catalog(); return probe.version; }
+      finally {
+        // Return the result immediately. Only a later probe or daemon shutdown waits for exit.
+        this.diagnostic = undefined;
+        this.cleanup = probe.close();
+        // Keep any failure for the next waiter, including Host shutdown.
+        void this.cleanup.catch(() => {});
+      }
+    })().finally(() => { if (this.diagnosis === diagnosis) this.diagnosis = undefined; });
     diagnosis.ollama = ollama;
     return this.diagnosis = diagnosis;
   }
   close() {
     this.closed = true;
     return this.closing ??= (async () => {
-      const results = await Promise.allSettled([this.stop(), this.diagnostic?.close()]);
+      const results = await Promise.allSettled([this.stop(), this.diagnostic?.close(), this.cleanup]);
       for (const result of results) if (result.status === "rejected") throw result.reason;
     })();
   }
