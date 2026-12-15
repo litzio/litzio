@@ -395,6 +395,14 @@ async (page, { openPath, expect }) => {
   await expect(page.getByTestId('notification-announcement')).toHaveText('Meeting invitation');
   await expect(toggle()).toBeFocused();
   await card.hover();
+  const placement = await card.evaluate(el => {
+    const news = el.getBoundingClientRect();
+    const trigger = document.querySelector('.command-center-trigger').getBoundingClientRect();
+    const tabs = document.querySelector('.document-tab-row').getBoundingClientRect();
+    return { centerOffset: news.x + news.width / 2 - trigger.x - trigger.width / 2, gap: news.top - tabs.bottom };
+  });
+  expect(Math.abs(placement.centerOffset)).toBeLessThan(1);
+  expect(placement.gap).toBeGreaterThanOrEqual(0);
   await page.clock.fastForward(6000);
   await expect(card.getByText('Meeting invitation')).toBeVisible();
   await page.mouse.move(700, 400);
@@ -408,8 +416,15 @@ async (page, { openPath, expect }) => {
   await expect(center.getByText('Meeting invitation')).toBeVisible();
   await toggle().click();
   await expect(center.locator('.notification-popover')).toHaveCount(0);
+  await engine.focus();
+  await page.keyboard.press('Control+f');
+  const findInput = page.getByTestId('document-find-input').filter({ visible: true });
+  await expect(findInput).toBeFocused();
   await notify('New message');
   await expect(card.getByText('New message')).toBeVisible();
+  await findInput.click();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
   await notify('Event reminder', 'info', 'calendar');
   await card.getByRole('button', { name: 'Show notifications' }).click();
   await expect(center.locator('.notification-popover').getByText('Event reminder')).toBeVisible();

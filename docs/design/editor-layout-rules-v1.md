@@ -268,7 +268,7 @@ The focused tab fills the available area below the title strip and beside a dock
 
 Full screen and Assistant share one right-aligned action group in both modes. Desktop reserves the native caption overlay and keeps the group to its left. Full screen uses the shared compact ghost icon Button, Lucide Maximize/Minimize and a Tooltip naming F11. Assistant keeps its title-strip icon, label, shortcut and width-based compact treatment. Task headers, PDF controls, document Find and the Assistant header all start below the title actions.
 
-The existing notification button moves to the lower left and the automatic card and manual popover open beside it. They use their usual edge insets and remain outside the editing history boundary.
+The existing notification button moves to the lower left and the automatic warning/error list and manual popover open beside it. They use their usual edge insets and remain outside the editing history boundary.
 
 | View | Normal | Tab full screen |
 | --- | --- | --- |
@@ -279,7 +279,7 @@ The existing notification button moves to the lower left and the automatic card 
 
 The owner approved the window notification button in the Activity bar's bottom app
 group, directly above Settings (order: Notifications, Settings, Color mode, Desktop
-menu, connection status), so the button and its cards are read in one place. It is a
+menu, connection status), so the button and its lists are read in one place. It is a
 fixed place in the normal shell's bar, clear of document content. [Tab full screen](#tab-full-screen-2037) uses the lower-left window edge. No document strip,
 scroll-height reservation, minimum-height change or title-strip slot is introduced. The
 same window-scoped button remains available for documents, plugin screens and Settings.
@@ -306,9 +306,12 @@ NotificationCenter presents one surface at a time. The automatic list, manual li
 and brief plugin information card share the registry, notification row, announcement
 and dismissal state. The bell opens the manual list directly from the brief card.
 
-New plugin information uses the automatic card position, width, shadow and border.
-The leading edge uses `--size-current-marker` and `--id-color-accent`. The card rises
-and descends by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
+New plugin information appears in one row centered on the command center trigger
+(or the window when absent), `--space-2` below the tab row, including in split view.
+When Find is visible, the card clears the bottom of the entire bar, including any replacement row, by the same gap.
+The card fits its content up to the trigger width, with a lower bound of half `--layout-command-center-width` on that limit for compact actions.
+It uses the automatic list shadow and border with `--size-current-marker` and
+`--id-color-accent` on the leading edge. The card slides down and back up by `--space-2` with `--duration-normal` and `--ease-motion`. Reduced
 motion skips both transitions and keeps the five-second display time.
 [Plugin information cards](ui-patterns-v1.md#p07-입력-오류와-알림-센터) follow the
 window's focus, visible plugin tabs and Settings modal.
@@ -331,7 +334,7 @@ manual list.
 
 The existing Base UI Popover anchors only the manual list to the button's right with its
 lower edge at the button's (side right, align end); its offset puts its left edge 8px
-(`--space-2`) right of the Activity bar's right edge, where automatic cards start, so the
+(`--space-2`) right of the Activity bar's right edge, where automatic lists start, so the
 list never covers the bar. The shell resolves that offset with the slot coordinates. The list
 never flips to another side, shifts within the viewport, and a short window scrolls
 inside the list ([1440 capture](assets/notification-badge-2537/manual.png)).

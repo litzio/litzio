@@ -53,7 +53,7 @@ export function usePluginNews(settingsOpen: boolean) {
     setExiting(ids);
     setIds([]);
   });
-  // Keep the expired row inert only for its downward transition.
+  // Keep the expired row inert only for its upward transition.
   useLayoutEffect(() => {
     if (!exiting.length) return;
     const animations = card.current?.getAnimations() ?? [];
