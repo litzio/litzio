@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawn, type ChildProcess, execFileSync } from "node:child_process";
@@ -138,12 +139,11 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
     fs.unlinkSync(file);
     return true;
   }
-  const owner = JSON.parse(bytes) as DaemonIdentity & { processStartedAt: string };
-  if (!Number.isSafeInteger(owner.pid) || owner.pid < 1 || !owner.processStartedAt) throw new Error("Invalid daemon lock; inspect it before restarting.");
+  const owner = parseLock(bytes);
   if (expected && !sameOwner(owner, expected)) throw new Error("Daemon lock differs from the discovery observed before installation.");
   if (processStart(owner.pid) === owner.processStartedAt) return false;
   const record = readExpectedRecord();
-  if (record && !sameInstance(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
+  if (record && !sameOwner(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
   if (fs.readFileSync(lock, "utf8") !== bytes) throw new Error("Daemon lock changed during stale inspection.");
   if (record) fs.unlinkSync(file);
   fs.unlinkSync(lock);
@@ -162,23 +162,86 @@ export function prepareDaemonDirectory(directory: string): void {
 export function readDaemonRecord(directory: string): DaemonRecord | undefined {
   try {
     const record = JSON.parse(fs.readFileSync(path.join(directory, "instance.json"), "utf8"));
-    if (!["desktop", "cli-start", "cli-run"].includes(record.launcher) || !Number.isSafeInteger(record.pid) || record.pid < 1 || typeof record.startedAt !== "string" || !Number.isFinite(Date.parse(record.startedAt)) ||
+    if (!record || !["desktop", "cli-start", "cli-run"].includes(record.launcher) || !Number.isSafeInteger(record.pid) || record.pid < 1 || typeof record.startedAt !== "string" || !Number.isFinite(Date.parse(record.startedAt)) ||
         typeof record.instanceId !== "string" || !record.instanceId ||
         ![record.processStartedAt, record.productVersion, record.protocolVersion, record.daemonHome, record.executable].every(value => typeof value === "string" && value.length > 0) ||
         !Array.isArray(record.roots) || !record.roots.every((root: unknown) => typeof root === "string") || typeof record.nonLoopback !== "boolean" ||
-        (record.log !== undefined && typeof record.log !== "string") || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record.url)) throw new Error("Invalid daemon discovery record.");
+        (record.log !== undefined && typeof record.log !== "string") || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record.url)) throw new SyntaxError("Invalid daemon discovery record.");
     return record;
   } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
 }
 
+function parseLock(bytes: string) {
+  const owner = JSON.parse(bytes) as DaemonIdentity & { processStartedAt: string };
+  if (!owner || !Number.isSafeInteger(owner.pid) || owner.pid < 1 || typeof owner.processStartedAt !== "string" || !owner.processStartedAt ||
+      typeof owner.startedAt !== "string" || !Number.isFinite(Date.parse(owner.startedAt)) || typeof owner.instanceId !== "string" || !owner.instanceId) {
+    throw new SyntaxError("Invalid daemon lock.");
+  }
+  return owner;
+}
+
+export function readDaemonLock(directory: string) {
+  try { return parseLock(fs.readFileSync(path.join(directory, "daemon.lock"), "utf8")); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+}
+
+/** Only startup can recover malformed discovery. Status and installation remain read-only for damaged data. */
+export async function prepareDaemonStart(directory: string, port: number) {
+  try {
+    reclaimStaleDaemon(directory);
+    return readDaemonRecord(directory);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  const files = ["instance.json", "daemon.lock"].map(name => path.join(directory, name));
+  const snapshot = (file: string) => {
+    try {
+      const stat = fs.lstatSync(file, { bigint: true });
+      if (!stat.isFile()) throw new Error("Unsafe daemon record.");
+      return { id: [stat.dev, stat.ino, stat.mtimeNs].join(":"), bytes: fs.readFileSync(file, "utf8") };
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  };
+  const before = files.map(snapshot);
+  // A concurrent launcher may still be writing. Never remove a changed or live generation.
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  for (const item of before) {
+    if (!item) continue;
+    let owner;
+    try { owner = JSON.parse(item.bytes); } catch { continue; }
+    if (!Number.isSafeInteger(owner?.pid) || owner.pid < 1) continue;
+    const started = processStart(owner.pid);
+    if (!started) continue;
+    try { if (parseLock(item.bytes).processStartedAt !== started) continue; }
+    catch { /* A PID alone cannot rule out a live owner. */ }
+    throw new Error("Damaged daemon records may belong to a running process.");
+  }
+  const reservation = createServer(socket => socket.destroy());
+  try {
+    await new Promise<void>((resolve, reject) => {
+      reservation.once("error", reject);
+      reservation.listen({ port, host: "127.0.0.1", exclusive: true }, resolve);
+    });
+    if (JSON.stringify(files.map(snapshot)) !== JSON.stringify(before)) throw new Error("Daemon records changed during recovery.");
+    // Revalidate the parse failure too: another launch may have replaced the files before the snapshot.
+    try { readDaemonLock(directory); readDaemonRecord(directory); }
+    catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      files.forEach((file, index) => { if (before[index]) fs.unlinkSync(file); });
+      return;
+    }
+    throw new Error("Daemon records changed during recovery.");
+  } finally { if (reservation.listening) await new Promise<void>(resolve => reservation.close(() => resolve())); }
+}
+
 export function acquireDaemonLock(file: string, identity: DaemonIdentity): () => void {
-  let fd: number;
-  try { fd = fs.openSync(file, "wx", 0o600); }
+  // Publish a complete identity exclusively. A stalled writer never exposes an empty lock.
+  const temporary = file + "." + crypto.randomUUID() + ".tmp";
+  fs.writeFileSync(temporary, JSON.stringify(identity), { flag: "wx", mode: 0o600 });
+  try { fs.linkSync(temporary, file); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("Daemon lock exists. Inspect status/logs; never kill a process or remove a lock based only on its PID.");
     throw error;
-  }
-  try { fs.writeFileSync(fd, JSON.stringify(identity)); } finally { fs.closeSync(fd); }
+  } finally { fs.unlinkSync(temporary); }
   return () => {
     const current = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!sameInstance(current, identity)) throw new Error("Daemon lock ownership changed; refusing cleanup.");
@@ -196,7 +259,8 @@ export async function daemonRpc(record: DaemonRecord, route: string, body?: unkn
         ...(instanceId === undefined ? {} : { [DAEMON_INSTANCE_HEADER]: instanceId }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) };
     const response = await fetch(record.url + route, options);
-    const result = await response.json();
+    // A server that sent headers has responded, even when the body stalls.
+    const result = await response.json().catch(error => { throw new Error("Invalid daemon response.", { cause: error }); });
     if (!response.ok) throw new Error(result.error ?? `Daemon request failed (${response.status}).`);
     return result;
   } finally { await dispatcher.destroy(); }

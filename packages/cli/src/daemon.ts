@@ -6,7 +6,7 @@ import { isIP } from "node:net";
 import { brand } from "../../../brand.ts";
 import { startHttpHost } from "../../../apps/editor/server/http-host.ts";
 import { DAEMON_PROTOCOL, sameInstance } from "../../../apps/editor/server/daemon-protocol.ts";
-import { daemonChannel, startDaemonChild, acquireDaemonLock, processStart, reclaimStaleDaemon, daemonDirectory, daemonPort, daemonRpc, inspectDaemon, prepareDaemonDirectory, readDaemonRecord, stopDaemon, type DaemonChannel, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
+import { daemonChannel, startDaemonChild, acquireDaemonLock, processStart, prepareDaemonStart, daemonDirectory, daemonPort, daemonRpc, inspectDaemon, prepareDaemonDirectory, readDaemonRecord, stopDaemon, type DaemonChannel, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
 import { daemonLog, describeError, repeatLog, watchEventLoop } from "../../../apps/editor/server/daemon-log.ts";
 import { buildCommit, productVersion } from "./version.ts";
 
@@ -110,8 +110,7 @@ export async function daemonCli(action: string, args: string[], editorDir: strin
     return;
   }
   if (!["start", "stop", "status"].includes(action)) throw new Error("Unknown daemon command.");
-  if (action === "start") reclaimStaleDaemon(directory);
-  let record = readDaemonRecord(directory);
+  let record = action === "start" ? await prepareDaemonStart(directory, config.port) : readDaemonRecord(directory);
   const alreadyRunning = action === "start" && !!record;
   if (action === "start" && !record) {
     ({ record } = await startDaemonChild({ directory, bin: process.execPath,
