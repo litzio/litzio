@@ -286,8 +286,11 @@ same window-scoped button remains available for documents, plugin screens and Se
 When a low window folds screen entries into More, the button stays in the bottom group.
 
 The button uses the shared compact ghost icon Button and right-side Tooltip, at the size
-of the bottom group's Settings and Color mode items, with neutral/severity colors and a
-count badge. Its name/tooltip is Notifications; the accessible description retains the
+of the bottom group's Settings and Color mode items, with a neutral bell for information and
+a severity-colored bell for warnings and errors. The count badge uses a solid fill:
+`--id-color-interaction` for information, `--id-color-warning` for warnings and
+`--id-color-danger` for errors. The digits use `--id-color-text-on-accent`. A thin
+outline in the bar background color separates the badge from the bell. Its name/tooltip is Notifications; the accessible description retains the
 localized severity/count or empty state. Registry, polite announcement, grouping,
 dismissals, progress/actions and error auto-expansion keep their owners. The
 nonediting notification DOM/history boundary remains outside `.app-shell`: the bar
@@ -305,16 +308,15 @@ shared; the two presentations never render duplicate notification rows.
 
 New errors, warnings and named progress/actions expand an automatic card just right of
 the Activity bar at the window's lower edge
-([1440 capture](assets/notification-activity-bar-1994/after-1440-light-auto-one.png)).
+([1440 capture](assets/notification-badge-2537/warning.png)).
 Its left edge is 8px (`--space-2`) right of the bar, the same edge as the manual list,
 and its bottom 16px (`--space-4`) above the window edge. Several causes stack upward in one list
-([several causes](assets/notification-activity-bar-1994/after-1440-light-auto-many.png))
+([several causes](assets/notification-badge-2537/error.png))
 that scrolls inside the card, whose top never rises above the measured title strip and
 tab row (`--app-header-height`) plus 32px, so title-strip and tab-row actions stay
 usable. Its width keeps the 8px + 16px insets and stops left of an open Assistant or
 Document panel. The card enters from below. Automatic cards are named regions, not
-dialogs, and keep a temporary, dismissible overlap of the Explorer panel and document
-([640 Korean dark with Explorer overlay](assets/notification-activity-bar-1994/after-640-dark-ko-explorer-auto.png)).
+dialogs, and keep a temporary, dismissible overlap of the Explorer panel and document.
 They do not move focus or dismiss on document focus changes. If the user is already
 reading a manual list, new causes update it without moving its location or focus.
 Button activation collapses an expanded presentation; activation while closed opens the
@@ -325,7 +327,7 @@ lower edge at the button's (side right, align end); its offset puts its left edg
 (`--space-2`) right of the Activity bar's right edge, where automatic cards start, so the
 list never covers the bar. The shell resolves that offset with the slot coordinates. The list
 never flips to another side, shifts within the viewport, and a short window scrolls
-inside the list ([1440 capture](assets/notification-activity-bar-1994/after-1440-light-manual.png)).
+inside the list ([1440 capture](assets/notification-badge-2537/manual.png)).
 It is a named nonmodal Notifications dialog, distinct from Save/New/Reload modal
 dialogs. Focus-only document navigation keeps it open; outside pointer dismissal and
 Escape close it. Escape from a focused notification action returns to the button.
@@ -333,12 +335,12 @@ Closed contents remain a hidden native list for the existing producer lifecycle,
 mounted popup to block Settings Escape. The narrow modal assistant hides/inerts both
 presentations through the shared external outlet.
 
-Captures: [before (title strip)](assets/notification-activity-bar-1994/before-1440-light.png),
-[closed](assets/notification-activity-bar-1994/after-1440-light-closed.png),
-[1440 dark](assets/notification-activity-bar-1994/after-1440-dark-manual.png),
-[640 Korean dark list](assets/notification-activity-bar-1994/after-640-dark-ko-manual.png),
-[1920×1080](assets/notification-activity-bar-1994/after-1920x1080-light-auto.png),
-[low window with More](assets/notification-activity-bar-1994/after-1440x300-light-more.png).
+The closed button shows one information notification in
+[light](assets/notification-badge-2537/info-light.png) and
+[dark](assets/notification-badge-2537/info-dark.png) themes.
+[Tab full screen](assets/notification-badge-2537/fullscreen.png) uses the same badge.
+[Detail at 2×](assets/notification-badge-2537/zoom.png) shows information in both themes,
+then a warning and an error in dark mode.
 
 In the title strip, at 640px + 138px native-caption reservation, Assistant becomes an
 icon, the command button is at least 160px and both rectangles are disjoint and left of
