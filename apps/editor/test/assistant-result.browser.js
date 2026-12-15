@@ -238,7 +238,13 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
-  expect(resumes).toBeGreaterThan(0);
+  await expect(reportLink).toBeVisible();
+  expect(resumes, 'Showing the panel again keeps the loaded results').toBe(0);
+  // Also exercise the restored result links and changes after explicitly reopening the history entry.
+  await panel.getByRole('button', { name: 'Conversation history', exact: true }).click();
+  await panel.locator('.assistant-history-open').filter({ hasText: conversation.title }).click();
+  await expect(reportLink).toBeVisible();
+  expect(resumes).toBe(1);
   await reportLink.click();
   const editor = activeDocument(page); await expect(editor).toContainText('Beta.');
   await editor.locator('.tiptap p').first().click(); await page.keyboard.press('End'); await page.keyboard.type(' unsaved change');

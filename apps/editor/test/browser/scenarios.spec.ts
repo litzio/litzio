@@ -158,9 +158,10 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       // the real startup below, and all reloads inside the scenario, use the actual Editor.
       await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }), { times: 1 });
       await page.goto(url);
-      // Keep the persistent browser profile, but isolate recovery records and opened folders between
-      // scenarios. Reloads inside a scenario deliberately retain both for persistence checks.
-      await page.evaluate(() => {
+      // Keep the persistent browser profile, but isolate recovery records, opened folders and the last
+      // conversation between fixture Hosts. Reloads within a scenario retain them for persistence checks.
+      await page.evaluate(prefix => {
+        localStorage.removeItem(prefix + ".assistantConversation.v2");
         localStorage.removeItem("litzio.openFolders.v2");
         localStorage.removeItem("litzio.collapsedFolderSections.v2");
         localStorage.removeItem("litzio.explorerSort");
@@ -178,7 +179,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         localStorage.removeItem("litzio.tableWrapDefault");
         localStorage.removeItem("litzio.tableWrapDocuments.v2");
         localStorage.removeItem("litzio.highlightSets.v1");
-      });
+      }, brand.storagePrefix);
       await page.evaluate(() => new Promise<void>((resolve, reject) => {
         const request = indexedDB.deleteDatabase("litzio-recovery-v3");
         request.onsuccess = () => resolve();
