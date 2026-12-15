@@ -95,7 +95,7 @@ export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBri
         <p>{i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon")}</p>
         {!busy ? <><p>{i18n.t(restart.instance ? "The background service is running but has stopped responding." : connectionMessage(reason))}</p>{connection.version ? <p className="break-all">{connection.version.url}</p> : null}{!restart.instance && <p>{i18n.t("Reconnect, or use the CLI matching the running daemon to stop it and start the desired version.")}</p>}</> : null}
         {reason ? <details><summary>{i18n.t("Details")}</summary><p className="break-all">{reason}</p></details> : null}
-        <div className="mt-2 flex flex-wrap gap-2"><Button ref={reconnect} className="notification-reveal" variant="outline" size="sm" disabled={busy} onClick={() => { void connectDesktop(true); }}>{i18n.t("Reconnect")}</Button>
+        <div className="mt-2 flex flex-wrap gap-2"><Button ref={reconnect} className="notification-reveal" variant="outline" size="sm" disabled={busy} onClick={() => { void connectDesktop("manual"); }}>{i18n.t("Reconnect")}</Button>
           {!busy && restart.instance && <Button variant="destructive" size="sm" onClick={() => setConfirm(restart.instance)}>{i18n.t("Force restart")}</Button>}
         </div></> }] : []),
     ...(connection.version && connection.version.productVersion !== connection.version.desktopVersion ? [{ id: "daemon-version", message: i18n.t("Daemon version differs. Restart the daemon with the CLI to switch versions."), severity: "warning" as const }] : []),
@@ -106,7 +106,7 @@ export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBri
     description={i18n.t("Open documents and unsaved edits will stay in this window. Ongoing assistant and plugin tasks will stop.")}
     action={i18n.t("Force restart")} pending={false} error="" returnFocus={reconnect}
     onClose={() => setConfirm(undefined)}
-    onConfirm={() => { setConfirm(undefined); void connectDesktop(true, confirm); }} />}
+    onConfirm={() => { setConfirm(undefined); void connectDesktop("manual", confirm); }} />}
   <DropdownMenu><Tooltip>
     <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-activity-id="desktop" tabIndex={tabIndex} aria-label={i18n.t("Desktop menu")} />} />}><Monitor aria-hidden="true" /></TooltipTrigger>
     <TooltipContent side="right">{i18n.t("Desktop menu")}</TooltipContent></Tooltip>

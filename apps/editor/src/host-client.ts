@@ -131,6 +131,7 @@ export const desktopReady = typeof window !== "undefined" && window.litzioDeskto
 // Local startup waits for Desktop's verified address.
 
 let connectedLocal: HostClient | undefined;
+export const waitingForDesktopHost = () => !!release && !connectedLocal;
 /** A session/receipt keeps its connection. A changed origin invalidates follow-ups. */
 function bindLocalConnection(): HostClient {
   const binding = connectedLocal ? Promise.resolve(connectedLocal) : desktopReady;

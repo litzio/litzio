@@ -20,13 +20,14 @@ export function bindDesktopConnection(version: HostConnection): void {
   setDesktopHost(version.url, version.instanceId, version.screenInstanceGuard);
   update({ phase: "connected", version });
 }
-export async function connectDesktop(reconnect = false, restartInstance?: string): Promise<void> {
+export async function connectDesktop(intent: "initial" | "reopen" | "manual" = "initial", restartInstance?: string): Promise<void> {
   const desktop = window.litzioDesktop;
   if (!desktop) return;
-  if (reconnect) hostConnection.endScreenConnection();
-  update({ ...state, phase: "connecting", problem: undefined });
+  const ended = intent === "manual";
+  if (ended) hostConnection.endScreenConnection();
+  update({ ...state, phase: "connecting", problem: undefined, ended });
   try {
-    const version = await (reconnect ? desktop.reconnectDaemon(restartInstance) : desktop.hostConnection());
+    const version = await (intent === "initial" ? desktop.hostConnection() : desktop.reconnectDaemon(restartInstance));
     bindDesktopConnection(version);
   } catch (error) {
     hostConnection.disconnect(String(error));

@@ -34,7 +34,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     let restartCheck = null;
     const info = {version:'0.2.0', channel:sessionStorage.getItem('update-channel') || 'stable', updatesSupported:true, update:{phase:'idle'}, seenUpdate:sessionStorage.getItem('update-seen')};
     const calls = JSON.parse(sessionStorage.getItem('update-calls') || '[]');
-    window.__desktop = {connected:true, calls, info, push(state) { info.update = state; for (const listener of listeners) listener(state); }};
+    window.__desktop = {restart: () => restartCheck(), connected:true, calls, info, push(state) { info.update = state; for (const listener of listeners) listener(state); }};
     window.__cli = {state:{status:'off'}, calls:[], pending:false, fail:false};
     window.litzioDesktop = {
       reportPendingWork: pending => { window.__desktop.pendingWork = pending; },
@@ -100,6 +100,11 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole("listitem").filter({has:page.getByTestId("daemon-disconnected")}).getByRole("button", {name:"Dismiss notification"}).click();
   await failedStatus.press("Enter");
   await expect(page.getByTestId("daemon-disconnected").getByRole("button", {name:"Reconnect"})).toBeFocused();
+  expect(await page.evaluate(() => ({
+    pending: window.__desktop.pendingWork,
+    restart: window.__desktop.restart().ok,
+    prevented: !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  }))).toEqual({pending:false, restart:true, prevented:false});
   await page.evaluate(() => window.__desktop.reopen());
   await ready();
   expect(await page.evaluate(() => window.__desktop.calls.filter(([name]) => name === "reconnect").length)).toBe(1);

@@ -20,7 +20,7 @@ void connectDesktop();
 if (!window.litzioDesktop) void connectHost();
 window.litzioDesktop?.onReopen?.(() => {
   const { phase } = desktopConnection.get();
-  if (phase === "disconnected" || (phase === "connected" && hostConnection.get().state === "disconnected")) void connectDesktop(true);
+  if (phase === "disconnected" || (phase === "connected" && hostConnection.get().state === "disconnected")) void connectDesktop("reopen");
 });
 void themeReady.then(async () => {
   const Surface = import.meta.env.DEV && window.location.pathname === "/ui-gallery"
