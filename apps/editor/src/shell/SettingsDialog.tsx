@@ -13,11 +13,11 @@ import { i18n } from "../i18n.ts";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { FileText, Highlighter, Info, Palette, History, Server } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
-import { SettingsRow, SettingsSelect, Switch, SettingsProgress } from "@/components/ui/settings.tsx";
+import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
-import type { CliIntegrationState, DesktopBridge, DesktopInfo, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
+import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { NotificationProvider, SettingsNotifications, useNotifications } from "../components/ui/notification-center.tsx";
 import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
@@ -88,25 +88,26 @@ function updateStatusLabel(state: UpdateState): string | undefined {
 export type SettingsCategory = "plugins" | "appearance" | "highlights" | "recovery" | "assistant" | "about";
 
 function WindowsStartup({ desktop }: { desktop: DesktopBridge }) {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [mode, setMode] = useState<LoginMode | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const id = useId();
   useEffect(() => {
-    void desktop.launchAtLogin().then(setEnabled).catch(() => setFailed(true));
+    void desktop.launchAtLogin().then(setMode).catch(() => setFailed(true));
   }, [desktop]);
-  if (enabled === null && !failed) return null;
-  const label = i18n.t("Start automatically with Windows");
-  return <Row label={<><label htmlFor={id}>{label}</label><DetailsTip label={i18n.t("Windows startup details")}>
-    {i18n.t("Starts in the system tray when you sign in. Choose Open from the tray to show the window.")}
-  </DetailsTip></>}>
-    <Switch id={id} checked={enabled === true} disabled={saving || enabled === null} onCheckedChange={value => {
+  if (mode === null && !failed) return null;
+  return <SettingsSelect label={i18n.t("Start automatically with Windows")}
+    value={mode ?? "off"} disabled={saving || mode === null}
+    options={[
+      { value: "off", label: i18n.t("Startup off") },
+      { value: "tray", label: i18n.t("Tray only") },
+      { value: "window", label: i18n.t("Open window too") },
+    ]}
+    error={failed ? i18n.t("Check your Windows startup settings.") : undefined}
+    onChange={value => {
       setSaving(true);
       setFailed(false);
-      void desktop.setLaunchAtLogin(value).then(setEnabled).catch(() => setFailed(true)).finally(() => setSaving(false));
-    }} />
-    {failed ? <p role="alert">{i18n.t("Check your Windows startup settings.")}</p> : null}
-  </Row>;
+      void desktop.setLaunchAtLogin(value as LoginMode).then(setMode).catch(() => setFailed(true)).finally(() => setSaving(false));
+    }} />;
 }
 
 function CliSettings({ desktop }: { desktop: DesktopBridge }) {

@@ -31,15 +31,21 @@ The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md
 ### Windows startup (#2515)
 
 [Settings → About & updates](assets/windows-startup-2515/after-1440.png) offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
-The default is off. Desktop reads the current user's enabled Electron login item for its executable
-and sole positional argument `litzio-launch-at-login` each time the section opens. There is no
-preferences copy, installer choice, elevation or CLI command. The entry name uses the brand app ID
+Each time the section opens, Desktop reads the current user's login item for its executable.
+The sole positional argument determines the mode.
+
+- **끔** (default) removes the item. Missing, disabled or unrecognized entries also read as off.
+- **트레이로만** (`litzio-launch-at-login`) keeps the initial window hidden through paint and startup timeouts.
+- **창도 열기** (`litzio-open-at-login`) uses the normal interactive launch, including the first paint
+  and appearance checks, startup deadline and failure reporting.
+
+Changing modes replaces the same named item. Desktop reads it back to verify each change.
+There is no preferences copy, installer choice, elevation or CLI command. The entry name uses the brand app ID
 and a hash of the case-folded executable path. Stable and Beta share the same installation identity
 at the same path. Updates and in-place reinstalls preserve the item, separate paths use separate
 names, and normal NSIS removal asks the installed app to unregister its own item before deletion.
 
-Only that login invocation keeps the initial window hidden through paint and startup timeouts.
-The live Editor, daemon connection and updater start normally. Until first open, the tray reports
+In tray-only mode the live Editor, daemon connection and updater start normally. Until first open, the tray reports
 a failed daemon connection and announces each unseen update version only once per run.
 Opening and quitting use the same window and protections as close to tray.
 

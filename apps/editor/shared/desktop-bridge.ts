@@ -6,6 +6,7 @@
 
 /** Stable receives only full releases; Beta receives Beta and full releases. */
 export type ReleaseChannel = "stable" | "beta";
+export type LoginMode = "off" | "tray" | "window";
 
 /** An update the channel offers: newer than the installed version. */
 export type OfferedUpdate = {
@@ -82,8 +83,8 @@ export type DesktopBridge = {
   /** Opaque sRGB #rrggbb canvas and caption roles; also marks the initial appearance ready to show. */
   setWindowBackground(color: string, overlay: { color: string; symbolColor: string }): Promise<void>;
   info(): Promise<DesktopInfo>;
-  launchAtLogin(): Promise<boolean | null>;
-  setLaunchAtLogin(enabled: boolean): Promise<boolean>;
+  launchAtLogin(): Promise<LoginMode | null>;
+  setLaunchAtLogin(mode: LoginMode): Promise<LoginMode>;
   cliIntegration(): Promise<CliIntegrationState>;
   setCliIntegration(enabled: boolean): Promise<CliIntegrationState>;
   setChannel(channel: ReleaseChannel): Promise<DesktopInfo>;
