@@ -5,11 +5,16 @@ import type { Editor } from "@tiptap/core";
 /** A click that closes its own page completes when the page emits close. */
 export async function clickAndWaitForPageClose(locator: Locator): Promise<void> {
   const page = locator.page();
+  const closed = page.waitForEvent("close");
   await Promise.all([
-    page.waitForEvent("close"),
-    locator.click({ noWaitAfter: true }).catch((error: unknown) => {
+    closed,
+    locator.click({ noWaitAfter: true }).catch(async (error: unknown) => {
       // The page can close after the input was delivered but before Playwright acknowledges it.
-      if (!(error instanceof Error && error.name === "TargetClosedError" && page.isClosed())) throw error;
+      // Playwright's client can report the protocol's TargetClosedError as a plain Error.
+      if (!(error instanceof Error && (error.name === "TargetClosedError" ||
+        error.message.split("\n", 1)[0] === "locator.click: Target page, context or browser has been closed"))) throw error;
+      await closed;
+      if (!page.isClosed()) throw error;
     }),
   ]);
 }
