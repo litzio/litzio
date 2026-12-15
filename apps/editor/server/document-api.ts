@@ -13,7 +13,7 @@ import { hostIdentity } from "./host-identity.ts";
 import { createDocumentSourceFile } from "./document-create.ts";
 import { createAuthoredDocumentFile } from "./document-authoring.ts";
 import { folderVersion } from "./folder-watch.ts";
-import { SCREEN_CHECK_RESULT_ROUTE } from "../shared/screen-check.ts";
+import { SCREEN_CAPTURE_BASE64_LIMIT, SCREEN_CHECK_RESULT_ROUTE } from "../shared/screen-check.ts";
 import { OPEN_FILE_ROUTE } from "../shared/open-file.ts";
 import type { ScreenSignalPoll } from "../shared/screen-signals.ts";
 import { documentRevisions } from "./document-revisions.ts";
@@ -505,7 +505,7 @@ export async function handleDocumentRequest(
   if (url === SCREEN_CHECK_RESULT_ROUTE && services?.openFile) {
     if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
     try {
-      const input = JSON.parse(decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, 512 * 1024))));
+      const input = JSON.parse(decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, 512 * 1024 + SCREEN_CAPTURE_BASE64_LIMIT))));
       const accepted = services.openFile.respond(input);
       sendJson(res, accepted ? 200 : 400, { accepted });
     } catch (error) { failure(error); }

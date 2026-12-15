@@ -1,3 +1,4 @@
+import { capturePluginScreen } from "./screen-capture.ts";
 import { openProviderSessionLog } from "./provider-session-log.ts";
 import { brand } from "../../../brand.ts";
 // Litzio Desktop: one window with the bundled Editor, the shared daemon HTTP Host, preferences
@@ -379,6 +380,7 @@ function registerIpc(): void {
       return run(...args);
     });
   };
+  handle("desktop:capture-plugin-screen", bounds => capturePluginScreen(window!, bounds));
   handle("desktop:opened-folders", async roots => {
     if (!Array.isArray(roots) || !roots.every(root => typeof root === "string")) throw new Error("Invalid folders.");
     const request = ++folderRequest;

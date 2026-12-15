@@ -4010,6 +4010,9 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
     const body = JSON.parse(init!.body as string);
     assert.equal(url.pathname, ["file-actions", "notifications", "check-screen"].includes(body.action) ? "/api/plugin-screens" : "/api/plugins");
     bodies.push(body);
+    if (body.capture) return Response.json({ errors: [{ kind: "render", message: "failed" }],
+      capture: body.plugin === "browser" ? { unavailable: "not_desktop", message: "No Desktop" } :
+        { png: "iVBORw0KGgo=", width: 32, height: 24, theme: "dark" } });
     if (body.action === "check-screen" && body.plugin === "missing") {
       return Response.json({ code: "screen_unavailable", error: "No screen.", receipt: { outcome: "refused" } }, { status: 400 });
     }
@@ -4037,6 +4040,24 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
   assert.equal(await runCliAsync(["plugins", "check-screen", "missing", ...host]), 1);
   assert.equal(JSON.parse(output).code, "screen_unavailable");
   assert.equal(JSON.parse(output).error, "No screen.");
+  const file = path.join(fixtures, "captures", "tab.png");
+  const capture = async (plugin: string, target: string) => {
+    output = "";
+    assert.equal(await runCliAsync(["plugins", "check-screen", plugin, "--capture", target, ...host]), 0);
+    assert.deepEqual(bodies.at(-1), { action: "check-screen", plugin, screen: "main", capture: true });
+    assert.doesNotMatch(output, /iVBOR/);
+    const result = JSON.parse(output);
+    assert.equal(result.errors[0].kind, "render");
+    return result.capture;
+  };
+  assert.deepEqual(await capture("local.example", path.relative(process.cwd(), file)),
+    { path: file, width: 32, height: 24, theme: "dark" });
+  writeFileSync(file, "previous");
+  assert.equal((await capture("browser", file)).unavailable, "not_desktop");
+  assert.equal(readFileSync(file, "utf8"), "previous");
+  await capture("local.example", file);
+  assert.equal(readFileSync(file).toString("base64"), "iVBORw0KGgo=");
+  assert.equal((await capture("local.example", path.join(settings, "file.png"))).unavailable, "write_failed");
   const usage = /^Error: plugins list\|notifications\|file-actions <path>\|install <directory-or-id>\|/;
   const registrationId = "62fbf782-043e-4c03-8b20-60aaaf34b6da";
   calls = 0;
@@ -4044,6 +4065,9 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
     [["plugins"], usage], [["plugins", "list", "extra"], usage], [["plugins", "constructor", "x"], usage], [["plugins", "secret-delete", "local.example"], usage],
     [["plugins", "settings", "local.example", "--input", settings], usage], [["operation", "list"], usage],
     [["plugins", "check-screen", "local.example", "--screen"], usage],
+    [["plugins", "check-screen", "local.example", "--capture"], usage],
+    [["plugins", "check-screen", "local.example", "--capture", "file.jpg"], /\.png/],
+    [["plugins", "check-screen", "local.example", "--capture", "a.png", "--capture", "b.png"], usage],
     [["plugins", "check-screen", "local.example", "--file", "one", "--file", "two"], usage],
     [["plugins", "notifications", "extra"], usage], [["plugins", "file-actions"], usage], [["plugins", "file-actions", "A.docx", "B.docx"], usage],
     [["operation", "invoke", "local.example.read"], /^Error: operation invoke <id> --input <json-file>$/],

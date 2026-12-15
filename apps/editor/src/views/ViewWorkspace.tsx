@@ -1,3 +1,4 @@
+import { captureScreen } from "./screen-capture.ts";
 import { ScreenDiagnostics, type PendingScreenCheck } from "./screen-diagnostics.ts";
 import { ScreenFrame } from "../components/ui/task-header.tsx";
 import { NotificationScope, useNotifications } from "../components/ui/notification-center.tsx";
@@ -76,10 +77,20 @@ export function ViewWorkspace({ check, roots = [], id, root, owner, screen, tabT
   const loading = canReadCatalog && !problem && (catalogClient !== client || !!contribution?.activation);
   const code = active ? contribution?.code : undefined;
   const revision = code && contribution?.codeRevision;
+  const workspace = useRef<HTMLDivElement>(null);
   const diagnostics = useMemo(() => new ScreenDiagnostics(), [revision, client]);
   useEffect(() => {
     if (!check) return;
-    if (check.request.revision === revision) return diagnostics.observe(check);
+    if (check.request.revision === revision) {
+      if (!check.request.capture) return diagnostics.observe(check);
+      const controller = new AbortController();
+      const stop = diagnostics.observe({ ...check, async finish(reply) {
+        if (!("settled" in reply)) return check.finish(reply);
+        const capture = await captureScreen(workspace.current, controller.signal);
+        if (!controller.signal.aborted) check.finish({ ...reply, capture });
+      } });
+      return () => { controller.abort(); stop(); };
+    }
     // A new tab is already loading. An existing tab must refresh immediately.
     if (catalogClient === client) refreshScreen.current?.();
     const timer = setTimeout(() => check.finish({ code: "screen_unavailable", error: "The requested screen revision did not load." }),
@@ -95,7 +106,7 @@ export function ViewWorkspace({ check, roots = [], id, root, owner, screen, tabT
   }] : []);
   const selection = fileOpen && (fileOpen.actionId === SCREEN_OPEN_WITHOUT_ACTION || contribution?.fileActions?.some(action =>
     action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path))) ? fileOpen : undefined;
-  return <div className="view-workspace task-surface" data-testid="view-workspace">
+  return <div ref={workspace} className="view-workspace task-surface" data-testid="view-workspace">
     <ScreenFrame title={screen.title}>
       <ScreenBoundary onError={diagnostics.renderedError} resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
         {code ? <ScreenVisibility.Provider value={visible}>

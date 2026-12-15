@@ -7,6 +7,7 @@ import { registerHooks } from "node:module";
 import { DOMImplementation } from "@xmldom/xmldom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { captureScreen } from "../src/views/screen-capture.ts";
 import { ScreenDiagnostics } from "../src/views/screen-diagnostics.ts";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
@@ -58,6 +59,33 @@ test("screen popovers translate Base UI events into SDK reasons", () => {
   assert.equal(screenPopoverReason(false, "focus-out"), "focus");
   assert.equal(screenPopoverReason(false, "close-press"), "other");
   assert.equal(screenPopoverReason(true, "trigger-press"), "other");
+});
+
+test("screen capture distinguishes an old Desktop, a hidden tab, and a failed capture", async () => {
+  const desktop = { capturePluginScreen: async () => { throw new Error("capture failed"); } };
+  const globals = {
+    window: { litzioDesktop: {} },
+    document: { hidden: false, querySelector: () => null, querySelectorAll: () => [], documentElement: { dataset: { theme: "light" } } },
+    innerWidth: 800, innerHeight: 600, requestAnimationFrame: (callback: () => void) => callback(),
+  };
+  const tab = { isConnected: true, closest: () => null,
+    getBoundingClientRect: () => ({ x: 0, y: 40, width: 800, height: 560, right: 800, bottom: 600 }) } as unknown as HTMLElement;
+  const reason = async () => {
+    const result = await captureScreen(tab);
+    assert.ok("unavailable" in result);
+    return result.unavailable;
+  };
+  for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, value });
+  try {
+    assert.equal(await reason(), "not_desktop");
+    globals.window.litzioDesktop = desktop;
+    globals.document.hidden = true;
+    assert.equal(await reason(), "obscured");
+    globals.document.hidden = false;
+    assert.equal(await reason(), "capture_failed");
+  } finally {
+    for (const name of Object.keys(globals)) Reflect.deleteProperty(globalThis, name);
+  }
 });
 
 test("screen checks wait for quiet, bound history and finish even while invoke is pending", async t => {

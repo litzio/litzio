@@ -6,7 +6,7 @@ import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
 import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
-import { SCREEN_CHECK_RESULT_ROUTE, type ScreenCheck } from "../shared/screen-check.ts";
+import { captureTooLarge, SCREEN_CHECK_RESULT_ROUTE, type ScreenReply, type ScreenCheck } from "../shared/screen-check.ts";
 import type { PendingScreenCheck } from "./views/screen-diagnostics.ts";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
@@ -307,9 +307,15 @@ function EditorApp() {
         if (answered) return;
         answered = true;
         setChecking(current => current?.check === check ? undefined : current);
-        void client.request(SCREEN_CHECK_RESULT_ROUTE, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ windowId, id: request.id, revision: request.revision, reply }) })
-          .catch(() => { /* The Host owns the response deadline. */ });
+        const send = (result: ScreenReply) => client.request(SCREEN_CHECK_RESULT_ROUTE, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ windowId, id: request.id, revision: request.revision, reply: result }),
+        });
+        void send(reply).then(async response => {
+          if (response.status === 413 && "capture" in reply && reply.capture && "png" in reply.capture) {
+            await send({ ...reply, capture: captureTooLarge() });
+          }
+        }).catch(() => { /* The Host owns the response deadline. */ });
       },
     };
     const screen = screens.find(item => item.plugin === request.plugin && item.id === request.screen);

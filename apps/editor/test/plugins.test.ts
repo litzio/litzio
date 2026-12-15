@@ -10,6 +10,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { canonicalFilePath } from "../server/file-access.ts";
 
 import { compileSchema, SDK_VERSION, validateManifest } from "@litzio/plugin-sdk";
+import { SCREEN_CAPTURE_BASE64_LIMIT } from "../shared/screen-check.ts";
 import { PLUGIN_AUTHORING_SKILL } from "../server/plugins/authoring-skill.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -2647,6 +2648,19 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
       assert.equal(windows.respond(answer), true);
       assert.equal(windows.respond(answer), false);
       assert.equal((await terminal).receipt.outcome, "success");
+      const captured = executeViewOperation({ action: "check-screen", plugin: first.plugin, submissionId: "owner", capture: true }, scope);
+      const withImage = windows.pollScreen(a, true)!;
+      assert.equal(withImage.capture, true);
+      const errors = [{ kind: "render", message: "Cannot render" }];
+      assert.equal(windows.respond({ ...answer, windowId: a, id: withImage.id, reply: {
+        settled: false, errors, capture: { png: "A".repeat(SCREEN_CAPTURE_BASE64_LIMIT + 1) },
+      } }), true);
+      const result = await captured;
+      assert.ok("capture" in result && result.capture && "unavailable" in result.capture);
+      assert.equal(result.capture.unavailable, "too_large");
+      assert.equal(result.receipt.outcome, "success");
+      assert.deepEqual(result.errors, errors);
+      assert.equal(result.settled, false);
       now++;
       windows.pollScreen(b, true);
       const assistant = check("owner");

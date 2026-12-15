@@ -16,6 +16,7 @@ ipcRenderer.on("desktop:restart-check", (_event, id: number) => {
 });
 
 const bridge: DesktopBridge = {
+  capturePluginScreen: bounds => ipcRenderer.invoke("desktop:capture-plugin-screen", bounds),
   resetPlan: () => ipcRenderer.invoke("desktop:reset-plan"),
   resetApp: (removeFolders, revision) => ipcRenderer.invoke("desktop:reset-app", removeFolders, revision),
   // Only on protection-state transitions; main must have the value before Windows queries it.
