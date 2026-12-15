@@ -221,7 +221,7 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
       hidden={!news.active} inert={!news.active}
       onMouseEnter={() => news.setHover(true)} onMouseLeave={() => news.setHover(false)}
       onFocus={() => news.setFocus(true)} onBlur={event => news.setFocus(event.currentTarget.contains(event.relatedTarget))}>
-      <ul><NotificationRow item={newsRow} showContext ending={false} news={entries.length === 1 ? "single" : "group"} onDismiss={() => dismiss(entries)} /></ul>
+      <ul><NotificationRow item={newsRow} showContext ending={false} news onDismiss={() => dismiss(entries)} /></ul>
     </section> : presentation === "manual" || manualMounted ? <PopoverContent anchor={toggle} portalContainer={outlet} side={inSettings ? "bottom" : "right"} align="end"
       // The shell aligns the list with the automatic cards: its offset clears the Activity bar edge.
       sideOffset={() => parseFloat(outlet ? getComputedStyle(outlet).getPropertyValue("--notification-list-offset") : "") || 8}
@@ -238,7 +238,7 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
 }
 
 function NotificationRow({ item, ending, showContext, news, onDismiss }: {
-  item: Notification; ending: boolean; news?: "single" | "group"; showContext: boolean; onDismiss(): void;
+  item: Notification; ending: boolean; news?: boolean; showContext: boolean; onDismiss(): void;
 }) {
   return <li data-severity={item.severity} data-ending-style={ending ? "" : undefined} inert={ending} aria-hidden={ending || undefined}>
     {news ? <>
@@ -250,7 +250,7 @@ function NotificationRow({ item, ending, showContext, news, onDismiss }: {
         <TooltipContent side="bottom" className="wrap-anywhere">{[item.context, item.message].filter(Boolean).join(" · ")}</TooltipContent>
       </Tooltip>
       {item.reveal ? <Button size="sm" variant="outline" aria-label={item.actionLabel} onClick={item.reveal}>
-        {news === "single" ? i18n.t("Open") : item.actionLabel}
+        {item.plugin ? i18n.t("Open") : item.actionLabel}
       </Button> : null}
     </> : <>
       <NotificationSeverity severity={item.severity} />
