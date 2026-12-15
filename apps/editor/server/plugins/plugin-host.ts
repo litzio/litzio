@@ -1173,6 +1173,11 @@ export class PluginHost {
     if (this.closed) return [];
     return polls.flatMap(({ plugin, after }) => this.disabling.has(plugin) ? [] : this.loaded.get(plugin)?.screenSignals.read(after) ?? []);
   }
+  screenRevision(plugin: string, screen: string) {
+    const live = this.loaded.get(plugin);
+    if (!live || this.disabling.has(plugin) || !Object.hasOwn(live.screens, screen)) return;
+    return this.record(plugin).digest;
+  }
   viewScreens(includeCode = true) {
     const ready = [...this.loaded.values()].flatMap(live => live.manifest.contributes.screens.map(screen => ({
       plugin: live.manifest.id,

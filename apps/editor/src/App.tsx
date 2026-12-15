@@ -6,6 +6,8 @@ import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
 import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
+import { SCREEN_CHECK_RESULT_ROUTE, type ScreenCheck } from "../shared/screen-check.ts";
+import type { PendingScreenCheck } from "./views/screen-diagnostics.ts";
 import { useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
@@ -265,7 +267,13 @@ function EditorApp() {
   }, [viewTabs]);
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
-  const { screenCatalog, pluginNotifications, initialNotifications } = useViewScreens();
+  const [checking, setChecking] = useState<{ tab: string; client: HostClient; check: PendingScreenCheck }>();
+  const { screenCatalog, pluginNotifications, initialNotifications } = useViewScreens(detached ? undefined : windowId, checkScreen);
+  useEffect(() => {
+    if (checking && !viewTabs.some(tab => tab.id === checking.tab && tab.client === checking.client)) {
+      checking.check.finish({ code: "window_refused", error: "The screen tab was closed or moved." });
+    }
+  }, [checking, viewTabs]);
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
   const nextScreenOpen = useRef(0);
@@ -291,11 +299,42 @@ function EditorApp() {
       screenTargetKey(item.target) === key && item.moved && !item.child.closed);
   }
 
+  function checkScreen(request: ScreenCheck, screens: ViewScreen[], client: HostClient) {
+    let answered = false;
+    const check: PendingScreenCheck = {
+      request, deadline: performance.now() + 15_000,
+      finish(reply) {
+        if (answered) return;
+        answered = true;
+        setChecking(current => current?.check === check ? undefined : current);
+        void client.request(SCREEN_CHECK_RESULT_ROUTE, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ windowId, id: request.id, revision: request.revision, reply }) })
+          .catch(() => { /* The Host owns the response deadline. */ });
+      },
+    };
+    const screen = screens.find(item => item.plugin === request.plugin && item.id === request.screen);
+    if (!screen || screen.codeRevision !== request.revision || client !== hostConnection.getScreenClient()) {
+      return check.finish({ code: "screen_unavailable", error: "The requested screen revision is no longer available." });
+    }
+    const file = request.file;
+    if (file !== undefined && !isScreenPath(file, openedFolderPaths)) {
+      return check.finish({ code: "window_refused", error: "Choose a file inside this window's opened folders." });
+    }
+    const fileOpen = file === undefined ? undefined : { request: ++nextScreenOpen.current,
+      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths) };
+    const { placement } = queuedPlacement(false);
+    if (operationRef.current || fileOperationPending || continuation ||
+        !openScreen(screen, { fileOpen, placement, check })) {
+      check.finish({ code: "window_refused", error: "The window is busy and cannot open the screen." });
+    }
+  }
+
   function openScreen(screen: ViewScreen, options: {
+    check?: PendingScreenCheck;
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement; focusTab?: boolean; restore?: boolean;
     ifAbsent?: boolean; focusMainOnOpen?: boolean; preserveFocus?: boolean;
   } = {}) {
-    const { fileOpen, notificationOpen, placement, focusTab, restore, ifAbsent, focusMainOnOpen, preserveFocus } = options;
+    const { check, fileOpen, notificationOpen, placement, focusTab, restore, ifAbsent, focusMainOnOpen, preserveFocus } = options;
     if (detached) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
@@ -315,7 +354,14 @@ function EditorApp() {
     }
     const next: ScreenTab = { id, client, screen, fileTarget: target.file, fileOpen, notificationOpen,
       currentFile: fileOpen?.path, root: openedFolderPaths[0] ?? "", label: screen.title };
+    // Keep an already focused result in place, including a file-specific tab.
+    if (check && existing?.id === activeId && existing?.client === client) {
+      setChecking({ tab: id, client, check });
+      return true;
+    }
+    const detachedReply = () => check?.finish({ code: "screen_detached", error: "This screen is in a detached window." });
     if (child) {
+      if (check) { detachedReply(); return true; }
       if (preserveFocus) return true;
       const scope = hostConnection.screenScope(client);
       if (!scope) return false;
@@ -342,7 +388,8 @@ function EditorApp() {
           (admittedScreenOpens.current.has(key) || findScreenTab(latestViewTabs.current, target) || findDetachedScreenTab(key))) return;
       if (preserveFocus && !existingGroup && !splitAvailable.current) return;
       if (!existing) admittedScreenOpens.current.add(key);
-      if (preserveFocus && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
+      if (check) setChecking({ tab: id, client, check });
+      if ((preserveFocus || check) && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
       if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
         const existing = previous.find(tab => tab.id === id);
@@ -352,25 +399,28 @@ function EditorApp() {
           ...withScreenCurrentFile(tab, fileOpen?.path ?? tab.currentFile), fileTarget: target.file, fileOpen, notificationOpen,
         } : next) : tab);
       });
-      if (sidebarOverlay && !preserveFocus) closeSidebar();
+      if (sidebarOverlay && !preserveFocus && !(check && placement?.preserveFocus)) closeSidebar();
       if (focusTab) focusAfterClose.current = true;
       if (placement) placeTab(id, placement.group, placement);
       else if (group) activateTab(id);
       else placeTab(id);
       if (restore) rememberDetachedScreen(target, false);
-      if (!placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+      if (!check && !placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
     };
     if (existingGroup && !fileOpen && !restore) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
-      void findDetachedScreen(key, !preserveFocus && !ifAbsent && !restore && !fileOpen).then(held => {
-        if (client !== hostConnection.getScreenClient() || closingPrimary.current) return;
+      const refuse = () => check?.finish({ code: "window_refused", error: "The window could not open the screen." });
+      void findDetachedScreen(key, !check && !preserveFocus && !ifAbsent && !restore && !fileOpen).then(held => {
+        if (client !== hostConnection.getScreenClient() || closingPrimary.current) { refuse(); return; }
+        if (held && check) { detachedReply(); return; }
         if (held && !preserveFocus && !ifAbsent && fileOpen && !restore) {
           setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
           return findDetachedScreen(key, true);
         }
         if (!held && !operationRef.current && !destinationBusy()) admit();
-      }).catch(cause => setError(messageOf(cause)));
+        else refuse();
+      }).catch(cause => check ? refuse() : setError(messageOf(cause)));
     }
     return true;
   }
@@ -2109,14 +2159,19 @@ function EditorApp() {
   function placeQueuedFile(entry: FolderEntry, client: HostClient, beside: boolean) {
     const root = folders.rootOf(entry.path);
     if (!root || client !== getHostClient()) return;
+    const { focus, editing, placement } = queuedPlacement(beside);
+    if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.series?.path === entry.path || tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
+    return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client, editing);
+  }
+
+  function queuedPlacement(beside: boolean) {
     const focus = globalThis.document.activeElement;
     const editing = Boolean(activeId && focus?.closest("[data-document-tab], [data-editor-group]"));
-    if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.series?.path === entry.path || tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
     const otherGroup = navigation.groups.find(group => group.id !== navigation.focused)?.id ?? rightGroup;
     const placement = (beside || editing) && activeId && canSplit && !fullscreen
       ? { group: otherGroup, preserveFocus: editing }
       : editing ? { group: navigation.focused, preserveFocus: true, background: true } : undefined;
-    return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client, editing);
+    return { focus, editing, placement };
   }
 
   // Startup tab restoration lists/reveals child folders but respects remembered section collapse.
@@ -2819,7 +2874,8 @@ function EditorApp() {
               {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
-                <ViewWorkspace onReveal={revealDocument} visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
+                <ViewWorkspace check={checking?.tab === tab.id && checking.client === tab.client ? checking.check : undefined}
+                  onReveal={revealDocument} visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   onInitialDisplay={finishOpeningScreen}
                   currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}

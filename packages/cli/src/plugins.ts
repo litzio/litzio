@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { PLUGIN_APPLY_LABELS, type PluginApplyProgress, type PluginApplyStage } from "../../../apps/editor/shared/plugin-apply-progress.ts";
 import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
@@ -8,7 +9,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-screen <id> [--screen <screen>] [--file <path>]|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -124,6 +125,16 @@ const pluginActions: Record<string, ActionParser> = {
   reload: idRequest,
   update: idRequest,
   unregister: idRequest,
+  "check-screen": ([, action, plugin, ...options]) => {
+    if (!plugin?.trim() || plugin.startsWith("--")) return;
+    const request: PluginRequest = { action, plugin };
+    for (let i = 0; i < options.length; i += 2) {
+      const key = options[i], value = options[i + 1];
+      if ((key !== "--file" && key !== "--screen") || !value?.trim() || value.startsWith("--") || Object.hasOwn(request, key.slice(2))) return;
+      request[key.slice(2)] = value;
+    }
+    return { screen: "main", ...request };
+  },
   "check-updates": ([, action, id, ...rest]) => rest.length === 0 ? { action, ...(id ? { id } : {}) } : undefined,
   "storage-show": idRequest,
   "storage-clear": idRequest,
@@ -178,6 +189,14 @@ export async function pluginCli(args: string[]): Promise<number> {
     const tokens = args.filter((_, i) => i !== index && i !== index + 1 && args[i] !== "--json");
     const command = tokens[0];
     const body = pluginRequest(tokens);
+    if (body.action === "check-screen") {
+      const submissionId = process.env[OPEN_SUBMISSION_ENV];
+      if (submissionId !== undefined || process.env.LITZIO_ASSISTANT_CLI !== undefined) {
+        const owner = process.env.LITZIO_HOST_ORIGIN;
+        if (!owner || !submissionId || origin.origin !== new URL(owner).origin) throw new Error("Checking a screen requires the assistant's own Host and current submission ID.");
+        body.submissionId = submissionId;
+      }
+    }
     const health = await fetch(new URL("/daemon/health", origin), { headers: { "X-Litzio-Protocol": DAEMON_PROTOCOL }, redirect: "error", signal: AbortSignal.timeout(5000) });
     if (!health.ok || (await health.json()).protocolVersion !== DAEMON_PROTOCOL) throw new Error("Host protocol check failed");
     dispatched = true;
@@ -185,7 +204,7 @@ export async function pluginCli(args: string[]): Promise<number> {
     const action = String(body.action);
     const timeout = ["update", "reload", "publish", "unpublish", "mirror", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
       ? 600_000 : action.startsWith("source-") ? 60_000 : 30_000;
-    const endpoint = new URL(["file-actions", "notifications"].includes(action) ? "/api/plugin-screens" : "/api/plugins", origin);
+    const endpoint = new URL(["file-actions", "notifications", "check-screen"].includes(action) ? "/api/plugin-screens" : "/api/plugins", origin);
     const observationId = !args.includes("--json") && (["publish", "update", "reload"].includes(String(body.action)) || body.action === "install" && body.source) ? randomUUID() : undefined;
     if (observationId) endpoint.searchParams.set("observationId", observationId);
     const printed = new Set<PluginApplyStage>();
@@ -197,14 +216,14 @@ export async function pluginCli(args: string[]): Promise<number> {
     let response: Response;
     try {
       response = await requestHostJson(endpoint, body, { method: "POST",
-        redirect: "error", signal: waitsForActivation ? undefined : AbortSignal.timeout(timeout) });
+        redirect: "error", signal: waitsForActivation || action === "check-screen" ? undefined : AbortSignal.timeout(timeout) });
     } finally {
       if (observer) clearInterval(observer);
       await observation;
     }
     if (observationId) await readApplyStages(origin, observationId, printed, transfers);
     const value = await response.json();
-    process.stdout.write((args.includes("--json") || command !== "operation" || !value.error ? JSON.stringify({ target: origin.origin, ...value }) : `${value.code ? value.code + ": " : ""}${value.message ?? value.error}`) + "\n");
+    process.stdout.write((args.includes("--json") || command !== "operation" || !value.error ? JSON.stringify(action === "check-screen" ? value : { target: origin.origin, ...value }) : `${value.code ? value.code + ": " : ""}${value.message ?? value.error}`) + "\n");
     return response.ok && (!value.receipt || value.receipt.outcome === "success") ? 0 : 1;
   } catch (error) { process.stdout.write(JSON.stringify({ outcome: dispatched ? "uncertain" : "failure", reason: String(error) }) + "\n"); return 1; }
 }

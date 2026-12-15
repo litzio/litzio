@@ -8,14 +8,14 @@ import { createWindowRequests } from "./window-requests.ts";
 const OPEN_TTL_MS = 30_000;
 
 export function createOpenFileOperation(access: FileAccess, now = Date.now) {
-  const { poll, select } = createWindowRequests(now);
+  const windows = createWindowRequests(now);
 
   function enqueue(input: unknown, submissionWindow: (id: string) => string | undefined): OpenFileReceipt {
     if (!input || typeof input !== "object" || !Object.hasOwn(input, "path")) throw new Error("An absolute file path is required.");
     const { path: target, beside = false, submissionId } = input as Record<string, unknown>;
     if (typeof target !== "string" || !path.isAbsolute(target) || target.includes("\0") || typeof beside !== "boolean" ||
         (submissionId !== undefined && (typeof submissionId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(submissionId)))) throw new Error("Invalid file open request.");
-    const window = select(submissionId, submissionWindow);
+    const window = windows.select("file", submissionId, submissionWindow);
     if (!window) throw new Error("No target Litzio window is available.");
     const requested = path.resolve(target);
     const root = window.roots.find(root => requested !== root.path && inside(root.path, requested));
@@ -31,5 +31,5 @@ export function createOpenFileOperation(access: FileAccess, now = Date.now) {
     return receipt;
   }
 
-  return { poll, enqueue };
+  return { ...windows, enqueue };
 }

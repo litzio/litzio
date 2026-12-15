@@ -7,6 +7,7 @@ import { registerHooks } from "node:module";
 import { DOMImplementation } from "@xmldom/xmldom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { ScreenDiagnostics } from "../src/views/screen-diagnostics.ts";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
@@ -59,6 +60,31 @@ test("screen popovers translate Base UI events into SDK reasons", () => {
   assert.equal(screenPopoverReason(true, "trigger-press"), "other");
 });
 
+test("screen checks wait for quiet, bound history and finish even while invoke is pending", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const diagnostics = new ScreenDiagnostics();
+  const request = { id: "check", revision: "fixture", plugin: "fixture.screen", screen: "main" };
+  const observe = () => new Promise(resolve => diagnostics.observe({ request, deadline: performance.now() + 15_000, finish: resolve }));
+  const quiet = observe();
+  let done = false;
+  void quiet.then(() => { done = true; });
+  t.mock.timers.tick(500);
+  diagnostics.ready();
+  t.mock.timers.tick(450);
+  await diagnostics.invoke("read", async () => {});
+  t.mock.timers.tick(499);
+  await Promise.resolve();
+  assert.equal(done, false);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await quiet, { settled: true, errors: [] });
+  void diagnostics.invoke("read", () => new Promise(() => {}));
+  const limit = observe();
+  diagnostics.record({ kind: "load", message: "old" });
+  for (let i = 0; i < 20; i++) diagnostics.record({ kind: "uncaught", message: "a".repeat(2100) });
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(await limit, { settled: false, errors: Array(20).fill({ kind: "uncaught", message: "a".repeat(2000) }) });
+});
+
 test("an open plugin screen receives the window language and keeps its draft when it changes", async t => {
   const hooks = registerHooks({
     load: (url, context, nextLoad) => url.endsWith(".css")
@@ -66,13 +92,14 @@ test("an open plugin screen receives the window language and keeps its draft whe
       : nextLoad(url, context),
   });
   t.after(() => hooks.deregister());
+  const diagnostics = new ScreenDiagnostics();
   const { PluginScreenCode } = await import("../src/views/PluginScreenCode.tsx");
   const document = new DOMImplementation().createDocument("http://www.w3.org/1999/xhtml", "html");
   const container = document.documentElement!;
   // React DOM needs event registration and focus lookup even for this text-only screen.
   Object.assign(document, { addEventListener() {} });
   Object.assign(container, { addEventListener() {} });
-  const globals = { document, window: { HTMLIFrameElement: class {} }, IS_REACT_ACT_ENVIRONMENT: true };
+  const globals = { document, window: Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }), IS_REACT_ACT_ENVIRONMENT: true };
   for (const [name, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, name, { configurable: true, value });
   }
@@ -93,7 +120,7 @@ test("an open plugin screen receives the window language and keeps its draft whe
   try {
     await i18n.changeLanguage("ko");
     await act(async () => {
-      root.render(<PluginScreenCode code={code} owner="fixture.language"
+      root.render(<PluginScreenCode diagnostics={diagnostics} code={code} owner="fixture.language"
         client={getHostClient()} roots={[]} onOpenScreen={() => false} />);
     });
     await act(async () => { await import(moduleUrl); });

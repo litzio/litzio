@@ -1,9 +1,42 @@
+import type { createWindowRequests } from "./window-requests.ts";
 import { randomUUID } from "node:crypto";
 import type { PluginHost } from "./plugins/plugin-host.ts";
 import type { FileAccess } from "./file-access.ts";
 import { matchesFileAction } from "../shared/plugin-file-actions.ts";
-export async function executeViewOperation(input:unknown,scope:{access:FileAccess;plugins?:PluginHost}) {
- const value=input as {action?:string;screenCode?:boolean;path?:unknown};
+type ViewScope = {
+  access: FileAccess;
+  plugins?: PluginHost;
+  windows?: ReturnType<typeof createWindowRequests>;
+  submissionWindow?: (id: string) => string | undefined;
+};
+
+async function checkScreen(input: Record<string, unknown>, scope: ViewScope) {
+  const id = randomUUID();
+  const receipt = { requestId: id, operation: "plugins.check-screen", version: 1, scope: "host" };
+  const refuse = (code: string, error: string) => ({ code, error, receipt: { ...receipt, outcome: "refused" } });
+  const { plugin, screen = "main", file, submissionId } = input;
+  if (Object.keys(input).some(key => !["action", "plugin", "screen", "file", "submissionId"].includes(key)) ||
+      typeof plugin !== "string" || !plugin.trim() || typeof screen !== "string" || !screen.trim() ||
+      file !== undefined && (typeof file !== "string" || !file.trim() || file.includes("\0")) ||
+      submissionId !== undefined && (typeof submissionId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(submissionId))) {
+    return refuse("invalid_request", "Expected a plugin ID, optional screen ID and file path.");
+  }
+  const revision = scope.plugins?.screenRevision(plugin, screen);
+  if (!revision) return refuse("screen_unavailable", "The plugin or screen is missing, disabled or not ready.");
+  const window = scope.windows?.select("screen", submissionId, id => scope.submissionWindow?.(id));
+  if (!window || !scope.windows) return refuse("no_window", "No target Litzio window is available.");
+  const waiting = scope.windows.checkScreen(window, { id, plugin, screen, revision, file });
+  if (!waiting) return refuse("window_busy", "This window is already checking a screen.");
+  const reply = await waiting;
+  if (!reply) return { code: "window_timeout", error: "The window did not respond in time. It may be hidden or minimized.",
+    receipt: { ...receipt, outcome: "failure" } };
+  if ("code" in reply) return refuse(reply.code, reply.error);
+  return { plugin, screen, revision, ...reply, receipt: { ...receipt, outcome: "success" } };
+}
+
+export async function executeViewOperation(input:unknown,scope:ViewScope) {
+ const value=input as {action?:string;screenCode?:boolean;path?:unknown;openWindow?:unknown;openTake?:boolean};
+ if (value?.action === "check-screen") return { ...await checkScreen(value, scope) };
  if (value?.action === "file-actions") {
    const path = value.path;
    if (Object.keys(value).some(key => !["action", "path"].includes(key)) || typeof path !== "string" || !path.trim() || /[/\\]$/.test(path) || path.includes("\0")) {
@@ -20,6 +53,9 @@ export async function executeViewOperation(input:unknown,scope:{access:FileAcces
    return { notifications: scope.plugins?.viewNotifications() ?? [],
      receipt: { requestId: randomUUID(), operation: "plugins.notifications", version: 1, scope: "host", outcome: "success" } };
  }
- if(value?.action!=="screens" || Object.keys(value).some(key=>!["action","screenCode"].includes(key)))throw new Error("Invalid screen request");
- return {screens:scope.plugins?.viewScreens(value.screenCode!==false)??[],...(value.screenCode === false ? {notifications: scope.plugins?.viewNotifications() ?? []} : {}),receipt:{requestId:randomUUID(),operation:"plugins.screens",version:1,scope:"host",outcome:"success"}};
+ if (value?.action !== "screens" || Object.keys(value).some(key => !["action","screenCode","openWindow","openTake"].includes(key)) ||
+     (value.openWindow !== undefined || value.openTake !== undefined) &&
+       (value.screenCode !== false || typeof value.openWindow !== "string" || typeof value.openTake !== "boolean")) throw new Error("Invalid screen request");
+ const check = value.openWindow !== undefined ? scope.windows?.pollScreen(value.openWindow, value.openTake === true) : undefined;
+ return {...(check ? { check } : {}), screens:scope.plugins?.viewScreens(value.screenCode!==false)??[],...(value.screenCode === false ? {notifications: scope.plugins?.viewNotifications() ?? []} : {}),receipt:{requestId:randomUUID(),operation:"plugins.screens",version:1,scope:"host",outcome:"success"}};
 }
