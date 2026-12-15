@@ -10,6 +10,7 @@ import { ACP_AUTH_REQUIRED, ProviderConnections } from "./provider-connections.t
 import type { ProviderCliRequest } from "./provider-updates.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { AssistantConversations, AssistantModelUnavailable, conversationForDisplay } from "./assistant-conversations.ts";
+import { AssistantConversationIndex } from "./assistant-conversation-index.ts";
 import { conversationField } from "./provider-daemon-log.ts";
 import { providerReads } from "./provider-reads.ts";
 
@@ -64,9 +65,9 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   };
   let conversations: AssistantConversations | undefined;
   let mcpBase: string | undefined;
-  const history = () => {
+  const history = (initial?: ReturnType<typeof AssistantConversationIndex.open>) => {
     if (!conversations) {
-      conversations = new AssistantConversations(providerConnection(), access, () => plugins?.host, recheckProvider);
+      conversations = new AssistantConversations(providerConnection(), access, () => plugins?.host, recheckProvider, initial);
     }
     conversations.mcp.base = mcpBase ?? options?.origin?.();
     return conversations;
@@ -128,13 +129,14 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),
     cancelProviderLogin: (args?: { provider?: string }) => providerConnection().updates.cancel(cli(args)),
     assistantConversations: (args: any) => {
-      if (args.submissionId) return history().submission(args.submissionId);
+      if (args.submissionId) return checkHistory().submission(args.submissionId);
       if (!args.id) {
         const selected = args.provider === undefined ? undefined : provider(args);
-        return history().listWithActivity(selected);
+        if (conversations) return history().listWithActivity(selected);
+        const initial = AssistantConversationIndex.open(providerConnection().cwd);
+        return history(initial).listWithActivity(selected, initial.entries ?? []);
       }
-      const conversation = history().current(args.id);
-      return conversation;
+      return checkHistory().current(args.id);
     },
     assistantConversation: async (args: any): Promise<any> => {
       if (args.action === "upload-image") {
@@ -228,7 +230,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       return result;
     }
     if (!Object.hasOwn(assistantOperations, operation)) throw new Error("Unknown assistant operation.");
-    if (operation === "assistantConversations" || operation === "assistantConversation") checkHistory();
+    if (operation === "assistantConversation") checkHistory();
     let result:any = await assistantOperations[operation as keyof typeof assistantOperations](args);
     if(result?.turns)result=conversationForDisplay(result);
     else if(result?.conversation)result={...result,conversation:conversationForDisplay(result.conversation)};

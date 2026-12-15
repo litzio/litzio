@@ -158,9 +158,10 @@ export class AssistantConversations {
   private sendKey(provider: AiProvider, id?: string) { return providerEngine(provider) === "acp" ? provider : id ?? "new"; }
   private get plugins() { return this.pluginHost?.(); }
 
-  constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined, private recheck?: (provider: AiProvider) => void) {
-    this.index = new AssistantConversationIndex(connection.cwd);
-    this.attachments = new AssistantAttachments(connection.cwd, this.index);
+  constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined, private recheck?: (provider: AiProvider) => void,
+    initial = AssistantConversationIndex.open(connection.cwd)) {
+    this.index = initial.index;
+    this.attachments = new AssistantAttachments(connection.cwd, initial);
     for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
       const acp = connection.acp(provider);
       acp.on("update", (params: SessionNotification) => this.copilotUpdate(provider, params));
@@ -233,12 +234,13 @@ export class AssistantConversations {
 
   get tools() { return [...documentTools, questionTool, ...(this.plugins ? [...pluginTools, ...pluginOperationTools] : [])]; }
   readonly mcp = new AssistantMcp(() => this.tools, params => this.executeTool(params));
+  // Restoring a conversation relies on preparing the provider workspace here.
   list(): ConversationIndexEntry[] {
     this.connection.environment();
     return this.attachments.readIndex() ?? [];
   }
-  listWithActivity(provider?: AiProvider): AssistantConversationListEntry[] {
-    return this.list()
+  listWithActivity(provider?: AiProvider, entries = this.attachments.readIndex() ?? []): AssistantConversationListEntry[] {
+    return entries
       .filter(info => !provider || conversationProvider(info) === provider)
       .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
       .map(({ attachments: _attachments, ...info }) => {
