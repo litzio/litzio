@@ -22,7 +22,7 @@ export type Info = {
   preset?: Preset;
   timeColumn?: string;
   excluded?: ({ name: string; reason: "empty" } | { name: string; reason: "text"; row: number })[];
-  receipt: { revision: string; definitionRevision?: string };
+  receipt: { path: string; revision: string; sourceStamp: string; definitionRevision?: string };
   conversion: { state: "partial" | "ready"; bytes?: number; size?: number };
   groups: { name?: string; axis: { name: string; start: number; end: number }; signals: { name: string }[] }[];
 };
@@ -67,6 +67,16 @@ async function request({ client }: Source, body: object, signal?: AbortSignal) {
 
 export function info(source: Source, signal?: AbortSignal): Promise<Info> {
   return request(source, { action: "info", ...target(source), remember: source.reader ? false : undefined }, signal);
+}
+
+// Only an Explorer relocation can change the requested path of an open viewer.
+export function checkInput(previous: Info, next: Info, path: string) {
+  const before = previous.receipt, after = next.receipt;
+  const sameFile = before.path === path ? before.revision === after.revision
+    : !!before.sourceStamp && before.sourceStamp === after.sourceStamp;
+  if (after.path !== path || !sameFile || before.definitionRevision !== after.definitionRevision) {
+    throw new QueryError("changed", "changed");
+  }
 }
 
 export async function inspect(source: Source, preview = false): Promise<Info | Preview> {
@@ -116,7 +126,7 @@ export type Candidate = (
   | { source: "user" }
   | { source: "plugin"; plugin: string; pluginName: string; id: string; label: string }
 ) & { name: string; preset: Preset; matched: string[]; missing: string[] };
-export type PresetList = { candidates: Candidate[]; invalid: string[]; receipt: Info["receipt"] };
+export type PresetList = { candidates: Candidate[]; invalid: string[]; receipt: Pick<Info["receipt"], "revision"> };
 
 export type SavedReading = Reading & { name: string; label?: string; pluginName?: string; csv: Csv };
 

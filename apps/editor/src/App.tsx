@@ -142,6 +142,10 @@ type CloseRequest = { id: string; kind: "document"; session: EditorSession }
   | { id: string; kind: "screen"; title: string; lifetime: AbortSignal };
 type ScreenUnsaved = { lifetime: AbortSignal } & NonNullable<Parameters<ScreenSetUnsaved>[1]>;
 
+function viewerPath(tab: ViewTab) {
+  return tab.series?.path ?? tab.pdf ?? tab.html;
+}
+
 export function App() {
   return <NotificationProvider><EditorApp /></NotificationProvider>;
 }
@@ -498,7 +502,7 @@ function EditorApp() {
     ? screenFileTabTitle(tab.screen, screenFileNames.get(tab.fileTarget.path)!)
     : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
-    id: tab.id, path: tab.fileTarget?.path ?? tab.series?.path ?? tab.pdf ?? tab.html ?? tab.root,
+    id: tab.id, path: tab.fileTarget?.path ?? viewerPath(tab) ?? tab.root,
     icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
@@ -1332,6 +1336,10 @@ function EditorApp() {
       tabClient === screenClient && screenClient === hostConnection.getScreenClient() && screenClient.url("/") === client.url("/");
     const affectedScreens = viewTabs.filter((tab): tab is ScreenTab & { fileTarget: NonNullable<ScreenTab["fileTarget"]> } =>
       !!tab.screen && !!tab.fileTarget && (isFolder || tab.fileTarget.path === entry.path));
+    const affectedViewers = viewTabs.flatMap(tab => {
+      const path = viewerPath(tab);
+      return path && sameConnection(tab.client) && (isFolder || path === entry.path) ? [{ tab, path }] : [];
+    });
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
     owner?.suspendRecovery();
@@ -1357,7 +1365,7 @@ function EditorApp() {
         unsavedScreenPaths = affectedScreens.filter(tab => sameConnection(tab.client) && screenUnsavedRef.current.has(tab.id))
           .map(tab => tab.fileTarget.path);
         protectedPaths = [...new Set([...unsaved.map(tab => tab.path), ...unsavedScreenPaths])];
-        cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path),
+        cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path), ...affectedViewers.map(view => view.path),
           ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
       }
       if (action === "rename" && entry.kind === "image") {
@@ -1446,11 +1454,10 @@ function EditorApp() {
             current = { ...current, fileTarget: { ...tab.fileTarget, path },
               fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
           }
-          if (!destinationFolder) return current;
-          if (tab.series?.path === entry.path) return { ...current, label: splitDocumentPath(path).name, series: { ...tab.series, path } };
-          if (tab.pdf === entry.path) return { ...current, pdf: path };
-          if (tab.html === entry.path) return { ...current, html: path };
-          return current;
+          if (viewerPath(tab) !== entry.path) return current;
+          const moved = { ...current, root, label: splitDocumentPath(path).name };
+          if (tab.series) return { ...moved, series: { ...tab.series, path } };
+          return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
         }));
         if (destinationFolder) {
           folders.refreshParents(path);
@@ -1472,6 +1479,11 @@ function EditorApp() {
           navigate({ type: "close", id: tab.id });
           return tab.id;
         }));
+        for (const { tab, path } of affectedViewers) {
+          if (!sameConnection(tab.client) || isFolder && !confirmedPaths.includes(path)) continue;
+          navigate({ type: "close", id: tab.id });
+          closedScreens.add(tab.id);
+        }
         setViewTabs(previous => previous.filter(tab => !closedScreens.has(tab.id)).map(tab => sameConnection(tab.client) && tab.currentFile &&
           (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? withScreenCurrentFile(tab) : tab));
       }
@@ -1620,7 +1632,7 @@ function EditorApp() {
       window.close();
       return;
     }
-    const readOnlyPath = tab.series?.path ?? tab.pdf ?? tab.html;
+    const readOnlyPath = viewerPath(tab);
     if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath, series: !!tab.series });
     if (tab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(tab.screen, tab.fileTarget) });
     setViewTabs(previous => previous.filter(current => current.id !== tab.id));
@@ -2064,7 +2076,7 @@ function EditorApp() {
 
   function seriesClient(path: string) {
     return tabs.find(tab => tab.path === path)?.client ??
-      viewTabs.find(tab => (tab.series?.path ?? tab.pdf ?? tab.html) === path)?.client ?? getHostClient();
+      viewTabs.find(tab => viewerPath(tab) === path)?.client ?? getHostClient();
   }
 
   const { openSeries, dialog: seriesDialog } = useOpenSeries({

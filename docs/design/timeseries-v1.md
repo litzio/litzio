@@ -68,7 +68,7 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 
 성공은 HTTP 200이다. CLI의 `info`는 현재 변환 상태를 바로 반환한다. `view`와 `measure`는 부분 응답 또는 측정의 `converting` 거절을 받으면 같은 Host에 `info`로 진행 상태를 조회한다. 변환 중에는 stderr로 진행 상황을 알리고, 변환이 끝나면 원래 질의를 다시 보낸다. 두 명령은 `ready` 결과만 stdout에 JSON 한 건으로 출력하고 0으로 종료한다. 다른 거절이나 오류가 발생하면 대기를 끝내고 실패를 알린다.
 
-- `receipt`는 operation, outcome(`success`), 요청 path, revision, reused를 담는다. revision은 정규 경로·크기·수정 시각의 해시다. reused는 완성된 변환본을 다시 읽었는지 나타낸다.
+- `receipt`는 operation, outcome(`success`), 요청 path, revision, reused를 담는다. revision은 정규 경로·크기·수정 시각의 해시다. CSV와 해석기의 `info` 성공 receipt에는 크기와 나노초 단위 수정 시각의 해시 `sourceStamp`도 있다. 열린 탭의 파일 경로를 탐색기에서 변경한 경우에만 이전 경로와 새 경로의 `sourceStamp`와 정의 파일 revision을 대조한다. 같은 경로의 조회와 변환본 캐시는 경로를 포함한 revision을 사용한다. reused는 완성된 변환본을 다시 읽었는지 나타낸다.
 - `conversion`은 state, bytes(공개한 부분까지의 원본 바이트 수), size(전체 크기)를 담는다. 첫 호출은 앞부분을 변환한 뒤 응답한다. `partial`이면 같은 Host에서 같은 파일과 축으로 다시 조회한다. 뒷부분 검증에 실패하면 다음 조회가 오류를 반환하며 앞선 부분 결과는 폐기한다. `ready`에서 전체 결과가 확정된다.
 - `csv`와 `timeColumn`은 확정한 설정이다. 행 번호 축에서는 timeColumn을 생략하고 axis.name은 row다. `excluded`는 `{name,reason:"text",row}`(첫 문자 값의 파일 줄 번호) 또는 `{name,reason:"empty"}` 배열이다. 이후 조회에서 제외 목록이 늘어나면 해당 신호의 부분 결과를 버린다. 제외 신호를 지정하면 `column`과 해당 제외 사유를 준다.
 - `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다.

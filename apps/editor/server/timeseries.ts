@@ -92,8 +92,9 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
       const remember = choice && r.remember !== false && r.action !== "preset-list" ? () => memory.remember(choice) : undefined;
       const prepared = await cache.prepareReader({ file, reader, definition, definitionRevision }, check, remember, r.action === "definition");
       try {
-        const receipt = { ...target, definition, definitionRevision, reused: prepared.reused };
-        prepared.verify();
+        const sourceStamp = prepared.verify();
+        const receipt = { ...target, definition, definitionRevision, reused: prepared.reused,
+          ...(r.action === "info" && { sourceStamp }) };
         if (r.action === "definition") { remember!(); return { code: undefined, receipt, definition }; }
         if (r.action === "preset-list") {
           if (!presets) throw new Error("Missing preset directory");
@@ -165,9 +166,10 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
     try {
       const { snapshot: s, size, revision, reused } = prepared;
       const data = input.action === "info" ? undefined : await query(cache, input, s, prepared.files, s.bytes < size);
-      prepared.verify();
+      const sourceStamp = prepared.verify();
       return {
-        receipt: { operation, outcome: "success", path: input.path, revision, reused },
+        receipt: { operation, outcome: "success", path: input.path, revision, reused,
+          ...(input.action === "info" && { sourceStamp }) },
         csv: s.csv, timeColumn: s.names[s.axis], excluded: s.excluded,
         conversion: { state: s.bytes === size ? "ready" : "partial", bytes: s.bytes, size },
         groups: [{

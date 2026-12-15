@@ -5,7 +5,7 @@ import { SelectControl } from "../components/ui/settings.tsx";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import { presetNames, memory, info, inspect, QueryError, type Info, type Preset, type Preview, type Reading, type Source } from "./api.ts";
+import { presetNames, memory, info, inspect, checkInput, type Info, type Preset, type Preview, type Reading, type Source } from "./api.ts";
 import { problem, useProgress } from "./useSeries.ts";
 import { manualColors } from "./draw.ts";
 import { Charts } from "./Charts.tsx";
@@ -27,7 +27,7 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
   const source = useMemo(() => ({ client, path, reader: current?.initial.reader, definition: current?.initial.definition, csv: current?.initial.csv, timeColumn: current?.timeColumn }), [client, path, current]);
 
   function open(next: Info, reading: Reading, preset?: Preset) {
-    if (current && next.receipt.revision !== current.initial.receipt.revision) throw new QueryError("changed", "changed");
+    if (current) checkInput(current.initial, next, path);
     if (preset) {
       setManual(manualColors(preset));
       setDisplayNames(presetNames(preset));
@@ -105,14 +105,14 @@ function Session({ current, source, settings, change, apply, ...props }: {
   correct(message: string): void;
 }) {
   const { t } = useTranslation();
-  const { snapshot, error } = useProgress(source, current.initial);
+  const { snapshot, moved, error } = useProgress(source, current.initial);
   const { axis, signals } = snapshot.groups[0];
   if (error) return <>{settings()}<div role="alert">{error}</div></>;
-  return <Charts {...props} source={source} snapshot={snapshot} preset={current.preset} switchAxis={apply}
+  return <Charts {...props} loading={props.loading || moved} source={source} snapshot={snapshot} preset={current.preset} switchAxis={apply}
     header={<>
       {snapshot.reader ? null : snapshot.csv?.axis ? <span>{t("Row number")}</span> : <label>
         {t("Time axis")}
-        <SelectControl compact disabled={props.loading} value={axis.name} onValueChange={change}
+        <SelectControl compact disabled={props.loading || moved} value={axis.name} onValueChange={change}
           options={[axis, ...signals].map(({ name }) => ({ value: name, label: name }))} />
       </label>}
       {settings(snapshot.conversion.state === "ready")}

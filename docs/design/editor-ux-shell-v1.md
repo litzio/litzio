@@ -215,7 +215,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, plugin screens, Workflows and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, HTML, [time series](timeseries-viewer-v1.md), plugin screens, Workflows and [conversation tabs](#assistant-conversation-tabs-2349). Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document, PDF, HTML, time series and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -460,7 +460,7 @@ changes when the folder contains a file opened in an unsaved screen.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
 and asks the user to close and confirm again. Incomplete bounded state inspection disables the
-move rather than authorizing an unchecked folder. Success closes its saved tabs, removes matching local recovery records and refreshes loaded
+move rather than authorizing an unchecked folder. Success closes tabs only for paths the Host confirms inside the trashed folder, removes matching local recovery records and refreshes loaded
 parent listings. Focus moves to the next surviving row, the preceding row, or the Root toggle.
 Opened Root preferences are unchanged; descendant cache entries are no longer reachable.
 A failed or interrupted OS call may have moved some items: retain tabs/recovery and tell the
@@ -496,11 +496,15 @@ defines the same-window boundary and other-window Save conflicts.
 Deletion names the file and distinguishes permanent deletion in Vite from OS Trash on
 the HTTP daemon and Desktop. A dirty document or file-action screen for the file adds a warning
 about unsaved changes and uses Delete and discard changes. Cancel has initial focus. The shared danger confirmation blocks
-dismissal while pending and keeps failures visible. Success closes the deleted document's tab,
+dismissal while pending and keeps failures visible. Success closes the deleted file's tabs,
 removes all local recovery records for that path and focuses the adjacent visible tree item (next,
 then previous; the folder disclosure if empty). An inactive deletion leaves the active tab intact.
 
-Rename updates open tab paths, session locators and matching recovery record/snapshot paths
+Rename updates open tab paths and titles, including case-only changes. The final extension is preserved.
+Opening the new path selects the existing viewer tab. A different file at the old path opens separately.
+PDF reloads at the same page and zoom, HTML reloads from the new location, and the
+[time series viewer](timeseries-viewer-v1.md) keeps its reading settings and graph state.
+For documents, Rename updates session locators and matching recovery record/snapshot paths
 without rereading the file or replacing its Tiptap editor. Unsaved content, property drafts, selection
 and Undo/Redo remain. Existing Figure NodeViews, future image uploads and asset callbacks read
 the new locator. Both operations update remembered tab navigation and loaded parent listings.
@@ -519,7 +523,8 @@ Drag a file onto a folder row within its opened folder tree, or onto an opened f
 heading or the Explorer's empty area to move it to its own opened root. A valid target
 uses the same interaction-color highlight as the document drop area. The shared native
 drag session still opens eligible files when dropped in the document area. The move
-refreshes both parents and reveals the destination in the Explorer. The notification
+refreshes both parents and reveals the destination in the Explorer. Open PDF, HTML and time series
+tabs follow the destination with the same viewer behavior as Rename. The notification
 center asks the user to save a dirty document before moving it and reports successful
 moves with any updated or skipped documents. [Host operation](filesystem-host-boundary-v1.md#file-move-2201) ·
 [tab and recovery behavior](editing-session-save-v1.md#explorer-file-move-2201).
