@@ -506,6 +506,45 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await page.evaluate(async()=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme('light',false);});
   }
   const serviceUrl = dialog.getByRole("textbox", { name: "Service URL", exact: true });
+  const limit = dialog.getByRole("spinbutton", { name: "Limit", exact: true });
+  const saves = [];
+  let resumeLimit;
+  const holdLimit = new Promise(resolve => { resumeLimit = resolve; });
+  await page.route("**/api/plugins", async route => {
+    const data = route.request().postDataJSON();
+    if (data?.action === "settings") {
+      saves.push(data.settings);
+      if (data.settings.limit === 2) await holdLimit;
+    }
+    await route.continue();
+  });
+  await serviceUrl.focus();
+  await serviceUrl.press("Tab");
+  await limit.press("Tab");
+  await limit.fill("1");
+  await limit.press("Tab");
+  await expect(limit).toHaveAccessibleDescription("Saved");
+  await limit.fill("2");
+  await limit.press("Tab");
+  await expect.poll(() => saves.at(-1)?.limit).toBe(2);
+  await limit.focus();
+  await limit.press("Tab");
+  await limit.fill("1");
+  await limit.press("Tab");
+  await limit.fill("");
+  await limit.press("Tab");
+  // Each queued save restarts the plugin. Wait for the last write before checking its feedback.
+  const cleared = page.waitForResponse(response => {
+    const request = response.request();
+    if (!response.url().endsWith("/api/plugins") || request.method() !== "POST") return false;
+    const data = request.postDataJSON();
+    return data.action === "settings" && !Object.hasOwn(data.settings, "limit");
+  });
+  resumeLimit();
+  expect((await cleared).ok()).toBe(true);
+  await expect(limit).toHaveAccessibleDescription("Saved");
+  expect(saves).toEqual([{ limit: 1 }, { limit: 2 }, { limit: 1 }, {}]);
+  await page.unroute("**/api/plugins");
   await serviceUrl.fill("https://fixture.example.test/service");
   const check = dialog.getByRole("button", { name: "Check connection", exact: true });
   let invokes = 0;
@@ -557,7 +596,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   } finally {
     resumeRestart();
   }
-  await expect(dialog.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(serviceUrl).toHaveAccessibleDescription("Saved");
   await expect(dialog.getByRole("status").filter({ hasText: /^Fixture connected$/ })).toBeVisible();
   await page.unroute("**/api/plugins");
   await serviceUrl.fill("");
@@ -569,7 +608,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   if (screenshots) await page.screenshot({ path: "tmp/plugin-settings-1407/error-1440.png", mask: [page.locator(".activity-bar-status")] });
   await serviceUrl.fill("https://fixture.example.test/service");
   await serviceUrl.press("Tab");
-  await expect(dialog.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(serviceUrl).toHaveAccessibleDescription("Saved");
   await dialog.getByText("Simulate failure", { exact: true }).hover();
   await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText("Simulates service availability");
   const externalSave = await page.request.post(await page.evaluate(() => location.origin + "/api/plugins"), { headers: { Connection: "close", Origin: await page.evaluate(() => location.origin) }, data: { action: "settings", id: "fixture.vite", settings: { serverUrl: "https://fixture.example.test/updated" } } });
@@ -578,7 +617,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(serviceUrl).toHaveValue("https://fixture.example.test/updated");
   await serviceUrl.fill("https://fixture.example.test/service");
   await serviceUrl.press("Tab");
-  await expect(dialog.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(serviceUrl).toHaveAccessibleDescription("Saved");
   await dialog.getByRole("switch", { name: "Simulate failure", exact: true }).click();
   await expect(check).toBeEnabled();
   await check.click();

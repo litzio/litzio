@@ -484,10 +484,10 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
   const edits = useRef<Record<string, number>>({});
   const saved = useRef(plugin.settings ?? {});
   const dirty = useRef(new Set<string>());
-  const pendingSaves = useRef(0);
+  const pendingSaves = useRef(new Map<string, { value: unknown; edit: number }>());
   useEffect(() => {
     const settings = plugin.settings ?? {};
-    if (!pendingSaves.current) saved.current = settings;
+    if (!pendingSaves.current.size) saved.current = settings;
     setDraft(d => {
       const next = { ...d };
       for (const key of new Set([...Object.keys(d), ...Object.keys(settings)])) {
@@ -499,11 +499,23 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
   const errors = useRef<Record<string, string>>({});
   const queue = useRef(Promise.resolve());
   const save = (key: string, value: unknown) => {
-    const edit = edits.current[key];
-    ++pendingSaves.current;
+    const pending = pendingSaves.current.get(key);
+    if (pending && pending.value === value) {
+      pending.edit = edits.current[key];
+      setStates(s => ({ ...s, [key]: { status: "Saving…" } }));
+      return;
+    }
+    if (!pending && saved.current[key] === value && !errors.current[key]) {
+      dirty.current.delete(key);
+      return;
+    }
+    const request = { value, edit: edits.current[key] };
+    pendingSaves.current.set(key, request);
     setStates(s => ({ ...s, [key]: { status: "Saving…" } }));
     queue.current = queue.current.then(async () => {
-      const settings = { ...saved.current, [key]: value };
+      const settings = { ...saved.current };
+      if (value === undefined) delete settings[key];
+      else settings[key] = value;
       try {
         await change("settings", { id: plugin.id, settings });
         saved.current = settings;
@@ -511,8 +523,10 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
           if (field === key || !dirty.current.has(field)) delete errors.current[field];
         }
         setStates(s => Object.fromEntries(Object.entries(s).map(([field, state]) => [field, state.error && !errors.current[field] ? {} : state])));
-        if (edits.current[key] === edit) dirty.current.delete(key);
-        if (edits.current[key] === edit) setStates(s => ({ ...s, [key]: { status: "Saved" } }));
+        if (edits.current[key] === request.edit) {
+          dirty.current.delete(key);
+          setStates(s => ({ ...s, [key]: { status: "Saved" } }));
+        }
       } catch (e) {
         const issues = e instanceof PluginSettingsError ? e.settingsIssues : [];
         const messages: Record<string, string> = {};
@@ -523,12 +537,14 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
         }
         if (!Object.keys(messages).length) messages[key] = i18n.t(settingsErrorMessage("unknown"));
         Object.assign(errors.current, messages);
-        if (edits.current[key] === edit) setStates(s => {
+        if (edits.current[key] === request.edit) setStates(s => {
           const next = { ...s, [key]: {} };
           for (const [field, error] of Object.entries(messages)) next[field] = { error };
           return next;
         });
-      } finally { --pendingSaves.current; }
+      } finally {
+        if (pendingSaves.current.get(key) === request) pendingSaves.current.delete(key);
+      }
     });
   };
   const ready = async () => { let pending; do { pending = queue.current; await pending; } while (pending !== queue.current); return Object.keys(errors.current).length ? false : JSON.stringify(saved.current); };
@@ -543,9 +559,9 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
           invalid={!!state?.error} describedBy={state?.error ? `${id}-error` : undefined} onChange={value => { dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); save(key, value); }} /> :
           ["string", "number", "integer"].includes(field.type ?? "") ? <Row label={<label htmlFor={id}><SettingLabel title={field.title ?? key} description={field.description} /></label>} description={feedback}>
             <Input {...common} disabled={busy} type={field.type === "string" ? "text" : "number"} value={String(draft[key] ?? "")} onChange={event => { const value = event.target.value; dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); setStates(s => ({ ...s, [key]: {} })); }} onBlur={event => {
-              const value = field.type === "string" ? event.target.value : Number(event.target.value);
-              if (saved.current[key] !== value || errors.current[key]) save(key, value);
-              else dirty.current.delete(key);
+              if (!dirty.current.has(key)) return;
+              const value = event.target.value;
+              save(key, field.type === "string" ? value : value === "" ? undefined : Number(value));
             }} /></Row> : null}
       </div>;
     })}
