@@ -55,20 +55,29 @@ export function ViewWorkspace({ check, roots = [], id, root, owner, screen, tabT
     };
     // Observe explicit Host reload/disable, including changes made by CLI/assistant.
     // This never watches files or triggers a reload, and does not transfer source on each check.
+    let observation = 0;
     const observe = async () => {
+      // A visibility change supersedes both the timer and any in-flight observation.
+      clearTimeout(timer);
+      const currentObservation = ++observation;
+      if (document.visibilityState !== "visible") return;
       try {
         const next = await viewRequest(client, { action: "screens", screenCode: false }, controller.signal);
+        if (currentObservation !== observation) return;
         const nextScreen = next.screens?.find(s => s.plugin === owner && s.id === screen.id);
         if (!controller.signal.aborted && (nextScreen?.codeRevision !== observed?.codeRevision || nextScreen?.activation !== observed?.activation)) {
           if (!nextScreen) setCatalog(undefined);
           refresh();
         }
       } catch { /* Connection registry owns availability; keep retrying only this connection. */ }
-      if (!controller.signal.aborted) timer = setTimeout(observe, 2000);
+      if (!controller.signal.aborted && currentObservation === observation) timer = setTimeout(observe, 2000);
     };
     refreshScreen.current = refresh;
     refresh(); window.addEventListener("plugins-changed", refresh);
-    if (screen.entry) timer = setTimeout(observe, 2000);
+    if (screen.entry) {
+      document.addEventListener("visibilitychange", observe, { signal: controller.signal });
+      if (document.visibilityState === "visible") timer = setTimeout(observe, 2000);
+    }
     return () => { refreshScreen.current = undefined; controller.abort(); clearTimeout(timer); window.removeEventListener("plugins-changed", refresh); };
   }, [client, owner, current, canReadCatalog, screen.id]);
   const contribution = catalogClient === client ? catalog?.screens?.find(s => s.plugin === owner && s.id === screen.id) : undefined;

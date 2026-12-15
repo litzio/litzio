@@ -15,6 +15,12 @@ export function useWorkflowRuns(client: HostClient, enabled: boolean, visible: b
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<{ id: number; message: UiMessage }>();
   const [saveNotice, setSaveNotice] = useState<{ id: number; name: string }>();
+  const [windowVisible, setWindowVisible] = useState(() => document.visibilityState === "visible");
+  useEffect(() => {
+    const update = () => setWindowVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
   const changing = useRef(false);
   const nextProblem = useRef(0);
   useEffect(() => {
@@ -31,12 +37,13 @@ export function useWorkflowRuns(client: HostClient, enabled: boolean, visible: b
       } catch {
         if (!abort.signal.aborted) setUnavailable(true);
       } finally {
-        if (!abort.signal.aborted) timer = setTimeout(poll, visible ? VISIBLE_POLL_INTERVAL : BACKGROUND_POLL_INTERVAL);
+        if (!abort.signal.aborted) timer = setTimeout(poll, visible && windowVisible ? VISIBLE_POLL_INTERVAL : BACKGROUND_POLL_INTERVAL);
       }
     };
-    void poll();
+    if (windowVisible) void poll();
+    else timer = setTimeout(poll, BACKGROUND_POLL_INTERVAL);
     return () => { clearTimeout(timer); abort.abort(); };
-  }, [client, enabled, revision, visible]);
+  }, [client, enabled, revision, visible, windowVisible]);
 
   // A submitted action can finish after its task tab has closed. The window still owns its feedback.
   async function perform(change: WorkflowChange, inForm = false): Promise<{ applied: boolean; runId?: string; issue?: UiMessage }> {
@@ -62,7 +69,7 @@ export function useWorkflowRuns(client: HostClient, enabled: boolean, visible: b
   return {
     runs: enabled && snapshot?.client === client ? snapshot.runs : undefined,
     unavailable: !enabled || unavailable,
-    revision,
+    revision, windowVisible,
     perform, pending, problem, saveNotice,
     noteAutomaticStartDisabled(name: string) {
       setSaveNotice(previous => ({ id: (previous?.id ?? 0) + 1, name }));

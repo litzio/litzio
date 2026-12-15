@@ -54,6 +54,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(installedPlugin).toBeVisible();
   await closeSettingsDialog(page);
   await expect(stop).toBeVisible(); // The fake provider leaves the turn running.
+  await page.clock.install();
   await installedScreen.click();
   const workspace = page.getByTestId("view-workspace");
   await workspace.getByRole("button", { name: "Count: 0", exact: true }).click();
@@ -168,7 +169,39 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await sidebar.getByTestId("folder").getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
   await forgetConversation();
-  await managePlugin({ action: "unregister", id: "fixture.vite" });
+  // Keep the plugin mounted alongside Workflows. Only approval polling continues while hidden.
+  const definitions = page.waitForResponse(response => response.url() === origin + "/api/workflows"
+    && response.request().postDataJSON().action === "list");
+  await activityBar.getByRole("button", { name: "Workflows", exact: true }).click();
+  await definitions;
+  await expect(page.getByRole("tabpanel", { name: "Workflows" })).toBeVisible();
+  const visibility = value => page.evaluate(value => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, value);
+  const reads = [];
+  const record = request => {
+    if (request.url() === origin + "/api/workflows") reads.push(request.postDataJSON().action);
+    if (request.url() === origin + "/api/plugin-screens" && request.postDataJSON().screenCode === false
+      && !request.postDataJSON().openWindow) reads.push("observe");
+  };
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
+  try {
+    page.on("request", record);
+    await visibility("hidden");
+    await managePlugin({ action: "unregister", id: "fixture.vite" });
+    await page.clock.fastForward(14999);
+    expect(reads).toEqual([]);
+    await page.clock.fastForward(1);
+    await expect.poll(() => reads.slice()).toEqual(["runs"]);
+    await visibility("visible");
+    await expect.poll(() => reads.slice().sort()).toEqual(["list", "observe", "runs", "runs"]);
+    await expect(workspace).toContainText("Unavailable");
+  } finally {
+    page.off("request", record);
+    await page.clock.resume();
+  }
+  await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
   await page.setViewportSize(originalViewport);
   await page.reload();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
