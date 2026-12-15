@@ -47,6 +47,8 @@ async (page, { expect, screenshots }) => {
   await editor.click();
   await page.keyboard.type('Settings verification. ');
   await opener.click();
+  // Let Settings take initial focus before the nested dialog tests its own focus return.
+  await expect(settings.getByRole('button', { name: 'Appearance & language' })).toBeFocused();
   const recovery = settings.getByRole('button', { name: 'Saving & recovery', exact: true });
   await recovery.click();
   const clear = settings.getByRole('button', { name: 'Clear all recovery records…', exact: true });
