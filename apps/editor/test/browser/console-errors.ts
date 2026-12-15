@@ -41,7 +41,8 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "assistant": [{ status: 503, pathname: "/api/assistant/diagnostics", minimum: 1, description: "usage tooltip failure remains local and does not block chat" }, { status: 503, pathname: "/api/assistant/conversations", minimum: 1, description: "lost submission response leaves acceptance uncertain" }, { status: 503, pathname: "/api/assistant/skills", minimum: 1, description: "skill catalog failure is shown in the candidate list" }, { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" }],
   "assistant-settings": [{ status: 503, pathname: "/api/assistant/settings", minimum: 1, description: "automatic save failure is localized and a later change can save" }],
   "assistant-ready": [
-    { status: 404, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a failed restore keeps the queued message for manual retry" },
+    { status: 404, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "failed restores retain a queued send or an editable draft" },
+    { status: 400, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "the Host closes and requires the panel and tab to resume after restart" },
     { status: 503, pathname: "/api/assistant/models", minimum: 1, maximum: 1, description: "a sign-in failure reports the readiness guidance once" },
   ],
   "assistant-history": [

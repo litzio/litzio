@@ -250,8 +250,9 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const showProblem = (control: HTMLElement | null, message: string, fromHistory?: boolean) => {
     setProblemControl(control); if (fromHistory !== undefined) setHistoryAction(fromHistory); setProblem(message);
   };
-  const startConversation = () => {
-    draft.switchDraft(owner, !!target);
+  const startConversation = (movingToTab = false) => {
+    // Opening a tab leaves the unsent draft in the panel, just as for a fully opened conversation.
+    draft.switchDraft(owner, !!target?.promise && !movingToTab);
     leaveConversation();
     applyDefaults(provider === settings?.provider ? models : undefined);
   };
@@ -259,7 +260,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     startConversation();
     closeHistory(); input.current?.focus();
   }, control);
-  const releaseConversation = () => run(async () => startConversation());
+  const releaseConversation = () => run(async () => startConversation(true));
   const renameHistory = async (entry: AssistantConversationInfo, title: string) => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: "rename", id: entry.id, title });
     list.update(info);
@@ -279,7 +280,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     if (busy.current || !settings) return;
     setProblem(""); setProblemControl(control); setHistoryAction(true);
     if (fromOutsidePanel) closeHistory();
-    draft.switchDraft(owner, !!target, entry.id);
+    draft.switchDraft(owner, !!target?.promise, entry.id);
     if (!fromOutsidePanel || current.current?.id !== entry.id) resume(entry, settings, false, fromOutsidePanel ? undefined : closeHistory);
     input.current?.focus();
   };

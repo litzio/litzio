@@ -66,6 +66,7 @@ test("browser cleanup refuses a replaced directory even at its original temporar
 
 test("fault injection permits only its expected network failures", () => {
   const missingThread = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://127.0.0.1:5173/api/assistant/conversations";
+  const unloaded = missingThread.replace("404 (Not Found)", "400 (Bad Request)");
   const missingSkills = "Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://127.0.0.1:5173/api/assistant/skills";
   const lostResponse = missingThread.replace("404 (Not Found)", "503 (Service Unavailable)");
   const failedSettings = "Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://127.0.0.1:5173/api/assistant/settings";
@@ -74,13 +75,13 @@ test("fault injection permits only its expected network failures", () => {
   const expectedByScenario = {
     assistant: [missingSkills, lostResponse, failedUsage, unavailableModels],
     "assistant-settings": [failedSettings],
-    "assistant-ready": [missingThread, unavailableModels],
+    "assistant-ready": [missingThread, missingThread, missingThread, unloaded, unloaded, unloaded, unavailableModels],
     "assistant-history": [missingThread, lostResponse, unavailableModels],
   };
   for (const [scenario, expected] of Object.entries(expectedByScenario)) {
     assert.deepEqual(classifyConsoleErrors(scenario, expected).unexpected, []);
     assert.deepEqual(classifyConsoleErrors(scenario, expected).missing, []);
-    assert.equal(classifyConsoleErrors(scenario, []).missing.length, expected.length);
+    assert.equal(classifyConsoleErrors(scenario, []).missing.length, new Set(expected).size);
   }
   const unexpectedThreadFailure = missingThread.replace("404 (Not Found)", "500 (Internal Server Error)");
   assert.deepEqual(classifyConsoleErrors("assistant-history", [unexpectedThreadFailure]).unexpected, [unexpectedThreadFailure]);

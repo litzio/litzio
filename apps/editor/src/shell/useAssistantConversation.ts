@@ -100,15 +100,22 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     if (next.effort !== undefined) setEffort(next.effort);
     if (next.mode !== undefined) setMode(next.mode);
   };
-  const applySubmission = (result: AssistantSubmissionResult, updateConversation = true, reportFailure = false) => {
+  const applySubmission = (result: AssistantSubmissionResult, { updateConversation, reportFailure = false, manualLookup = false }:
+    { updateConversation: boolean; reportFailure?: boolean; manualLookup?: boolean }) => {
     if (result.submission.status === "rejected") {
       if (reportFailure) onProviderRecheck();
       if (reportFailure && result.submission.error) setProblem(result.submission.error);
     }
     setSubmissions(previous => {
-      return previous.map(value => value.receipt.id === result.submission.id ? { ...value,
-        conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
-        receipt: value.receipt.status === "accepted" || value.receipt.status !== "pending" && result.submission.status === "pending" ? value.receipt : result.submission } : value);
+      return previous.map(value => {
+        if (value.receipt.id !== result.submission.id) return value;
+        const status = value.receipt.status;
+        // Only an explicit check may move an uncertain receipt back to pending.
+        const canBePending = status === "pending" || manualLookup && status === "unknown";
+        const stale = status === "accepted" || result.submission.status === "pending" && !canBePending;
+        return { ...value, conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
+          receipt: stale ? value.receipt : result.submission };
+      });
     });
     if (result.conversation && updateConversation) { setConversation(result.conversation); setPermissionMode(result.conversation.permissionMode ?? permissionMode); remember(result.conversation.id); }
   };
@@ -215,6 +222,8 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       return retained.length === previous.length ? previous : retained;
     });
   }, [conversation, setSubmissions]);
+  // A restarted Host loses its live conversations. Require a successful snapshot before another automatic restore.
+  const recovering = useRef<string>(undefined);
   const snapshotPending = useRef(false), receiptsPending = useRef(false);
   useEffect(() => {
     if (!observe || !observationReady || !enabled || setup) return;
@@ -241,7 +250,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
             try {
               const result = await request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(value.receipt.id)}`);
               if (valid() && !(value.posting && result.submission.status === "unknown")) {
-                applySubmission(result, !current.current, result.submission.status === "rejected");
+                applySubmission(result, { updateConversation: !current.current, reportFailure: result.submission.status === "rejected" });
               }
             } catch { /* Acceptance stays uncertain; never replay the message. */ }
             if (!valid()) return;
@@ -251,11 +260,18 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       const id = current.current?.id;
       if (!id || !valid()) { schedule(); return; }
       snapshotPending.current = true;
-      try { const next = await request<AssistantConversation>(`${ASSISTANT.conversationsRoute}?id=${encodeURIComponent(id)}`);
-        if (valid()) setConversation(next);
-      }
-      catch (error) { if (valid()) setProblem(i18n.t((error as Error).message, { defaultValue: (error as Error).message })); }
-      snapshotPending.current = false;
+      try {
+        const next = await request<AssistantConversation>(`${ASSISTANT.conversationsRoute}?id=${encodeURIComponent(id)}`);
+        if (valid()) { recovering.current = undefined; setConversation(next); }
+      } catch (error) {
+        if (valid() && error instanceof Error && error.message === "Resume the conversation first." && recovering.current !== id) {
+          recovering.current = id;
+          setProblem("");
+          resume({ id, provider: current.current?.provider }, settings);
+          return;
+        }
+        if (valid()) setProblem(errorText(error));
+      } finally { snapshotPending.current = false; }
       schedule();
     };
     schedule();
@@ -267,7 +283,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     const { receipt: { id: submissionId }, conversationId: id, text: message, references: files } = value;
     const opening = target && (target.promise ?? resume({ id: target.id, provider: target.provider }, settings!));
     const scope = submissionScope.current;
-    const selected = () => isCurrent() && scope === submissionScope.current;
+    const selected = () => scope === submissionScope.current;
     let choices: Choices = { provider: value.provider, permissionMode, model, effort, mode };
     if (opening) {
       try {
@@ -292,7 +308,8 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     try {
       const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, body, signal)
         .catch(error => { if (signal.aborted) return lookup(submissionId); throw error; });
-      applySubmission(result, selected() && current.current === conversation, selected());
+      // Saving defaults invalidates controls, not the destination of a first send.
+      applySubmission(result, { updateConversation: selected() && current.current === conversation, reportFailure: selected() && isCurrent() });
     } catch (error) {
       setSubmissions(previous => previous.map(item => item.receipt.id === submissionId && item.receipt.status === "pending"
         ? { ...item, receipt: { ...item.receipt, status: "unknown", error: (error as Error).message } } : item));
@@ -313,7 +330,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       if (!isCurrent()) return;
       if (result.submission.status !== "rejected") {
         if (result.submission.status === "unknown") result.submission.error = "Unable to confirm acceptance";
-        applySubmission(result, current.current === before);
+        applySubmission(result, { updateConversation: current.current === before, manualLookup: true });
         return;
       }
     }
