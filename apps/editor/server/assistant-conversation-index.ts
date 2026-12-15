@@ -49,6 +49,11 @@ function validIndex(value: unknown, directory: string): value is ConversationInd
 /** Owns metadata file I/O; live conversations and attachment lifetimes stay with their existing owners. */
 export class AssistantConversationIndex {
   private seen = false;
+  /** Share the first read with attachment initialization without retaining the entries. */
+  static open(cwd: string) {
+    const index = new AssistantConversationIndex(cwd);
+    return { index, entries: index.read() };
+  }
   constructor(private readonly cwd: string) {}
   private get file() { return path.join(this.cwd, "conversations.json"); }
   read(): ConversationIndexEntry[] | undefined {

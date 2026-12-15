@@ -14,14 +14,18 @@ const identity = (stat: fs.BigIntStats) => `${stat.dev}:${stat.ino}:${stat.birth
 export class AssistantAttachments {
   private records: Record[] = [];
   private readonly directory: string;
-  constructor(cwd: string, private readonly index = new AssistantConversationIndex(cwd)) {
+  private readonly index: AssistantConversationIndex;
+  constructor(cwd: string, initial = AssistantConversationIndex.open(cwd)) {
+    this.index = initial.index;
     this.directory = path.join(cwd, "attachments");
     fs.mkdirSync(this.directory, { recursive: true });
     this.assertDirectory();
-    this.records = this.readIndex()?.flatMap(entry => entry.attachments ?? []) ?? [];
+    this.records = this.checkedEntries(initial.entries)?.flatMap(entry => entry.attachments ?? []) ?? [];
   }
   readIndex() {
-    const entries = this.index.read();
+    return this.checkedEntries(this.index.read());
+  }
+  private checkedEntries(entries: ConversationIndexEntry[] | undefined) {
     if (entries === undefined && fs.readdirSync(this.directory).some(name =>
       attachmentFileName.test(name) && !this.records.some(record => record.file === path.join(this.directory, name)))) {
       throw new ConversationIndexUnavailable();

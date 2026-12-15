@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
+import { AssistantConversationIndex } from "../server/assistant-conversation-index.ts";
 import { createAssistantHost } from "../server/assistant-host.ts";
 import { turnFrom } from "../server/assistant-provider-items.ts";
 import { assistantToolValue } from "../server/assistant-tool-results.ts";
@@ -64,7 +65,8 @@ test("assistant history orders both providers by last send and retains explicit 
   const agent = new ProviderConnections(path.join(root, "assistant"));
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
   t.after(async () => { await host.close(); removeTestDirectory(root); });
-  agent.environment();
+  mkdirSync(agent.cwd);
+  const reads = t.mock.method(AssistantConversationIndex.prototype, "read");
   const entries = [
     { id: "current", title: "Experiment", provider: "copilot", folders: [], createdAt: 1, updatedAt: 3 },
     { id: "older", title: "Report", provider: "codex", folders: [], createdAt: 1, updatedAt: 2 },
@@ -75,8 +77,12 @@ test("assistant history orders both providers by last send and retains explicit 
   Object.assign(entries[2], { questions: [asyncQuestion] });
   writeFileSync(path.join(agent.cwd, "conversations.json"), JSON.stringify([...entries].reverse()));
   assert.deepEqual(await host.invoke("assistantConversations", {}), entries);
+  assert.equal(existsSync(path.join(agent.cwd, "AGENTS.md")), false);
+  assert.equal(reads.mock.callCount(), 1);
   assert.deepEqual(await host.invoke("assistantConversations", { provider: "codex" }), entries.slice(1));
   assert.deepEqual(await host.invoke("assistantConversations", { provider: "copilot" }), entries.slice(0, 1));
+  assert.equal(existsSync(path.join(agent.cwd, ".agents", "skills")), false);
+  assert.equal(reads.mock.callCount(), 3);
 });
 
 test("unavailable conversation indexes preserve attachments and leave settings HTTP available", async t => {
@@ -575,7 +581,16 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
   const listed = async () => (await fetch(`${origin}/api/assistant/conversations`, { headers: { Connection: "close" } })).json() as Promise<any[]>;
   const send = { folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const older = (await post({ action: "send", message: "Draft the report", ...send })).body;
+  const instructions = path.join(agent.cwd, "AGENTS.md");
+  const guide = path.join(agent.cwd, ".agents", "skills", "litzio-guide", "SKILL.md");
+  const files = [instructions, guide];
+  const contents = () => files.map(file => readFileSync(file, "utf8"));
+  const originals = contents();
+  for (const file of files) writeFileSync(file, "stale");
+  await listed();
+  assert.deepEqual(contents(), ["stale", "stale"]);
   const running = (await post({ action: "send", message: "Outline", ...send })).body;
+  assert.deepEqual(contents(), originals);
   assert.deepEqual((await listed()).map(entry => [entry.id, entry.activity]), [
     [running.id, { status: "inProgress", summary: "Run command" }],
     [older.id, { status: "inProgress", summary: "Run command" }],
@@ -642,8 +657,10 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
     if (method === "thread/turns/list" && !held) { held = true; entered(); await released; }
     return request(method, params);
   });
+  for (const file of files) writeFileSync(file, "stale");
   const slow = post({ action: "resume", id: running.id });
   await entering;
+  assert.deepEqual(contents(), originals, "the workspace is ready when the provider reads turns");
   assert.equal((await post({ action: "resume", id: running.id })).status, 200);
   assert.equal((await post({ action: "rename", id: running.id, title: "Renamed while reopening" })).status, 200);
   release();
