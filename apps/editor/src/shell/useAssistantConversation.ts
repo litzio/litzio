@@ -6,7 +6,7 @@ import { i18n } from "../i18n.ts";
 import { providerIssue } from "./useAssistantProviderOptions.ts";
 
 type Request = ReturnType<typeof createAssistantRequest>;
-export type AssistantLocalSubmission = { provider: AssistantSettings["provider"]; conversationId?: string; receipt: AssistantSubmission; text: string; references: AssistantFileReference[] };
+export type AssistantLocalSubmission = { waitingForResume?: boolean; posting?: boolean; provider: AssistantSettings["provider"]; conversationId?: string; receipt: AssistantSubmission; text: string; references: AssistantFileReference[] };
 
 const conversationKey = `${brand.storagePrefix}.assistantConversation.v2`;
 function lastConversation() { try { return localStorage.getItem(conversationKey) || undefined; } catch { return undefined; } }
@@ -70,6 +70,11 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const [setup, setSetup] = useState("");
   const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean }>();
   const [ready, setReady] = useState(false);
+  type Target = { id: string; provider?: AiProvider; promise?: Promise<AssistantConversation> };
+  const [target, setTarget] = useState<Target>();
+  const restoring = useRef<Target>(undefined);
+  const selectTarget = (next?: Target) => { restoring.current = next; setTarget(next); };
+  useEffect(() => () => { restoring.current = undefined; }, []);
   const current = useRef(conversation); current.current = conversation;
   const openInTab = useRef(inTab); openInTab.current = inTab;
   // Only the panel keeps the last conversation for the next opening; a tab's conversation is its own.
@@ -79,9 +84,10 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const leaveSubmissionScope = () => { submissionScope.current++; };
   // Navigation hides other owners' rows without discarding their only local copy. A tab's rows are its conversation's
   // only, also while it resumes; rows without a conversation are the panel's first sends.
-  const owner = conversation?.id ?? conversationId;
-  const visibleSubmissions = submissions.filter(value => value.provider === provider &&
-    (owner ? (value.conversationId ?? value.receipt.conversationId) === owner : value.conversationId === undefined));
+  const owner = target?.id ?? conversation?.id ?? conversationId;
+  const visibleSubmissions = submissions.filter(value => owner
+    ? (value.conversationId ?? value.receipt.conversationId) === owner
+    : value.provider === provider && value.conversationId === undefined);
   const submitted = useRef(visibleSubmissions); submitted.current = visibleSubmissions;
   const chooseProvider = (selected: AiProvider) => {
     onChooseProvider(selected, selected !== provider);
@@ -94,15 +100,22 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     if (next.effort !== undefined) setEffort(next.effort);
     if (next.mode !== undefined) setMode(next.mode);
   };
-  const applySubmission = (result: AssistantSubmissionResult, updateConversation = true, reportFailure = false) => {
+  const applySubmission = (result: AssistantSubmissionResult, { updateConversation, reportFailure = false, manualLookup = false }:
+    { updateConversation: boolean; reportFailure?: boolean; manualLookup?: boolean }) => {
     if (result.submission.status === "rejected") {
-      onProviderRecheck();
+      if (reportFailure) onProviderRecheck();
       if (reportFailure && result.submission.error) setProblem(result.submission.error);
     }
     setSubmissions(previous => {
-      return previous.map(value => value.receipt.id === result.submission.id ? { ...value,
-        conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
-        receipt: value.receipt.status === "accepted" ? value.receipt : result.submission } : value);
+      return previous.map(value => {
+        if (value.receipt.id !== result.submission.id) return value;
+        const status = value.receipt.status;
+        // Only an explicit check may move an uncertain receipt back to pending.
+        const canBePending = status === "pending" || manualLookup && status === "unknown";
+        const stale = status === "accepted" || result.submission.status === "pending" && !canBePending;
+        return { ...value, conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
+          receipt: stale ? value.receipt : result.submission };
+      });
     });
     if (result.conversation && updateConversation) { setConversation(result.conversation); setPermissionMode(result.conversation.permissionMode ?? permissionMode); remember(result.conversation.id); }
   };
@@ -111,42 +124,59 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const unresolved = visibleSubmissions.filter(value => !conversation?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id)));
   // Keep the same nonoverlapping observer for hidden work, then stop at rest.
   const observe = open || active || !!conversation?.userInput || unresolved.some(value => value.receipt.status === "pending");
-  // Closing a setup refresh must not strand an already-admitted turn/send.
-  // Failed setup is still blocked by `setup` below.
-  const observationReady = ready || !open && (active || unresolved.length > 0);
+  const observationReady = ready && !target;
+  // Selection precedes restoration. A late response can still serve a queued send, never another view.
+  const resume = (entry: Pick<AssistantConversationInfo, "id" | "provider">, defaults: AssistantSettings, automatic = false, onResumed?: () => void) => {
+    const { id } = entry;
+    const promise = request.resume(id);
+    const selected = { id, provider: entry.provider, promise };
+    leaveSubmissionScope();
+    current.current = undefined;
+    setConversation(undefined);
+    selectTarget(selected);
+    setResumeProblem(undefined);
+    remember(id);
+    if (entry.provider) chooseProvider(entry.provider);
+    void promise.then(next => {
+      if (restoring.current !== selected) return;
+      selectTarget();
+      setConversation(next);
+      apply(choicesFrom.conversation(next, defaults));
+      onResumed?.();
+    }, async error => {
+      if (restoring.current !== selected) return;
+      const reason = resumeErrorText(error);
+      const message = automatic ? i18n.t("Could not reopen the previous conversation. {{reason}}", { reason }) : reason;
+      const failed = { id, provider: entry.provider };
+      selectTarget(failed);
+      setResumeProblem({ message });
+      if (!entry.provider) return;
+      const issue = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${entry.provider}&summary=readiness`)
+        .then(providerIssue, () => "");
+      if (issue && restoring.current === failed) setResumeProblem({ message: issue, providerUnavailable: true });
+    });
+    return promise;
+  };
   useEffect(() => {
+    if (!open) return;
     const refreshingSettings = initializedSettings.current !== settingsRevision;
-    initializedSettings.current = settingsRevision;
-    if (!open) { setReady(false); return; }
     let alive = true;
-    setReady(false); setSetup(""); setResumeProblem(undefined);
-    void request<AssistantSettings>(ASSISTANT.settingsRoute).then(async value => {
+    const last = !settings && !skipInitialResume ? conversationId ?? lastConversation() : undefined;
+    if (refreshingSettings) setReady(false);
+    setSetup("");
+    void request<AssistantSettings>(ASSISTANT.settingsRoute).then(value => {
       if (!alive) return;
-      const defaults = choicesFrom.settings(value, catalog());
-      setSettings(value); if (!current.current && (!settings || refreshingSettings)) apply(defaults);
-      // An explicit roster selection supplies the continuation once settings are ready.
-      const last = skipInitialResume ? undefined : current.current?.id ?? conversationId ?? lastConversation();
-      // A conversation open in a tab stays there; the panel shows a new one instead, also when the tab opened meanwhile.
-      const id = last && openInTab.current?.(last) ? undefined : last;
-      let resumed: AssistantConversation | undefined;
-      if (id) {
-        try { resumed = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "resume", id }); }
-        catch (error) {
-          // A missing or unavailable last thread must not block a fresh conversation.
-          if (alive) {
-            current.current = undefined; setConversation(undefined); remember(); apply(defaults);
-            setResumeProblem({ message: i18n.t("Could not reopen the previous conversation. {{reason}}", { reason: errorText(error) }) });
-          }
-        }
-      }
-      if (!alive) return;
-      if (resumed && openInTab.current?.(resumed.id)) resumed = undefined;
-      if (resumed) {
-        if (!current.current) apply(choicesFrom.conversation(resumed, value));
-        setConversation(resumed); remember(resumed.id);
+      initializedSettings.current = settingsRevision;
+      setSettings(value);
+      if (last && !openInTab.current?.(last) && !current.current && !restoring.current) {
+        resume({ id: last }, value, true);
+      } else if (!current.current && !restoring.current && (!settings || refreshingSettings ||
+          settings.provider !== value.provider || settings.model !== value.model || settings.reasoningEffort !== value.reasoningEffort ||
+          settings.permissionMode !== value.permissionMode)) {
+        apply(choicesFrom.settings(value, catalog()));
       }
       setReady(true);
-    }).catch(error => { if (alive) setSetup(error.message); });
+    }).catch(error => { if (alive) { setSetup(error.message); setReady(false); } });
     return () => { alive = false; };
   }, [open, settingsRevision]);
   const previousSnapshot = useRef<AssistantConversation>(undefined);
@@ -192,6 +222,8 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       return retained.length === previous.length ? previous : retained;
     });
   }, [conversation, setSubmissions]);
+  // A restarted Host loses its live conversations. Require a successful snapshot before another automatic restore.
+  const recovering = useRef<string>(undefined);
   const snapshotPending = useRef(false), receiptsPending = useRef(false);
   useEffect(() => {
     if (!observe || !observationReady || !enabled || setup) return;
@@ -214,10 +246,12 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         receiptsPending.current = true;
         void (async () => {
           for (const value of submitted.current) {
-            if (value.receipt.status !== "pending" || current.current?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))) continue;
+            if (value.waitingForResume || value.receipt.status !== "pending" || current.current?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))) continue;
             try {
               const result = await request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(value.receipt.id)}`);
-              if (valid()) applySubmission(result, !current.current);
+              if (valid() && !(value.posting && result.submission.status === "unknown")) {
+                applySubmission(result, { updateConversation: !current.current, reportFailure: result.submission.status === "rejected" });
+              }
             } catch { /* Acceptance stays uncertain; never replay the message. */ }
             if (!valid()) return;
           }
@@ -226,74 +260,88 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       const id = current.current?.id;
       if (!id || !valid()) { schedule(); return; }
       snapshotPending.current = true;
-      try { const next = await request<AssistantConversation>(`${ASSISTANT.conversationsRoute}?id=${encodeURIComponent(id)}`);
-        if (valid()) setConversation(next);
-      }
-      catch (error) { if (valid()) setProblem(i18n.t((error as Error).message, { defaultValue: (error as Error).message })); }
-      snapshotPending.current = false;
+      try {
+        const next = await request<AssistantConversation>(`${ASSISTANT.conversationsRoute}?id=${encodeURIComponent(id)}`);
+        if (valid()) { recovering.current = undefined; setConversation(next); }
+      } catch (error) {
+        if (valid() && error instanceof Error && error.message === "Resume the conversation first." && recovering.current !== id) {
+          recovering.current = id;
+          setProblem("");
+          resume({ id, provider: current.current?.provider }, settings);
+          return;
+        }
+        if (valid()) setProblem(errorText(error));
+      } finally { snapshotPending.current = false; }
       schedule();
     };
     schedule();
     return () => { alive = false; clearTimeout(timer); };
   }, [observe, conversation?.id, observationReady, enabled, setup, settingsRevision]);
-  const sendBody = (submissionId: string, id: string | undefined, message: string, sendProvider: AiProvider, files: AssistantFileReference[]) => ({ action: "send", submissionId, windowId, id, message,
-    provider: sendProvider, permissionMode, model, reasoningEffort: effort, ...(providerEngine(provider) === "acp" && mode ? { mode } : {}), references: files.filter(file => file.kind !== "skill").map(file => file.path),
-    skills: files.filter(file => file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document: documentPath ? { path: documentPath } : undefined });
-  const markUnknown = (submissionId: string, error: unknown) => setSubmissions(previous => previous.map(item => item.receipt.id === submissionId && item.receipt.status !== "accepted"
-    ? { ...item, receipt: { ...item.receipt, status: "unknown", error: (error as Error).message } } : item));
-  /** Admits the message locally before the request; a lost reply is settled by its receipt, never by sending again. */
-  const send = async (message: string, files: AssistantFileReference[], isCurrent: () => boolean) => {
-    const submissionId = newSubmissionId();
-    setSubmissions(previous => [...previous, { provider, conversationId: conversation?.id, receipt: { id: submissionId, status: "pending", conversationId: conversation?.id }, text: message, references: files }]);
-    try {
-      const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, sendBody(submissionId, conversation?.id, message, provider, files), AbortSignal.timeout(10_000));
-      if (isCurrent()) applySubmission(result, current.current === conversation, true);
-    } catch (error) {
-      if (isCurrent()) markUnknown(submissionId, error);
+  const lookup = (id: string) => request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(id)}`, undefined, AbortSignal.timeout(10_000));
+  // Only an actual POST starts the transport deadline. A pending Host receipt means preparation is still underway.
+  const deliver = async (value: AssistantLocalSubmission, isCurrent: () => boolean) => {
+    const { receipt: { id: submissionId }, conversationId: id, text: message, references: files } = value;
+    const opening = target && (target.promise ?? resume({ id: target.id, provider: target.provider }, settings!));
+    const scope = submissionScope.current;
+    const selected = () => scope === submissionScope.current;
+    let choices: Choices = { provider: value.provider, permissionMode, model, effort, mode };
+    if (opening) {
+      try {
+        const restored = await opening;
+        choices = choicesFrom.conversation(restored, settings!);
+        if (!choices.model) throw new Error("Choose a model and reasoning effort from the available list.");
+      } catch (error) {
+        setSubmissions(previous => previous.map(item => item.receipt.id === submissionId ? { ...item, waitingForResume: false,
+          receipt: { ...item.receipt, status: "rejected", error: resumeErrorText(error) } } : item));
+        return;
+      }
+      setSubmissions(previous => previous.map(item => item.receipt.id === submissionId
+        ? { ...item, provider: choices.provider, waitingForResume: false, posting: true } : item));
     }
+    const { provider: sendProvider, mode: sendMode } = choices;
+    const body = { action: "send", submissionId, windowId, id, message,
+      provider: sendProvider, permissionMode: choices.permissionMode, model: choices.model, reasoningEffort: choices.effort,
+      ...(providerEngine(sendProvider) === "acp" && sendMode ? { mode: sendMode } : {}),
+      references: files.filter(file => file.kind !== "skill").map(file => file.path),
+      skills: files.filter(file => sendProvider === "codex" && file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document: documentPath ? { path: documentPath } : undefined };
+    const signal = AbortSignal.timeout(10_000);
+    try {
+      const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, body, signal)
+        .catch(error => { if (signal.aborted) return lookup(submissionId); throw error; });
+      // Saving defaults invalidates controls, not the destination of a first send.
+      applySubmission(result, { updateConversation: selected() && current.current === conversation, reportFailure: selected() && isCurrent() });
+    } catch (error) {
+      setSubmissions(previous => previous.map(item => item.receipt.id === submissionId && item.receipt.status === "pending"
+        ? { ...item, receipt: { ...item.receipt, status: "unknown", error: (error as Error).message } } : item));
+    } finally {
+      setSubmissions(previous => previous.map(item => item.receipt.id === submissionId ? { ...item, posting: false } : item));
+    }
+  };
+  const send = (message: string, files: AssistantFileReference[], isCurrent: () => boolean) => {
+    const value: AssistantLocalSubmission = { provider, conversationId: owner, waitingForResume: !!target, posting: !target,
+      receipt: { id: newSubmissionId(), status: "pending", conversationId: owner }, text: message, references: files };
+    setSubmissions(previous => [...previous, value]);
+    return deliver(value, isCurrent);
   };
   const retry = async (value: AssistantLocalSubmission, sendAsNew: boolean, isCurrent: () => boolean) => {
     const before = current.current;
     if (!sendAsNew && value.receipt.status === "unknown") {
-      const result = await request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(value.receipt.id)}`, undefined, AbortSignal.timeout(10_000));
+      const result = await lookup(value.receipt.id);
       if (!isCurrent()) return;
       if (result.submission.status !== "rejected") {
         if (result.submission.status === "unknown") result.submission.error = "Unable to confirm acceptance";
-        applySubmission(result, current.current === before);
+        applySubmission(result, { updateConversation: current.current === before, manualLookup: true });
         return;
       }
     }
-    const submissionId = sendAsNew ? newSubmissionId() : value.receipt.id;
-    setSubmissions(previous => previous.map(item => item.receipt.id === value.receipt.id
-      ? { ...value, receipt: { id: submissionId, status: "pending", conversationId: value.conversationId } } : item));
-    try {
-      const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, sendBody(submissionId, value.conversationId, value.text, value.provider, value.references), AbortSignal.timeout(10_000));
-      if (isCurrent()) applySubmission(result, current.current === before, true);
-    } catch (error) {
-      if (isCurrent()) markUnknown(submissionId, error);
-    }
+    const next: AssistantLocalSubmission = { ...value, provider, posting: !target, waitingForResume: !!target,
+      receipt: { id: sendAsNew ? newSubmissionId() : value.receipt.id, status: "pending", conversationId: value.conversationId } };
+    setSubmissions(previous => previous.map(item => item.receipt.id === value.receipt.id ? next : item));
+    await deliver(next, isCurrent);
   };
   const discard = (value: AssistantLocalSubmission) => {
     leaveSubmissionScope();
     setSubmissions(previous => previous.filter(item => item.receipt.id !== value.receipt.id));
-  };
-  /** Opens a history entry. `failed` leaves the shown conversation and reports the reason; a stale action returns nothing. */
-  const resume = async (entry: Pick<AssistantConversationInfo, "id" | "provider">, isCurrent: () => boolean): Promise<"resumed" | "failed" | undefined> => {
-    let next: AssistantConversation;
-    try { next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "resume", id: entry.id }); }
-    catch (error) {
-      if (!isCurrent()) return;
-      const selected = entry.provider ?? "codex";
-      const issue = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${selected}&summary=readiness`)
-        .then(providerIssue, (failure: Error) => failure.message);
-      if (!isCurrent()) return;
-      setResumeProblem({ message: issue || resumeErrorText(error), providerUnavailable: !!issue });
-      return "failed";
-    }
-    if (!isCurrent()) return;
-    setConversation(next); leaveSubmissionScope(); remember(next.id);
-    apply(choicesFrom.conversation(next, settings!));
-    return "resumed";
   };
   /** The one answer delivery, for the question card and the roster alike. The Host takes one answer per request and
    * refuses later ones; the reply is the answered conversation, shown at once when it is the shown one and returned
@@ -304,13 +352,13 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     return next;
   };
   /** Shows a new empty conversation; the next send starts it. */
-  const leaveConversation = () => { setConversation(undefined); leaveSubmissionScope(); remember(); };
+  const leaveConversation = () => { selectTarget(); setResumeProblem(undefined); current.current = undefined; setConversation(undefined); leaveSubmissionScope(); remember(); };
   /** Settings defaults for a new conversation, with the agent mode of `catalog`. */
   const applyDefaults = (catalog: AiModels | undefined) => { if (settings) apply(choicesFrom.settings(settings, catalog)); else apply({ mode: agentMode(catalog) }); };
   const switchProvider = (selected: AiProvider, catalog: AiModels) => apply(choicesFrom.provider(selected, catalog, settings));
   /** A new conversation keeps a chosen mode and otherwise takes the provider's agent mode once its list arrives. */
   const catalogArrived = (value: AiModels) => { if (!current.current) setMode(previous => previous || agentMode(value)); };
-  return { settings, ready, setup, resumeProblem, clearResumeProblem: () => setResumeProblem(undefined), conversation, setConversation, current,
+  return { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem: () => { if (!target) setResumeProblem(undefined); }, conversation, setConversation, current,
     provider, permissionMode, model, effort, mode, setPermissionMode, setModel, setEffort, setMode,
     active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider, catalogArrived,
     send, retry, discard, resume, answer };

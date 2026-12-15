@@ -128,6 +128,7 @@ export const STABLE_SCENARIOS = [
   "timeseries",
   "timeseries-presets",
   "timeseries-readers",
+  "assistant-ready",
 ];
 
 /** These scenarios inspect notification content, actions, history or stacking.

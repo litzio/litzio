@@ -1,4 +1,4 @@
-import { useCallback, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
+import { useCallback, useMemo, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
@@ -42,7 +42,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   tabs: { navigation: EditorGroups; focusOnly: boolean; besideDisabled: boolean; place(tabId: string, beside: boolean): void; select(tabId: string): void };
 }) {
   const client = useHostClient();
-  const request = createAssistantRequest(client);
+  const request = useMemo(() => createAssistantRequest(client), [client]);
   const conversationTabs = useConversationTabs(tabPlaces);
   const [panelViewing, setPanelViewing] = useState<ViewedConversation>();
   const [tabReports, setTabReports] = useState<Readonly<Record<string, { viewing?: ViewedConversation; shown?: ShownConversation }>>>({});

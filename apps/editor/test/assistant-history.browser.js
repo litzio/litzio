@@ -565,14 +565,17 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   expect(selected.id).toBe('history-older');
   await expect(panel.getByText('What changed in the current document?', { exact: true })).toBeVisible();
   await expect(panel.locator('.assistant-user .assistant-reference').first()).toHaveText('document.md');
-  // A stored thread that cannot resume shows the reason once and leaves usable defaults.
+  // A cold opening that fails keeps the intended thread until New conversation is explicit.
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   resumeFailure = true;
+  await page.reload();
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
   await expect(panel.getByRole('textbox')).toBeEnabled();
   expect(await panel.locator('.assistant-turn').count()).toBe(0);
   await expect(panel.getByRole('button', { name: '대화 기록', exact: true })).toHaveAccessibleDescription('이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.');
   await expect(panel.getByRole('alert').filter({ hasText: '이전 대화를 다시 열지 못했습니다. 대화를 찾을 수 없습니다.' })).toBeVisible();
+  expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe('history-older');
+  await panel.getByRole('button', { name: '새 대화' }).click();
   expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe(null);
   resumeFailure = false;
   // Old local/remote pointers do not select a conversation in the new namespace.
@@ -622,7 +625,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   await expect(unavailableCopilot.getByRole('button', { name: '비서 설정 열기' })).toBeVisible();
   await expect(search).toHaveValue('experiment');
   const koreanProvider = panel.getByRole('button', { name: 'AI 공급자 설정' });
-  await expect(koreanProvider).toHaveText('Codex');
+  await expect(koreanProvider, 'A failed selection cannot send through the previous provider').toHaveCount(0);
   copilotUnavailable = false;
   await newer.click();
   await expect(history).toBeHidden();

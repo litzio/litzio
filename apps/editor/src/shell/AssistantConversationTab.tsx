@@ -53,9 +53,9 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
       return true;
     },
   }), [register, conversationId, setConversation, input]);
-  // A tab shows only its own conversation: when it cannot be resumed, the tab ends with the reason.
+  // A failed tab with a draft or local send is still the only place to edit or retry it.
   useEffect(() => {
-    if (ready && !conversation && resumeProblem) onUnavailable(tab.id, resumeProblem.message);
+    if (ready && !conversation && resumeProblem && !message && !draft.references.length && !view.unresolved.length && !view.uploadingImages) onUnavailable(tab.id, resumeProblem.message);
   }, [ready, conversation, resumeProblem]);
   return <div ref={container} className="shell-tab assistant-tab type-body" role="tabpanel" tabIndex={-1} id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
     hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={active ? "true" : "false"} data-group-index={groupIndex}
