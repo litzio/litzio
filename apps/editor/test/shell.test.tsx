@@ -31,7 +31,7 @@ import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/d
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
 import { droppedOutsideWindow } from "../src/shell/useEditorTabDrag.ts";
 import { detachedWindowPosition } from "../src/shell/detached-documents.ts";
-import { nextPluginNews, pluginNewsRow } from "../src/components/ui/plugin-news.ts";
+import { nextPluginNews, pluginNewsCard, pluginNewsRow } from "../src/components/ui/plugin-news.ts";
 import { NotificationCenter } from "../src/components/ui/notification-center.tsx";
 import { SaveDisplayError } from "../src/save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
@@ -1051,8 +1051,14 @@ test("plugin news links to the latest source or opens the list for multiple plug
   assert.equal(summary.message, "2 new notifications");
   assert.equal(summary.context, "Mail");
   assert.equal(summary.reveal, open);
-  const mixed = pluginNewsRow([first, { ...last, plugin: "calendar" }], noop);
-  assert.equal(mixed.context, undefined);
+  const same = pluginNewsCard([first, last], noop);
+  assert.equal(same.context, "Mail · 2 new notifications");
+  assert.equal(same.message, "Second");
+  const calendar = { ...last, plugin: "calendar", context: "Calendar" };
+  assert.equal(pluginNewsRow([first, calendar], noop).context, undefined);
+  const mixed = pluginNewsCard([first, calendar], noop);
+  assert.equal(mixed.context, "2 new notifications");
+  assert.equal(mixed.message, "Calendar: Second");
   assert.equal(mixed.actionLabel, "Show notifications");
   assert.equal(mixed.reveal, noop);
 });

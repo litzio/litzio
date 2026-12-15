@@ -397,9 +397,8 @@ async (page, { openPath, expect }) => {
   await card.hover();
   const placement = await card.evaluate(el => {
     const news = el.getBoundingClientRect();
-    const trigger = document.querySelector('.command-center-trigger').getBoundingClientRect();
     const tabs = document.querySelector('.document-tab-row').getBoundingClientRect();
-    return { centerOffset: news.x + news.width / 2 - trigger.x - trigger.width / 2, gap: news.top - tabs.bottom };
+    return { width: news.width, centerOffset: news.x + news.width / 2 - innerWidth / 2, gap: news.top - tabs.bottom };
   });
   expect(Math.abs(placement.centerOffset)).toBeLessThan(1);
   expect(placement.gap).toBeGreaterThanOrEqual(0);
@@ -420,8 +419,10 @@ async (page, { openPath, expect }) => {
   await page.keyboard.press('Control+f');
   const findInput = page.getByTestId('document-find-input').filter({ visible: true });
   await expect(findInput).toBeFocused();
-  await notify('New message');
-  await expect(card.getByText('New message')).toBeVisible();
+  const longMessage = 'New message about the upcoming project meeting and the revised agenda. '.repeat(3).trim();
+  await notify(longMessage);
+  await expect(card.getByText(longMessage)).toBeVisible();
+  expect((await card.boundingBox()).width).toBe(placement.width);
   await findInput.click();
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');

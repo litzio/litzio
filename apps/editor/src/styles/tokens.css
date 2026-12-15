@@ -98,6 +98,8 @@
   --layout-reading-preview-height: 15rem;
   --layout-recovery-compare-width: 72rem;
   --layout-recovery-diff-max-height: 42vh;
+  /* Plugin news: fixed card width until the window margins constrain it. */
+  --layout-plugin-news-width: 32rem;
   /* Command center: preferred trigger/popup widths and result-list height before scrolling. */
   --layout-command-center-width: 28rem;
   --layout-command-center-popup-width: 36rem;

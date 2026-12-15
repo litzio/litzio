@@ -306,12 +306,13 @@ NotificationCenter presents one surface at a time. The automatic list, manual li
 and brief plugin information card share the registry, notification row, announcement
 and dismissal state. The bell opens the manual list directly from the brief card.
 
-New plugin information appears in one row centered on the command center trigger
-(or the window when absent), `--space-2` below the tab row, including in split view.
+New plugin information is centered on the window, `--space-2` below the tab row, including in split view.
 When Find is visible, the card clears the bottom of the entire bar, including any replacement row, by the same gap.
-The card fits its content up to the trigger width, with a lower bound of half `--layout-command-center-width` on that limit for compact actions.
+The card uses `--layout-plugin-news-width` (32rem) regardless of content or actions,
+shrinking only to leave `--space-4` at each window edge. A helper line names the source
+or group above up to two body lines of the latest message. Actions center vertically on the right.
 It uses the automatic list shadow and border with `--size-current-marker` and
-`--id-color-accent` on the leading edge. The card slides down and back up by `--space-2` with `--duration-normal` and `--ease-motion`. Reduced
+`--id-color-accent` on the leading edge. The card slides down and back up by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
 motion skips both transitions and keeps the five-second display time.
 [Plugin information cards](ui-patterns-v1.md#p07-입력-오류와-알림-센터) follow the
 window's focus, visible plugin tabs and Settings modal.

@@ -27,6 +27,19 @@ export function pluginNewsRow(entries: Notification[], showList: () => void): No
   return { ...latest, message };
 }
 
+/** Keep the live announcement concise while showing the latest message on the card. */
+export function pluginNewsCard(entries: Notification[], showList: () => void): Notification {
+  const row = pluginNewsRow(entries, showList);
+  if (entries.length === 1) return row;
+  const latest = entries.at(-1)!;
+  const count = i18n.t("pluginNewsCount", { count: entries.length });
+  return {
+    ...row,
+    context: row.context ? `${row.context} · ${count}` : count,
+    message: !row.plugin && latest.context ? `${latest.context}: ${latest.message}` : latest.message,
+  };
+}
+
 export function usePluginNews(settingsOpen: boolean) {
   const [ids, setIds] = useState<string[]>([]);
   const [hover, setHover] = useState(false);

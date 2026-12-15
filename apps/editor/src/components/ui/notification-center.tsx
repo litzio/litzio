@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties, type KeyboardEventHandler, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, ChevronDown, ChevronRight, CircleAlert, Info, TriangleAlert, X } from "lucide-react";
-import { nextPluginNews, pluginNewsRow, usePluginNews } from "./plugin-news.ts";
+import { nextPluginNews, pluginNewsCard, pluginNewsRow, usePluginNews } from "./plugin-news.ts";
 import { Button } from "./button.tsx";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "./popover.tsx";
@@ -182,7 +182,7 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
     previous.current = ids;
   }, [causes, visibleIds, expanded, news.deferred, JSON.stringify(visiblePlugins)]);
   const entries = newsEntries(news.active ? news.ids : news.exiting);
-  const newsRow = !expanded && !manualMounted && entries.length ? pluginNewsRow(entries, showList) : undefined;
+  const newsRow = !expanded && !manualMounted && entries.length ? pluginNewsCard(entries, showList) : undefined;
   const contents = (
     <ul ref={list} hidden={!expanded && !manualMounted} id={listId} aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
       const rows = entries.map(item => <NotificationRow key={item.id} item={item} showContext={entries.length === 1}
@@ -244,8 +244,8 @@ function NotificationRow({ item, ending, showContext, news, onDismiss }: {
     {news ? <>
       <Tooltip>
         <TooltipTrigger render={<span tabIndex={0} className="notification-news-text" />}>
-          {item.context ? <><span className="type-item-name">{item.context}</span> · </> : null}
-          <span>{item.message}</span>
+          {item.context ? <span className="type-helper">{item.context}</span> : null}
+          <span className="type-body">{item.message}</span>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="wrap-anywhere">{[item.context, item.message].filter(Boolean).join(" · ")}</TooltipContent>
       </Tooltip>
