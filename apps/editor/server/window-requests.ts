@@ -110,5 +110,9 @@ export function createWindowRequests(now: () => number) {
     return true;
   }
 
-  return { poll, select, pollScreen, checkScreen, respond };
+  function finishScreenChecks() {
+    for (const window of windows.values()) window.check?.finish();
+  }
+
+  return { poll, select, pollScreen, checkScreen, respond, finishScreenChecks };
 }

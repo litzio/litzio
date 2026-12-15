@@ -117,10 +117,12 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
       latestUnsaved.current?.(false, controller.signal);
     };
   }, [code, codeRevision, client, owner, diagnostics]);
-  const invoke = React.useCallback((operation: string, input: unknown = {}) =>
-    diagnostics.invoke(operation, () => requestPlugin(client, {
+  const invoke = React.useCallback((operation: string, input: unknown = {}) => {
+    const signal = lifetime.current?.signal;
+    return diagnostics.invoke(operation, () => requestPlugin(client, {
       action: "screen-invoke", plugin: owner, operation: `${owner}.${operation}`, input,
-    }, lifetime.current?.signal)), [client, owner, diagnostics]);
+    }, signal), signal);
+  }, [client, owner, diagnostics]);
   const storage = React.useMemo<PluginStorage>(() => {
     const request = async (method: "get" | "set" | "delete", key: string, value?: JsonValue) => {
       validatePluginStorageKey(key);

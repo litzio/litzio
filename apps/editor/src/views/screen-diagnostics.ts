@@ -43,11 +43,12 @@ export class ScreenDiagnostics {
     }, { signal });
   }
 
-  async invoke(operation: string, call: () => Promise<unknown>) {
+  async invoke(operation: string, call: () => Promise<unknown>, lifetime?: AbortSignal) {
     this.pending++;
     this.changed?.();
     try { return await call(); }
     catch (error) {
+      if (lifetime?.aborted && (error === lifetime.reason || error instanceof DOMException && error.name === "AbortError")) throw error;
       this.record({ kind: "invoke", operation: String(operation).slice(0, SCREEN_MESSAGE_LIMIT),
         message: error instanceof ScreenInvokeError ? error.publicMessage : "Screen operation failed." });
       throw error;

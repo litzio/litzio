@@ -6,6 +6,7 @@ import { matchesFileAction } from "../shared/plugin-file-actions.ts";
 type ViewScope = {
   access: FileAccess;
   plugins?: PluginHost;
+  isClosing?: () => boolean;
   windows?: ReturnType<typeof createWindowRequests>;
   submissionWindow?: (id: string) => string | undefined;
 };
@@ -13,6 +14,8 @@ type ViewScope = {
 async function checkScreen(input: Record<string, unknown>, scope: ViewScope) {
   const id = randomUUID();
   const receipt = { requestId: id, operation: "plugins.check-screen", version: 1, scope: "host" };
+  const closing = () => ({ code: "host_closing", error: "The Host is closing.", receipt: { ...receipt, outcome: "failure" } });
+  if (scope.isClosing?.()) return closing();
   const refuse = (code: string, error: string) => ({ code, error, receipt: { ...receipt, outcome: "refused" } });
   const { plugin, screen = "main", file, submissionId } = input;
   if (Object.keys(input).some(key => !["action", "plugin", "screen", "file", "submissionId"].includes(key)) ||
@@ -28,6 +31,7 @@ async function checkScreen(input: Record<string, unknown>, scope: ViewScope) {
   const waiting = scope.windows.checkScreen(window, { id, plugin, screen, revision, file });
   if (!waiting) return refuse("window_busy", "This window is already checking a screen.");
   const reply = await waiting;
+  if (!reply && scope.isClosing?.()) return closing();
   if (!reply) return { code: "window_timeout", error: "The window did not respond in time. It may be hidden or minimized.",
     receipt: { ...receipt, outcome: "failure" } };
   if ("code" in reply) return refuse(reply.code, reply.error);

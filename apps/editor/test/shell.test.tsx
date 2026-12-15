@@ -77,6 +77,17 @@ test("screen checks wait for quiet, bound history and finish even while invoke i
   assert.equal(done, false);
   t.mock.timers.tick(1);
   assert.deepEqual(await quiet, { settled: true, errors: [] });
+  const lifetime = new AbortController();
+  const interrupted = diagnostics.invoke("read", async () => {
+    await Promise.resolve();
+    lifetime.signal.throwIfAborted();
+  }, lifetime.signal);
+  lifetime.abort();
+  await assert.rejects(interrupted, { name: "AbortError" });
+  await assert.rejects(diagnostics.invoke("lookup", async () => { throw new Error("offline"); }), /offline/);
+  const afterFailure = observe();
+  t.mock.timers.tick(500);
+  assert.deepEqual(await afterFailure, { settled: true, errors: [{ kind: "invoke", operation: "lookup", message: "Screen operation failed." }] });
   void diagnostics.invoke("read", () => new Promise(() => {}));
   const limit = observe();
   diagnostics.record({ kind: "load", message: "old" });
