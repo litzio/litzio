@@ -10,7 +10,7 @@ import { ContextMenu } from "../components/ui/context-menu.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog.tsx";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { ItemList } from "../components/ui/item-list.tsx";
-import { NotificationSource } from "../components/ui/notification-center.tsx";
+import { NotificationSource, NotificationScope } from "../components/ui/notification-center.tsx";
 import { DocumentView } from "./screen-document-view.tsx";
 import { LinkedDocumentView } from "./screen-linked-document-view.tsx";
 import { screenPopoverReason } from "./screen-popover-reason.ts";
@@ -96,10 +96,11 @@ function ScreenFieldError({ children, portalContainer, ...props }: Pick<Componen
 // Cards render in the window-level center outside the screen's error boundary, so only
 // plain-text items are registered; anything else is dropped rather than risking the window.
 function ScreenNotifications({ items }: { items: readonly ScreenNotification[] }) {
+  const scope = useContext(NotificationScope);
   const notifications = items
     .filter(item => typeof item?.id === "string" && !!item.id.trim() && typeof item.message === "string" && !!item.message.trim()
       && (item.severity === "info" || item.severity === "warning" || item.severity === "error"))
-    .map(({ id, message, severity }) => ({ id, message, severity }));
+    .map(({ id, message, severity }) => ({ id, message, severity, plugin: scope?.plugin, openScreen: scope?.openScreen }));
   return createElement(NotificationSource, { items: notifications });
 }
 
