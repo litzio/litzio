@@ -1,5 +1,5 @@
 import { nativeSource } from "./helpers/document.ts";
-import { assistantFileLinkPath, externalLinkUrl, fragmentTarget, resolveRelativeFileLink } from "../src/link-opening.ts";
+import { assistantFileLinkPath, externalLinkUrl, fragmentTarget, linkClickAction, resolveRelativeFileLink } from "../src/link-opening.ts";
 import { containingRoot } from "../src/shell/folder-tree.ts";
 import { isRelativeImageLink } from "../src/image-link.ts";
 import { MEDIA_TYPES } from "../server/document-api.ts";
@@ -35,6 +35,19 @@ test("image link previews accept Figure Host formats only on relative paths", ()
   for (const value of ["", "readme.md", "image.tiff", "#image.png", "image.png?query", "image.png#fragment"]) {
     assert.equal(isRelativeImageLink(value), false, value);
   }
+});
+
+test("link click feedback distinguishes editor gestures from native Read navigation", () => {
+  const plain = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
+  const command = { ...plain, metaKey: true };
+  assert.equal(linkClickAction("https://example.org", true, command, false), "external");
+  assert.equal(linkClickAction("https://example.org", false, plain, false), "native");
+  assert.equal(linkClickAction("mailto:a@example.org", true, command, false), undefined);
+  assert.equal(linkClickAction("./note.md", true, command, false), undefined);
+  assert.equal(linkClickAction("./note.md", true, command, true), "file");
+  assert.equal(linkClickAction("#heading", false, plain, false), "fragment");
+  assert.equal(linkClickAction("#heading", true, { ...command, altKey: true }, false), undefined);
+  assert.equal(linkClickAction("#heading", true, { ...command, shiftKey: true }, false), undefined);
 });
 
 test("opening links accepts only complete absolute http(s) URLs, independently of authoring", () => {

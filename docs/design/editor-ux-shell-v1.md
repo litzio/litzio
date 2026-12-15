@@ -1203,6 +1203,7 @@ Historical listed-search verification, measurements and result-limit decisions: 
 
 An ordinary click in Edit keeps editing. Ctrl/Cmd+single click on an ordinary
 link mark opens an absolute http(s) URL with `window.open(url, "_blank", "noopener")` in Edit view.
+The cursor is a pointer when the current click would open a link (Ctrl/Cmd in Edit, ordinary click in Read) and a text cursor otherwise.
 The web Host opens a new tab; Desktop's existing `setWindowOpenHandler` sends it to the
 system browser. Composition, selection drags, multi-clicks and read-only endnotes do not open links.
 The endnote body cancels the browser's native Ctrl/Cmd+click navigation even when selecting
