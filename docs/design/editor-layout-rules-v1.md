@@ -96,7 +96,7 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
 - Each opened root folder is presented as a depth-zero folder row, using the same chevron, folder icon and name, 14px regular type, 20px line height, 28px row height and icon/label gaps as child folder rows. Its New document / More actions group stays at the right of the same row, with 4px before the group and no gaps between its 28px ghost buttons. The root name uses the same single-line ellipsis as tree entries; its full path remains in `title` and its full name in accessible section/disclosure/tree labels. This owner-approved #582 revision supersedes #218's full root-name wrapping. Child entries start one visual indentation step below the root, retaining the existing 12px step/cap. This visual depth does not change the section, disclosure button, tree/treeitem roles, ARIA levels or #425 state. Tab order follows disclosure, New document, More actions, then the tree's retained keyboard stop.
 - The full-width title strip is always `--layout-header-row` (40px). Explorer and docked Document navigation align with the tab row: `--layout-document-tab-height` (32px) plus a 1px bottom boundary. Search shrinks or becomes icon-only; title/status/actions never wrap into extra rows.
 - The document tab row sits below the title strip, including when no document is open. Its 32px tablist scrolls within the space left by fixed active-document actions; the wrapper owns the 1px structural boundary. Activation fills the token height, close remains 28px and focus rings fit inside. Tabs ellipsize and retain horizontal keyboard reveal. Save stays outside the scroller at the right. Header measurement uses the tab row for navigation clearance and overlay bounds. Draft context takes no header/document height (#839): the owning tab row shows a focusable informational status immediately left of Save, separately from the dirty dot. At 1440px it shows the short label; at 640px and in compact groups it uses a centered 16px icon in a 28px slot. Hover/focus reveals the full Save/Source explanation, also included in the accessible name. Both views retain the same position and native scroll when the status appears/disappears; no blank row is reserved without a draft.
-- The title strip has one 1px bottom separator across the full viewport, including the native caption reservation in every Outline state (#635/#636/#647). The document scrolls below the header, keeping the scrollbar clear of the title strip. The reservation reduces the search container's usable content width; it does not shorten the separator. The brand occupies the current Explorer width, showing the existing Desktop SVG at 28px with the configured product-name text, or only the icon when collapsed. The Explorer header and docked Outline tabs share the document tabs' top and bottom boundaries. Expand remains in the second-row rail, preserving its target and Explorer focus path.
+- The title strip has one 1px bottom separator across the full viewport, including the native caption reservation in every Outline state (#635/#636/#647). The document scrolls below the header, keeping the scrollbar clear of the title strip. The reservation reduces the search container's usable content width; it does not shorten the separator. The brand takes its intrinsic width, showing the existing Desktop SVG at 28px with the configured product-name text, or only the icon when collapsed. The Explorer header and docked Outline tabs share the document tabs' top and bottom boundaries. Expand remains in the second-row rail, preserving its target and Explorer focus path.
 - Windows native overlay paint ends before that separator: its height is `--layout-header-row` minus `--border-width` (39px), while the title strip retains 40px overall (#694). The main-process value is checked against resolved CSS tokens and OS-composed pixels by Windows packaged CI; DOM border geometry alone cannot detect native occlusion. See [Desktop title-bar contract](desktop-distribution-v1.md#integrated-windows-title-bar-605).
 - TopBar retains its 20px inline inset. Search is centered in the remaining title-strip area with a 28rem cap and a 32px control; below 22rem available width it becomes a 32px icon button. Location yields before shortcut, then the action label. The full path/shortcut remain in tooltips. The scrolling tablist uses 4px inline insets; tab-row actions use 8px inline insets, 12px between view/file groups and 4px within groups. A fixed 16px status slot beside Save retains the complete live text and tooltip without moving controls.
 - Document settings sits above the title, outside ProseMirror (#580); TopBar has no document-settings button. View controls (Visual/Source, Wide document, Outline) and file action groups keep their order, separated by 12px between groups and 4px within groups. Visual/Source is one segmented control: a 28px track with 2px padding holding two 24px segments. Visual/Source raised faces and shadows do not affect layout; document tabs instead use a flat surface with a bottom accent marker (#581). Both retain independent inset focus rings; tab text stays at 0px movement. Current Explorer/Outline/+·slash rows intentionally use 600 semibold as a non-color cue, so glyph widths may change. Explorer retains ellipsis; Outline reserves its semibold text extent with a hidden copy and keeps single-line ellipsis to avoid row-height jumps. Hover/focus preserve the current weight and existing insets.
@@ -133,10 +133,10 @@ scroll margin. The accessible Outline heading remains visually hidden; overlay p
 Desktop reserves native caption-button width using CSS `env(titlebar-area-x)` and
 `env(titlebar-area-width)`; ordinary browser tabs reserve no width. The full-width title strip carries that reservation independently of Outline state; search shrinks or becomes an icon within the remaining width. Tab-row actions remain below it. Title-strip empty areas are drag regions and
 interactive descendants are no-drag. No fixed caption-button width is used in production.
-The Command Center entry centers in that remaining title-strip search area (`.top-bar`),
-after the brand column (Activity bar and Explorer) and before any native caption reservation. This applies
-in both docked and overlay layouts; the Assistant action reserves equal space on both
-sides of search so it does not move that center.
+The Command Center entry centers on the window independently of Explorer width.
+The title strip reserves the actual brand width on the left and the action buttons
+plus native caption controls on the right. Search shrinks to clear the wider side,
+keeping the icon-only layout when the remaining strip is narrow.
 
 Figure metadata (#757, #1626) is anchored to the full Figure and caption, below when its
 largest preview fits and otherwise on the roomier side, with its width/height capped to the owning group's available viewport. Single-group
@@ -268,7 +268,7 @@ The focused tab fills the available area below the title strip and beside a dock
 
 Full screen and Assistant share one right-aligned action group in both modes. Desktop reserves the native caption overlay and keeps the group to its left. Full screen uses the shared compact ghost icon Button, Lucide Maximize/Minimize and a Tooltip naming F11. Assistant keeps its title-strip icon, label, shortcut and width-based compact treatment. Task headers, PDF controls, document Find and the Assistant header all start below the title actions.
 
-The existing notification button moves to the lower left and the automatic card and manual popover open beside it. They use their usual edge insets and remain outside the editing history boundary.
+The existing notification button moves to the lower left and the automatic warning/error list and manual popover open beside it. They use their usual edge insets and remain outside the editing history boundary.
 
 | View | Normal | Tab full screen |
 | --- | --- | --- |
@@ -279,7 +279,7 @@ The existing notification button moves to the lower left and the automatic card 
 
 The owner approved the window notification button in the Activity bar's bottom app
 group, directly above Settings (order: Notifications, Settings, Color mode, Desktop
-menu, connection status), so the button and its cards are read in one place. It is a
+menu, connection status), so the button and its lists are read in one place. It is a
 fixed place in the normal shell's bar, clear of document content. [Tab full screen](#tab-full-screen-2037) uses the lower-left window edge. No document strip,
 scroll-height reservation, minimum-height change or title-strip slot is introduced. The
 same window-scoped button remains available for documents, plugin screens and Settings.
@@ -306,9 +306,13 @@ NotificationCenter presents one surface at a time. The automatic list, manual li
 and brief plugin information card share the registry, notification row, announcement
 and dismissal state. The bell opens the manual list directly from the brief card.
 
-New plugin information uses the automatic card position, width, shadow and border.
-The leading edge uses `--size-current-marker` and `--id-color-accent`. The card rises
-and descends by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
+New plugin information is centered on the window, `--space-2` below the tab row, including in split view.
+When Find is visible, the card clears the bottom of the entire bar, including any replacement row, by the same gap.
+The card uses `--layout-plugin-news-width` (32rem) regardless of content or actions,
+shrinking only to leave `--space-4` at each window edge. A helper line names the source
+or group above up to two body lines of the latest message. Actions center vertically on the right.
+It uses the automatic list shadow and border with `--size-current-marker` and
+`--id-color-accent` on the leading edge. The card slides down and back up by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
 motion skips both transitions and keeps the five-second display time.
 [Plugin information cards](ui-patterns-v1.md#p07-입력-오류와-알림-센터) follow the
 window's focus, visible plugin tabs and Settings modal.
@@ -331,7 +335,7 @@ manual list.
 
 The existing Base UI Popover anchors only the manual list to the button's right with its
 lower edge at the button's (side right, align end); its offset puts its left edge 8px
-(`--space-2`) right of the Activity bar's right edge, where automatic cards start, so the
+(`--space-2`) right of the Activity bar's right edge, where automatic lists start, so the
 list never covers the bar. The shell resolves that offset with the slot coordinates. The list
 never flips to another side, shifts within the viewport, and a short window scrolls
 inside the list ([1440 capture](assets/notification-badge-2537/manual.png)).

@@ -617,10 +617,9 @@ and #425 collapse memory remain unchanged. Tab order follows the visual order fr
 through the two actions to the retained tree stop.
 
 The first row is one full-width title strip (#647): the existing Desktop SVG icon and
-**`Litzio`** at the left, shared search in the remaining width, and native caption
+**`Litzio`** at the left, window-centered search, and native caption
 buttons at the right in Desktop. HTTP Host uses the same arrangement with zero caption
-reservation and no native window dragging. The brand spans the Activity bar and Explorer widths
-and keeps its icon centered above the Activity bar column; collapsing Explorer retains only the icon.
+reservation and no native window dragging. The brand fits its content and keeps its icon centered above the Activity bar column; collapsing Explorer retains only the icon.
 The Activity bar starts on the second row, directly below the icon, and its Explorer item keeps the
 Explorer-navigation location, accessible name, aria-expanded and keyboard focus return without making the
 brand an additional action. DOM tab order follows the Activity bar (one Tab stop), Explorer controls, title-strip search, document tabs, document actions/content, then

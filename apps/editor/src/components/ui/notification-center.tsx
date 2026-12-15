@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties, type KeyboardEventHandler, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, ChevronDown, ChevronRight, CircleAlert, Info, TriangleAlert, X } from "lucide-react";
-import { nextPluginNews, pluginNewsRow, usePluginNews } from "./plugin-news.ts";
+import { nextPluginNews, pluginNewsCard, pluginNewsRow, usePluginNews } from "./plugin-news.ts";
 import { Button } from "./button.tsx";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "./popover.tsx";
@@ -182,7 +182,7 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
     previous.current = ids;
   }, [causes, visibleIds, expanded, news.deferred, JSON.stringify(visiblePlugins)]);
   const entries = newsEntries(news.active ? news.ids : news.exiting);
-  const newsRow = !expanded && !manualMounted && entries.length ? pluginNewsRow(entries, showList) : undefined;
+  const newsRow = !expanded && !manualMounted && entries.length ? pluginNewsCard(entries, showList) : undefined;
   const contents = (
     <ul ref={list} hidden={!expanded && !manualMounted} id={listId} aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
       const rows = entries.map(item => <NotificationRow key={item.id} item={item} showContext={entries.length === 1}
@@ -217,7 +217,7 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
         aria-label={i18n.t("Notifications")} aria-description={accessibleLabel} />} />}>
       <Bell />{visible.length ? <span className="notification-count" aria-hidden="true">{visible.length}</span> : null}
     </TooltipTrigger><TooltipContent side="right">{i18n.t("Notifications")}</TooltipContent></Tooltip>
-    {newsRow ? <section className="notification-auto notification-news" ref={news.card} aria-label={i18n.t("Notifications")}
+    {newsRow ? <section key="news" className="notification-auto notification-news" ref={news.card} aria-label={i18n.t("Notifications")}
       hidden={!news.active} inert={!news.active}
       onMouseEnter={() => news.setHover(true)} onMouseLeave={() => news.setHover(false)}
       onFocus={() => news.setFocus(true)} onBlur={event => news.setFocus(event.currentTarget.contains(event.relatedTarget))}>
@@ -241,14 +241,27 @@ function NotificationRow({ item, ending, showContext, news, onDismiss }: {
   item: Notification; ending: boolean; news?: boolean; showContext: boolean; onDismiss(): void;
 }) {
   return <li data-severity={item.severity} data-ending-style={ending ? "" : undefined} inert={ending} aria-hidden={ending || undefined}>
-    <NotificationSeverity severity={item.severity} />
-    <div className="notification-content">
-      {showContext && item.context ? <p className="notification-context">{item.context}</p> : null}
-      <div data-testid={!ending ? item.testId : undefined} role={ending || news ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
-        {item.render ? item.render() : <p>{item.message}</p>}
-        {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
+    {news ? <>
+      <Tooltip>
+        <TooltipTrigger render={<span tabIndex={0} className="notification-news-text" />}>
+          {item.context ? <span className="type-helper">{item.context}</span> : null}
+          <span className="type-body">{item.message}</span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="wrap-anywhere">{[item.context, item.message].filter(Boolean).join(" · ")}</TooltipContent>
+      </Tooltip>
+      {item.reveal ? <Button size="sm" variant="outline" aria-label={item.actionLabel} onClick={item.reveal}>
+        {item.plugin ? i18n.t("Open") : item.actionLabel}
+      </Button> : null}
+    </> : <>
+      <NotificationSeverity severity={item.severity} />
+      <div className="notification-content">
+        {showContext && item.context ? <p className="notification-context">{item.context}</p> : null}
+        <div data-testid={!ending ? item.testId : undefined} role={ending ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
+          {item.render ? item.render() : <p>{item.message}</p>}
+          {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
+        </div>
       </div>
-    </div>
+    </>}
     <Button size="icon-sm" variant="ghost" aria-label={item.dismissLabel ?? i18n.t("Dismiss notification")}
       onClick={onDismiss}><X /></Button>
   </li>;

@@ -50,7 +50,7 @@ async (page, { openPath, expect }) => {
         const documentRect = await page.locator('.app-main').boundingBox();
         const bellRect = await toggle().boundingBox();
         const chrome = await page.locator('.top-bar').evaluate(header => {
-          const boxes = ['.command-center-trigger','.assistant-trigger'].map(selector=>{
+          const boxes = ['.command-center-trigger','.title-actions','.app-brand'].map(selector=>{
             const r=document.querySelector(selector).getBoundingClientRect(); return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width};
           });
           return {boxes,overlap:boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.min(a.right,b.right)>Math.max(a.x,b.x)&&Math.min(a.bottom,b.bottom)>Math.max(a.y,b.y))),
@@ -395,6 +395,13 @@ async (page, { openPath, expect }) => {
   await expect(page.getByTestId('notification-announcement')).toHaveText('Meeting invitation');
   await expect(toggle()).toBeFocused();
   await card.hover();
+  const placement = await card.evaluate(el => {
+    const news = el.getBoundingClientRect();
+    const tabs = document.querySelector('.document-tab-row').getBoundingClientRect();
+    return { width: news.width, centerOffset: news.x + news.width / 2 - innerWidth / 2, gap: news.top - tabs.bottom };
+  });
+  expect(Math.abs(placement.centerOffset)).toBeLessThan(1);
+  expect(placement.gap).toBeGreaterThanOrEqual(0);
   await page.clock.fastForward(6000);
   await expect(card.getByText('Meeting invitation')).toBeVisible();
   await page.mouse.move(700, 400);
@@ -408,8 +415,17 @@ async (page, { openPath, expect }) => {
   await expect(center.getByText('Meeting invitation')).toBeVisible();
   await toggle().click();
   await expect(center.locator('.notification-popover')).toHaveCount(0);
-  await notify('New message');
-  await expect(card.getByText('New message')).toBeVisible();
+  await engine.focus();
+  await page.keyboard.press('Control+f');
+  const findInput = page.getByTestId('document-find-input').filter({ visible: true });
+  await expect(findInput).toBeFocused();
+  const longMessage = 'New message about the upcoming project meeting and the revised agenda. '.repeat(3).trim();
+  await notify(longMessage);
+  await expect(card.getByText(longMessage)).toBeVisible();
+  expect((await card.boundingBox()).width).toBe(placement.width);
+  await findInput.click();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
   await notify('Event reminder', 'info', 'calendar');
   await card.getByRole('button', { name: 'Show notifications' }).click();
   await expect(center.locator('.notification-popover').getByText('Event reminder')).toBeVisible();

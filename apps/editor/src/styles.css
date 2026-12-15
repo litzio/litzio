@@ -122,7 +122,7 @@ button {
   top: 0;
   z-index: 21;
   display: grid;
-  grid-template-columns: var(--shell-sidebar) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   height: var(--layout-header-row);
   padding-right: var(--window-controls-width);
   border-bottom: var(--border-width) solid var(--id-color-border);
@@ -898,6 +898,12 @@ button {
 .document-tab > button:disabled, .document-tab > [aria-disabled="true"] { cursor: default; color: var(--id-color-text-subtle); }
 
 .top-bar {
+  /* The container spans the space between the brand and native caption buttons.
+   * Balance the larger occupied edge on both sides while the trigger fits. */
+  --brand-width: calc(100vw - 100cqw - var(--window-controls-width));
+  --actions-space: calc(var(--title-actions-width, 0px) + var(--space-2));
+  --title-edge: max(var(--brand-width), var(--window-controls-width) + var(--actions-space));
+  position: relative;
   app-region: drag;
   user-select: none;
   display: flex;
@@ -952,6 +958,10 @@ button {
 }
 
 .command-center-trigger[data-slot="button"] {
+  flex-shrink: 1;
+  /* If the caption reservation reaches the center, shift only enough to fit the icon. */
+  margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - var(--size-control));
+  margin-right: calc(var(--title-edge) - var(--window-controls-width));
   width: 100%;
   max-width: var(--layout-command-center-width);
   justify-self: center;
@@ -3266,6 +3276,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 /* Find in document (#1982): over the top-right corner of the document's scroll area, past its
  * scrollbar, outside the document flow. DocumentFindBar measures the area (--find-*). */
 .document-find {
+  anchor-name: --document-find;
   position: fixed;
   z-index: 1;
   top: calc(var(--find-top) + var(--space-2));
@@ -3512,11 +3523,21 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .notification-popover[data-slot="popover-content"] { width: min(28rem, calc(100vw - var(--space-8))); padding: 0; gap: 0; border: 0; color: inherit; overflow: hidden; }
 .notification-popover > ul { max-height: var(--available-height); }
 @media print { .notification-center { display: none; } }
-/* Automatic cards rise from the window's lower edge just right of the Activity bar, beside the button. */
+/* Automatic lists rise from the window's lower edge just right of the Activity bar, beside the button. */
 .notification-auto { position: fixed; z-index: 40; pointer-events: none; left: calc(var(--layout-activity-bar-width) + var(--space-2)); bottom: var(--space-4); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); width: min(28rem, calc(100vw - var(--layout-activity-bar-width) - var(--notification-panel-width, 0px) - var(--space-2) - var(--space-4))); max-height: calc(100dvh - var(--app-header-height, 80px) - var(--space-8) - var(--space-4)); --notification-enter-offset: var(--space-1); color: inherit; font-size: var(--font-size-sm); line-height: var(--line-height-label); }
-.notification-news { --notification-enter-offset: var(--space-5); }
+.notification-news {
+  --notification-enter-offset: calc(-1 * var(--space-5));
+  top: calc(max(var(--app-header-height, var(--layout-header-row)), anchor(--document-find bottom, 0px)) + var(--space-2));
+  bottom: auto;
+  left: 50%;
+  translate: -50% 0;
+  width: min(var(--layout-plugin-news-width), calc(100vw - 2 * var(--space-4)));
+}
+.notification-news-text { flex: 1; min-width: 0; }
+.notification-news-text .type-helper { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notification-news-text .type-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .notification-center .notification-news > ul { border-inline-start: var(--size-current-marker) solid var(--id-color-accent); }
-.notification-center .notification-news li { transition: none; }
+.notification-center .notification-news li { align-items: center; transition: none; }
 .notification-center[data-severity="error"] { color: var(--id-color-danger); }
 .notification-center[data-severity="warning"] { color: var(--id-color-warning); }
 
@@ -3713,7 +3734,7 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .notification-center li, .notification-auto {
   transition: opacity var(--duration-normal) var(--ease-motion), transform var(--duration-normal) var(--ease-motion), display var(--duration-normal) allow-discrete;
 }
-/* Rows rise into the notification lists; automatic cards rise from the window bottom. */
+/* Rows rise into the notification lists; the news card enters from above. */
 .notification-center li[data-ending-style], .notification-auto[hidden] { opacity: 0; transform: translateY(var(--notification-enter-offset, 4px)); }
 @starting-style { .notification-center li, .notification-auto:not([hidden]) { opacity: 0; transform: translateY(var(--notification-enter-offset, 4px)); } }
 @supports (interpolate-size: allow-keywords) {
