@@ -177,8 +177,9 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       record = { url: "http://127.0.0.1:23456", pid: 4321, instanceId: "first-instance" }; health = { productVersion: options.daemonVersion ?? "0.0.3-beta.1", launcher: "cli-start" };
       next?: { url: string; pid: number; instanceId: string }; checkError?: string; connectError?: string;
       constructor() { daemons.push(this); }
+      forceAfterTimeout = false;
       async connect() { daemonCalls.push("connect"); if (options.daemonPending) await new Promise(() => {}); if (options.daemonError) throw new Error(options.daemonError);
-        if (this.connectError) throw new Error(this.connectError); if (this.next) this.record = this.next; } async close() { daemonCalls.push("close"); if (options.closeError) throw new Error(options.closeError); }
+        if (this.connectError) throw new Error(this.connectError); if (this.next) this.record = this.next; } async close(forceAfterTimeout = false) { this.forceAfterTimeout = forceAfterTimeout; daemonCalls.push("close"); if (options.closeError) throw new Error(options.closeError); }
       async check() { daemonCalls.push("check"); if (this.checkError) throw new Error(this.checkError); } async stopExplicitly() { daemonCalls.push("stop"); }
     } },
     "../../editor/server/daemon-log.ts": daemonLog,
@@ -358,6 +359,7 @@ test("login keeps the live Editor hidden until an explicit open or quit", async 
   await setImmediate();
   assert.equal(quit.confirmations.length, 1);
   assert.deepEqual(quit.daemonCalls, ["connect", "close"]);
+  assert.equal(quit.daemons[0].forceAfterTimeout, true);
 });
 
 test("startup waits for paint and appearance in either order; later updates never reveal a hidden window", async () => {
@@ -872,6 +874,7 @@ test("update installation requires confirmed daemon exit; CLI refusal keeps the 
     await h.invoke("desktop:install", []);
     assert.equal(h.window.destroyed, true);
     await setImmediate();
+    assert.equal(h.daemons[0].forceAfterTimeout, false);
     assert.equal(h.daemonCalls.includes("install"), !closeError);
     assert.equal(h.daemonCalls.includes("cancel-install"), Boolean(closeError));
     assert.ok(h.daemonCalls.indexOf("close") < (h.daemonCalls.indexOf("install") === -1 ? Infinity : h.daemonCalls.indexOf("install")));

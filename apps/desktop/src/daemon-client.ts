@@ -1,6 +1,7 @@
 import { type ChildProcess } from "node:child_process";
-import { daemonChannel, startDaemonChild, daemonDirectory, daemonPort, reclaimStaleDaemon, inspectDaemon, readDaemonRecord, daemonRpc, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
-import { sameInstance, type DaemonHealth } from "../../editor/server/daemon-protocol.ts";
+import { daemonChannel, startDaemonChild, daemonDirectory, daemonPort, prepareDaemonStart, readDaemonLock, inspectDaemon, readDaemonRecord, daemonRpc, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { terminateDaemon, verifyDaemonOwner } from "./daemon-termination.ts";
+import { DAEMON_PROTOCOL, sameInstance, type DaemonHealth } from "../../editor/server/daemon-protocol.ts";
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -11,27 +12,65 @@ export class DesktopDaemon {
   private owned?: DaemonRecord;
   private child?: ChildProcess;
   private connecting?: Promise<void>;
+  private unanswered?: DaemonRecord;
+  private confirmed?: DaemonRecord;
   readonly channel: DaemonChannel;
-  constructor(readonly version: string, private bin: string, private entry: string) {
+  constructor(readonly version: string, private bin: string, private entry: string, private log: (message: string) => void = () => {}) {
     this.channel = daemonChannel(version);
   }
-  connect(): Promise<void> {
-    return this.connecting ??= this.findOrStart().finally(() => { this.connecting = undefined; });
+  connect(restartInstance?: string): Promise<void> {
+    return this.connecting ??= this.findOrStart(restartInstance).finally(() => { this.connecting = undefined; });
   }
-  private async findOrStart(): Promise<void> {
+  private async inspect(record: DaemonRecord) {
+    try {
+      const health = await inspectDaemon(record, this.version, () => {});
+      this.unanswered = this.confirmed = undefined;
+      return health;
+    } catch (error) {
+      const timeout = error instanceof Error && error.cause instanceof Error && error.cause.name === "TimeoutError";
+      if (timeout && record.protocolVersion === DAEMON_PROTOCOL) this.unanswered = record;
+      else this.unanswered = this.confirmed = undefined;
+      throw error;
+    }
+  }
+  /** A second independent health deadline must expire for the same live generation. */
+  async restartTarget(): Promise<string | undefined> {
+    const target = this.unanswered;
+    if (!target) return;
+    try { await this.inspect(target); }
+    catch {
+      if (this.unanswered !== target) return;
+      verifyDaemonOwner(this.channel, target);
+      this.confirmed = target;
+      return target.instanceId;
+    }
+  }
+  private async findOrStart(restartInstance?: string): Promise<void> {
     const directory = daemonDirectory(this.channel);
-    reclaimStaleDaemon(directory);
-    let record = readDaemonRecord(directory);
+    if (restartInstance !== undefined) {
+      const target = this.confirmed;
+      if (!target || target.instanceId !== restartInstance) throw new Error("Cannot verify daemon ownership.");
+      if (await this.restartTarget() !== restartInstance) throw new Error("Daemon no longer stalled.");
+      await terminateDaemon(this.channel, target, "confirmed restart", this.log);
+      if (this.owned && sameInstance(this.owned, target)) this.owned = undefined;
+    }
+    this.unanswered = this.confirmed = undefined;
+    const port = daemonPort(this.channel);
+    let record = await prepareDaemonStart(directory, port);
     if (!record) {
+      let launched: ChildProcess | undefined;
       const result = await startDaemonChild({ directory, bin: this.bin,
         args: [this.entry, "daemon", "run", "--channel", this.channel], launcher: "desktop",
-        onChild: child => { this.child = child; } });
+        onChild: child => { launched = child; } });
       record = result.record;
       const identity = result.identity;
-      if (record && identity && sameInstance(record, identity)) this.owned = record;
+      if (record && identity && launched?.pid === record.pid && sameInstance(record, identity)) {
+        this.owned = record;
+        this.child = launched;
+      }
     }
-    if (!record || record.url !== `http://127.0.0.1:${daemonPort(this.channel)}`) throw new Error("Expected the fixed local daemon origin. Remote and manual daemons are not Desktop targets.");
-    this.health = await inspectDaemon(record, this.version, () => {});
+    if (!record || record.url !== `http://127.0.0.1:${port}`) throw new Error("Expected the fixed local daemon origin. Remote and manual daemons are not Desktop targets.");
+    this.health = await this.inspect(record);
     this.record = record;
   }
   async stopExplicitly(): Promise<void> {
@@ -44,24 +83,27 @@ export class DesktopDaemon {
     }
     throw new Error("Daemon shutdown was not confirmed; inspect its log.");
   }
-  async check(): Promise<void> { await inspectDaemon(this.record, this.version, () => {}); }
-  async close(): Promise<void> {
+  async check(): Promise<void> { await this.inspect(this.record); }
+  async close(forceAfterTimeout = false): Promise<void> {
     // A window can close while startup is still publishing its ready identity.
     await this.connecting?.catch(() => {});
     const owned = this.owned;
     if (!owned) return;
     // Closing the IPC pipe also handles crashes; never stop a CLI-owned or replaced instance.
     if (this.child?.connected) this.child.disconnect();
-    for (let i = 0; i < 100; i++) {
-      const current = readDaemonRecord(daemonDirectory(this.channel));
-      // Record removal precedes process exit: the executable can still be locked then.
-      if ((!current || !sameInstance(current, owned)) &&
-          (this.child?.exitCode !== null || this.child?.signalCode != null)) {
-        this.owned = undefined;
-        return;
-      }
-      await delay(100);
+    const directory = daemonDirectory(this.channel);
+    const exited = () => this.child?.exitCode != null || this.child?.signalCode != null;
+    const deadline = Date.now() + 10_000;
+    while (!exited() && Date.now() < deadline) await delay(100);
+    if (!exited() && forceAfterTimeout) {
+      await terminateDaemon(this.channel, owned, "Desktop shutdown timeout", this.log);
+      // The OS handle can signal before Node dispatches the child exit event.
+      for (let i = 0; i < 50 && !exited(); i++) await delay(100);
     }
-    throw new Error("Desktop daemon shutdown was not confirmed; inspect its log.");
+    const record = readDaemonRecord(directory), lock = readDaemonLock(directory);
+    if (!exited() || (record && sameInstance(record, owned)) || (lock && sameInstance(lock, owned))) {
+      throw new Error("Desktop daemon shutdown was not confirmed; inspect its log.");
+    }
+    this.owned = undefined;
   }
 }

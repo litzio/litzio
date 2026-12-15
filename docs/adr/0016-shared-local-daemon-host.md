@@ -20,7 +20,7 @@ Desktop은 custom protocol의 in-process Host 대신 **같은 PC의 공유 daemo
 [#1145 (결정, 향후 검토)](https://github.com/litzio/litzio/issues/1145)에서 나중에 정한다.
 Desktop daemon은 loopback 전용이고 자동 탐색·연결도 같은 PC 범위다. 수동 원격 daemon은 ③을 따른다.
 
-제품 버전과 프로토콜 버전을 분리한다. 프로토콜 불일치는 연결을 거부하고 CLI로 daemon을 다시 시작하라고 안내한다. 제품 버전만 다르면 경고하고 연결은 유지하며 같은 CLI 안내를 제공한다. Desktop은 버전을 자동 교체하지 않으며 재시작 버튼을 제공하지 않는다.
+제품 버전과 프로토콜 버전을 분리한다. 프로토콜 불일치는 연결을 거부하고 CLI로 daemon을 다시 시작하라고 안내한다. 제품 버전만 다르면 경고하고 연결은 유지하며 같은 CLI 안내를 제공한다. Desktop은 버전을 자동 교체하지 않으며 버전 차이를 이유로 재시작을 제안하지 않는다.
 
 ### ① 종료 정책 (2026-11-10 개정, #1448)
 
@@ -30,7 +30,7 @@ Desktop daemon은 loopback 전용이고 자동 탐색·연결도 같은 PC 범�
 
 Windows `query-session-end`에서는 미저장 편집·미적용 초안 등 기존 전체 탭 보호 대상 작업이 있으면 OS 이벤트를 동기적으로 취소해 종료를 보류한다. 숨긴 창은 복원·포커스하고 기존 미저장 확인을 보여 준다. **Keep editing**은 창과 소유 daemon을 유지하며, 작업을 저장·정리한 뒤 다음 종료 요청에서는 보류하지 않는다. Windows의 차단 앱 안내와 사용자 강제 종료는 허용한다. 작업이 없으면 query를 취소하지 않고 기존 정리로 종료하며, 실제 `session-end`는 취소하지 않고 정상 정리만 시도한다.
 
-Desktop이 직접 띄운 인스턴스는 Desktop의 실제 종료와 함께 종료한다. spawn 시 연결한 IPC pipe가 끊기면 daemon도 종료하므로 Desktop 비정상 종료에도 고아로 남지 않는다. Desktop은 자기가 spawn한 인스턴스 ID만 소유하며 다른 클라이언트 수나 진행 작업을 추적·판별하지 않는다. CLI `daemon start` 또는 `daemon run`으로 띄운 daemon은 Desktop 종료 뒤에도 유지한다. 항상 유지 설정·유휴 자동 종료·로그인 자동 시작·다중 창은 제공하지 않는다. Desktop 완전 종료 뒤에도 로컬 작업을 계속 실행하려면 CLI로 시작한다.
+Desktop이 직접 띄운 인스턴스는 Desktop의 실제 종료와 함께 종료한다. spawn 시 연결한 IPC pipe가 끊기면 daemon도 종료를 시작한다. 이벤트 루프가 멈춘 경우에는 pipe 단절만으로 종료를 보장할 수 없다. Desktop은 자기가 spawn한 인스턴스 ID만 소유하며 다른 클라이언트 수나 진행 작업을 추적·판별하지 않는다. CLI `daemon start` 또는 `daemon run`으로 띄운 daemon은 Desktop 종료 뒤에도 유지한다. 항상 유지 설정·유휴 자동 종료·로그인 자동 시작·다중 창은 제공하지 않는다. Desktop 완전 종료 뒤에도 로컬 작업을 계속 실행하려면 CLI로 시작한다.
 
 [#2221](https://github.com/litzio/litzio/issues/2221)에 따라 Desktop은 탭 하나를 새 창으로 옮길 수 있으며 기존 daemon 수명·종료 규칙을 따른다.
 
@@ -38,7 +38,9 @@ Desktop 메뉴에는 **daemon 종료**를 제공한다. 명시적으로 선택�
 
 탐색 기록·health에는 띄운 주체(`desktop`, `cli-start`, `cli-run`)를 기록한다. CLI status는 표와 `--json`으로 상태·주소·주체·접근 범위(Root 목록/non-loopback)·제품/프로토콜 버전·PID/시작 시각·daemon home·실행 파일·있는 경우 로그 경로를 제공한다. Desktop은 기존 About 설정 표면에 상태·주소·주체·버전을 표시하고 나머지는 펼침으로 제공한다.
 
-명시적 start/다시 연결과 [Windows 설치·제거 준비](../design/desktop-distribution-v1.md#update-and-removal-daemon-gate-1164) 때 stale 기록을 회수한다. OS 프로세스 생성 식별값과 기록을 대조해 종료 또는 PID 재사용이 확인된 세대만 정리한다. 설치·제거 준비는 대상 설치본에서 관측한 탐색 기록의 세대만 정리한다. 살아 있는데 응답이 없으면 기록을 보존한다. start/다시 연결은 PID·주소와 진단 안내를 제공한다. PID만으로 프로세스를 죽이지 않는다. 이미 실행 중인 start는 PID·주소·주체를 알린다.
+명시적 start/다시 연결과 [Windows 설치·제거 준비](../design/desktop-distribution-v1.md#update-and-removal-daemon-gate-1164) 때 stale 기록을 회수한다. OS 프로세스 생성 식별값과 기록을 대조해 종료 또는 PID 재사용이 확인된 세대만 정리한다. 설치·제거 준비는 대상 설치본에서 관측한 탐색 기록의 세대만 정리한다. 단발성 무응답과 프로토콜 거절은 기록을 보존하고 진단을 제공한다. PID만으로 프로세스를 죽이지 않는다. 이미 실행 중인 start는 PID·주소·주체를 알린다.
+
+**소유자 결정(2026-12-15, [#2570](https://github.com/litzio/litzio/issues/2570))**. Windows Desktop에서 살아 있는 로컬 daemon이 반복해서 응답하지 않을 때에만 **강제로 다시 시작**을 제안한다. 띄운 주체와 무관하게 문서·미저장 편집 유지와 비서·플러그인 작업 중단을 알리고 확인을 받는다. 응답 여부를 다시 확인한 뒤 종료·재연결한다. 트레이 **종료**를 확인한 경우에는 Desktop이 직접 띄운 daemon이 10초 내에 끝나지 않으면 강제 종료한다. 두 경로 모두 이 채널의 실행 기록·잠금의 인스턴스와 OS 프로세스 생성 시각을 대조한다. 불확실하면 종료하지 않는다. 시작·다시 연결 시 깨진 기록은 실행 중인 프로세스나 시작 중인 다른 주체의 증거가 없고 고정 포트를 확보한 경우에만 치운다.
 
 ### ② OS 휴지통
 

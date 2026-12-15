@@ -126,7 +126,7 @@ export let hostConnection = createHostConnection();
 export function setHostConnection(connection: ReturnType<typeof createHostConnection>): void { hostConnection = connection; }
 
 let release: ((client: HostClient) => void) | undefined;
-const desktopReady = typeof window !== "undefined" && window.litzioDesktop
+export const desktopReady = typeof window !== "undefined" && window.litzioDesktop
   ? new Promise<HostClient>(resolve => { release = resolve; }) : Promise.resolve(createHostClient("/"));
 // Local startup waits for Desktop's verified address.
 

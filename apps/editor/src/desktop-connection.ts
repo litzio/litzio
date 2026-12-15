@@ -11,7 +11,7 @@ export const desktopConnection = {
 function update(value: Connection) { state = value; listeners.forEach(listener => listener()); }
 export function disconnectDesktop(problem?: string, ended = false) {
   if (ended) hostConnection.endScreenConnection();
-  if (state.phase === "connected" || ended) {
+  if (state.phase === "connected" || ended || (state.phase === "disconnected" && !state.ended && state.problem !== problem)) {
     hostConnection.disconnect(problem);
     update({ ...state, phase: "disconnected", problem, ended });
   }
@@ -20,13 +20,13 @@ export function bindDesktopConnection(version: HostConnection): void {
   setDesktopHost(version.url, version.instanceId, version.screenInstanceGuard);
   update({ phase: "connected", version });
 }
-export async function connectDesktop(reconnect = false): Promise<void> {
+export async function connectDesktop(reconnect = false, restartInstance?: string): Promise<void> {
   const desktop = window.litzioDesktop;
   if (!desktop) return;
   if (reconnect) hostConnection.endScreenConnection();
   update({ ...state, phase: "connecting", problem: undefined });
   try {
-    const version = await (reconnect ? desktop.reconnectDaemon() : desktop.hostConnection());
+    const version = await (reconnect ? desktop.reconnectDaemon(restartInstance) : desktop.hostConnection());
     bindDesktopConnection(version);
   } catch (error) {
     hostConnection.disconnect(String(error));
