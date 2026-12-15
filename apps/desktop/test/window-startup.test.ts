@@ -115,7 +115,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     setLoginItemSettings: (item: Required<Electron.Settings>) => {
       loginWrites.push(item.openAtLogin);
       if (options.loginWriteFails) return;
-      loginItems.length = 0;
+      const existing = loginItems.findIndex(entry => entry.name === item.name);
+      if (existing >= 0) loginItems.splice(existing, 1);
       if (item.openAtLogin) loginItems.push({ name: item.name, path: item.path, args: item.args, scope: "user", enabled: item.enabled });
     },
     isPackaged: options.packaged ?? false, requestSingleInstanceLock: () => options.lock !== false,
@@ -292,15 +293,24 @@ test("reset handoff requires a reviewed plan, trusted sender and clean work; lat
 test("Windows startup uses the current user's enabled registration and checks writes", async () => {
   const h = await start({ packaged: true });
   const read = () => h.invoke("desktop:launch-at-login", []);
-  assert.equal(read(), false);
-  assert.throws(() => h.invoke("desktop:set-launch-at-login", ["false"]));
-  assert.equal(h.invoke("desktop:set-launch-at-login", [true]), true);
+  assert.equal(read(), "off");
+  assert.throws(() => h.invoke("desktop:set-launch-at-login", [false]));
+  assert.equal(h.invoke("desktop:set-launch-at-login", ["tray"]), "tray");
   const item = h.loginItems[0];
   assert.equal(item.path, h.mainProcess.execPath);
   assert.equal(item.args.join(" "), "litzio-launch-at-login");
+  assert.equal(read(), "tray");
   item.enabled = false;
-  assert.equal(read(), false);
-  assert.equal(h.invoke("desktop:set-launch-at-login", [false]), false);
+  assert.equal(read(), "off");
+  assert.equal(h.invoke("desktop:set-launch-at-login", ["window"]), "window");
+  assert.equal(h.loginItems.length, 1);
+  assert.equal(read(), "window");
+  const visible = await start({ packaged: true, args: h.loginItems[0].args });
+  visible.window.emit("ready-to-show");
+  assert.equal(visible.window.visible, false);
+  visible.appearance();
+  assert.equal(visible.window.visible, true);
+  assert.equal(h.invoke("desktop:set-launch-at-login", ["off"]), "off");
   assert.equal(h.loginItems.length, 0);
   const removal = await start({ packaged: true, args: ["--remove-login-item"] });
   assert.deepEqual(removal.loginWrites, [false]);
@@ -308,10 +318,10 @@ test("Windows startup uses the current user's enabled registration and checks wr
   assert.deepEqual(removal.daemonCalls, []);
   assert.equal(removal.trays.length, 0);
   const denied = await start({ packaged: true, loginWriteFails: true });
-  assert.throws(() => denied.invoke("desktop:set-launch-at-login", [true]), /Could not change/);
+  assert.throws(() => denied.invoke("desktop:set-launch-at-login", ["tray"]), /Could not change/);
   const dev = await start({ args: item.args });
   assert.equal(dev.invoke("desktop:launch-at-login", []), null);
-  assert.throws(() => dev.invoke("desktop:set-launch-at-login", [true]));
+  assert.throws(() => dev.invoke("desktop:set-launch-at-login", ["tray"]));
   dev.timeout(15000);
   assert.equal(dev.window.visible, true);
 });

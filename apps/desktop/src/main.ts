@@ -695,7 +695,7 @@ function createWindow(): void {
 
 if (login.removing) {
   // NSIS calls the installed Electron app on removal only. Never start a daemon or Editor.
-  app.whenReady().then(() => { login.write(false); app.exit(0); }).catch(() => app.exit(1));
+  app.whenReady().then(() => { login.write("off"); app.exit(0); }).catch(() => app.exit(1));
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
