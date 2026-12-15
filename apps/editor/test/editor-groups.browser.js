@@ -309,7 +309,16 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
     await page.screenshot({path:'tmp/visual-refinement/groups-1440.png'});
   }
   // Resize below the minimum: keep both sessions and the focused A, then stay merged on widening.
+  await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
+  const resizingDialog = page.getByRole('dialog',{name:'Save changes?',exact:true});
+  await expect(resizingDialog).toBeVisible();
   await page.setViewportSize({width:640,height:900});
+  await expect.poll(async()=>{
+    const box = await resizingDialog.boundingBox();
+    return Math.abs(box.x+box.width-(640-16));
+  }).toBeLessThan(1);
+  await page.keyboard.press('Escape');
+  await expect(resizingDialog).toBeHidden();
   await expect(groups()).toHaveCount(1);
   check(await activeDocument(page).getAttribute('data-document-tab') === aid &&
     (await state(aid,'groupEditorA')).same && (await state(bid,'groupEditorB')).same, 'Narrow merge lost focus or editor identity');
@@ -341,6 +350,17 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expect(groups().last().getByRole('tab')).toHaveText(['technical-3.md', 'technical-1.md•']);
   await tabDrop(tabA, tabC, { cancel: true });
   await expect(groups().last().getByRole('tab')).toHaveText(['technical-3.md', 'technical-1.md•']);
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
+  const splitDialog = page.getByRole('dialog',{name:'Save changes?',exact:true});
+  await expect(splitDialog).toBeVisible();
+  const popup = await splitDialog.boundingBox();
+  const lastTab = await tabA.boundingBox();
+  check(popup.y > lastTab.y+lastTab.height && popup.x >= 720 && popup.x+popup.width <= 1440-16,
+    'The right group confirmation must stay below its tab and inside the window');
+  await page.keyboard.press('Escape');
+  await expect(splitDialog).toBeHidden();
+  await page.setViewportSize({width:1920,height:900});
   await context(aid, 'Move to other group');
   await page.getByRole('button', { name: 'Close technical-3.md', exact: true }).click();
   await tabDrop(explorerFile(waitingPath), groups().first(), { edge: 'left' });

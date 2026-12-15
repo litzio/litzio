@@ -774,6 +774,11 @@ per mounted view, including identical document-local `sourcePath` values in diff
 
 Closing a dirty tab or one with unapplied drafts uses **Save / Don't save / Cancel**, following
 [ADR-0007 section 4](../adr/0007-editing-session-lifetime.md#4-미저장-작업-처리는-하나의-확인-대화상자를-재사용한다).
+When only one tab needs confirmation, the shared modal opens [below that tab](editor-layout-rules-v1.md#tab-close-confirmation-2551)
+for the close button, keyboard, menu and command alike. A second click of a fast double-click on
+the close button does not dismiss the modal. When several tabs need confirmation, every prompt
+in that sequence stays centered in the window, including the last one.
+
 Save uses that tab's existing Save path. Failure/conflict keeps it open; a failed Save while closing an inactive tab also shows a named shell error without changing the active tab. Cancel/Escape/outside dismissal
 changes nothing and restores the invoking control. Don't save closes without writing and deletes that session's recovery record. The dialog
 warns that closing the tab discards unapplied property drafts. When drafts exist, the Save button

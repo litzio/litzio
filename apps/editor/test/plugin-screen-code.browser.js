@@ -256,8 +256,11 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await measurementName.fill('Voltage sweep');
     await chooseSaveResponse('Succeed');
     await chooseSaveResponse('No save');
+    const screenTab = await dirtyScreen.boundingBox();
     await closeMeasurements.click();
     await expect(discardScreen).toBeVisible();
+    await expect.poll(async()=>Math.abs((await closeConfirmation.boundingBox()).x-screenTab.x)).toBeLessThan(1);
+    expect((await closeConfirmation.boundingBox()).y).toBeGreaterThan(screenTab.y+screenTab.height);
     await expect(closeConfirmation.getByRole('button')).toHaveCount(2);
     await closeConfirmation.getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(closeMeasurements).toBeFocused();
@@ -420,9 +423,15 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await page.getByRole('tab',{name:'figure-reference.md',exact:true}).click({button:'right'});
     await page.getByRole('menuitem',{name:'Close Others',exact:true}).click();
     await expect(saveConfirmation).toContainText('Measurements');
+    const centered = () => expect.poll(() => closeConfirmation.evaluate(node => {
+      const r = node.getBoundingClientRect();
+      return Math.max(Math.abs(r.x+r.width/2-innerWidth/2),Math.abs(r.y+r.height/2-innerHeight/2));
+    })).toBeLessThan(1);
     await expect(closeConfirmation).toContainText('Additional tabs to review: 1');
+    await centered();
     await saveScreen.click();
     await expect(closeConfirmation).toContainText('a.md');
+    await centered();
     await expect(saveScreen).toBeVisible();
     if (screenshots) {
       await preference('uiLanguage','ko');

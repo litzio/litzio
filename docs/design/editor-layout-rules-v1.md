@@ -225,6 +225,14 @@ clearance. Sidebar and Outline retain their independent scroll regions. See the
 | Multiline LaTeX/recovery fields | Block source minimum 80px, inline math minimum 64px, recovery minimum 128px, retaining editable/copyable multi-line content rather than a one-line action size. Recovery's 4px field radius remains a specific existing treatment. |
 | Content/surface radii | Existing 4px content, 8px popover, 12px dialog and 6px paper radii express content/surface hierarchy; the shared 6px radius is a control rule. |
 
+### Tab close confirmation (#2551)
+
+For one unsaved document or plugin screen, align the Dialog's left edge with the tab and leave
+`--space-2` below the tab row. Clamp the tab position to the visible part of its group's
+scrolling list, then keep the Dialog within the window's 1rem gutters. Limit its height to the
+remaining space and retain vertical scrolling. Use the default centered Dialog when the tab row
+is unavailable or off screen, or throughout a [multi-tab confirmation](editing-session-save-v1.md#switching-and-recovery).
+
 ## Exceptions and checks
 
 - TopBar prioritizes its search action, with optional muted location/name; the full unchanged address remains in the secondary information title.

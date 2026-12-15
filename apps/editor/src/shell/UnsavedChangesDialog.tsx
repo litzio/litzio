@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import type { ComponentProps } from "react";
+import { useLayoutEffect, useState, type ComponentProps, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 
 /** Work-loss confirmation only; the caller owns Save and the action that ends the session. */
-export function UnsavedChangesDialog({ open, pending, remaining = 0, tabName, hasDrafts, readOnly = false, finalFocus, onSave, onDiscard, onCancel }: {
+export function UnsavedChangesDialog({ open, anchorId, pending, remaining = 0, tabName, hasDrafts, readOnly = false, finalFocus, onSave, onDiscard, onCancel }: {
   open: boolean;
+  anchorId?: string;
   pending: boolean;
   remaining?: number;
   tabName: string;
@@ -18,9 +19,35 @@ export function UnsavedChangesDialog({ open, pending, remaining = 0, tabName, ha
   onCancel(): void;
 }) {
   useTranslation();
+  const [position, setPosition] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    if (!open) return;
+    const tab = anchorId && document.getElementById(`tab-${anchorId}`)?.closest(".document-tab");
+    const list = tab && tab.closest(".document-tabs")?.getBoundingClientRect();
+    const row = tab && tab.closest(".document-tab-row")?.getBoundingClientRect();
+    if (!tab || !list || !row || !list.width || !row.height || row.bottom <= 0 || row.top >= innerHeight ||
+        list.right <= 0 || list.left >= innerWidth) {
+      setPosition(undefined);
+      return;
+    }
+    const rect = tab.getBoundingClientRect();
+    const x = Math.max(list.left, Math.min(rect.left, list.right - rect.width));
+    const left = `max(1rem, ${x}px)`;
+    const top = `calc(${row.bottom}px + var(--space-2))`;
+    // Translate by the popup's own width only where it would cross the viewport gutter.
+    setPosition({ left, top, translate: `min(0px, 100vw - 1rem - ${left} - 100%)`,
+      maxHeight: `max(0px, 100dvh - ${top} - 1rem)` });
+  }, [open, anchorId]);
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next && !pending) onCancel(); }}>
-      <DialogContent showCloseButton={false} preserveOutsideFocus finalFocus={finalFocus} aria-busy={pending}
+    <Dialog open={open} onOpenChange={(next, details) => {
+      // The second click on the tab close button lands on the newly mounted backdrop.
+      if (anchorId && details.reason === "outside-press" && details.event instanceof MouseEvent && details.event.detail > 1) {
+        details.cancel();
+        return;
+      }
+      if (!next && !pending) onCancel();
+    }}>
+      <DialogContent style={position} showCloseButton={false} preserveOutsideFocus finalFocus={finalFocus} aria-busy={pending}
         className={hasDrafts ? "sm:max-w-md" : undefined}>
         <DialogHeader>
           <DialogTitle>{i18n.t(onSave ? "Save changes?" : "Discard changes and close?")}</DialogTitle>
