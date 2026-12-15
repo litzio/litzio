@@ -122,7 +122,7 @@ button {
   top: 0;
   z-index: 21;
   display: grid;
-  grid-template-columns: var(--shell-sidebar) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   height: var(--layout-header-row);
   padding-right: var(--window-controls-width);
   border-bottom: var(--border-width) solid var(--id-color-border);
@@ -898,6 +898,12 @@ button {
 .document-tab > button:disabled, .document-tab > [aria-disabled="true"] { cursor: default; color: var(--id-color-text-subtle); }
 
 .top-bar {
+  /* The container spans the space between the brand and native caption buttons.
+   * Balance the larger occupied edge on both sides while the trigger fits. */
+  --brand-width: calc(100vw - 100cqw - var(--window-controls-width));
+  --actions-space: calc(var(--title-actions-width, 0px) + var(--space-2));
+  --title-edge: max(var(--brand-width), var(--window-controls-width) + var(--actions-space));
+  position: relative;
   app-region: drag;
   user-select: none;
   display: flex;
@@ -952,6 +958,10 @@ button {
 }
 
 .command-center-trigger[data-slot="button"] {
+  flex-shrink: 1;
+  /* If the caption reservation reaches the center, shift only enough to fit the icon. */
+  margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - var(--size-control));
+  margin-right: calc(var(--title-edge) - var(--window-controls-width));
   width: 100%;
   max-width: var(--layout-command-center-width);
   justify-self: center;

@@ -1204,11 +1204,10 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   const expandExplorer = page.getByRole('button', { name: 'Expand Explorer', exact: true });
   if (await expandExplorer.isVisible()) await expandExplorer.click();
   await expect.poll(() => page.evaluate(() => {
-    const header = document.querySelector('.top-bar').getBoundingClientRect();
     const search = document.querySelector('.command-center-trigger').getBoundingClientRect();
     const assistant = document.querySelector('.assistant-trigger').getBoundingClientRect();
     return document.documentElement.scrollWidth <= innerWidth && assistant.right <= innerWidth &&
-      search.right <= assistant.left && Math.abs(search.left + search.width / 2 - header.left - header.width / 2) < 1;
+      search.right <= assistant.left && Math.abs(search.left + search.width / 2 - innerWidth / 2) < 1;
   }), { message: 'Search stays centered and Assistant fits with Explorer expanded at 640px' }).toBe(true);
   await reloadDocument(page);
   await expect(page.getByRole('dialog', { name: 'Discard local changes?' })).toBeVisible();

@@ -50,7 +50,7 @@ async (page, { openPath, expect }) => {
         const documentRect = await page.locator('.app-main').boundingBox();
         const bellRect = await toggle().boundingBox();
         const chrome = await page.locator('.top-bar').evaluate(header => {
-          const boxes = ['.command-center-trigger','.assistant-trigger'].map(selector=>{
+          const boxes = ['.command-center-trigger','.title-actions','.app-brand'].map(selector=>{
             const r=document.querySelector(selector).getBoundingClientRect(); return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width};
           });
           return {boxes,overlap:boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.min(a.right,b.right)>Math.max(a.x,b.x)&&Math.min(a.bottom,b.bottom)>Math.max(a.y,b.y))),
