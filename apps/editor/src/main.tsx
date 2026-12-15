@@ -9,14 +9,19 @@ import "./index.css";
 import "./styles.css";
 import "./plugin-settings.css";
 import { connectHost } from "./host-capabilities.ts";
-import { connectDesktop } from "./desktop-connection.ts";
+import { hostConnection } from "./host-client.ts";
+import { connectDesktop, desktopConnection } from "./desktop-connection.ts";
 const root = document.getElementById("root");
 if (!root) {
   throw new Error("missing #root");
 }
 
 void connectDesktop();
-void connectHost();
+if (!window.litzioDesktop) void connectHost();
+window.litzioDesktop?.onReopen?.(() => {
+  const { phase } = desktopConnection.get();
+  if (phase === "disconnected" || (phase === "connected" && hostConnection.get().state === "disconnected")) void connectDesktop(true);
+});
 void themeReady.then(async () => {
   const Surface = import.meta.env.DEV && window.location.pathname === "/ui-gallery"
     ? (await import("./dev/ui-gallery.tsx")).UiGallery : App;

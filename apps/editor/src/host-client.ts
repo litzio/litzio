@@ -62,16 +62,24 @@ export function createHostConnection(client = createHostClient("/")) {
       };
       screenConnection = { client: bound, instanceId, active: true };
     },
+    disconnect(reason?: string) {
+      attempt = {}; // Invalidate probes still waiting for Desktop's first verified address.
+      runtime.state = "disconnected";
+      runtime.failure = "unreachable";
+      runtime.reason = reason;
+      runtime.identity = runtime.capabilities = runtime.warning = undefined;
+      notify();
+    },
     async connect(version?: string, background = false): Promise<void> {
       productVersion = version ?? productVersion;
       const expectedProduct = productVersion;
       const current = attempt = {};
-      if (!background || runtime.state !== "connected") runtime.state = "connecting";
       const client = runtime.client;
-      runtime.warning = undefined;
-      runtime.reason = undefined;
-      runtime.failure = undefined;
-      notify();
+      if (!background) {
+        runtime.state = "connecting";
+        notify();
+      }
+      let warning: string | undefined;
       try {
         const request = (path: string, headers?: HeadersInit) => client.request(path, {
           headers, redirect: "error", signal: AbortSignal.timeout(5000),
@@ -85,7 +93,7 @@ export function createHostConnection(client = createHostClient("/")) {
           if (typeof body.productVersion !== "string") throw new Error("Invalid health response.");
           if (attempt !== current) return;
           if (screenConnection?.active && typeof body.instanceId === "string" && body.instanceId !== screenConnection.instanceId) endScreenConnection();
-          if (body.productVersion !== expectedProduct) runtime.warning = `Host product ${body.productVersion}, client ${expectedProduct}`;
+          if (body.productVersion !== expectedProduct) warning = `Host product ${body.productVersion}, client ${expectedProduct}`;
         }
         const response = await request("/api/host-capabilities");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -96,9 +104,13 @@ export function createHostConnection(client = createHostClient("/")) {
           ...(typeof body.pluginSdkVersion === "string" && body.pluginSdkVersion.trim() ? { pluginSdkVersion: body.pluginSdkVersion } : {}),
         };
         runtime.identity = typeof body.identity?.runAs === "string" && body.identity.runAs.trim() ? { runAs: body.identity.runAs } : undefined;
+        runtime.warning = warning;
+        runtime.failure = undefined;
+        runtime.reason = undefined;
         runtime.state = "connected";
       } catch (error) { if (attempt === current) {
         runtime.state = "disconnected";
+        runtime.warning = undefined;
         runtime.capabilities = undefined;
         runtime.identity = undefined;
         runtime.failure = error instanceof HostProtocolMismatch ? "protocol-mismatch" : "unreachable";

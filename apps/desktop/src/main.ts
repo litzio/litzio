@@ -110,6 +110,12 @@ function openWindow(): void {
   window.focus();
 }
 
+let explicitlyStopped = false;
+function reopenWindow() {
+  openWindow();
+  if (!explicitlyStopped && !exiting && window && !window.isDestroyed()) window.webContents.send("desktop:reopened");
+}
+
 function trayStatus(connected: boolean): void {
   daemonConnected = connected;
   tray?.setToolTip(`${brand.name.ko}: ${connected ? "백그라운드 실행 중" : "연결 끊김"}`);
@@ -150,7 +156,7 @@ function createTray(): void {
   tray = new Tray(path.join(appRoot, "icon.ico"));
   trayStatus(daemonConnected);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "열기", click: openWindow },
+    { label: "열기", click: reopenWindow },
     { label: "종료", click: () => {
       if (!window || installing || resetting || restartAnswers.size) return;
       openWindow();
@@ -162,7 +168,7 @@ function createTray(): void {
       window.close();
     } },
   ]));
-  tray.on("double-click", openWindow);
+  tray.on("double-click", reopenWindow);
 }
 
 function log(message: string): void {
@@ -413,10 +419,11 @@ function registerIpc(): void {
   });
   handle("desktop:daemon-stop", async () => {
     if (!window || dialog.showMessageBoxSync(window, { type: "warning", message: "Stop daemon?", detail: "Connected tabs will disconnect and ongoing work will stop.", buttons: ["Cancel", "Stop"], defaultId: 0, cancelId: 0, noLink: true }) !== 1) return false;
-    await daemon.stopExplicitly(); trayStatus(false); return true;
+    await daemon.stopExplicitly(); explicitlyStopped = true; trayStatus(false); return true;
   });
   handle("desktop:daemon-check", () => observeDaemon(), true);
   handle("desktop:daemon-reconnect", async () => {
+    explicitlyStopped = false;
     const previous = daemon.record;
     initialConnection = daemon.connect();
     try {
@@ -717,7 +724,7 @@ if (login.removing) {
 } else {
   // No application menu: its Reload and DevTools shortcuts are not part of the Editor.
   Menu.setApplicationMenu(null);
-  app.on("second-instance", openWindow);
+  app.on("second-instance", reopenWindow);
   app.on("before-quit", () => { exiting = true; });
   app.on("will-quit", () => { tray?.destroy(); tray = undefined; });
   app.on("web-contents-created", (_event, contents) => {

@@ -78,7 +78,7 @@ Desktop CSP의 connect/img는 확인된 로컬 daemon의 정확한 origin만 추
 Desktop은 `litzio://app/index.html`에서 앱에 들어 있는 정적 UI만 제공한다. custom
 scheme은 Core/문서/API handler가 아니다. 최초 Host 요청은 main의 daemon identity·protocol
 확인이 성공할 때까지 기다리며 화면·theme·연결 알림은 기다리지 않는다. 연결 실패 시
-NotificationCenter에 원인과 CLI 안내, 수동 Reconnect가 남는다. 재연결은 같은 편집
+NotificationCenter에 원인과 CLI 안내, 수동 Reconnect가 남는다. 트레이·바로 가기로 창을 다시 열면 끊긴 경우 한 번 재연결한다(명시적 종료 제외). 재연결은 같은 편집
 세션을 유지한다. CORS 미지원·구 비서 API daemon을 연결 완료로 오인하지 않도록 현재 프로토콜은 4다(#1168). 제품 버전 차이는 경고하며 호환 계층·capability 협상은 없다.
 
 TCP Host authority 목록은 그대로다. UI Origin은 **정확히 `litzio://app` 하나**만 추가한다.

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Monitor } from "lucide-react";
 import type { DesktopBridge } from "../../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
@@ -7,7 +7,7 @@ import { useNotifications } from "@/components/ui/notification-center.tsx";
 import { Row } from "@/components/ui/row.tsx";
 import { Status } from "@/components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { connectDesktop, desktopConnection, disconnectDesktop } from "../desktop-connection.ts";
+import { bindDesktopConnection, connectDesktop, desktopConnection, disconnectDesktop } from "../desktop-connection.ts";
 import { i18n } from "../i18n.ts";
 import { hostConnection } from "../host-client.ts";
 
@@ -20,12 +20,20 @@ function connectionMessage(problem = "") {
 }
 
 /** The Activity bar's Desktop item; tabIndex follows the bar's roving focus. */
-export function DesktopMenu({ desktop, tabIndex }: { desktop: DesktopBridge; tabIndex?: number }) {
+export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBridge; reveal: number; tabIndex?: number }) {
   const connection = useSyncExternalStore(desktopConnection.subscribe, desktopConnection.get);
+  useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
+  const host = hostConnection.get();
+  const reconnect = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    const frame = requestAnimationFrame(() => reconnect.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [reveal]);
   const [problem, setProblem] = useState("");
   const checkingConnection = !!connection.version && connection.phase !== "connecting" && !connection.ended;
   useEffect(() => {
-    if (!checkingConnection) return;
+    if (!checkingConnection || !desktop.checkDaemon) return;
     let active = true, checking = false;
     const isCurrent = () => active && desktopConnection.get().version === connection.version && desktopConnection.get().phase !== "connecting";
     const check = async () => {
@@ -33,7 +41,9 @@ export function DesktopMenu({ desktop, tabIndex }: { desktop: DesktopBridge; tab
       checking = true;
       try {
         const failure = await desktop.checkDaemon();
-        if (isCurrent() && failure) disconnectDesktop(failure.problem, failure.ended);
+        if (!isCurrent()) return;
+        if (failure) disconnectDesktop(failure.problem, failure.ended);
+        else if (desktopConnection.get().phase === "disconnected" && connection.version) bindDesktopConnection(connection.version);
       } catch (error) { if (isCurrent()) disconnectDesktop(String(error)); }
       finally { checking = false; }
     };
@@ -51,14 +61,15 @@ export function DesktopMenu({ desktop, tabIndex }: { desktop: DesktopBridge; tab
     } catch (error) { setProblem(String(error)); }
   };
   const busy = connection.phase === "connecting";
+  const reason = connection.problem ?? (connection.phase === "connected" ? host.reason : undefined);
   // Keep the same notice through reconnect; its disappearance acknowledges success.
   useNotifications([
-    ...(connection.phase !== "connected" ? [{ id: "daemon-disconnected", message: i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon"), severity: busy ? "info" as const : "error" as const,
-      testId: "daemon-disconnected", revision: String(busy), actionLabel: i18n.t("Reconnect"), render: () => <>
+    ...(connection.phase !== "connected" || host.state === "disconnected" ? [{ id: "daemon-disconnected", showRequest: reveal, message: i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon"), severity: busy ? "info" as const : "error" as const,
+      testId: "daemon-disconnected", revision: JSON.stringify([busy, reason]), actionLabel: i18n.t("Reconnect"), render: () => <>
         <p>{i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon")}</p>
-        {!busy ? <><p>{i18n.t(connectionMessage(connection.problem))}</p>{connection.version ? <p className="break-all">{connection.version.url}</p> : null}<p>{i18n.t("Reconnect, or use the CLI matching the running daemon to stop it and start the desired version.")}</p></> : null}
-        {connection.problem ? <details><summary>{i18n.t("Details")}</summary><p className="break-all">{connection.problem}</p></details> : null}
-        <Button className="notification-reveal" variant="ghost" size="sm" disabled={busy} onClick={() => { void connectDesktop(true); }}>{i18n.t("Reconnect")}</Button></> }] : []),
+        {!busy ? <><p>{i18n.t(connectionMessage(reason))}</p>{connection.version ? <p className="break-all">{connection.version.url}</p> : null}<p>{i18n.t("Reconnect, or use the CLI matching the running daemon to stop it and start the desired version.")}</p></> : null}
+        {reason ? <details><summary>{i18n.t("Details")}</summary><p className="break-all">{reason}</p></details> : null}
+        <Button ref={reconnect} className="notification-reveal" variant="outline" size="sm" disabled={busy} onClick={() => { void connectDesktop(true); }}>{i18n.t("Reconnect")}</Button></> }] : []),
     ...(connection.version && connection.version.productVersion !== connection.version.desktopVersion ? [{ id: "daemon-version", message: i18n.t("Daemon version differs. Restart the daemon with the CLI to switch versions."), severity: "warning" as const }] : []),
     ...(problem ? [{ id: "daemon-problem", message: problem, severity: "error" as const }] : []),
   ]);

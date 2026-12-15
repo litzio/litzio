@@ -27,6 +27,11 @@ const bridge: DesktopBridge = {
   daemonInfo: () => ipcRenderer.invoke("desktop:daemon-info"),
   stopDaemon: () => ipcRenderer.invoke("desktop:daemon-stop"),
   checkDaemon: () => ipcRenderer.invoke("desktop:daemon-check"),
+  onReopen(listener) {
+    const handler = () => listener();
+    ipcRenderer.on("desktop:reopened", handler);
+    return () => { ipcRenderer.removeListener("desktop:reopened", handler); };
+  },
   reconnectDaemon: () => ipcRenderer.invoke("desktop:daemon-reconnect"),
   setOpenedFolders: roots => ipcRenderer.invoke("desktop:opened-folders", roots),
   providerSessionLog: (id, provider, action) => ipcRenderer.invoke("desktop:provider-session-log", id, provider, action),

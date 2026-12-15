@@ -67,7 +67,9 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     webContents = Object.assign(new EventEmitter(), {
       mainFrame: { url: DESKTOP_ENTRY },
       setWindowOpenHandler: (handler: Window["windowOpenHandler"]) => { this.windowOpenHandler = handler; },
+      reopened: 0,
       send(channel: string, id: number) {
+        if (channel === "desktop:reopened") this.reopened++;
         if (channel === "desktop:restart-check") restartAnswer?.({ sender: this, senderFrame: this.mainFrame }, id, options.restartAllowed === false ? { ok: false, reason: "Unsaved draft" } : { ok: true });
       },
     });
@@ -793,6 +795,8 @@ test("daemon controls require trusted bundled main frame, always confirm stop an
     assert.equal(h.confirmations[0].cancelId, 0);
     assert.match(h.confirmations[0].detail, /Connected tabs.*ongoing work/);
     assert.equal(h.daemonCalls.includes("stop"), stopChoice === 1);
+    h.app.emit("second-instance");
+    assert.equal(h.window.webContents.reopened, stopChoice === 1 ? 0 : 1, "explicit stop suppresses reopen recovery");
     assert.match(h.trays[0].tooltip, stopChoice === 1 ? /연결 끊김/ : /백그라운드 실행 중/);
     for (const event of ["will-navigate", "will-redirect"]) {
       let refused = false;

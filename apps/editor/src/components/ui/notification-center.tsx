@@ -12,6 +12,7 @@ export type Notification = {
   id: string; message: string; severity: "info" | "warning" | "error";
   actionLabel?: string;
   autoExpand?: boolean;
+  showRequest?: number;
   plugin?: string;
   initial?: boolean;
   openScreen?(): void;
@@ -64,8 +65,8 @@ export function useNotifications(items: Notification[]) {
   const source = useId();
   const latest = useRef({ items, scope });
   latest.current = { items, scope };
-  const signature = JSON.stringify([scope?.name, items.map(({ id, message, severity, revision, testId, dismissLabel, actionLabel, reveal, context, autoExpand, plugin, initial, openScreen }) =>
-    [id, message, severity, revision, testId, dismissLabel, actionLabel, !!reveal, context, autoExpand, plugin, initial, !!openScreen])]);
+  const signature = JSON.stringify([scope?.name, items.map(({ id, message, severity, revision, testId, dismissLabel, actionLabel, reveal, context, showRequest, autoExpand, plugin, initial, openScreen }) =>
+    [id, message, severity, revision, testId, dismissLabel, actionLabel, !!reveal, context, showRequest, autoExpand, plugin, initial, !!openScreen])]);
   useLayoutEffect(() => {
     register(source, items.map((item, index) => ({ ...item, id: `${source}:${item.id}`,
       context: scope?.name ?? item.context,
@@ -107,6 +108,17 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
   const [manualMounted, setManualMounted] = useState(false);
   const [announcement, setAnnouncement] = useState<{ sequence: number; text: string }>();
   const previous = useRef<string[]>([]);
+  // A source action can reopen a dismissed row without duplicating it or its exit animation.
+  const requests = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const next = new Map(items.map(item => [item.id, item.showRequest ?? 0]));
+    const requested = items.find(item => item.showRequest && requests.current.get(item.id) !== item.showRequest);
+    requests.current = next;
+    if (requested && !inSettings) {
+      setHidden(ids => ids.filter(id => id !== requested.id));
+      setPresentation(value => value === "manual" ? value : "automatic");
+    }
+  }, [items, inSettings]);
   const visible = items.filter(item => !hidden.includes(item.id));
   // Retain only the presentation of removed rows until CSS transitions finish.
   // Live counts, announcements and actions continue to use visible/source items.

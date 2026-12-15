@@ -252,6 +252,10 @@ test("Desktop observes the local Host without remote registrations and recovers 
   assert.equal(connection.get().state, "disconnected", "a real loss is reported on the next check without a grace period");
   assert.equal(connection.get().reason, "fetch failed");
   assert.ok(status().includes(i18n.t("Unreachable")));
+  t.mock.timers.tick(5000);
+  assert.equal(connection.get().state, "disconnected", "a background check keeps the last error visible");
+  assert.equal(connection.get().reason, "fetch failed");
+  await settled();
   offline = false; t.mock.timers.tick(5000); await settled();
   assert.equal(connection.get().state, "connected");
   stop(); const before = requests.length;

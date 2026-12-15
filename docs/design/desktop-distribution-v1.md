@@ -64,7 +64,7 @@ Tray 종료 first warns that Desktop-owned local daemon work stops, while CLI-ow
 guard and window-all-closed daemon cleanup. A refused unload restores ordinary close-to-tray.
 Update install, protected Host restart and reset also close for real after their existing guards.
 A downloaded update never installs merely because the window is hidden; failure to confirm owned
-daemon exit still cancels installation. Local reconnect remains manual and never replays writes.
+daemon exit still cancels installation. Reopening a disconnected window from the tray or a second launch requests one reconnect, except after an explicit Stop. Exit prompts and session restoration never trigger this. No writes are replayed.
 
 The installation helper enumerates top-level Electron windows by process identity, including
 hidden windows. It sends the private installation-exit intent (WM_APP 0x8148), then WM_CLOSE;
@@ -669,7 +669,7 @@ The main esbuild input graph supplies `build/app/THIRD_PARTY_LICENSES.txt`, pack
 
 ## Connection and sample messages (#1156, #1157)
 
-Desktop connection notices reuse NotificationCenter, ghost/sm Reconnect and native
+A failed Desktop status stays red during background checks. Its Activity bar button restores even a dismissed connection notification and focuses Reconnect. Desktop connection notices reuse NotificationCenter, outline/sm Reconnect and native
 Details disclosure. The persistent text identifies the local daemon, its last verified
 address when available, and manual reconnect / matching CLI stop-and-start guidance.
 Protocol mismatch, unreachable/incompatible daemon and startup failure have localized
