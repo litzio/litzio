@@ -368,5 +368,58 @@ async (page, { openPath, expect }) => {
   await center.getByRole('button', {name:'Dismiss group: Numbering warnings · 2',exact:true}).click();
   await expect(toggle()).toHaveAttribute('aria-expanded','false');
   await expect(toggle()).toBeFocused();
+  // Advance the card timer with the page clock while the browser runs real CSS transitions.
+  await page.bringToFront();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.mouse.move(700, 400);
+  const notices = [];
+  await page.route('**/api/plugin-screens', route => route.fulfill({ json: { screens: [], notifications: notices } }));
+  const notify = async (message, severity = 'info', plugin = 'mail') => {
+    const id = String(notices.length);
+    notices.push({ id, occurrence: id, plugin, name: plugin, message, severity });
+    await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+    await expect(toggle()).toHaveText(String(notices.length));
+  };
+  await page.clock.install();
+  await center.evaluate(node => {
+    window.newsMotion = [];
+    node.addEventListener('transitionrun', event => {
+      if (event.propertyName === 'transform' && event.target.matches('.notification-auto')) {
+        window.newsMotion.push(event.target.hidden ? 'out' : 'in');
+      }
+    });
+  });
+  const card = center.locator('.notification-auto');
+  await notify('Meeting invitation');
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId('notification-announcement')).toHaveText('Meeting invitation');
+  await expect(toggle()).toBeFocused();
+  await card.hover();
+  await page.clock.fastForward(6000);
+  await expect(card.getByText('Meeting invitation')).toBeVisible();
+  await page.mouse.move(700, 400);
+  await page.clock.fastForward(4000);
+  await expect(card).toBeVisible();
+  await page.clock.fastForward(1000);
+  await expect(card).toBeHidden();
+  expect(await page.evaluate(() => window.newsMotion)).toEqual(['in', 'out']);
+  await expect(toggle()).toHaveText('1');
+  await toggle().click();
+  await expect(center.getByText('Meeting invitation')).toBeVisible();
+  await toggle().click();
+  await expect(center.locator('.notification-popover')).toHaveCount(0);
+  await notify('New message');
+  await expect(card.getByText('New message')).toBeVisible();
+  await notify('Event reminder', 'info', 'calendar');
+  await card.getByRole('button', { name: 'Show notifications' }).click();
+  await expect(center.locator('.notification-popover').getByText('Event reminder')).toBeVisible();
+  await toggle().click();
+  await expect(center.locator('.notification-popover')).toHaveCount(0);
+  await notify('Follow-up');
+  await expect(card.getByText('Follow-up')).toBeVisible();
+  await notify('Review needed', 'warning');
+  await expect(center).toHaveAttribute('data-presentation','automatic');
+  await expect(card.getByText('Review needed')).toBeVisible();
+  await expect(card.getByText('Meeting invitation')).toBeVisible();
   return { lifecycle:true, focusPreserved:true, inactiveNavigation:true, windowIsolation:true };
 }

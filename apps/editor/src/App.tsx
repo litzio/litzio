@@ -265,7 +265,7 @@ function EditorApp() {
   }, [viewTabs]);
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
-  const { screenCatalog, pluginNotifications } = useViewScreens();
+  const { screenCatalog, pluginNotifications, initialNotifications } = useViewScreens();
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
   const nextScreenOpen = useRef(0);
@@ -462,6 +462,10 @@ function EditorApp() {
   const canSplit = mainWidth >= SPLIT_MIN_WIDTH;
   const showSplit = split && canSplit;
   const focusOnly = fullscreen && !showSplit;
+  const visiblePlugins = viewTabs.flatMap(tab => {
+    const visible = focusOnly ? activeId === tab.id : navigation.groups.some(group => group.active === tab.id);
+    return visible && tab.screen ? [tab.screen.plugin] : [];
+  });
   const workflowsVisible = focusOnly ? workflowsFocused : workflowGroup?.active === "workflows";
   const workflowClient = getHostClient();
   const workflowData = useWorkflowRuns(workflowClient, hostConnection.get().state === "connected" && (!detached || workflowsVisible), workflowsVisible);
@@ -2815,7 +2819,7 @@ function EditorApp() {
               {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
-                <ViewWorkspace visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
+                <ViewWorkspace onReveal={revealDocument} visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   onInitialDisplay={finishOpeningScreen}
                   currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}
@@ -2915,7 +2919,7 @@ function EditorApp() {
         autoExpand: false,
         reveal: () => openSettingsFromActivityBar(notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null),
       }] : []} />
-      <PluginNotificationSource items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
+      <PluginNotificationSource initial={initialNotifications} items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
         if (screenCatalog?.client && hostConnection.getScreenClient() === screenCatalog.client &&
             hostConnection.get().state === "connected") {
           openScreen(screen, { notificationOpen: { request: ++nextScreenOpen.current, id } });
@@ -3035,7 +3039,8 @@ function EditorApp() {
       <OpenRefusalDialog openRefusal={openRefusal} setOpenRefusal={setOpenRefusal} openRefusalReturnFocus={openRefusalReturnFocus} document={document} />
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />
     </div>
-    <ShellNotificationCenter ref={notifications} fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
+    <ShellNotificationCenter ref={notifications} settingsOpen={settingsOpen} visiblePlugins={visiblePlugins}
+      fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
       : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
   </>);

@@ -14,7 +14,7 @@ import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onInitialDisplay }: {
+export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onReveal, onInitialDisplay }: {
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
   fileOpen?: ScreenFileOpen;
@@ -23,6 +23,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   newFileLocation?: ScreenNewFileLocation;
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   onOpenScreen: ScreenOpenScreen;
+  onReveal(id: string): void;
   onInitialDisplay(id: string): void;
   onCurrentFile?(path: string | null): void;
   onUnsaved: NonNullable<ComponentProps<typeof PluginScreenCode>["onUnsaved"]>;
@@ -83,7 +84,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
     <ScreenFrame title={screen.title}>
       <ScreenBoundary resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
         {code ? <ScreenVisibility.Provider value={visible}>
-          <NotificationScope value={{ name: tabTitle, reveal: action => action() }}>
+          <NotificationScope value={{ name: tabTitle, plugin: owner, openScreen: () => onReveal(id), reveal: action => action() }}>
             <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} currentFileRevision={currentFileRevision} onOpen={onOpenDocument}
               onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileLocation={newFileLocation} onInitialDisplay={finishDisplay} />

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties, type KeyboardEventHandler, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, ChevronDown, ChevronRight, CircleAlert, Info, TriangleAlert, X } from "lucide-react";
+import { nextPluginNews, pluginNewsRow, usePluginNews } from "./plugin-news.ts";
 import { Button } from "./button.tsx";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "./popover.tsx";
@@ -11,6 +12,9 @@ export type Notification = {
   id: string; message: string; severity: "info" | "warning" | "error";
   actionLabel?: string;
   autoExpand?: boolean;
+  plugin?: string;
+  initial?: boolean;
+  openScreen?(): void;
   reveal?(): void;
   render?(): ReactNode;
   /** Changes to details/navigation, without treating them as a new cause. */
@@ -23,7 +27,7 @@ type RegisteredNotification = Notification & { source?: string };
 type Register = (source: string, items?: Notification[]) => void;
 const Registry = createContext<Register>(() => {});
 const Items = createContext<RegisteredNotification[]>([]);
-export const NotificationScope = createContext<{ name: string; reveal(action: () => void): void } | null>(null);
+export const NotificationScope = createContext<{ name: string; plugin?: string; openScreen?(): void; reveal(action: () => void): void } | null>(null);
 
 /** In-memory UI state owned by this App instance; never part of document/recovery state. */
 export function NotificationProvider({ children }: { children: ReactNode }) {
@@ -37,12 +41,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   return <Registry value={register}><Items value={Object.values(sources).flat()}>{children}</Items></Registry>;
 }
 
+type NewsOptions = { settingsOpen?: boolean; visiblePlugins?: string[] };
+
 /**
  * Keep the history boundary outside the shell. The button is placed over its reserved Activity bar
  * slot (coordinates set by the shell); only automatic cards use panel geometry.
  */
-export function ShellNotificationCenter({ ref, fullscreen, panelWidth, documentPanelWidth, onKeyDown }: { ref?: Ref<HTMLDivElement>; fullscreen?: boolean; panelWidth: string; documentPanelWidth?: number; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
-  return <div ref={ref} className="shell-notifications" data-fullscreen={fullscreen || undefined} onKeyDown={onKeyDown} style={{ "--notification-panel-width": panelWidth, "--document-panel-width": documentPanelWidth ? `${documentPanelWidth}px` : undefined } as CSSProperties}><NotificationCenter items={useContext(Items)} /></div>;
+export function ShellNotificationCenter({ ref, fullscreen, panelWidth, documentPanelWidth, onKeyDown, ...news }: NewsOptions & { ref?: Ref<HTMLDivElement>; fullscreen?: boolean; panelWidth: string; documentPanelWidth?: number; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
+  return <div ref={ref} className="shell-notifications" data-fullscreen={fullscreen || undefined} onKeyDown={onKeyDown} style={{ "--notification-panel-width": panelWidth, "--document-panel-width": documentPanelWidth ? `${documentPanelWidth}px` : undefined } as CSSProperties}><NotificationCenter items={useContext(Items)} {...news} /></div>;
 }
 
 /** Settings reports its own operation errors inside the modal focus boundary. */
@@ -58,8 +64,8 @@ export function useNotifications(items: Notification[]) {
   const source = useId();
   const latest = useRef({ items, scope });
   latest.current = { items, scope };
-  const signature = JSON.stringify([scope?.name, items.map(({ id, message, severity, revision, testId, dismissLabel, actionLabel, reveal, context, autoExpand }) =>
-    [id, message, severity, revision, testId, dismissLabel, actionLabel, !!reveal, context, autoExpand])]);
+  const signature = JSON.stringify([scope?.name, items.map(({ id, message, severity, revision, testId, dismissLabel, actionLabel, reveal, context, autoExpand, plugin, initial, openScreen }) =>
+    [id, message, severity, revision, testId, dismissLabel, actionLabel, !!reveal, context, autoExpand, plugin, initial, !!openScreen])]);
   useLayoutEffect(() => {
     register(source, items.map((item, index) => ({ ...item, id: `${source}:${item.id}`,
       context: scope?.name ?? item.context,
@@ -83,7 +89,7 @@ function expandsAutomatically(item: Notification) {
 }
 
 /** Warnings/errors and explicitly named actions expand once without moving focus. */
-export function NotificationCenter({ items, inSettings = false }: { items: RegisteredNotification[]; inSettings?: boolean }) {
+export function NotificationCenter({ items, inSettings = false, settingsOpen = false, visiblePlugins = [] }: NewsOptions & { items: RegisteredNotification[]; inSettings?: boolean }) {
   useTranslation();
   const scopedListId = useId();
   const listId = inSettings ? scopedListId : "notification-list";
@@ -104,13 +110,14 @@ export function NotificationCenter({ items, inSettings = false }: { items: Regis
   const visible = items.filter(item => !hidden.includes(item.id));
   // Retain only the presentation of removed rows until CSS transitions finish.
   // Live counts, announcements and actions continue to use visible/source items.
+  const news = usePluginNews(settingsOpen);
   const [presented, setPresented] = useState(visible);
   const reducedMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Source updates are live immediately. Only removed rows may be retained, and
   // reduced motion removes them in the same render rather than a later microtask.
   const displayed = [...visible, ...presented.filter(item => !reducedMotion && !visible.some(next => next.id === item.id))];
   useLayoutEffect(() => {
-    setPresented(previous => [...visible, ...previous.filter(item => !reducedMotion && !visible.some(next => next.id === item.id))]);
+    setPresented(previous => !list.current ? visible : [...visible, ...previous.filter(item => !reducedMotion && !visible.some(next => next.id === item.id))]);
   }, [items, hidden, reducedMotion]);
   useLayoutEffect(() => {
     let cancelled = false;
@@ -142,26 +149,40 @@ export function NotificationCenter({ items, inSettings = false }: { items: Regis
     previousCount.current = visible.length;
   }, [visibleIds, presented]);
   const dismiss = (entries: Notification[]) => {
-    dismissed.current = true;
+    if (news.active) toggle.current?.focus();
+    else dismissed.current = true;
     setHidden(value => [...value, ...entries.map(item => item.id)]);
   };
   const severity = visible.some(item => item.severity === "error") ? "error" : visible.some(item => item.severity === "warning") ? "warning" : "info";
   const label = i18n.t(severity === "error" ? "Error" : severity === "warning" ? "Warning" : "Information");
   const accessibleLabel = visible.length ? i18n.t("Notifications: {{severity}}, {{count}}", { severity: label, count: visible.length }) : i18n.t("Notifications: none");
+  const unannounced = useRef<string[]>([]);
+  const showList = () => { setManualMounted(true); setPresentation("manual"); };
+  const newsEntries = (ids: string[]) => ids.flatMap(id => visible.find(item => item.id === id) ?? []);
   const causes = JSON.stringify(items.map(item => [item.id, item.severity]));
   useLayoutEffect(() => {
     // Removed producers must not leave their transient progress in the live region.
     if (!items.length) setAnnouncement(undefined);
     const ids = items.map(item => item.id);
-    setHidden(value => value.filter(id => ids.includes(id)));
-    if (items.some(item => expandsAutomatically(item) && !previous.current.includes(item.id))) setPresentation(value => value === "manual" ? value : "automatic");
-    if (visible.some(item => !previous.current.includes(item.id))) {
-      const text = items.filter(item => item.actionLabel && expandsAutomatically(item) && !previous.current.includes(item.id))
-        .map(item => `${item.message} · ${item.actionLabel}`).join(". ") || accessibleLabel;
+    if (hidden.some(id => !ids.includes(id))) setHidden(hidden.filter(id => ids.includes(id)));
+    const added = visible.filter(item => !previous.current.includes(item.id));
+    const automatic = added.some(expandsAutomatically);
+    if (automatic) setPresentation(value => value === "manual" ? value : "automatic");
+    const next = nextPluginNews(visible, previous.current, news.ids, expanded || automatic || inSettings, news.deferred, visiblePlugins);
+    news.setIds(next);
+    const fresh = next.filter(id => !previous.current.includes(id) || unannounced.current.includes(id));
+    unannounced.current = news.deferred ? fresh : [];
+    const announceNews = fresh.length > 0 && !news.deferred;
+    if (announceNews || added.some(item => !next.includes(item.id))) {
+      const text = announceNews ? pluginNewsRow(newsEntries(next), showList).message :
+        added.filter(item => item.actionLabel && expandsAutomatically(item))
+          .map(item => `${item.message} · ${item.actionLabel}`).join(". ") || accessibleLabel;
       setAnnouncement(value => ({ sequence: (value?.sequence ?? 0) + 1, text }));
     }
     previous.current = ids;
-  }, [causes]);
+  }, [causes, visibleIds, expanded, news.deferred, JSON.stringify(visiblePlugins)]);
+  const entries = newsEntries(news.active ? news.ids : news.exiting);
+  const newsRow = !expanded && !manualMounted && entries.length ? pluginNewsRow(entries, showList) : undefined;
   const contents = (
     <ul ref={list} hidden={!expanded && !manualMounted} id={listId} aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
       const rows = entries.map(item => <NotificationRow key={item.id} item={item} showContext={entries.length === 1}
@@ -196,7 +217,12 @@ export function NotificationCenter({ items, inSettings = false }: { items: Regis
         aria-label={i18n.t("Notifications")} aria-description={accessibleLabel} />} />}>
       <Bell />{visible.length ? <span className="notification-count" aria-hidden="true">{visible.length}</span> : null}
     </TooltipTrigger><TooltipContent side="right">{i18n.t("Notifications")}</TooltipContent></Tooltip>
-    {presentation === "manual" || manualMounted ? <PopoverContent anchor={toggle} portalContainer={outlet} side={inSettings ? "bottom" : "right"} align="end"
+    {newsRow ? <section className="notification-auto notification-news" ref={news.card} aria-label={i18n.t("Notifications")}
+      hidden={!news.active} inert={!news.active}
+      onMouseEnter={() => news.setHover(true)} onMouseLeave={() => news.setHover(false)}
+      onFocus={() => news.setFocus(true)} onBlur={event => news.setFocus(event.currentTarget.contains(event.relatedTarget))}>
+      <ul><NotificationRow item={newsRow} showContext ending={false} news onDismiss={() => dismiss(entries)} /></ul>
+    </section> : presentation === "manual" || manualMounted ? <PopoverContent anchor={toggle} portalContainer={outlet} side={inSettings ? "bottom" : "right"} align="end"
       // The shell aligns the list with the automatic cards: its offset clears the Activity bar edge.
       sideOffset={() => parseFloat(outlet ? getComputedStyle(outlet).getPropertyValue("--notification-list-offset") : "") || 8}
       collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
@@ -211,16 +237,16 @@ export function NotificationCenter({ items, inSettings = false }: { items: Regis
   </aside></Popover></>;
 }
 
-function NotificationRow({ item, ending, showContext, onDismiss }: {
-  item: Notification; ending: boolean; showContext: boolean; onDismiss(): void;
+function NotificationRow({ item, ending, showContext, news, onDismiss }: {
+  item: Notification; ending: boolean; news?: boolean; showContext: boolean; onDismiss(): void;
 }) {
   return <li data-severity={item.severity} data-ending-style={ending ? "" : undefined} inert={ending} aria-hidden={ending || undefined}>
     <NotificationSeverity severity={item.severity} />
     <div className="notification-content">
       {showContext && item.context ? <p className="notification-context">{item.context}</p> : null}
-      <div data-testid={!ending ? item.testId : undefined} role={ending ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
-      {item.render ? item.render() : <p>{item.message}</p>}
-      {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
+      <div data-testid={!ending ? item.testId : undefined} role={ending || news ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
+        {item.render ? item.render() : <p>{item.message}</p>}
+        {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
       </div>
     </div>
     <Button size="icon-sm" variant="ghost" aria-label={item.dismissLabel ?? i18n.t("Dismiss notification")}

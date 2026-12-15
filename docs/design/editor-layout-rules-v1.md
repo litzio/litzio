@@ -302,9 +302,16 @@ Up/Down/Home/End in the bar include the button at that slot, but the button keep
 own Tab stop after the shell because it is not inside the toolbar's DOM. The narrow
 modal assistant's hidden/inert boundary remains in effect.
 
-NotificationCenter owns one presentation state: closed, automatic or manual. One
-registry, contents tree, announcement, grouping/dismissal state and focus owner are
-shared; the two presentations never render duplicate notification rows.
+NotificationCenter presents one surface at a time. The automatic list, manual list
+and brief plugin information card share the registry, notification row, announcement
+and dismissal state. The bell opens the manual list directly from the brief card.
+
+New plugin information uses the automatic card position, width, shadow and border.
+The leading edge uses `--size-current-marker` and `--id-color-accent`. The card rises
+and descends by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
+motion skips both transitions and keeps the five-second display time.
+[Plugin information cards](ui-patterns-v1.md#p07-입력-오류와-알림-센터) follow the
+window's focus, visible plugin tabs and Settings modal.
 
 New errors, warnings and named progress/actions expand an automatic card just right of
 the Activity bar at the window's lower edge

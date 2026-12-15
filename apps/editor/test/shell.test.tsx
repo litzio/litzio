@@ -31,6 +31,7 @@ import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/d
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
 import { droppedOutsideWindow } from "../src/shell/useEditorTabDrag.ts";
 import { detachedWindowPosition } from "../src/shell/detached-documents.ts";
+import { nextPluginNews, pluginNewsRow } from "../src/components/ui/plugin-news.ts";
 import { NotificationCenter } from "../src/components/ui/notification-center.tsx";
 import { SaveDisplayError } from "../src/save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
@@ -1024,6 +1025,36 @@ test("top bar exposes the active document view and disables all views during una
 test("message producers have no duplicate shell banners", () => {
   assert.equal(renderToStaticMarkup(<MessageArea error="Save failed" notice="Table deleted" warnings={[{ id: "sample", message: "Cannot save" }]}
     onNoticeExpired={noop} />), "");
+});
+
+test("plugin news uses new causes and checks surviving entries and visible screens on return", () => {
+  const mail = { id: "a", severity: "info" as const, plugin: "mail", message: "New mail" };
+  const calendar = { ...mail, id: "b", plugin: "calendar" };
+  const other = { ...mail, id: "c" };
+  const current = [mail, calendar, other];
+  const ids = current.map(item => item.id);
+  assert.deepEqual(nextPluginNews([{ ...mail, initial: true }, { ...calendar, plugin: undefined }], [], [], false, false, []), []);
+  assert.deepEqual(nextPluginNews([{ ...mail, message: "Edited" }], ["a"], [], false, false, []), []);
+  const pending = nextPluginNews(current, [], [], false, true, ["mail"]);
+  assert.deepEqual(pending, ids);
+  assert.deepEqual(nextPluginNews([mail, calendar], ids, pending, false, false, ["other", "calendar"]), ["a"]);
+  assert.deepEqual(nextPluginNews(current, [], [], true, false, []), []);
+  assert.deepEqual(nextPluginNews(current, ids, pending, true, false, []), []);
+});
+
+test("plugin news links to the latest source or opens the list for multiple plugins", () => {
+  const first = { id: "a", severity: "info" as const, plugin: "mail", context: "Mail", message: "First" };
+  const open = () => {};
+  const last = { ...first, id: "b", message: "Second", openScreen: open };
+  assert.deepEqual(nextPluginNews([last, first], ["a"], ["a"], false, false, []), ["a", "b"]);
+  const summary = pluginNewsRow([first, last], noop);
+  assert.equal(summary.message, "2 new notifications");
+  assert.equal(summary.context, "Mail");
+  assert.equal(summary.reveal, open);
+  const mixed = pluginNewsRow([first, { ...last, plugin: "calendar" }], noop);
+  assert.equal(mixed.context, undefined);
+  assert.equal(mixed.actionLabel, "Show notifications");
+  assert.equal(mixed.reveal, noop);
 });
 
 test("window center reports severity and count, with optional location navigation", () => {
