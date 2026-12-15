@@ -1907,6 +1907,8 @@ Command Center keeps its Explorer, screen, Workflows and Settings commands, and 
 Expand / Collapse Assistant roster command in the main window.
 Korean captures [without screens](assets/activity-bar-2484/empty.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
 [1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
+Reordering at 1440×700 in light mode ([drag](assets/activity-order-2532/light-drag.png), [drop](assets/activity-order-2532/light-drop.png))
+and dark mode ([drag](assets/activity-order-2532/dark-drag.png), [drop](assets/activity-order-2532/dark-drop.png)).
 This is shell interaction only; no Core semantic operation or CLI command is needed.
 
 ## Localized feature samples (#528)
