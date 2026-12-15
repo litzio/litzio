@@ -18,11 +18,10 @@ export class CopilotAcp extends EventEmitter {
   private diagnostic?: CopilotAcp;
   private diagnosis?: Promise<string | null> & { ollama?: CopilotOllama };
   private cleanup?: Promise<void>;
-  private probe?: Promise<Awaited<ReturnType<ClientSideConnection["newSession"]>>>;
+  private probe?: Promise<NewSessionResponse>;
   version: string | null = null;
   loadSession = false;
   reasoningEffort = "medium";
-  fullAccess = false;
   /** Launch setting of the Ollama connection: one process serves exactly one Ollama model. */
   ollama?: CopilotOllama;
   readonly sessions = new Map<string, NewSessionResponse>();
@@ -77,8 +76,12 @@ export class CopilotAcp extends EventEmitter {
       requestPermission: async request => this.permission?.(request) ?? { outcome: { outcome: "cancelled" } },
       sessionUpdate: async params => {
         const session = this.sessions.get(params.sessionId), update = params.update;
-        if (session && update.sessionUpdate === "config_option_update") session.configOptions = update.configOptions;
-        if (session && update.sessionUpdate === "current_mode_update" && session.modes) session.modes.currentModeId = update.currentModeId;
+        if (session && update.sessionUpdate === "config_option_update") this.applyConfig(session, update.configOptions);
+        if (session && update.sessionUpdate === "current_mode_update") {
+          if (session.modes) session.modes.currentModeId = update.currentModeId;
+          const mode = session.configOptions?.find(option => option.category === "mode");
+          if (mode?.type === "select") mode.currentValue = update.currentModeId;
+        }
         this.emit("update", params);
       },
     }), ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, input));
@@ -110,9 +113,9 @@ export class CopilotAcp extends EventEmitter {
     return connection;
   }
   /** Only a cold connection takes its launch options from the panel. A send owns any later change. */
-  prepare(effort: string, fullAccess: boolean, ollama?: CopilotOllama) {
+  prepare(effort: string, ollama?: CopilotOllama) {
     if (this.ready) return;
-    this.reasoningEffort = effort; this.fullAccess = fullAccess; this.ollama = ollama;
+    this.reasoningEffort = effort; this.ollama = ollama;
   }
   /** A panel read can prepare one empty session. An in-flight turn only lends its existing catalog. */
   async catalog(fresh = false, prepare?: () => Promise<NewSessionResponse>) {
@@ -126,17 +129,42 @@ export class CopilotAcp extends EventEmitter {
     if (!fresh && this.probe) return this.probe;
     // A late catalog reply owns no turn. Never retire a shared transport for this RPC.
     const read = prepare ? prepare() : this.call(() => client.newSession({ cwd: this.cwd, mcpServers: [] }));
-    this.probe = read;
-    try { return await read; }
-    catch (error) { if (this.probe === read) this.probe = undefined; throw error; }
+    return this.shareCatalog(read);
+  }
+  /** A session being restored supplies its own catalog, including to concurrent panel reads. */
+  restore(request: Parameters<ClientSideConnection["loadSession"]>[0]) {
+    return this.shareCatalog(this.connect().then(async client => {
+      if (!this.loadSession) throw new Error("This Copilot CLI cannot resume sessions. Start a new conversation.");
+      const session = await this.call(() => client.loadSession(request), true);
+      return this.remember({ ...session, sessionId: request.sessionId });
+    }));
+  }
+  private async shareCatalog(read: Promise<NewSessionResponse>) {
+    // Later model changes can narrow one session's effort choices. Keep the original catalog independent.
+    const catalog = this.probe = read.then(session => structuredClone(session));
+    try { return await catalog; }
+    catch (error) { if (this.probe === catalog) this.probe = undefined; throw error; }
   }
   remember(session: NewSessionResponse) { this.sessions.set(session.sessionId, session); return session; }
+  private applyConfig(session: NewSessionResponse, options: SessionConfigOption[]) {
+    session.configOptions = options;
+    const mode = options.find(option => option.category === "mode");
+    if (session.modes && mode?.type === "select") session.modes.currentModeId = mode.currentValue;
+  }
+  async setOption(client: ClientSideConnection, session: NewSessionResponse, configId: string, value: string) {
+    const option = session.configOptions?.find(option => option.id === configId);
+    if (option?.type === "select" && option.currentValue === value) return;
+    // A lost reply must not leave the old value trusted, especially for a later permission downgrade.
+    if (option?.type === "select") option.currentValue = "";
+    const result = await this.call(() => client.setSessionConfigOption({ sessionId: session.sessionId, configId, value }));
+    this.applyConfig(session, result.configOptions);
+  }
   /** CLI fallback is fixed for a conversation. Caller must exclude active turns before restarting. */
-  async useLaunchSettings(effort: string, fullAccess: boolean, ollama?: CopilotOllama) {
+  async useLaunchSettings(effort: string, ollama?: CopilotOllama) {
     if (!(ollama && effort === "") && !COPILOT_EFFORTS.includes(effort)) throw new Error("Invalid Copilot reasoning effort.");
-    if (effort === this.reasoningEffort && fullAccess === this.fullAccess && sameOllama(ollama, this.ollama)) return;
-    await this.restart();
-    this.reasoningEffort = effort; this.fullAccess = fullAccess; this.ollama = ollama;
+    if (effort === this.reasoningEffort && sameOllama(ollama, this.ollama)) return;
+    if (this.ready) await this.restart();
+    this.reasoningEffort = effort; this.ollama = ollama;
   }
   /** The next connection launches the executable again. Caller must exclude active turns. */
   async restart() {
@@ -183,7 +211,7 @@ export class CopilotAcp extends EventEmitter {
       finally { this.cleanup = undefined; }
       if (this.closed) throw new Error("Copilot ACP is closed.");
       const probe = this.diagnostic = new CopilotAcp(this.cwd, { ...this.options, probe: true, busy: undefined });
-      probe.prepare(this.reasoningEffort, this.fullAccess, ollama);
+      probe.prepare(this.reasoningEffort, ollama);
       try { await probe.catalog(); return probe.version; }
       finally {
         // Return the result immediately. Only a later probe or daemon shutdown waits for exit.

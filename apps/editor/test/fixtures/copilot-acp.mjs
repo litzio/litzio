@@ -20,13 +20,18 @@ if (process.argv.includes("--fixture-orphan-stdout-once") && !existsSync(log + "
   appendFileSync(log, JSON.stringify({ orphanPid: orphan.pid }) + "\n");
   hangInitialize = process.argv.includes("--fixture-hang-initialize");
 }
-const modes = { currentModeId: "agent", availableModes: ["agent", "plan", "autopilot", "allow-all"].map(id => ({ id, name: id === "agent" ? "Agent" : id === "plan" ? "Plan" : id })) };
-const configOptions = [{ id: "allow_all", name: "Allow All", type: "select", currentValue: "off", options: ["on", "off"].map(value => ({ value, name: value })) },
+const defaultModes = { currentModeId: "agent", availableModes: ["agent", "plan", "autopilot", "allow-all"].map(id => ({ id, name: id === "agent" ? "Agent" : id === "plan" ? "Plan" : id })) };
+const defaultConfig = [{ id: "allow_all", name: "Allow All", type: "select", currentValue: "off", options: ["on", "off"].map(value => ({ value, name: value })) },
   ...(process.argv.includes("--fixture-config") ? [{ id: "model", category: "model", name: "Model", type: "select", currentValue: "copilot-model", options: ["auto", "copilot-model", "max-only"].map(value => ({ value, name: value })) }, { id: "reasoning", category: "thought_level", name: "Thought level", type: "select", currentValue: "low", options: ["low", "high"].map(value => ({ value, name: value })) }] : [])];
 // A BYOK session offers mode, model (auto and COPILOT_MODEL) and allow_all, without a reasoning option.
-if (byok) configOptions.push({ id: "model", category: "model", name: "Model", type: "select", currentValue: byok.model, options: ["auto", byok.model].map(value => ({ value, name: value })) });
-const sessionState = () => byok ? { models: { currentModelId: byok.model, availableModels: [{ modelId: "auto", name: "Auto" }, { modelId: byok.model, name: byok.model }] }, modes, configOptions }
+if (byok) defaultConfig.push({ id: "model", category: "model", name: "Model", type: "select", currentValue: byok.model, options: ["auto", byok.model].map(value => ({ value, name: value })) });
+const sessions = new Map();
+const sessionState = id => {
+  if (!sessions.has(id)) sessions.set(id, structuredClone({ modes: defaultModes, configOptions: defaultConfig }));
+  const { modes, configOptions } = sessions.get(id);
+  return byok ? { models: { currentModelId: byok.model, availableModels: [{ modelId: "auto", name: "Auto" }, { modelId: byok.model, name: byok.model }] }, modes, configOptions }
   : { models: { currentModelId: "copilot-model", availableModels: [{ modelId: "copilot-model", name: "Copilot fixture model" }, ...(process.argv.includes("--fixture-config") ? [{ modelId: "max-only", name: "Max only" }] : [])] }, modes, configOptions };
+};
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 const updateSession = (sessionId, update) => send({ method: "session/update", params: { sessionId, update } });
 const commandList = { sessionUpdate: "available_commands_update", availableCommands: [] };
@@ -35,7 +40,10 @@ let session = 0, pending, delayedLoad;
 const prompts = new Map();
 const selectedModels = new Map();
 const loaded = new Set();
-const optionsFor = id => selectedModels.get(id) === "auto" ? configOptions.filter(option => option.id !== "reasoning") : configOptions;
+const optionsFor = id => {
+  const { configOptions } = sessionState(id);
+  return selectedModels.get(id) === "auto" ? configOptions.filter(option => option.id !== "reasoning") : configOptions;
+};
 createInterface({ input: process.stdin }).on("line", line => {
   const request = JSON.parse(line); if (log) appendFileSync(log, line + "\n");
   if (!request.method) {
@@ -58,10 +66,10 @@ createInterface({ input: process.stdin }).on("line", line => {
     loaded.add(sessionId);
     // A later session (after the catalog) answers only once the test writes the release file.
     if (process.argv.includes("--fixture-hold-new-session") && session > 1) {
-      const held = setInterval(() => { if (existsSync(log + ".release")) { clearInterval(held); reply({ sessionId, ...sessionState() }); } }, 50);
+      const held = setInterval(() => { if (existsSync(log + ".release")) { clearInterval(held); reply({ sessionId, ...sessionState(sessionId) }); } }, 50);
       return;
     }
-    reply({ sessionId, ...sessionState() });
+    reply({ sessionId, ...sessionState(sessionId) });
   }
   else if (method === "session/load") {
     if (loaded.has(params.sessionId)) { send({ id, error: { code: -32603, message: `Session ${params.sessionId} is already loaded` } }); return; }
@@ -72,12 +80,13 @@ createInterface({ input: process.stdin }).on("line", line => {
       // Complete only after the Host retires the timed-out connection, not
       // after an assumed wall-clock delay or platform-specific exit ordering.
       delayedLoad = () => {
-        reply(sessionState());
+        reply(sessionState(params.sessionId));
         send({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Delayed load completed" } } } });
       };
       return;
     }
     if (fixtureReplay) {
+      const { modes, configOptions } = sessionState(params.sessionId);
       // Reproduce a command-list refresh before the provider replays any messages.
       updateSession(params.sessionId, commandList);
       updateSession(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: modes.currentModeId });
@@ -89,15 +98,17 @@ createInterface({ input: process.stdin }).on("line", line => {
         updateSession(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "한글 ACP answer" } });
       }
     }
-    reply(sessionState());
+    reply(sessionState(params.sessionId));
   }
   else if (method === "session/set_mode") {
+    const { modes } = sessionState(params.sessionId);
     modes.currentModeId = params.modeId;
     if (fixtureReplay) updateSession(params.sessionId, commandList);
     updateSession(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: params.modeId });
     reply({});
   }
   else if (method === "session/set_config_option") {
+    const { configOptions } = sessionState(params.sessionId);
     if (params.configId === "model") {
       selectedModels.set(params.sessionId, params.value);
       if (byok && params.value !== byok.model && params.value !== "auto") { send({ id, error: { code: -32602, message: `Invalid modelId '${params.value}': not one of this session's models.` } }); return; }
@@ -109,9 +120,12 @@ createInterface({ input: process.stdin }).on("line", line => {
     configOptions.find(option => option.id === params.configId).currentValue = params.value;
     // Model config returns authoritative state even without a notification.
     if (params.configId !== "model") send({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "config_option_update", configOptions: optionsFor(params.sessionId) } } });
-    reply({ configOptions: optionsFor(params.sessionId) });
+    const options = optionsFor(params.sessionId);
+    // Model switching can return choices without the current permission value.
+    reply({ configOptions: params.configId === "model" && params.value === "max-only" ? options.filter(option => option.id !== "allow_all") : options });
   }
   else if (method === "session/set_model") {
+    const { configOptions } = sessionState(params.sessionId);
     if (params.modelId === "EXIT PROCESS") process.exit(23);
     if (params.modelId === "HANG REQUEST") return;
     if (byok && params.modelId !== byok.model && params.modelId !== "auto") { send({ id, error: { code: -32602, message: `Invalid modelId '${params.modelId}': not one of this session's models.` } }); return; }

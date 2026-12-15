@@ -160,8 +160,8 @@ export class ProviderConnections {
     const current = this.ollama.ollama;
     return { models, launch: { url, model: current?.url === url && models.includes(current.model) ? current.model : models[0]! } };
   }
-  /** Only a panel catalog can supply a session for a later conversation. A send checks its own Ollama model. */
-  async models(provider: AiProvider = "codex", read?: "fresh" | { settings: AssistantSettings; prepare?(): ReturnType<CopilotAcp["catalog"]> },
+  /** A panel or cold send can supply the first session. Only explicit refresh and invalidation force a new catalog. */
+  async models(provider: AiProvider = "codex", read?: "fresh" | { settings: AssistantSettings; force?: boolean; prepare?(): ReturnType<CopilotAcp["catalog"]> },
     ollamaUrl = this.ollamaUrl(), selectedOllamaModel?: string): Promise<AiModels> {
     if (providerEngine(provider) === "acp") {
       this.environment();
@@ -176,10 +176,10 @@ export class ProviderConnections {
       const effort = settings?.provider === provider && COPILOT_EFFORTS.includes(settings.reasoningEffort) ? settings.reasoningEffort : "medium";
       const launchEffort = local && !local.supportedReasoningEfforts.some(option => option.reasoningEffort === effort)
         ? local.defaultReasoningEffort : effort;
-      acp.prepare(launchEffort, settings?.permissionMode === "full-access", local && {
+      acp.prepare(launchEffort, local && {
         url: ollamaUrl, model: local.model, supportsVision: local.supportsVision,
       });
-      const session = await acp.catalog(!!read, panel?.prepare);
+      const session = await acp.catalog(read === "fresh" || panel?.force, panel?.prepare);
       if (models) return { provider, updatedAt: Date.now(), copilot: copilotOptions(session, true), models };
       return copilotModels(provider, session);
     }

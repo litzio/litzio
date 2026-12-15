@@ -678,7 +678,8 @@ test("the panel prepares the real ACP session, and sending and reading during a 
   const settings = { provider: "copilot", model: "auto", reasoningEffort: "high", permissionMode: "full-access" };
   writeFileSync(file, JSON.stringify(settings));
   const host = createAssistantHost(null, file, { agent: connection, origin: () => "http://127.0.0.1:12345" });
-  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  let restarted: ReturnType<typeof createAssistantHost> | undefined;
+  t.after(async () => { await restarted?.close(); await host.close(); removeTestDirectory(root); });
   const rpc = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
   const diagnostic = t.mock.method(connection, "diagnostics");
   const version = t.mock.method(connection.copilot, "installedVersion");
@@ -688,6 +689,10 @@ test("the panel prepares the real ACP session, and sending and reading during a 
   assert.equal(diagnostic.mock.callCount(), 0);
   const session = rpc().find(row => row.method === "session/new");
   assert.equal(session.params.mcpServers.length, 1);
+  const clock = t.mock.method(Date, "now", () => status.checkedAt + 60_000);
+  await host.invoke("assistantModels", { provider: "copilot", cache: "revalidate" });
+  clock.mock.restore();
+  assert.equal(rpc().filter(row => row.method === "session/new").length, 1, "a stale panel read reuses the unused session");
   const send = (id?: string, message = "Wait for cancellation") => host.invoke("assistantConversation", { ...settings, id, action: "send", message, folders: [] });
   const first = await send();
   assert.deepEqual((await models()).models.map((item: any) => item.model), ["auto", "copilot-model"]);
@@ -730,6 +735,21 @@ test("the panel prepares the real ACP session, and sending and reading during a 
   assert.equal(rpc().filter(row => row.method === "session/new").length, 3);
   assert.equal(rpc().filter(row => row.method === "session/prompt").length, 3);
   assert.equal(diagnostic.mock.callCount(), 0);
+
+  await models();
+  assert.equal(rpc().filter(row => row.method === "session/new").length, 4, "explicit refresh asks the provider again");
+  await host.close();
+  const next = new ProviderConnections(connection.cwd, undefined, { bin: process.execPath,
+    args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
+  restarted = createAssistantHost(null, file, { agent: next });
+  const [, restored] = await Promise.all([
+    restarted.invoke("assistantConversation", { action: "resume", id: first.id }),
+    restarted.invoke("assistantModels", { provider: "copilot", cache: "prefer" }),
+  ]);
+  assert.deepEqual(restored.models.map((item: any) => item.model), ["auto", "copilot-model"]);
+  assert.equal(rpc().filter(row => row.pid).length, 2, "one process per Host, including concurrent restore and list");
+  assert.equal(rpc().filter(row => row.method === "session/load").length, 1);
+  assert.equal(rpc().filter(row => row.method === "session/new").length, 4, "the restored session supplies the list");
 });
 
 test("unavailable provider rejects new work with a reason; settings do not close admitted conversations", async t => {

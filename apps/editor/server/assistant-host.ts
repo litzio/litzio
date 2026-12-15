@@ -28,9 +28,12 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (options?.log) agent.log = options.log;
     return agent;
   };
-  const readModels = providerReads(async selected => {
+  const readModels = providerReads(async (selected, force) => {
+    // Let resume choose the process and supply its catalog. A failed restore still needs a provider check.
+    const restoring = conversations?.pendingRestore(selected);
+    if (restoring) await restoring.catch(() => {});
     if (closed) throw new Error("The Assistant Host is closing.");
-    return providerConnection().models(selected, { settings: settings(), prepare: () => history().prepareSession(selected) });
+    return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
   });
   const readDiagnostics = providerReads(async selected => {
     if (closed) throw new Error("The Assistant Host is closing.");

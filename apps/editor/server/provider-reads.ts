@@ -1,14 +1,14 @@
 import type { AiProvider } from "../shared/assistant.ts";
 
 const PROVIDER_RECHECK_INTERVAL_MS = 3_000;
-export function providerReads<T>(read: (provider: AiProvider) => Promise<T>) {
+export function providerReads<T>(read: (provider: AiProvider, force: boolean) => Promise<T>) {
   const latest = new Map<AiProvider, { value: T; completedAt: number }>();
   const pending = new Map<AiProvider, Promise<T>>();
   const invalidating = new Set<AiProvider>();
-  const refresh = (provider: AiProvider): Promise<T> => {
+  const refresh = (provider: AiProvider, force = true): Promise<T> => {
     const active = pending.get(provider);
     if (active) return active;
-    const next = read(provider).then(value => {
+    const next = read(provider, force).then(value => {
       if (pending.get(provider) === next) latest.set(provider, { value, completedAt: Date.now() });
       return value;
     }).finally(() => { if (pending.get(provider) === next) pending.delete(provider); });
@@ -20,11 +20,11 @@ export function providerReads<T>(read: (provider: AiProvider) => Promise<T>) {
       const previous = latest.get(provider);
       const fresh = previous && Date.now() - previous.completedAt < PROVIDER_RECHECK_INTERVAL_MS;
       if (cache === "prefer" && previous) {
-        if (!fresh) void refresh(provider).catch(() => {});
+        if (!fresh) void refresh(provider, false).catch(() => {});
         return Promise.resolve(previous.value);
       }
       if (cache === "revalidate" && fresh) return pending.get(provider) ?? Promise.resolve(previous.value);
-      return refresh(provider);
+      return refresh(provider, cache !== "prefer" && cache !== "revalidate");
     },
     invalidate(provider: AiProvider) {
       if (invalidating.has(provider)) return;

@@ -426,13 +426,13 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
     assert.match(conversation.turns.at(-1)!.error!, /quota fixture/);
     assert.equal(conversation.turns.at(-1)!.items[0]!.userMessageSource, "host", "a Host row is not provider persistence proof");
     assert.equal(conversations.submission(failedInput.submissionId).submission.status, "accepted");
-    await connection.copilot.useLaunchSettings("low", false);
+    await connection.copilot.useLaunchSettings("low");
     const resumedFailure = await conversations.resume(conversation.id, settings);
     assert.equal(resumedFailure.turns.flatMap(turn => turn.items).some(item => item.submissionId === failedInput.submissionId), false);
     assert.equal(conversations.submission(failedInput.submissionId).submission.status, "accepted", "turn failure and missing history must not revoke admission");
     assert.ok(resumedFailure.turns.flatMap(turn => turn.items).filter(item => item.kind === "user").every(item => item.userMessageSource === "provider-history"));
-    await connection.copilot.useLaunchSettings("low", false);
-    await connection.copilot.useLaunchSettings("high", false);
+    await connection.copilot.useLaunchSettings("low");
+    await connection.copilot.useLaunchSettings("high");
     const client = await connection.copilot.connect(), load = client.loadSession.bind(client);
     const prompt = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).find(message => message.method === "session/prompt").params.prompt[0];
     const replay = t.mock.method(client, "loadSession", async (params: Parameters<typeof client.loadSession>[0]) => {
@@ -481,6 +481,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   await connection.copilot.call(async () => (await connection.copilot.connect()).unstable_setSessionModel({ sessionId: restricted.id, modelId: input.model }));
   const restrictedRpc = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
   assert.ok(!restrictedRpc.filter(message => message.args).at(-1).args.includes("--deny-tool=shell"));
+  assert.equal(restrictedRpc.filter(message => message.pid).length, fullRpc.filter(message => message.pid).length, "only the session grant changes");
   assert.equal(restrictedRpc.filter(message => message.method === "session/set_config_option" && message.params.configId === "allow_all").at(-1).params.value, "off");
   await t.test("CLI history restores A high after B low and after Host restart", async () => {
     const barrier = () => connection.copilot.call(async () => (await connection.copilot.connect()).unstable_setSessionModel({ sessionId: restricted.id, modelId: input.model }));
@@ -512,15 +513,26 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   await t.test("live config choices override the separate catalog", async () => {
     try {
       const configConversations = new AssistantConversations(configConnection, new RootAccess([root]));
-      const configConversation = await configConversations.send({ ...input, model: "copilot-model", reasoningEffort: "low" }, settings);
+      const configConversation = await configConversations.send({ ...input, model: "copilot-model", reasoningEffort: "low", mode: "agent", message: "COMPLETE THIS TURN" }, settings);
+      await turnSettled(configConversation);
+      const writes = () => acpRows(log).filter(row => row.params?.sessionId === configConversation.id && row.method?.startsWith("session/set"));
+      assert.equal(writes().length, 0, "the session already reported all four chosen values");
+      const same = { ...input, id: configConversation.id, model: "copilot-model", reasoningEffort: "low", mode: "agent", message: "COMPLETE THIS TURN" };
+      const lost = t.mock.method(await configConnection.copilot.connect(), "setSessionConfigOption", async () => { throw new Error("lost permission reply"); });
+      await assert.rejects(configConversations.send({ ...same, permissionMode: "full-access" }, settings), /lost permission reply/);
+      lost.mock.restore();
+      await turnSettled(await configConversations.send(same, settings));
+      assert.deepEqual(writes().map(row => [row.params.configId, row.params.value]), [["allow_all", "off"]], "a lost grant reply invalidates the previous off");
+      await turnSettled(await configConversations.send({ ...input, id: configConversation.id, model: "auto", reasoningEffort: "low", message: "COMPLETE THIS TURN" }, settings));
+      await configConversations.send({ ...input, id: configConversation.id, model: "copilot-model", reasoningEffort: "low" }, settings);
+      assert.equal(writes().filter(row => row.method === "session/set_mode").length, 1, "the mode update confirmed plan for the next send");
       assert.deepEqual(configConversation.copilot?.reasoningEfforts?.map(value => value.reasoningEffort), ["low", "max"]);
       assert.deepEqual((await configConnection.models("copilot")).models[0]!.supportedReasoningEfforts.map(value => value.reasoningEffort), ["low", "high"]);
       await configConversations.interrupt(configConversation.id);
       await configConnection.copilot.call(async () => (await configConnection.copilot.connect()).setSessionMode({ sessionId: configConversation.id, modeId: "plan" }));
       await configConversations.send({ ...input, model: "copilot-model", id: configConversation.id, reasoningEffort: "max" }, settings);
       await configConversations.interrupt(configConversation.id);
-      const configRpc = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
-      assert.ok(configRpc.some(message => message.method === "session/set_config_option" && message.params.configId === "reasoning" && message.params.value === "max"));
+      assert.deepEqual(writes().filter(row => row.params.configId === "reasoning").map(row => row.params.value), ["max"]);
       const auto = await configConversations.send({ ...input, model: "auto", reasoningEffort: "low" }, settings);
       await configConnection.copilot.call(async () => (await configConnection.copilot.connect()).setSessionMode({ sessionId: auto.id, modeId: "plan" }));
       assert.ok(auto.turns[0]!.items.some(item => item.kind === "assistant" && item.text === "한글 ACP answer"));
@@ -532,7 +544,8 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
       await configConversations.interrupt(auto.id);
       await configConnection.copilot.call(async () => (await configConnection.copilot.connect()).setSessionMode({ sessionId: auto.id, modeId: "plan" }));
       const autoRpc = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(message => message.params?.sessionId === auto.id);
-      assert.ok(autoRpc.some(message => message.method === "session/set_config_option" && message.params.configId === "model"));
+      assert.equal(autoRpc.filter(message => message.method === "session/set_config_option" && message.params.configId === "model").length, 1);
+      assert.equal(autoRpc.filter(message => message.method === "session/set_config_option" && message.params.configId === "allow_all").length, 0, "the provider reported off");
       assert.equal(autoRpc.some(message => message.method === "session/set_config_option" && message.params.configId === "reasoning"), false);
       const turnsBeforeSwitch = auto.turns.length;
       await assert.rejects(configConversations.send({ ...input, id: auto.id, model: "max-only", reasoningEffort: "low" }, settings), /Invalid Copilot reasoning effort/);
@@ -543,6 +556,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
       assert.equal(rejected.turns.length, turnsBeforeSwitch, "invalid effort must not start a prompt or silently use the provider default");
       await configConversations.send({ ...input, id: auto.id, model: "max-only", reasoningEffort: "max" }, settings);
       await configConnection.copilot.call(async () => (await configConnection.copilot.connect()).setSessionMode({ sessionId: auto.id, modeId: "plan" }));
+      assert.deepEqual(acpRows(log).filter(row => row.params?.sessionId === auto.id && row.params.configId === "allow_all").map(row => row.params.value), ["off"], "the new model did not confirm the grant");
       assert.ok(auto.turns.at(-1)!.items.some(item => item.kind === "assistant" && item.text === "한글 ACP answer"));
       await configConversations.interrupt(auto.id);
     } finally { await configConnection.close(); }
@@ -1509,6 +1523,10 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   const settings = { provider: "copilot" as const, permissionMode: "opened-folders" as const, model: "auto", reasoningEffort: "low" };
   const input = { message: "Inspect files", folders: [root], model: "auto", reasoningEffort: "low" };
   const first = await conversations.send(input, settings);
+  const launches = acpLaunches(log);
+  assert.equal(launches.length, 1, "cold send starts only one ACP process");
+  assert.ok(launches[0].args.includes(input.reasoningEffort));
+  assert.equal(acpRows(log).filter(row => row.method === "session/new").length, 1, "the catalog session owns the first prompt");
   // The fixture may still be appending a later request; parse only complete lines.
   const rows = () => readFileSync(log, "utf8").split("\n").slice(0, -1).map(line => JSON.parse(line));
   const endpoint = () => rows().filter(row => ["session/new", "session/load"].includes(row.method) && row.params.mcpServers.length).at(-1).params.mcpServers[0].url;
@@ -1550,6 +1568,12 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   assert.equal((await permission("foreign", "list_documents")).outcome.outcome, "cancelled");
   assert.equal((await permission("litzio_host", "missing_tool")).outcome.outcome, "cancelled");
   assert.equal((await permission("litzio_host", "list_documents", false)).outcome.outcome, "cancelled", "a matching title alone does not identify a Host tool");
+  const parallel = await conversations.send({ ...input, folders: [], message: "COMPLETE THIS TURN" }, { ...settings, permissionMode: "full-access" });
+  await turnSettled(parallel);
+  assert.equal(sessionPid(first.id), sessionPid(parallel.id));
+  assert.equal(first.turns.at(-1)!.status, "inProgress");
+  assert.equal((await permission("foreign", "list_documents")).outcome.outcome, "cancelled", "the first turn did not gain permission");
+  assert.equal(connection.copilot.sessions.get(first.id)!.configOptions!.find(option => option.id === "allow_all")!.currentValue, "off");
   const second = await conversations.send({ ...input, folders: [] }, { ...settings, permissionMode: "read-only" });
   const two = await connect(endpoint());
   assert.equal((await two.callTool({ name: "invoke_plugin_operation", arguments: { operation: "fixture.read", input: {} } })).isError, false, "read-only MCP dispatch uses the same Host plugin operation path");
@@ -1603,8 +1627,8 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
     await assert.rejects(one.callTool({ name: "list_documents", arguments: { path: root } }), /No authorized active turn/);
   }
   assert.equal(rows().some(row => row.method === "session/load"), false);
-  await connection.copilot.useLaunchSettings("medium", false);
-  await connection.copilot.useLaunchSettings(settings.reasoningEffort, false);
+  await connection.copilot.useLaunchSettings("medium");
+  await connection.copilot.useLaunchSettings(settings.reasoningEffort);
   const replayClient = await connection.copilot.connect(), load = replayClient.loadSession.bind(replayClient);
   const prompts = rows().filter(row => row.method === "session/prompt" && row.params.sessionId === first.id).map(row => row.params.prompt[0]);
   assert.ok(prompts.some(prompt => prompt.text.includes(answerItem.text)), "the original answer remains in the provider prompt");
@@ -1640,7 +1664,7 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   failedSetup.mock.restore();
   let correctionId = "";
   const failedConfiguration = t.mock.method(acp, "setSessionMode", async (params: Parameters<typeof acp.setSessionMode>[0]) => { correctionId = params.sessionId; throw new Error("fixture session configuration failure"); });
-  await assert.rejects(conversations.send(input, settings), /fixture session configuration failure/);
+  await assert.rejects(conversations.send({ ...input, mode: "plan" }, settings), /fixture session configuration failure/);
   const idle = await connect(endpoint());
   await assert.rejects(idle.callTool({ name: "list_documents", arguments: { path: root } }), /No authorized active turn/);
   failedConfiguration.mock.restore();

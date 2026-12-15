@@ -131,7 +131,11 @@ export class AssistantConversations {
   private prepared = new Map<AiProvider, { session: NewSessionResponse; lease: ReturnType<AssistantMcp["create"]> }>();
   private discardPrepared(provider: AiProvider) {
     const entry = this.prepared.get(provider);
-    if (entry) { this.mcp.revoke(entry.lease); this.prepared.delete(provider); }
+    if (entry) {
+      this.connection.acp(provider).sessions.delete(entry.session.sessionId);
+      this.mcp.revoke(entry.lease);
+      this.prepared.delete(provider);
+    }
   }
   async prepareSession(provider: AiProvider) {
     const acp = this.connection.acp(provider), client = await acp.connect();
@@ -140,7 +144,7 @@ export class AssistantConversations {
     try {
       const session = await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }));
       this.prepared.set(provider, { session, lease });
-      return session;
+      return acp.remember(session);
     } catch (error) { this.mcp.revoke(lease); throw error; }
   }
   private loaded = new Set<string>();
@@ -347,12 +351,23 @@ export class AssistantConversations {
       return { available: false as const, reason: code === "ENOENT" ? "missing" as const : code === "EACCES" || code === "EPERM" ? "denied" as const : "unverified" as const };
     }
   }
+  // A panel read can race the launch selection itself (including Ollama's model lookup).
+  private restoring = new Map<AiProvider, Promise<AssistantConversation>>();
+  pendingRestore(provider: AiProvider) { return this.restoring.get(provider); }
   /** `launchModel`: a send's chosen Ollama model; reopening uses the one the conversation recorded. */
   async resume(id: string, settings: AssistantSettings, turnPermissionMode?: AssistantSettings["permissionMode"], launchModel?: string) {
     if (typeof id !== "string") throw new Error("Invalid conversation selection.");
     const info = this.list().find(entry => entry.id === id);
     if (!info) throw new Error("Conversation was not found.");
-    const live = this.conversations.get(id);
+    const provider = conversationProvider(info);
+    const pending = this.restoreConversation(info, settings, turnPermissionMode, launchModel);
+    if (providerEngine(provider) !== "acp") return pending;
+    this.restoring.set(provider, pending);
+    try { return await pending; }
+    finally { if (this.restoring.get(provider) === pending) this.restoring.delete(provider); }
+  }
+  private async restoreConversation(info: ConversationIndexEntry, settings: AssistantSettings, turnPermissionMode?: AssistantSettings["permissionMode"], launchModel?: string) {
+    const id = info.id, live = this.conversations.get(id);
     if (info.workflow && this.loaded.has(id) && live?.turns.some(turn => turn.items.some(({ question }) =>
       question?.status === "pending" || question?.status === "sending"))) return this.current(id);
     // Only this Host's memory can retain a user-approved elevation. The cwd index
@@ -382,12 +397,9 @@ export class AssistantConversations {
     if (acp) {
       try {
         this.loaded.delete(id);
-        const client = await acp.connect();
-        if (!acp.loadSession) throw new Error("This Copilot CLI cannot resume sessions. Start a new conversation.");
-        const session = await acp.call(() => client.loadSession({ sessionId: id, cwd: this.connection.cwd, mcpServers: this.mcp.servers(id) }), true);
+        const session = await acp.restore({ sessionId: id, cwd: this.connection.cwd, mcpServers: this.mcp.servers(id) });
         conversation.model = session.models?.currentModelId ?? settings.model;
-        acp.remember({ ...session, sessionId: id });
-        conversation.copilot = copilotOptions({ ...session, sessionId: id }, !!acp.ollama);
+        conversation.copilot = copilotOptions(session, !!acp.ollama);
         const reasoning = copilotReasoning(session);
         if (conversation.copilot.reasoningEffortSource === "cli" && !COPILOT_EFFORTS.includes(info.copilotCliReasoningEffort ?? "")) throw new Error("This Copilot conversation has no saved CLI reasoning effort. Start a new conversation.");
         conversation.reasoningEffort = provider === "ollama" ? acp.reasoningEffort : reasoning?.currentValue ?? info.copilotCliReasoningEffort ?? settings.reasoningEffort;
@@ -653,7 +665,10 @@ export class AssistantConversations {
     // Read the Ollama address once: validation and launch use the address this send started with.
     const ollama = settings.provider === "ollama" ? ollamaUrl(settings) : undefined;
     attempt.stage = "check";
-    const catalog = await this.connection.models(settings.provider, undefined, ollama, ollama ? input.model : undefined);
+    const catalog = await this.connection.models(settings.provider, {
+      settings: { ...settings, model: input.model, reasoningEffort: input.reasoningEffort },
+      prepare: conversation ? undefined : () => this.prepareSession(settings.provider),
+    }, ollama, ollama ? input.model : undefined);
     attempt.stage = "prepare";
     const selected = catalog.models.find(model => model.model === input.model);
     if (!selected) throw new AssistantModelUnavailable("Invalid Copilot model.");
@@ -666,7 +681,7 @@ export class AssistantConversations {
     if (source === "cli" && !ollama && conversation && conversation.reasoningEffort !== input.reasoningEffort) throw new Error("Start a new conversation to change Copilot reasoning effort.");
     const effort = launchEffort ? input.reasoningEffort : acp.reasoningEffort;
     const fullAccess = settings.permissionMode === "full-access";
-    // An Ollama process serves one model: the selected model is a launch setting.
+    // One Ollama model per process. Permissions belong to the session and the admitted turn.
     await this.prepareCopilotLaunch(effort, settings, ollama ? { url: ollama, model: input.model, supportsVision: selected.supportsVision } : undefined);
     await this.connection.relaunchUpdated(settings.provider, this.busy(settings.provider, this.sendKey(settings.provider)));
     if (conversation && !this.loaded.has(conversation.id)) {
@@ -689,7 +704,7 @@ export class AssistantConversations {
     try {
       if (!conversation) {
         attempt.stage = "session";
-        const session = acp.remember(prepared ? { ...prepared.session } : await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
+        const session = prepared?.session ?? acp.remember(await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
         conversation = { id: session.sessionId, provider: settings.provider, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
           folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: copilotOptions(session, !!acp.ollama) };
@@ -702,32 +717,35 @@ export class AssistantConversations {
       const session = acp.sessions.get(id)!;
       const modelOption = copilotModelOption(session);
       try {
-        if (modelOption) {
-          const result = await acp.call(() => client.setSessionConfigOption({ sessionId: id, configId: modelOption.id, value: input.model }));
-          session.configOptions = result.configOptions;
-        } else await acp.call(() => client.unstable_setSessionModel({ sessionId: id, modelId: input.model }));
+        if (modelOption) await acp.setOption(client, session, modelOption.id, input.model);
+        else if (session.models?.currentModelId !== input.model) {
+          // The legacy setter returns no model state. Do not reuse an earlier value after a change.
+          if (session.models) session.models.currentModelId = "";
+          await acp.call(() => client.unstable_setSessionModel({ sessionId: id, modelId: input.model }));
+        }
         conversation.model = input.model;
         const reasoning = copilotReasoning(session);
         if (reasoning) {
           if (!copilotChoices(reasoning).some(value => value.value === input.reasoningEffort)) throw new Error("Invalid Copilot reasoning effort for this session.");
-          const result = await acp.call(() => client.setSessionConfigOption({ sessionId: id, configId: reasoning.id, value: input.reasoningEffort }));
-          session.configOptions = result.configOptions;
+          await acp.setOption(client, session, reasoning.id, input.reasoningEffort);
         } else if (!modelOption && source === "cli" && acp.reasoningEffort !== input.reasoningEffort) throw new Error("Start a new conversation to change Copilot reasoning effort.");
         const options = copilotOptions(session, !!acp.ollama);
         const mode = input.mode ?? options.modes.find(mode => /(?:^|#)agent$/.test(mode.id))?.id;
         if (mode) {
           if (!options.modes.some(value => value.id === mode)) throw new Error("Invalid Copilot session mode.");
-          await acp.call(() => client.setSessionMode({ sessionId: id, modeId: mode }));
-          if (session.modes) session.modes.currentModeId = mode;
-          const modeConfig = session.configOptions?.find(option => option.category === "mode");
-          if (modeConfig?.type === "select") modeConfig.currentValue = mode;
+          if (options.currentMode !== mode) {
+            // Only the provider's mode notification or config response supplies the current value.
+            if (session.modes) session.modes.currentModeId = "";
+            const modeConfig = session.configOptions?.find(option => option.category === "mode");
+            if (modeConfig?.type === "select") modeConfig.currentValue = "";
+            await acp.call(() => client.setSessionMode({ sessionId: id, modeId: mode }));
+          }
         }
         // Paseo's Allow All is Agent/Plan plus allow_all=on, not an autopilot mode.
-        const allowAll = session.configOptions?.find(option => option.id === "allow_all");
-        if (allowAll?.type === "select") {
-          const result = await acp.call(() => client.setSessionConfigOption({ sessionId: id, configId: allowAll.id, value: fullAccess ? "on" : "off" }));
-          session.configOptions = result.configOptions;
-        }
+        const grant = fullAccess ? "on" : "off";
+        await acp.setOption(client, session, "allow_all", grant);
+        const applied = session.configOptions?.find(option => option.id === "allow_all");
+        if (applied?.type !== "select" || applied.currentValue !== grant) throw new Error("Copilot did not confirm the requested permission mode.");
       } finally {
         // A successful model change is real even if a later setting is rejected.
         // Keep polling truthful so the user can choose from the new model's options.
@@ -789,9 +807,9 @@ export class AssistantConversations {
     }
   }
   private async prepareCopilotLaunch(effort: string, settings: AssistantSettings, ollama: CopilotOllama | undefined) {
-    const acp = this.connection.acp(settings.provider), fullAccess = settings.permissionMode === "full-access";
-    if ((acp.reasoningEffort !== effort || acp.fullAccess !== fullAccess || !sameOllama(acp.ollama, ollama)) && [...this.conversations.values()].some(value => conversationProvider(value) === settings.provider && value.turns.some(turn => turn.status === "inProgress"))) throw new Error("Stop the Copilot response before changing launch settings.");
-    await acp.useLaunchSettings(effort, fullAccess, ollama);
+    const acp = this.connection.acp(settings.provider);
+    if ((acp.reasoningEffort !== effort || !sameOllama(acp.ollama, ollama)) && [...this.conversations.values()].some(value => conversationProvider(value) === settings.provider && value.turns.some(turn => turn.status === "inProgress"))) throw new Error("Stop the Copilot response before changing launch settings.");
+    await acp.useLaunchSettings(effort, ollama);
   }
   private blockingCard(id: string, turnId: string, requestId: string | number, questions: AssistantQuestionRecord["questions"], respond: (answers: AssistantUserInputAnswers) => void, cancel: () => void, validate?: (answers: AssistantUserInputAnswers) => unknown, approval = true) {
     const conversation = this.current(id), turn = conversation.turns.find(t => t.id === turnId && t.status === "inProgress");
