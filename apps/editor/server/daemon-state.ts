@@ -208,9 +208,12 @@ export async function prepareDaemonStart(directory: string, port: number) {
     if (!item) continue;
     let owner;
     try { owner = JSON.parse(item.bytes); } catch { continue; }
-    if (Number.isSafeInteger(owner?.pid) && owner.pid > 0 && processStart(owner.pid)) {
-      throw new Error("Damaged daemon records may belong to a running process.");
-    }
+    if (!Number.isSafeInteger(owner?.pid) || owner.pid < 1) continue;
+    const started = processStart(owner.pid);
+    if (!started) continue;
+    try { if (parseLock(item.bytes).processStartedAt !== started) continue; }
+    catch { /* A PID alone cannot rule out a live owner. */ }
+    throw new Error("Damaged daemon records may belong to a running process.");
   }
   const reservation = createServer(socket => socket.destroy());
   try {

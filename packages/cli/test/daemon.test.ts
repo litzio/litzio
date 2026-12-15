@@ -215,7 +215,24 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
         await assert.rejects(attached.connect(record.instanceId), /Cannot verify/, "one failed check cannot authorize a restart");
         probe.mock.mockImplementation(async () => Response.json({ error: "Daemon protocol mismatch." }, { status: 409 }));
         assert.equal(await attached.restartTarget(), undefined, "a protocol refusal is a response");
+        const attempts: number[] = [];
+        probe.mock.mockImplementation(async () => {
+          attempts.push(performance.now());
+          throw new TypeError("fetch failed", { cause: Object.assign(new Error(), { code: "ECONNREFUSED" }) });
+        });
+        await assert.rejects(attached.check(), /fetch failed/);
+        assert.equal(await attached.restartTarget(), record.instanceId, "a live daemon can refuse TCP connections");
+        assert.ok(attempts[1]! - attempts[0]! >= 10_000, "an immediate refusal must not shorten the second check interval");
+        probe.mock.mockImplementation(async () => Response.json({ error: "Daemon protocol mismatch." }, { status: 409 }));
+        await assert.rejects(attached.connect(record.instanceId), /no longer stalled/);
+        let finishStop!: (response: Response) => void;
+        probe.mock.mockImplementationOnce(() => new Promise<Response>(resolve => { finishStop = resolve; }));
+        const stop = attached.stopExplicitly();
         probe.mock.mockImplementation(timeout);
+        await assert.rejects(attached.check(), /Timeout/);
+        assert.equal(await attached.restartTarget(), undefined, "do not offer a restart during shutdown");
+        finishStop(Response.json({ error: "Stop refused" }, { status: 409 }));
+        await assert.rejects(stop, /Stop refused/);
         await assert.rejects(attached.check(), /Timeout/);
         assert.equal(await attached.restartTarget(), record.instanceId);
         const lock = path.join(directory, "daemon.lock");
@@ -383,6 +400,13 @@ test("startup preserves occupied or changing records and recovers stable damage 
   fs.writeFileSync(lock, "");
   await prepareDaemonStart(dir, port);
   assert.ok(!fs.existsSync(lock) && !fs.existsSync(file));
+  fs.writeFileSync(lock, "");
+  fs.writeFileSync(file, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), instanceId: "old",
+    processStartedAt: "previous-generation", launcher: "desktop", productVersion: "test", protocolVersion: DAEMON_PROTOCOL,
+    daemonHome: dir, executable: process.execPath, roots: [], nonLoopback: false, url: `http://127.0.0.1:${port}` }));
+  assert.ok(readDaemonRecord(dir));
+  await prepareDaemonStart(dir, port);
+  assert.ok(!fs.existsSync(lock) && !fs.existsSync(file), "a reused PID does not own an old record");
   fs.writeFileSync(file, "{");
   await prepareDaemonStart(dir, port);
   assert.equal(fs.existsSync(file), false);

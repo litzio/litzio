@@ -103,7 +103,7 @@ export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBri
   ]);
   return <>{confirm && restart.instance === confirm && !busy && <DangerConfirmation
     title={i18n.t("Force restart the background service?")}
-    description={i18n.t("Open documents and unsaved edits will stay in this window. Ongoing assistant and plugin tasks will stop.")}
+    description={i18n.t("Open documents keep your edits. Unsaved input in plugin screens will be lost. Ongoing assistant and plugin tasks will stop.")}
     action={i18n.t("Force restart")} pending={false} error="" returnFocus={reconnect}
     onClose={() => setConfirm(undefined)}
     onConfirm={() => { setConfirm(undefined); void connectDesktop("manual", confirm); }} />}

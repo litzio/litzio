@@ -12,8 +12,8 @@ export class DesktopDaemon {
   private owned?: DaemonRecord;
   private child?: ChildProcess;
   private connecting?: Promise<void>;
-  private unanswered?: DaemonRecord;
-  private confirmed?: DaemonRecord;
+  private unanswered?: { record: DaemonRecord; retryAt: number; confirmed: boolean };
+  private stopping = false;
   readonly channel: DaemonChannel;
   constructor(readonly version: string, private bin: string, private entry: string, private log: (message: string) => void = () => {}) {
     this.channel = daemonChannel(version);
@@ -24,37 +24,44 @@ export class DesktopDaemon {
   private async inspect(record: DaemonRecord) {
     try {
       const health = await inspectDaemon(record, this.version, () => {});
-      this.unanswered = this.confirmed = undefined;
+      this.unanswered = undefined;
       return health;
     } catch (error) {
-      const timeout = error instanceof Error && error.cause instanceof Error && error.cause.name === "TimeoutError";
-      if (timeout && record.protocolVersion === DAEMON_PROTOCOL) this.unanswered = record;
-      else this.unanswered = this.confirmed = undefined;
+      const failure = error instanceof Error ? error.cause : undefined;
+      const refused = failure instanceof TypeError && (failure.cause as NodeJS.ErrnoException | undefined)?.code === "ECONNREFUSED";
+      const timeout = failure instanceof Error && failure.name === "TimeoutError";
+      if (this.stopping || !(timeout || refused) || record.protocolVersion !== DAEMON_PROTOCOL) this.unanswered = undefined;
+      else if (this.unanswered?.record !== record) {
+        // A timeout already consumed the 10-second health deadline.
+        this.unanswered = { record, retryAt: refused ? performance.now() + 10_000 : 0, confirmed: false };
+      }
       throw error;
     }
   }
-  /** A second independent health deadline must expire for the same live generation. */
+  /** Space the two probes even when TCP refuses immediately. A response or stop cancels the candidate. */
   async restartTarget(): Promise<string | undefined> {
     const target = this.unanswered;
     if (!target) return;
-    try { await this.inspect(target); }
+    while (performance.now() < target.retryAt) await delay(Math.ceil(target.retryAt - performance.now()));
+    if (this.unanswered !== target) return;
+    try { await this.inspect(target.record); }
     catch {
       if (this.unanswered !== target) return;
-      verifyDaemonOwner(this.channel, target);
-      this.confirmed = target;
-      return target.instanceId;
+      verifyDaemonOwner(this.channel, target.record);
+      target.confirmed = true;
+      return target.record.instanceId;
     }
   }
   private async findOrStart(restartInstance?: string): Promise<void> {
     const directory = daemonDirectory(this.channel);
     if (restartInstance !== undefined) {
-      const target = this.confirmed;
+      const target = this.unanswered?.confirmed ? this.unanswered.record : undefined;
       if (!target || target.instanceId !== restartInstance) throw new Error("Cannot verify daemon ownership.");
       if (await this.restartTarget() !== restartInstance) throw new Error("Daemon no longer stalled.");
       await terminateDaemon(this.channel, target, "confirmed restart", this.log);
       if (this.owned && sameInstance(this.owned, target)) this.owned = undefined;
     }
-    this.unanswered = this.confirmed = undefined;
+    this.unanswered = undefined;
     const port = daemonPort(this.channel);
     let record = await prepareDaemonStart(directory, port);
     if (!record) {
@@ -75,13 +82,17 @@ export class DesktopDaemon {
   }
   async stopExplicitly(): Promise<void> {
     const record = this.record;
-    await daemonRpc(record, "/daemon/stop", { ...record, confirm: true });
-    for (let i = 0; i < 100; i++) {
-      const current = readDaemonRecord(daemonDirectory(this.channel));
-      if (!current || !sameInstance(current, record)) return;
-      await delay(100);
-    }
-    throw new Error("Daemon shutdown was not confirmed; inspect its log.");
+    this.stopping = true;
+    this.unanswered = undefined;
+    try {
+      await daemonRpc(record, "/daemon/stop", { ...record, confirm: true });
+      for (let i = 0; i < 100; i++) {
+        const current = readDaemonRecord(daemonDirectory(this.channel));
+        if (!current || !sameInstance(current, record)) return;
+        await delay(100);
+      }
+      throw new Error("Daemon shutdown was not confirmed; inspect its log.");
+    } finally { this.stopping = false; }
   }
   async check(): Promise<void> { await this.inspect(this.record); }
   async close(forceAfterTimeout = false): Promise<void> {

@@ -662,7 +662,7 @@ export const en = {
 
   "Force restart": "Force restart",
   "Force restart the background service?": "Force restart the background service?",
-  "Open documents and unsaved edits will stay in this window. Ongoing assistant and plugin tasks will stop.": "Open documents and unsaved edits will stay in this window. Ongoing assistant and plugin tasks will stop.",
+  "Open documents keep your edits. Unsaved input in plugin screens will be lost. Ongoing assistant and plugin tasks will stop.": "Open documents keep your edits. Unsaved input in plugin screens will be lost. Ongoing assistant and plugin tasks will stop.",
   "The background service is running but has stopped responding.": "The background service is running but has stopped responding.",
   "The background service could not be safely identified or stopped. Check the logs before trying again.": "The background service could not be safely identified or stopped. Check the logs before trying again.",
   "The service responded or its status changed. Try reconnecting.": "The service responded or its status changed. Try reconnecting.",
@@ -2535,7 +2535,7 @@ export const ko: Record<keyof typeof en, string> = {
 
   "Force restart": "강제로 다시 시작",
   "Force restart the background service?": "백그라운드 서비스를 강제로 다시 시작할까요?",
-  "Open documents and unsaved edits will stay in this window. Ongoing assistant and plugin tasks will stop.": "열어 둔 문서와 저장하지 않은 수정 내용은 이 창에 남습니다. 진행 중인 비서·플러그인 작업은 중단됩니다.",
+  "Open documents keep your edits. Unsaved input in plugin screens will be lost. Ongoing assistant and plugin tasks will stop.": "문서의 편집 내용은 유지됩니다. 플러그인 화면에서 저장하지 않은 입력은 사라집니다. 진행 중인 비서·플러그인 작업은 중단됩니다.",
   "The background service is running but has stopped responding.": "백그라운드 서비스가 실행 중이지만 응답하지 않습니다.",
   "The background service could not be safely identified or stopped. Check the logs before trying again.": "백그라운드 서비스를 정확히 확인하거나 종료할 수 없습니다. 로그를 확인한 뒤 다시 시도하세요.",
   "The service responded or its status changed. Try reconnecting.": "서비스가 응답하거나 상태가 바뀌었습니다. 다시 연결해 보세요.",
