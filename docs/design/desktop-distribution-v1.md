@@ -194,7 +194,10 @@ The Desktop preload exposes `openFolderInExplorer` for roots and child folders a
 renderer synchronizes its currently opened roots with `setOpenedFolders`.
 
 Main's trusted top-frame IPC wrapper protects all three calls. Main verifies shared
-daemon root listings and registers eligible local roots. Closing a section removes
+daemon root listings individually. Each sync replaces the active set with eligible
+local roots verified in that sync. If every listing fails, main clears the set
+and reports the first error. A newer sync supersedes the previous one, which
+stops after its in-flight listing and cannot publish its results. Closing a section removes
 its root from the active set. Pinned `RootAccess` checks root identity and requires
 both the requested and canonical paths to be inside the same opened root. Missing
 targets, UNC/device paths, alternate data streams and escaping links are refused.

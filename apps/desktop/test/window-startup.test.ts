@@ -31,7 +31,7 @@ const source = transformSync(readFileSync(main, "utf8"), {
 
 const pluginSourceFolder = path.resolve("/fixture-daemon-data/plugins");
 
-async function start(options: { args?: string[]; loginWriteFails?: boolean; backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean; pluginFolderInstance?: string } = {}) {
+async function start(options: { args?: string[]; loginWriteFails?: boolean; backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean; listFolder?: (root: string) => Promise<void>; pluginFolderInstance?: string } = {}) {
   const preferences: unknown[] = [];
   const logs: string[] = [], errors: unknown[][] = [], alerts: string[] = [];
   const shown: string[] = [];
@@ -181,6 +181,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     } },
     "../../editor/server/daemon-log.ts": daemonLog,
     "../../editor/server/daemon-state.ts": { daemonPort, async daemonRpc(record: { instanceId: string }, route: string) {
+      if (route.startsWith("/api/folder?")) return options.listFolder?.(new URL(route, "http://localhost").searchParams.get("root")!);
       if (route === "/daemon/plugin-source-folder") return { directory: pluginSourceFolder, instanceId: options.pluginFolderInstance ?? record.instanceId };
       return { same: true };
     }, processStart: () => "fixture-parent" },
@@ -667,6 +668,50 @@ test("Explorer IPC rejects untrusted senders and invalid roots/paths through mai
   assert.deepEqual(h.opened, []);
   await h.invoke("desktop:opened-folders", [[]]);
   await assert.rejects(show(file), /outside/);
+});
+
+test("Explorer replaces previous grants with only successful listings and can recover after disconnection", async () => {
+  const root = path.dirname(realpathSync(main));
+  const other = path.dirname(realpathSync(new URL(import.meta.url)));
+  const failed = new Set<string>();
+  const h = await start({ async listFolder(folder) {
+    if (failed.has(folder)) throw new Error("Listing failed");
+  } });
+  const sync = async () => h.invoke("desktop:opened-folders", [[root, other]]);
+  const open = async (folder: string) => h.invoke("desktop:open-folder", [folder]);
+
+  await sync();
+  await open(root);
+  failed.add(root);
+  await sync();
+  await assert.rejects(open(root), /outside/);
+  await open(other);
+
+  failed.add(other);
+  await assert.rejects(sync(), /Listing failed/);
+  await assert.rejects(open(other), /outside/);
+  failed.clear();
+  await sync();
+  await open(other);
+});
+
+test("a superseded Explorer sync stops listing and cannot replace newer grants", async () => {
+  const root = path.dirname(realpathSync(main));
+  const other = path.dirname(realpathSync(new URL(import.meta.url)));
+  const calls: string[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const h = await start({ async listFolder(folder) {
+    calls.push(folder);
+    if (folder === root) await pending;
+  } });
+  const first = h.invoke("desktop:opened-folders", [[root, other]]);
+  await h.invoke("desktop:opened-folders", [[other]]);
+  release();
+  await first;
+  assert.deepEqual(calls, [root, other]);
+  await h.invoke("desktop:open-folder", [other]);
+  await assert.rejects(async () => h.invoke("desktop:open-folder", [root]), /outside/);
 });
 
 test("log folder IPC creates and opens only main's fixed directory and reports failure", async () => {
