@@ -281,5 +281,6 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 - [v0.0.5-beta.7 배포·검증 기록](releases/v0.0.5-beta.7.md) — Historical. 공개 당시 직전 Beta 0.0.5-beta.6. 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 - [v0.0.5-beta.8 배포·검증 기록](releases/v0.0.5-beta.8.md) — Historical. 공개 당시 직전 Beta 0.0.5-beta.7. 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 - [v0.0.5-beta.9 배포·검증 기록](releases/v0.0.5-beta.9.md) — Historical. 최신 공개 Beta 0.0.5-beta.9, 직전 Beta 0.0.5-beta.8. 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
+- [v0.0.5-beta.10 게시 준비·검증 기록](releases/v0.0.5-beta.10.md) — Draft. Windows x64 Beta 게시 대기. 작업 막대 플러그인 순서, 링크 커서, 알림 배지, 비서 대화 눈금, 한국어 Release 본문 초안과 소유자 확인 항목.
 
 - [v0.0.3 배포·검증 기록](releases/v0.0.3.md) — Historical. 2026-11-23 공개한 서명 없는 Stable, 0.0.2 이후 사용자 영향별 변경, 자산 해시, 수동 확인 안내와 게시한 한국어 Release 본문. Beta 없이 낸 beta.6 이후 변경과 실제 IME·GitHub 설치·업데이트는 미확인.
