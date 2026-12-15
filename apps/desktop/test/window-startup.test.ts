@@ -174,7 +174,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./bundled-ui.ts": { bundledUiResponse },
     "./daemon-client.ts": { DesktopDaemon: class {
       channel = "beta";
-      record = { url: "http://127.0.0.1:23456", pid: 4321, instanceId: "first-instance" }; health = { productVersion: options.daemonVersion ?? "0.0.3-beta.1", launcher: "cli-start" };
+      record = { url: "http://127.0.0.1:23456", pid: 4321, instanceId: "first-instance" };
+      get health() { return { instanceId: this.record.instanceId, productVersion: options.daemonVersion ?? "0.0.3-beta.1", launcher: "cli-start" }; }
       next?: { url: string; pid: number; instanceId: string }; checkError?: string; connectError?: string;
       constructor() { daemons.push(this); }
       forceAfterTimeout = false;
@@ -831,6 +832,7 @@ test("desktop.log records a lost daemon once, then whether the restored or recon
   await h.invoke("desktop:daemon-check", []);
   daemon.connectError = "Daemon startup was not confirmed. Inspect C:\\Users\\private-user\\daemon.log";
   await assert.rejects(async () => h.invoke("desktop:daemon-reconnect", []), /not confirmed/);
+  assert.match((await h.invoke("desktop:daemon-check", []) as any).problem, /not confirmed/, "a failed probe must preserve the reconnect diagnosis");
   daemon.connectError = undefined; daemon.checkError = undefined;
   daemon.next = { url: "http://127.0.0.1:23456", pid: 5678, instanceId: "second-instance" };
   await h.invoke("desktop:daemon-reconnect", []);
@@ -842,6 +844,7 @@ test("desktop.log records a lost daemon once, then whether the restored or recon
     "daemon connection restored: same instance pid=4321 instance=first-instance",
     "daemon connection lost: pid=4321 instance=first-instance: Error: fetch failed",
     "daemon reconnect failed: Error: Daemon startup was not confirmed. Inspect daemon.log",
+    "repeated 1 more time: daemon connection lost",
     "daemon reconnected: new instance pid=5678 instance=second-instance version=0.0.3-beta.1 launcher=cli-start (previous pid=4321 instance=first-instance)",
     "daemon reconnected: same instance pid=5678 instance=second-instance version=0.0.3-beta.1 launcher=cli-start",
   ]);
@@ -862,6 +865,31 @@ test("bundled window and IPC remain available while daemon is pending or rejecte
     h.window.webContents.mainFrame.url = DESKTOP_ENTRY;
     assert.throws(() => h.invoke("desktop:info", [], false), /Untrusted sender/);
   }
+
+  const h = await start();
+  const daemon = h.daemons[0];
+  const check = daemon.check;
+  let finish!: () => void;
+  daemon.check = () => new Promise<void>(resolve => { finish = resolve; });
+  const older = h.invoke("desktop:daemon-check", []);
+  await setImmediate();
+  daemon.connectError = "Reconnect failed";
+  await assert.rejects(async () => h.invoke("desktop:daemon-reconnect", []), /Reconnect failed/);
+  finish();
+  assert.match((await older as any).problem, /Reconnect failed/);
+  await assert.rejects(async () => h.invoke("desktop:host-connection", []), /Reconnect failed/, "an older check cannot undo a later failure");
+  assert.match(h.trays[0].tooltip, /연결 끊김/);
+
+  daemon.check = check;
+  assert.equal(await h.invoke("desktop:daemon-check", []), undefined);
+  const popup = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!;
+  const connection = await h.invoke("desktop:host-connection", [], true, popup.child) as any;
+  assert.equal(connection.instanceId, daemon.record.instanceId);
+  assert.equal(connection.url, daemon.record.url);
+  assert.equal((await h.invoke("desktop:daemon-info", []) as any).state, "running");
+  assert.equal((await h.invoke("desktop:reset-plan", []) as any).revision, "reviewed-fixture");
+  await h.invoke("desktop:open-plugin-folder", []);
+  assert.deepEqual(h.opened, [pluginSourceFolder]);
 });
 
 

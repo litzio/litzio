@@ -126,13 +126,21 @@ const daemonName = (record: { pid: number; instanceId: string } | undefined) => 
 const connectionLog = repeatLog(log);
 
 async function checkDaemon(): Promise<void> {
+  const connection = initialConnection;
+  const reconnectError = await connection.catch((error: unknown) => error);
   try {
-    await daemon.check(); trayStatus(true);
+    await daemon.check();
+    // A reconnect may have superseded this probe while it was in flight.
+    if (connection !== initialConnection) return initialConnection;
+    if (reconnectError) initialConnection = Promise.resolve();
+    trayStatus(true);
     if (connectionLog.end("health")) log(`daemon connection restored: same instance ${daemonName(daemon.record)}`);
   } catch (error) {
+    if (connection !== initialConnection) return initialConnection;
     trayStatus(false);
     connectionLog.report("health", "daemon connection lost", `daemon connection lost: ${daemonName(daemon.record)}: ${shortenPaths(String(error))}`);
-    throw error;
+    // Keep the discovery failure visible until this instance responds again.
+    throw reconnectError ?? error;
   }
 }
 
