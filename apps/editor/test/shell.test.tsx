@@ -63,12 +63,19 @@ test("screen popovers translate Base UI events into SDK reasons", () => {
 
 test("screen capture distinguishes an old Desktop, a hidden tab, and a failed capture", async () => {
   const desktop = { capturePluginScreen: async () => { throw new Error("capture failed"); } };
+  const box = () => ({ left: 30, top: 60, width: 150, height: 100, right: 180, bottom: 160 });
+  const surface = (role: string) => ({
+    role, getBoundingClientRect: box, matches: (selector: string): boolean => role === "dialog" && selector === ":modal",
+  });
+  const menu = surface("menu"), dialog = surface("dialog");
+  const surfaces: ReturnType<typeof surface>[] = [];
   const globals = {
     window: { litzioDesktop: {} },
-    document: { hidden: false, querySelector: () => null, querySelectorAll: () => [], documentElement: { dataset: { theme: "light" } } },
+    document: { hidden: false, querySelectorAll: () => surfaces, documentElement: { dataset: { theme: "light" } } },
     innerWidth: 800, innerHeight: 600, requestAnimationFrame: (callback: () => void) => callback(),
   };
   const tab = { isConnected: true, closest: () => null,
+    contains: (node: unknown) => node === menu || node === dialog,
     getBoundingClientRect: () => ({ x: 0, y: 40, width: 800, height: 560, right: 800, bottom: 600 }) } as unknown as HTMLElement;
   const reason = async () => {
     const result = await captureScreen(tab);
@@ -83,6 +90,12 @@ test("screen capture distinguishes an old Desktop, a hidden tab, and a failed ca
     assert.equal(await reason(), "obscured");
     globals.document.hidden = false;
     assert.equal(await reason(), "capture_failed");
+    const image = { png: "fixture", width: 800, height: 560 };
+    globals.window.litzioDesktop = { capturePluginScreen: async () => image };
+    surfaces.push(menu, dialog);
+    assert.deepEqual(await captureScreen(tab), { ...image, theme: "light" });
+    surfaces.push(surface("alert"));
+    assert.equal(await reason(), "obscured");
   } finally {
     for (const name of Object.keys(globals)) Reflect.deleteProperty(globalThis, name);
   }
