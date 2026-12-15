@@ -22,27 +22,29 @@ export function providerIssue(status: AssistantDiagnostics) {
  * Revalidate the cached model list and check readiness without running Settings diagnostics.
  * Drop replies for an earlier provider, read revision or opening.
  */
-export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem, onModels }: {
+export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, onModels }: {
   request: Request; open: boolean; ready: boolean; provider: AiProvider; providerReadRevision: number;
-  setProblem(message: string): void; onModels(value: AiModels): void;
+  onModels(value: AiModels): void;
 }) {
   const [catalog, setModels] = useState<AiModels>();
+  const [modelProblem, setModelProblem] = useState("");
   const [providerProblem, setProviderProblem] = useState("");
   const models = catalog?.provider === provider ? catalog : undefined;
   useEffect(() => {
     if (!open || !ready) return;
     let alive = true;
+    setModelProblem("");
     void observeAssistantProvider(request<AiModels>, ASSISTANT.modelsRoute, provider, value => {
       if (!alive) return;
       setModels(value);
       onModels(value);
-    }).catch(error => { if (alive) setProblem(error.message); });
+    }).catch(error => { if (alive) setModelProblem(error.message); });
     void request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness`).then(value => {
       if (!alive) return;
       setProviderProblem(providerIssue(value));
     }).catch(error => { if (alive) setProviderProblem(error.message); });
     return () => { alive = false; };
   }, [open, ready, provider, providerReadRevision]);
-  const clearProviderProblem = () => setProviderProblem("");
-  return { models, setModels, providerProblem, clearProviderProblem };
+  const clearProviderProblem = () => { setProviderProblem(""); setModelProblem(""); };
+  return { models, setModels, providerProblem, modelProblem: providerProblem ? "" : modelProblem, clearProviderProblem };
 }

@@ -81,16 +81,18 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const providerControl = useRef<HTMLButtonElement>(null);
   const [actionPending, setPending] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
-  const pending = actionPending || uploadingImages;
   const imageUploads = useRef(Promise.resolve());
   const pendingImageUploads = useRef(0);
   const busy = useRef(false);
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
-  const { settings, ready, setup, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
+  const { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
     folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
-  const { models, setModels, providerProblem, clearProviderProblem } = useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, setProblem: message => { setProblemControl(providerControl.current); setHistoryAction(false); setProblem(message); }, onModels: catalogArrived });
+  const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
+  const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
+  const { models, setModels, providerProblem, modelProblem, clearProviderProblem } = useAssistantProviderOptions({
+    request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
     useTranscriptScroll({ open, historyOpen, conversationId: conversation?.id, content: [conversation?.turns, conversation?.userInput, visibleSubmissions] });
@@ -115,15 +117,19 @@ export function useAssistantConversationView({ client, request, list, open, conv
   }, [onViewing, viewingId, turnId, turnStatus]);
   const unseenTurn = !!conversation && !!lastTurn && list.seen[conversation.id] !== lastTurn.id;
   const needsAttention = !!conversation?.userInput || conversation?.turns.some(turn => turn.items.some(item => item.question?.status === "unknown")) || lastTurn?.status === "failed" && unseenTurn || unresolved.some(value => ["rejected", "unknown"].includes(value.receipt.status));
-  const working = active || unresolved.some(value => value.receipt.status === "pending");
+  const working = active || awaitingReceipt;
   /** This view's own conversation, including local sends the Host list does not know yet. */
   const status: AssistantButtonStatus = needsAttention ? "attention" : working ? "working" : lastTurn?.status === "completed" && unseenTurn ? "completed" : undefined;
-  // Each opening or settings refresh starts a fresh setup in `useAssistantConversation`; the view surface resets with it.
+  // A reopen focuses the existing draft immediately. Only a first opening waits for settings.
   useEffect(() => {
     const refreshingSettings = openedSettings.current !== settingsRevision;
     openedSettings.current = settingsRevision;
     if (!open) return;
     initialFocus.current = !refreshingSettings && !navigating;
+    if (initialFocus.current && ready && !setup) {
+      initialFocus.current = false;
+      input.current?.focus();
+    }
     // A later focus move belongs to the user or another UI, even if setup is slow.
     const cancelInitialFocus = () => { initialFocus.current = false; };
     document.addEventListener("focusin", cancelInitialFocus);
@@ -133,15 +139,10 @@ export function useAssistantConversationView({ client, request, list, open, conv
       document.removeEventListener("focusin", cancelInitialFocus);
     };
   }, [open, settingsRevision]);
-  // Closing a tab ends only its view: the window's sends stay as they are and a later view of the conversation settles them.
-  // Declared before the settings cleanup below, so it runs first when the view unmounts.
-  const unmounting = useRef(false);
-  useEffect(() => { unmounting.current = false; return () => { unmounting.current = true; }; }, []);
   // Hiding the view is not a provider/scope change: a late send reply still belongs here.
   useEffect(() => () => {
     providerVersion.current++; busy.current = false; setPending(false);
     imageUploads.current = Promise.resolve(); pendingImageUploads.current = 0; setUploadingImages(false);
-    if (!unmounting.current) setSubmissions(previous => previous.map(value => value.receipt.status === "pending" ? { ...value, receipt: { ...value.receipt, status: "unknown" } } : value));
   }, [settingsRevision]);
   // The upload queue and its provider-change invalidation stay together with `providerVersion`.
   const pasteImages = (images: File[]) => {
@@ -193,15 +194,21 @@ export function useAssistantConversationView({ client, request, list, open, conv
       if (isCurrent()) { busy.current = false; setPending(false); }
     }
   };
-  const send = () => run(async isCurrent => {
-    if (pendingImageUploads.current || !ready || !catalogModel || active && acp) return;
+  const canSend = ready && enabled && !setup && !navigating && (!!target || !!model) && !awaitingReceipt;
+  const send = async () => {
+    if (busy.current || pendingImageUploads.current || !canSend || active && acp) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
     draft.clear(); closeHistory(); input.current?.focus();
     jumpToBottom();
-    await sendMessage(value, files, isCurrent);
+    if (target) {
+      // Waiting for a particular conversation does not lock navigation to other conversations.
+      setProblem(""); setProblemControl(sendControl.current); setHistoryAction(false);
+      const version = providerVersion.current;
+      await sendMessage(value, files, () => version === providerVersion.current);
+    } else await run(isCurrent => sendMessage(value, files, isCurrent));
     void list.load().catch(() => undefined);
-  });
+  };
   // Explorer "Add to chat" and the composer file picker attach the same explicit file chip.
   const addFileReference = (path: string) => { draft.addReference({ path, name: pathName(path), kind: "file" }); closeHistory(); };
   useEffect(() => {
@@ -235,29 +242,24 @@ export function useAssistantConversationView({ client, request, list, open, conv
   useEffect(() => { if (effort !== effectiveEffort) setEffort(effectiveEffort); }, [effort, effectiveEffort, setEffort]);
   const effortLabel = (value: string) => i18n.t((provider === "ollama" && efforts?.find(option => option.reasoningEffort === value)?.description || value) as MessageKey);
   // A provider failure reaches both the diagnostic and the model list; report that reason once.
-  const providerNotice = setup || providerProblem;
-  const errorNotice = resumeProblem?.message || problem;
-  const errorAnchor = problemControl?.isConnected ? problemControl
+  const providerNotice = setup || (!target ? providerProblem : "");
+  const errorNotice = resumeProblem?.message || problem || (!target ? modelProblem : "");
+  const errorAnchor = !resumeProblem && !problem && modelProblem && !historyAction ? providerControl.current : problemControl?.isConnected ? problemControl
     : (resumeProblem || historyAction) && historyControl?.current || sendControl.current;
   /** Shows a problem that did not come from an action, beside `control`; `fromHistory` also sets where a lost control's error points. */
   const showProblem = (control: HTMLElement | null, message: string, fromHistory?: boolean) => {
     setProblemControl(control); if (fromHistory !== undefined) setHistoryAction(fromHistory); setProblem(message);
   };
-  /** Leaves the shown conversation for a new empty one; the draft and its attachments stay. */
-  const startConversation = async (isCurrent: () => boolean) => {
-    let catalog = models;
-    if (settings && provider !== settings.provider) catalog = await request<AiModels>(`${ASSISTANT.modelsRoute}?provider=${settings.provider}`);
-    if (!isCurrent()) return false;
-    leaveConversation(); draft.closeMention();
-    setModels(catalog); applyDefaults(catalog);
-    return true;
+  const startConversation = () => {
+    draft.switchDraft(owner, !!target);
+    leaveConversation();
+    applyDefaults(provider === settings?.provider ? models : undefined);
   };
-  const newConversation = (control: HTMLElement | null) => run(async isCurrent => {
-    if (!await startConversation(isCurrent)) return;
+  const newConversation = (control: HTMLElement | null) => run(async () => {
+    startConversation();
     closeHistory(); input.current?.focus();
   }, control);
-  /** Leaves the shown conversation for a new empty one, as archiving it does: it continues in a tab. Call only while not busy. */
-  const releaseConversation = () => run(async isCurrent => { leaveConversation(); await startConversation(isCurrent); });
+  const releaseConversation = () => run(async () => startConversation());
   const renameHistory = async (entry: AssistantConversationInfo, title: string) => {
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: "rename", id: entry.id, title });
     list.update(info);
@@ -270,23 +272,23 @@ export function useAssistantConversationView({ client, request, list, open, conv
     const info = await request<AssistantConversationInfo>(ASSISTANT.conversationsRoute, { action: archived ? "archive" : "unarchive", id: entry.id });
     if (!isCurrent()) return;
     list.update(info);
-    if (!archived || current.current?.id !== info.id) return;
-    // Leave the archived conversation before reading the default catalog, which may fail.
-    leaveConversation();
-    await startConversation(isCurrent);
+    if (!archived || owner !== info.id) return;
+    startConversation();
   }, control ?? historyControl?.current ?? null, true);
-  const resumeHistory = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null, fromOutsidePanel = false) => run(async isCurrent => {
-    const result = fromOutsidePanel && current.current?.id === entry.id ? "resumed" : await resume(entry, isCurrent);
-    if (result === "failed") transcript.current?.scrollTo(0, 0);
-    if (result !== "resumed") return;
-    closeHistory(); input.current?.focus();
-  }, control, true);
+  const resumeHistory = async (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null, fromOutsidePanel = false) => {
+    if (busy.current || !settings) return;
+    setProblem(""); setProblemControl(control); setHistoryAction(true);
+    if (fromOutsidePanel) closeHistory();
+    draft.switchDraft(owner, !!target, entry.id);
+    if (!fromOutsidePanel || current.current?.id !== entry.id) resume(entry, settings, false, fromOutsidePanel ? undefined : closeHistory);
+    input.current?.focus();
+  };
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
   const submitAnswer = (question: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement | null) => run(async () => { await answer(conversation!.id, question, answers); }, control);
   const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
   return {
     // For the place: what it shows and the actions it starts through this view.
-    ready, setup, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
+    ready, setup, target, owner, canSend, modelProblem, awaitingReceipt, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
     newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
     comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled,
     // For `AssistantConversationView`.
@@ -315,7 +317,7 @@ export function AssistantActionError({ view, portalContainer }: { view: Assistan
 export function AssistantConversationView({ view, history }: { view: AssistantConversationViewState; history?: ReactNode }) {
   const { conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
-    conversation, setConversation, ready, enabled, setup, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
+    conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
     send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled,
@@ -325,14 +327,14 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     const status = value.receipt.status;
     if (status === "accepted") return null;
     return <div className="assistant-submission-status type-helper">
-      <span role="status"><Status variant="plain" tone={status === "pending" ? "progress" : status === "rejected" ? "error" : "warning"} label={i18n.t(status === "pending" ? "Sending…" : status === "rejected" ? "Failed" : "Needs confirmation")} /></span>
+      <span role="status"><Status variant="plain" tone={status === "pending" ? "progress" : status === "rejected" ? "error" : "warning"} label={i18n.t(value.waitingForResume ? "Waiting to send…" : status === "pending" ? "Sending…" : status === "rejected" ? "Failed" : "Needs confirmation")} /></span>
       {value.receipt.error && status !== "rejected" ? <span>{i18n.t(value.receipt.error, { defaultValue: value.receipt.error })}</span> : null}
-      {status !== "pending" ? <Button variant="outline" size="sm" disabled={pending}
+      {status !== "pending" ? <Button variant="outline" size="sm" disabled={pending || awaitingReceipt}
         aria-description={status === "rejected" && value.receipt.error ? i18n.t(value.receipt.error, { defaultValue: value.receipt.error }) : undefined}
         title={status === "rejected" && value.receipt.error ? i18n.t(value.receipt.error, { defaultValue: value.receipt.error }) : undefined}
         onClick={event => void retrySubmission(value, event.currentTarget)}>{i18n.t("Retry")}</Button> : null}
       {status === "unknown" && value.receipt.error === "Unable to confirm acceptance" ? <Tooltip><TooltipTrigger
-        render={<Button variant="outline" size="sm" disabled={pending} />} onClick={event => void retrySubmission(value, event.currentTarget, true)}>{i18n.t("Send as new")}</TooltipTrigger>
+        render={<Button variant="outline" size="sm" disabled={pending || awaitingReceipt} />} onClick={event => void retrySubmission(value, event.currentTarget, true)}>{i18n.t("Send as new")}</TooltipTrigger>
         <TooltipContent>{i18n.t("Send the original message as a new request. The previous request may already have run.")}</TooltipContent>
       </Tooltip> : null}
       {status !== "pending" ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => discard(value)}>{i18n.t("Discard message")}</Button> : null}
@@ -389,7 +391,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         </section>)}
       {!historyOpen && !steerTurn && localRows}
       {/* A tab's conversation is on its way; only the panel starts an empty one. */}
-      {!historyOpen && !conversation && !conversationId && !unresolved.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
+      {!historyOpen && !conversation && !conversationId && !target && !unresolved.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>
@@ -399,10 +401,12 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     </div>
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {percent !== null && percent >= 80 ? <p className="assistant-warning type-helper">{i18n.t("Context is nearly full. Start a new conversation soon.")}</p> : null}
-      {models && !catalogModel ? <p role="status">{i18n.t("Choose a model and reasoning effort from the available list.")}</p> : null}
+      {!target && models && !catalogModel ? <p role="status">{i18n.t("Choose a model and reasoning effort from the available list.")}</p> : null}
       <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup} portalContainer={panel.current}
         placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} />
       <div className="assistant-controls">
+        {target ? <span role="status"><Status variant="plain" tone={target.promise ? "progress" : "error"}
+          label={i18n.t(target.promise ? "Opening conversation…" : "Could not open conversation.")} /></span> : <>
         <AssistantChoice triggerRef={providerControl} label={i18n.t("Provider")} value={providerLabel(provider)}
           help={i18n.t(conversation ? "Provider is fixed after a conversation starts. Start a new conversation to change it." : "These choices apply only to this conversation. Defaults are in Assistant settings.")}
           disabled={!!conversation || active || pending || !ready} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={provider}
@@ -420,17 +424,19 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         {providerNotice ? <InPlaceStatus tone="error" className="assistant-provider-status">
           <p>{i18n.t(providerNotice, { defaultValue: providerNotice })}</p>
           <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button>
-        </InPlaceStatus> : <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
+        </InPlaceStatus> : <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || awaitingReceipt || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
           onSelect={selection => { const value = models!.models.find(model => model.model === selection)!; setModel(value.model); if (provider === "ollama" ? !value.supportedReasoningEfforts.some(option => option.reasoningEffort === effort) : !conversation || provider === "codex") setEffort(value.defaultReasoningEffort); }} />}
 
-        {(provider === "ollama" ? !!efforts?.length : copilot?.reasoningEfforts?.length !== 0) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
+        {(provider === "ollama" ? !!efforts?.length : copilot?.reasoningEfforts?.length !== 0) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || awaitingReceipt || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
 
         <AssistantChoice label={i18n.t("Write access")} value={i18n.t(permissionMode === "full-access" ? "Full access" : permissionMode === "read-only" ? "Read-only" : "Opened folders")}
-          help={i18n.t("Opened folders allows folder edits and network access; Read-only allows reads. Provider requests beyond these defaults ask for approval. Full access automatically approves provider tools and allows Host tools outside opened folders, within Host roots. Document edits apply directly; supported changes can be viewed and undone.") + (models?.fullAccessAllowed === false ? ` ${i18n.t("Your organization does not allow Full access. Choose Opened folders or Read-only and send again.")}` : "")} disabled={active || pending || !settings} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={permissionMode} options={[
+          help={i18n.t("Opened folders allows folder edits and network access; Read-only allows reads. Provider requests beyond these defaults ask for approval. Full access automatically approves provider tools and allows Host tools outside opened folders, within Host roots. Document edits apply directly; supported changes can be viewed and undone.") + (models?.fullAccessAllowed === false ? ` ${i18n.t("Your organization does not allow Full access. Choose Opened folders or Read-only and send again.")}` : "")} disabled={active || pending || awaitingReceipt || !settings} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={permissionMode} options={[
             { value: "opened-folders", label: i18n.t("Opened folders") }, { value: "read-only", label: i18n.t("Read-only") }, { value: "full-access", label: i18n.t("Full access"), disabled: models?.fullAccessAllowed === false },
           ]} onSelect={value => setPermissionMode(value as AssistantSettings["permissionMode"])} />
 
-        {acp && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
+        {acp && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending || awaitingReceipt} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
+        {open && ready && !models && !modelProblem && !providerNotice ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
+        </>}
       </div>
       <div className="assistant-footer">
         {(() => {
@@ -443,7 +449,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${percent ?? 0} 100`} /></svg>
         </AssistantUsageTooltip>
         <Tooltip><TooltipTrigger render={<Button ref={sendControl} type={showStop ? "button" : "submit"} variant={showStop ? "outline" : "default"} size="icon-sm" aria-label={composerAction}
-          disabled={pending || !showStop && (!ready || (!message.trim() && !references.length) || !catalogModel || !enabled || !!setup)} />}
+          disabled={pending || awaitingReceipt || !showStop && (!canSend || (!message.trim() && !references.length))} />}
           onClick={showStop ? () => void run(async isCurrent => { const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "interrupt", id: conversation!.id }); if (isCurrent()) setConversation(next); }, sendControl.current) : undefined}>
           {showStop ? <Square /> : <ArrowUp />}
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>

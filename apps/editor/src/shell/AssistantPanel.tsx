@@ -77,13 +77,13 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;
   // One place per conversation: the panel leaves the conversation a tab takes, in the same update.
   tabs.release.current = conversationId => {
-    if (conversation?.id !== conversationId) return true;
+    if (view.owner !== conversationId) return true;
     if (busy.current) return false;
     void view.releaseConversation();
     return true;
   };
   // The shown conversation is observed directly; while open, its transcript or the history list shows its state.
-  const shownId = conversation?.id, history = open && historyOpen;
+  const shownId = view.owner, history = open && historyOpen;
   useEffect(() => { onShown({ view: { id: shownId, visible: open, status: view.status }, history }); }, [onShown, shownId, open, view.status, history]);
   useEffect(() => () => { onShown(undefined); }, [onShown]);
   // Each opening or settings refresh shows the conversation, not the history list.
@@ -190,7 +190,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     {open && !rosterError && view.errorNotice !== view.providerNotice ? actionError : null}
     </aside>
     {visibleRosterAnchor ? actionError : null}
-    {roster ? createPortal(<AssistantRoster entries={list.entries} seen={list.seen} selected={tabs.selected ?? (open ? conversation?.id : undefined)}
+    {roster ? createPortal(<AssistantRoster entries={list.entries} seen={list.seen} selected={tabs.selected ?? (open ? view.owner : undefined)}
       pending={pending || !!rosterNavigation || open && !ready}
       onDismiss={roster.onDismiss} onNew={activateRoster}
       onResume={(entry, control) => activateRoster(control, entry)}

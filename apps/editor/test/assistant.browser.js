@@ -902,10 +902,10 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   expect(submittedAnswers.length).toBe(2);
   // Completion arrives while closed; opening acknowledges it and re-closing stays quiet.
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
-  // Closing an unfinished reopen/setup refresh retains the admitted turn observer.
+  // A background settings refresh on reopen leaves input and admitted work available.
   settingsGate = new Promise(resolve => { releaseSettings = resolve; });
   await statusTrigger.click();
-  await expect(message).toBeDisabled();
+  await expect(message).toBeEnabled();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
   releaseSettings(); settingsGate = undefined;
   // Disable the visibility-gated folder timer so only turn completion can request this revision.
@@ -1016,7 +1016,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   setupMode = 'ready';
   settingsGate = new Promise(resolve => { releaseSettings = resolve; });
   await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
-  await expect(message).toBeDisabled();
+  await expect(message).toBeEnabled();
   await resize.focus();
   diagnosticGate = new Promise(resolve => { releaseDiagnostics = resolve; });
   releaseSettings(); settingsGate = undefined;
@@ -1027,11 +1027,11 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   settingsGate = new Promise(resolve => { releaseSettings = resolve; });
   await editor.focus();
   await page.keyboard.press('Control+Shift+Y');
-  await expect(message).toBeDisabled();
+  await expect(message).toBeEnabled();
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await expect(editor).toBeFocused();
   releaseSettings(); settingsGate = undefined;
-  // A new opening gets its own setup; the earlier response cannot focus a closed panel.
+  // Reopening focuses the existing draft; the earlier response cannot focus a closed panel.
   await page.keyboard.press('Control+Shift+Y');
   await expect(message).toBeEnabled();
   expect(await message.evaluate(element => document.activeElement === element)).toBe(true);

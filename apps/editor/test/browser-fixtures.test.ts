@@ -74,6 +74,7 @@ test("fault injection permits only its expected network failures", () => {
   const expectedByScenario = {
     assistant: [missingSkills, lostResponse, failedUsage, unavailableModels],
     "assistant-settings": [failedSettings],
+    "assistant-ready": [missingThread, unavailableModels],
     "assistant-history": [missingThread, lostResponse, unavailableModels],
   };
   for (const [scenario, expected] of Object.entries(expectedByScenario)) {
