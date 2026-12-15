@@ -19,7 +19,7 @@ import { ASSISTANT, DEFAULT_OLLAMA_URL, isAiProvider } from "../shared/assistant
 import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AssistantWorkflowOrigin, AiProvider } from "../shared/assistant.ts";
 import type { ProviderConnections } from "./provider-connections.ts";
 import { AI_PROVIDERS, conversationProvider, providerEngine } from "./provider-engine.ts";
-import { ollamaModels, ollamaModel } from "./provider-connections.ts";
+import { ollamaModels, ollamaModel } from "./acp-models.ts";
 import { accessPath, type FileAccess } from "./file-access.ts";
 
 import { documentFolders, documentTools, executeDocumentTool, type DocumentToolScope } from "./assistant-document-tools.ts";
