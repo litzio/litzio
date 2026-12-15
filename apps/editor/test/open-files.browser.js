@@ -253,7 +253,7 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
       else await page.keyboard.press('Escape');
       await confirmation.waitFor({state:'detached'});
       if (await snapshot() !== beforeCancel || requests.length !== writesBeforeCancel) throw new Error('Close Cancel changed work or wrote');
-      if (!await page.getByRole('button', {name:'Close litzio-a.md',exact:true}).evaluate(el => el === document.activeElement)) throw new Error('Cancel did not restore the close control');
+      await expect(page.getByRole('button', {name:'Close litzio-a.md',exact:true})).toBeFocused();
     }
     await closeA();
     await page.keyboard.press('Control+s');
