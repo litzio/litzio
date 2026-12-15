@@ -54,9 +54,12 @@ export function PdfViewer({ client, root, path, active, words }: { client: HostC
     return () => { observer.disconnect(); element.removeEventListener("wheel", wheel); };
   }, []);
   const fail = useCallback(() => setError("failed"), []);
-  const go = (number: number) => {
-    if (!pdf || !Number.isInteger(number)) return;
-    const next = Math.min(pdf.numPages, Math.max(1, number));
+  const commitPage = (input: HTMLInputElement) => {
+    if (!pdf) return;
+    const number = input.valueAsNumber;
+    const next = Number.isInteger(number) ? Math.min(pdf.numPages, Math.max(1, number)) : page;
+    input.value = String(next);
+    if (next === page) return;
     scroll.current?.querySelector(`[data-pdf-page="${next}"]`)?.scrollIntoView({ block: "start" });
     setPage(next);
   };
@@ -67,7 +70,7 @@ export function PdfViewer({ client, root, path, active, words }: { client: HostC
       <Tooltip><TooltipTrigger render={<Button variant="ghost" size="icon-sm" disabled={!pdf || !!error} aria-label={t("Zoom in")} onClick={() => zoomBy(1.2)} />}><ZoomIn /></TooltipTrigger><TooltipContent>{t("Zoom in")}</TooltipContent></Tooltip>
       <Button variant="ghost" size="sm" disabled={!pdf || !!error} onClick={() => setZoom("fit")}>{t("Fit width")}</Button>
       <span>{zoom === "fit" ? "" : `${Math.round(zoom * 100)}%`}</span>
-      {pdf && !error ? <label className="pdf-page-control">{t("Page")} <Input key={page} aria-label={t("Page")} type="number" min={1} max={pdf.numPages} defaultValue={page} onKeyDown={event => { if (event.key === "Enter") go(Number(event.currentTarget.value)); }} onBlur={event => go(Number(event.currentTarget.value))} /> / {pdf.numPages}</label> : null}
+      {pdf && !error ? <label className="pdf-page-control">{t("Page")} <Input key={page} aria-label={t("Page")} type="number" min={1} max={pdf.numPages} defaultValue={page} onKeyDown={event => { if (event.key === "Enter") commitPage(event.currentTarget); }} onBlur={event => commitPage(event.currentTarget)} /> / {pdf.numPages}</label> : null}
     </div>
     <div className="pdf-scroll" ref={scroll} tabIndex={0} aria-label={t("PDF pages")}>
       {error ? <InPlaceStatus tone="error">{t(error === "password" ? "Password-protected PDFs cannot be opened." : failure)}</InPlaceStatus> : !pdf ? <InPlaceStatus>{t("Loading…")}</InPlaceStatus> : null}
