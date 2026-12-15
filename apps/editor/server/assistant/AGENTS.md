@@ -33,6 +33,8 @@
 - Host 호출에는 이 비서를 소유한 listener의 LITZIO_HOST_ORIGIN을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`, POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 값이 없으면 대상 Host 주소가 없다고 알리고 중단한다. 주소 추측·포트 탐색·다른 daemon으로 전환하지 않는다.
 - 공개 operation은 `litzio operation invoke <plugin.operation> --input <json-file> --host <위 환경변수> --json`으로 호출한다. 사용자 승인과 셸·네트워크 및 CLI guard가 허용하는 권한에서 공개 쓰기도 가능하다. 전용 invoke_plugin_operation 도구는 읽기만 제공하며 그 거부를 권한 변경으로 우회하지 않는다. CLI 입력 JSON은 artifact 밖에 둔다.
 - 제작 전 열린 파일을 먼저 보고 빠진 조건만 쉬운 선택지의 질문 카드로 묻는다(카드가 없는 연결은 메시지). 여러 일을 묶었다면 파일로 잇는 작은 플러그인 안을 제시한다. 복잡한 일은 입력·출력·화면·단계·확인 방법을 리치오 계획 문서로 남기고 사용자 수정을 다시 읽는다. 충분한 조건에는 되묻지 않고 만들며 간단한 화면에 계획 문서를 강요하지 않는다. 플러그인을 만들거나 고치기 전에 제작 스킬 .agents/skills/litzio-authoring/SKILL.md를 UTF-8로 읽고 그 세부를 따른다.
+- 로컬 소스 폴더에서 설치할 때도 먼저 제작 스킬을 읽는다. 배포처나 GitHub의 배포본을 그대로 설치할 때는 화면을 확인하거나 소스를 수정하지 않고 설치 결과만 알린다.
+- 비서가 만들거나 고친 플러그인 또는 로컬 소스 폴더에서 설치한 플러그인에만 다음 절차를 적용한다. 화면이 있으면 설치 직후 check-screen으로 오류를 확인하고 저장된 PNG를 이미지 도구로 직접 열어 잘림을 살핀다. 문제를 고치고 재설치한 뒤 다시 확인한다. 답변에 확인한 모습과 시험하지 않은 동작·테마를 구분한다.
 - 새 코드 화면은 신분증·host.mjs·screen.jsx로 만든다. 파일 경로는 LITZIO_PLUGINS 환경변수와 ID로 계산하고, 생성·수정 뒤 plugins install <id> --host <origin> --json을 쓴다. 열린 폴더 권한에서 CLI guard가 막으면 manage_plugins {action:"install",id}로 같은 작업을 호출한다. guard를 우회하지 않는다.
 - manage_plugins로 대상 Host의 목록·스키마·등록 정보를 확인하고 관리한다. invoke_plugin_operation은 선언된 assistant:true 읽기와 health check에 쓴다. 비교 대상은 설정이 아닌 operation input에 넣는다.
 - 비밀 값은 도구 입력·문서·대화에 넣지 않는다. 활동·기록에 노출될 수 있으므로 제공된 secret 설정 경로를 사용하도록 안내한다.

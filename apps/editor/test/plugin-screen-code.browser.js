@@ -496,9 +496,9 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   }
   if (!screenshots) {
     watchFiles = true;
-    const checkScreen = async () => {
+    const checkScreen = async (capture = false) => {
       const result = await page.request.post(probeOrigin + '/api/plugin-screens', {
-        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code'},
+        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code', ...(capture ? {capture} : {})},
       });
       const reply = await result.json();
       expect(reply).toMatchObject({plugin:'fixture.code',screen:'main',settled:true,
@@ -637,7 +637,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       ]));
       expect(JSON.stringify(again)).not.toContain('not in report');
       expect(pluginFixture.installMeasurementScreen(`export default function Screen(){throw new Error('Fixture screen failure after install')}`).receipt.outcome).toBe('success');
-      const changed = await checkScreen();
+      const changed = await checkScreen(true);
+      expect(changed.capture.unavailable).toBe('not_desktop');
       expect(changed.revision).not.toBe(first.revision);
       expect(changed.errors).toEqual([{kind:'render',message:'Fixture screen failure after install'}]);
       await page.getByRole('button',{name:'Close Measurements',exact:true}).click();

@@ -1,4 +1,7 @@
-import { SCREEN_CHECK_LIMIT, SCREEN_MESSAGE_LIMIT, type ScreenCheck, type ScreenReply } from "../shared/screen-check.ts";
+import {
+  SCREEN_CAPTURE_BASE64_LIMIT, SCREEN_CAPTURE_EDGE, SCREEN_CHECK_LIMIT, SCREEN_MESSAGE_LIMIT,
+  captureTooLarge, type ScreenCapture, type ScreenCheck, type ScreenReply,
+} from "../shared/screen-check.ts";
 import path from "node:path";
 import type { OpenFileReceipt } from "../shared/open-file.ts";
 
@@ -25,6 +28,19 @@ function validReply(reply: any): reply is ScreenReply {
     reply.errors.every((item: any) => typeof item?.message === "string" && item.message.length <= SCREEN_MESSAGE_LIMIT &&
       (item.kind === "invoke" ? typeof item.operation === "string" && item.operation.length <= SCREEN_MESSAGE_LIMIT :
         ["load", "render", "uncaught"].includes(item.kind)));
+}
+
+// A missing or malformed image must not discard a completed observation.
+function screenCapture(value?: ScreenCapture): ScreenCapture {
+  if (value && typeof value === "object" && "unavailable" in value && ["not_desktop", "obscured", "capture_failed", "too_large"].includes(value.unavailable)
+      && typeof value.message === "string") return { unavailable: value.unavailable, message: value.message.slice(0, SCREEN_MESSAGE_LIMIT) };
+  if (value && typeof value === "object" && "png" in value && typeof value.png === "string") {
+    const { png, width, height, theme } = value;
+    if (png.length > SCREEN_CAPTURE_BASE64_LIMIT) return captureTooLarge();
+    if (png.startsWith("iVBORw0KGgo") && [width, height].every(n => Number.isInteger(n) && n > 0 && n <= SCREEN_CAPTURE_EDGE)
+        && (theme === "light" || theme === "dark")) return { png, width, height, theme };
+  }
+  return { unavailable: "capture_failed", message: "No valid screen capture was received." };
 }
 
 export function createWindowRequests(now: () => number) {
@@ -105,7 +121,9 @@ export function createWindowRequests(now: () => number) {
     const check = validWindowId(windowId) && windows.get(windowId)?.check;
     if (!check || !check.delivered || check.request.id !== id || check.request.revision !== revision || !validReply(reply)) return false;
     if ("code" in reply) check.finish({ code: reply.code, error: reply.error });
-    else check.finish({ settled: reply.settled, errors: reply.errors.map(item => item.kind === "invoke"
+    else check.finish({ settled: reply.settled,
+      ...(check.request.capture ? { capture: screenCapture(reply.capture) } : {}),
+      errors: reply.errors.map(item => item.kind === "invoke"
       ? { kind: item.kind, message: item.message, operation: item.operation } : { kind: item.kind, message: item.message }) });
     return true;
   }

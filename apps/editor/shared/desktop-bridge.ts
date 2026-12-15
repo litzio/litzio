@@ -57,7 +57,10 @@ export type CliIntegrationState = {
 
 export type HostConnection = { url: string; instanceId: string; productVersion: string; desktopVersion: string; screenInstanceGuard?: true };
 
+export type ScreenBounds = { x: number; y: number; width: number; height: number };
+
 export type DesktopBridge = {
+  capturePluginScreen?(bounds: ScreenBounds): Promise<import("./screen-check.ts").ScreenImage>;
   resetPlan?(): Promise<import("./app-reset.ts").AppResetPlan>;
   resetApp?(removeFolders: boolean, revision: string): Promise<RestartCheck>;
   /** Synchronize all-tab close protection with the native Windows session-end query. No content. */

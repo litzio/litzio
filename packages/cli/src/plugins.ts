@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { dirname, extname, resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
@@ -9,7 +10,7 @@ type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-screen <id> [--screen <screen>] [--file <path>]|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
+const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-screen <id> [--screen <screen>] [--file <path>] [--capture <path.png>]|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
@@ -130,7 +131,7 @@ const pluginActions: Record<string, ActionParser> = {
     const request: PluginRequest = { action, plugin };
     for (let i = 0; i < options.length; i += 2) {
       const key = options[i], value = options[i + 1];
-      if ((key !== "--file" && key !== "--screen") || !value?.trim() || value.startsWith("--") || Object.hasOwn(request, key.slice(2))) return;
+      if ((key !== "--file" && key !== "--screen" && key !== "--capture") || !value?.trim() || value.startsWith("--") || Object.hasOwn(request, key.slice(2))) return;
       request[key.slice(2)] = value;
     }
     return { screen: "main", ...request };
@@ -189,7 +190,13 @@ export async function pluginCli(args: string[]): Promise<number> {
     const tokens = args.filter((_, i) => i !== index && i !== index + 1 && args[i] !== "--json");
     const command = tokens[0];
     const body = pluginRequest(tokens);
+    let output: string | undefined;
     if (body.action === "check-screen") {
+      if (typeof body.capture === "string") {
+        output = resolve(body.capture);
+        if (extname(output).toLowerCase() !== ".png") throw new Error("--capture requires a .png path.");
+        body.capture = true;
+      }
       const submissionId = process.env[OPEN_SUBMISSION_ENV];
       if (submissionId !== undefined || process.env.LITZIO_ASSISTANT_CLI !== undefined) {
         const owner = process.env.LITZIO_HOST_ORIGIN;
@@ -223,6 +230,22 @@ export async function pluginCli(args: string[]): Promise<number> {
     }
     if (observationId) await readApplyStages(origin, observationId, printed, transfers);
     const value = await response.json();
+    if (action === "check-screen" && value.capture) {
+      const { png, width, height, theme, unavailable, message } = value.capture;
+      delete value.capture;
+      if (output && response.ok) {
+        if (unavailable) value.capture = { unavailable, message };
+        else {
+          try {
+            mkdirSync(dirname(output), { recursive: true });
+            writeFileSync(output, Buffer.from(png, "base64"));
+            value.capture = { path: output, width, height, theme };
+          } catch (error) {
+            value.capture = { unavailable: "write_failed", message: String(error) };
+          }
+        }
+      }
+    }
     process.stdout.write((args.includes("--json") || command !== "operation" || !value.error ? JSON.stringify(action === "check-screen" ? value : { target: origin.origin, ...value }) : `${value.code ? value.code + ": " : ""}${value.message ?? value.error}`) + "\n");
     return response.ok && (!value.receipt || value.receipt.outcome === "success") ? 0 : 1;
   } catch (error) { process.stdout.write(JSON.stringify({ outcome: dispatched ? "uncertain" : "failure", reason: String(error) }) + "\n"); return 1; }

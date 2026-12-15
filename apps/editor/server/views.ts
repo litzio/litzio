@@ -17,8 +17,9 @@ async function checkScreen(input: Record<string, unknown>, scope: ViewScope) {
   const closing = () => ({ code: "host_closing", error: "The Host is closing.", receipt: { ...receipt, outcome: "failure" } });
   if (scope.isClosing?.()) return closing();
   const refuse = (code: string, error: string) => ({ code, error, receipt: { ...receipt, outcome: "refused" } });
-  const { plugin, screen = "main", file, submissionId } = input;
-  if (Object.keys(input).some(key => !["action", "plugin", "screen", "file", "submissionId"].includes(key)) ||
+  const { plugin, screen = "main", file, submissionId, capture } = input;
+  if (Object.keys(input).some(key => !["action", "plugin", "screen", "file", "submissionId", "capture"].includes(key)) ||
+      capture !== undefined && typeof capture !== "boolean" ||
       typeof plugin !== "string" || !plugin.trim() || typeof screen !== "string" || !screen.trim() ||
       file !== undefined && (typeof file !== "string" || !file.trim() || file.includes("\0")) ||
       submissionId !== undefined && (typeof submissionId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(submissionId))) {
@@ -28,7 +29,7 @@ async function checkScreen(input: Record<string, unknown>, scope: ViewScope) {
   if (!revision) return refuse("screen_unavailable", "The plugin or screen is missing, disabled or not ready.");
   const window = scope.windows?.select("screen", submissionId, id => scope.submissionWindow?.(id));
   if (!window || !scope.windows) return refuse("no_window", "No target Litzio window is available.");
-  const waiting = scope.windows.checkScreen(window, { id, plugin, screen, revision, file });
+  const waiting = scope.windows.checkScreen(window, { id, plugin, screen, revision, file, ...(capture ? { capture } : {}) });
   if (!waiting) return refuse("window_busy", "This window is already checking a screen.");
   const reply = await waiting;
   if (!reply && scope.isClosing?.()) return closing();
