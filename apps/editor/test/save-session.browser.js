@@ -239,7 +239,7 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
   await page.keyboard.press('Backspace');
   await page.getByRole('button', {name:'Close session.md',exact:true}).click();
   const rejectedSave = page.waitForResponse(response => response.url() === `${origin}/api/document` && response.request().method() === 'POST');
-  await page.getByRole('dialog', {name:'Save changes?',exact:true}).getByRole('button', {name:'Save',exact:true}).click();
+  await page.getByRole('dialog', {name:'Save changes to “session.md”?',exact:true}).getByRole('button', {name:'Save',exact:true}).click();
   const rejected = await rejectedSave;
   check('invalidContentRejectedByHost', rejected.status() === 400 && await rejected.finished() === null);
   await page.getByText('Save failed', {exact:true}).filter({visible:true}).waitFor();

@@ -129,7 +129,7 @@ async (page, { openPath, expect }) => {
       };
       const tab = page.getByRole('tab',{selected:true});
       await tab.focus(); await tab.press('Delete');
-      const closeDialog = page.getByRole('dialog',{name:'Save changes?',exact:true});
+      const closeDialog = page.getByRole('dialog',{name:'Save changes to “focus.md”?',exact:true});
       await closeDialog.getByRole('button',{name:'Cancel',exact:true}).click();
       await closeDialog.waitFor({state:'detached'});
       await tab.and(page.locator(':focus')).waitFor();
@@ -256,7 +256,7 @@ async (page, { openPath, expect }) => {
       await activate(page.getByRole('tab',{name:'focus.md, Unsaved changes',exact:true}));
       expect(await page.getByTestId(`${kind}-editor`).count()).toBe(0);
       await page.getByRole('button',{name:'Close focus.md',exact:true}).click();
-      await page.getByRole('dialog',{name:'Save changes?',exact:true}).getByRole('button',{name:"Don't save",exact:true}).click();
+      await page.getByRole('dialog',{name:'Save changes to “focus.md”?',exact:true}).getByRole('button',{name:"Don't save",exact:true}).click();
       await page.getByRole('button',{name:'Close focus.md',exact:true}).waitFor({state:'detached'});
     }
   }
@@ -341,7 +341,7 @@ async (page, { openPath, expect }) => {
       }
       // Finish this case explicitly: page reload retains its applied recovery record.
       await page.getByRole('button', {name:'Close focus.md', exact:true}).click();
-      await page.getByRole('dialog', {name:'Save changes?', exact:true}).getByRole('button', {name:"Don't save", exact:true}).click();
+      await page.getByRole('dialog', {name:'Save changes to “focus.md”?', exact:true}).getByRole('button', {name:"Don't save", exact:true}).click();
       await page.getByRole('button', {name:'Close focus.md', exact:true}).waitFor({state:'detached'});
     }
   }

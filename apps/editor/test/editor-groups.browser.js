@@ -310,7 +310,7 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   }
   // Resize below the minimum: keep both sessions and the focused A, then stay merged on widening.
   await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
-  const resizingDialog = page.getByRole('dialog',{name:'Save changes?',exact:true});
+  const resizingDialog = page.getByRole('dialog',{name:'Save changes to “technical-1.md”?',exact:true});
   await expect(resizingDialog).toBeVisible();
   await page.setViewportSize({width:640,height:900});
   await expect.poll(async()=>{
@@ -352,7 +352,7 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await expect(groups().last().getByRole('tab')).toHaveText(['technical-3.md', 'technical-1.md•']);
   await page.setViewportSize({width:1440,height:900});
   await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
-  const splitDialog = page.getByRole('dialog',{name:'Save changes?',exact:true});
+  const splitDialog = page.getByRole('dialog',{name:'Save changes to “technical-1.md”?',exact:true});
   await expect(splitDialog).toBeVisible();
   const popup = await splitDialog.boundingBox();
   const lastTab = await tabA.boundingBox();
@@ -459,7 +459,7 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
   await page.setViewportSize({width:1440,height:900});
   // Each group closes through the ordinary dirty confirmation; cancellation retains both.
   await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();
-  const unsaved = page.getByRole('dialog',{name:'Save changes?',exact:true});
+  const unsaved = page.getByRole('dialog',{name:'Save changes to “technical-1.md”?',exact:true});
   await unsaved.getByRole('button',{name:'Cancel',exact:true}).click();
   check(await groups().count() === 2 && (await state(aid,'groupEditorA')).same, 'Cancel closed a dirty group');
   await page.getByRole('button',{name:'Close technical-1.md',exact:true}).click();

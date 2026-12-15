@@ -50,17 +50,20 @@ export function UnsavedChangesDialog({ open, anchorId, pending, remaining = 0, t
       <DialogContent style={position} showCloseButton={false} preserveOutsideFocus finalFocus={finalFocus} aria-busy={pending}
         className={hasDrafts ? "sm:max-w-md" : undefined}>
         <DialogHeader>
-          <DialogTitle>{i18n.t(onSave ? "Save changes?" : "Discard changes and close?")}</DialogTitle>
-          <DialogDescription render={<div />} className="grid gap-3 [overflow-wrap:anywhere]">
-            <p>{i18n.t(onSave ? "Save changes to {{name}} before closing this tab?" : "Close {{name}} and discard its unsaved changes?", { name: tabName })}</p>
-            {remaining > 0 && <p>{i18n.t("Additional tabs to review: {{count}}", { count: remaining })}</p>}
-            {readOnly ? <p>{i18n.t("Switch to Edit to save changes.")}</p> : null}
-            {hasDrafts ? <p>{i18n.t("Unapplied property drafts will be lost if you close this tab. Cancel to keep editing.")}</p> : null}
-          </DialogDescription>
+          <DialogTitle className="leading-snug [overflow-wrap:anywhere]">
+            {i18n.t(onSave ? "Save changes to “{{name}}”?" : "Discard changes to “{{name}}”?", { name: tabName })}
+          </DialogTitle>
+          {(remaining > 0 || readOnly || hasDrafts) && (
+            <DialogDescription render={<div />} className="grid gap-2">
+              {remaining > 0 && <p>{i18n.t("{{count}} more to review", { count: remaining })}</p>}
+              {readOnly && <p>{i18n.t("Switch to Edit to save.")}</p>}
+              {hasDrafts && <p>{i18n.t("Unapplied property drafts won't be saved.")}</p>}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" size="sm" disabled={pending} onClick={onCancel} autoFocus>{i18n.t("Cancel")}</Button>
-          <Button variant="destructive" size="sm" disabled={pending} onClick={onDiscard}>{i18n.t(onSave ? "Don't save" : "Discard changes and close")}</Button>
+          <Button variant="destructive" size="sm" disabled={pending} onClick={onDiscard}>{i18n.t(onSave ? "Don't save" : "Discard and close")}</Button>
           {onSave && <Button size="sm" disabled={pending || readOnly} onClick={onSave}>{hasDrafts ? i18n.t("Save applied changes only") : i18n.t("Save")}</Button>}
         </DialogFooter>
       </DialogContent>

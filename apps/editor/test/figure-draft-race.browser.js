@@ -111,8 +111,8 @@ async (page, { openPath, expect, reloadDocument }) => {
         const currentTab = page.getByRole('tab', {selected:true});
         await currentTab.focus();
         await page.keyboard.press('Delete');
-        const confirmation = page.getByRole('dialog', {name:'Save changes?', exact:true});
-        await confirmation.getByText(/Unapplied property drafts will be lost/).waitFor();
+        const confirmation = page.getByRole('dialog', {name:'Save changes to “technical-document.md”?', exact:true});
+        await confirmation.getByText("Unapplied property drafts won't be saved.").waitFor();
         await confirmation.getByRole('button', {name:"Don't save", exact:true}).click();
         await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
       }

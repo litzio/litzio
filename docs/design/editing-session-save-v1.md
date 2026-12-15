@@ -779,9 +779,16 @@ for the close button, keyboard, menu and command alike. A second click of a fast
 the close button does not dismiss the modal. When several tabs need confirmation, every prompt
 in that sequence stays centered in the window, including the last one.
 
+The title **Save changes to “{{name}}”?** names the tab and supplies the accessible name.
+There is no description or reserved space by default. Only applicable messages form the
+accessible description, one per line, in this order.
+
+- **{{count}} more to review** while other tabs still need confirmation.
+- **Switch to Edit to save.** in Read view.
+- **Unapplied property drafts won't be saved.** when drafts exist.
+
 Save uses that tab's existing Save path. Failure/conflict keeps it open; a failed Save while closing an inactive tab also shows a named shell error without changing the active tab. Cancel/Escape/outside dismissal
-changes nothing and restores the invoking control. Don't save closes without writing and deletes that session's recovery record. The dialog
-warns that closing the tab discards unapplied property drafts. When drafts exist, the Save button
+changes nothing and restores the invoking control. Don't save closes without writing and deletes that session's recovery record. Closing the tab discards unapplied property drafts. When drafts exist, the Save button
 is labeled **Save applied changes only**. Pending Save disables its actions/dismissal and shortcuts cannot bypass it.
 
 After Save succeeds, the live applied-document comparison is checked again. Newer applied edits

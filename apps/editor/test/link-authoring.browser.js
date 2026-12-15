@@ -162,8 +162,8 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   expect(await page.getByTestId('link-url').evaluate(el => el === document.activeElement), 'Returning tab does not autofocus the retained draft').toBe(false);
   const closeLink = page.getByRole('button',{name:'Close links.md',exact:true});
   await closeLink.click();
-  const closeGuard = page.getByRole('dialog',{name:'Save changes?',exact:true});
-  await expect(closeGuard).toContainText('Unapplied property drafts will be lost');
+  const closeGuard = page.getByRole('dialog',{name:'Save changes to “links.md”?',exact:true});
+  await expect(closeGuard).toContainText("Unapplied property drafts won't be saved.");
   await closeGuard.getByRole('button',{name:'Cancel',exact:true}).click();
   await closeGuard.waitFor({state:'detached'});
   await expect(closeLink).toBeFocused();

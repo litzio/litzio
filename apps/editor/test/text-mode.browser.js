@@ -189,11 +189,11 @@ async (page, { closeSettingsDialog, openPath, activeDocument, expect, recoveryRe
   expect(await input().evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await input().fill('닫기 전에 유지할 글자');
   await page.getByRole('button',{name:'Close notes.txt',exact:true}).click();
-  await page.getByRole('dialog',{name:'Save changes?',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('dialog',{name:'Save changes to “notes.txt”?',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(input()).toHaveValue('닫기 전에 유지할 글자');
   expect((await read(file('notes.txt'))).source).toContain('일반 텍스트 파일');
   await page.getByRole('button',{name:'Close notes.txt',exact:true}).click();
-  await page.getByRole('dialog',{name:'Save changes?',exact:true}).getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByRole('dialog',{name:'Save changes to “notes.txt”?',exact:true}).getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.getByRole('tab',{name:/^notes\.txt/})).toHaveCount(0);
   expect((await read(file('notes.txt'))).source).toBe('닫기 전에 유지할 글자');
   await openPath(page,file('notes.txt'));
@@ -276,7 +276,7 @@ async (page, { closeSettingsDialog, openPath, activeDocument, expect, recoveryRe
     await configure('en','light');
   }
   await page.getByRole('button',{name:'Close notes.txt',exact:true}).click();
-  await page.getByRole('dialog',{name:'Save changes?',exact:true}).getByRole('button',{name:"Don't save",exact:true}).click();
+  await page.getByRole('dialog',{name:'Save changes to “notes.txt”?',exact:true}).getByRole('button',{name:"Don't save",exact:true}).click();
   await expect(page.getByRole('tab',{name:/^notes\.txt/})).toHaveCount(0);
   expect((await read(file('notes.txt'))).source).toBe('external writer');
   return {textSave:true,delayedAcknowledgement:true,closeProtection:true,textRecovery:true,externalConflict:true};

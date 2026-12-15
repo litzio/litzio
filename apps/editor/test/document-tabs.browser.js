@@ -70,7 +70,7 @@ async (page, { openPath, reloadDocument, activeDocument, expect, removeTabFixtur
   await page.keyboard.press('Control+Shift+z');
 
   const closeA = page.getByRole('button',{name:'Close technical-1.md',exact:true});
-  const dialog = page.getByRole('dialog',{name:'Save changes?',exact:true});
+  const dialog = page.getByRole('dialog',{name:'Save changes to “technical-1.md”?',exact:true});
   const anchor = await closeA.evaluate(n=>({x:n.closest('.document-tab').getBoundingClientRect().left,
     bottom:n.closest('.document-tab-row').getBoundingClientRect().bottom}));
   await closeA.dblclick();
@@ -307,7 +307,7 @@ async (page, { openPath, reloadDocument, activeDocument, expect, removeTabFixtur
       await editor().evaluate(n => n.editor.commands.insertContentAt(1,'Visual review dirty '));
       await page.getByTestId('status').filter({hasText:'Unsaved changes'}).waitFor(); await shot('dirty');
       await page.getByRole('button',{name:'Close guide.md — beta',exact:true}).click();
-      await page.getByRole('dialog',{name:'Save changes?',exact:true}).waitFor(); await shot('close-dialog');
+      await page.getByRole('dialog',{name:'Save changes to “guide.md”?',exact:true}).waitFor(); await shot('close-dialog');
       await page.getByRole('button',{name:'Cancel',exact:true}).click();
       await page.getByRole('dialog').waitFor({state:'detached'});
       await editor().evaluate(n => n.editor.commands.undo());
