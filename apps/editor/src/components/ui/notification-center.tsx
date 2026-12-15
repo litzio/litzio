@@ -164,18 +164,8 @@ export function NotificationCenter({ items, inSettings = false }: { items: Regis
   }, [causes]);
   const contents = (
     <ul ref={list} hidden={!expanded && !manualMounted} id={listId} aria-label={i18n.t("Notifications")}>{Array.from(groups, ([key, entries]) => {
-      const rows = entries.map(item => <li key={item.id} data-severity={item.severity} data-ending-style={!visible.some(next => next.id === item.id) ? "" : undefined} inert={!visible.some(next => next.id === item.id)} aria-hidden={!visible.some(next => next.id === item.id) || undefined}>
-      <NotificationSeverity severity={item.severity} />
-      <div className="notification-content">
-        {entries.length === 1 && item.context ? <p className="notification-context">{item.context}</p> : null}
-        <div data-testid={visible.some(next => next.id === item.id) ? item.testId : undefined} role={!visible.some(next => next.id === item.id) ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
-        {item.render ? item.render() : <p>{item.message}</p>}
-        {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
-        </div>
-      </div>
-      <Button size="icon-sm" variant="ghost" aria-label={item.dismissLabel ?? i18n.t("Dismiss notification")}
-        onClick={() => dismiss([item])}><X /></Button>
-    </li>);
+      const rows = entries.map(item => <NotificationRow key={item.id} item={item} showContext={entries.length === 1}
+        ending={!visible.some(next => next.id === item.id)} onDismiss={() => dismiss([item])} />);
       if (entries.length === 1) return rows;
       const first = entries[0]!;
       const kind = i18n.t(first.testId === "numbering-warning" ? "Numbering warnings" : first.testId === "mermaid-error" ? "Mermaid errors" : first.severity === "error" ? "Error" : first.severity === "warning" ? "Warning" : "Information");
@@ -219,6 +209,23 @@ export function NotificationCenter({ items, inSettings = false }: { items: Regis
     </PopoverContent> : <section className="notification-auto" hidden={presentation !== "automatic"} aria-label={i18n.t("Notifications")}>{contents}</section>}
 
   </aside></Popover></>;
+}
+
+function NotificationRow({ item, ending, showContext, onDismiss }: {
+  item: Notification; ending: boolean; showContext: boolean; onDismiss(): void;
+}) {
+  return <li data-severity={item.severity} data-ending-style={ending ? "" : undefined} inert={ending} aria-hidden={ending || undefined}>
+    <NotificationSeverity severity={item.severity} />
+    <div className="notification-content">
+      {showContext && item.context ? <p className="notification-context">{item.context}</p> : null}
+      <div data-testid={!ending ? item.testId : undefined} role={ending ? undefined : item.severity === "error" && !item.actionLabel ? "alert" : "status"}>
+      {item.render ? item.render() : <p>{item.message}</p>}
+      {item.reveal ? <Button className="notification-reveal" size="sm" variant="outline" onClick={item.reveal}>{item.actionLabel ?? i18n.t("Go to problem")}</Button> : null}
+      </div>
+    </div>
+    <Button size="icon-sm" variant="ghost" aria-label={item.dismissLabel ?? i18n.t("Dismiss notification")}
+      onClick={onDismiss}><X /></Button>
+  </li>;
 }
 
 function NotificationGroup({ summary, context, severity, expanded, onToggle, onDismiss, children }: {
