@@ -13,6 +13,7 @@ export class DesktopDaemon {
   private child?: ChildProcess;
   private connecting?: Promise<void>;
   private unanswered?: { record: DaemonRecord; retryAt: number; confirmed: boolean };
+  private probeRevision = 0;
   private stopping = false;
   readonly channel: DaemonChannel;
   constructor(readonly version: string, private bin: string, private entry: string, private log: (message: string) => void = () => {}) {
@@ -21,17 +22,24 @@ export class DesktopDaemon {
   connect(restartInstance?: string): Promise<void> {
     return this.connecting ??= this.findOrStart(restartInstance).finally(() => { this.connecting = undefined; });
   }
+  private clearUnanswered() {
+    this.unanswered = undefined;
+    this.probeRevision++; // Ignore failures of probes that started before the response or reset.
+  }
   private async inspect(record: DaemonRecord) {
+    const revision = this.probeRevision;
     try {
       const health = await inspectDaemon(record, this.version, () => {});
-      this.unanswered = undefined;
+      this.clearUnanswered();
       return health;
     } catch (error) {
       const failure = error instanceof Error ? error.cause : undefined;
       const refused = failure instanceof TypeError && (failure.cause as NodeJS.ErrnoException | undefined)?.code === "ECONNREFUSED";
       const timeout = failure instanceof Error && failure.name === "TimeoutError";
-      if (this.stopping || !(timeout || refused) || record.protocolVersion !== DAEMON_PROTOCOL) this.unanswered = undefined;
-      else if (this.unanswered?.record !== record) {
+      const previous = this.unanswered?.record;
+      if (this.stopping || !(timeout || refused) || record.protocolVersion !== DAEMON_PROTOCOL) this.clearUnanswered();
+      else if (revision === this.probeRevision && (!previous || !sameInstance(previous, record) ||
+          previous.processStartedAt !== record.processStartedAt)) {
         // A timeout already consumed the 10-second health deadline.
         this.unanswered = { record, retryAt: refused ? performance.now() + 10_000 : 0, confirmed: false };
       }
@@ -61,7 +69,7 @@ export class DesktopDaemon {
       await terminateDaemon(this.channel, target, "confirmed restart", this.log);
       if (this.owned && sameInstance(this.owned, target)) this.owned = undefined;
     }
-    this.unanswered = undefined;
+    this.clearUnanswered();
     const port = daemonPort(this.channel);
     let record = await prepareDaemonStart(directory, port);
     if (!record) {
@@ -83,7 +91,7 @@ export class DesktopDaemon {
   async stopExplicitly(): Promise<void> {
     const record = this.record;
     this.stopping = true;
-    this.unanswered = undefined;
+    this.clearUnanswered();
     try {
       await daemonRpc(record, "/daemon/stop", { ...record, confirm: true });
       for (let i = 0; i < 100; i++) {

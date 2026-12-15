@@ -215,14 +215,35 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
         await assert.rejects(attached.connect(record.instanceId), /Cannot verify/, "one failed check cannot authorize a restart");
         probe.mock.mockImplementation(async () => Response.json({ error: "Daemon protocol mismatch." }, { status: 409 }));
         assert.equal(await attached.restartTarget(), undefined, "a protocol refusal is a response");
+        probe.mock.mockImplementation(timeout);
+        await assert.rejects(attached.check(), /Timeout/);
+        assert.equal(await attached.restartTarget(), record.instanceId);
+        // A healthy response withdraws the offer even if an older probe times out later.
+        let expire!: () => void;
+        probe.mock.mockImplementationOnce(() => new Promise<Response>((_, reject) => {
+          expire = () => reject(new DOMException("Timeout", "TimeoutError"));
+        }));
+        const pending = attached.restartTarget();
+        probe.mock.mockImplementationOnce(async () => Response.json(record));
+        await attached.check();
+        assert.equal(await attached.restartTarget(), undefined, "a response withdraws the offer immediately");
+        expire();
+        assert.equal(await pending, undefined);
+        assert.equal(await attached.restartTarget(), undefined, "a late failure must not restore a withdrawn offer");
+
         const attempts: number[] = [];
         probe.mock.mockImplementation(async () => {
           attempts.push(performance.now());
           throw new TypeError("fetch failed", { cause: Object.assign(new Error(), { code: "ECONNREFUSED" }) });
         });
+        // Reconnect reads fresh discovery objects. Periodic checks still use the last successful binding.
+        await assert.rejects(attached.connect(), /fetch failed/);
+        await assert.rejects(attached.connect(), /fetch failed/);
+        const target = attached.restartTarget();
         await assert.rejects(attached.check(), /fetch failed/);
-        assert.equal(await attached.restartTarget(), record.instanceId, "a live daemon can refuse TCP connections");
-        assert.ok(attempts[1]! - attempts[0]! >= 10_000, "an immediate refusal must not shorten the second check interval");
+        assert.equal(await target, record.instanceId, "an overlapping check must not replace the stalled generation");
+        assert.ok(attempts[3]! - attempts[1]! >= 10_000, "an immediate refusal must not shorten the second check interval");
+        await assert.rejects(attached.check(), /fetch failed/);
         probe.mock.mockImplementation(async () => Response.json({ error: "Daemon protocol mismatch." }, { status: 409 }));
         await assert.rejects(attached.connect(record.instanceId), /no longer stalled/);
         let finishStop!: (response: Response) => void;
