@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
@@ -136,10 +137,24 @@ export class ProviderConnections {
       mkdirSync(authoringDirectory, { recursive: true });
       writeFileSync(path.join(authoringDirectory, "SKILL.md"), PLUGIN_AUTHORING_SKILL_FILE);
     } else rmSync(path.join(authoringDirectory, "SKILL.md"), { force: true });
-    let skills: string[] = [];
-    try { skills = readdirSync(skillsDirectory, { withFileTypes: true }).filter(entry => entry.isDirectory() && existsSync(path.join(skillsDirectory, entry.name, "SKILL.md"))).map(entry => entry.name); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    return { cwd: this.cwd, instructions, skills };
+    return { cwd: this.cwd, instructions, skills: this.skillNames(skillsDirectory) };
+  }
+  private skillNames(directory: string) {
+    try { return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && existsSync(path.join(directory, entry.name, "SKILL.md"))).map(entry => entry.name); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
+  }
+  /** ACP discovers skills at session creation. Host-owned files are rewritten even when unchanged. */
+  skillSnapshot() {
+    const directory = path.join(this.cwd, ".agents", "skills");
+    try {
+      const entries = [];
+      for (const name of this.skillNames(directory).sort()) {
+        const file = path.join(directory, name, "SKILL.md");
+        if (!lstatSync(file).isFile()) return undefined;
+        entries.push([name, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+      }
+      return JSON.stringify(entries);
+    } catch { return undefined; } // If the snapshot is uncertain, start a fresh session.
   }
   async skills(): Promise<AssistantSkills> {
     this.environment();

@@ -25,9 +25,11 @@ const defaultConfig = [{ id: "allow_all", name: "Allow All", type: "select", cur
   ...(process.argv.includes("--fixture-config") ? [{ id: "model", category: "model", name: "Model", type: "select", currentValue: "copilot-model", options: ["auto", "copilot-model", "max-only"].map(value => ({ value, name: value })) }, { id: "reasoning", category: "thought_level", name: "Thought level", type: "select", currentValue: "low", options: ["low", "high"].map(value => ({ value, name: value })) }] : [])];
 // A BYOK session offers mode, model (auto and COPILOT_MODEL) and allow_all, without a reasoning option.
 if (byok) defaultConfig.push({ id: "model", category: "model", name: "Model", type: "select", currentValue: byok.model, options: ["auto", byok.model].map(value => ({ value, name: value })) });
+const noAllowAll = process.argv.includes("--fixture-no-allow-all");
+const initialConfig = noAllowAll ? defaultConfig.filter(option => option.id !== "allow_all") : defaultConfig;
 const sessions = new Map();
 const sessionState = id => {
-  if (!sessions.has(id)) sessions.set(id, structuredClone({ modes: defaultModes, configOptions: defaultConfig }));
+  if (!sessions.has(id)) sessions.set(id, structuredClone({ modes: defaultModes, configOptions: initialConfig }));
   const { modes, configOptions } = sessions.get(id);
   return byok ? { models: { currentModelId: byok.model, availableModels: [{ modelId: "auto", name: "Auto" }, { modelId: byok.model, name: byok.model }] }, modes, configOptions }
   : { models: { currentModelId: "copilot-model", availableModels: [{ modelId: "copilot-model", name: "Copilot fixture model" }, ...(process.argv.includes("--fixture-config") ? [{ modelId: "max-only", name: "Max only" }] : [])] }, modes, configOptions };
@@ -108,6 +110,9 @@ createInterface({ input: process.stdin }).on("line", line => {
     reply({});
   }
   else if (method === "session/set_config_option") {
+    if (noAllowAll && params.configId === "allow_all") {
+      send({ id, error: { code: -32602, message: "Unknown config option 'allow_all'." } }); return;
+    }
     const { configOptions } = sessionState(params.sessionId);
     if (params.configId === "model") {
       selectedModels.set(params.sessionId, params.value);

@@ -128,7 +128,7 @@ export class AssistantConversations {
   }
 
   /** One empty catalog session per ACP connection. No tools are authorized until dispatch. */
-  private prepared = new Map<AiProvider, { session: NewSessionResponse; lease: ReturnType<AssistantMcp["create"]> }>();
+  private prepared = new Map<AiProvider, { skills: string | undefined; session: NewSessionResponse; lease: ReturnType<AssistantMcp["create"]> }>();
   private discardPrepared(provider: AiProvider) {
     const entry = this.prepared.get(provider);
     if (entry) {
@@ -142,8 +142,9 @@ export class AssistantConversations {
     this.discardPrepared(provider);
     const lease = this.mcp.create();
     try {
+      const skills = this.connection.skillSnapshot();
       const session = await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }));
-      this.prepared.set(provider, { session, lease });
+      this.prepared.set(provider, { skills, session, lease });
       return acp.remember(session);
     } catch (error) { this.mcp.revoke(lease); throw error; }
   }
@@ -470,12 +471,13 @@ export class AssistantConversations {
     const steering = !!conversation?.turns.some(turn => turn.status === "inProgress");
     const attempt: SendAttempt = { stage: "prepare", session: conversation ? "continued" : "new", started: performance.now() };
     try {
-      this.connection.environment();
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
       if (providerEngine(settings.provider) === "acp") {
         if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
         return await this.sendCopilot(input, settings, folders, references, conversation, attempt, workflow);
       }
+      // The ACP path already prepares the environment in models() before creating or checking a session.
+      this.connection.environment();
       await this.connection.relaunchUpdated(settings.provider, this.busy(settings.provider, key));
       if (conversation && !this.loaded.has(conversation.id)) { attempt.stage = "resume"; attempt.session = "resumed"; conversation = await this.resume(conversation.id, settings, settings.permissionMode); attempt.stage = "prepare"; }
       const active = conversation?.turns.find(turn => turn.status === "inProgress");
@@ -698,7 +700,11 @@ export class AssistantConversations {
     }
     attempt.stage = "prepare";
     const client = await acp.connect();
-    const prepared = !conversation ? this.prepared.get(settings.provider) : undefined;
+    let prepared = !conversation ? this.prepared.get(settings.provider) : undefined;
+    if (prepared && (!prepared.skills || prepared.skills !== this.connection.skillSnapshot())) {
+      this.discardPrepared(settings.provider);
+      prepared = undefined;
+    }
     if (prepared) this.prepared.delete(settings.provider);
     const lease = conversation ? this.mcp.lease(conversation.id) : prepared?.lease ?? this.mcp.create();
     try {
@@ -742,10 +748,7 @@ export class AssistantConversations {
           }
         }
         // Paseo's Allow All is Agent/Plan plus allow_all=on, not an autopilot mode.
-        const grant = fullAccess ? "on" : "off";
-        await acp.setOption(client, session, "allow_all", grant);
-        const applied = session.configOptions?.find(option => option.id === "allow_all");
-        if (applied?.type !== "select" || applied.currentValue !== grant) throw new Error("Copilot did not confirm the requested permission mode.");
+        await acp.setAllowAll(client, session, fullAccess ? "on" : "off");
       } finally {
         // A successful model change is real even if a later setting is rejected.
         // Keep polling truthful so the user can choose from the new model's options.

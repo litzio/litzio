@@ -101,6 +101,32 @@ const acpLaunches = (log: string) => acpRows(log).filter(entry => entry.startedA
 /** The fake Copilot names sessions after its process. */
 const sessionPid = (id: string) => Number(id.split("-")[1]);
 
+test("Copilot without allow_all still uses the Host permission of each turn", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "copilot-grant-")), log = path.join(root, "acp.jsonl");
+  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath,
+    args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-no-allow-all"] });
+  const conversations = new AssistantConversations(connection, new RootAccess([root]));
+  t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
+  const settings = { provider: "copilot" as const, permissionMode: "read-only" as const, model: "copilot-model", reasoningEffort: "low" };
+  const input = { model: settings.model, reasoningEffort: settings.reasoningEffort, message: "COMPLETE THIS TURN", folders: [] };
+  let id: string | undefined;
+  for (const permissionMode of ["read-only", "opened-folders", "full-access", "read-only"] as const) {
+    const value = await conversations.send({ ...input, id, permissionMode }, settings);
+    id = value.id;
+    await turnSettled(value);
+    assert.equal(value.turns.at(-1)!.status, "completed");
+    assert.equal(value.permissionMode, permissionMode);
+  }
+  const client = await connection.copilot.connect();
+  const invalid = t.mock.method(client, "setSessionConfigOption", async () => {
+    throw { code: -32602, message: "Invalid value for 'allow_all'." };
+  });
+  await assert.rejects(conversations.send({ ...input, id }, settings), /Invalid value for 'allow_all'/);
+  invalid.mock.restore();
+  assert.deepEqual(acpRows(log).filter(row => row.params?.configId === "allow_all").map(row => row.params.value), ["off", "off", "on", "off"]);
+  assert.equal(acpRows(log).filter(row => row.method === "session/prompt").length, 4);
+});
+
 test("Ollama lists its own models, launches its process with the chosen model and reports why it is unavailable", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "ollama-provider-")), log = path.join(root, "acp.jsonl");
   const ollama = await fakeOllama(["local-a:4b", "local-b:latest"]), stopped = await fakeOllama([]);
@@ -523,6 +549,16 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
       lost.mock.restore();
       await turnSettled(await configConversations.send(same, settings));
       assert.deepEqual(writes().map(row => [row.params.configId, row.params.value]), [["allow_all", "off"]], "a lost grant reply invalidates the previous off");
+      const advertised = t.mock.method(await configConnection.copilot.connect(), "setSessionConfigOption", async () => {
+        throw { code: -32602, message: "Unknown config option 'allow_all'." };
+      });
+      await assert.rejects(configConversations.send({ ...same, permissionMode: "full-access" }, settings), /Unknown config option/);
+      advertised.mock.restore();
+      const unconfirmed = t.mock.method(await configConnection.copilot.connect(), "setSessionConfigOption", async () => ({
+        configOptions: configConnection.copilot.sessions.get(configConversation.id)!.configOptions!.filter(item => item.id !== "allow_all"),
+      }));
+      await assert.rejects(configConversations.send({ ...same, permissionMode: "full-access" }, settings), /did not confirm/);
+      unconfirmed.mock.restore();
       await turnSettled(await configConversations.send({ ...input, id: configConversation.id, model: "auto", reasoningEffort: "low", message: "COMPLETE THIS TURN" }, settings));
       await configConversations.send({ ...input, id: configConversation.id, model: "copilot-model", reasoningEffort: "low" }, settings);
       assert.equal(writes().filter(row => row.method === "session/set_mode").length, 1, "the mode update confirmed plan for the next send");

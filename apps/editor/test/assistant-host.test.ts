@@ -698,10 +698,10 @@ test("the panel prepares the real ACP session, and sending and reading during a 
   assert.deepEqual((await models()).models.map((item: any) => item.model), ["auto", "copilot-model"]);
   assert.equal((await host.invoke("assistantConversations", { id: first.id })).turns[0].status, "inProgress");
   await host.invoke("assistantConversation", { action: "interrupt", id: first.id });
-  const waitForTurn = async (status: string) => {
+  const waitForTurn = async (status: string, target = host, id = first.id) => {
     const deadline = Date.now() + 5000;
     while (Date.now() < deadline) {
-      const turn = (await host.invoke("assistantConversations", { id: first.id })).turns.at(-1);
+      const turn = (await target.invoke("assistantConversations", { id })).turns.at(-1);
       if (turn.status === status) return turn;
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -750,6 +750,26 @@ test("the panel prepares the real ACP session, and sending and reading during a 
   assert.equal(rpc().filter(row => row.pid).length, 2, "one process per Host, including concurrent restore and list");
   assert.equal(rpc().filter(row => row.method === "session/load").length, 1);
   assert.equal(rpc().filter(row => row.method === "session/new").length, 4, "the restored session supplies the list");
+
+  const skill = path.join(next.cwd, ".agents", "skills", "litzio-plugin-example---status", "SKILL.md");
+  const install = (body: string) => {
+    mkdirSync(path.dirname(skill), { recursive: true });
+    writeFileSync(skill, `---\nname: litzio-plugin-example---status\ndescription: Status\n---\n${body}\n`);
+  };
+  const panel = restarted;
+  const check = async (change: () => void, expected: number) => {
+    await panel.invoke("assistantModels", { provider: "copilot" });
+    const count = () => rpc().filter(row => row.method === "session/new").length;
+    const before = count();
+    change();
+    const value = await panel.invoke("assistantConversation", { ...settings, action: "send", message: "COMPLETE THIS TURN", folders: [] });
+    await waitForTurn("completed", panel, value.id);
+    assert.equal(count() - before, expected);
+  };
+  await check(() => install("one"), 1);
+  await check(() => install("two"), 1);
+  await check(() => install("two"), 0);
+  await check(() => rmSync(skill), 1);
 });
 
 test("unavailable provider rejects new work with a reason; settings do not close admitted conversations", async t => {

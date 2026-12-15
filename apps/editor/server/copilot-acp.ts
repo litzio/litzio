@@ -159,6 +159,19 @@ export class CopilotAcp extends EventEmitter {
     const result = await this.call(() => client.setSessionConfigOption({ sessionId: session.sessionId, configId, value }));
     this.applyConfig(session, result.configOptions);
   }
+  async setAllowAll(client: ClientSideConnection, session: NewSessionResponse, grant: "on" | "off") {
+    const option = () => session.configOptions?.find(item => item.id === "allow_all");
+    const advertised = !!option();
+    try { await this.setOption(client, session, "allow_all", grant); }
+    catch (error) {
+      // Older CLIs have no session grant. Other invalid-parameter errors must still block the prompt.
+      if (!advertised && !option() && error instanceof Error && "providerCode" in error &&
+          error.providerCode === -32602 && error.message === "Unknown config option 'allow_all'.") return;
+      throw error;
+    }
+    const applied = option();
+    if (applied?.type !== "select" || applied.currentValue !== grant) throw new Error("Copilot did not confirm the requested permission mode.");
+  }
   /** CLI fallback is fixed for a conversation. Caller must exclude active turns before restarting. */
   async useLaunchSettings(effort: string, ollama?: CopilotOllama) {
     if (!(ollama && effort === "") && !COPILOT_EFFORTS.includes(effort)) throw new Error("Invalid Copilot reasoning effort.");
