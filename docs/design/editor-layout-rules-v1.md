@@ -233,6 +233,11 @@ scrolling list, then keep the Dialog within the window's 1rem gutters. Limit its
 remaining space and retain vertical scrolling. Use the default centered Dialog when the tab row
 is unavailable or off screen, or throughout a [multi-tab confirmation](editing-session-save-v1.md#switching-and-recovery).
 
+Korean examples show the left tab at 1920×1080 in [light](assets/close-dialog-2551/left-1920-light.png)
+and [dark](assets/close-dialog-2551/left-1920-dark.png) themes, the [last tab in the right group](assets/close-dialog-2551/right-1440-light.png)
+and [unapplied drafts](assets/close-dialog-2551/draft-1440-light.png) at 1440px, and a
+[clipped tab at 640px](assets/close-dialog-2551/hidden-640-dark.png).
+
 ## Exceptions and checks
 
 - TopBar prioritizes its search action, with optional muted location/name; the full unchanged address remains in the secondary information title.
