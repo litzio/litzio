@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { i18n } from "../i18n.ts";
-import { info, query, QueryError, type Info, type Measurement, type Source } from "./api.ts";
+import { checkInput, info, query, QueryError, type Info, type Measurement, type Source } from "./api.ts";
 import type { Range } from "./geometry.ts";
 
 export function problem(error: unknown) {
@@ -17,25 +17,26 @@ export function problem(error: unknown) {
 export function useProgress(source: Source, initial: Info) {
   const [progress, setProgress] = useState({ initial, snapshot: initial });
   const snapshot = progress.initial === initial ? progress.snapshot : initial;
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ source: Source; message: string }>();
+  const moved = snapshot.receipt.path !== source.path;
   useEffect(() => {
-    if (snapshot.conversion.state === "ready") return;
+    if (!moved && snapshot.conversion.state === "ready") return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
         const next = await info(source, controller.signal);
-        if (next.receipt.revision !== initial.receipt.revision || next.receipt.definitionRevision !== initial.receipt.definitionRevision) throw new QueryError("changed", "changed");
+        checkInput(snapshot, next, source.path);
         if (!controller.signal.aborted) setProgress({ initial, snapshot: next });
       } catch (e) {
-        if (!controller.signal.aborted) setError(problem(e));
+        if (!controller.signal.aborted) setFailure({ source, message: problem(e) });
       }
-    }, 600);
+    }, moved ? 0 : 600);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [source, initial, snapshot]);
-  return { snapshot, error };
+  }, [source, initial, snapshot, moved]);
+  return { snapshot, moved, error: failure?.source === source ? failure.message : undefined };
 }
 
 // One independent request lifetime for the plot and interval table.
@@ -43,11 +44,11 @@ export function useProgress(source: Source, initial: Info) {
 export function useSeries<T>(source: Source, snapshot: Info, names: string[], range: Range, width?: number) {
   const [a, b] = range;
   const bytes = snapshot.conversion.bytes;
-  const key = JSON.stringify([source.path, source.csv, source.timeColumn, names, a, b, width, bytes, snapshot.conversion.state, snapshot.reader && snapshot.groups.map(g => g.axis.end)]);
+  const key = JSON.stringify([source.path, snapshot.receipt.revision, source.csv, source.timeColumn, names, a, b, width, bytes, snapshot.conversion.state, snapshot.reader && snapshot.groups.map(g => g.axis.end)]);
   const [result, setResult] = useState<{ key: string; data?: T[]; error?: string; converting?: boolean }>();
 
   useEffect(() => {
-    if (!names.length || width === 0) return;
+    if (snapshot.receipt.path !== source.path || !names.length || width === 0) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -82,7 +83,7 @@ export function useConstants(source: Source, snapshot: Info, names: string[], fu
     if (!pending) resume.current?.();
   }, [pending]);
   useEffect(() => {
-    if (snapshot.conversion.state !== "ready") return;
+    if (snapshot.receipt.path !== source.path || snapshot.conversion.state !== "ready") return;
     const controller = new AbortController();
     const { signal } = controller;
     const rows: Measurement[] = [];

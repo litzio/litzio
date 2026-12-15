@@ -101,9 +101,91 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await captureViewport(1440);
     await setLanguage('en');
   }
+  // A viewer keeps its tab identity and state across Explorer operations.
+  const viewerTab = name => page.getByRole('tab',{name,exact:true});
+  const renameViewer = async (from, stem, to) => {
+    await context(from,'Rename…');
+    await fileName.fill(stem);
+    await fileName.press('Enter');
+    await expect(row(to)).toBeVisible();
+    await expect(viewerTab(to)).toHaveAttribute('aria-selected','true');
+    await expect(viewerTab(from)).toHaveCount(0);
+  };
+  await row('reading.pdf').click();
+  const pdf = page.locator('.pdf-viewer');
+  const number = pdf.getByRole('spinbutton',{name:'Page'});
+  await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
+  await pdf.getByRole('button',{name:'Zoom in',exact:true}).click();
+  const zoom = await pdf.getByText(/^[0-9]+%$/).innerText();
+  await number.fill('2');
+  await number.press('Enter');
+  await expect(number).toHaveValue('2');
+  const reloaded = page.waitForResponse(response => response.url().includes('/api/file-preview?') &&
+    response.url().includes('Reading.pdf') && response.ok());
+  await renameViewer('reading.pdf','Reading','Reading.pdf');
+  await reloaded;
+  await expect(pdf.locator('.textLayer').last()).toContainText('Selectable PDF text');
+  await expect(number).toHaveValue('2');
+  await expect(pdf.getByText(zoom,{exact:true})).toBeVisible();
+
+  await row('sheet.html').click();
+  await expect(page.frameLocator('iframe[title="sheet.html"]').getByText('Test HTML')).toBeVisible();
+  await renameViewer('sheet.html','result','result.html');
+  await expect(page.frameLocator('iframe[title="result.html"]').getByText('Test HTML')).toBeVisible();
+  await context('other.html','Rename…');
+  await fileName.fill('sheet');
+  await fileName.press('Enter');
+  await row('sheet.html').click();
+  await expect(page.frameLocator('iframe[title="sheet.html"]').getByText('Other HTML')).toBeVisible();
+  await row('result.html').click();
+  await expect(viewerTab('result.html')).toHaveAttribute('aria-selected','true');
+  await expect(viewerTab('result.html')).toHaveCount(1);
+  await context('result.html','Delete file…');
+  await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
+  await expect(viewerTab('result.html')).toHaveCount(0);
+
+  // Hold an old-path progress reply until the new path is already serving measurements.
+  let release, waiting;
+  const held = new Promise(resolve => { release = resolve; });
+  const polling = new Promise(resolve => { waiting = resolve; });
+  let first = true;
+  const partial = async route => {
+    const request = route.request().postDataJSON();
+    if (request.action !== 'info' || !request.path.endsWith('plot.csv')) return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    if (first) {
+      first = false;
+      json.conversion.state = 'partial';
+    } else {
+      waiting();
+      await held;
+      json.receipt.revision = 'obsolete';
+    }
+    await route.fulfill({response,json});
+  };
+  await page.route('**/api/timeseries',partial);
+  await row('plot.csv').click();
+  const voltage = page.getByRole('row',{name:/Voltage/}).getByRole('cell');
+  await expect(voltage).toHaveText(['3','5','2','1','1','1','1']);
+  await page.getByRole('button',{name:'Add graph'}).click();
+  await page.getByRole('checkbox',{name:'Current',exact:true}).check();
+  const current = page.getByRole('row',{name:/Current/}).getByRole('cell');
+  await expect(current).toHaveText(['4','6','2','2','2','2','2']);
+  await polling;
+  await renameViewer('plot.csv','trace','trace.csv');
+  await expect(current).toHaveText(['4','6','2','2','2','2','2']);
+  release();
+  await page.unroute('**/api/timeseries',partial);
+  await row('trace.csv').dragTo(row('trash-target'));
+  await expect(row('trash-target')).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByLabel('Graph 2',{exact:true})).toBeVisible();
+  await expect(current).toHaveText(['4','6','2','2','2','2','2']);
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click(); await dialog.waitFor({state:'hidden'});
   await expect(row('trash-target')).toHaveCount(0);
+  await expect(viewerTab('trace.csv')).toHaveCount(0);
+  await expect(viewerTab('Reading.pdf')).toBeVisible();
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toHaveCount(0);
   await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path.endsWith(sep+'inside.md'))).toBe(false);
   await page.unroute('**/api/host-capabilities');

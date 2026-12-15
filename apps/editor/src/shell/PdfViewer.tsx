@@ -19,7 +19,8 @@ const failure = "The PDF could not be opened. It may be unavailable, damaged, or
 
 export function PdfViewer({ client, root, path, active, words }: { client: HostClient; root: string; path: string; active: boolean; words?: readonly HighlightWord[] }) {
   const { t } = useTranslation();
-  const [pdf, setPdf] = useState<PDFDocumentProxy>();
+  const [loaded, setLoaded] = useState<{ path: string; pdf: PDFDocumentProxy }>();
+  const pdf = loaded?.pdf;
   const [error, setError] = useState<"password" | "failed">();
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [page, setPage] = useState(1);
@@ -28,6 +29,7 @@ export function PdfViewer({ client, root, path, active, words }: { client: HostC
   useEffect(() => observeHighlightPath(path), [path]);
   const zoomBy = (factor: number) => setZoom(value => Math.min(4, Math.max(.25, (value === "fit" ? Number(scroll.current?.querySelector<HTMLElement>("[data-pdf-page]")?.dataset.scale ?? 1) : value) * factor)));
   useEffect(() => {
+    setError(undefined);
     const controller = new AbortController();
     let task: ReturnType<typeof getDocument> | undefined;
     void (async () => {
@@ -39,7 +41,7 @@ export function PdfViewer({ client, root, path, active, words }: { client: HostC
         task = getDocument({ data, cMapUrl: new URL("/pdf-assets/cmaps/", location.href).href, cMapPacked: true, standardFontDataUrl: new URL("/pdf-assets/standard_fonts/", location.href).href, wasmUrl: new URL("/pdf-assets/wasm/", location.href).href, enableXfa: false, useWasm: false, useWorkerFetch: false, disableAutoFetch: true });
         task.onPassword = () => { if (!controller.signal.aborted) setError("password"); void task?.destroy(); };
         const document = await task.promise;
-        if (!controller.signal.aborted) setPdf(document);
+        if (!controller.signal.aborted) setLoaded({ path, pdf: document });
       } catch { if (!controller.signal.aborted) setError(previous => previous ?? "failed"); }
     })();
     return () => { controller.abort(); void task?.destroy(); };
@@ -54,9 +56,12 @@ export function PdfViewer({ client, root, path, active, words }: { client: HostC
     return () => { observer.disconnect(); element.removeEventListener("wheel", wheel); };
   }, []);
   const fail = useCallback(() => setError("failed"), []);
-  const go = (number: number) => {
-    if (!pdf || !Number.isInteger(number)) return;
-    const next = Math.min(pdf.numPages, Math.max(1, number));
+  const commitPage = (input: HTMLInputElement) => {
+    if (!pdf) return;
+    const number = input.valueAsNumber;
+    const next = Number.isInteger(number) ? Math.min(pdf.numPages, Math.max(1, number)) : page;
+    input.value = String(next);
+    if (next === page) return;
     scroll.current?.querySelector(`[data-pdf-page="${next}"]`)?.scrollIntoView({ block: "start" });
     setPage(next);
   };
@@ -67,11 +72,11 @@ export function PdfViewer({ client, root, path, active, words }: { client: HostC
       <Tooltip><TooltipTrigger render={<Button variant="ghost" size="icon-sm" disabled={!pdf || !!error} aria-label={t("Zoom in")} onClick={() => zoomBy(1.2)} />}><ZoomIn /></TooltipTrigger><TooltipContent>{t("Zoom in")}</TooltipContent></Tooltip>
       <Button variant="ghost" size="sm" disabled={!pdf || !!error} onClick={() => setZoom("fit")}>{t("Fit width")}</Button>
       <span>{zoom === "fit" ? "" : `${Math.round(zoom * 100)}%`}</span>
-      {pdf && !error ? <label className="pdf-page-control">{t("Page")} <Input key={page} aria-label={t("Page")} type="number" min={1} max={pdf.numPages} defaultValue={page} onKeyDown={event => { if (event.key === "Enter") go(Number(event.currentTarget.value)); }} onBlur={event => go(Number(event.currentTarget.value))} /> / {pdf.numPages}</label> : null}
+      {pdf && !error ? <label className="pdf-page-control">{t("Page")} <Input key={page} aria-label={t("Page")} type="number" min={1} max={pdf.numPages} defaultValue={page} onKeyDown={event => { if (event.key === "Enter") commitPage(event.currentTarget); }} onBlur={event => commitPage(event.currentTarget)} /> / {pdf.numPages}</label> : null}
     </div>
     <div className="pdf-scroll" ref={scroll} tabIndex={0} aria-label={t("PDF pages")}>
       {error ? <InPlaceStatus tone="error">{t(error === "password" ? "Password-protected PDFs cannot be opened." : failure)}</InPlaceStatus> : !pdf ? <InPlaceStatus>{t("Loading…")}</InPlaceStatus> : null}
-      {pdf && !error && width > 0 ? Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index} pdf={pdf} number={index + 1} width={width} zoom={zoom} active={active} scroll={scroll.current!} onCurrent={setPage} onError={fail} words={words} />) : null}
+      {pdf && !error && width > 0 ? Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index} pdf={pdf} number={index + 1} width={width} zoom={zoom} active={active && loaded.path === path} scroll={scroll.current!} onCurrent={setPage} onError={fail} words={words} />) : null}
     </div>
   </div>;
 }

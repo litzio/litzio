@@ -17,7 +17,8 @@ type Job = { revision: string; first: Promise<Parts>; latest?: Parts; error?: un
 export function sourceRevision(file: string) {
   const stat = statSync(file, { bigint: true });
   if (!stat.isFile()) throw new SeriesError("source", "일반 파일을 선택하세요.");
-  return { size: Number(stat.size), revision: hash([file, String(stat.size), String(stat.mtimeNs)]) };
+  const stamp = [String(stat.size), String(stat.mtimeNs)];
+  return { size: Number(stat.size), revision: hash([file, ...stamp]), sourceStamp: hash(stamp) };
 }
 
 export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
@@ -75,7 +76,9 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
     const verify = () => {
       if (closed) throw new Error("Host closing");
       check();
-      if (sourceRevision(file).revision !== revision) throw new SeriesError("changed", "변환 중 파일이 바뀌었습니다. 다시 조회하세요.");
+      const current = sourceRevision(file);
+      if (current.revision !== revision) throw new SeriesError("changed", "변환 중 파일이 바뀌었습니다. 다시 조회하세요.");
+      return current.sourceStamp;
     };
     const files = (s: Parts) => Array.from({ length: s.parts }, (_, i) => path.join(dir, s.id + "-" + (i + 1) + ".parquet"));
     mkdirSync(directory, { recursive: true });
