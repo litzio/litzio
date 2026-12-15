@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { getHostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
+import { currentOutlineTick, outlineRanges } from "../src/shell/TranscriptOutline.tsx";
 import { responseRows } from "../src/shell/assistant-transcript.ts";
 import type { AssistantConversationListEntry } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
@@ -114,6 +115,19 @@ test("a steer splits consecutive work steps and question replies stay out of the
   assert.deepEqual(responseRows([first, step, thought, steer, next, reply]), [
     { user: first }, { id: step.id, rows: [[step, thought]] }, { user: steer }, { id: next.id, rows: [[next]] },
   ]);
+});
+
+test("the transcript outline partitions every message and tracks the top through long replies", () => {
+  assert.deepEqual(outlineRanges(1, 10), []);
+  assert.deepEqual(outlineRanges(5, 0), []);
+  assert.deepEqual(outlineRanges(2, 10), [{ start: 0, more: 0 }, { start: 1, more: 0 }]);
+  const ranges = outlineRanges(8, 3);
+  assert.deepEqual(ranges, [{ start: 0, more: 1 }, { start: 2, more: 2 }, { start: 5, more: 2 }]);
+  const tops = ranges.map(({ start }) => [16, 200, 400.3, 600, 800, 3000, 3200, 3400][start]!);
+  assert.equal(currentOutlineTick(tops, 0), 0);
+  assert.equal(currentOutlineTick(tops, 400), 1);
+  assert.equal(currentOutlineTick(tops, 2800), 1);
+  assert.equal(currentOutlineTick(tops, 3000), 2);
 });
 
 test("assistant account and quota use readable localized units, login labels and compact reset times", async t => {

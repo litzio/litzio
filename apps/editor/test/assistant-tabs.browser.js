@@ -5,6 +5,13 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   const conversation = (id, title) => ({ ...info, id, title, turns: [{ id: `${id}-1`, status: 'completed', items: [
     { id: `${id}-u1`, kind: 'user', text: '지난 요청을 정리해 주세요.' }, { id: `${id}-a1`, kind: 'assistant', text: `${title}: 지난 답변입니다.` }] }] });
   const store = new Map([['report', conversation('report', '주간 보고 정리')], ['table', conversation('table', '표 검토')], ['notes', conversation('notes', '회의 메모')]]);
+  const outlineTurns = Array.from({ length: 16 }, (_, i) => ({
+    id: `review-${i}`, status: 'completed', items: [
+      { id: `request-${i}`, kind: 'user', text: `${i + 1}주차 검토 결과를 정리해 주세요.\n남은 일도 알려 주세요.` },
+      { id: `reply-${i}`, kind: 'assistant', text: `검토 의견 ${i + 5}건 중 **${i + 3}건**을 반영했습니다.\n\n단위 표기와 표 제목을 통일했습니다. 남은 두 건은 다음 회의에서 논의할 예정입니다.` },
+    ],
+  }));
+  store.set('review', { ...info, id: 'review', title: '검토 기록', turns: outlineTurns });
   const activity = value => {
     const turn = value.turns.at(-1);
     if (value.userInput) return { status: 'waitingForUser', summary: value.userInput.questions[0].question, userInput: value.userInput };
@@ -53,7 +60,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.evaluate(prefix => {
     localStorage.setItem(prefix + '.uiLanguage', 'ko');
     localStorage.removeItem(prefix + '.assistantConversation.v2');
-    localStorage.setItem(prefix + '.assistantConversationSeen.v1', JSON.stringify({ report: 'report-1', table: 'table-1', notes: 'notes-1' }));
+    localStorage.setItem(prefix + '.assistantConversationSeen.v1', JSON.stringify({ report: 'report-1', table: 'table-1', notes: 'notes-1', review: 'review-15' }));
   }, brand.storagePrefix);
   await page.reload();
   const panel = page.getByTestId('assistant-panel');
@@ -78,10 +85,76 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]').click();
   await expect(row('주간 보고 정리')).toBeVisible();
 
+  // #2536: the same transcript in the panel and a wide tab. Only the tab has room in its left margin.
+  const outline = surface => surface.getByRole('toolbar', { name: '내 메시지 목록' });
+  await row('검토 기록').getByRole('button', { name: /^검토 기록(,|$)/ }).click();
+  await expect(panel).toContainText('16주차');
+  await expect(outline(panel)).toHaveCount(0);
+  await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+  await rowMenu('검토 기록', '탭으로 열기');
+  const review = view('review'), rail = outline(review);
+  const tick = week => rail.getByRole('button', { name: `${week}주차 검토 결과를 정리해 주세요.`, exact: true });
+  const transcript = review.locator('.assistant-transcript');
+  const atTop = async week => {
+    await expect(tick(week)).toHaveAttribute('aria-current', 'location');
+    await expect.poll(async () => {
+      const bubble = review.getByRole('group', { name: '내 메시지', exact: true }).filter({ hasText: new RegExp(`^${week}주차`) });
+      return Math.abs((await bubble.boundingBox()).y - (await transcript.boundingBox()).y);
+    }).toBeLessThan(2);
+  };
+  await expect(rail.getByRole('button')).toHaveCount(outlineTurns.length);
+  await expect(rail.locator('[tabindex="0"]')).toHaveCount(1);
+  if (screenshots) {
+    for (const [width, height, theme] of [[1440, 900, 'light'], [1440, 900, 'dark'], [1920, 1080, 'light'], [640, 900, 'dark']]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await page.mouse.move(width / 2, height - 1);
+      if (width === 640) await expect(rail).toHaveCount(0);
+      else {
+        await expect(rail).toBeVisible();
+        if (theme === 'dark') {
+          await tick(12).hover();
+          await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('12주차 검토 결과를 정리해 주세요.');
+        }
+      }
+      await page.screenshot({ path: `tmp/outline-after-${width}-${theme}.png`, animations: 'disabled' });
+    }
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.locator('html').evaluate(html => { delete html.dataset.theme; });
+  }
+  await tick(6).click();
+  await atTop(6);
+  await page.keyboard.press('ArrowDown');
+  await expect(tick(7)).toBeFocused();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('7주차 검토 결과를 정리해 주세요.');
+  await page.keyboard.press('Enter');
+  await atTop(7);
+  await expect(tick(7)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(tick(6)).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Space');
+  await atTop(16);
+  await tick(7).click();
+  await atTop(7);
+  outlineTurns.push({ id: 'extra', status: 'completed', items: [{ id: 'extra-answer', kind: 'assistant', text: '추가 검토도 마쳤습니다.' }] });
+  const bottom = review.getByRole('button', { name: '새 내용 · 맨 아래로' });
+  await expect(bottom).toBeVisible();
+  await atTop(7);
+  await transcript.hover();
+  await page.mouse.wheel(0, -100);
+  await expect(tick(6)).toHaveAttribute('aria-current', 'location');
+  await bottom.click();
+  await expect(review.getByText('추가 검토도 마쳤습니다.')).toBeInViewport();
+  await expect(bottom).toBeHidden();
+  await page.getByRole('button', { name: '검토 기록 닫기', exact: true }).click();
+  store.delete('review');
+
   // The row menu opens the conversation as a tab of the focused group; the panel stays closed.
   await rowMenu('주간 보고 정리', '탭으로 열기');
   await expect(tab('주간 보고 정리')).toHaveAttribute('aria-selected', 'true');
   await expect(view('report')).toContainText('주간 보고 정리: 지난 답변입니다.');
+  await expect(outline(view('report'))).toHaveCount(0);
   await expect(message('report')).toBeFocused();
   await expect(panel).toBeHidden();
 

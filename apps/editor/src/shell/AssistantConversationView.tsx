@@ -27,6 +27,7 @@ import type { FolderPlace } from "../../shared/document-protocol.ts";
 import { pathName, providerLabel } from "./AssistantHistory.tsx";
 import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } from "./AssistantComposer.tsx";
 import { responseRows } from "./assistant-transcript.ts";
+import { TranscriptOutline } from "./TranscriptOutline.tsx";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
@@ -354,7 +355,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       onWheel={releaseOnWheel}>
     <div ref={transcriptContent}>
       {history ?? conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
-          {responseRows(turn.items).map(part => "user" in part ? <div key={part.user.id}>
+          {responseRows(turn.items).map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
             <UserMessage text={part.user.text} references={part.user.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           </div> : <div key={part.id} role="group" aria-label={i18n.t("Assistant response")}>
             {part.rows.map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
@@ -392,6 +393,8 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
     </div>
     </div>
+    {open && !historyOpen && conversation && <TranscriptOutline key={conversation.id} turns={conversation.turns}
+      transcript={transcript} content={transcriptContent} readPosition={readPosition} />}
     {!historyOpen && away ? <Button className="assistant-jump" variant="outline" size="sm" onClick={jumpToBottom}><ArrowDown />{i18n.t(unread ? "New content · Jump to bottom" : "Jump to bottom")}</Button> : null}
     </div>
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
