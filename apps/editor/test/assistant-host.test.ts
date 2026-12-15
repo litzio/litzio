@@ -760,10 +760,23 @@ test("plugin and view services work without an assistant and survive assistant s
   await services.assistant.close();
   assert.deepEqual((await services.plugins.invoke("pluginsList")).plugins.map((p: any) => p.id), (await (await fetch(`${url}/api/plugins`)).json()).plugins.map((p: any) => p.id));
   assert.equal((await services.views.execute({ action: "screens" })).receipt.outcome, "success");
+  const windowId = "1-2-3-4";
+  t.mock.method(services.plugins.host!, "screenRevision", () => "fixture-revision");
+  services.openFile.pollScreen(windowId, true);
+  const check = () => services.views.execute({ action: "check-screen", plugin: "fixture.screen" });
+  const waiting = check();
+  assert.ok(services.openFile.pollScreen(windowId, true));
   // A service failure still lets Host shutdown close the independent runtime.
   const assistantClose = t.mock.method(services.assistant, "close", async () => { throw new Error("fixture close failed"); });
   const closing = services.close();
+  const duringClose = check();
   await Promise.all([assert.rejects(closing, /could not close/), assert.rejects(services.close(), /could not close/)]);
+  const checks = await Promise.race([Promise.all([waiting, duringClose]), new Promise<never>((_, reject) =>
+    setImmediate(() => reject(new Error("Screen checks still pending after shutdown"))))]);
+  for (const result of checks) {
+    assert.ok("code" in result && result.code === "host_closing");
+    assert.equal(result.receipt.outcome, "failure");
+  }
   await assert.rejects(services.close(), /could not close/);
   assert.equal(assistantClose.mock.callCount(), 1, "all callers retain the same shutdown failure without running cleanup again");
   await assert.rejects(services.plugins.invoke("pluginsList"), /closing/);

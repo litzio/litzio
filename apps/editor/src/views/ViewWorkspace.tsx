@@ -1,7 +1,8 @@
+import { ScreenDiagnostics, type PendingScreenCheck } from "./screen-diagnostics.ts";
 import { ScreenFrame } from "../components/ui/task-header.tsx";
 import { NotificationScope, useNotifications } from "../components/ui/notification-center.tsx";
 import { PluginScreenCode, ScreenBoundary } from "./PluginScreenCode.tsx";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { desktopConnection } from "../desktop-connection.ts";
 import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewScreen, type ViewResult } from "./view-api.ts";
@@ -14,7 +15,8 @@ import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onReveal, onInitialDisplay }: {
+export function ViewWorkspace({ check, roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onReveal, onInitialDisplay }: {
+  check?: PendingScreenCheck;
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
   fileOpen?: ScreenFileOpen;
@@ -33,6 +35,7 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
   const canReadCatalog = current && hostConnection.get().state === "connected";
   const [catalogClient, setCatalogClient] = useState<HostClient>();
   const [catalog, setCatalog] = useState<ViewResult>();
+  const refreshScreen = useRef<() => void>(undefined);
   const [problem, setProblem] = useState("");
   useEffect(() => {
     if (!current) { setCatalog(undefined); setProblem(""); }
@@ -62,15 +65,27 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
       } catch { /* Connection registry owns availability; keep retrying only this connection. */ }
       if (!controller.signal.aborted) timer = setTimeout(observe, 2000);
     };
+    refreshScreen.current = refresh;
     refresh(); window.addEventListener("plugins-changed", refresh);
     if (screen.entry) timer = setTimeout(observe, 2000);
-    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener("plugins-changed", refresh); };
+    return () => { refreshScreen.current = undefined; controller.abort(); clearTimeout(timer); window.removeEventListener("plugins-changed", refresh); };
   }, [client, owner, current, canReadCatalog, screen.id]);
   const contribution = catalogClient === client ? catalog?.screens?.find(s => s.plugin === owner && s.id === screen.id) : undefined;
   const keepOnProbeFailure = desktopConnection.get().version?.screenInstanceGuard === true;
   const active = current && !!contribution && (canReadCatalog || keepOnProbeFailure);
   const loading = canReadCatalog && !problem && (catalogClient !== client || !!contribution?.activation);
   const code = active ? contribution?.code : undefined;
+  const revision = code && contribution?.codeRevision;
+  const diagnostics = useMemo(() => new ScreenDiagnostics(), [revision, client]);
+  useEffect(() => {
+    if (!check) return;
+    if (check.request.revision === revision) return diagnostics.observe(check);
+    // A new tab is already loading. An existing tab must refresh immediately.
+    if (catalogClient === client) refreshScreen.current?.();
+    const timer = setTimeout(() => check.finish({ code: "screen_unavailable", error: "The requested screen revision did not load." }),
+      Math.max(0, check.deadline - performance.now()));
+    return () => clearTimeout(timer);
+  }, [check, revision, diagnostics, catalogClient, client]);
   const finishDisplay = useCallback(() => onInitialDisplay(id), [id, onInitialDisplay]);
   useEffect(() => {
     if (!code && !loading) finishDisplay();
@@ -82,10 +97,10 @@ export function ViewWorkspace({ roots = [], id, root, owner, screen, tabTitle = 
     action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path))) ? fileOpen : undefined;
   return <div className="view-workspace task-surface" data-testid="view-workspace">
     <ScreenFrame title={screen.title}>
-      <ScreenBoundary resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
+      <ScreenBoundary onError={diagnostics.renderedError} resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
         {code ? <ScreenVisibility.Provider value={visible}>
           <NotificationScope value={{ name: tabTitle, plugin: owner, openScreen: () => onReveal(id), reveal: action => action() }}>
-            <PluginScreenCode key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
+            <PluginScreenCode diagnostics={diagnostics} key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} currentFileRevision={currentFileRevision} onOpen={onOpenDocument}
               onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileLocation={newFileLocation} onInitialDisplay={finishDisplay} />
           </NotificationScope>

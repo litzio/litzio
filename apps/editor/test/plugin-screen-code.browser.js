@@ -60,6 +60,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       finally { setSaving(false); }
     };
     return h(ui.ScreenLayout,null,
+      !file && h(ui.Button,{onClick:()=>{
+        invoke('update-view',{range:'not in report'}).catch(()=>{});
+        throw new Error('Fixture button failure');
+      }},'Trigger measurement errors'),
       !file && h(ui.Button,{onClick:()=>{ const file = ${JSON.stringify(pluginFixture.measurementPath)}; setCurrentFile(file); setFile(file); }},'Watch measurement'),
       file && h(ui.Button,{onClick:save},'Save measurement'),
       h('output',{'aria-label':'Measurement revision','data-revision':observed},status),
@@ -492,6 +496,15 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   }
   if (!screenshots) {
     watchFiles = true;
+    const checkScreen = async () => {
+      const result = await page.request.post(probeOrigin + '/api/plugin-screens', {
+        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code'},
+      });
+      const reply = await result.json();
+      expect(reply).toMatchObject({plugin:'fixture.code',screen:'main',settled:true,
+        receipt:{operation:'plugins.check-screen',version:1,outcome:'success'}});
+      return reply;
+    };
     expect(pluginFixture.installMeasurementScreen(revisionCode).receipt.outcome).toBe('success');
     await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
     let finishSave;
@@ -502,7 +515,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     let saves = 0;
     const measurementOperations = async route => {
       const body = route.request().postDataJSON();
-      if (body?.action === 'screen-storage') return route.continue();
+      if (body?.action === 'screen-storage' || body?.operation === 'fixture.code.update-view') return route.continue();
       if (body?.plugin !== 'fixture.code' || !['fixture.code.read-measurement','fixture.code.save-measurement'].includes(body.operation)) return route.fallback();
       const saving = body.operation === 'fixture.code.save-measurement';
       const result = pluginFixture.measurementRevision(body.input.file, saving ? 'time,value\n00:00,' + (41 + ++saves) + '\n' : undefined);
@@ -600,6 +613,35 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(activeRange).toHaveAttribute('data-signals','0');
       await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
       await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
+
+      await openPath(page,probeDocumentPath);
+      const editor = page.locator('.tiptap:visible');
+      await editor.click();
+      await page.keyboard.insertText(' check focus');
+      const first = await checkScreen();
+      expect(first.errors).toEqual([]);
+      await expect(editor).toBeFocused();
+      await page.keyboard.press('Control+z');
+      // Observe the actual uncaught event, suppressing only this fixture's default browser report.
+      await page.evaluate(() => window.addEventListener('error', function expected(event) {
+        if (event.error?.message !== 'Fixture button failure') return;
+        event.preventDefault();
+        window.removeEventListener('error', expected);
+      }));
+      await page.getByRole('button',{name:'Trigger measurement errors'}).click();
+      const again = await checkScreen();
+      expect(again.revision).toBe(first.revision);
+      expect(again.errors).toEqual(expect.arrayContaining([
+        {kind:'uncaught',message:'Fixture button failure'},
+        {kind:'invoke',operation:'update-view',message:expect.stringMatching(/^Invalid operation input/)},
+      ]));
+      expect(JSON.stringify(again)).not.toContain('not in report');
+      expect(pluginFixture.installMeasurementScreen(`export default function Screen(){throw new Error('Fixture screen failure after install')}`).receipt.outcome).toBe('success');
+      const changed = await checkScreen();
+      expect(changed.revision).not.toBe(first.revision);
+      expect(changed.errors).toEqual([{kind:'render',message:'Fixture screen failure after install'}]);
+      await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
+      await page.getByRole('button',{name:'Close a.md',exact:true}).click();
     } finally {
       finishSave();
       resumeObservation();

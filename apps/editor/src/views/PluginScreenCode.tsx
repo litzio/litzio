@@ -1,3 +1,4 @@
+import { ScreenInvokeError, type ScreenDiagnostics } from "./screen-diagnostics.ts";
 import * as ReactDOM from "react-dom";
 import * as React from "react";
 import { screenUI as ui } from "./screen-ui.ts";
@@ -41,21 +42,24 @@ async function requestPlugin(client: HostClient, body: Record<string, unknown>, 
   const response = await client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(body) });
   const reply = await response.json();
   if (!response.ok || reply.error || reply.receipt?.outcome !== "success") {
-    throw Object.assign(new Error(reply.message ?? reply.error ?? `HTTP ${response.status}`), { code: reply.code, errorKind: reply.errorKind, inputIssues: reply.inputIssues, receipt: reply.receipt });
+    const message = reply.message ?? reply.error ?? `HTTP ${response.status}`;
+    const error = body.action === "screen-invoke" ? new ScreenInvokeError(message, reply.code) : new Error(message);
+    throw Object.assign(error, { code: reply.code, errorKind: reply.errorKind, inputIssues: reply.inputIssues, receipt: reply.receipt });
   }
   return reply.result;
 }
 
-export class ScreenBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string; closing?: boolean }, { error?: Error }> {
+export class ScreenBoundary extends React.Component<{ children: React.ReactNode; onError?(error: unknown): void; resetKey?: string; closing?: boolean }, { error?: Error }> {
   state: { error?: Error } = {};
   static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: unknown) { this.props.onError?.(error); }
   componentDidUpdate(previous: Readonly<{ resetKey?: string }>, previousState: Readonly<{ error?: Error }>) {
     if (previousState.error && this.state.error && this.props.resetKey && previous.resetKey !== this.props.resetKey) this.setState({ error: undefined });
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
-export function PluginScreenCode({ code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation, onInitialDisplay }: {
-  code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
+export function PluginScreenCode({ diagnostics, code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation, onInitialDisplay }: {
+  diagnostics: ScreenDiagnostics; code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
   onUnsaved?(unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void;
   onInitialDisplay?(): void;
@@ -74,13 +78,17 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
   }>();
   const [error, setError] = React.useState("");
   React.useEffect(() => {
-    if (loaded || error) onInitialDisplay?.();
-  }, [loaded, error, onInitialDisplay]);
+    if (loaded || error) {
+      diagnostics.ready();
+      onInitialDisplay?.();
+    }
+  }, [loaded, error, onInitialDisplay, diagnostics]);
   React.useLayoutEffect(() => {
     let disposed = false;
     const controller = new AbortController(); lifetime.current = controller;
 
     const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    diagnostics.listen(url, controller.signal);
     setLoaded(undefined); setError("");
     void import(/* @vite-ignore */ url).then(module => {
       const Component = module.default(React, ReactDOM);
@@ -98,15 +106,23 @@ export function PluginScreenCode({ code, codeRevision, owner, client, roots, fil
           if (!controller.signal.aborted) latestUnsaved.current?.(unsaved, controller.signal, options);
         },
       });
-    }).catch(error => { if (!disposed) setError(String(error?.stack ?? error)); }).finally(() => URL.revokeObjectURL(url));
+    }).catch(error => {
+      if (disposed) return;
+      diagnostics.record({ kind: "load", message: String(error?.message ?? error) });
+      setError(String(error?.stack ?? error) || "Screen loading failed.");
+    }).finally(() => URL.revokeObjectURL(url));
     return () => {
       disposed = true;
       controller.abort();
       latestUnsaved.current?.(false, controller.signal);
     };
-  }, [code, codeRevision, client, owner]);
-  const invoke = React.useCallback((operation: string, input: unknown = {}) =>
-    requestPlugin(client, { action: "screen-invoke", plugin: owner, operation: `${owner}.${operation}`, input }, lifetime.current?.signal), [client, owner]);
+  }, [code, codeRevision, client, owner, diagnostics]);
+  const invoke = React.useCallback((operation: string, input: unknown = {}) => {
+    const signal = lifetime.current?.signal;
+    return diagnostics.invoke(operation, () => requestPlugin(client, {
+      action: "screen-invoke", plugin: owner, operation: `${owner}.${operation}`, input,
+    }, signal), signal);
+  }, [client, owner, diagnostics]);
   const storage = React.useMemo<PluginStorage>(() => {
     const request = async (method: "get" | "set" | "delete", key: string, value?: JsonValue) => {
       validatePluginStorageKey(key);

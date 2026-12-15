@@ -38,6 +38,14 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 합성 회로 화면에서 파형을 여는 예는 [열기 전](assets/plugin-multi-screens-2208/1440-before.png), 1440px [밝은 테마](assets/plugin-multi-screens-2208/1440-light.png)·[어두운 테마](assets/plugin-multi-screens-2208/1440-dark.png), [1920×1080](assets/plugin-multi-screens-2208/1920-light.png), [640px의 한 그룹](assets/plugin-multi-screens-2208/640-dark.png)에서 확인할 수 있다.
 
+### 화면 확인 (#2546)
+
+[화면 확인 명령](http-host-v1.md#plugin-screen-check-2546)은 사용자의 주 창에 [결과물 자동 열기](main-agent-v1.md#결과물-자동-열기-2327)와 같은 배치와 초점으로 화면 탭을 연다. 열린 폴더가 없어도 파일 없는 화면을 확인할 수 있다. `--file`은 아래 `openScreen(id, {file})`과 같은 경로와 탭 식별 규칙을 쓴다. 열린 탭은 재사용한다. 떼어 낸 창에 있는 화면이나 진행 중인 작업 때문에 열 수 없는 화면은 이유를 돌려준다.
+
+창은 Host가 지정한 설치본 revision을 확인한다. 실행 중인 판이 다르면 즉시 화면 코드를 다시 읽는다. 해당 판의 코드가 불러와지거나 오류로 끝나고 진행 중인 `invoke`가 500ms 동안 없으면 `settled: true`다. 창에서 확인을 시작한 뒤 15초가 지나면 그때까지 모은 오류와 `settled: false`를 반환한다. 지정한 판을 확보하지 못하면 확인 실패로 처리한다.
+
+오류는 탭에서 실행 중인 화면 코드 revision마다 최근 20개를 메모리에 두고 다시 확인할 때도 포함한다. 판이 바뀌거나 탭이 닫히면 비운다. 각 항목은 `{kind, message}`이며 문구는 2,000자 이내다. 불러오기 실패는 `load`, 그리기 실패는 `render`, 화면 모듈 주소가 파일명이나 스택에 있는 잡히지 않은 오류와 Promise 거절은 `uncaught`다. `invoke` 실패는 `kind: "invoke"`와 호출한 `operation`을 담는다. 문구에는 Host가 공개한 오류 코드와 메시지만 쓰며 입력과 결과는 담지 않는다. 공개 문구를 받지 못하면 일반 실패 문구를 쓴다. 화면을 내리거나 판을 바꿀 때 리치오가 취소한 호출은 오류에 포함하지 않는다.
+
 ### 화면을 파일별로 열기 (#2380)
 
 SDK 0.44.0 이상에서 `openScreen("waveform", {beside: true, file: fileOpen.path})`처럼 대상 파일을 지정할 수 있다. `setCurrentFile`과 같은 열린 폴더 범위 및 Host 경로 표기를 적용한다. 범위 밖 경로, 상대 경로, 문자열이 아닌 값은 `false`를 반환한다. 열기 요청을 받을 때 파일의 존재 여부는 검사하지 않는다.

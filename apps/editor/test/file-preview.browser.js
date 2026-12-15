@@ -37,7 +37,8 @@ async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForEx
     const screenCatalog = method === 'POST' && route === origin + '/api/plugin-screens'
       ? request.postDataJSON() : undefined;
     const screenCatalogRead = screenCatalog?.action === 'screens' && screenCatalog.screenCode === false
-      && Object.keys(screenCatalog).length === 2;
+      && typeof screenCatalog.openWindow === 'string' && /^\d+(?:-\d+){3}$/.test(screenCatalog.openWindow)
+      && typeof screenCatalog.openTake === 'boolean' && Object.keys(screenCatalog).length === 4;
     const sourceList = method === 'POST' && route === origin + '/api/plugins'
       && request.postDataJSON()?.action === 'source-list';
     const workflowRuns = method === 'POST' && route === origin + '/api/workflows'

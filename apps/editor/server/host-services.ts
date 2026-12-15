@@ -27,11 +27,11 @@ export type HostServices = {
 export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, options?: PluginHostLogging & { origin(): string | undefined; productVersion?: string }) {
   const paths = hostPaths(undefined, { ...process.env });
   const plugins = createPluginService(access, paths.settingsFile("plugins"), paths.assistant, options, paths.pluginStorage, paths.pluginData, options?.productVersion);
-  const views = createViewService(access, plugins);
+  const openFile = createOpenFileOperation(access);
+  const views = createViewService(access, plugins, openFile, id => getAssistant().submissionWindow(id), () => closed);
   const timeseries = createSeriesCache(paths.timeseriesCache);
   const documents = new DocumentThread(options, paths.settingsFile("local-write-statistics"));
   const highlights = new HighlightSetsStore(paths.highlightSets, access);
-  const openFile = createOpenFileOperation(access);
   let assistant: ReturnType<typeof createAssistantHost> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
@@ -48,6 +48,7 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
     close() {
       closed = true;
       return closing ??= (async () => {
+        openFile.finishScreenChecks();
         // Stop workflow runs first so a step cut off by plugin shutdown is recorded as interrupted.
         const results = await Promise.allSettled([timeseries.close(), workflows.close(), documents.close(), Promise.resolve().then(() => assistant?.close()), Promise.resolve().then(() => plugins.close())]);
         const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
