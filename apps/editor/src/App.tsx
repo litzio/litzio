@@ -2897,7 +2897,7 @@ function EditorApp() {
               {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
-                <ViewWorkspace check={checking?.tab === tab.id && checking.client === tab.client ? checking.check : undefined}
+                <ViewWorkspace windowScreens={screenCatalog?.client === tab.client ? screenCatalog.screens : undefined} check={checking?.tab === tab.id && checking.client === tab.client ? checking.check : undefined}
                   onReveal={revealDocument} visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   onInitialDisplay={finishOpeningScreen}
                   currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}

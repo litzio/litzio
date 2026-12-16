@@ -42,6 +42,19 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
   await openWaveform.click();
   await expect(page.getByText("측정값 없음", { exact: true })).toBeVisible();
   expect(await box(tab("파형"))).toBeGreaterThan(await box(tab("회로")));
+  // Both mounted tabs must share the window's visibility refresh.
+  const reads = [];
+  const record = request => {
+    if (request.url() === origin + "/api/plugin-screens" && request.postDataJSON().screenCode === false)
+      reads.push(request);
+  };
+  page.on("request", record);
+  const refreshed = page.waitForResponse(response => response.url() === origin + "/api/plugin-screens"
+    && reads.includes(response.request()) && response.request().postDataJSON().openWindow);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await refreshed;
+  page.off("request", record);
+  expect(reads.length).toBe(reads.filter(read => read.postDataJSON().openWindow).length);
   await run.click();
   await expect(page.getByText("5 V", { exact: true })).toBeVisible();
   await openWaveform.click();

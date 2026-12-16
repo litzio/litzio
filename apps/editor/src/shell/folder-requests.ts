@@ -6,7 +6,7 @@ import { splitDocumentPath } from "./document-path.ts";
 /** Asks the Host for one level of a folder inside the folder the user chose. */
 export async function requestFolder(root: string, path?: string, background = false, client: HostClient = getHostClient(), signal?: AbortSignal): Promise<FolderResponse> {
   const query = new URLSearchParams({ root, ...(path ? { path } : {}), ...(background ? { background: "1" } : {}) });
-  const response = await client.request(`/api/folder?${query}`, { signal });
+  const response = await client.request(`/api/folder?${query}`, { signal, priority: background ? "low" : "auto" });
   const payload = (await response.json()) as Partial<FolderResponse> & Partial<DocumentErrorResponse>;
   if (!response.ok || !Array.isArray(payload.entries)) throw new Error(payload.error ?? `request failed (${response.status})`);
   return payload as FolderResponse;

@@ -129,6 +129,7 @@ export async function startHttpHost(options: HttpHostOptions) {
           headers.some(value => !allowedHeaders.includes(value)) || !(api || media || health)) {
         return json(res, 403, "Preflight is not allowed.");
       }
+      res.setHeader("Access-Control-Max-Age", "7200");
       res.setHeader("Access-Control-Allow-Methods", health ? "GET" : "GET, HEAD, POST, PUT, PATCH, DELETE");
       const names = health ? "X-Litzio-Protocol" : "Content-Type, X-Litzio-Protocol";
       res.setHeader("Access-Control-Allow-Headers", api && options.daemon ? `${names}, ${DAEMON_INSTANCE_HEADER}` : names);

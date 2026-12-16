@@ -1711,6 +1711,7 @@ test("only the bundled Desktop origin receives CORS API/media access and bounded
     ...preflight, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": `content-type, ${DAEMON_INSTANCE_HEADER}`,
   });
   assert.equal(creationPreflight.status, 204);
+  assert.equal(creationPreflight.headers.get("access-control-max-age"), "7200");
   assert.ok(creationPreflight.headers.get("access-control-allow-headers")?.includes(DAEMON_INSTANCE_HEADER));
   const newFile = path.join(a, "screen-result.md");
   const creation = { path: newFile, authoring: { title: "Screen result", inputs: [] } };
@@ -1718,7 +1719,9 @@ test("only the bundled Desktop origin receives CORS API/media access and bounded
   assert.equal(fs.existsSync(newFile), false);
   assert.equal((await send("/api/document", "PUT", creation, { ...headers, [DAEMON_INSTANCE_HEADER]: health.instanceId })).status, 201);
   for (const invalid of [{ "Access-Control-Request-Headers": "x-arbitrary" }, { "Access-Control-Request-Method": "TRACE" }]) {
-    assert.equal((await send("/api/document", "OPTIONS", undefined, { ...preflight, ...invalid })).status, 403);
+    const rejected = await send("/api/document", "OPTIONS", undefined, { ...preflight, ...invalid });
+    assert.equal(rejected.status, 403);
+    assert.equal(rejected.headers.get("access-control-max-age"), null);
   }
   for (const origin of ["null", "litzio://app.evil", "litzio://foreign", "https://foreign.example"]) {
     for (const route of ["/api/document", media]) {

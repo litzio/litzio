@@ -58,11 +58,14 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await installedScreen.click();
   const workspace = page.getByTestId("view-workspace");
   await workspace.getByRole("button", { name: "Count: 0", exact: true }).click();
+  // A periodic list alone cannot prove the stop notification reached the window.
+  await page.evaluate(() => window.addEventListener("plugins-changed", () => { window.__stopRefresh = true; }, { once: true }));
   const refreshOnStop = page.waitForResponse(response => response.url() === origin + "/api/plugin-screens"
-    && response.request().postDataJSON()?.screenCode !== false); // The open tab requests screen code.
+    && response.request().postDataJSON()?.screenCode === false); // The window checks the open screen’s revision.
   await stop.click();
   await expect(assistant.getByText("Stopped", { exact: true })).toBeVisible();
   await refreshOnStop;
+  await page.waitForFunction(() => window.__stopRefresh);
   await expect(workspace.getByRole("button", { name: "Count: 1", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__pluginRefreshFocusEvents)).toEqual([]);
   await assistant.getByRole("button", { name: "Close assistant" }).click();
@@ -182,8 +185,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   const reads = [];
   const record = request => {
     if (request.url() === origin + "/api/workflows") reads.push(request.postDataJSON().action);
-    if (request.url() === origin + "/api/plugin-screens" && request.postDataJSON().screenCode === false
-      && !request.postDataJSON().openWindow) reads.push("observe");
+    if (request.url() === origin + "/api/plugin-screens" && request.postDataJSON().screenCode === false) reads.push("observe");
   };
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
   try {

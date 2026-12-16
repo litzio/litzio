@@ -16,7 +16,8 @@ import type { ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ check, roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onReveal, onInitialDisplay }: {
+export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onReveal, onInitialDisplay }: {
+  windowScreens?: ViewScreen[];
   check?: PendingScreenCheck;
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
@@ -36,50 +37,56 @@ export function ViewWorkspace({ check, roots = [], id, root, owner, screen, tabT
   const canReadCatalog = current && hostConnection.get().state === "connected";
   const [catalogClient, setCatalogClient] = useState<HostClient>();
   const [catalog, setCatalog] = useState<ViewResult>();
-  const refreshScreen = useRef<() => void>(undefined);
+  const refreshScreen = useRef<(screens?: ViewScreen[]) => void>(undefined);
   const [problem, setProblem] = useState("");
   useEffect(() => {
     if (!current) { setCatalog(undefined); setProblem(""); }
     if (!canReadCatalog) return;
-    const controller = new AbortController();
-    let observed: ViewScreen | undefined;
-    let request = 0;
-    let timer: ReturnType<typeof setTimeout>;
+    // Compare against the requested revision while code is in flight, then the one returned.
+    let observed: ViewScreen | undefined = screen;
+    let pending: AbortController | undefined;
+    const find = (screens: ViewScreen[]) => screens.find(s => s.plugin === owner && s.id === screen.id);
     const refresh = () => {
-      const currentRequest = ++request;
-      void viewRequest(client, { action: "screens" }, controller.signal).then(catalog => {
-        if (controller.signal.aborted || currentRequest !== request) return;
-        setCatalogClient(client); setCatalog(catalog); setProblem("");
-        observed = catalog.screens?.find(s => s.plugin === owner && s.id === screen.id);
-      }).catch(() => { if (!controller.signal.aborted && currentRequest === request) setProblem(i18n.t("Unavailable")); });
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      void viewRequest(client, { action: "screens" }, request.signal).then(result => {
+        if (request.signal.aborted) return;
+        pending = undefined;
+        observed = find(result.screens ?? []);
+        setCatalogClient(client); setCatalog(result); setProblem("");
+      }).catch(() => {
+        if (request.signal.aborted) return;
+        pending = undefined;
+        observed = undefined;
+        setProblem(i18n.t("Unavailable"));
+      });
     };
-    // Observe explicit Host reload/disable, including changes made by CLI/assistant.
-    // This never watches files or triggers a reload, and does not transfer source on each check.
-    let observation = 0;
-    const observe = async () => {
-      // A visibility change supersedes both the timer and any in-flight observation.
-      clearTimeout(timer);
-      const currentObservation = ++observation;
-      if (document.visibilityState !== "visible") return;
-      try {
-        const next = await viewRequest(client, { action: "screens", screenCode: false }, controller.signal);
-        if (currentObservation !== observation) return;
-        const nextScreen = next.screens?.find(s => s.plugin === owner && s.id === screen.id);
-        if (!controller.signal.aborted && (nextScreen?.codeRevision !== observed?.codeRevision || nextScreen?.activation !== observed?.activation)) {
-          if (!nextScreen) setCatalog(undefined);
-          refresh();
-        }
-      } catch { /* Connection registry owns availability; keep retrying only this connection. */ }
-      if (!controller.signal.aborted && currentObservation === observation) timer = setTimeout(observe, 2000);
+    refreshScreen.current = screens => {
+      if (!screens) { if (!pending) refresh(); return; }
+      const next = find(screens);
+      if (!next) {
+        pending?.abort();
+        pending = undefined;
+        observed = undefined;
+        setCatalogClient(client); setCatalog(undefined); setProblem("");
+      } else if (!observed || next.codeRevision !== observed.codeRevision || next.activation !== observed.activation) {
+        observed = next;
+        refresh();
+      }
     };
-    refreshScreen.current = refresh;
-    refresh(); window.addEventListener("plugins-changed", refresh);
-    if (screen.entry) {
-      document.addEventListener("visibilitychange", observe, { signal: controller.signal });
-      if (document.visibilityState === "visible") timer = setTimeout(observe, 2000);
-    }
-    return () => { refreshScreen.current = undefined; controller.abort(); clearTimeout(timer); window.removeEventListener("plugins-changed", refresh); };
-  }, [client, owner, current, canReadCatalog, screen.id]);
+    refresh();
+    if (!screen.entry) window.addEventListener("plugins-changed", refresh);
+    return () => {
+      refreshScreen.current = undefined;
+      pending?.abort();
+      window.removeEventListener("plugins-changed", refresh);
+    };
+  }, [client, owner, current, canReadCatalog, screen.id, screen.entry]);
+  useEffect(() => {
+    // A failed window poll has no observation. Only a successful list can retire a screen.
+    if (screen.entry && windowScreens) refreshScreen.current?.(windowScreens);
+  }, [windowScreens, screen.entry]);
   const contribution = catalogClient === client ? catalog?.screens?.find(s => s.plugin === owner && s.id === screen.id) : undefined;
   const keepOnProbeFailure = desktopConnection.get().version?.screenInstanceGuard === true;
   const active = current && !!contribution && (canReadCatalog || keepOnProbeFailure);
