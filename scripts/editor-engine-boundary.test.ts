@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { checkDaemonBlockingBoundary } from "./daemon-blocking-boundary.ts";
 import test from "node:test";
 import { checkEditorEngineBoundary } from "./editor-engine-boundary.ts";
+import { checkEditorUseEffectBoundary, checkEditorUseEffectFiles } from "./editor-use-effect-boundary.ts";
 import { checkSourceImportBoundary } from "./source-import-boundary.ts";
 
 test("daemon blocking diagnostics identify the call and suggest asynchronous alternatives", () => {
@@ -37,6 +38,52 @@ test("daemon checks ignore directory entries, metadata, writes, generated code a
     if (fs.statSync(path)) fs.writeFileSync(file, "fs.readFileSync(file); spawnSync(command)");
   `);
   checkDaemonBlockingBoundary("apps/editor/src/example.ts", 'import fs from "fs"; fs.readFileSync(file);');
+});
+
+test("new Editor useEffect calls are rejected in every React import form with alternatives", () => {
+  const file = "apps/editor/src/shell/example.tsx";
+  for (const source of [
+    'import { useEffect } from "react";\nuseEffect(() => {});',
+    'import { useEffect as fx } from "react";\nfx(() => {});',
+    'import React from "react";\nReact.useEffect(() => {});',
+    'import * as React from "react";\nReact["useEffect"](() => {});',
+    'const React = require("react");\nReact.useEffect(() => {});',
+    'const { useEffect: fx } = require(`react`);\nfx(() => {});',
+    'const { useEffect } = await import("react");\nuseEffect(() => {});',
+    'const { default: React } = await import("react");\nReact.useEffect(() => {});',
+    'import { useEffect } from "react"; function View() {\nrun(() => {}); return <p />; } const run = useEffect;',
+  ]) assert.throws(() => checkEditorUseEffectBoundary(file, source),
+    /apps\/editor\/src\/shell\/example\.tsx:2: 1 useEffect calls, 0 allowed.*while rendering.*event handler.*useSyncExternalStore.*external system.*comment giving the reason/, source);
+});
+
+test("useEffect checks ignore comments, strings, other hooks, unrelated functions and other layers", () => {
+  checkEditorUseEffectBoundary("apps/editor/src/example.tsx", `
+    import { useEffect as fx, useEffectEvent, useLayoutEffect } from "react";
+    import { useEffect } from "./scheduler.ts";
+    // fx(() => {});
+    const example = "fx(() => {})";
+    useEffect(() => {});
+    scheduler.useEffect(() => {});
+    useLayoutEffect(() => {});
+    const report = useEffectEvent(() => <p>fx(() => {'{}'})</p>);
+  `);
+  checkEditorUseEffectBoundary("apps/editor/src/example.ts", 'import type React from "react"; import { type useEffect } from "react"; function run(React: Scheduler, useEffect: Run) { React.useEffect(a); useEffect(b); }');
+  checkEditorUseEffectBoundary("packages/core/src/example.ts", 'import { useEffect } from "react"; useEffect(() => {});');
+});
+
+test("each file's useEffect allowance must equal its calls", () => {
+  const file = "apps/editor/src/example.ts";
+  const source = 'import { useEffect } from "react";\nuseEffect(a);\nuseEffect(b);';
+  checkEditorUseEffectBoundary(file, source, 2);
+  assert.throws(() => checkEditorUseEffectBoundary(file, source, 1), /example\.ts:2,3: 2 useEffect calls, 1 allowed/);
+  assert.throws(() => checkEditorUseEffectBoundary(file, source, 3), /stale useEffect allowance: 2 calls, 3 allowed/);
+
+  const existing = "apps/editor/src/views/PluginScreenCode.tsx";
+  const current = readFileSync(new URL("../" + existing, import.meta.url), "utf8");
+  checkEditorUseEffectBoundary(existing, current);
+  assert.throws(() => checkEditorUseEffectBoundary(existing, current + "\nReact.useEffect(() => {});"), /useEffect calls/);
+  assert.throws(() => checkEditorUseEffectBoundary(existing, ""), /stale useEffect allowance.*removing the entry/);
+  assert.throws(() => checkEditorUseEffectFiles(new Set()), /missing files.*views\/PluginScreenCode\.tsx/);
 });
 
 test("non-Editor production layers reject editor-engine imports and models", () => {

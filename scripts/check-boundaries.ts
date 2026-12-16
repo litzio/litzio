@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDaemonBlockingBoundary } from "./daemon-blocking-boundary.ts";
 import { checkEditorEngineBoundary } from "./editor-engine-boundary.ts";
+import { checkEditorUseEffectBoundary, checkEditorUseEffectFiles } from "./editor-use-effect-boundary.ts";
 import { checkSourceImportBoundary } from "./source-import-boundary.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const sourceRoots = ["apps/editor/server", "apps/editor/shared"];
@@ -13,6 +14,7 @@ for (const group of ["apps", "packages"]) {
   }
 }
 // Plugin SDK bypass is guarded by the resolve hook in plugin-process.ts and its import-boundary test in plugins.test.ts.
+const checkedFiles = new Set<string>();
 for (const base of sourceRoots) {
   for (const file of fs.readdirSync(path.join(root, base), { recursive: true })) {
     const typescript = /\.tsx?$/.test(file);
@@ -26,8 +28,11 @@ for (const base of sourceRoots) {
     if (base !== "packages/plugin-sdk/src" && /@litzio\/(?:plugin-api|docling|ai-agent)/.test(source)) throw new Error(`Removed plugin dependency: ${base}/${file}`);
     checkSourceImportBoundary(relativeFile, source);
     checkEditorEngineBoundary(relativeFile, source);
+    checkEditorUseEffectBoundary(relativeFile, source);
+    checkedFiles.add(relativeFile);
   }
 }
+checkEditorUseEffectFiles(checkedFiles);
 console.log("Core and official application boundaries passed.");
 
 // Displayed values have their own terminology rules; keys are internal identifiers.
