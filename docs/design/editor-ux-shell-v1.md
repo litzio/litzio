@@ -837,6 +837,11 @@ by checks; closing a root, hiding the page or disconnecting stops renewal and re
 Unsupported or missed watch events are covered by refreshing every 60 seconds while visible and
 on window focus/visibility return. Browser timings are adjustable together in `FOLDER_REFRESH`.
 
+Only automatic folder listings use low fetch priority. Version checks keep the default priority
+because they also carry screen signals and file open requests. Each window runs at most two
+automatic listings at once across all roots. Expanding a folder, manual refresh and updates after
+file operations bypass this limit.
+
 Automatic refresh keeps cached rows mounted without loading indicators, errors interrupting the
 user, disclosure changes, preference writes or focus/scroll commands. Surviving rows retain selection
 and keyboard focus; open rename inputs and editor/tab state are untouched. Never-loaded folders stay

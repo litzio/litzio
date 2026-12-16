@@ -203,7 +203,7 @@ export function treeKey(items: TreeItem[], index: number, key: string, expanded:
 type RevisionCheck = { path: string; client?: HostClient; accept(revision: string | null): void };
 
 /** Opened folders with their Host requests. `request` lists one level of a folder inside an opened one. */
-export function useFolderTrees(request: (root: string, path?: string, background?: boolean) => Promise<FolderResponse>, onError: (message: string) => void,
+export function useFolderTrees(request: (root: string, path?: string, background?: boolean, client?: HostClient, signal?: AbortSignal) => Promise<FolderResponse>, onError: (message: string) => void,
   revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false,
   openWindow?: { id: string; receive(files: OpenFileIntent[], client: HostClient): void }, checkScreenSignals = false) {
 
@@ -271,10 +271,14 @@ export function useFolderTrees(request: (root: string, path?: string, background
     writeCollapsedFolderSections(JSON.parse(serializedCollapsed) as string[]);
   }, [serializedCollapsed, restored, sectionVersion]);
 
-  const load = (root: string, path: string, preserveExpansion = false, quiet = false) => {
+  const load = (root: string, path: string, preserveExpansion = false, quiet = false, client?: HostClient, signal?: AbortSignal) => {
     const id = ++requests.current;
     dispatch({ type: "loadStart", root, path, request: id });
-    request(root, path, quiet).then(
+    return request(root, path, quiet, client, signal).then(listing => {
+      signal?.throwIfAborted();
+      client?.assertCurrent();
+      return listing;
+    }).then(
       listing => dispatch({ type: "loadSuccess", root, path, request: id, listing }),
       (cause: unknown) => {
         dispatch({ type: "loadFailure", root, path, request: id, preserveExpansion });
@@ -299,16 +303,14 @@ export function useFolderTrees(request: (root: string, path?: string, background
     }
   };
 
-  const refreshRoot = (root: string, quiet = false) => {
+  const refreshRoot = (root: string) => {
     const tree = latest.current.find(item => item.root === root);
-    let complete = true;
     if (tree) for (const path of knownFolders(tree)) {
-      if (!tree.nodes.has(path)) continue;
-      if (quiet && tree.pending.has(path)) complete = false;
-      else load(root, path, true, quiet);
+      if (tree.nodes.has(path)) load(root, path, true);
     }
-    return complete;
   };
+
+  const folderClient = getHostClient();
 
   useEffect(() => {
     if (!roots.length && !checkInheritedScreenFiles && !checkScreenSignals) return;
@@ -317,8 +319,40 @@ export function useFolderTrees(request: (root: string, path?: string, background
     const versions = new Map<string, string>();
     let checking = false;
     let requested = false;
+    // Share two slots across roots, focus and periodic checks. User actions call load directly.
+    const queued = new Map<string, string>();
+    let active = 0;
+    const drain = () => {
+      if (cancelled || folderClient !== getHostClient()) return;
+      while (active < 2 && queued.size) {
+        const [path, root] = queued.entries().next().value!;
+        queued.delete(path);
+        const tree = latest.current.find(item => item.root === root);
+        if (!tree) continue;
+        if (tree.pending.has(path)) {
+          versions.delete(root);
+          continue;
+        }
+        active++;
+        void load(root, path, true, true, folderClient, controller.signal).finally(() => {
+          active--;
+          drain();
+        });
+      }
+    };
+    const scheduleRefresh = (root: string) => {
+      const tree = latest.current.find(item => item.root === root);
+      if (!tree) return false;
+      // Let a long pass finish before queuing another pass for the same root.
+      if (tree.pending.size) return false;
+      for (const path of knownFolders(tree)) {
+        if (tree.nodes.has(path)) queued.set(path, root);
+      }
+      drain();
+      return true;
+    };
     const refreshAll = () => {
-      if (document.visibilityState === "visible") for (const root of roots) refreshRoot(root, true);
+      if (document.visibilityState === "visible") for (const root of roots) scheduleRefresh(root);
     };
     const check = async (immediate = false) => {
       const visible = document.visibilityState === "visible";
@@ -370,7 +404,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
             }
             // A busy listing may predate this change; keep the version pending for the next check.
             if (root && version) {
-              if (versions.get(root) !== version && !refreshRoot(root, true)) return;
+              if (versions.get(root) !== version && !scheduleRefresh(root)) return;
               versions.set(root, version);
             }
           } catch { /* Failed checks leave the periodic/focus safety net active. */ }
@@ -422,7 +456,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [serializedRoots, checkInheritedScreenFiles, checkScreenSignals, openWindow?.id]);
+  }, [folderClient, serializedRoots, checkInheritedScreenFiles, checkScreenSignals, openWindow?.id]);
 
   return {
     trees,
