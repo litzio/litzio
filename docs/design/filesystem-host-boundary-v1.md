@@ -87,9 +87,13 @@ path/Root checks as folder access. The Host retains only a transient recursive w
 change version per real folder, leased for 15 seconds after the last check. Folder identity uses bigint device/inode and, when nonzero, creation time (`birthtimeNs`) so replacing a folder at the same path also replaces a dead watcher even if its inode is reused; filesystems without creation time retain device/inode comparison. Version checks and
 `GET /api/folder?background=1` report a folder disappearing during refresh as a successful
 `{ unavailable: true }` availability result (listings also carry `error`); the browser keeps its
-cached listing. Manual errors and Root denials retain their error status. Timers/watchers do not
-keep the process alive. No document/listing/session or durable state is retained. Watch failure
-falls back to the browser's periodic/focus refresh. See [Folder refresh](editor-ux-shell-v1.md#automatic-folder-refresh-927).
+cached listing. Manual errors and Root denials retain their error status. Each leased folder is watched
+on its own Node worker thread, so a change notification that blocks on a file being written does not
+block the Host's event loop. The thread debounces notifications and sends only "changed"; the start of
+watching also counts as one change, covering writes made after the first version was returned. Releasing
+a lease ends its thread, and the next check replaces one that failed. Timers and watch threads do not
+keep the process alive. No document/listing/session or durable state is retained. Where watching is
+unsupported, the browser's periodic/focus refresh remains. See [Folder refresh](editor-ux-shell-v1.md#automatic-folder-refresh-927).
 
 #969 optionally adds `paths`, a JSON array of open document locators, to the same version
 request. The response includes `{ revisions: [{ path, revision }] }` alongside `version`;
