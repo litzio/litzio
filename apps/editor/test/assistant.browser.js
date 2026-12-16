@@ -1263,6 +1263,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   const logItem = page.getByRole('menuitem', { name: '공급자 로그를 메모장에서 열기', exact: true });
   await expect(logItem).toHaveAttribute('aria-disabled', 'true');
   const logReason = page.locator('[data-slot="tooltip-content"][data-open]').filter({ hasText: '공급자 로그 열기는 Windows Desktop에서 지원합니다.' });
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('End'); await page.keyboard.press('ArrowUp');
   await expect(logItem).toBeFocused();
   await expect(logReason).toBeVisible();
