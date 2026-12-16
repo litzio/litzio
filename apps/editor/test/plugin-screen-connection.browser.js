@@ -56,11 +56,19 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     receipt: { outcome: "success" },
   } });
   await page.route("**/api/plugin-screens", catalog);
+  // Fail code reads while the window keeps receiving the same valid screen list.
+  const brokenCode = route => route.request().postDataJSON().screenCode === false
+    ? route.fallback() : route.fulfill({ contentType: "application/json", body: "{" });
+  await page.route("**/api/plugin-screens", brokenCode);
   await page.reload();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openPath(page, pluginFixture.document);
   await page.getByTestId("activity-bar").getByRole("button", { name: "Slow save", exact: true }).click();
   const workspace = page.getByTestId("view-workspace").filter({ visible: true });
+  await expect(workspace.getByText("Unavailable", { exact: true })).toBeVisible();
+  await page.unroute("**/api/plugin-screens", brokenCode);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(workspace.getByRole("button", { name: "Save sample" })).toBeVisible();
   const hostStatus = page.locator(".host-status");
   const firstTimeout = async () => {
     await page.waitForFunction(() => window.healthDelayed, undefined, { timeout: 12_000 });

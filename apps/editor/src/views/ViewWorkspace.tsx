@@ -1,3 +1,4 @@
+import type { ScreenCatalog } from "./view-screens.ts";
 import { captureScreen } from "./screen-capture.ts";
 import { ScreenDiagnostics, type PendingScreenCheck } from "./screen-diagnostics.ts";
 import { ScreenFrame } from "../components/ui/task-header.tsx";
@@ -17,7 +18,7 @@ import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
 export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileLocation, visible, onReveal, onInitialDisplay }: {
-  windowScreens?: ViewScreen[];
+  windowScreens?: ScreenCatalog;
   check?: PendingScreenCheck;
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
   tabTitle?: string;
@@ -85,7 +86,12 @@ export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owne
   }, [client, owner, current, canReadCatalog, screen.id, screen.entry]);
   useEffect(() => {
     // A failed window poll has no observation. Only a successful list can retire a screen.
-    if (screen.entry && windowScreens) refreshScreen.current?.(windowScreens);
+    if (!screen.entry || !windowScreens) return;
+    // Code can fail or return a different revision even when the next window list is identical.
+    const observe = () => refreshScreen.current?.(windowScreens.screens);
+    observe();
+    windowScreens.onRepeat.add(observe);
+    return () => { windowScreens.onRepeat.delete(observe); };
   }, [windowScreens, screen.entry]);
   const contribution = catalogClient === client ? catalog?.screens?.find(s => s.plugin === owner && s.id === screen.id) : undefined;
   const keepOnProbeFailure = desktopConnection.get().version?.screenInstanceGuard === true;

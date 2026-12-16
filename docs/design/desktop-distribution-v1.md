@@ -89,9 +89,12 @@ may force termination. Actual session-end never prevents OS termination; it only
 same owned-daemon cleanup even if Windows omits normal quit events. Parent IPC loss remains
 the crash/forced-session fallback. No remote stop is sent.
 
-The renderer reuses its existing restart/all-tab protection predicate and synchronizes only
-the pending boolean on state transitions through trusted main-frame IPC before returning from
-its layout commit. Main owns this in-memory observation, not document content. It defaults to
+Each renderer reports pending work for its own tabs and operations through trusted main-frame
+IPC when the boolean changes, before returning from its layout commit. Main combines the primary
+and detached window reports for the OS query. When a document returns to the primary window,
+the primary renderer commits the handoff before the detached window closes. Restart checks and
+the primary beforeunload guard also query detached windows directly. Main stores only the boolean
+for each window. It defaults to
 protected until the renderer is ready, and resets to protected during main-frame navigation or
 renderer loss. Comparison writes also publish their pending transitions. Main can therefore
 answer the native OS query synchronously without waiting for a renderer round trip. The real
