@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkDaemonBlockingBoundary } from "./daemon-blocking-boundary.ts";
 import { checkEditorEngineBoundary } from "./editor-engine-boundary.ts";
 import { checkSourceImportBoundary } from "./source-import-boundary.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -13,10 +14,14 @@ for (const group of ["apps", "packages"]) {
 }
 // Plugin SDK bypass is guarded by the resolve hook in plugin-process.ts and its import-boundary test in plugins.test.ts.
 for (const base of sourceRoots) {
-  for (const file of fs.readdirSync(path.join(root, base), { recursive: true }).filter(name => /\.tsx?$/.test(name))) {
+  for (const file of fs.readdirSync(path.join(root, base), { recursive: true })) {
+    const typescript = /\.tsx?$/.test(file);
+    if (!typescript && !(base === "apps/editor/server" && /\.[cm]?[jt]sx?$/.test(file))) continue;
     const relativeFile = path.posix.join(base, file.split(path.sep).join("/"));
     if (relativeFile.split("/").includes("test")) continue;
     const source = fs.readFileSync(path.join(root, base, file), "utf8");
+    checkDaemonBlockingBoundary(relativeFile, source);
+    if (!typescript) continue;
     if (base === "apps/editor/src" && file !== "host-transport.ts" && /\bfetch\s*\(/.test(source)) throw new Error(`Editor HTTP must use Host client: ${file}`);
     if (base !== "packages/plugin-sdk/src" && /@litzio\/(?:plugin-api|docling|ai-agent)/.test(source)) throw new Error(`Removed plugin dependency: ${base}/${file}`);
     checkSourceImportBoundary(relativeFile, source);
