@@ -28,7 +28,7 @@ import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff, type ScreenPoint } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
-import { getHostClient, hostConnection, monitorDesktopHost, waitingForDesktopHost, type HostClient } from "./host-client.ts";
+import { getHostClient, hostConnection, monitorDesktopHost, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -1005,7 +1005,7 @@ function EditorApp() {
   }
 
   function canHandoff(owner?: EditorSession): owner is EditorSession {
-    return Boolean(!windowMoveUnavailable && owner?.editorRef.current && owner.client === getHostClient() && !operationRef.current &&
+    return Boolean(!windowMoveUnavailable && owner?.editorRef.current && sameHostAddress(owner.client, getHostClient()) && !operationRef.current &&
       !owner.busyRef.current && !owner.draftActive && !continuation &&
       (owner.kind !== "native" || !owner.pendingRevision));
   }
@@ -1332,13 +1332,14 @@ function EditorApp() {
     // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
     // A reply applies to those tabs only while the captured instance is still the active one.
     const screenClient = hostConnection.getScreenClient();
-    const sameConnection = (tabClient: HostClient) => tabClient === client ||
-      tabClient === screenClient && screenClient === hostConnection.getScreenClient() && screenClient.url("/") === client.url("/");
+    const sameConnection = (tab: ViewTab) => viewerPath(tab) ? sameHostAddress(tab.client, client) :
+      tab.client === client || tab.client === screenClient && screenClient === hostConnection.getScreenClient() &&
+        sameHostAddress(screenClient, client);
     const affectedScreens = viewTabs.filter((tab): tab is ScreenTab & { fileTarget: NonNullable<ScreenTab["fileTarget"]> } =>
       !!tab.screen && !!tab.fileTarget && (isFolder || tab.fileTarget.path === entry.path));
     const affectedViewers = viewTabs.flatMap(tab => {
       const path = viewerPath(tab);
-      return path && sameConnection(tab.client) && (isFolder || path === entry.path) ? [{ tab, path }] : [];
+      return path && sameConnection(tab) && (isFolder || path === entry.path) ? [{ tab, path }] : [];
     });
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
@@ -1362,7 +1363,7 @@ function EditorApp() {
           const session = sessions.current.get(tab.id);
           return session?.editorRef.current?.hasUnsavedChanges() || tab.restored;
         });
-        unsavedScreenPaths = affectedScreens.filter(tab => sameConnection(tab.client) && screenUnsavedRef.current.has(tab.id))
+        unsavedScreenPaths = affectedScreens.filter(tab => sameConnection(tab) && screenUnsavedRef.current.has(tab.id))
           .map(tab => tab.fileTarget.path);
         protectedPaths = [...new Set([...unsaved.map(tab => tab.path), ...unsavedScreenPaths])];
         cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path), ...affectedViewers.map(view => view.path),
@@ -1442,12 +1443,12 @@ function EditorApp() {
           return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
         }));
         for (const tab of affectedScreens) {
-          if (!sameConnection(tab.client)) continue;
+          if (!sameConnection(tab)) continue;
           const target = screenTarget(tab.screen, tab.fileTarget);
           rememberDetachedScreen(target, false, screenTarget(tab.screen, { ...tab.fileTarget, path }));
         }
         setViewTabs(previous => previous.map(tab => {
-          if (!sameConnection(tab.client)) return tab;
+          if (!sameConnection(tab)) return tab;
           // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
           let current = tab.currentFile === entry.path ? withScreenCurrentFile(tab, path) : tab;
           if (tab.fileTarget?.path === entry.path) {
@@ -1473,18 +1474,18 @@ function EditorApp() {
       } else {
         for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
         setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
-        const closedScreens = new Set(affectedScreens.filter(tab => sameConnection(tab.client) &&
+        const closedScreens = new Set(affectedScreens.filter(tab => sameConnection(tab) &&
           (!isFolder || confirmedPaths.includes(tab.fileTarget.path))).map(tab => {
           rememberDetachedScreen(screenTarget(tab.screen, tab.fileTarget), false);
           navigate({ type: "close", id: tab.id });
           return tab.id;
         }));
         for (const { tab, path } of affectedViewers) {
-          if (!sameConnection(tab.client) || isFolder && !confirmedPaths.includes(path)) continue;
+          if (!sameConnection(tab) || isFolder && !confirmedPaths.includes(path)) continue;
           navigate({ type: "close", id: tab.id });
           closedScreens.add(tab.id);
         }
-        setViewTabs(previous => previous.filter(tab => !closedScreens.has(tab.id)).map(tab => sameConnection(tab.client) && tab.currentFile &&
+        setViewTabs(previous => previous.filter(tab => !closedScreens.has(tab.id)).map(tab => sameConnection(tab) && tab.currentFile &&
           (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? withScreenCurrentFile(tab) : tab));
       }
       rememberTabs();
@@ -2764,7 +2765,7 @@ function EditorApp() {
             const htmlTab = viewTabs.find(tab => tab.id === group.active && tab.html);
             const seriesTab = viewTabs.find(tab => tab.id === group.active && tab.series);
             const path = owner?.openedPath ?? pdfTab?.pdf ?? seriesTab?.series?.path;
-            const pluginActions = path && (fileTab?.client ?? pdfTab?.client ?? seriesTab?.client) === getHostClient() ? viewFileActions(screens, path) : [];
+            const pluginActions = path && sameHostAddress(fileTab?.client ?? pdfTab?.client ?? seriesTab?.client, getHostClient()) ? viewFileActions(screens, path) : [];
             const groupBusy = Boolean(operation || fileOperationPending || owner?.busy || continuationPending);
             return <section key={group.id} data-editor-group={group.id} data-focused={group.id === navigation.focused}
               aria-label={i18n.t("Editor group {{number}}", { number: index + 1 })}
