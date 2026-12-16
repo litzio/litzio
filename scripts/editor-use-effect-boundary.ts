@@ -28,8 +28,9 @@ function useEffectLines(file: string, source: string): number[] {
   }
 
   function visit(node: any): void {
-    if (node.type === "ImportDeclaration" && node.source.value === "react") {
+    if (node.type === "ImportDeclaration" && node.importKind !== "type" && node.source.value === "react") {
       for (const spec of node.specifiers) {
+        if (spec.importKind === "type") continue;
         const imported = spec.imported?.name ?? spec.imported?.value ?? "default";
         if (imported === "default") namespaces.add(spec.local.name);
         else if (imported === "useEffect") functions.add(spec.local.name);
@@ -41,7 +42,9 @@ function useEffectLines(file: string, source: string): number[] {
         else if (isUseEffect(node.init)) functions.add(node.id.name);
       } else if (node.id.type === "ObjectPattern" && isReact(node.init)) {
         for (const { key, value } of node.id.properties) {
-          if ((key?.name ?? text(key)) === "useEffect" && value.name) functions.add(value.name);
+          const name = key?.name ?? text(key);
+          if (name === "default" && value.name) namespaces.add(value.name);
+          else if (name === "useEffect" && value.name) functions.add(value.name);
         }
       }
     }

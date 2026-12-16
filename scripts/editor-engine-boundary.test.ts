@@ -50,6 +50,7 @@ test("new Editor useEffect calls are rejected in every React import form with al
     'const React = require("react");\nReact.useEffect(() => {});',
     'const { useEffect: fx } = require(`react`);\nfx(() => {});',
     'const { useEffect } = await import("react");\nuseEffect(() => {});',
+    'const { default: React } = await import("react");\nReact.useEffect(() => {});',
     'import { useEffect } from "react"; function View() {\nrun(() => {}); return <p />; } const run = useEffect;',
   ]) assert.throws(() => checkEditorUseEffectBoundary(file, source),
     /apps\/editor\/src\/shell\/example\.tsx:2: 1 useEffect calls, 0 allowed.*while rendering.*event handler.*useSyncExternalStore.*external system.*comment giving the reason/, source);
@@ -66,6 +67,7 @@ test("useEffect checks ignore comments, strings, other hooks, unrelated function
     useLayoutEffect(() => {});
     const report = useEffectEvent(() => <p>fx(() => {'{}'})</p>);
   `);
+  checkEditorUseEffectBoundary("apps/editor/src/example.ts", 'import type React from "react"; import { type useEffect } from "react"; function run(React: Scheduler, useEffect: Run) { React.useEffect(a); useEffect(b); }');
   checkEditorUseEffectBoundary("packages/core/src/example.ts", 'import { useEffect } from "react"; useEffect(() => {});');
 });
 
