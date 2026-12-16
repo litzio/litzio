@@ -222,7 +222,11 @@ export const recoveryStorage = {
         try {
           // Capture at the actual write turn, after all earlier transactions and barriers.
           const record = capture();
-          if (record) { clearClean(id); records.put(record); }
+          if (record) {
+            // A synchronous clone failure must leave the clean acknowledgement intact.
+            records.put(record);
+            clearClean(id);
+          }
           else if (record === null) records.delete(id);
           written = record !== undefined;
         } catch (error) { fail(error); }

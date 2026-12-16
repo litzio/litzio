@@ -1004,7 +1004,7 @@ test("without a chosen folder, recent folders list again with one click", () => 
 
 test("document panel offers navigation lists, and the TopBar Outline toggle shows whether it is open", () => {
   const outline = createOutlineStore();
-  outline.set({ items: [{ index: 0, pos: 0, level: 1, text: "Intro" }, { index: 2, pos: 9, level: 2, text: "Detail" }], current: 1, tables: { items: [], current: -1 }, figures: { items: [], current: -1 } });
+  outline.set({ items: [{ index: 0, level: 1, text: "Intro" }, { index: 2, level: 2, text: "Detail" }], current: 1, tables: { items: [], current: -1 }, figures: { items: [], current: -1 } });
   const panel = renderToStaticMarkup(<DocumentPanel onWidth={() => {}} overlay={false} outline={outline} onSelectItem={noop} onClose={noop} />);
   assert.match(panel, />Outline</);
   assert.doesNotMatch(panel, /aria-label="Hide outline"/);

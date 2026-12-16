@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getSchema } from "@tiptap/core";
 import { editorExtensions } from "../src/editor-schema.tsx";
-import { currentOutlineItem, documentOutline, documentTargets } from "../src/outline.ts";
+import { currentOutlineItem, documentOutline, documentTargets, sameOutline } from "../src/outline.ts";
 import { defaultHeadingNumbering } from "@litzio/core/numbering";
 import { collectSupportedEdits, type TiptapJSON, toTiptapDocument } from "../src/tiptap-document.ts";
 import { saveEdits } from "../server/document-replay.ts";
@@ -19,6 +19,11 @@ test("the outline lists top-level headings in order", () => {
     [0, 1, "Title"], [2, 2, "Plain section"], [3, 3, "Formatted section"], [5, 2, "Last"],
   ]);
   for (const item of documentOutline(doc)) assert.equal(doc.nodeAt(item.pos), doc.child(item.index));
+  const state = EditorState.create({ doc });
+  const shifted = documentOutline(state.tr.insertText("More ", doc.child(0).nodeSize + 1).doc);
+  assert.notEqual(shifted[1].pos, documentOutline(doc)[1].pos);
+  assert.ok(sameOutline(documentOutline(doc), shifted), "Typing before a heading keeps the same panel targets");
+  assert.ok(!sameOutline(documentOutline(doc), documentOutline(state.tr.insertText("New ", 1).doc)));
   const numbered = toTiptapDocument(loadEditableDocument(markdown));
   numbered.attrs = { headingNumbering: defaultHeadingNumbering(true)! };
   assert.deepEqual(documentOutline(schema.nodeFromJSON(numbered)).map(item => [item.number, item.text]), [
