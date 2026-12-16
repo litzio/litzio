@@ -309,9 +309,11 @@ Host는 확인 성공을 표시하지 않고 조회를 끝낸다. 전체 쓰기�
 ## Recovery snapshot initialization
 
 `DocumentEditor` accepts an optional internal `EditorSnapshot`: current `editorDocument` and
-last acknowledged `savedDocument`. Its snapshot handle copies both without exposing mutable
-internal state. Normal Open/New is unchanged. The opening read-model projection remains the
-structure guard's baseline; restored current content does not become the saved baseline.
+last acknowledged `savedDocument`. Window transfers and folder operations receive independent
+copies of both documents. For recovery recording, the snapshot holds the saved baseline by
+reference. IndexedDB `put()` synchronously clones the entire record, including that baseline.
+The opening read-model projection remains the structure guard's baseline for Open, New and
+Restore. Restored current content does not become the saved baseline.
 The deletion plugin starts with the current snapshot's declared deletions. All three new-block
 locator allocators reserve values from both snapshots, including locators found only in the
 saved snapshot; existing locators are never renumbered. Reservation validates all paths in both
@@ -385,8 +387,10 @@ never authorize clean-acknowledgement deletion. Old v1/v2 records stay in the se
 and are not read by this editor. Restore starts the
 moved record at generation zero of the new session. Redo or new applied input removes the acknowledgement
 **before** obtaining a recording ticket and advances the generation after clean state. A dirty
-IndexedDB write also removes the acknowledgement and advances if needed before putting its live
-snapshot, including when Save changed the acknowledged baseline. A stale clean entry that reappears
+recovery write advances the generation if needed before calling IndexedDB `put()` with the live
+snapshot, including when Save changed the acknowledged baseline. Once `put()` accepts the request,
+the recorder clears the acknowledgement in the same synchronous turn, before the transaction
+commits. If cloning throws synchronously, the acknowledgement remains. A stale clean entry that reappears
 after a process crash cannot match a newer committed dirty generation: localStorage and IndexedDB
 are not assumed to flush atomically.
 

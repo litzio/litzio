@@ -10,8 +10,6 @@ export type OutlineItem = {
   kind?: "table" | "figure";
   /** Top-level block index of the navigation target. */
   index: number;
-  /** Engine position before the target. */
-  pos: number;
   level: number;
   /** Generated prefix only; text retains the full navigation/accessibility label. */
   number?: string;
@@ -19,9 +17,13 @@ export type OutlineItem = {
   text: string;
 };
 
+// Positions are needed for live layout only. The panel navigates by block index
+// and revealBlock resolves that index against the current engine document.
+export type PositionedOutlineItem = OutlineItem & { pos: number };
+
 /** Top-level native headings in document order. */
-export function documentOutline(doc: ProseMirrorNode): OutlineItem[] {
-  const items: OutlineItem[] = [];
+export function documentOutline(doc: ProseMirrorNode): PositionedOutlineItem[] {
+  const items: PositionedOutlineItem[] = [];
   const blocks: { block: string; level: number }[] = [];
   doc.forEach(node => blocks.push({ block: node.type.name, level: Number(node.attrs.level) }));
   const numbers = headingNumbers(blocks, doc.attrs.headingNumbering as HeadingNumbering | null);
@@ -35,9 +37,9 @@ export function documentOutline(doc: ProseMirrorNode): OutlineItem[] {
 
 /** Caption text is already projected by Core into the native engine caption nodes. Reuse
  * the very same Core counters/templates as the document's caption NodeViews. */
-export function documentTargets(doc: ProseMirrorNode, kind: "table" | "figure"): OutlineItem[] {
+export function documentTargets(doc: ProseMirrorNode, kind: "table" | "figure"): PositionedOutlineItem[] {
   const numbers = blockNumbers(doc);
-  const items: OutlineItem[] = [];
+  const items: PositionedOutlineItem[] = [];
   doc.forEach((node, pos, index) => {
     if (node.type.name !== kind) return;
     const value = numbers[index][kind];
@@ -90,6 +92,6 @@ export type OutlineStore = ReturnType<typeof createOutlineStore>;
 export function sameOutline(left: OutlineItem[], right: OutlineItem[]): boolean {
   return left.length === right.length && left.every((item, index) => {
     const other = right[index];
-    return item.kind === other.kind && item.index === other.index && item.pos === other.pos && item.level === other.level && item.folded === other.folded && item.number === other.number && item.text === other.text;
+    return item.kind === other.kind && item.index === other.index && item.level === other.level && item.folded === other.folded && item.number === other.number && item.text === other.text;
   });
 }
