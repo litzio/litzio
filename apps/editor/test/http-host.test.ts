@@ -1,3 +1,5 @@
+import { documentRevisions } from "../server/document-revisions.ts";
+import { LOCAL_FILE_ACCESS } from "../server/file-access.ts";
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { hostIdentity } from "../server/host-identity.ts";
@@ -380,10 +382,30 @@ test("an IPv4-mapped listener leaves assistant CLI origin absent instead of gran
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 
+test("concurrent revision polls share a read but a recent write requires a fresh read next time", async t => {
+  const file = path.join(testDirectory(t, "revision-"), "recent.txt");
+  fs.writeFileSync(file, "recent");
+  const stamp = fs.statSync(file).mtimeMs;
+  t.mock.method(Date, "now", () => Math.floor(stamp));
+  const stream = t.mock.method(fs, "createReadStream");
+  const poll = () => documentRevisions([file], LOCAL_FILE_ACCESS);
+  const expected = [{ path: file, revision: documentRevision("recent") }];
+  assert.deepEqual(await Promise.all([poll(), poll()]), [expected, expected]);
+  assert.equal(stream.mock.callCount(), 1);
+  assert.deepEqual(await poll(), expected);
+  assert.equal(stream.mock.callCount(), 2);
+});
+
 test("revision checks batch opened documents without parsing or writing and retain Root protection", async t => {
   const { a, outside, send } = await fixture(t);
   const file = path.join(a, "revision.txt"), missing = path.join(a, "missing.txt");
   fs.writeFileSync(file, "한글\r\n");
+  fs.utimesSync(file, 1000000000, 1000000000);
+  // Advance beyond the filesystem timestamp tick without making the test sleep.
+  const now = Date.now();
+  const clock = t.mock.method(Date, "now", () => now + 5000);
+  const sync = t.mock.method(fs, "readFileSync");
+  const stream = t.mock.method(fs, "createReadStream");
   const query = new URLSearchParams({ root: a });
   query.set("paths", JSON.stringify([file, missing]));
   const first = await (await send(`/api/folder-version?${query}`)).json();
@@ -395,12 +417,19 @@ test("revision checks batch opened documents without parsing or writing and reta
   const partial = await (await send(`/api/folder-version?${query}`)).json();
   assert.equal(typeof partial.version, "string", "a missing parent must not erase the healthy Root version");
   assert.deepEqual(partial.revisions, [{ path: file, revision: documentRevision("한글\r\n") }, { path: removed, revision: null }, { path: a, revision: null }]);
-  fs.writeFileSync(file, "changed");
+  const reads = [...sync.mock.calls, ...stream.mock.calls].filter(call => call.arguments[0] === file);
+  sync.mock.restore();
+  stream.mock.restore();
+  clock.mock.restore();
+  assert.equal(reads.length, 1);
+  fs.writeFileSync(file, "changed!");
   const focus = new URLSearchParams({ paths: JSON.stringify([file]) });
-  assert.deepEqual(await (await send(`/api/folder-version?${focus}`)).json(), { revisions: [{ path: file, revision: documentRevision("changed") }] });
+  assert.deepEqual(await (await send(`/api/folder-version?${focus}`)).json(), { revisions: [{ path: file, revision: documentRevision("changed!") }] });
+  fs.writeFileSync(file, "updated");
+  assert.deepEqual(await (await send(`/api/folder-version?${focus}`)).json(), { revisions: [{ path: file, revision: documentRevision("updated") }] });
   assert.deepEqual(Object.keys(await (await send(`/api/folder-version?${new URLSearchParams({ root: a })}`)).json()), ["version"]);
   assert.equal((await send(`/api/folder-version?${new URLSearchParams({ paths: JSON.stringify([path.join(outside, "secret.md")]) })}`)).status, 403);
-  assert.equal(fs.readFileSync(file, "utf8"), "changed");
+  assert.equal(fs.readFileSync(file, "utf8"), "updated");
 });
 
 test("fetch listeners close a forced blocked allocation before listening again", async t => {

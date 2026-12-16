@@ -182,7 +182,7 @@ hover와 키보드 포커스에서 “저장된 내용으로 사본을 만들어
 
 ### 화면 파일 변경 관찰 (#2326)
 
-SDK 0.41.0 이상 화면은 선택 prop `currentFileRevision`(타입 `ScreenFileRevision`)을 받는다. 값은 현재 파일의 `{ path, revision }`이다. `fileOpen.path`와 `setCurrentFile`이 정한 대상만 열린 폴더 범위에서 확인한다. 값이 `undefined`면 관찰 대상이 없거나 아직 확인하지 않은 상태다. `revision: null`은 파일을 읽을 수 없음을 뜻한다. 일반 파일의 revision은 바이트의 SHA-256이며, HTML 보기 대상 확장자는 기존 HTML 보기와 같은 파일 상태 revision을 쓴다.
+SDK 0.41.0 이상 화면은 선택 prop `currentFileRevision`(타입 `ScreenFileRevision`)을 받는다. 값은 현재 파일의 `{ path, revision }`이다. `fileOpen.path`와 `setCurrentFile`이 정한 대상만 열린 폴더 범위에서 확인한다. 값이 `undefined`면 관찰 대상이 없거나 아직 확인하지 않은 상태다. `revision: null`은 파일을 읽을 수 없음을 뜻한다. 일반 파일의 revision은 바이트의 SHA-256이며, HTML 보기 대상 확장자는 기존 HTML 보기와 같은 파일 상태 revision을 쓴다. Host는 일반 파일을 비동기로 나누어 읽고 같은 파일 상태의 동시 요청은 계산을 공유한다. 크기·수정 시각·변경 시각·파일 식별자가 그대로이고 시각 해상도로 인한 혼동 우려가 없으면 메모리에 보관한 SHA-256을 재사용한다.
 
 리치오는 열린 폴더의 2초 확인을 재사용하고 비서 턴이 끝나면 창과 그 창에서 떼어낸 창에 확인을 요청한다. 숨긴 탭, 떼어낸 창, 파일별 탭도 각자 현재 파일의 값을 받는다. 묶음 확인에서 Host의 파일 접근 정책이 경로를 거절하면 경로별로 다시 확인해 허용된 파일의 관찰값을 전달한다. 같은 경로와 revision이 이어지면 prop 값이 유지된다. 이 값은 최근에 관찰한 저장 상태이므로 첫 관찰과 화면 자신이 저장한 결과도 포함한다.
 
