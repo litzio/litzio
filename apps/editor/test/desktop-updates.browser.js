@@ -7,6 +7,35 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const check = (value, message) => { if (!value) throw new Error(message); };
   const ready = () => page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
   check(await page.getByRole('button', {name:'Settings', exact:true}).count() === 1, 'Common recovery Settings is missing');
+  const pluginBell = page.locator('.shell-notifications .notification-center > button');
+  const candidate = { id: 'fixture.weather', name: 'Weather', version: '2.0', contentId: 'first' };
+  let updates = [candidate];
+  const screens = route => route.fulfill({ json: { screens: [], updates } });
+  const installed = route => route.fulfill({ json: { plugins: updates.map(item => ({
+    id: item.id, name: item.name, version: '1.0', enabled: false, trusted: true,
+    update: { available: true, currentVersion: '1.0', sourceVersion: item.version },
+  })) } });
+  await page.route('**/api/plugin-screens', screens);
+  await page.route('**/api/plugins', installed);
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+  await refresh();
+  await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: Information, 1');
+  await expect(page.getByText('Update available: Weather 2.0')).toBeHidden();
+  await pluginBell.click();
+  await expect(page.getByText('Update available: Weather 2.0')).toBeVisible();
+  await page.getByRole('button', {name:'Plugin settings', exact:true}).click();
+  await expect(page.getByRole('button', {name:'Update Weather', exact:true})).toBeVisible();
+  await closeSettingsDialog(page);
+  await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');
+  updates = [{ ...candidate, contentId: 'second' }, { id: 'fixture.calendar', name: 'Calendar', version: null, contentId: 'another' }];
+  await refresh();
+  await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: Information, 1');
+  await pluginBell.click();
+  await expect(page.getByText('2 plugin updates available')).toBeVisible();
+  await page.unroute('**/api/plugin-screens', screens);
+  await page.unroute('**/api/plugins', installed);
+  await refresh();
+  await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');
   await page.getByRole('button', {name:'Settings',exact:true}).click();
   check(await page.getByRole('button',{name:'About & updates',exact:true}).count() === 0, 'Browser exposes Desktop-only category');
   check(await page.getByTestId('cli-integration').count() === 0, 'Browser exposes Desktop CLI integration');

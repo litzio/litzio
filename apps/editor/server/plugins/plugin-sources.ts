@@ -147,10 +147,11 @@ export class PluginSources {
     return { ...source, directory };
   }
 
-  updateEntries() {
+  updateEntries(signal?: AbortSignal) {
     const load = async (sourceId: string) => {
       const { directory } = await this.open(sourceId);
-      return { directory, catalog: await readCatalog(directory) };
+      signal?.throwIfAborted();
+      return { directory, catalog: await readCatalog(directory, false, signal) };
     };
     // Share failures too, but only within one check-updates invocation.
     const catalogs = new Map<string, ReturnType<typeof load>>();
@@ -158,6 +159,7 @@ export class PluginSources {
       const pending = catalogs.get(sourceId) ?? load(sourceId);
       catalogs.set(sourceId, pending);
       const { directory, catalog } = await pending;
+      signal?.throwIfAborted();
       return this.entry(directory, id, catalog);
     };
   }

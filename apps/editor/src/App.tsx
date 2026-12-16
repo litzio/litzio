@@ -3,6 +3,7 @@ import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } fr
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
+import { PluginUpdateNotice } from "./views/PluginUpdateNotice.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
 import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
@@ -272,7 +273,7 @@ function EditorApp() {
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
   const [checking, setChecking] = useState<{ tab: string; client: HostClient; check: PendingScreenCheck }>();
-  const { screenCatalog, pluginNotifications, initialNotifications } = useViewScreens(detached ? undefined : windowId, checkScreen);
+  const { screenCatalog, pluginUpdates, pluginNotifications, initialNotifications } = useViewScreens(detached ? undefined : windowId, checkScreen);
   useEffect(() => {
     if (checking && !viewTabs.some(tab => tab.id === checking.tab && tab.client === checking.client)) {
       checking.check.finish({ code: "window_refused", error: "The screen tab was closed or moved." });
@@ -2997,6 +2998,8 @@ function EditorApp() {
         autoExpand: false,
         reveal: () => openSettingsFromActivityBar(notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null),
       }] : []} />
+      {!detached && <PluginUpdateNotice updates={pluginUpdates} viewing={settingsOpen && settingsCategory === "plugins"}
+        onOpen={() => openSettings("plugins", notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null)} />}
       <PluginNotificationSource initial={initialNotifications} items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
         if (screenCatalog?.client && hostConnection.getScreenClient() === screenCatalog.client &&
             hostConnection.get().state === "connected") {

@@ -104,11 +104,12 @@ export async function catalogDirectory(directory: string, access: FileAccess) {
   }
 }
 
-export async function readCatalog(directory: string, allowMissing = false): Promise<Catalog> {
+export async function readCatalog(directory: string, allowMissing = false, cancellation?: AbortSignal): Promise<Catalog> {
   let raw: string;
   try {
     if (isWebSource(directory)) {
-      const signal = AbortSignal.timeout(15_000);
+      const timeout = AbortSignal.timeout(15_000);
+      const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
       try {
         const response = await fetchSource(directory, indexName, signal,
           new CatalogError("catalog_missing", "plugins.json was not found at the plugin source URL."));
@@ -121,7 +122,7 @@ export async function readCatalog(directory: string, allowMissing = false): Prom
       const file = path.join(directory, indexName);
       raw = await catalogDeadline((async () => {
         if (!(await lstat(file)).isFile()) throw new CatalogError("invalid_catalog", "plugins.json must be a regular file.");
-        return await readFile(file, "utf8");
+        return await readFile(file, { encoding: "utf8", signal: cancellation });
       })());
     }
   } catch (error) {
