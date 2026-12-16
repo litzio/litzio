@@ -139,17 +139,19 @@ node <skill>/scripts/pr-gate.mjs --pr <N> --enqueue --note-file <note.md>  # 기
 
 ### queue 감시와 실패 처리
 
-[queue-watch.mjs](scripts/queue-watch.mjs)로 상태를 본다. `--wait`는 상태가 바뀌면 출력하고 끝난다. enqueue한 뒤에는 반드시 감시를 걸고 턴을 끝낸다. 여러 PR을 함께 감시하다 하나의 사건으로 끝났으면 남은 PR의 감시를 다시 건다.
+enqueue한 뒤에는 반드시 감시를 걸고 턴을 끝낸다.
 
-- **완료 알림이 오는 백그라운드 실행이 있는 하네스(예: Claude Code):** 오케스트레이터가 직접 `--wait`를 백그라운드로 실행한다.
-- **그런 기능이 없는 하네스(예: Codex):** 그 PR의 작업자에게 `queue-watch.mjs --wait <N>` 실행과 결과 보고를 맡긴다. 작업자의 완료 알림이 오케스트레이터를 깨운다. 작업자가 이미 archive됐으면 감시만 하는 agent를 띄워 맡긴다.
+- **Paseo MCP의 `subscribe_change_request`가 있으면(기본):** enqueue한 PR마다 URL로 구독한다. Paseo 데몬이 대기열 이탈·종료·CI 변화를 알려 주므로 사용자 메시지에 끊기지 않고 작업자 턴도 쓰지 않는다. 병합이나 종료를 확인한 뒤 남은 구독은 `unsubscribe_change_request`로 정리한다.
+- **없으면 [queue-watch.mjs](scripts/queue-watch.mjs)의 `--wait`로 대신한다.** 상태가 바뀌면 출력하고 끝나므로, 여러 PR 중 하나의 사건으로 끝났으면 남은 PR의 감시를 다시 건다.
+  - 백그라운드 셸이 사용자 메시지에도 유지되고 완료 알림이 오는 하네스(예: Claude Code): 오케스트레이터가 직접 백그라운드로 실행한다.
+  - 그렇지 않은 하네스(예: Codex, 사용자 메시지에 백그라운드 셸이 취소되는 Antigravity CLI): 그 PR의 작업자에게 `queue-watch.mjs --wait <N>` 실행과 결과 보고를 맡긴다. 작업자가 이미 archive됐으면 감시만 하는 agent를 띄워 맡긴다.
 
 ```bash
 node <skill>/scripts/queue-watch.mjs 560 561 562           # 현재 상태
 node <skill>/scripts/queue-watch.mjs --wait 560 561 562    # 병합·이탈 시 출력 후 종료
 ```
 
-감시 종료만으로는 병합 여부를 알 수 없다. `gh pr view <N> --json state`로 직접 확인해 `MERGED`일 때만 7절의 보관과 폴더 정리를 시작하고, 병합 없이 빠졌으면 GraphQL `RemovedFromMergeQueueEvent.reason`으로 이탈 이유를 확인한다.
+알림이나 감시 종료만으로는 병합 여부를 알 수 없다. `gh pr view <N> --json state`로 직접 확인해 `MERGED`일 때만 7절의 보관과 폴더 정리를 시작하고, 병합 없이 빠졌으면 GraphQL `RemovedFromMergeQueueEvent.reason`으로 이탈 이유를 확인한다.
 
 - **충돌(`CONFLICTING`):** 원래 작업자에게 `origin/master` merge와 충돌 해결을 맡긴다. 앞서 병합된 PR이 무엇을 바꿨는지 함께 알려 준다.
 - **PR과 무관한 같은 실패가 여러 PR의 queue를 막으면:** 다른 예정 작업보다 먼저 고친다. 막힌 PR은 원인 기록 댓글과 함께 다시 enqueue한다.
