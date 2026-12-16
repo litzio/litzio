@@ -1,7 +1,7 @@
 export function importSpecifiers(source: string): string[] {
   return Array.from(
-    source.matchAll(/\b(?:from\b\s*|import\b\s*(?:\(\s*)?|require\b\s*\(\s*)(["'])([^"'\r\n]+)\1/g),
-    match => match[2]!,
+    source.matchAll(/\b(?:from\b\s*|import\b\s*(?:\(\s*)?|require\b\s*\(\s*)(["'])([^"'\r\n]+)\1|\b(?:import|require)\b\s*\(\s*`((?:(?!\$\{)[^`\r\n])+)`/g),
+    match => (match[2] ?? match[3])!,
   );
 }
 

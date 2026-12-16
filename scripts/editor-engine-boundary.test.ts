@@ -85,10 +85,13 @@ test("Editor UI rejects every import form of Host code and keeps using shared co
     'export { start } from "../../server/http.ts";',
     'const host = import("../../server/http.ts");',
     'const host = require("../../server/http.ts");',
+    'const host = import(`../../server/http.ts`);',
+    'const host = require(`../../server/http.ts`);',
     'import type { Receipt } from "@/../server/document-create.ts";',
   ]) assert.throws(() => checkSourceImportBoundary(file, source), /Editor UI must not import Host code.*apps\/editor\/shared/, source);
   checkSourceImportBoundary(file, 'import type { CompareResult } from "../../shared/document-protocol.ts";');
   checkSourceImportBoundary(file, 'import { Button } from "@/components/ui/button.tsx";');
+  checkSourceImportBoundary(file, 'const host = import(`../../server/${name}.ts`);');
 });
 
 test("existing source boundary violations remain rejected", () => {
