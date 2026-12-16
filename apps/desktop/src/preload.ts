@@ -26,6 +26,7 @@ const bridge: DesktopBridge = {
   openInBrowser: () => ipcRenderer.invoke("desktop:browser"),
   daemonInfo: () => ipcRenderer.invoke("desktop:daemon-info"),
   stopDaemon: () => ipcRenderer.invoke("desktop:daemon-stop"),
+  reportLateHealth: () => ipcRenderer.invoke("desktop:late-health"),
   checkDaemon: () => ipcRenderer.invoke("desktop:daemon-check"),
   onReopen(listener) {
     const handler = () => listener();

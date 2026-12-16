@@ -55,7 +55,8 @@ export class DesktopDaemon {
     try { await this.inspect(target.record); }
     catch {
       if (this.unanswered !== target) return;
-      verifyDaemonOwner(this.channel, target.record);
+      await verifyDaemonOwner(this.channel, target.record);
+      if (this.unanswered !== target) return;
       target.confirmed = true;
       return target.record.instanceId;
     }

@@ -19,8 +19,11 @@ export function createHostConnection(client = createHostClient("/")) {
   const notify = () => { revision++; for (const listener of listeners) listener(); };
   const runtime: HostRuntime = { client, state: "connecting" };
   // Screen lifetime follows the verified instance. HTTP observations can fail while it is still alive.
-  let screenConnection: { client: HostClient; instanceId: string; active: boolean } | undefined;
-  const activeScreenClient = () => screenConnection?.active ? screenConnection.client : undefined;
+  let late = false;
+  let screenConnection: { client: HostClient; instanceId: string; active: boolean; guardInstance: boolean } | undefined;
+  // A legacy screen cannot safely send writes to an unverified instance, even during the grace period.
+  const activeScreenClient = () => screenConnection?.active &&
+    (screenConnection.guardInstance || (!late && runtime.state !== "disconnected")) ? screenConnection.client : undefined;
   const endScreenConnection = () => {
     if (!screenConnection?.active) return;
     screenConnection.active = false;
@@ -60,9 +63,10 @@ export function createHostConnection(client = createHostClient("/")) {
           return client.request(path, { ...init, headers });
         },
       };
-      screenConnection = { client: bound, instanceId, active: true };
+      screenConnection = { client: bound, instanceId, guardInstance, active: true };
     },
     disconnect(reason?: string) {
+      late = false;
       attempt = {}; // Invalidate probes still waiting for Desktop's first verified address.
       runtime.state = "disconnected";
       runtime.failure = "unreachable";
@@ -76,14 +80,17 @@ export function createHostConnection(client = createHostClient("/")) {
       const current = attempt = {};
       const client = runtime.client;
       if (!background) {
+        late = false;
         runtime.state = "connecting";
         notify();
       }
       let warning: string | undefined;
+      let signal: AbortSignal | undefined;
       try {
-        const request = (path: string, headers?: HeadersInit) => client.request(path, {
-          headers, redirect: "error", signal: AbortSignal.timeout(5000),
-        });
+        const request = (path: string, headers?: HeadersInit) => {
+          signal = AbortSignal.timeout(5000);
+          return client.request(path, { headers, redirect: "error", signal });
+        };
         if (expectedProduct !== undefined) {
           const health = await request("/daemon/health", { "X-Litzio-Protocol": DAEMON_PROTOCOL });
           if (health.status === 409) throw new HostProtocolMismatch("Host protocol mismatch.");
@@ -92,13 +99,17 @@ export function createHostConnection(client = createHostClient("/")) {
           if (body.protocolVersion !== DAEMON_PROTOCOL) throw new HostProtocolMismatch("Host protocol mismatch.");
           if (typeof body.productVersion !== "string") throw new Error("Invalid health response.");
           if (attempt !== current) return;
-          if (screenConnection?.active && typeof body.instanceId === "string" && body.instanceId !== screenConnection.instanceId) endScreenConnection();
+          if (screenConnection?.active && typeof body.instanceId === "string" && body.instanceId !== screenConnection.instanceId) {
+            endScreenConnection();
+            throw new Error("Daemon identity changed.");
+          }
           if (body.productVersion !== expectedProduct) warning = `Host product ${body.productVersion}, client ${expectedProduct}`;
         }
         const response = await request("/api/host-capabilities");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const body = await response.json();
         if (attempt !== current) return;
+        late = false;
         runtime.capabilities = {
           fileDeletion: body.fileDeletion === "trash" ? "trash" : "permanent",
           ...(typeof body.pluginSdkVersion === "string" && body.pluginSdkVersion.trim() ? { pluginSdkVersion: body.pluginSdkVersion } : {}),
@@ -109,6 +120,15 @@ export function createHostConnection(client = createHostClient("/")) {
         runtime.reason = undefined;
         runtime.state = "connected";
       } catch (error) { if (attempt === current) {
+        const timeout = error instanceof Error && (error.name === "TimeoutError" ||
+          (error.name === "AbortError" && signal?.aborted));
+        if (background && runtime.state === "connected" && timeout && !late) {
+          late = true;
+          if (screenConnection && !screenConnection.guardInstance) notify();
+          if (typeof window !== "undefined") void window.litzioDesktop?.reportLateHealth?.().catch(() => {});
+          return;
+        }
+        late = false;
         runtime.state = "disconnected";
         runtime.warning = undefined;
         runtime.capabilities = undefined;

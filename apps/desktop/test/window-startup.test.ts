@@ -188,7 +188,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       if (route.startsWith("/api/folder?")) return options.listFolder?.(new URL(route, "http://localhost").searchParams.get("root")!);
       if (route === "/daemon/plugin-source-folder") return { directory: pluginSourceFolder, instanceId: options.pluginFolderInstance ?? record.instanceId };
       return { same: true };
-    }, processStart: () => "fixture-parent" },
+    }, processStart: () => "fixture-parent", processStartAsync: async () => "fixture-parent" },
     "./login-settings.ts": { loginSettings },
     "./explorer.ts": { ExplorerFolders },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
@@ -211,7 +211,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       if (name === "node:path" || name === "node:url") return require(name);
       throw new Error(`Unmocked main dependency: ${name}. Inject an isolated test port.`);
     },
-    process: mainProcess, URL, URLSearchParams,
+    process: mainProcess, URL, URLSearchParams, Error,
     console: { error: (...args: unknown[]) => errors.push(args) },
     setTimeout: (run: () => void, ms: number) => { timers.set(++timerId, { run, ms }); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),
@@ -816,6 +816,33 @@ test("daemon controls require trusted bundled main frame, always confirm stop an
     await setImmediate();
     assert.equal(h.daemonCalls.at(-1), "close");
   }
+});
+
+test("tray and settings share the periodic check and tolerate one late response", async () => {
+  const h = await start();
+  const daemon = h.daemons[0];
+  const check = () => h.invoke("desktop:daemon-check", []);
+  const late = async () => { throw new Error("not responding", { cause: new DOMException("late", "TimeoutError") }); };
+  daemon.check = late;
+  assert.equal(await check(), undefined);
+  assert.match(h.trays[0].tooltip, /백그라운드 실행 중/);
+  assert.equal((await h.invoke("desktop:daemon-info", []) as any).state, "running");
+  assert.ok(h.logs.some(line => line.includes("daemon health delayed")));
+  assert.ok(!h.logs.some(line => line.includes("daemon connection lost")));
+  daemon.check = async () => {};
+  await check();
+  daemon.check = late;
+  assert.equal(await check(), undefined);
+  const failure = await check() as any;
+  assert.match(failure.problem, /not responding/);
+  assert.equal(failure.ended, false, "a timeout cannot establish process exit");
+  assert.match(h.trays[0].tooltip, /연결 끊김/);
+  assert.equal((await h.invoke("desktop:daemon-info", []) as any).state, "unreachable");
+  daemon.check = async () => {};
+  await check();
+  daemon.check = async () => { throw new Error("connection refused", { cause: new TypeError("fetch failed") }); };
+  assert.equal((await check() as any).ended, true);
+  assert.match(h.trays[0].tooltip, /연결 끊김/);
 });
 
 test("desktop.log records a lost daemon once, then whether the restored or reconnected daemon is the same instance", async () => {

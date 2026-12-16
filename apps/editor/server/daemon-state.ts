@@ -2,7 +2,8 @@ import fs from "node:fs";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawn, type ChildProcess, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, spawn, type ChildProcess, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Agent } from "undici";
 import { brand } from "../../../brand.ts";
@@ -88,6 +89,25 @@ export const daemonDirectory = (channel: DaemonChannel) => path.join(process.env
 
 /** OS process creation identity; an HTTP timeout is never evidence of a dead owner. */
 export function processStart(pid: number, purpose: "inspect" | "terminate" = "inspect"): string | undefined {
+  const check = processProbe(pid, purpose);
+  return check?.(readProcessStart(pid));
+}
+
+export async function processStartAsync(pid: number, purpose: "inspect" | "terminate" = "inspect"): Promise<string | undefined> {
+  const check = processProbe(pid, purpose);
+  if (!check) return;
+  if (process.platform === "linux") {
+    try {
+      const stat = await fs.promises.readFile(`/proc/${pid}/stat`, "utf8");
+      return check(linuxProcessStart(stat, await fs.promises.readFile("/proc/sys/kernel/random/boot_id", "utf8")));
+    } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return check(undefined); throw error; }
+  }
+  const { file, args, env } = processStartCommand(pid);
+  const { stdout } = await promisify(execFile)(file, args, { encoding: "utf8", windowsHide: true, env });
+  return check(stdout.trim() || undefined);
+}
+
+function processProbe(pid: number, purpose: "inspect" | "terminate") {
   let denied: unknown;
   try { process.kill(pid, 0); } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -96,13 +116,14 @@ export function processStart(pid: number, purpose: "inspect" | "terminate" = "in
     if (code !== "EPERM" || purpose === "terminate") throw error;
     denied = error;
   }
-  const started = readProcessStart(pid);
-  // A restricted process listing may hide the PID altogether.
-  if (denied && !started) throw denied;
-  return started;
+  return (started: string | undefined) => {
+    // A restricted process listing may hide the PID altogether.
+    if (denied && !started) throw denied;
+    return started;
+  };
 }
 
-function readProcessStart(pid: number): string | undefined {
+function processStartCommand(pid: number) {
   if (process.platform === "win32") {
     // Keep mandatory identity queries working when optional CLI cleanup has a damaged
     // SystemRoot; never repair the caller's own environment.
@@ -119,16 +140,25 @@ function readProcessStart(pid: number): string | undefined {
         if ($p) { $p.CreationDate.ToUniversalTime().Ticks }
       }
     `;
-    const value = execFileSync(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", lookup], { encoding: "utf8", windowsHide: true, env: { ...process.env, SystemRoot: windows } }).trim();
-    return value || undefined;
+    return { file: path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"),
+      args: ["-NoProfile", "-NonInteractive", "-Command", lookup], env: { ...process.env, SystemRoot: windows } };
   }
+  return { file: "ps", args: ["-p", String(pid), "-o", "lstart="], env: process.env };
+}
+
+function linuxProcessStart(stat: string, bootId: string): string {
+  return `${bootId.trim()}:${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]}`;
+}
+
+function readProcessStart(pid: number): string | undefined {
   if (process.platform === "linux") {
     try {
       const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-      return `${fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()}:${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]}`;
+      return linuxProcessStart(stat, fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8"));
     } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
   }
-  return execFileSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim() || undefined;
+  const { file, args, env } = processStartCommand(pid);
+  return execFileSync(file, args, { encoding: "utf8", windowsHide: true, env }).trim() || undefined;
 }
 
 const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: DaemonIdentity & { processStartedAt: string }) =>
@@ -301,7 +331,7 @@ export async function daemonRpc(record: DaemonRecord, route: string, body?: unkn
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) };
     const response = await fetch(record.url + route, options);
     // A server that sent headers has responded, even when the body stalls.
-    const result = await response.json().catch(error => { throw new Error("Invalid daemon response.", { cause: error }); });
+    const result = await response.json().catch(error => { throw new Error("Invalid daemon response.", { cause: options.signal.aborted ? options.signal.reason : error }); });
     if (!response.ok) throw new Error(result.error ?? `Daemon request failed (${response.status}).`);
     return result;
   } finally { await dispatcher.destroy(); }
