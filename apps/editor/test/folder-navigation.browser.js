@@ -828,30 +828,6 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     await row('install.md').getAttribute('aria-current') === 'page' && await focusedRow() === 'install.md',
     'External changes preserve expansion, selection and keyboard focus');
   await row('external-folder').waitFor();
-  // Keep three listings cached and measure the requests in flight across a focus refresh.
-  const listed = page.waitForResponse(r => r.url().startsWith(origin + '/api/folder?') && queryPath(r.url())?.endsWith('external-folder'));
-  await row('external-folder').click();
-  await listed;
-  await row('external-folder').click();
-  const peak = await page.evaluate(async () => {
-    const original = window.fetch;
-    const paths = new Set();
-    let active = 0, peak = 0;
-    try {
-      window.fetch = async (url, init) => {
-        const target = new URL(url, location.href);
-        if (target.pathname !== '/api/folder' || !target.searchParams.has('background')) return original(url, init);
-        peak = Math.max(peak, ++active);
-        try { return await original(url, init); }
-        finally { active--; paths.add(target.searchParams.get('path')); }
-      };
-      window.dispatchEvent(new Event('focus'));
-      while (paths.size < 3) await new Promise(requestAnimationFrame);
-      return peak;
-    } finally { window.fetch = original; }
-  });
-  assert(peak <= 2, 'Automatic listing concurrency: ' + peak);
-  await row('install.md').focus();
   await folderFixture.change('rename');
   await row('renamed.txt').waitFor(); await row('renamed-folder').waitFor();
   assert(await row('external.txt').count() === 0 && await row('external-folder').count() === 0, 'Renamed entries replace their previous names');
@@ -876,6 +852,30 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   assert(folderRequests.every(path => path === folder || path === guidesPath), 'Automatic refresh reads only loaded listings');
   await renameInput.press('Escape');
   await expect(row('install.md')).toBeFocused();
+  // Keep three listings cached and measure the requests in flight across a focus refresh.
+  const listed = page.waitForResponse(r => r.url().startsWith(origin + '/api/folder?') && queryPath(r.url())?.endsWith('external-folder'));
+  await row('external-folder').click();
+  await listed;
+  await row('external-folder').click();
+  const peak = await page.evaluate(async () => {
+    const original = window.fetch;
+    const paths = new Set();
+    let active = 0, peak = 0;
+    try {
+      window.fetch = async (url, init) => {
+        const target = new URL(url, location.href);
+        if (target.pathname !== '/api/folder' || !target.searchParams.has('background')) return original(url, init);
+        peak = Math.max(peak, ++active);
+        try { return await original(url, init); }
+        finally { active--; paths.add(target.searchParams.get('path')); }
+      };
+      window.dispatchEvent(new Event('focus'));
+      while (paths.size < 3) await new Promise(requestAnimationFrame);
+      return peak;
+    } finally { window.fetch = original; }
+  });
+  assert(peak <= 2, 'Automatic listing concurrency: ' + peak);
+  await row('install.md').focus();
   await folderFixture.change('remove');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await row('external.txt').waitFor({state:'detached'});
