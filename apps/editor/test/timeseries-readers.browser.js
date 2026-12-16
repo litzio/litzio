@@ -38,6 +38,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await button("Presets").click();
     await page.getByLabel("Preset name", { exact: true }).fill("Both channels");
     await button("Save").click();
+    await expect(page.getByLabel("Preset name", { exact: true })).toBeHidden();
     await gate.uncheck();
     await button("Presets").click();
     await page.getByText("Both channels", { exact: true }).click();

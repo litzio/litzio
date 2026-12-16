@@ -21,11 +21,12 @@ async (page, { expect, brand, closeSettingsDialog }) => {
     return route.fulfill({ json: settings });
   });
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:/assistant', skills: [] } }));
-  await page.route('**/api/assistant/diagnostics*', route => route.fulfill({ json: signedOut
+  const isSignedOut = route => signedOut && route.request().url().includes('provider=copilot');
+  await page.route('**/api/assistant/diagnostics*', route => route.fulfill({ json: isSignedOut(route)
     ? { provider: 'copilot', connected: false, account: null, error: 'Authentication required.' }
     : { provider: 'codex', connected: true, account: {} } }));
   await page.route('**/api/assistant/models*', async route => {
-    if (signedOut) return route.fulfill({ status: 503, json: { error: 'Authentication required.' } });
+    if (isSignedOut(route)) return route.fulfill({ status: 503, json: { error: 'Authentication required.' } });
     await catalogGate;
     return route.fulfill({ json: { provider: 'codex', models: [{ ...defaults, displayName: 'Luna', supportedReasoningEfforts: [] }] } });
   });
