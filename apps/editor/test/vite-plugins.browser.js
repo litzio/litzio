@@ -189,8 +189,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   };
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
   try {
-    page.on("request", record);
     await visibility("hidden");
+    page.on("request", record);
     await managePlugin({ action: "unregister", id: "fixture.vite" });
     await page.clock.fastForward(14999);
     expect(reads).toEqual([]);

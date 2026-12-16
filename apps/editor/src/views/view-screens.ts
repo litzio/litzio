@@ -22,7 +22,7 @@ export function useViewScreens(windowId: string | undefined, onCheck: (request: 
       if (!client) { refreshing = false; setCatalog(undefined); return; }
       refreshing = true;
       const receiver = windowId ? { openWindow: windowId, openTake: document.visibilityState === "visible" } : {};
-      void viewRequest(client, { action: "screens", screenCode: false, ...receiver }, signal, "low").then(value => {
+      void viewRequest(client, { action: "screens", screenCode: false, ...receiver }, signal).then(value => {
         if (signal.aborted) return;
         setCatalog({ client, screens: value.screens ?? [] });
         setNotifications({ client, updates: value.updates ?? [], items: value.notifications ?? [], initial });

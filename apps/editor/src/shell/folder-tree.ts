@@ -344,15 +344,12 @@ export function useFolderTrees(request: (root: string, path?: string, background
       const tree = latest.current.find(item => item.root === root);
       if (!tree) return false;
       // Let a long pass finish before queuing another pass for the same root.
-      if (tree.pending.size && Array.from(queued.values()).includes(root)) return false;
-      let complete = true;
+      if (tree.pending.size) return false;
       for (const path of knownFolders(tree)) {
-        if (!tree.nodes.has(path)) continue;
-        if (tree.pending.has(path)) complete = false;
-        else queued.set(path, root);
+        if (tree.nodes.has(path)) queued.set(path, root);
       }
       drain();
-      return complete;
+      return true;
     };
     const refreshAll = () => {
       if (document.visibilityState === "visible") for (const root of roots) scheduleRefresh(root);
@@ -383,7 +380,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
               query.set("openRoots", JSON.stringify(opened));
               if (visible) query.set("openTake", "1");
             }
-            const response = await client.request(`/api/folder-version?${query}`, { signal: controller.signal, priority: "low" });
+            const response = await client.request(`/api/folder-version?${query}`, { signal: controller.signal });
             if (!response.ok) {
               // A Host policy refusal covers the entire screen batch. Retry each distinct path once.
               if (!root && response.status === 403 && paths.length && !cancelled) {

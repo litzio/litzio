@@ -857,24 +857,57 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await row('external-folder').click();
   await listed;
   await row('external-folder').click();
-  const peak = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const original = window.fetch;
     const paths = new Set();
-    let active = 0, peak = 0;
-    try {
-      window.fetch = async (url, init) => {
-        const target = new URL(url, location.href);
-        if (target.pathname !== '/api/folder' || !target.searchParams.has('background')) return original(url, init);
-        peak = Math.max(peak, ++active);
-        try { return await original(url, init); }
-        finally { active--; paths.add(target.searchParams.get('path')); }
-      };
-      window.dispatchEvent(new Event('focus'));
-      while (paths.size < 3) await new Promise(requestAnimationFrame);
-      return peak;
-    } finally { window.fetch = original; }
+    const gate = Promise.withResolvers();
+    const refresh = window.folderRefresh = {
+      active: 0, peak: 0, reads: 0, checks: 0,
+      release: gate.resolve, restore: () => { window.fetch = original; delete window.folderRefresh; },
+    };
+    window.fetch = async (url, init) => {
+      const target = new URL(url, location.href);
+      if (target.pathname === '/api/folder-version' && target.searchParams.has('root')) {
+        refresh.checks++;
+        return Response.json({ version: refresh.version ?? 'frozen-test-version' });
+      }
+      if (target.pathname !== '/api/folder' || !target.searchParams.has('background')) return original(url, init);
+      refresh.peak = Math.max(refresh.peak, ++refresh.active);
+      refresh.reads++;
+      try {
+        const response = await original(url, init);
+        paths.add(target.searchParams.get('path'));
+        if (paths.size === 3) await gate.promise;
+        return response;
+      } finally { refresh.active--; }
+    };
+    window.dispatchEvent(new Event('focus'));
+    while (paths.size < 3 || refresh.active !== 1) await new Promise(requestAnimationFrame);
   });
-  assert(peak <= 2, 'Automatic listing concurrency: ' + peak);
+  try {
+    // Hold the last listing across two polls. A single change must cause just one more pass.
+    const first = await page.evaluate(() => {
+      window.folderRefresh.version = 'last-change';
+      return window.folderRefresh.reads;
+    });
+    const poll = async () => {
+      const before = await page.evaluate(() => window.folderRefresh.checks);
+      await page.clock.fastForward(2_000);
+      await page.waitForFunction(n => window.folderRefresh.checks > n, before);
+    };
+    await poll();
+    await poll();
+    await page.evaluate(() => window.folderRefresh.release());
+    await page.waitForFunction(() => !window.folderRefresh.active);
+    await poll();
+    await page.waitForFunction(n => window.folderRefresh.reads >= n * 2 && !window.folderRefresh.active, first);
+    await poll();
+    const { peak, reads } = await page.evaluate(() => window.folderRefresh);
+    assert(peak <= 2, 'Automatic listing concurrency: ' + peak);
+    assert(reads === first * 2, 'One change must stop after one more pass: ' + reads + ' requests for ' + first + ' listings');
+  } finally {
+    await page.evaluate(() => { window.folderRefresh.release(); window.folderRefresh.restore(); });
+  }
   await row('install.md').focus();
   await folderFixture.change('remove');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
