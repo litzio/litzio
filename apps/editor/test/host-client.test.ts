@@ -263,3 +263,27 @@ test("Desktop observes the local Host without remote registrations and recovers 
   assert.equal(requests.length, before);
   assert.ok(requests.every(url => !url.includes("stop")), "observation never starts or stops a daemon");
 });
+
+test("only consecutive background timeouts lose a connected Desktop Host", async t => {
+  let late = false, path = "/daemon/health";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (late && url.endsWith(path)) throw new DOMException("late", "TimeoutError");
+    return Response.json({ protocolVersion: "4", productVersion: "client", identity: { runAs: "fixture" } });
+  });
+  const connection = createHostConnection(createHostClient("http://localhost/"));
+  const check = async (timeout: boolean, background = true) => {
+    late = timeout;
+    await connection.connect("client", background);
+    return connection.get().state;
+  };
+  assert.equal(await check(true), "disconnected");
+  assert.equal(await check(false), "connected");
+  assert.equal(await check(true), "connected");
+  assert.equal(connection.get().identity?.runAs, "fixture");
+  path = "/api/host-capabilities";
+  assert.equal(await check(false), "connected");
+  assert.equal(await check(true), "connected");
+  assert.equal(await check(true), "disconnected");
+  assert.equal(await check(false), "connected");
+  assert.equal(await check(true, false), "disconnected");
+});

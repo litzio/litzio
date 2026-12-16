@@ -20,7 +20,7 @@ import type { DesktopInfo, RestartCheck } from "../../editor/shared/desktop-brid
 import { DesktopDaemon } from "./daemon-client.ts";
 import { DESKTOP_ENTRY, trustedDesktopUrl } from "../../editor/shared/desktop-origin.ts";
 import { bundledUiResponse } from "./bundled-ui.ts";
-import { daemonPort, daemonRpc, processStart } from "../../editor/server/daemon-state.ts";
+import { daemonPort, daemonRpc, processStart, processStartAsync } from "../../editor/server/daemon-state.ts";
 import { repeatLog, shortenPaths } from "../../editor/server/daemon-log.ts";
 import { ResetGuard } from "../../editor/server/reset-guard.ts";
 import { inspectAppReset, localResetLocations, resetHostPaths } from "../../editor/server/app-reset.ts";
@@ -118,12 +118,20 @@ function reopenWindow() {
 
 function trayStatus(connected: boolean): void {
   daemonConnected = connected;
+  lateHealth = false;
   tray?.setToolTip(`${brand.name.ko}: ${connected ? "백그라운드 실행 중" : "연결 끊김"}`);
 }
 
 // Pairs with daemon.log's `daemon starting` line of the same instance.
 const daemonName = (record: { pid: number; instanceId: string } | undefined) => `pid=${record?.pid} instance=${record?.instanceId}`;
 const connectionLog = repeatLog(log);
+let lateHealth = false;
+
+function healthTimeout(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause instanceof Error && (cause.name === "TimeoutError" ||
+    (cause.cause instanceof Error && cause.cause.name === "TimeoutError"));
+}
 
 async function checkDaemon(): Promise<void> {
   const connection = initialConnection;
@@ -133,10 +141,17 @@ async function checkDaemon(): Promise<void> {
     // A reconnect may have superseded this probe while it was in flight.
     if (connection !== initialConnection) return initialConnection;
     if (reconnectError) initialConnection = Promise.resolve();
+    connectionLog.end("delay");
+    connectionLog.end("window-delay");
     trayStatus(true);
     if (connectionLog.end("health")) log(`daemon connection restored: same instance ${daemonName(daemon.record)}`);
   } catch (error) {
     if (connection !== initialConnection) return initialConnection;
+    if (daemonConnected && !reconnectError && healthTimeout(error) && !lateHealth) {
+      lateHealth = true;
+      connectionLog.report("delay", "daemon health delayed", `daemon health delayed: ${daemonName(daemon.record)}`);
+      return;
+    }
     trayStatus(false);
     connectionLog.report("health", "daemon connection lost", `daemon connection lost: ${daemonName(daemon.record)}: ${shortenPaths(String(error))}`);
     // Keep the discovery failure visible until this instance responds again.
@@ -149,7 +164,7 @@ async function observeDaemon() {
   try { await checkDaemon(); }
   catch (error) {
     let ended = false;
-    try { ended = !!record && processStart(record.pid) !== record.processStartedAt; }
+    try { ended = !!record && !healthTimeout(error) && await processStartAsync(record.pid) !== record.processStartedAt; }
     catch { /* An inconclusive OS check does not end the screen connection. */ }
     return { problem: String(error), ended };
   }
@@ -422,19 +437,25 @@ function registerIpc(): void {
   handle("desktop:browser", () => shell.openExternal(daemon.record.url));
   handle("desktop:daemon-info", async () => {
     await initialConnection;
-    let state: "running" | "unreachable" = "running"; try { await checkDaemon(); } catch { state = "unreachable"; }
+    // Settings reads the tray observation. Another poll here would count overlapping deadlines twice.
+    const state = daemonConnected ? "running" : "unreachable";
     return { ...daemon.health, url: daemon.record.url, state };
   });
   handle("desktop:daemon-stop", async () => {
     if (!window || dialog.showMessageBoxSync(window, { type: "warning", message: "Stop daemon?", detail: "Connected tabs will disconnect and ongoing work will stop.", buttons: ["Cancel", "Stop"], defaultId: 0, cancelId: 0, noLink: true }) !== 1) return false;
     await daemon.stopExplicitly(); explicitlyStopped = true; trayStatus(false); return true;
   });
+  handle("desktop:late-health", () => {
+    connectionLog.report("window-delay", "window health delayed", `window health delayed: ${daemonName(daemon.record)}`);
+  }, true);
   handle("desktop:daemon-check", () => observeDaemon(), true);
   handle("desktop:daemon-restart-target", () => daemon.restartTarget());
   handle("desktop:daemon-reconnect", async restartInstance => {
     if (restartInstance !== undefined && typeof restartInstance !== "string") throw new Error("Invalid daemon instance.");
     explicitlyStopped = false;
     const previous = daemon.record;
+    connectionLog.end("delay");
+    connectionLog.end("window-delay");
     initialConnection = daemon.connect(restartInstance);
     try {
       const connection = await hostConnection(); trayStatus(true);

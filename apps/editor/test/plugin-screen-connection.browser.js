@@ -16,6 +16,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
       info: async () => ({ version: productVersion, channel: "stable", updatesSupported: false, update: { phase: "idle" }, seenUpdate: null }),
       startup: async () => ({}),
       onReopen: listener => { window.reopen = listener; },
+      reportLateHealth: async () => { window.healthDelayed = true; },
       checkDaemon: async () => window.offline ? { problem: "Temporary failure", ended: false } : undefined,
       reconnectDaemon: () => new Promise((resolve, reject) => {
         window.resume = fail => {
@@ -61,6 +62,10 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
   await page.getByTestId("activity-bar").getByRole("button", { name: "Slow save", exact: true }).click();
   const workspace = page.getByTestId("view-workspace").filter({ visible: true });
   const hostStatus = page.locator(".host-status");
+  const firstTimeout = async () => {
+    await page.waitForFunction(() => window.healthDelayed, undefined, { timeout: 12_000 });
+    await expect(hostStatus).toHaveAttribute("data-tone", "connected");
+  };
   await expect(hostStatus).toHaveAttribute("data-tone", "connected");
 
   // #2236: Desktop binds the screen tab to the daemon instance, while Explorer's rename and delete
@@ -222,6 +227,8 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
   await page.route("**/api/document", slowSave);
   try {
     await workspace.getByRole("button", { name: "Save sample" }).click();
+    await firstTimeout();
+    await expect(workspace.getByText("Saving sample", { exact: true })).toBeVisible();
     await expect(hostStatus).toHaveText("Unreachable", { timeout: 12_000 });
     if (screenshots) {
       for (const theme of ["light", "dark"]) {
@@ -295,6 +302,9 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await expect(oldSave).toBeVisible();
 
     holdHealth = true;
+    await firstTimeout();
+    await expect(workspace.getByText("Unavailable", { exact: true })).toBeVisible();
+    await expect(oldSave).toHaveCount(0);
     await expect(hostStatus).toHaveText("Unreachable", { timeout: 12_000 });
     // Confirm the new instance at the same address independently of the editor.
     const replacement = await page.request.get(origin + "/daemon/health", {
