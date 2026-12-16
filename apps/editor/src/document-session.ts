@@ -1,3 +1,4 @@
+import { i18n } from "./i18n.ts";
 import { getHostClient, type HostClient } from "./host-client.ts";
 import { SaveContentError } from "../shared/save-error.ts";
 import type { FigureContent } from "@litzio/core";
@@ -31,7 +32,7 @@ export function createDocumentRequests(client: HostClient) {
     if (method === "PUT") return performDocument(method, filePath, bibliographyRoot);
     const controller = new AbortController();
     reads.add(controller);
-    const timer = setTimeout(() => controller.abort(new DOMException("Document read timed out after 15 seconds.", "TimeoutError")), DOCUMENT_READ_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(new DOMException(i18n.t("The document is taking too long to read. The background service may be busy. Try again in a moment."), "TimeoutError")), DOCUMENT_READ_TIMEOUT_MS);
     const signal = externalSignal ? AbortSignal.any([controller.signal, externalSignal]) : controller.signal;
     let onAbort: () => void = () => {};
     try {

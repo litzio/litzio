@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { DesktopDaemon } from "../src/daemon-client.ts";
 import { DAEMON_PROTOCOL } from "../../editor/server/daemon-protocol.ts";
-import { daemonDirectory, daemonPort, processStart, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonDirectory, daemonPort, processStart, processStartAsync, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 
 test("Desktop startup inspects a matching daemon once and checks OS ownership only on failure", async t => {
   const previous = process.env.LITZIO_DAEMON_DIR;
@@ -22,6 +22,7 @@ test("Desktop startup inspects a matching daemon once and checks OS ownership on
     launcher: "cli-start", productVersion: daemon.version, protocolVersion: DAEMON_PROTOCOL, daemonHome,
     executable: process.execPath, nonLoopback: false, roots: [], url: `http://127.0.0.1:${daemonPort(daemon.channel)}`,
   };
+  assert.equal(await processStartAsync(record.pid), record.processStartedAt);
   fs.mkdirSync(daemonHome);
   const files = ["instance.json", "daemon.lock"].map(name => path.join(daemonHome, name));
   for (const file of files) fs.writeFileSync(file, JSON.stringify(record));

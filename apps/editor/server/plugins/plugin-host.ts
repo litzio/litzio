@@ -20,7 +20,7 @@ import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { z } from "zod";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_MOVED, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../../shared/plugin-registration-error.ts";
-import { publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
+import { operationValidator, publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
 import { assertNoPluginSecrets } from "./secret-redaction.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync, lstatSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
@@ -164,7 +164,7 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
   return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
-type Loaded = { appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
+type Loaded = { screenSchema: Record<string, unknown>; appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
 
 type ManagementAttempt = {
@@ -635,7 +635,7 @@ export class PluginHost {
       });
       this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
       this.processes.set(id, candidate);
-      this.loaded.set(id, { appends, presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
+      this.loaded.set(id, { screenSchema: {}, appends, presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
       committed = true;
       this.disabling.delete(id);
       this.errors.delete(id);
@@ -1285,14 +1285,14 @@ export class PluginHost {
     const local = screenOwner && name.startsWith(`${screenOwner}.`) ? name.slice(screenOwner.length + 1) : undefined;
     const op = live?.manifest.contributes.operations.find(op => `${live.manifest.id}.${op.id}` === name) ??
       (local && live?.manifest.contributes.screens.some(screen => screen.entry) && Object.hasOwn(live.instance.operations, local) ?
-        { id: local, version: 1, effect: "write" as const, scope: "host", assistant: false, inputSchema: {}, outputSchema: {} } : undefined);
+        { id: local, version: 1, effect: "write" as const, scope: "host", assistant: false, inputSchema: live.screenSchema, outputSchema: live.screenSchema } : undefined);
     if (this.closed || !live || !op) throw new Error(PLUGIN_OPERATION_UNAVAILABLE);
     const record = this.record(live.manifest.id);
     if (!record.trusted || (await this.installedArtifact(live.manifest.id, record)).digest !== record.digest) throw new Error("Artifact changed; reload the plugin");
     if (this.disabling.has(live.manifest.id) || this.loaded.get(live.manifest.id) !== live) throw new Error("Plugin is stopping");
     if (op.scope === "folder") throw new Error("Folder-scoped plugin operations are unsupported in stage 1");
     const requestId = randomUUID();
-    const validate = compileSchema(op.inputSchema);
+    const validate = operationValidator(op.inputSchema);
     if (!validate(input)) {
       const inputIssues = publicInputIssues(validate.errors, op.inputSchema, this.secretValues(live.manifest.id));
       const message = "Invalid operation input: " + inputIssues.map(issue => `${issue.path}: ${issue.reason}`).join(" ");

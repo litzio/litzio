@@ -70,6 +70,7 @@ export type DesktopBridge = {
   openInBrowser(): Promise<void>;
   daemonInfo(): Promise<{ state: "running" | "unreachable"; url: string; productVersion: string; protocolVersion: string; launcher: "desktop" | "cli-start" | "cli-run"; pid: number; startedAt: string; daemonHome: string; executable: string; log?: string; roots: readonly string[]; nonLoopback: boolean }>;
   stopDaemon(): Promise<boolean>;
+  reportLateHealth?(): Promise<void>;
   checkDaemon(): Promise<void | { problem: string; ended: boolean }>;
   onReopen(listener: () => void): () => void;
   daemonRestartTarget(): Promise<string | undefined>;

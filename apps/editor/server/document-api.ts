@@ -539,11 +539,12 @@ export async function handleDocumentRequest(
       let changes;
       try {
         changes = { ...(root || !paths.length && !window && signalPoll === null ? folderVersion(root ?? undefined, access) : {}),
-          ...(paths.length ? { revisions: documentRevisions(paths, access) } : {}) };
+          ...(paths.length ? { revisions: await documentRevisions(paths, access) } : {}) };
       } catch (error) {
         if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
         changes = { unavailable: true };
       }
+      if (res.destroyed) return;
       const screenSignals = signalPoll === null ? {} : { screenSignals: services?.plugins?.host?.readScreenSignals(polls) ?? [] };
       sendJson(res, 200, { ...changes, ...openFiles(), ...screenSignals });
     }

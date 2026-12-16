@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
-import { daemonDirectory, daemonPort, processStart, readDaemonLock, readDaemonRecord, reclaimStaleDaemon, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonDirectory, daemonPort, processStartAsync, readDaemonLock, readDaemonRecord, reclaimStaleDaemon, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 import { sameInstance } from "../../editor/server/daemon-protocol.ts";
 
-export function verifyDaemonOwner(channel: DaemonChannel, target: DaemonRecord) {
+export async function verifyDaemonOwner(channel: DaemonChannel, target: DaemonRecord) {
   const directory = daemonDirectory(channel);
   const record = readDaemonRecord(directory);
   const lock = readDaemonLock(directory);
@@ -13,7 +13,7 @@ export function verifyDaemonOwner(channel: DaemonChannel, target: DaemonRecord) 
       record.processStartedAt !== target.processStartedAt || lock.processStartedAt !== target.processStartedAt ||
       record.executable !== target.executable || record.daemonHome !== directory ||
       record.url !== `http://127.0.0.1:${daemonPort(channel)}` || record.url !== target.url ||
-      record.nonLoopback || record.roots.length || processStart(target.pid, "terminate") !== target.processStartedAt) {
+      record.nonLoopback || record.roots.length || await processStartAsync(target.pid, "terminate") !== target.processStartedAt) {
     throw new Error("Cannot verify daemon ownership.");
   }
 }
@@ -44,7 +44,7 @@ export async function terminateDaemon(channel: DaemonChannel, target: DaemonReco
   const action = `daemon force stop pid=${target.pid} instance=${target.instanceId} reason=${reason}`;
   log(action);
   try {
-    verifyDaemonOwner(channel, target);
+    await verifyDaemonOwner(channel, target);
     const windows = process.env.WINDIR ?? "C:\\Windows";
     await promisify(execFile)(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"),
       ["-NoProfile", "-NonInteractive", "-Command", terminate], { windowsHide: true, timeout: 10_000,
