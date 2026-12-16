@@ -216,7 +216,6 @@ export async function startHttpHost(options: HttpHostOptions) {
   return {
     server,
     startPluginUpdateChecks() {
-      services.plugins?.begin();
       services.plugins?.host?.startUpdateChecks();
     },
     roots: access?.roots ?? [],

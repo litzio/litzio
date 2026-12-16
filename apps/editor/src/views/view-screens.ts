@@ -58,7 +58,7 @@ export function useViewScreens(windowId: string | undefined, onCheck: (request: 
     screenCatalog: hostConnection.get().state === "connected" && catalog?.client === client ? catalog : undefined,
     // Preserve the last observation through transient loss so dismissed causes stay hidden.
     initialNotifications: notifications?.initial,
-    pluginUpdates: notifications?.client === client ? notifications?.updates ?? [] : [],
+    pluginUpdates: !client || notifications?.client === client ? notifications?.updates ?? [] : [],
     pluginNotifications: !client || notifications?.client === client ? notifications?.items ?? [] : [],
   };
 }
