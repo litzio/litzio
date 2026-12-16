@@ -507,7 +507,11 @@ async (page, { screenshots = false, openPath, reloadDocument, expect, recoveryRe
   await inlineMath.waitFor({state: 'detached'});
   const bodyParagraph = editor.getByText('Body resumes between the notes.', {exact: true});
   await bodyParagraph.click();
-  await page.keyboard.press('End');
+  // Native selectionchange can reach ProseMirror after the click completes.
+  await expect.poll(() => editor.evaluate(element => {
+    const { selection } = element.editor.state;
+    return selection.empty && selection.$from.parent.textContent;
+  })).toBe('Body resumes between the notes.');
   await page.keyboard.press('Control+v');
   await editor.locator('p.paragraph .inline-math-rendered .katex-html').dblclick();
   await page.getByTestId('inline-math-cancel').click();
