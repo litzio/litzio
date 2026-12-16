@@ -43,10 +43,14 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
     if (rect.left < bounds.left) list.scrollLeft -= Math.ceil(bounds.left - rect.left);
     else if (rect.right > bounds.right) list.scrollLeft += Math.ceil(rect.right - bounds.right);
   };
+  const tabOrder = JSON.stringify(tabs.map(tab => tab.id));
   useLayoutEffect(() => {
     const list = row.current;
     if (!list) return;
     const reveal = () => revealTab(active);
+    let width = list.getBoundingClientRect().width;
+    let activeVisible = false;
+    let measuredScroll = list.scrollLeft;
     const measure = () => {
       if (!list.clientWidth) return;
       const bounds = list.getBoundingClientRect();
@@ -54,16 +58,24 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
         const rect = item.getBoundingClientRect();
         return rect.left < bounds.left - 1 || rect.right > bounds.right + 1;
       }).map(item => item.dataset.tabId!);
+      activeVisible = active !== null && !ids.includes(active);
+      measuredScroll = list.scrollLeft;
       setHidden(previous => JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids);
     };
-    const observer = new ResizeObserver(() => { reveal(); measure(); });
+    const observer = new ResizeObserver(() => {
+      const nextWidth = list.getBoundingClientRect().width;
+      // A label resize may keep a visible tab in view, but must not undo a pending scroll.
+      if (nextWidth !== width || (activeVisible && list.scrollLeft === measuredScroll)) reveal();
+      width = nextWidth;
+      measure();
+    });
     observer.observe(list);
     for (const item of list.children) observer.observe(item);
     list.addEventListener("scroll", measure);
     reveal();
     measure();
     return () => { observer.disconnect(); list.removeEventListener("scroll", measure); };
-  }, [active, tabs]);
+  }, [active, tabOrder]);
   return (
     <div className="document-tab-row">
       <div ref={row} className="document-tabs" role="tablist" aria-label={i18n.t("Documents")}>
