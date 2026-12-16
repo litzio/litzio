@@ -31,6 +31,8 @@ pnpm --filter @litzio/editor build
 
 ## Architecture boundaries
 
+`pnpm boundaries:check`는 공유 daemon의 다른 요청까지 멈추는 `apps/editor/server` 제품 코드의 동기 읽기(`readFileSync`, 파일의 `readSync`)와 프로세스 대기(`execFileSync`, `execSync`, `spawnSync`)를 검사한다. 비동기 API나 스트림을 우선한다. 동기가 꼭 필요하면 호출 시점·횟수와 입력 크기 또는 대기 한도를 확인하고 한도가 없으면 그 위험도 밝힌다. [검사 목록](scripts/daemon-blocking-boundary.ts)의 해당 파일에 호출식 원문을 한 자리당 하나씩 넣고 동기가 필요한 이유를 주석으로 남긴다. 호출을 없애면 예외도 지운다.
+
 - 영속적인 문서 의미 변경은 editor-neutral Core operation이 소유한다. [ADR-0015](docs/adr/0015-shared-host-operations.md)에 따라 새 사용자 기능은 Host 공용 작업으로 정의하고 얇은 CLI command를 함께 제공한다. 비서는 [ADR-0021](docs/adr/0021-general-agent-assistant.md)에 따라 CLI와 스킬을 기본으로 쓴다. Editor 전용 interaction은 CLI parity 대상이 아니다.
 - Editor는 Markdown 의미를 따로 구현하지 않고 Core의 read model과 operation을 사용한다. CLI도 얇은 인터페이스로 유지한다.
 - Tiptap/ProseMirror 타입과 문서 모델은 `apps/editor` 안에 둔다. 하나의 문서 편집 상태를 사용한다.

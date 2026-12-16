@@ -1,7 +1,43 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { checkDaemonBlockingBoundary } from "./daemon-blocking-boundary.ts";
 import test from "node:test";
 import { checkEditorEngineBoundary } from "./editor-engine-boundary.ts";
 import { checkSourceImportBoundary } from "./source-import-boundary.ts";
+
+test("daemon blocking diagnostics identify the call and suggest asynchronous alternatives", () => {
+  const file = "apps/editor/server/example.ts";
+  for (const source of [
+    'import { readFileSync as load } from "node:fs";\nload(path);',
+    'import fs from "fs";\nfs.readFileSync(path);',
+    'import * as files from "node:fs";\nfiles.readSync(fd, bytes);',
+    'const { readFileSync: load } = require("fs");\nload(file);',
+    'const files = await import("node:fs");\nfiles.readSync(fd, bytes);',
+  ]) assert.throws(() => checkDaemonBlockingBoundary(file, source),
+    /apps\/editor\/server\/example\.ts:2: read(File)?Sync blocks the shared daemon event loop.*fs\/promises/);
+  for (const name of ["execFileSync", "execSync", "spawnSync"]) {
+    assert.throws(() => checkDaemonBlockingBoundary(file,
+      `import { ${name} as run } from "child_process"; run(command);`), /blocks.*asynchronous child_process/);
+  }
+});
+
+test("each daemon exception covers one call even after unrelated lines move", () => {
+  const file = "apps/editor/server/plugins/artifact-digest.mjs";
+  const source = "\n" + readFileSync(new URL("../" + file, import.meta.url), "utf8");
+  checkDaemonBlockingBoundary(file, source);
+  assert.throws(() => checkDaemonBlockingBoundary(file, source + "\nreadFileSync(file);"), /readFileSync blocks/);
+  assert.throws(() => checkDaemonBlockingBoundary(file, ""), /stale daemon exceptions/);
+});
+
+test("daemon checks ignore directory entries, metadata, writes, generated code and other layers", () => {
+  checkDaemonBlockingBoundary("apps/editor/server/example.ts", `
+    import fs from "node:fs";
+    const directory = fs.opendirSync(path);
+    directory.readSync();
+    if (fs.statSync(path)) fs.writeFileSync(file, "fs.readFileSync(file); spawnSync(command)");
+  `);
+  checkDaemonBlockingBoundary("apps/editor/src/example.ts", 'import fs from "fs"; fs.readFileSync(file);');
+});
 
 test("non-Editor production layers reject editor-engine imports and models", () => {
   for (const base of ["packages/core/src", "packages/cli/src", "packages/file-commit/src", "apps/desktop/src"]) {
