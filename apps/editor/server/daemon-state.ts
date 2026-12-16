@@ -87,8 +87,22 @@ export function daemonPort(channel: DaemonChannel, user = daemonUser()): number 
 export const daemonDirectory = (channel: DaemonChannel) => path.join(process.env.LITZIO_DAEMON_DIR ?? path.join(os.homedir(), brand.folders.shared, "daemon"), channel);
 
 /** OS process creation identity; an HTTP timeout is never evidence of a dead owner. */
-export function processStart(pid: number): string | undefined {
-  try { process.kill(pid, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return; throw error; }
+export function processStart(pid: number, purpose: "inspect" | "terminate" = "inspect"): string | undefined {
+  let denied: unknown;
+  try { process.kill(pid, 0); } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return;
+    // A protected PID can still have a readable creation time. Termination requires the probe to succeed.
+    if (code !== "EPERM" || purpose === "terminate") throw error;
+    denied = error;
+  }
+  const started = readProcessStart(pid);
+  // A restricted process listing may hide the PID altogether.
+  if (denied && !started) throw denied;
+  return started;
+}
+
+function readProcessStart(pid: number): string | undefined {
   if (process.platform === "win32") {
     // Keep mandatory identity queries working when optional CLI cleanup has a damaged
     // SystemRoot; never repair the caller's own environment.

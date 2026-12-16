@@ -13,7 +13,7 @@ export function verifyDaemonOwner(channel: DaemonChannel, target: DaemonRecord) 
       record.processStartedAt !== target.processStartedAt || lock.processStartedAt !== target.processStartedAt ||
       record.executable !== target.executable || record.daemonHome !== directory ||
       record.url !== `http://127.0.0.1:${daemonPort(channel)}` || record.url !== target.url ||
-      record.nonLoopback || record.roots.length || processStart(target.pid) !== target.processStartedAt) {
+      record.nonLoopback || record.roots.length || processStart(target.pid, "terminate") !== target.processStartedAt) {
     throw new Error("Cannot verify daemon ownership.");
   }
 }

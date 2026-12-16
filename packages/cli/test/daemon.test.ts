@@ -255,6 +255,9 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
         finishStop(Response.json({ error: "Stop refused" }, { status: 409 }));
         await assert.rejects(stop, /Stop refused/);
         await assert.rejects(attached.check(), /Timeout/);
+        const denied = t.mock.method(process, "kill", () => { throw Object.assign(new Error(), { code: "EPERM" }); });
+        try { await assert.rejects(attached.restartTarget(), { code: "EPERM" }); }
+        finally { denied.mock.restore(); }
         assert.equal(await attached.restartTarget(), record.instanceId);
         const lock = path.join(directory, "daemon.lock");
         const original = fs.readFileSync(lock);
@@ -429,9 +432,16 @@ test("startup preserves occupied or changing records and recovers stable damage 
   assert.ok(reused);
   await prepareDaemonStart(dir, port);
   assert.ok(!fs.existsSync(lock) && !fs.existsSync(file), "a reused PID does not own an old record");
+  const live = { ...reused, processStartedAt: processStart(process.pid) };
+  assert.ok(live.processStartedAt);
+  for (const name of [file, lock]) fs.writeFileSync(name, JSON.stringify(live));
+  const denied = t.mock.method(process, "kill", () => { throw Object.assign(new Error(), { code: "EPERM" }); });
+  assert.deepEqual(await prepareDaemonStart(dir, port), live);
+  assert.equal(fs.readFileSync(lock, "utf8"), JSON.stringify(live));
   for (const name of [file, lock]) fs.writeFileSync(name, JSON.stringify(reused));
   const refused = t.mock.fn(async () => { throw Object.assign(new Error(), { code: "ECONNREFUSED" }); });
   const discovery = await discoverDaemonForStart(dir, port, refused);
+  denied.mock.restore();
   assert.equal(refused.mock.callCount(), 1);
   assert.equal(discovery.record, undefined);
   assert.ok(!fs.existsSync(lock) && !fs.existsSync(file), "a refused connection still allows proven PID reuse cleanup");
