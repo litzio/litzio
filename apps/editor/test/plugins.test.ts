@@ -9,7 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { canonicalFilePath } from "../server/file-access.ts";
 
-import { compileSchema, SDK_VERSION, validateManifest } from "@litzio/plugin-sdk";
+import { compileSchema, SDK_VERSION, validateManifest, type PluginManifest } from "@litzio/plugin-sdk";
 import { SCREEN_CAPTURE_BASE64_LIMIT } from "../shared/screen-check.ts";
 import { PLUGIN_AUTHORING_SKILL } from "../server/plugins/authoring-skill.ts";
 import test from "node:test";
@@ -21,6 +21,7 @@ import path from "node:path";
 
 import { listPresets, presetRequest } from "../server/timeseries-presets.ts";
 import { PluginHost } from "../server/plugins/plugin-host.ts";
+import { startPluginProcess } from "../server/plugins/plugin-process.ts";
 import { createWindowRequests } from "../server/window-requests.ts";
 import { executeViewOperation } from "../server/views.ts";
 import { LOCAL_FILE_ACCESS } from "../server/file-access.ts";
@@ -1700,6 +1701,31 @@ test("a stalled write times out as uncertain; failed disposal can recover on the
   } finally {await host.close(); rmSync(root, {recursive:true, force:true});}
 });
 
+
+test("a Host stall does not time out a plugin that answered; a silent plugin still times out", async t => {
+  const root = testDirectory(t, "litzio-plugin-stall-"), timeoutMs = 1_000;
+  const entry = path.join(root, "host.mjs");
+  writeFileSync(entry, `export function activate(){return {operations:{answer:()=>Date.now(),silent:()=>new Promise(()=>{})},status:()=>({}),dispose(){}}}`);
+  let exited: Promise<{ signal: NodeJS.Signals | null } | undefined> | undefined;
+  const plugin = await startPluginProcess(entry, { contributes: { operations: [{ id: "answer" }, { id: "silent" }] } } as unknown as PluginManifest, root, {}, {},
+    { storage() {}, notification() {}, screen_channel() {}, timeseries() {} }, result => { exited = result; }, undefined, undefined, undefined, timeoutMs);
+  try {
+    // Block between event loop polls: the deadline timer then runs before the waiting reply is read.
+    const answer = plugin.operations.answer!({});
+    let resumed = 0;
+    setImmediate(() => {
+      const until = performance.now() + timeoutMs * 1.5;
+      while (performance.now() < until) { /* synchronous work blocks the Host thread */ }
+      resumed = Date.now();
+    });
+    assert.ok(Number(await answer) < resumed, "the plugin answered during the stall");
+    assert.equal(exited, undefined);
+    const started = performance.now();
+    await assert.rejects(Promise.resolve(plugin.operations.silent!({})), { kind: "timeout" });
+    assert.ok(performance.now() - started >= timeoutMs * 0.9);
+    assert.equal((await exited!)?.signal, "SIGTERM");
+  } finally { await plugin.dispose(); }
+});
 
 test("Host shutdown closes every child even when one dispose fails", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-close-")), host = new PluginHost(path.join(root, "state.json"));

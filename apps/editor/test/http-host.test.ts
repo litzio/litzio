@@ -1610,10 +1610,26 @@ test("HTTP bibliography route reads only admitted declarations within fixed Root
   assert.equal(fs.readFileSync(path.join(b, "refs.bib"), "utf8"), bib);
 });
 
+/** Real watch threads with a controlled lease clock; the threads keep their own debounce timers. */
+function folderWatchThreads(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const threads: Worker[] = [];
+  const unref = Worker.prototype.unref;
+  t.mock.method(Worker.prototype, "unref", function (this: Worker) {
+    threads.push(this);
+    unref.call(this);
+    // Only the test waits for the thread; the Host leaves it unreferenced.
+    this.ref();
+  });
+  const terminate = t.mock.method(Worker.prototype, "terminate");
+  t.after(() => Promise.all(threads.map(thread => thread.terminate())));
+  return { threads, released: () => new Set(terminate.mock.calls.map(call => call.this)).size };
+}
+
 test("folder notifications distinguish identities that collide as numbers", t => {
   const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-precision-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { released } = folderWatchThreads(t);
   const original = fs.statSync(root, { bigint: true });
   let ino = 2n ** 54n;
   assert.equal(Number(ino), Number(ino + 1n), "the replacement identities collide as numbers");
@@ -1621,74 +1637,111 @@ test("folder notifications distinguish identities that collide as numbers", t =>
     ...original, dev: options?.bigint ? original.dev : Number(original.dev),
     ino: options?.bigint ? ino : Number(ino), isDirectory: () => true,
   }));
-  let closed = 0;
-  t.mock.method(fs, "watch", () => Object.assign(new EventEmitter(), { close() { closed++; } }));
   const first = folderVersion(root, null).version;
   assert.equal(folderVersion(root, null).version, first, "the same identity retains its watch");
   ino++;
   const replacement = folderVersion(root, null).version;
-  assert.equal(closed, 1, "a distinct bigint identity releases the old watch");
+  assert.equal(released(), 1, "a distinct bigint identity releases the old watch");
   assert.notEqual(replacement, first);
   t.mock.timers.tick(15_000);
-  assert.equal(closed, 2, "the replacement watch expires too");
+  assert.equal(released(), 2, "the replacement watch expires too");
 });
 
-test("folder notifications replace a dead watch when an inode is reused", t => {
+test("folder notifications replace a dead watch when an inode is reused", async t => {
   const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-reused-"));
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(root + "-old", { recursive: true, force: true }); });
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { threads, released } = folderWatchThreads(t);
   const original = fs.statSync(root, { bigint: true });
   // Inode reuse depends on the filesystem allocator. Pin dev/ino and creation
   // time to model Linux reuse deterministically, including nanosecond precision.
   let birthtimeNs = 2n ** 54n;
   t.mock.method(fs, "statSync", () => ({ ...original, birthtimeNs, isDirectory: () => true }));
-  const watches: { notify(): void; closed: boolean }[] = [];
-  t.mock.method(fs, "watch", (_root: string, _options: fs.WatchOptions, notify: () => void) => {
-    const watch = { notify, closed: false };
-    watches.push(watch);
-    return Object.assign(new EventEmitter(), { close() { watch.closed = true; } });
-  });
   const first = folderVersion(root, null).version;
+  await once(threads[0]!, "message");
   fs.renameSync(root, root + "-old"); fs.mkdirSync(root);
   birthtimeNs++;
   const replacement = folderVersion(root, null).version;
   assert.notEqual(replacement, first, "a new creation with reused dev/ino must replace the dead watch");
-  assert.equal(watches[0]!.closed, true);
+  assert.equal(released(), 1);
+  // The old thread ends after its replacement is registered and must not release it.
+  await Promise.all([once(threads[0]!, "exit"), once(threads[1]!, "message")]);
+  const watching = folderVersion(root, null).version;
+  assert.equal(threads.length, 2);
   fs.writeFileSync(path.join(root, "external.txt"), "external");
-  watches[1]!.notify(); t.mock.timers.tick(150);
-  assert.notEqual(folderVersion(root, null).version, replacement, "the replacement watch observes subsequent writes");
+  await once(threads[1]!, "message");
+  const changed = folderVersion(root, null).version;
+  assert.notEqual(changed, watching, "the replacement watch observes subsequent writes");
   birthtimeNs = 0n;
-  const unsupported = folderVersion(root, null).version;
-  assert.equal(folderVersion(root, null).version, unsupported, "missing creation time retains dev/ino fallback");
+  folderVersion(root, null);
+  assert.equal(threads.length, 2, "missing creation time retains dev/ino fallback");
   t.mock.timers.tick(15_000);
-  assert.ok(watches.every(watch => watch.closed));
+  assert.equal(released(), 2);
 });
 
-test("folder notifications debounce versions, renew leases and release watchers", t => {
+test("folder notifications watch off the Host thread, debounce versions, renew leases and release watchers", async t => {
   const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-"));
-  t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(root + "-old", { recursive: true, force: true }); });
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let notify: () => void = () => {};
-  let closed = 0;
-  t.mock.method(fs, "watch", (_root: string, options: fs.WatchOptions, callback: () => void) => {
-    assert.equal(options.recursive, true);
-    assert.equal(options.persistent, false);
-    notify = callback;
-    return Object.assign(new EventEmitter(), { close() { closed++; } });
-  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { threads, released } = folderWatchThreads(t);
+  const hostWatch = t.mock.method(fs, "watch");
   const first = folderVersion(root, null).version;
-  notify(); t.mock.timers.tick(100); notify(); t.mock.timers.tick(100);
-  assert.equal(folderVersion(root, null).version, first, "a burst remains debounced");
-  t.mock.timers.tick(50);
-  assert.notEqual(folderVersion(root, null).version, first);
-  fs.renameSync(root, root + "-old"); fs.mkdirSync(root);
-  const replacement = folderVersion(root, null).version;
-  assert.notEqual(replacement, first);
-  assert.equal(closed, 1, "replacing the directory releases the watch of its old identity");
+  assert.equal(hostWatch.mock.callCount(), 0, "a slow change notification must not block the Host thread");
+  const thread = threads[0]!;
+  await once(thread, "message");
+  const watching = folderVersion(root, null).version;
+  assert.notEqual(watching, first, "changes made before the thread started watching are not missed");
+  fs.mkdirSync(path.join(root, "runs"));
+  const started = performance.now();
+  for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(root, "runs", `${i}.txt`), "external");
+  assert.equal(folderVersion(root, null).version, watching);
+  await once(thread, "message");
+  assert.ok(performance.now() - started >= 140, "a burst remains debounced");
+  const changed = folderVersion(root, null).version;
+  assert.notEqual(changed, watching, "nested changes are observed");
   t.mock.timers.tick(14_999);
-  assert.equal(closed, 1, "checks renew the watch lease");
+  assert.equal(released(), 0);
+  folderVersion(root, null);
+  t.mock.timers.tick(14_999);
+  assert.equal(released(), 0, "checks renew the watch lease");
   t.mock.timers.tick(1);
-  assert.equal(closed, 2, "an unused watch is closed");
+  assert.equal(released(), 1, "an unused watch is closed");
+  await once(thread, "exit");
+});
+
+test("folder notifications recover on the next check after their thread ends or fails", async t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-recovery-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { threads } = folderWatchThreads(t);
+  let version = folderVersion(root, null).version;
+  for (const end of [(thread: Worker) => void thread.terminate(), (thread: Worker) => void thread.emit("error", new Error("watch thread failed"))]) {
+    const thread = threads.at(-1)!;
+    await once(thread, "message");
+    const exited = new Promise(resolve => thread.once("exit", resolve));
+    end(thread);
+    await exited;
+    const count = threads.length, recovered = folderVersion(root, null).version;
+    assert.equal(threads.length, count + 1, "the next check starts a new watch");
+    assert.notEqual(recovered, version);
+    version = recovered;
+  }
+  await once(threads.at(-1)!, "message");
+  const watching = folderVersion(root, null).version;
+  fs.writeFileSync(path.join(root, "external.txt"), "external");
+  await once(threads.at(-1)!, "message");
+  assert.notEqual(folderVersion(root, null).version, watching);
+});
+
+test("folder notifications keep one version where the filesystem cannot be watched", async t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-unsupported-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { threads } = folderWatchThreads(t);
+  const stat = fs.statSync(root, { bigint: true });
+  // The Host sees a folder while the watch call itself fails in the thread.
+  t.mock.method(fs, "realpathSync", () => path.join(root, "unwatchable"));
+  t.mock.method(fs, "statSync", () => stat);
+  const version = folderVersion(root, null).version;
+  await once(threads[0]!, "exit");
+  assert.equal(folderVersion(root, null).version, version);
+  assert.equal(threads.length, 1);
 });
 
 

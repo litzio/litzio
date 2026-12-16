@@ -1,5 +1,6 @@
 import { withoutGitHubTokens } from "./github-token.ts";
 import { spawn } from "node:child_process";
+import { performance } from "node:perf_hooks";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { TIMESERIES_BATCH_LIMITS, PLUGIN_ERROR_KINDS, SDK_VERSION, PluginPublicError, PluginOperationError, pluginErrorKind, type PluginCli, type PluginInstance, type PluginManifest } from "@litzio/plugin-sdk";
@@ -135,6 +136,24 @@ process.on('message', async ({id, method, args, contextReply, result: contextRes
 });
 `;
 
+const RESPONSE_TIMEOUT_MS = 10_000;
+const RESPONSE_TIMEOUT_CHECKS = 40;
+
+/** Calls `expired` after `ms` of time in which this process could have received a response. */
+function responseDeadline(ms: number, expired: () => void): ReturnType<typeof setInterval> {
+  const interval = ms / RESPONSE_TIMEOUT_CHECKS;
+  let remaining = ms, checked = performance.now();
+  return setInterval(() => {
+    const now = performance.now(), elapsed = now - checked;
+    checked = now;
+    // A late check means this process was blocked. Leave that time out, and let the
+    // event loop read responses that arrived meanwhile before any later check expires.
+    if (elapsed > interval * 2) return;
+    remaining -= elapsed;
+    if (remaining <= 0) expired();
+  }, interval);
+}
+
 type PluginProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 export type PluginProcessActivationFailure = { kind: "processExit" } & PluginProcessExit;
 
@@ -147,7 +166,7 @@ const contextFailures = {
   screen_channel: { code: "screen_channel_unavailable", message: "Plugin screen signals are unavailable." },
 };
 
-export async function startPluginProcess(entry: string, manifest: PluginManifest, dataDirectory: string, settings: Record<string, unknown>, secrets: Readonly<Record<string, string>>, contextRequests: ContextRequests, failed: (exited: Promise<PluginProcessExit | undefined>) => void, artifactDirectory = path.dirname(entry), cli?: PluginCli, activation: { signal: AbortSignal; onFailure(failure: PluginProcessActivationFailure): void } | undefined = undefined): Promise<PluginInstance> {
+export async function startPluginProcess(entry: string, manifest: PluginManifest, dataDirectory: string, settings: Record<string, unknown>, secrets: Readonly<Record<string, string>>, contextRequests: ContextRequests, failed: (exited: Promise<PluginProcessExit | undefined>) => void, artifactDirectory = path.dirname(entry), cli?: PluginCli, activation: { signal: AbortSignal; onFailure(failure: PluginProcessActivationFailure): void } | undefined = undefined, responseTimeoutMs = RESPONSE_TIMEOUT_MS): Promise<PluginInstance> {
   const runtimeUrl = await hostSdkUrl();
   activation?.signal.throwIfAborted();
   const child = spawn(process.execPath, ["--input-type=module", "--eval", bootstrap], {
@@ -156,12 +175,12 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
   let sequence = 0, stopped = false, dead = false;
   let activationFailure: PluginProcessActivationFailure | undefined;
   let observedExit: PluginProcessExit | undefined;
-  const pending = new Map<number, { resolve(value: any): void; reject(error: Error): void; timer?: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<number, { resolve(value: any): void; reject(error: Error): void; timer?: ReturnType<typeof setInterval> }>();
   const exited = new Promise<PluginProcessExit | undefined>(resolve => child.once("close", () => resolve(observedExit)));
   const fail = (kind: "failed" | "timeout" = "failed") => {
     if (dead) return;
     dead = true;
-    for (const call of pending.values()) { clearTimeout(call.timer); call.reject(new PluginOperationError(kind)); }
+    for (const call of pending.values()) { clearInterval(call.timer); call.reject(new PluginOperationError(kind)); }
     pending.clear();
     // An IPC failure can arrive before exit. Invalidate the instance immediately,
     // but let the Host read the final outcome after the child has closed.
@@ -195,17 +214,17 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
     }
     const call = pending.get(message?.id);
     if (!call) return;
-    pending.delete(message.id); clearTimeout(call.timer);
+    pending.delete(message.id); clearInterval(call.timer);
     if (message.ok === true) call.resolve(message.result); else call.reject(message.publicError && typeof message.publicError.code === "string" && typeof message.publicError.message === "string" ? new PluginPublicError(message.publicError.code, message.publicError.message) : new PluginOperationError(pluginErrorKind(message.kind)));
   });
   const request = (method: string, args?: unknown) => new Promise<any>((resolve, reject) => {
     if (dead) { reject(new Error("Plugin process unavailable")); return; }
     const id = ++sequence;
     // This deadline bounds one RPC response, never an accepted background job.
-    const timer = method === "activate" ? undefined : setTimeout(() => {
+    const timer = method === "activate" ? undefined : responseDeadline(responseTimeoutMs, () => {
       fail("timeout");
       child.kill();
-    }, 10_000);
+    });
     pending.set(id, { resolve, reject, timer });
     child.send({ id, method, args }, error => { if (error) { fail(); child.kill(); } });
   });
