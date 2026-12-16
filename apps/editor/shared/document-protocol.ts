@@ -2,6 +2,7 @@ import type { BibliographySource } from "@litzio/core";
 import type {
   AdmonitionVariant,
   CodeBlockContent,
+  DocumentComparison,
   EditableDocument,
   FigureContent,
   InlineContent,
@@ -9,6 +10,7 @@ import type {
   NodePath,
 } from "@litzio/core";
 import type { ComplexTableInput, NativeDocumentErrorCode, TableCellBlock, WriteIssue } from "@litzio/core";
+import type { FileIdentity } from "./file-operations.ts";
 import type { SaveFailure } from "./save-error.ts";
 
 /** Read-only recovery mode of document-source; disk is null only for an absent file. */
@@ -259,3 +261,9 @@ export type FolderPlacesResponse = { places: FolderPlace[] };
 export type FolderCreateRequest = { parent: string; name: string };
 
 export type FolderCreateResponse = { path: string };
+
+/** Identifies the file actually written by exclusive document creation. */
+export type DocumentCreationReceipt = { path: string; source: string; revision: string; identity: FileIdentity };
+
+/** Read-only comparison of two source snapshots; the receipt names the compared revisions. */
+export type CompareResult = DocumentComparison & { before: EditableDocument; after: EditableDocument; receipt: { beforeRevision: string; afterRevision: string } };

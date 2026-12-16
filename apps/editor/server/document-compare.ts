@@ -1,7 +1,7 @@
-import { compareDocuments, getEditableDocument, parse, type DocumentComparison, type EditableDocument } from "@litzio/core";
+import { compareDocuments, getEditableDocument, parse } from "@litzio/core";
 import { textRevision } from "@litzio/file-commit";
+import type { CompareResult } from "../shared/document-protocol.ts";
 
-export type CompareResult = DocumentComparison & { before: EditableDocument; after: EditableDocument; receipt: { beforeRevision: string; afterRevision: string } };
 /** Read-only source snapshots, no file access, session, or persistent receipt. */
 
 export function executeCompareOperation(input: unknown): CompareResult {
