@@ -16,7 +16,7 @@ import { build } from "esbuild";
 import { createServer } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import { CliDiagnostics } from "../../../test/helpers/cli-diagnostics.ts";
-import { prepareDaemonStart, acquireDaemonLock, processStart, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
+import { discoverDaemonForStart, prepareDaemonStart, acquireDaemonLock, processStart, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
 
 test("daemon CLI keeps one local instance, rejects occupied ports and warns for unrestricted remote mode", async t => {
   const userA = "sid:S-1-5-21-111-222-333-1001", userB = "sid:S-1-5-21-111-222-333-1002";
@@ -425,9 +425,16 @@ test("startup preserves occupied or changing records and recovers stable damage 
   fs.writeFileSync(file, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), instanceId: "old",
     processStartedAt: "previous-generation", launcher: "desktop", productVersion: "test", protocolVersion: DAEMON_PROTOCOL,
     daemonHome: dir, executable: process.execPath, roots: [], nonLoopback: false, url: `http://127.0.0.1:${port}` }));
-  assert.ok(readDaemonRecord(dir));
+  const reused = readDaemonRecord(dir);
+  assert.ok(reused);
   await prepareDaemonStart(dir, port);
   assert.ok(!fs.existsSync(lock) && !fs.existsSync(file), "a reused PID does not own an old record");
+  for (const name of [file, lock]) fs.writeFileSync(name, JSON.stringify(reused));
+  const refused = t.mock.fn(async () => { throw Object.assign(new Error(), { code: "ECONNREFUSED" }); });
+  const discovery = await discoverDaemonForStart(dir, port, refused);
+  assert.equal(refused.mock.callCount(), 1);
+  assert.equal(discovery.record, undefined);
+  assert.ok(!fs.existsSync(lock) && !fs.existsSync(file), "a refused connection still allows proven PID reuse cleanup");
   fs.writeFileSync(file, "{");
   await prepareDaemonStart(dir, port);
   assert.equal(fs.existsSync(file), false);

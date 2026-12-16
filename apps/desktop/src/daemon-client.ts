@@ -1,5 +1,5 @@
 import { type ChildProcess } from "node:child_process";
-import { daemonChannel, startDaemonChild, daemonDirectory, daemonPort, prepareDaemonStart, readDaemonLock, inspectDaemon, readDaemonRecord, daemonRpc, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonChannel, startDaemonChild, daemonDirectory, daemonPort, discoverDaemonForStart, readDaemonLock, inspectDaemon, readDaemonRecord, daemonRpc, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 import { terminateDaemon, verifyDaemonOwner } from "./daemon-termination.ts";
 import { DAEMON_PROTOCOL, sameInstance, type DaemonHealth } from "../../editor/server/daemon-protocol.ts";
 
@@ -71,8 +71,10 @@ export class DesktopDaemon {
     }
     this.clearUnanswered();
     const port = daemonPort(this.channel);
-    let record = await prepareDaemonStart(directory, port);
+    const discovery = await discoverDaemonForStart(directory, port, record => this.inspect(record));
+    let { record } = discovery;
     if (!record) {
+      this.clearUnanswered();
       let launched: ChildProcess | undefined;
       const result = await startDaemonChild({ directory, bin: this.bin,
         args: [this.entry, "daemon", "run", "--channel", this.channel], launcher: "desktop",
@@ -85,7 +87,7 @@ export class DesktopDaemon {
       }
     }
     if (!record || record.url !== `http://127.0.0.1:${port}`) throw new Error("Expected the fixed local daemon origin. Remote and manual daemons are not Desktop targets.");
-    this.health = await this.inspect(record);
+    this.health = discovery.health ?? await this.inspect(record);
     this.record = record;
   }
   async stopExplicitly(): Promise<void> {
