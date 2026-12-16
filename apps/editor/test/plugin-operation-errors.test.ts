@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,16 +80,32 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
   manifest.secrets=[{id:'token',title:'Token',scope:'connection',required:true}];
   manifest.operations=[{id:'check',effect:'read',assistant:true,inputSchema:{type:'object',properties:{mode:{type:'string'}},required:['mode'],additionalProperties:false},outputSchema:{type:'string'}},{id:'write',effect:'write',inputSchema:{},outputSchema:{}}];
   writeFileSync(manifestFile,JSON.stringify(manifest));
-  writeFileSync(path.join(directory,'host.mjs'),`import {PluginPublicError} from '@litzio/plugin-sdk';export function activate(c){return {operations:{check:({mode})=>{if(mode==='secret')throw new PluginPublicError('safe_code',c.secrets.token);if(mode==='public')throw new PluginPublicError('invalid_group','Use a group ID from list-groups.');if(mode==='raw')throw new Error('internal-path stack-private');if(mode==='output')return 42;return 'ok'},write:()=>{throw new PluginPublicError('invalid_group','Check group ID.')}},status:()=>({available:true,message:'Ready'}),dispose(){}}}`);
+  writeFileSync(path.join(directory,'host.mjs'),`import {PluginPublicError} from '@litzio/plugin-sdk';export function activate(c){return {operations:{ping:()=>1,check:({mode})=>{if(mode==='secret')throw new PluginPublicError('safe_code',c.secrets.token);if(mode==='public')throw new PluginPublicError('invalid_group','Use a group ID from list-groups.');if(mode==='raw')throw new Error('internal-path stack-private');if(mode==='output')return 42;return 'ok'},write:()=>{throw new PluginPublicError('invalid_group','Check group ID.')}},status:()=>({available:true,message:'Ready'}),dispose(){}}}`);
   await host.invoke('register',{directory});
   const record=(await host.list())[0]!;
   await host.invoke('trust',{id:record.id,registrationId:record.registrationId});await host.invoke('enable',{id:record.id});
+  // Count actual SDK compilations after activation, including undeclared screen handlers.
+  const { Ajv } = createRequire(import.meta.resolve('@litzio/plugin-sdk'))('ajv');
+  const compile = t.mock.method(Ajv.prototype, 'compile');
+  const counts = [];
+  for (const operation of ['check', 'ping']) {
+    compile.mock.resetCalls();
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await host.invokeOperation(record.id+'.'+operation, {mode:'ok'}, undefined, record.id)).receipt.outcome, 'success');
+    }
+    counts.push(compile.mock.callCount());
+  }
+  compile.mock.restore();
+  assert.deepEqual(counts, [2, 1]);
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
   const origin=`http://127.0.0.1:${(server.address() as any).port}`;
   const invoke=async(input:unknown,action='invoke')=>{
     const response=await fetch(origin+'/api/plugins',{method:'POST',headers:{'Content-Type':'application/json',Connection:'close'},body:JSON.stringify({action,plugin:record.id,operation:record.id+'.check',input})});
     assert.equal(response.status,200);return response.json();
   };
+  const [missing, wrong] = await Promise.all([invoke({}), invoke({mode:123})]);
+  assert.match(missing.inputIssues[0].reason, /missing/);
+  assert.notEqual(wrong.inputIssues[0].reason, missing.inputIssues[0].reason);
   for(const action of ['invoke','screen-invoke']){
     const result=await invoke({mode:'public'},action);assert.equal(result.code,'invalid_group');assert.equal(result.message,result.error);assert.equal(result.receipt.outcome,'failure');assert.equal(result.receipt.operation,record.id+'.check');
     for(const mode of ['raw','output']) {const masked=await invoke({mode},action);assert.equal(masked.error,generic);assert.ok(!JSON.stringify(masked).includes('private'));}
