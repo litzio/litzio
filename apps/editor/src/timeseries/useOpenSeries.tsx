@@ -8,7 +8,7 @@ import { splitDocumentPath } from "../shell/document-path.ts";
 import { isScreenPath } from "../views/screen-path.ts";
 import { fileActionMatchDepth } from "../../shared/plugin-file-actions.ts";
 import { useRef, useState } from "react";
-import { getHostClient, type HostClient } from "../host-client.ts";
+import { getHostClient, sameHostAddress, type HostClient } from "../host-client.ts";
 import type { TabPlacement } from "../document-tabs.ts";
 import type { ViewTab } from "../views/view-page.ts";
 import { inspect as seriesInfo, QueryError, readers, memory, type Reader } from "./api.ts";
@@ -30,7 +30,7 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
     if (disabled || client !== getHostClient()) return;
     const ticket = ++pending.current;
     const current = () => ticket === pending.current && client === getHostClient();
-    const existing = latestViewTabs.current.find(tab => tab.series?.path === path && tab.client === client);
+    const existing = latestViewTabs.current.find(tab => tab.series?.path === path && sameHostAddress(tab.client, client));
     const source = { path, client };
     const file = splitDocumentPath(path);
     const cancel = () => show(undefined);

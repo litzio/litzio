@@ -165,6 +165,11 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await route.fulfill({response,json});
   };
   await page.route('**/api/timeseries',partial);
+  await page.route('**/api/plugin-screens', route => route.fulfill({json:{
+    screens:[{plugin:'fixture.plot',id:'main',title:'Plot',entry:'screen.jsx',primary:true,codeRevision:'1',
+      fileActions:[{id:'plot',label:'Plot signals',extensions:['.csv'],screenId:'main',icon:'FileText',openByDefault:false}]}],
+    receipt:{outcome:'success'},
+  }}));
   await row('plot.csv').click();
   const voltage = page.getByRole('row',{name:/Voltage/}).getByRole('cell');
   await expect(voltage).toHaveText(['3','5','2','1','1','1','1']);
@@ -173,10 +178,24 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   const current = page.getByRole('row',{name:/Current/}).getByRole('cell');
   await expect(current).toHaveText(['4','6','2','2','2','2','2']);
   await polling;
+  // Only the original progress reply should stay pending while we reopen the file.
+  await page.unroute('**/api/timeseries',partial);
+  const plotAction = async () => {
+    await page.getByRole('button',{name:'File actions',exact:true}).click();
+    await expect(page.getByRole('menuitem',{name:'Plot signals',exact:true})).toBeVisible();
+    await page.keyboard.press('Escape');
+  };
+  await plotAction();
+  await page.evaluate(async () => (await import('/src/host-client.ts')).setDesktopHost('/'));
+  await viewerTab('Reading.pdf').click();
+  await row('plot.csv').click();
+  await expect(viewerTab('plot.csv')).toHaveAttribute('aria-selected','true');
+  await expect(viewerTab('plot.csv')).toHaveCount(1);
+  await plotAction();
+  await page.unroute('**/api/plugin-screens');
   await renameViewer('plot.csv','trace','trace.csv');
   await expect(current).toHaveText(['4','6','2','2','2','2','2']);
   release();
-  await page.unroute('**/api/timeseries',partial);
   await row('trace.csv').dragTo(row('trash-target'));
   await expect(row('trash-target')).toHaveAttribute('aria-expanded','true');
   await expect(page.getByLabel('Graph 2',{exact:true})).toBeVisible();

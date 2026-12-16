@@ -125,6 +125,11 @@ export let hostConnection = createHostConnection();
 /** Inject the same single-connection contract before mounting browser fixtures. */
 export function setHostConnection(connection: ReturnType<typeof createHostConnection>): void { hostConnection = connection; }
 
+/** Document and file tabs survive a reconnect to the same address. Screens also require their instance. */
+export function sameHostAddress(a: HostClient | undefined, b: HostClient): boolean {
+  return a?.url("/") === b.url("/");
+}
+
 let release: ((client: HostClient) => void) | undefined;
 export const desktopReady = typeof window !== "undefined" && window.litzioDesktop
   ? new Promise<HostClient>(resolve => { release = resolve; }) : Promise.resolve(createHostClient("/"));
@@ -138,7 +143,7 @@ function bindLocalConnection(): HostClient {
   let address = connectedLocal;
   void binding.then(client => { address = client; });
   const assertCurrent = () => {
-    if (address && connectedLocal && address.url("/") !== connectedLocal.url("/")) throw new HostConnectionChangedError();
+    if (address && connectedLocal && !sameHostAddress(address, connectedLocal)) throw new HostConnectionChangedError();
   };
   return {
     assertCurrent,

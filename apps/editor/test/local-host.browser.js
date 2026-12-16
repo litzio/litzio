@@ -1,5 +1,5 @@
 // Local daemon observation remains usable after remote registration UI is removed.
-async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assistantFixture }) => {
+async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshots, brand, openPath, assistantFixture }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const health = await page.evaluate(async()=>({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL,productVersion:'test'}));
   await page.route('**/daemon/health',route=>route.fulfill({json:health}));
@@ -10,7 +10,7 @@ async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assist
     await initial;
     return route.fulfill(online ? {json:{fileDeletion:'trash',pluginSdkVersion,identity:{runAs:'Fixture account'}}} : {status:503,json:{error:'Local Host unavailable'}});
   });
-  await page.addInitScript(({version,prefix}) => {
+  const bridge = await page.context().addInitScript(({version,prefix}) => {
     localStorage.setItem(prefix+'.theme','light');localStorage.setItem(prefix+'.uiLanguage','en');
     const connection=()=>Promise.resolve({url:location.origin,productVersion:version,desktopVersion:version});
     window.litzioDesktop={hostConnection:connection,reconnectDaemon:connection,startup:async()=>({}),
@@ -93,6 +93,13 @@ async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assist
   await page.getByRole('button',{name:'Close assistant',exact:true}).click();
   await openPath(page, assistantFixture.document);
   const originalTab = await page.locator('[data-document-tab][data-active=true]').getAttribute('data-document-tab');
+  const dirty = {name:'document.md, Unsaved changes',exact:true};
+  await page.locator('.document-editor:visible p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Before reconnect.');
+  const tab = page.getByRole('tab',dirty);
+  await expect(tab).toBeVisible();
+  const move = page.getByRole('menuitem',{name:'Move to new window',exact:true});
   const replacement = 'http://replacement.invalid';
   let replacementWrites = 0;
   await page.route(replacement+'/**',async route=>{
@@ -104,6 +111,9 @@ async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assist
     await route.fulfill({response,headers:{...response.headers(),...cors}});
   });
   await page.evaluate(async url=>(await import('/src/host-client.ts')).setDesktopHost(url),replacement);
+  await tab.click({button:'right'});
+  await expect(move).toBeDisabled();
+  await page.keyboard.press('Escape');
   const row=page.getByRole('treeitem',{name:'document.md',exact:true});
   await row.click({button:'right'});
   await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
@@ -117,4 +127,20 @@ async (page, { closeSettingsDialog, expect, screenshots, brand, openPath, assist
   await expect(page.locator(`[data-document-tab="${originalTab}"]`)).toHaveCount(1);
   await fileName.press('Escape');
   await page.evaluate(async url=>(await import('/src/host-client.ts')).setDesktopHost(url),origin);
+  await expect(status).toHaveText('Connected');
+  await tab.click({button:'right'});
+  await expect(move).toBeEnabled();
+  const popup = page.waitForEvent('popup');
+  await move.click();
+  const child = await popup;
+  try {
+    await expect(child.locator('.document-editor')).toContainText('Before reconnect.');
+    await expect(tab).toHaveCount(0);
+    await child.getByRole('tab',dirty).click({button:'right'});
+    await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
+    await expect(tab).toBeVisible();
+  } finally {
+    await bridge.dispose();
+    if (!child.isClosed()) await child.close();
+  }
 }
