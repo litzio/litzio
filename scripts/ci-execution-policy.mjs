@@ -50,6 +50,7 @@ const desktopBuildInputs = new Set([
 
   ...['packages/cli', 'packages/core', 'packages/file-commit',
     'apps/editor'].map(path => `${path}/tsconfig.json`),
+  'apps/editor/tsconfig.client.json',
 ]);
 const desktopBuildInput = path => desktopBuildInputs.has(path) || path.startsWith('apps/editor/public/licenses/');
 // Build-only inputs that determine installed SDK/plugin supply or copied sample payload.

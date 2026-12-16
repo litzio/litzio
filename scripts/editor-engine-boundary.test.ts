@@ -77,6 +77,20 @@ test("approved Host reuse and imports within a package remain allowed", () => {
   checkSourceImportBoundary("packages/core/src/example.ts", 'const parser = import ("./myst/parse.ts");');
 });
 
+test("Editor UI rejects every import form of Host code and keeps using shared contracts", () => {
+  const file = "apps/editor/src/shell/example.tsx";
+  for (const source of [
+    'import { start } from "../../server/http.ts";',
+    'import type { Receipt } from "../../server/document-create.ts";',
+    'export { start } from "../../server/http.ts";',
+    'const host = import("../../server/http.ts");',
+    'const host = require("../../server/http.ts");',
+    'import type { Receipt } from "@/../server/document-create.ts";',
+  ]) assert.throws(() => checkSourceImportBoundary(file, source), /Editor UI must not import Host code.*apps\/editor\/shared/, source);
+  checkSourceImportBoundary(file, 'import type { CompareResult } from "../../shared/document-protocol.ts";');
+  checkSourceImportBoundary(file, 'import { Button } from "@/components/ui/button.tsx";');
+});
+
 test("existing source boundary violations remain rejected", () => {
   assert.throws(() => checkSourceImportBoundary("packages/core/src/example.ts", 'import { render } from "../../../apps/editor/src/render.ts";'));
   assert.throws(() => checkSourceImportBoundary("packages/plugin-sdk/src/example.ts", 'export * from "react/jsx-runtime";'), /Plugin SDK UI dependency/);

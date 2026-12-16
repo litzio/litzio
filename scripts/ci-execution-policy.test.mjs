@@ -342,7 +342,8 @@ test('lifecycle scope keeps representative Beta and removal but selects full for
     'apps/editor/public/licenses/Shadcn-copied-source.txt',
     'apps/editor/public/licenses/index.html',
     ...['packages/cli', 'packages/core', 'packages/file-commit',
-      'apps/editor'].map(path => `${path}/tsconfig.json`)];
+      'apps/editor'].map(path => `${path}/tsconfig.json`),
+    'apps/editor/tsconfig.client.json'];
   for (const file of buildInputs) {
     assert.equal(selectJobs('pull_request', [file]).update, false, file);
     assert.equal(selectJobs('pull_request', [representative[0], file]).fullLifecycle, true, file);
@@ -400,7 +401,7 @@ test('layout scope promotes shell/native/style and unknown inputs independently 
     'apps/editor/src/ui-message.ts', 'apps/editor/src/AssistantSettings.tsx', 'apps/editor/src/App.tsx',
     'apps/editor/src/AssistantSettings.tsx', 'apps/editor/src/preferences.ts',
     'apps/editor/src/components/CopyButton.tsx', 'packages/cli/scripts/build.ts',
-    'apps/editor/tsconfig.json',
+    'apps/editor/tsconfig.json', 'apps/editor/tsconfig.client.json',
     'apps/editor/test/layout-rules.browser.js', 'apps/editor/test/desktop-updates.browser.js',
     'apps/desktop/src/main.ts', 'apps/desktop/src/preload.ts', 'apps/desktop/package.json',
     'apps/desktop/test/packaged/caption-pixels.ts', 'pnpm-lock.yaml', 'unknown/new-input.ts'];

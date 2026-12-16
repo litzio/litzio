@@ -14,9 +14,11 @@ export function checkSourceImportBoundary(file: string, source: string): void {
   const sdk = owner === "packages/plugin-sdk";
 
   for (const specifier of importSpecifiers(source)) {
+    const editorUi = isWithin(file, "apps/editor/src");
     const target = /^(?:\.\.?(?:\/|$))/.test(specifier)
       ? path.posix.join(path.posix.dirname(file), specifier)
-      : undefined;
+      // The Editor tsconfig maps "@/*" to its renderer source.
+      : editorUi && specifier.startsWith("@/") ? path.posix.join("apps/editor/src", specifier.slice(2)) : undefined;
     const dependency = `${file} imports ${specifier}`;
     if (sdk && (/^(?:react|@tiptap|prosemirror)/.test(specifier) || target && isWithin(target, "apps"))) {
       throw new Error(`Plugin SDK UI dependency; use UI-neutral APIs in the SDK: ${dependency}`);
@@ -24,6 +26,9 @@ export function checkSourceImportBoundary(file: string, source: string): void {
     if (target === undefined) continue;
     if (isEditorHost(file) && isWithin(target, "apps/editor/src")) {
       throw new Error(`Host and shared code must keep UI-independent dependencies in apps/editor/server or apps/editor/shared: ${dependency}`);
+    }
+    if (editorUi && isWithin(target, "apps/editor/server")) {
+      throw new Error(`Editor UI must not import Host code; put shared contracts in apps/editor/shared: ${dependency}`);
     }
     if (isWithin(target, owner)) continue;
     // AGENTS.md defines the root brand.ts as shared product configuration.
