@@ -202,12 +202,21 @@ async (page, { openPath, reloadDocument, activeDocument, expect, removeTabFixtur
   await page.setViewportSize({width:640,height:900});
   const hiddenTab = page.getByRole('tab',{name:/^technical-1.md,/});
   await hiddenTab.focus();
-  const listLeft = await hiddenTab.evaluate(node => {
+  await expect(page.getByRole('button', {name:/^Hidden tabs:/})).toBeVisible();
+  await expect(hiddenTab).toBeInViewport({ratio:1});
+  const {listLeft, scrollLeft} = await hiddenTab.evaluate(node => {
     const list = node.closest('.document-tabs');
     list.scrollLeft = list.scrollWidth;
-    return list.getBoundingClientRect().left;
+    return {listLeft:list.getBoundingClientRect().left, scrollLeft:list.scrollLeft};
   });
   check((await hiddenTab.boundingBox()).x < listLeft, 'Expected a clipped tab');
+  const screens = page.waitForResponse(response => response.url().endsWith('/api/plugin-screens')
+    && response.ok() && response.request().postDataJSON()?.action === 'screens');
+  await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+  await (await screens).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await hiddenTab.evaluate(node => node.closest('.document-tabs').scrollLeft),
+    'Refreshing plugin screens moved the tab list').toBe(scrollLeft);
   await page.keyboard.press('Delete');
   await expect(dialog).toBeVisible();
   await expect.poll(async()=>Math.abs((await dialog.boundingBox()).x-listLeft)).toBeLessThan(1);

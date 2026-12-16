@@ -1990,7 +1990,10 @@ The fixed count button reuses the shared file/action DropdownMenu. Its 28px targ
 leaves room for tab identity at 640px; overflowing tabs use 4px internal padding
 and gaps, and their lists yield the horizontal inset
 while retaining a 1px end gutter for rounded browser scroll extents. Active-tab
-reveal uses actual fractional bounds and scrolls only its own tablist. Same-name
+reveal uses actual fractional bounds and scrolls only its own tablist. Each group
+reveals its selected tab when selection, tab membership, order or list width
+changes. Other renders preserve horizontal scrolling. Resizing an individual tab
+keeps an already visible selection in view without bringing a hidden one back. Same-name
 labels, dirty state, close, move and open-right operations remain unchanged.
 At 640px the existing minimum-group-width rule merges groups; overflow is also
 verified independently in two groups at 1280px, without changing that rule.
