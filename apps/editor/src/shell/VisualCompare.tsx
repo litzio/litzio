@@ -1,5 +1,5 @@
 import { isSessionPlaceholder, type TiptapJSON } from "../tiptap-document.ts";
-import type { DocumentFileResponse } from "../../shared/document-protocol.ts";
+import type { CompareResult, DocumentFileResponse } from "../../shared/document-protocol.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import { comparisonDescription, comparisonSummary } from "../comparison-description.ts";
 import { Component, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -7,7 +7,6 @@ import { DocumentEditor } from "../DocumentEditor.tsx";
 import type { EditableDocument } from "@litzio/core";
 import type { HostClient } from "../host-client.ts";
 import { HostClientContext } from "../host-context.tsx";
-import type { CompareResult } from "../../server/document-compare.ts";
 import type { Comparison } from "./SourceCompare.tsx";
 import { comparisonRows } from "../comparison-rows.ts";
 import { layoutSlots, type ComparisonLayout } from "../comparison-layout.ts";

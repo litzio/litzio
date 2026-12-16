@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { parse, serialize } from "@litzio/core";
 import { createFile, textRevision } from "@litzio/file-commit";
+import type { DocumentCreationReceipt } from "../shared/document-protocol.ts";
 import { fileIdentity } from "../shared/file-operations.ts";
 import { accessPath, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { resolveDocumentPath } from "./document-path.ts";
@@ -21,7 +22,7 @@ export async function createDocumentFromAuthoring(
   return { ...publishDocumentSourceFile(requestedPath, authored.source, access), inputs: authored.inputs };
 }
 
-function publishDocumentSourceFile(requestedPath: string, source: string, access: FileAccess) {
+function publishDocumentSourceFile(requestedPath: string, source: string, access: FileAccess): DocumentCreationReceipt {
   if (!requestedPath?.trim()) throw new Error("document path is required");
   const file = resolveDocumentPath(requestedPath, access, true);
   try { if (!statSync(path.dirname(file)).isDirectory()) throw new Error(); }
@@ -33,5 +34,3 @@ function publishDocumentSourceFile(requestedPath: string, source: string, access
   }
   return { path: file, source, revision: textRevision(source), identity: fileIdentity(statSync(accessPath(file, access), { bigint: true })) };
 }
-
-export type DocumentCreationReceipt = ReturnType<typeof createDocumentSourceFile>;

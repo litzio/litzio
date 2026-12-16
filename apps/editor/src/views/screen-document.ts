@@ -1,5 +1,5 @@
 import type { AuthoredDocumentRequest } from "@litzio/plugin-sdk";
-import type { DocumentCreationReceipt } from "../../server/document-create.ts";
+import type { DocumentCreationReceipt } from "../../shared/document-protocol.ts";
 import type { HostClient } from "../host-client.ts";
 import { isScreenPath } from "./screen-path.ts";
 
