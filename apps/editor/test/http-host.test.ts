@@ -1613,17 +1613,18 @@ test("HTTP bibliography route reads only admitted declarations within fixed Root
 /** Real watch threads with a controlled lease clock; the threads keep their own debounce timers. */
 function folderWatchThreads(t: TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const threads: Worker[] = [];
+  const threads: Worker[] = [], listening: boolean[] = [];
   const unref = Worker.prototype.unref;
   t.mock.method(Worker.prototype, "unref", function (this: Worker) {
     threads.push(this);
+    listening.push(this.listenerCount("message") > 0);
     unref.call(this);
     // Only the test waits for the thread; the Host leaves it unreferenced.
     this.ref();
   });
   const terminate = t.mock.method(Worker.prototype, "terminate");
   t.after(() => Promise.all(threads.map(thread => thread.terminate())));
-  return { threads, released: () => new Set(terminate.mock.calls.map(call => call.this)).size };
+  return { threads, listening, released: () => new Set(terminate.mock.calls.map(call => call.this)).size };
 }
 
 test("folder notifications distinguish identities that collide as numbers", t => {
@@ -1681,15 +1682,17 @@ test("folder notifications replace a dead watch when an inode is reused", async 
 test("folder notifications watch off the Host thread, debounce versions, renew leases and release watchers", async t => {
   const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const { threads, released } = folderWatchThreads(t);
+  fs.mkdirSync(path.join(root, "runs"));
+  const { threads, listening, released } = folderWatchThreads(t);
   const hostWatch = t.mock.method(fs, "watch");
   const first = folderVersion(root, null).version;
   assert.equal(hostWatch.mock.callCount(), 0, "a slow change notification must not block the Host thread");
+  // Adding a message listener references the thread again.
+  assert.deepEqual(listening, [true], "the thread is unreferenced after its message listener is attached");
   const thread = threads[0]!;
   await once(thread, "message");
   const watching = folderVersion(root, null).version;
   assert.notEqual(watching, first, "changes made before the thread started watching are not missed");
-  fs.mkdirSync(path.join(root, "runs"));
   const started = performance.now();
   for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(root, "runs", `${i}.txt`), "external");
   assert.equal(folderVersion(root, null).version, watching);
@@ -1705,6 +1708,17 @@ test("folder notifications watch off the Host thread, debounce versions, renew l
   t.mock.timers.tick(1);
   assert.equal(released(), 1, "an unused watch is closed");
   await once(thread, "exit");
+});
+
+test("folder notifications do not keep an idle process alive until the lease expires", async t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), "litzio-watch-exit-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const script = `const { folderVersion } = await import(${JSON.stringify(new URL("../server/folder-watch.ts", import.meta.url).href)});
+    const started = performance.now(); folderVersion(${JSON.stringify(root)}, null);
+    process.once("beforeExit", () => console.log(performance.now() - started));`;
+  const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { windowsHide: true });
+  // Desktop waits 10 seconds for a normal shutdown; the lease lasts 15.
+  assert.ok(Number(stdout) > 0 && Number(stdout) < 10_000, `the process stayed alive for ${stdout.trim()}ms`);
 });
 
 test("folder notifications recover on the next check after their thread ends or fails", async t => {

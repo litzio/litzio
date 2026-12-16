@@ -56,13 +56,14 @@ export function folderVersion(requestedRoot: string | undefined, access: FileAcc
     } };
     try {
       thread = new Worker(watchThread, { eval: true, execArgv: [], workerData: { root, debounceMs: DEBOUNCE_MS } });
-      thread.unref();
       thread.on("message", () => { current.version = randomUUID(); });
       // A failed watch is released here and started again by the next check. A normal
       // end means watching is unsupported: the version stays and the browser's
       // periodic/focus fallback refreshes the folder.
       thread.on("error", dispose);
       thread.on("exit", code => { if (code) dispose(); });
+      // Last: adding a message listener references the thread again.
+      thread.unref();
     } catch { /* Without a thread the browser still has its periodic/focus fallback. */ }
     entry = current;
     watches.set(root, entry);
