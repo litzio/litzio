@@ -1,13 +1,32 @@
 import type { ScreenCheck } from "../../shared/screen-check.ts";
 import { useEffect, useRef, useState } from "react";
 import { hostConnection, type HostClient } from "../host-client.ts";
-import { viewRequest, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
+import { viewRequest, type ViewResult, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
+
+export type ScreenCatalog = { client: HostClient; screens: ViewScreen[]; onRepeat: Set<() => void> };
+type Notifications = { client: HostClient; items: HostPluginNotification[]; updates: PluginUpdate[]; initial: boolean };
+type Observation = { catalog?: ScreenCatalog; notifications?: Notifications };
+
+export function observeScreens(previous: Observation, client: HostClient, value: ViewResult, initial: boolean) {
+  const screens = value.screens ?? [], items = value.notifications ?? [], updates = value.updates ?? [];
+  const { catalog, notifications } = previous;
+  return {
+    catalog: catalog?.client === client && JSON.stringify(catalog.screens) === JSON.stringify(screens)
+      ? catalog : { client, screens, onRepeat: new Set<() => void>() },
+    notifications: notifications?.client === client && notifications.initial === initial &&
+      JSON.stringify(notifications.items) === JSON.stringify(items) && JSON.stringify(notifications.updates) === JSON.stringify(updates)
+      ? notifications : { client, items, updates, initial },
+  };
+}
+
 export function useViewScreens(windowId: string | undefined, onCheck: (request: ScreenCheck, screens: ViewScreen[], client: HostClient) => void) {
   const receive = useRef(onCheck);
   receive.current = onCheck;
-  const [catalog, setCatalog] = useState<{ client: HostClient; screens: ViewScreen[] }>();
-  const [notifications, setNotifications] = useState<{ client: HostClient; items: HostPluginNotification[]; updates: PluginUpdate[]; initial: boolean }>();
+  const [catalog, setCatalog] = useState<ScreenCatalog>();
+  const [notifications, setNotifications] = useState<Notifications>();
   useEffect(() => {
+    let last: Observation = {};
+    const clearCatalog = () => { last.catalog = undefined; setCatalog(undefined); };
     let controller: AbortController;
     let refreshing = false;
     let requested = false;
@@ -19,16 +38,19 @@ export function useViewScreens(windowId: string | undefined, onCheck: (request: 
       controller = new AbortController();
       const signal = controller.signal;
       const client = availableClient();
-      if (!client) { refreshing = false; setCatalog(undefined); return; }
+      if (!client) { refreshing = false; clearCatalog(); return; }
       refreshing = true;
       const receiver = windowId ? { openWindow: windowId, openTake: document.visibilityState === "visible" } : {};
       void viewRequest(client, { action: "screens", screenCode: false, ...receiver }, signal).then(value => {
         if (signal.aborted) return;
-        setCatalog({ client, screens: value.screens ?? [] });
-        setNotifications({ client, updates: value.updates ?? [], items: value.notifications ?? [], initial });
+        const next = observeScreens(last, client, value, initial);
+        if (next.catalog !== last.catalog) setCatalog(next.catalog);
+        else for (const retry of next.catalog.onRepeat) retry();
+        if (next.notifications !== last.notifications) setNotifications(next.notifications);
+        last = next;
         initial = false;
         if (value.check && windowId) receive.current(value.check, value.screens ?? [], client);
-      }).catch(() => { if (!signal.aborted) setCatalog(undefined); }).finally(() => {
+      }).catch(() => { if (!signal.aborted) clearCatalog(); }).finally(() => {
         if (signal.aborted) return;
         refreshing = false;
         if (requested) { requested = false; refresh(); }

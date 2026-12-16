@@ -12,6 +12,37 @@ import { createAssetHost, chooseHostImage } from "../src/image-assets.ts";
 import { createAssistantRequest } from "../src/assistant-api.ts";
 import { resolveFigureSource } from "../src/node-views/figure-view.tsx";
 import { saveScreenDocument } from "../src/views/screen-document.ts";
+import { observeScreens } from "../src/views/view-screens.ts";
+
+test("screen polls retain equal observations only within one client and deliver notification changes", () => {
+  const client = createHostClient("http://local");
+  const value = {
+    screens: [{ plugin: "fixture", id: "main", title: "Fixture", icon: "File", primary: true, entry: "main.jsx", codeRevision: "1" }],
+    notifications: [{ plugin: "fixture", name: "Fixture", occurrence: "1", id: "notice", message: "Hello", severity: "info" as const }],
+    updates: [{ id: "fixture", name: "Fixture", version: "2", contentId: "a" }],
+  };
+  const first = observeScreens({}, client, value, true);
+  const next = observeScreens(first, client, structuredClone(value), false);
+  assert.equal(first.notifications.initial, true);
+  assert.equal(next.notifications.initial, false);
+  assert.equal(next.catalog, first.catalog);
+  const repeat = observeScreens(next, client, structuredClone(value), false);
+  assert.equal(repeat.catalog, next.catalog);
+  assert.equal(repeat.notifications, next.notifications);
+
+  const changed = structuredClone(value);
+  changed.screens[0]!.codeRevision = "2";
+  changed.notifications[0]!.occurrence = "2";
+  const updated = observeScreens(repeat, client, changed, false);
+  assert.deepEqual(updated.catalog.screens, changed.screens);
+  assert.deepEqual(updated.notifications.items, changed.notifications);
+  const upgrade = observeScreens(updated, client, { ...changed, updates: [] }, false);
+  assert.deepEqual(upgrade.notifications.updates, []);
+  assert.equal(upgrade.catalog, updated.catalog);
+  const replacement = observeScreens(updated, createHostClient("http://local"), changed, false);
+  assert.notEqual(replacement.catalog, updated.catalog);
+  assert.notEqual(replacement.notifications, updated.notifications);
+});
 
 test("screen document saves require opened folders and do not replay failures", async () => {
   const requests: unknown[] = [];
