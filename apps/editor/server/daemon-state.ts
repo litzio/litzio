@@ -117,11 +117,12 @@ export function processStart(pid: number): string | undefined {
   return execFileSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim() || undefined;
 }
 
+const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: DaemonIdentity & { processStartedAt: string }) =>
+  sameInstance(a, b) && a.processStartedAt === b.processStartedAt;
+
 /** Start/reconnect or installation preparation: no background restart or process killing. */
 export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): boolean {
   const lock = path.join(directory, "daemon.lock"), file = path.join(directory, "instance.json");
-  const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: DaemonIdentity & { processStartedAt: string }) =>
-    sameInstance(a, b) && a.processStartedAt === b.processStartedAt;
   const readExpectedRecord = () => {
     const record = readDaemonRecord(directory);
     if (expected && record && (!sameOwner(record, expected) || record.executable !== expected.executable)) {
@@ -183,6 +184,32 @@ function parseLock(bytes: string) {
 export function readDaemonLock(directory: string) {
   try { return parseLock(fs.readFileSync(path.join(directory, "daemon.lock"), "utf8")); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+}
+
+/** A verified local response needs no stale cleanup or synchronous OS creation-time lookup. */
+export async function discoverDaemonForStart(directory: string, port: number,
+  inspect: (record: DaemonRecord) => Promise<DaemonHealth>,
+): Promise<{ record: DaemonRecord | undefined; health?: DaemonHealth }> {
+  let record, lock;
+  try {
+    lock = readDaemonLock(directory);
+    record = readDaemonRecord(directory);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  if (!record || !lock || !sameOwner(record, lock) || record.url !== `http://127.0.0.1:${port}` ||
+      record.protocolVersion !== DAEMON_PROTOCOL || record.nonLoopback || record.roots.length) {
+    return { record: await prepareDaemonStart(directory, port) };
+  }
+
+  const result = await inspect(record).then(health => ({ health }), error => ({ error }));
+  if ("health" in result && sameOwner(result.health, record)) return { record, health: result.health };
+
+  const current = await prepareDaemonStart(directory, port);
+  // A stalled generation has already consumed its health deadline. Only probe a replacement.
+  if (!current || !sameOwner(current, record)) return { record: current };
+  if ("error" in result) throw result.error;
+  return { record: current, health: result.health };
 }
 
 /** Only startup can recover malformed discovery. Status and installation remain read-only for damaged data. */
