@@ -1,12 +1,12 @@
 import type { ScreenCheck } from "../../shared/screen-check.ts";
 import { useEffect, useRef, useState } from "react";
 import { hostConnection, type HostClient } from "../host-client.ts";
-import { viewRequest, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
+import { viewRequest, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
 export function useViewScreens(windowId: string | undefined, onCheck: (request: ScreenCheck, screens: ViewScreen[], client: HostClient) => void) {
   const receive = useRef(onCheck);
   receive.current = onCheck;
   const [catalog, setCatalog] = useState<{ client: HostClient; screens: ViewScreen[] }>();
-  const [notifications, setNotifications] = useState<{ client: HostClient; items: HostPluginNotification[]; initial: boolean }>();
+  const [notifications, setNotifications] = useState<{ client: HostClient; items: HostPluginNotification[]; updates: PluginUpdate[]; initial: boolean }>();
   useEffect(() => {
     let controller: AbortController;
     let refreshing = false;
@@ -25,7 +25,7 @@ export function useViewScreens(windowId: string | undefined, onCheck: (request: 
       void viewRequest(client, { action: "screens", screenCode: false, ...receiver }, signal).then(value => {
         if (signal.aborted) return;
         setCatalog({ client, screens: value.screens ?? [] });
-        setNotifications({ client, items: value.notifications ?? [], initial });
+        setNotifications({ client, updates: value.updates ?? [], items: value.notifications ?? [], initial });
         initial = false;
         if (value.check && windowId) receive.current(value.check, value.screens ?? [], client);
       }).catch(() => { if (!signal.aborted) setCatalog(undefined); }).finally(() => {
@@ -58,6 +58,7 @@ export function useViewScreens(windowId: string | undefined, onCheck: (request: 
     screenCatalog: hostConnection.get().state === "connected" && catalog?.client === client ? catalog : undefined,
     // Preserve the last observation through transient loss so dismissed causes stay hidden.
     initialNotifications: notifications?.initial,
+    pluginUpdates: !client || notifications?.client === client ? notifications?.updates ?? [] : [],
     pluginNotifications: !client || notifications?.client === client ? notifications?.items ?? [] : [],
   };
 }

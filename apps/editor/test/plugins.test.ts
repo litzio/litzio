@@ -3211,10 +3211,13 @@ test("web sources follow file redirects and apply verified bundles through the H
   mkdirSync(directory);
   mkdirSync(source);
   const id = "fixture.web-catalog";
+  let hold: ((response: import("node:http").ServerResponse) => void) | undefined;
+  const warnings: string[] = [];
   const routes: string[] = [];
   const server = createServer((request, response) => {
     const route = request.url ?? "";
     routes.push(route);
+    if (hold && route === "/assets/plugins.json") return hold(response);
     const file = route.split("/").at(-1)!;
     if (route.startsWith("/latest/download/")) {
       response.writeHead(302, { Location: "/tag/download/" + file }).end();
@@ -3233,6 +3236,7 @@ test("web sources follow file redirects and apply verified bundles through the H
     if (server.listening) {
       const closed = once(server, "close");
       server.close();
+      server.closeAllConnections();
       await closed;
     }
     removeTestDirectory(root);
@@ -3281,16 +3285,58 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal((await invoke("publish", { installed: id, to: added.sourceId })).code, "source_read_only");
 
   const officialSettings = path.join(root, "official", "settings.json");
-  officialHost = new PluginHost(officialSettings, { defaultPluginSource: url, productVersion: "1.0.0",
+  officialHost = new PluginHost(officialSettings, { warn: message => warnings.push(message), defaultPluginSource: url, productVersion: "1.0.0",
     authoringDirectory: path.join(root, "official", "authoring"),
     storageDirectory: path.join(root, "official", "storage"), dataDirectory: path.join(root, "official", "data") });
   const officialShow = await officialHost.invoke("source-show", { source: added.sourceId }) as any;
   assert.equal(officialShow.official, true);
   assert.equal(officialShow.plugins[0].sha256, first.sha256);
+  // The first daemon pass has no remote targets, even with an official source configured.
+  const local = lifecycleFixture(root, "fixture.local-only");
+  await officialHost.invoke("register", { directory: local });
+  const before = routes.length;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  officialHost.startUpdateChecks();
+  officialHost.startUpdateChecks();
+  t.mock.timers.tick(15_000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(routes.length, before);
+  assert.equal((await officialHost.list())[0]!.update, undefined);
+  await officialHost.invoke("unregister", { id: "fixture.local-only" });
   const officialInstall = await officialHost.invoke("install", { id, source: officialShow.sourceId }) as any;
   assert.equal(officialInstall.receipt.outcome, "success", JSON.stringify(officialInstall));
 
   const second = await publish("2.0.0");
+  const waitUntil = async (condition: () => boolean) => {
+    const limit = Date.now() + 5000;
+    while (!condition() && Date.now() < limit) await new Promise(resolve => setImmediate(resolve));
+    assert.ok(condition());
+  };
+  const interval = 6 * 60 * 60_000;
+  const checkAt = (ms: number) => {
+    routes.length = 0;
+    t.mock.timers.tick(ms - 1);
+    assert.equal(routes.length, 0);
+    t.mock.timers.tick(1);
+  };
+  checkAt(interval);
+  await waitUntil(() => !!officialHost!.viewUpdates().length);
+  assert.deepEqual(officialHost.viewUpdates(), [{ id, name: "Web fixture", version: "2.0.0", contentId: second.sha256 }]);
+  hold = response => response.writeHead(503).end();
+  checkAt(interval);
+  await waitUntil(() => warnings.some(message => message.includes(id)));
+  assert.equal(officialHost.viewUpdates()[0]?.contentId, second.sha256);
+  let pending: import("node:http").ServerResponse | undefined;
+  hold = response => { pending = response; };
+  checkAt(30 * 60_000);
+  await waitUntil(() => !!pending);
+  hold = undefined;
+  const manual = await officialHost.invoke("check-updates", { id }) as any;
+  assert.equal(manual.receipt.outcome, "success");
+  const sent = once(pending!, "finish");
+  pending!.end(JSON.stringify({ formatVersion: 1, plugins: [first] }));
+  await sent;
+  t.mock.timers.reset();
   const mirrorTarget = path.join(root, "mirror");
   mkdirSync(mirrorTarget);
   const unrelated = { ...JSON.parse(JSON.stringify(first)), id: "fixture.unrelated", file: first.file.replace(id, "fixture.unrelated") };
@@ -3355,9 +3401,11 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal((await host.list())[0]!.version, "1.0.0");
   assert.equal((await invoke("update", { id })).receipt.outcome, "success");
   assert.equal((await host.list())[0]!.version, "2.0.0");
+  assert.equal(officialHost.viewUpdates()[0]?.contentId, second.sha256);
   const officialUpdate = await officialHost.invoke("update", { id }) as any;
   assert.equal(officialUpdate.receipt.outcome, "success", JSON.stringify(officialUpdate));
   assert.equal((await officialHost.list())[0]!.version, "2.0.0");
+  assert.deepEqual(officialHost.viewUpdates(), []);
   assert.equal(existsSync(officialSettings + ".sources"), false);
   await publish("3.0.0", "9.0.0");
   assert.equal((await invoke("update", { id })).code, "host_version_required");
@@ -3368,6 +3416,7 @@ test("web sources follow file redirects and apply verified bundles through the H
   const checked = await invoke("check-updates", {});
   assert.equal(checked.updates.find((item: any) => item.id === id).code, "host_version_required");
   assert.equal(checked.updates.find((item: any) => item.id === other).available, false);
+  assert.deepEqual(host.viewUpdates(), []);
   const successfulReads = routes.filter(route => route === "/assets/plugins.json").length;
   fs.unlinkSync(path.join(source, "plugins.json"));
   routes.length = 0;
@@ -3375,10 +3424,22 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(failed.receipt.outcome, "failure");
   assert.deepEqual(failed.updates.map((item: any) => item.code), ["catalog_missing", "catalog_missing"]);
   assert.deepEqual([successfulReads, routes.filter(route => route === "/assets/plugins.json").length], [1, 1]);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  hold = response => { pending = response; };
+  pending = undefined;
+  host.startUpdateChecks();
+  checkAt(15_000);
+  await waitUntil(() => !!pending);
+  t.mock.timers.reset();
+  const aborted = once(pending!, "close");
+  await host.close();
+  await aborted;
   const closed = once(server, "close");
   server.close();
+  // After observing cancellation, close any idle replacement socket opened by fetch.
+  server.closeAllConnections();
   await closed;
-  assert.equal((await invoke("source-show", { source: url })).code, "source_unavailable");
+  assert.equal((await officialHost.invoke("source-show", { source: url }) as any).code, "source_unavailable");
 });
 
 test("folder sources publish and apply immutable bundles while retaining the running registration on failure", async t => {

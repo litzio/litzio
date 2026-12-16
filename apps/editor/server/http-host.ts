@@ -215,6 +215,9 @@ export async function startHttpHost(options: HttpHostOptions) {
   let closing: Promise<void> | undefined;
   return {
     server,
+    startPluginUpdateChecks() {
+      services.plugins?.host?.startUpdateChecks();
+    },
     roots: access?.roots ?? [],
     url: external ?? `http://${authority(host, address.port)}`,
     close(): Promise<void> { return closing ??= (async () => {

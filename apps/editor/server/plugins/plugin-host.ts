@@ -229,7 +229,9 @@ export class PluginHost {
   private loaded = new Map<string, Loaded>();
   private processes = new Map<string, PluginInstance>();
   private errors = new Map<string, { error: string; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true }>();
-  private updates = new Map<string, { installationId: string; check: UpdateCheck }>();
+  private updateController?: AbortController;
+  private updateTimer?: ReturnType<typeof setTimeout>;
+  private updates = new Map<string, { installationId: string; check: UpdateCheck; name: string; contentId?: string }>();
   private applyAttempts = new Map<string, PluginApplyProgress>();
   private serial: Promise<unknown> = Promise.resolve();
   private closed = false;
@@ -924,12 +926,70 @@ export class PluginHost {
       return await this.applySource(replace ? "replace" : action, canonicalFilePath(plugin), { expectedId: id, origin: { catalog: { sourceId, entry } }, attempt, progress });
     } finally { await rm(stage, { recursive: true, force: true }); }
   }
+  startUpdateChecks() {
+    if (this.closed || this.updateController) return;
+    this.updateController = new AbortController();
+    const { signal } = this.updateController;
+    const schedule = (delay: number) => {
+      if (!signal.aborted) this.updateTimer = setTimeout(run, delay);
+    };
+    const run = async () => {
+      let failed = false;
+      try {
+        const github = this.github.forOperation(signal);
+        const entryFor = this.sources.updateEntries(signal);
+        // Snapshot before any I/O, including for later entries sharing a slow catalog.
+        const previous = new Map(this.updates);
+        for (const [id, record] of Object.entries(this.installed)) {
+          if (signal.aborted) return;
+          const current = this.installed[id];
+          if (!("installationId" in record) || !(record.catalog || record.github) ||
+              !current || !("installationId" in current) || current.installationId !== record.installationId ||
+              previous.get(id) !== this.updates.get(id)) continue;
+          const check = await this.checkUpdate(id, github, entryFor, signal);
+          if (check.error && !check.sourceSha256 && !signal.aborted) {
+            failed = true;
+            this.warn(`Plugin update check failed: plugin=${id} reason=${check.code ?? check.error}`);
+          }
+        }
+      } catch {
+        failed = true;
+        if (!signal.aborted) this.warn("Plugin update check failed");
+      }
+      schedule(failed ? 30 * 60_000 : 6 * 60 * 60_000);
+    };
+    schedule(15_000);
+  }
+
+  viewUpdates() {
+    return [...this.updates].flatMap(([id, { installationId, check, name, contentId }]) => {
+      const record = this.installed[id];
+      return record && "installationId" in record && record.installationId === installationId &&
+        contentId && check.available && !check.error ? [{ id, name, version: check.sourceVersion, contentId }] : [];
+    });
+  }
+
   /** New content means the source differs from what this registration last applied, whatever its version text says. */
-  private async checkUpdate(id: string, source: GitHubSource, entryFor: ReturnType<PluginSources["updateEntries"]>): Promise<UpdateCheck> {
+  private async checkUpdate(id: string, source: GitHubSource, entryFor: ReturnType<PluginSources["updateEntries"]>, background?: AbortSignal): Promise<UpdateCheck> {
     const record = this.record(id);
     if (!("installationId" in record)) return { currentVersion: null, sourceVersion: null, available: false, error: PLUGIN_SOURCE_READD_REQUIRED };
-    let currentVersion: string | null = null;
-    try { currentVersion = (await this.installedArtifact(id, record)).manifest.version ?? null; } catch { /* list reports the installed copy */ }
+    const previous = this.updates.get(id);
+    let name = id, currentVersion: string | null = null;
+    try {
+      const { manifest } = await this.installedArtifact(id, record);
+      currentVersion = manifest.version ?? null;
+      name = manifest.name ?? id;
+    } catch { /* list reports the installed copy */ }
+    background?.throwIfAborted();
+    const save = (check: UpdateCheck, contentId?: string) => {
+      const current = this.installed[id];
+      // An incompatible entry is a successful read. Keep its reason for Settings.
+      if (background && (background.aborted || (check.error && !contentId) ||
+          this.updates.get(id) !== previous || !current || !("installationId" in current) ||
+          current.installationId !== record.installationId)) return check;
+      this.updates.set(id, { installationId: record.installationId, check, name, contentId });
+      return check;
+    };
     let check: UpdateCheck;
     if (record.catalog) {
       currentVersion = record.catalog.entry.version;
@@ -942,17 +1002,16 @@ export class PluginHost {
         const issue = catalogError(error);
         check = { currentVersion, sourceVersion: null, available: false, code: issue.code, error: issue.message };
       }
-      this.updates.set(id, { installationId: record.installationId, check });
-      return check;
+      return save(check, check.sourceSha256);
     }
     if (record.github) {
       // Even a local installation follows its manifest repository for updates.
       try {
         const { target } = await this.githubTarget(source, id, record.github);
         check = { currentVersion, sourceVersion: target.version, available: target.tree !== record.github.tree, track: target.track };
+        return save(check, target.tree);
       } catch (error) { check = { currentVersion, sourceVersion: null, available: false, error: error instanceof GitHubSourceError ? error.message : "GitHub update check failed." }; }
-      this.updates.set(id, { installationId: record.installationId, check });
-      return check;
+      return save(check);
     }
     try {
       if (!record.sourceDirectory) throw new Error(PLUGIN_SOURCE_UNAVAILABLE);
@@ -962,8 +1021,7 @@ export class PluginHost {
       try { sourceVersion = validateManifest(readArtifactJson(path.join(directory, "litzio-plugin.json"))).version ?? null; } catch { /* update reports diagnostics */ }
       check = { currentVersion, sourceVersion, available };
     } catch { check = { currentVersion, sourceVersion: null, available: false, error: PLUGIN_SOURCE_UNAVAILABLE }; }
-    this.updates.set(id, { installationId: record.installationId, check });
-    return check;
+    return save(check);
   }
   private async disable(id: string, attempt?: ManagementAttempt) {
     this.disabling.add(id);
@@ -1523,6 +1581,7 @@ export class PluginHost {
           delete next[id];
           this.save(next);
           this.installed = next;
+          this.updates.delete(id);
           for (const [requestId, attempt] of this.applyAttempts) {
             if ((attempt.action === "update" || attempt.action === "reload") && attempt.target === id) this.applyAttempts.delete(requestId);
           }
@@ -1614,6 +1673,8 @@ export class PluginHost {
   }
   stopActivations() {
     this.closed = true;
+    clearTimeout(this.updateTimer);
+    this.updateController?.abort();
     for (const id of this.activating.keys()) this.cancelActivation(id);
   }
   async close() {

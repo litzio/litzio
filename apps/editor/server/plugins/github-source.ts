@@ -38,14 +38,15 @@ export class GitHubSource {
   constructor(
     private readonly api = process.env.LITZIO_GITHUB_API_URL || "https://api.github.com",
     private readonly testCredentials?: { env: NodeJS.ProcessEnv; cliToken(): Promise<string | undefined> },
+    private readonly signal?: AbortSignal,
   ) {}
 
-  forOperation() { return new GitHubSource(this.api, this.testCredentials); }
+  forOperation(signal?: AbortSignal) { return new GitHubSource(this.api, this.testCredentials, signal); }
 
   private async readToken() {
     if (!this.testCredentials && new URL(this.api).origin !== "https://api.github.com") return undefined;
     const env = this.testCredentials?.env ?? process.env;
-    const cliToken = this.testCredentials?.cliToken ?? cliGitHubToken;
+    const cliToken = this.testCredentials?.cliToken ?? (() => cliGitHubToken(this.signal));
     return env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim() || (await cliToken().catch(() => undefined))?.trim() || undefined;
   }
 
@@ -59,6 +60,7 @@ export class GitHubSource {
       if (token) headers.set("Authorization", `Bearer ${token}`);
       // Node fetch drops Authorization on cross-origin redirects, including codeload.github.com.
       signal = AbortSignal.timeout(timeout);
+      if (this.signal) signal = AbortSignal.any([this.signal, signal]);
       response = await fetch(`${this.api.replace(/\/+$/, "")}/${route}`, { headers, signal });
     } catch {
       const message = "Unable to reach GitHub. Check the network connection.";
