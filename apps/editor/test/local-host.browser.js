@@ -14,10 +14,10 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
     localStorage.setItem(prefix+'.theme','light');localStorage.setItem(prefix+'.uiLanguage','en');
     const connection=()=>Promise.resolve({url:location.origin,productVersion:version,desktopVersion:version});
     window.litzioDesktop={hostConnection:connection,reconnectDaemon:connection,startup:async()=>({}),
-      setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:()=>{},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'},seenUpdate:null}),
+      setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:pending=>{window.pendingWork=pending;},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'},seenUpdate:null}),
       launchAtLogin:async()=>null,
       daemonInfo:async()=>({state:'running',url:location.origin,launcher:'desktop',productVersion:version,protocolVersion:'1',pid:1,startedAt:'2026-11-18T00:00:00Z',daemonHome:'daemon-home',executable:'litzio',roots:[],nonLoopback:false}),cliIntegration:async()=>({status:'off'}),
-      onUpdateState:()=>()=>{},onRestartCheck:()=>()=>{}};
+      onUpdateState:()=>()=>{},onRestartCheck:check=>{window.restartCheck=check;return ()=>{delete window.restartCheck;};}};
   },{version:health.productVersion,prefix:brand.storagePrefix});
   await page.reload();
   const status=page.locator('.activity-bar-status .host-status');
@@ -136,9 +136,16 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   try {
     await expect(child.locator('.document-editor')).toContainText('Before reconnect.');
     await expect(tab).toHaveCount(0);
+    // Commit the primary shell while the detached document is dirty.
+    await page.getByRole('button',{name:'Collapse Explorer'}).click();
+    await expect(page.getByRole('button',{name:'Expand Explorer'})).toBeVisible();
+    expect(await child.evaluate(()=>window.pendingWork)).toBe(true);
+    expect(await page.evaluate(()=>window.restartCheck().ok)).toBe(false);
+    expect(await page.evaluate(()=>window.pendingWork)).toBe(false);
     await child.getByRole('tab',dirty).click({button:'right'});
     await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
     await expect(tab).toBeVisible();
+    expect(await page.evaluate(()=>window.pendingWork)).toBe(true);
   } finally {
     await bridge.dispose();
     if (!child.isClosed()) await child.close();

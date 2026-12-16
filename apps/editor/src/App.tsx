@@ -57,6 +57,7 @@ import type { SaveComparison } from "./shell/SaveCompare.tsx";
 import { SaveDisplayError } from "./save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
 import { RecoveryList, RecoveryPrompt } from "./shell/Recovery.tsx";
+import { flushSync } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { DocumentEditorHandle } from "./DocumentEditor.tsx";
 import { DocumentTab, type EditorSession } from "./DocumentTab.tsx";
@@ -1156,7 +1157,9 @@ function EditorApp() {
         if (item.target.kind !== "document" || getHostClient().url("/") !== host ||
             item.target.path !== handoff.snapshot.file.path || openedTab(latestTabs.current, item.target.path)) return false;
         detachedTabs.current.delete(token);
-        addHandoff(handoff);
+        // The child closes as soon as receive returns. Publish the new owner's guard first.
+        if (desktop) flushSync(() => addHandoff(handoff));
+        else addHandoff(handoff);
         return true;
       },
       closed(token, child, preserve) {
@@ -2296,8 +2299,9 @@ function EditorApp() {
     return allTabsPendingWork(sessions.current.values(), operationRef.current && !waitingForAddress()) ??
       (screenUnsavedRef.current.size ? i18n.t("Save or discard changes in open plugin screens before continuing.") : null);
   }
+  const awaitingRestore = () => !tabsRestored && !waitingForAddress();
   restartCheck.current = () => {
-    if (!tabsRestored && !waitingForAddress()) return { ok: false, reason: i18n.t("The editor is not ready.") };
+    if (awaitingRestore()) return { ok: false, reason: i18n.t("The editor is not ready.") };
     const reason = localPendingWork() ??
       [...detachedTabs.current.values()].map(item => childPendingWork(item.child)).find(Boolean);
     return reason ? { ok: false, reason } : { ok: true };
@@ -2305,8 +2309,8 @@ function EditorApp() {
   const reportedPendingWork = useRef<boolean | null>(null);
   useLayoutEffect(() => {
     if (!desktop) return;
-    // Child sessions report in layout effects; include hidden tabs and unapplied drafts.
-    const pending = !restartCheck.current().ok;
+    // Desktop combines window reports. A detached tab can save or close without rendering here.
+    const pending = awaitingRestore() || Boolean(localPendingWork());
     if (reportedPendingWork.current === pending) return;
     desktop.reportPendingWork(pending);
     reportedPendingWork.current = pending;
