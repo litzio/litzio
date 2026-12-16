@@ -77,7 +77,7 @@ import {
 } from "./editor-schema.tsx";
 import { appliedDocument, freshBlockPath, toTiptapDocument, type TiptapJSON } from "./tiptap-document.ts";
 import { MARKDOWN_INPUT_RULES } from "./markdown-input-rules.ts";
-import { currentOutlineItem, documentOutline, documentTargets, sameOutline, type DocumentOutline, type NavigationList, type OutlineItem } from "./outline.ts";
+import { currentOutlineItem, documentOutline, documentTargets, sameOutline, type DocumentOutline, type NavigationList, type OutlineItem, type PositionedOutlineItem } from "./outline.ts";
 import { documentEnd, runHistoryShortcut } from "./document-interaction.ts";
 import { EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Mark } from "@tiptap/pm/model";
@@ -95,7 +95,7 @@ function insertMenuItem(item: { id: string; label: string; group: string; hint?:
 
 export type DocumentEditorHandle = {
   getDocument(): TiptapJSON;
-  getSnapshot(): EditorSnapshot;
+  getSnapshot(mode?: "recovery"): EditorSnapshot;
   /** Let the New dialog hand focus to the newly mounted editor through Base UI. */
   getFocusTarget(): HTMLElement | null;
   canUndo(): boolean;
@@ -222,6 +222,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   const brokenReferences = useRef(new Map<string, ReferenceTarget>());
   const tableDeletionDocument = useRef<Editor["state"]["doc"] | null>(null);
   const saved = useRef<TiptapJSON | null>(null);
+  // Save, rollback and image rename replace the baseline, never mutate it.
+  const savedApplied = useRef<{ document: TiptapJSON; text: string } | null>(null);
   const onDraftChangeRef = useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
   const activeDrafts = useRef(new Map<string, { kind: DraftKind; path: string }>());
@@ -639,8 +641,14 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   // Keep the opening snapshot and its locators for the lifetime of the editor. Save
   // acknowledges the submitted snapshot; tail cleanup happens before capture.
   if (editor && saved.current === null) saved.current = editorDocumentJSON(editor.state);
-  const hasDocumentChanges = (currentApplied?: string) => Boolean(editor && (currentApplied ?? JSON.stringify(appliedDocument(editorDocumentJSON(editor.state)))) !==
-    JSON.stringify(appliedDocument(saved.current!)));
+  const hasDocumentChanges = (currentApplied?: string) => {
+    if (!editor) return false;
+    const baseline = saved.current!;
+    if (savedApplied.current?.document !== baseline) {
+      savedApplied.current = { document: baseline, text: JSON.stringify(appliedDocument(baseline)) };
+    }
+    return (currentApplied ?? JSON.stringify(appliedDocument(editorDocumentJSON(editor.state)))) !== savedApplied.current.text;
+  };
 
   function setReferenceStyle(style: ReferenceStyle): void {
     if (!editor?.isEditable) return;
@@ -805,9 +813,10 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       },
       focusEnd,
       openFind() { findBar.current?.open(); },
-      getSnapshot() {
+      getSnapshot(mode) {
         if (!editor || !saved.current) throw new Error("Editor is not ready");
-        return structuredClone({ editorDocument: editorDocumentJSON(editor.state), savedDocument: saved.current });
+        const snapshot = { editorDocument: editorDocumentJSON(editor.state), savedDocument: saved.current };
+        return mode === "recovery" ? snapshot : structuredClone(snapshot);
       },
       getDocument() {
         if (!editor) {
@@ -886,7 +895,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       if (revealed.current && Math.abs(viewport.scrollTop - revealed.current.scrollTop) > 1) revealed.current = null;
       const bounds = viewport.getBoundingClientRect();
       // All three lists share the existing reading line, pin and scroll/update/resize lifecycle.
-      const track = (items: OutlineItem[]): NavigationList => {
+      const track = (items: PositionedOutlineItem[]): NavigationList => {
         const tops = items.map(item => {
           const element = editor.view.nodeDOM(item.pos);
           return element instanceof HTMLElement && !element.classList.contains("heading-fold-hidden")

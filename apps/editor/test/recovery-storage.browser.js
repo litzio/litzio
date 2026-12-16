@@ -198,6 +198,14 @@ async page => {
     live = null; recorder.edit(false);
     const cleanKey = 'litzio.recoveryClean.v2.a';
     const staleClean = localStorage.getItem(cleanKey);
+    // A checkpoint can become dirty without another edit. IndexedDB now performs
+    // the snapshot clone, so its synchronous rejection must preserve the clean ACK.
+    live = snapshot('uncloneable checkpoint');
+    live.editor.savedDocument.invalid = () => {};
+    await recorder.flush();
+    check(errors.some(error => error.includes('DataCloneError')), 'Checkpoint clone failure was swallowed');
+    check(staleClean !== null && localStorage.getItem(cleanKey) === staleClean, 'Clone failure cleared the clean acknowledgement');
+    errors = [];
     live = snapshot('dirty committed after the old clean acknowledgement'); recorder.edit(); await wait();
     localStorage.setItem(cleanKey, staleClean);
     check((await list())[0]?.recoveryText === 'dirty committed after the old clean acknowledgement', 'Reappearing clean metadata deleted newer committed work');

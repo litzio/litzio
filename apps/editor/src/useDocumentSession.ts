@@ -397,19 +397,25 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
     setImageChoice(null);
   }
 
-  function getSnapshot(): DocumentSessionSnapshot {
+  function buildSnapshot(mode?: "recovery"): DocumentSessionSnapshot {
     if (!isCurrent() || !editorRef.current) throw new Error("Editor is not ready");
-    return structuredClone({
+    return {
       file: { kind: "native", bibliographyRoot, ...(bibliography ? { bibliography: { declarations: bibliography.declarations } } : {}), path: openedPathRef.current, document, source: sessionBase.current.source, revision: sourceRevision.current, normalizationPending, endnotesInPlace: sessionBase.current.savedEdits !== undefined || !endnotesMove },
-      editor: editorRef.current.getSnapshot(),
+      editor: editorRef.current.getSnapshot(mode),
       ...(sessionBase.current.savedEdits ? { savedEdits: sessionBase.current.savedEdits } : {}),
-    });
+    };
+  }
+
+  function getSnapshot(): DocumentSessionSnapshot {
+    return structuredClone(buildSnapshot());
   }
 
   captureRef.current = () => {
     const pending = pendingSave.current;
     if (!isCurrent() || (!pending && !editorRef.current?.hasDocumentChanges())) return null;
-    const snapshot = getSnapshot();
+    // Fresh wrappers allow checkpoint overrides. IndexedDB put clones the nested
+    // values synchronously in this same write turn, before control returns.
+    const snapshot = buildSnapshot("recovery");
     if (pending) {
       snapshot.file.revision = pending.previousRevision;
       snapshot.savedEdits = pending.checkpoint.previousEdits;

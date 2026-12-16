@@ -16,17 +16,19 @@ export function InlineMathView({ node, editor, getPos, updateAttributes, selecte
   const anchor = useRef<HTMLSpanElement>(null);
   const value = String(node.attrs.value ?? "");
   const [editing, setEditing] = useState(false);
-  const canEdit = useEditorState({ editor, selector: ({ editor: current }) => {
+  // Closed views have no edit controls to refresh. Resolve their live position on entry.
+  const canEditHere = () => {
     const pos = getPos();
-    return !!current && typeof pos === "number" && canEditEndnoteAt(current.state, pos);
-  } });
+    return typeof pos === "number" && canEditEndnoteAt(editor.state, pos);
+  };
+  const canEdit = useEditorState({ editor, selector: () => editing && canEditHere() });
   const rendered = renderEquation(value, false);
   const open = () => {
-    if (!editor.isEditable || !canEdit || editing) return;
+    if (!editor.isEditable || editing || !canEditHere()) return;
     setEditing(true);
   };
   usePropertyEntry(anchor, open);
-  const position = getPos();
+  const position = editing ? getPos() : undefined;
   const endnoteOwner = typeof position === "number" ? endnoteAt(editor.state, position) : null;
   const path = typeof position === "number" ? String(editor.state.doc.resolve(position).node(1).attrs.sourcePath) : "";
   const onDraftChange = editor.extensionManager.extensions.find(extension => extension.name === "inlineMath")?.options.onDraftChange as DraftListener | undefined;

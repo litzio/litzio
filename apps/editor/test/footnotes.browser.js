@@ -500,6 +500,23 @@ async (page, { screenshots = false, openPath, reloadDocument, expect, recoveryRe
   await page.keyboard.press('Escape');
   assert(await richNote.getAttribute('aria-readonly') === 'true', 'Escape returns the definition to read-only');
   assert(await editor.evaluate(element => JSON.stringify(element.editor.getJSON())) === originalState, 'Property entry changed the document');
+  // Move the atom out of its definition and undo both clipboard steps.
+  await richNote.getByTestId('endnote-edit').click();
+  await inlineMath.click();
+  await page.keyboard.press('Control+x');
+  await inlineMath.waitFor({state: 'detached'});
+  const bodyParagraph = editor.getByText('Body resumes between the notes.', {exact: true});
+  await bodyParagraph.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+v');
+  await editor.locator('p.paragraph .inline-math-rendered .katex-html').dblclick();
+  await page.getByTestId('inline-math-cancel').click();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.getByRole('button', {name: 'Settings', exact: true}).focus();
+  await inlineMath.dblclick();
+  assert(await page.getByTestId('inline-math-properties').count() === 0, 'Undo restored editable math in a read-only note');
+  assert(await editor.evaluate(element => JSON.stringify(element.editor.getJSON())) === originalState, 'Undo did not restore the original math');
   // The region's decorative label is not a heading: the Outline lists the document's one heading.
   // At the default 1280px viewport the Outline is an explicit overlay.
   await page.getByRole('button',{name:'Outline',exact:true}).click();
