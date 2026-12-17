@@ -93,7 +93,7 @@ test("PNG assets have portable paths, unique names, and request-scoped rollback"
   assert.equal(fs.readFileSync(doc, "utf8"), nativeSource("# Images\n\nKeep this text.\n"));
 });
 
-test("Host filenames sanitize hints, retain Korean, use MIME, skip sequence gaps and never overwrite", t => {
+test("Host filenames sanitize hints, retain Korean, use MIME, skip sequence gaps and never overwrite", async t => {
   const { root, doc, assets } = fixture(t);
   const create = (name: string) => createImageAsset(doc, "image/png", PNG, key, undefined, name);
   assert.throws(() => create("bad\ud800.png"), /Unicode/);
@@ -121,7 +121,7 @@ test("Host filenames sanitize hints, retain Korean, use MIME, skip sequence gaps
   rollbackImageAsset({ documentPath: doc, ...percent }, key);
   assert.equal(fs.existsSync(path.resolve(root, percent.path)), false);
   const created = create("rollback.png");
-  renameFile({ root, path: path.resolve(root, created.path), name: "renamed" });
+  await renameFile({ root, path: path.resolve(root, created.path), name: "renamed" });
   rollbackImageAsset({ documentPath: doc, ...created }, key); // Never follows the rename.
   assert.deepEqual(fs.readFileSync(path.join(assets, "renamed.png")), PNG);
   fs.writeFileSync(path.resolve(root, created.path), "replacement");

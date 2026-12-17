@@ -1512,7 +1512,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const input: MoveFileRequest = { root, path: target, destinationFolder, expectedRevision: options.get("--if-revision") };
       const host = options.get("--host");
       if (!host) {
-        process.stdout.write(JSON.stringify(renameFile(input)) + "\n");
+        process.stdout.write(JSON.stringify(await renameFile(input)) + "\n");
         return 0;
       }
       const origin = parseHostOrigin(host);

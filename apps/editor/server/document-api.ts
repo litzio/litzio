@@ -134,15 +134,18 @@ export function saveDocumentFile(
   return { markdown: saved.markdown, revision: saved.revision, normalizedLineCount, path: filePath, ...(changed ? { blocks: describeBlocks(saved.document, changed) } : {}) };
 }
 
-/** Windows refuses to replace a file that a reader still holds open, so a read takes its turn
- * with the saves of that file. The path is checked again because the turn can come later. */
+/** Windows refuses to replace a file that a reader still holds open, so a task reading the file
+ * takes its turn with the saves of that file. The turn can come later: check the path in the task. */
+async function inSaveOrderOf<T>(filePath: string, access: FileAccess, thread: DocumentThread | undefined, task: () => Promise<T>): Promise<T> {
+  if (!thread) return task();
+  let target: string;
+  try { target = canonicalFilePath(accessPath(filePath, access)); }
+  catch { return task(); } // The task itself reports an invalid, missing or inaccessible file.
+  return thread.inSaveOrder(target, task);
+}
+
 async function readDocumentBytes(filePath: string, access: FileAccess, thread?: DocumentThread, create = false): Promise<Buffer> {
-  const read = async () => readFile(accessPath(filePath, access, create));
-  if (!thread) return read();
-  let target = filePath;
-  try { target = canonicalFilePath(filePath); }
-  catch { /* The read itself reports a missing or inaccessible file. */ }
-  return thread.inSaveOrder(target, read);
+  return inSaveOrderOf(filePath, access, thread, async () => readFile(accessPath(filePath, access, create)));
 }
 
 async function openEditorFile(
@@ -383,7 +386,7 @@ export async function handleDocumentRequest(
           try { previous = canonicalFilePath(accessPath(request.path, access)); }
           catch { /* The file operation reports invalid rename targets. */ }
         }
-        const result = renameFile(request as FileRelocationRequest, access);
+        const result = await inSaveOrderOf(request?.path, access, documents, () => renameFile(request as FileRelocationRequest, access));
         if (previous && services?.highlights) {
           try { await services.highlights.relocate(previous, canonicalFilePath(result.path)); }
           catch { result.highlightChoiceWarning = true; }
@@ -408,7 +411,8 @@ export async function handleDocumentRequest(
       if (req.method === "GET") {
         sendJson(res, 200, suggestSaveAs({ root: query.get("root") ?? "", path: query.get("path") ?? "", extension: query.get("extension") ?? "" }, access));
       } else if (req.method === "POST") {
-        sendJson(res, 200, await saveFileAs(JSON.parse(await readBody(req)), access));
+        const request = JSON.parse(await readBody(req));
+        sendJson(res, 200, await inSaveOrderOf(request?.path, access, documents, () => saveFileAs(request, access)));
       } else { res.statusCode = 405; res.end(); }
     } catch (error) { failure(error); }
     return;

@@ -8,7 +8,7 @@ import { randomUUID, X509Certificate } from "node:crypto";
 import { folderVersion } from "../server/folder-watch.ts";
 import { listenForFetch, startFetchServer } from "../../../test/helpers/fetch-server.ts";
 import { nativeSource } from "./helpers/document.ts";
-import { getEditableDocument, machineNodes, parse } from "@litzio/core";
+import { getEditableDocument, machineNodes, parse, serialize } from "@litzio/core";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createServer, request } from "node:http";
@@ -1073,11 +1073,12 @@ test("HTTP document reads and saves of one file take turns, and a save cancelled
   // Pause one asynchronous Host read with its file still open, as a slow disk would.
   const readFile = fs.promises.readFile;
   let holdNext: ((release: () => void) => void) | undefined;
+  let heldFile = file;
   t.mock.method(fs.promises, "readFile", async (...args: Parameters<typeof readFile>) => {
-    const observed = args[0] === file ? holdNext : undefined;
+    const observed = args[0] === heldFile ? holdNext : undefined;
     if (!observed) return readFile(...args);
     holdNext = undefined;
-    const handle = await fs.promises.open(file);
+    const handle = await fs.promises.open(heldFile);
     try {
       await new Promise<void>(release => observed(release));
       return await handle.readFile();
@@ -1112,6 +1113,39 @@ test("HTTP document reads and saves of one file take turns, and a save cancelled
   assert.equal((await (await opening).json()).source, "Opening.");
   assert.equal((await saving).status, 200);
   assert.equal(fs.readFileSync(file, "utf8"), "Saved.");
+
+  // A move also reads its source, so the save runs first or finds the file moved, never half-way.
+  const folder = path.join(a, "moved");
+  fs.mkdirSync(folder);
+  const revision = documentRevision("Saved.");
+  const movingRead = holdRead();
+  const moving = send("/api/file", "PATCH", { root: a, path: file, destinationFolder: folder, expectedRevision: revision });
+  const finishMoving = await movingRead;
+  const late = send("/api/document", "POST", { ...request("Late."), revision });
+  const whileMoving = await Promise.race([late.then(() => "settled"), delay(300, "waiting")]);
+  finishMoving();
+  assert.equal(whileMoving, "waiting");
+  assert.equal((await moving).status, 200);
+  assert.notEqual((await late).status, 200);
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(fs.readFileSync(path.join(folder, "notes.txt"), "utf8"), "Saved.");
+
+  // Save as into another folder copies the content before the waiting save.
+  const document = path.join(a, "copied.md"), target = path.join(folder, "copied.md");
+  const native = serialize(parse(nativeSource("# Copied\n")));
+  fs.writeFileSync(document, native);
+  heldFile = document;
+  const copyingRead = holdRead();
+  const copying = send("/api/file-save-as", "POST", { root: a, path: document, target });
+  const finishCopying = await copyingRead;
+  const edited = send("/api/document", "POST", { kind: "text", path: document, revision: documentRevision(native), source: "Edited." });
+  const whileCopying = await Promise.race([edited.then(() => "settled"), delay(300, "waiting")]);
+  finishCopying();
+  assert.equal(whileCopying, "waiting");
+  assert.equal((await copying).status, 200);
+  assert.equal((await edited).status, 200);
+  assert.equal(fs.readFileSync(target, "utf8"), native);
+  assert.equal(fs.readFileSync(document, "utf8"), "Edited.");
 });
 
 // fetch normalizes/overrides Host; use an actual Node request to test a forged wire header.

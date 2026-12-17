@@ -585,6 +585,13 @@ a real directory below it. A move to the current parent, a folder as source, lin
 and existing destination entries are refused. An optional SHA-256 revision is compared against
 source bytes before publication and removal.
 
+The revision and verification reads are asynchronous. The Host checks the expected revision
+before it plans a move, then plans, publishes and updates documents without yielding to other
+requests. After each such read it refuses a file whose identity, size or modification time
+changed, and it rechecks the new name before removing the source. A save that lands during the
+last read therefore keeps the source and rolls the move back. Through the Host, a rename, move
+or Save as takes its turn with Open and Save of the same source file.
+
 Moved images update matching native Figure references under the opened root. A moved native
 document rebases its relative Figure sources and ordinary relative Markdown links against the
 new directory. Link titles, fragments and queries are preserved. The Host resolves paths and
@@ -676,11 +683,12 @@ rollback reverses that spelling when all document restores succeed.
 The Host does not equate a thrown `commitFile` call with an unchanged document: temporary cleanup
 can throw after replacement. It retains the in-progress attempt as a rollback candidate unless
 the error is the shared `FileChangedError`, which is raised only by pre-replacement revision
-checks. Before rollback, an exact byte comparison with the original proves that no content
-restoration is needed. Otherwise rollback requires the expected new revision through `commitFile`;
-different external content or unreadable/uncertain state retains the new image name and reports
-the document in `updatedDocuments`. If rollback's own cleanup throws, the Host checks original
-bytes again: verified restoration is reported separately from the cleanup error, not as an
+checks. Rollback first attempts every document through `commitFile`, which requires the expected new
+revision, without yielding to other requests. It then compares the bytes of each document it could
+not restore with the original. Original bytes after a revision refusal prove that the document was
+never replaced; different external content or unreadable/uncertain state retains the new image name
+and reports the document in `updatedDocuments`. If rollback's own cleanup throws, the same comparison
+decides: verified restoration is reported separately from the cleanup error, not as an
 unrestored document. Root/symlink checks apply to these reads too. The shared file-commit API and
 other callers remain unchanged; this is request-local Host outcome tracking.
 
