@@ -16,6 +16,7 @@ import { handleDocumentRequest } from "../server/document-api.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { DAEMON_PROTOCOL } from "../shared/daemon-version.ts";
 import type { WorkflowRun } from "../shared/workflows.ts";
+import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { workflowsCli } from "../../../packages/cli/src/workflows.ts";
 
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", required, properties });
@@ -471,6 +472,26 @@ test("arrival state survives Host restart, and failed state or run writes leave 
   assert.deepEqual((await call(fourth, "list")).workflows, []);
   await fourth.close();
   assert.equal((await call(open(), "show", { id: "short" })).status, 404);
+});
+
+test("folder arrivals include OneDrive files that directory reads report as links, but not real links", async t => {
+  const { root, open } = openFixture(t);
+  const folder = path.join(root, "inbox"), outside = path.join(root, "outside");
+  mkdirSync(folder);
+  mkdirSync(outside);
+  reportAsCloudEntries(t, "existing.wav", "arrived.wav");
+  writeFileSync(path.join(folder, "existing.wav"), "");
+  const service = open();
+  const flow = folderFlow(folder);
+  await call(service, "register", { definition: flow });
+  assert.equal((await call(service, "enable", { id: flow.id })).status, 200);
+  writeFileSync(path.join(folder, "arrived.wav"), "");
+  symlinkSync(outside, path.join(folder, "linked.wav"), process.platform === "win32" ? "junction" : "dir");
+  await service.pollFolderArrivals();
+  await service.pollFolderArrivals();
+  const { runs } = await call(service, "runs");
+  assert.equal(runs.length, 1, "files present at enable stay in the baseline");
+  assert.equal((await until(service, runs[0].id, ended)).trigger?.name, "arrived");
 });
 
 test("enable refuses two triggers that resolve to the same folder", async t => {

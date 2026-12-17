@@ -18,6 +18,7 @@ import { imageAssetsPlugin } from "../src/image-assets.ts";
 import { insertFigureAfter, insertMermaidAfter, updateFigure } from "../src/block-commands.ts";
 import { collectSupportedEdits, toTiptapDocument } from "../src/tiptap-document.ts";
 import { loadEditableDocument } from "./helpers/document.ts";
+import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { saveEdits } from "../server/document-replay.ts";
 import { chooseImageAsset, createImageAsset, handleAssetRequest, rollbackImageAsset } from "../server/asset-api.ts";
 import { createAuthoredDocumentFile } from "../server/document-authoring.ts";
@@ -106,6 +107,7 @@ test("Host filenames sanitize hints, retain Korean, use MIME, skip sequence gaps
     assert.deepEqual(fs.readFileSync(resolveMediaPath(created.path.split("/").map(encodeURIComponent).join("/"), doc)), PNG);
   }
   fs.writeFileSync(path.join(assets, "document-8.jpg"), "existing");
+  reportAsCloudEntries(t, "document-8.jpg"); // OneDrive files hold their number too.
   fs.writeFileSync(path.join(assets, "document-2.png"), "existing");
   fs.mkdirSync(path.join(assets, "document-90.png"));
   for (const [name, number] of [["image.png", 9], ["IMAGE.JPEG", 10], ["", 11], ["..", 12]] as const) {

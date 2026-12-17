@@ -1,6 +1,7 @@
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { WorkflowDefinition } from "../../shared/workflows.ts";
+import { entryKindAsync } from "../entry-kind.ts";
 import type { WorkflowTriggerState } from "./store.ts";
 
 const FOLDER_POLL_MS = 5_000;
@@ -30,9 +31,10 @@ function foldersFor(definition: WorkflowDefinition) {
 }
 
 async function matchingNames(folder: string, extensions: Set<string>) {
-  const entries = await readdir(folder, { withFileTypes: true });
-  return entries.filter(entry => entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase()))
-    .map(entry => entry.name);
+  const entries = (await readdir(folder, { withFileTypes: true }))
+    .filter(entry => extensions.has(path.extname(entry.name).toLowerCase()));
+  const kinds = await Promise.all(entries.map(entry => entryKindAsync(folder, entry)));
+  return entries.filter((_, index) => kinds[index] === "file").map(entry => entry.name);
 }
 
 export class WorkflowFolderArrivals {

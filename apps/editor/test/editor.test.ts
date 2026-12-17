@@ -1,4 +1,4 @@
-import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
+import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { readDocument as readSdkDocument, writeDocument as writeSdkDocument } from "@litzio/plugin-sdk/node";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { allocateBlockPath } from "../src/block-locators.ts";
@@ -47,6 +47,7 @@ import {
 } from "../src/tiptap-document.ts";
 import { loadEditorFile, saveTextFile, commitDocumentSave, createDocumentFile, createFolder, documentRevision, DocumentConflictError, browseFolder, folderPlaces, handleDocumentRequest, listFolder, loadDocumentFile, previewDocumentFile, previewRecoveryFile, resolveMediaPath, resolveDocumentPath, saveCurrentDocument, saveDocumentFile } from "../server/document-api.ts";
 import { loadEditableDocument } from "./helpers/document.ts";
+import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { saveEdits } from "../server/document-replay.ts";
 import { DocumentSaveCache } from "../server/document-save-cache.ts";
 import { changedBlocks } from "../server/document-save-describe.ts";
@@ -914,6 +915,26 @@ test("a chosen folder lists all regular files without an admission hint, and sta
     assert.throws(() => listFolder(""), /folder path is required/);
   } finally {
     removeTestDirectory(dir);
+  }
+});
+
+test("folder listings keep OneDrive items that directory reads report as links, but never real links", t => {
+  const dir = testDirectory(t, "litzio-cloud-folder-");
+  const outside = path.join(dir, "outside"), chosen = path.join(dir, "chosen");
+  for (const folder of [outside, chosen, path.join(chosen, "cloud")]) mkdirSync(folder);
+  for (const file of ["cloud.md", "local.md", "gone.md"]) writeFileSync(path.join(chosen, file), nativeSource("x\n"));
+  fs.symlinkSync(outside, path.join(chosen, "linked"), process.platform === "win32" ? "junction" : "dir");
+  reportAsCloudEntries(t, "cloud", "cloud.md", "gone.md");
+  const lstat = fs.lstatSync, inspected: string[] = [];
+  t.mock.method(fs, "lstatSync", ((target: fs.PathLike, options?: fs.StatSyncOptions) => {
+    if (path.dirname(String(target)) === chosen) inspected.push(path.basename(String(target)));
+    if (path.basename(String(target)) === "gone.md") throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    return lstat(target, options);
+  }) as typeof fs.lstatSync);
+  for (const list of [listFolder, browseFolder]) {
+    inspected.length = 0;
+    assert.deepEqual(list(chosen).entries.map(entry => `${entry.kind}:${entry.name}`), ["folder:cloud", "document:cloud.md", "document:local.md"]);
+    assert.deepEqual(inspected.sort(), ["cloud", "cloud.md", "gone.md", "linked"], "ordinary entries need no extra lstat");
   }
 });
 
