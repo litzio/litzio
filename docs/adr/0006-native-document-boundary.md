@@ -14,7 +14,7 @@
 ## 현재 적용 범위
 
 Core가 지원하는 구조화 Markdown은 작성 도구에 관계없이 연다. Core가 거부한
-`.md`와 `.txt`는 [#817 소유자 결정](https://github.com/litzio/litzio/issues/817)에 따라
+`.md`와 [일반 텍스트 파일](../design/document-support-v1.md#text-files-in-the-editor-817)은 [#817](https://github.com/litzio/litzio/issues/817)·[#2625](https://github.com/litzio/litzio/issues/2625) 소유자 결정에 따라
 별도 텍스트 세션으로 연다. `.md` 텍스트 세션은 [#939 소유자 결정](https://github.com/litzio/litzio/issues/939#issuecomment-6571054811)에
 따라 제한된 Markdown 읽기 화면과 Read/Text 전환을 제공한다.
 

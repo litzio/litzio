@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-02 — #2148의 분할 화면 그룹 내부 개요 배치(도킹·오버레이·구분선·문서 패널 폭 조절)를 `editor-groups`·`outline`·`layout-rules` 대상 검사로 확인했다. 다른 Shell 계약 전체의 실행 재검증은 포함하지 않는다.
+- Last verified: 2026-12-17 — #2625의 일반 텍스트 파일 열기·저장·크기 거절과 탐색기 아이콘을 `text-mode` 대상 검사로 확인했다. 다른 Shell 계약 전체의 실행 재검증은 포함하지 않는다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -63,10 +63,11 @@ module consumers.
 
 ## Plain text mode (#817)
 
-Existing `.txt` and Core-incompatible `.md` files open automatically in a separate
-text tab. Under #939, non-native `.md` defaults to a view-only Markdown reading
+Existing [plain-text files](document-support-v1.md#text-files-in-the-editor-817)
+(`.txt`, `.json`, `.yaml`, `.yml`, `.toml`, `.xml`, `.ini`, `.log`) and Core-incompatible
+`.md` files open automatically in a separate text tab. Under #939, non-native `.md` defaults to a view-only Markdown reading
 screen with Read/Text segments in the existing tab row; Text reveals the existing
-monospace textarea. `.txt` still opens directly in Text without a view toggle.
+monospace textarea. Plain-text files open directly in Text without a view toggle.
 The reading screen renders the current buffer, including unsaved edits. Switching
 views keeps the textarea mounted and preserves its input and editing session.
 A short localized notice identifies the non-native text kind. There are no
@@ -97,7 +98,7 @@ and padding as Read, so switching views keeps the page position and text origin.
 The textarea has no border, corner radius, separate background or box focus ring;
 its caret follows the native document convention. It grows with the buffer and the
 document viewport owns scrolling. Line numbers are not included.
-Both `.md` and `.txt` textareas use soft wrapping, including long unbroken tokens,
+All text-mode textareas use soft wrapping, including long unbroken tokens,
 without horizontal scrolling or inserting stored newlines. Text editing shares
 the document word-break token (Korean words stay together), also used by plain
 Markdown tight-list items and table cells, with overflow-wrap
@@ -112,10 +113,14 @@ numbered captions and code language editing are intentionally absent from the
 display-only Markdown surface; these account for spacing differences around those
 controls. No new shared interaction or token system is introduced. The text-mode
 browser scenario checks paper/flat preference, native surface classes, long-line
-scrollWidth/clientWidth for both file types, Undo and exact Save/Reload source.
+scrollWidth/clientWidth for `.md` and `.txt`, Undo and exact Save/Reload source.
 The existing tab row retains Save, status and file actions. Other extensions retain
-their existing preview/information behavior. Explorer and Command Center include
-`.txt` files. Explorer uses the [file type icons](#explorer-file-type-icons) and file search uses its standard file icon.
+their existing preview/information behavior. There is no syntax highlighting, formatting
+or validation of JSON, YAML or other structured text; [a JSON file](assets/plain-text-files-2625/json-1440-light.png)
+uses the same surface. A plain-text file over 2 MiB does not open, and text over 2 MiB
+does not save; the notification center states [the limit](assets/plain-text-files-2625/too-large-1440-ko.png)
+and the typed text stays in the tab. Explorer and Command Center include
+plain-text files. Explorer uses the [file type icons](#explorer-file-type-icons) and file search uses its standard file icon.
 See [document kinds](document-support-v1.md#text-files-in-the-editor-817) and
 [Save/recovery protection](editing-session-save-v1.md#text-editing-sessions-817).
 The native Source screen remains read-only canonical Markdown from Core; it is not
@@ -381,7 +386,7 @@ active document in normal flow. Hidden tabs remain hidden.
 
 ### Explorer file type icons
 
-Open and closed folders use `FolderOpen` and `Folder` beside the disclosure chevron. Files use `NotebookText` for Litzio documents, `FileType` for PDF, `FileText` for word-processing files, `FileSpreadsheet` for spreadsheets, `FileChartColumn` for slides, `FileAudio` for audio, `Image` for images, `FileCode` for HTML and code, `FileArchive` for archives, and `File` for other files including `.txt`. Extension matching is case-insensitive. File icon colors follow the [visual language](editor-visual-language-v1.md#tokens-and-palette).
+Open and closed folders use `FolderOpen` and `Folder` beside the disclosure chevron. Files use `NotebookText` for `.md`, `FileType` for PDF, `FileText` for word-processing files, `FileSpreadsheet` for spreadsheets, `FileChartColumn` for slides, `FileAudio` for audio, `Image` for images, `FileCode` for HTML, code, `.json`, `.yaml`, `.yml` and `.xml`, `FileArchive` for archives, and `File` for other files including `.txt`, `.toml`, `.ini` and `.log`. Extension matching is case-insensitive. File icon colors follow the [visual language](editor-visual-language-v1.md#tokens-and-palette).
 
 [한국어 1440px 라이트](assets/explorer-file-cues-2296/after-light.png) · [다크](assets/explorer-file-cues-2296/after-dark.png)
 
@@ -683,7 +688,7 @@ The main window derives one card per background Assistant conversation waiting f
 | MessageArea | Registers load/save errors, conflict and temporary notices with the window NotificationCenter; renders no row below tabs. Same-source/context/severity/type notifications form a collapsible counted group when there are multiple items; singleton rows retain existing actions. Dismissing the last item collapses the center and returns focus to its button; manually opening the empty center still shows its empty state (#1005, #986; grouping and lifecycle details in P07). Table deletion retains its existing five-second notice and Undo lifecycle. Unapplied draft context instead appears as a separate short status immediately left of Save in the owning tab row (#839): text at 1440px, icon at 640px/compact, full Save/Source explanation on hover/focus and in the accessible name. It stays available in Read, Edit and Source, takes no document height, and has no jump-to-draft action. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터) owns the message classification. |
 | Document | Continuous white writing surface with a subtle edge on a muted canvas, extending at least to the bottom of the viewport minus its outer gap. Block tools occupy its gutter. Empty editable documents expose a first-line hint and `+`. No fixed formatting toolbar. |
 
-General file navigation is Open folder… followed by choosing a `.md` or `.txt` file in the sidebar tree. Closing the folder dialog returns focus to the control that opened it. Open folder uses the shared [file dialog contract](folder-picker-v1.md#behavior). A document clicked in the folder opens through Open and its checks ([Folder listing v1](filesystem-host-boundary-v1.md#folder-listing-v1-112)). Source previews canonical Markdown read-only. Long source lines, including unbroken URLs/words, soft-wrap to the available width without horizontal scrolling (#476). Line numbers count Markdown lines only; continuations align with their line's text and have no new number. Wrapping changes no document text or saved content, inserts no copied characters or line breaks, and the generated numbers are never copied. Native selection/Copy retains its existing omission of the terminal newline in Chromium. Source does not replace or reconstruct that tab's visual editor state. Pending Source work blocks switching tabs within its group. Unapplied drafts remain unsaved while Save/Source use applied content; Reload explicitly confirms discarding local work. See [Editing session and Save v1](editing-session-save-v1.md). Clean loaded state is silent; document changes/drafts show `Unsaved changes`. `Saved` is shown only following a successful save with no remaining edits. Saving/errors/conflict retain their meaning; there is no autosave.
+General file navigation is Open folder… followed by choosing a `.md` or [plain-text file](document-support-v1.md#text-files-in-the-editor-817) in the sidebar tree. Closing the folder dialog returns focus to the control that opened it. Open folder uses the shared [file dialog contract](folder-picker-v1.md#behavior). A document clicked in the folder opens through Open and its checks ([Folder listing v1](filesystem-host-boundary-v1.md#folder-listing-v1-112)). Source previews canonical Markdown read-only. Long source lines, including unbroken URLs/words, soft-wrap to the available width without horizontal scrolling (#476). Line numbers count Markdown lines only; continuations align with their line's text and have no new number. Wrapping changes no document text or saved content, inserts no copied characters or line breaks, and the generated numbers are never copied. Native selection/Copy retains its existing omission of the terminal newline in Chromium. Source does not replace or reconstruct that tab's visual editor state. Pending Source work blocks switching tabs within its group. Unapplied drafts remain unsaved while Save/Source use applied content; Reload explicitly confirms discarding local work. See [Editing session and Save v1](editing-session-save-v1.md). Clean loaded state is silent; document changes/drafts show `Unsaved changes`. `Saved` is shown only following a successful save with no remaining edits. Saving/errors/conflict retain their meaning; there is no autosave.
 
 Opening another document or the folder heading's `+` opens a new tab after Host success; an already-open
 normalized path activates its existing tab in the requested group without a Host GET when the requested path matches exactly. Other
@@ -974,6 +979,8 @@ screen state when hidden or moved to the other group. File tabs show the filenam
 For additional screens, the tab also shows the screen title before the filename.
 
 A click, Enter or Space first attempts the existing document, text, PDF or HTML tab path.
+For [plain-text files](document-support-v1.md#text-files-in-the-editor-817) such as `.json` or `.log`,
+matching plugin actions and readers stay available in the context menu.
 For other files, matching default plugins are narrowed to the most specific matched extension (most dot-separated segments); for image files, only compound extensions (two or more segments, such as `.excalidraw.svg`) take precedence over the built-in read-only image preview.
 One surviving default action opens directly, multiple surviving default actions open the **Choose a
 plugin to open this file** dialog. Without a default action, images retain their preview and CSV uses the built-in [time series viewer](timeseries-viewer-v1.md). Other files use the most specific matching enabled, trusted reader. A tie opens a chooser with reader titles and provider names. No match opens file information. The Explorer context menu offers **Time series viewer** for CSV and files with matching readers, including those with a default plugin action. This entry includes all matching readers. CSV also offers **Reading settings** before conversion. For a file with a default

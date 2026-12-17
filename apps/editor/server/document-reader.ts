@@ -8,6 +8,7 @@ import { readModel } from "./document-replay.ts";
 import type { DocumentSaveCache } from "./document-save-cache.ts";
 import type { DocumentFileResponse, EditorFileResponse, FolderBrowseResponse, FolderCrumb, FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { isNewItemName } from "../shared/file-operations.ts";
+import { isEditorFile, isPlainTextFile, PLAIN_TEXT_MAX_BYTES } from "../shared/text-files.ts";
 
 /** Media a document can show from beside it, by extension; also what choosing an image lists. */
 export const MEDIA_TYPES: Record<string, string> = {
@@ -37,8 +38,18 @@ export function editorFile(filePath: string, source: string, cache?: DocumentSav
     : { ...file, kind: "text" };
 }
 
+export class TextFileTooLargeError extends Error {
+  constructor() { super(`Text files larger than ${PLAIN_TEXT_MAX_BYTES / 1024 / 1024} MiB cannot be opened or saved.`); }
+}
+
+/** Call with the file's stat size before reading it, or with the byte length about to be written. */
+export function checkTextFileSize(filePath: string, bytes: number): void {
+  if (isPlainTextFile(filePath) && bytes > PLAIN_TEXT_MAX_BYTES) throw new TextFileTooLargeError();
+}
+
 export function loadEditorFile(requestedPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, cache?: DocumentSaveCache): EditorFileResponse {
   const filePath = resolveEditorPath(requestedPath, access);
+  checkTextFileSize(filePath, statSync(filePath).size);
   return editorFile(filePath, decodeUtf8(readFileSync(filePath)), cache);
 }
 
@@ -94,10 +105,10 @@ export function browseFolder(requestedPath: string | undefined, access: FileAcce
 }
 
 type FileKind = "document" | "image" | "pdf";
-const fileKinds: Record<FileKind, (extension: string) => boolean> = {
-  document: extension => extension === ".md" || extension === ".txt",
-  image: extension => Object.hasOwn(MEDIA_TYPES, extension),
-  pdf: extension => extension === ".pdf",
+const fileKinds: Record<FileKind, (name: string) => boolean> = {
+  document: isEditorFile,
+  image: name => Object.hasOwn(MEDIA_TYPES, path.extname(name).toLowerCase()),
+  pdf: name => path.extname(name).toLowerCase() === ".pdf",
 };
 
 /** Reads one level after `check` accepts the folder; filesystem failures become plain messages. */
@@ -107,10 +118,9 @@ function readFolder<T>(folder: string, files: FileKind | "all", check: () => T):
     const result = check();
     const entries = fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry): FolderEntry[] => {
       if (entry.name.startsWith(".")) return [];
-      const extension = path.extname(entry.name).toLowerCase();
       const kind = entry.isDirectory() ? "folder" : !entry.isFile() ? undefined : files === "all"
-        ? extension === ".md" || extension === ".txt" ? "document" : Object.hasOwn(MEDIA_TYPES, extension) ? "image" : "file"
-        : fileKinds[files](extension) ? files === "pdf" ? "file" : files : undefined;
+        ? fileKinds.document(entry.name) ? "document" : fileKinds.image(entry.name) ? "image" : "file"
+        : fileKinds[files](entry.name) ? files === "pdf" ? "file" : files : undefined;
       if (!kind) return [];
       const item: FolderEntry = { name: entry.name, kind, path: path.join(folder, entry.name) };
       try {

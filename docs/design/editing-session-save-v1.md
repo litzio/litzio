@@ -3,7 +3,7 @@
 #1285의 [완전 초기화](app-reset-v1.md)는 기존 pending-work/restart 검사를 재사용하며 현재 미저장 편집·초안·진행 작업을 먼저 정리해야 한다. 사용자가 삭제 범위를 확인한 뒤 로컬 복구 기록도 제거하므로 기존 일반 닫기에서의 복구 보존과 구분한다. 늦은 `beforeunload` 거부는 종료 후 helper 취소로 연결하며, CLI가 살아 있는 편집 owner를 확인 flag로 우회하지 못한다.
 
 - Status: Implemented
-- Last verified: 2026-11-26 — #1995의 `describe` 응답을 HTTP Host 단위 검사와 document-view-editing 브라우저 시나리오로 확인했다. #1983의 HTTP 저장·교정과 브라우저 탭·문서 보기·복구 확인(2026-11-25)은 그대로다.
+- Last verified: 2026-12-17 — #2625의 일반 텍스트 파일 저장·복구와 2 MiB 거절을 Host 단위 검사와 `text-mode` 브라우저 시나리오로 확인했다. 다른 절은 재검증하지 않았다.
 
 - Boundaries: ADR-0001, ADR-0002, ADR-0003. Markdown remains the disk SSOT; Core operations and canonical validation remain the write path.
 
@@ -53,7 +53,9 @@ Save waits remains dirty and recoverable. Failure/conflict keeps local text; ext
 bytes remain untouched. Reload confirms before discarding local text and asks Host to
 classify the file again, replacing the editor only after a successful read. Unedited
 source preserves BOM, CRLF and trailing whitespace. Once edited, the submitted text
-is the textarea value (browser line breaks are LF). Host writes that string unchanged after path and revision checks, including after recovery or a rename. The kind is classified again on Open or Reload.
+is the textarea value (browser line breaks are LF). Text over the
+[2 MiB limit](document-support-v1.md#text-files-in-the-editor-817) of plain-text files fails
+to save like any other failure: the tab stays dirty and recoverable. Host writes that string unchanged after path and revision checks, including after recovery or a rename. The kind is classified again on Open or Reload.
 
 The existing IndexedDB recorder, barriers, retention, deletion and path changes also
 serve text sessions. A text snapshot carries `kind: text`, a text file descriptor,
@@ -66,7 +68,7 @@ recorded string. Native recovery and canonical replay remain unchanged.
 
 `pnpm browser:test text-mode` covers exact Save/Reload, retained input during delayed
 acknowledgement, close cancellation/Save/discard, unload protection, text recovery and
-external conflict, and Reload across native/text admission. Host tests cover raw-request
+external conflict, Reload across native/text admission, and a JSON file with the size limit. Host tests cover raw-request
 schema isolation, revision conflicts, file commit failure/cleanup and unchanged bytes on failure.
 
 Text editing has no CLI command because it adds no document semantic operation.
@@ -864,7 +866,7 @@ existing start/default document remains usable while folders restore independent
 remembered path has been attempted sequentially, then publishes one final tab list. Open/New,
 Close and switching cannot compete with pending restoration responses. Cancelled startup sends no
 further requests after the current request settles. The Host still validates every read; moved,
-missing and Host-refused paths are quietly omitted; `.txt` and Core-incompatible `.md` restore as text tabs (#817). Equal Host-normalized paths get one tab.
+missing and Host-refused paths, including plain-text files over the size limit, are quietly omitted; plain-text files and Core-incompatible `.md` restore as [text tabs](document-support-v1.md#text-files-in-the-editor-817). Equal Host-normalized paths get one tab.
 The remembered active path is selected when it survives; otherwise the first surviving tab is active.
 
 Restoration alone never writes preferences, including excluded paths and active-path fallback.

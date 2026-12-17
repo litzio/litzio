@@ -78,9 +78,9 @@ const sortLabels = { name: "Name", type: "Type", modifiedAt: "Date modified" } a
 function fileIconKind(entry: TreeItem["entry"], html: boolean): keyof typeof fileIcons {
   if (entry.kind === "image") return "image";
   if (html) return "code";
+  if (!entry.name.includes(".")) return "other";
   const extension = entry.name.slice(entry.name.lastIndexOf(".") + 1).toLowerCase();
-  if (entry.kind === "document") return /\.txt$/i.test(entry.name) ? "other" : "document";
-  if (entry.kind !== "file" || !entry.name.includes(".")) return "other";
+  if (extension === "md") return "document";
   if (extension === "pdf") return "pdf";
   if (/^(docx?|odt|rtf)$/.test(extension)) return "word";
   if (/^(xlsx?|ods|csv|tsv)$/.test(extension)) return "spreadsheet";

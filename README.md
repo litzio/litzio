@@ -20,7 +20,7 @@ The name Litzio means connecting input/output (I/O) with Litz wire.
 Litzio(리치오)는 Litz wire로 입출력(I/O)을 잇는다는 뜻입니다.
 
 표·수식·참조가 있는 기술문서를 시각적으로 작성하고, 사람이 읽을 수 있는 plain-text 파일로 Git에서 관리합니다. Editor와 CLI·자동화는 같은 Core로 문서를 읽고 수정합니다.
-**Core가 지원하는 Markdown은 표식 없이 구조화 문서로 열리고, 지원 범위를 벗어난 `.md`와 `.txt`는 텍스트 모드로 열립니다.** Windows x64 Stable 배포를 제공합니다. 공개 API와 문서 지원 범위는 바뀔 수 있습니다.
+**Core가 지원하는 Markdown은 표식 없이 구조화 문서로 열리고, 지원 범위를 벗어난 `.md`와 `.txt`·`.json`·`.yaml` 같은 일반 텍스트 파일은 텍스트 모드로 열립니다.** Windows x64 Stable 배포를 제공합니다. 공개 API와 문서 지원 범위는 바뀔 수 있습니다.
 
 ![Litzio 데모: 편집 화면에서 직접 입력과 제목 번호·인라인 수식, /수식으로 레이블·번호 (2) 지정, /다이어그램으로 Mermaid 원문 편집·실시간 미리보기·그림 1 캡션, 식 (2)·그림 1 상호참조 삽입, 저장 후 소스 화면의 MyST 원문 확인](docs/design/assets/litzio-demo.gif)
 
@@ -32,7 +32,7 @@ Litzio(리치오)는 Litz wire로 입출력(I/O)을 잇는다는 뜻입니다.
 
 1. [Releases 목록](https://github.com/litzio/litzio/releases)에서 사용할 Stable 또는 Beta의 **Assets**를 열고 `Litzio-Setup-<버전>.exe`를 내려받아 실행합니다. 현재 사용자에게 설치하며 관리자 권한이나 별도 Node.js·pnpm이 필요하지 않습니다.
 2. **서명 없는 설치본**이므로 알 수 없는 게시자 또는 SmartScreen 경고가 나타날 수 있습니다. 공식 저장소의 다운로드인지 확인하고 PC의 보안 정책을 따르세요.
-3. 시작 화면에서 sample을 선택하거나 **Open folder**로 폴더를 연 뒤 Sidebar의 `.md` 또는 `.txt` 파일을 선택합니다. **New file**로 새 문서를 만들고, 편집 후 **Save**로 저장할 수 있습니다.
+3. 시작 화면에서 sample을 선택하거나 **Open folder**로 폴더를 연 뒤 Sidebar의 `.md` 또는 일반 텍스트 파일을 선택합니다. **New file**로 새 문서를 만들고, 편집 후 **Save**로 저장할 수 있습니다.
 
 Desktop 시작 화면이나 Command center의 **샘플 문서 열기**에서 현재 UI 언어에 맞는
 한국어·영어 전력 변환기 제어 설계 노트를 열어 직접 고칠 수 있습니다. 표·수식·그림·Mermaid,
@@ -48,7 +48,7 @@ Settings → About에서 버전·업데이트를 확인합니다. 업데이트 �
 
 ## 문서와 저장
 
-- **네이티브 편집과 텍스트 모드:** Core가 지원하는 Markdown을 구조화 문서로 엽니다. 미호환 `.md`와 `.txt`는 텍스트 모드로 열며, 입력한 텍스트를 저장합니다. 미호환 `.md`는 읽기 화면에서도 볼 수 있습니다. 네이티브 문서는 계속 Core의 검증·canonical 저장을 따릅니다. 일반 Markdown 자동 변환이나 Migration은 제공하지 않습니다([문서 지원 계약](docs/design/document-support-v1.md)).
+- **네이티브 편집과 텍스트 모드:** Core가 지원하는 Markdown을 구조화 문서로 엽니다. 미호환 `.md`와 일반 텍스트 파일(`.txt`, `.json`, `.yaml`, `.yml`, `.toml`, `.xml`, `.ini`, `.log`)은 텍스트 모드로 열며, 입력한 텍스트를 저장합니다. 일반 텍스트 파일은 2 MiB까지 지원합니다. 미호환 `.md`는 읽기 화면에서도 볼 수 있습니다. 네이티브 문서는 계속 Core의 검증·canonical 저장을 따릅니다. 일반 Markdown 자동 변환이나 Migration은 제공하지 않습니다([문서 지원 계약](docs/design/document-support-v1.md)).
 - **Canonical 저장:** 의미를 검증한 Markdown/MyST를 UTF-8·LF로 저장합니다. 원래 formatting이나 바이트를 그대로 보존하는 계약은 아닙니다.
 - **명시적 저장과 로컬 복구:** 복구 기록은 원본과 분리된 미저장 작업의 사본이며 **자동 저장이 아닙니다**. 보관·복원 범위와 한계는 [세션·저장 계약](docs/design/editing-session-save-v1.md#local-recovery-records)을 따릅니다.
 - **파일과 assets:** 원본 `.md`가 저장의 기준입니다. 붙여넣기·drop한 이미지는 문서 옆 `assets/`에 저장되므로 문서와 함께 옮겨야 상대 경로가 유지됩니다([파일·asset 계약](docs/design/filesystem-host-boundary-v1.md#asset-host-contract-v1-59)).

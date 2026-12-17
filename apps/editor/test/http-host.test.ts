@@ -1395,6 +1395,34 @@ test("HTTP starts with only allowed places and saves both roots through Core and
   await assert.rejects(fetch(url), /fetch failed/);
 });
 
+test("HTTP refuses a plain-text file over 2 MiB before reading it and keeps its bytes", async t => {
+  const { a, send } = await fixture(t);
+  const file = path.join(a, "settings.json"), grown = Buffer.alloc(2_097_153, "1");
+  fs.writeFileSync(file, "{}");
+  const opened = await (await send(documentQuery(file))).json();
+  assert.equal(opened.kind, "text");
+  const save = (source: string) => send("/api/document", "POST", { kind: "text", path: file, revision: opened.revision, source });
+  const refused = async (response: Response) => {
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "Text files larger than 2 MiB cannot be opened or saved.", code: "text-file-too-large" });
+  };
+  await refused(await save(grown.toString()));
+  assert.equal(fs.readFileSync(file, "utf8"), "{}");
+
+  fs.writeFileSync(file, grown);
+  const read = t.mock.method(fs.promises, "readFile");
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  await refused(await send(documentQuery(file)));
+  await refused(await send("/api/document-source?recovery=1", "POST", { path: file }));
+  assert.equal((await save("small")).status, 409);
+  assert.equal(read.mock.calls.filter(call => call.arguments[0] === file).length, 0);
+  assert.ok(fs.readFileSync(file).equals(grown));
+  // An open tab still learns that its file changed.
+  const poll = new URLSearchParams({ paths: JSON.stringify([file]) });
+  assert.deepEqual(await (await send(`/api/folder-version?${poll}`)).json(), { revisions: [{ path: file, revision: documentRevision(grown.toString()) }] });
+});
+
 test("HTTP opens and saves an ordinary README as a structured document", async t => {
   const { a, send } = await fixture(t);
   const file = path.join(a, "README.md");

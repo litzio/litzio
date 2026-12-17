@@ -61,6 +61,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "full verification rejected a candidate and the next Save receives the same diagnostic" },
   ],
   "text-mode": [
+    {status:413, pathname:"/api/document", minimum:2, description:"plain text over 2 MiB is refused when opened and when saved"},
     {status:409, pathname:"/api/document", minimum:1, description:"recovered text refuses an external revision without losing local input"},
   ],
   "reference-save-reload": [

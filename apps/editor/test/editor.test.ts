@@ -886,6 +886,12 @@ test("a chosen folder lists all regular files without an admission hint, and sta
       ["folder:guides", "image:diagram.svg", "image:photo.JPG"]);
     for (const name of ["a2.PNG", "a11", "자료.txt"]) writeFileSync(path.join(chosen, name), "names only");
     const files = listFolder(chosen).entries.filter(entry => entry.kind !== "folder");
+    const kinds = path.join(dir, "kinds");
+    mkdirSync(kinds);
+    const textNames = ["a.json", "b.YAML", "c.yml", "d.toml", "e.xml", "f.ini", "g.log", "h.txt"];
+    for (const name of [...textNames, "i.html", "j.htm", "k.csv", "l.bib", "m.py", "n.ts", "ojson"]) writeFileSync(path.join(kinds, name), "");
+    assert.deepEqual(listFolder(kinds).entries.filter(entry => entry.kind === "document").map(entry => entry.name), textNames);
+    assert.ok(listFolder(kinds).entries.every(entry => entry.kind === "document" || entry.kind === "file"));
     // Korean collation differs by Host locale; Latin names still interleave numerically across kinds.
     assert.ok(files.some(entry => entry.name === "자료.txt" && entry.kind === "document"));
     assert.deepEqual(files.filter(entry => entry.name !== "자료.txt").map(entry => entry.name), ["a2.PNG", "a9.md", "a10.md", "a11", "b.md", "diagram.svg", "notes.txt", "photo.JPG", "UPPER.MD"]);
@@ -2741,10 +2747,12 @@ test("text Save preserves exact UTF-8 text and checks the revision independently
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-text-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const plain = path.join(dir, "notes.TXT"), markdown = path.join(dir, "foreign.md"), native = path.join(dir, "native.md");
+  const texts = [plain, ...["config.json", "a.yaml", "b.YML", "c.toml", "d.xml", "e.ini", "f.log"].map(name => path.join(dir, name))];
   const original = "\uFEFF# 일반 Markdown\r\n\r\n<div>literal</div>  \r\n";
-  writeFileSync(plain, original); writeFileSync(markdown, original); writeFileSync(native, nativeSource("Native.\n"));
+  for (const file of [...texts, markdown]) writeFileSync(file, original);
+  writeFileSync(native, nativeSource("Native.\n"));
   const access = new RootAccess([dir]);
-  for (const file of [plain, markdown]) {
+  for (const file of [...texts, markdown]) {
     const loaded = loadEditorFile(file, access);
     assert.equal(loaded.kind, "text");
     assert.equal(loaded.source, original);
@@ -2767,9 +2775,16 @@ test("text Save preserves exact UTF-8 text and checks the revision independently
   writeFileSync(plain, nativeBefore);
   assert.equal(loadEditorFile(plain).kind, "text");
   assert.throws(() => createDocumentFile(path.join(dir, "new.txt")), /\.md file/);
-  const other = path.join(dir, "other.json"); writeFileSync(other, "{}");
-  assert.throws(() => loadEditorFile(other), /\.md or \.txt/);
-  assert.throws(() => saveTextFile({ kind: "text", path: other, revision: documentRevision("{}"), source: "bad" }), /\.md or \.txt/);
+  for (const name of ["page.html", "page.htm", "data.csv", "refs.bib", "script.py", "module.ts"]) {
+    const other = path.join(dir, name); writeFileSync(other, "{}");
+    assert.throws(() => loadEditorFile(other), /\.md file or a plain-text file/);
+    assert.throws(() => saveTextFile({ kind: "text", path: other, revision: documentRevision("{}"), source: "bad" }), /\.md file or a plain-text file/);
+    assert.equal(readFileSync(other, "utf8"), "{}");
+  }
+  const invalid = path.join(dir, "invalid.json"); writeFileSync(invalid, Buffer.from([0x22, 0xff, 0x22]));
+  assert.throws(() => loadEditorFile(invalid), /Invalid UTF-8/);
+  assert.throws(() => saveTextFile({ kind: "text", path: invalid, revision: documentRevision("{}"), source: "{}" }), /Invalid UTF-8/);
+  assert.deepEqual(readFileSync(invalid), Buffer.from([0x22, 0xff, 0x22]));
   mkdirSync(path.join(dir, "restricted"));
   const restricted = new RootAccess([path.join(dir, "restricted")]);
   assert.throws(() => saveTextFile({ kind: "text", path: plain, revision: documentRevision(readFileSync(plain, "utf8")), source: "outside" }, restricted), /allowed folders/);
@@ -2783,6 +2798,38 @@ test("text Save preserves exact UTF-8 text and checks the revision independently
   assert.ok(!readdirSync(dir).some(name => name.endsWith(".tmp")));
 });
 
+test("the 2 MiB limit of plain-text files counts UTF-8 bytes and leaves Markdown unlimited", t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "litzio-text-limit-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const limit = 2_097_152, tooLarge = /larger than 2 MiB/;
+  const file = path.join(dir, "server.log"), markdown = path.join(dir, "foreign.md");
+  const full = "가".repeat((limit - 2) / 3) + "ab";
+  assert.equal(Buffer.byteLength(full), limit);
+  writeFileSync(file, full);
+  const { revision } = loadEditorFile(file);
+  assert.throws(() => saveTextFile({ kind: "text", path: file, revision, source: full + "c" }), tooLarge);
+  assert.equal(readFileSync(file, "utf8"), full);
+  assert.equal(saveTextFile({ kind: "text", path: file, revision, source: full }).revision, revision);
+
+  writeFileSync(file, full + "c");
+  const read = t.mock.method(fs, "readFileSync");
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => loadEditorFile(file), tooLarge);
+    assert.throws(() => previewRecoveryFile(file), tooLarge);
+    // Grown outside the editor after it was opened.
+    assert.throws(() => saveTextFile({ kind: "text", path: file, revision, source: "small" }), DocumentConflictError);
+    assert.equal(read.mock.calls.filter(call => call.arguments[0] === file).length, 0);
+  } finally { read.mock.restore(); syncBuiltinESMExports(); }
+  assert.equal(readFileSync(file, "utf8"), full + "c");
+
+  writeFileSync(markdown, "<div>Unsupported HTML</div>\n" + full);
+  const opened = loadEditorFile(markdown);
+  assert.equal(opened.kind, "text");
+  saveTextFile({ kind: "text", path: markdown, revision: opened.revision, source: opened.source + "!" });
+  assert.equal(readFileSync(markdown, "utf8"), opened.source + "!");
+});
+
 test("text recovery validates its own snapshot and cannot masquerade as native recovery", () => {
   const filePath = path.join(tmpdir(), "notes.txt");
   const snapshot = { kind: "text" as const, file: { kind: "text" as const, path: filePath, source: "saved", revision: documentRevision("saved") }, text: "未保存\n한글", savedSource: "saved" };
@@ -2793,6 +2840,9 @@ test("text recovery validates its own snapshot and cannot masquerade as native r
   assert.throws(() => prepareRecovery({ ...record, hostId: "remote" } as unknown as RecoveryRecord), /not supported/);
   assert.deepEqual(prepareRecovery(record), snapshot);
   assert.equal(record.recoveryText, snapshot.text);
+  const at = (path: string) => prepareRecovery({ ...record, path, snapshot: { ...snapshot, file: { ...snapshot.file, path } } });
+  assert.equal(at("/docs/settings.YAML").kind, "text");
+  for (const path of ["/docs/script.py", "/docs/data.csv"]) assert.throws(() => at(path), /incomplete/);
   const before = structuredClone(record);
   for (const broken of [
     { ...snapshot, kind: "native" }, { ...snapshot, editor: {} },

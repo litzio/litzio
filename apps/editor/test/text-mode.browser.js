@@ -1,5 +1,5 @@
 // Real shared Host, textarea input, Save acknowledgement and kind-specific local recovery.
-async (page, { closeSettingsDialog, openPath, activeDocument, expect, recoveryRecords, screenshots, textFixture }) => {
+async (page, { closeSettingsDialog, showNotifications, openPath, activeDocument, expect, recoveryRecords, screenshots, textFixture }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const initial = await (await page.request.get(origin + '/api/document', { headers: { Connection: "close" } })).json();
   const sep = initial.path.includes('\\') ? '\\' : '/';
@@ -196,6 +196,40 @@ async (page, { closeSettingsDialog, openPath, activeDocument, expect, recoveryRe
   await page.getByRole('dialog',{name:'Save changes to “notes.txt”?',exact:true}).getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.getByRole('tab',{name:/^notes\.txt/})).toHaveCount(0);
   expect((await read(file('notes.txt'))).source).toBe('닫기 전에 유지할 글자');
+  await openPath(page,file('notes.txt'));
+
+  // Configuration text uses the same tab, and its size limit keeps the disk and the typed text.
+  await page.setViewportSize({width:1440,height:900});
+  const treeRow = name => page.getByTestId('sidebar').locator(`[role="treeitem"][data-path=${JSON.stringify(file(name))}]`);
+  for (const [name,icon] of [['settings.json','code'],['native.md','document'],['notes.txt','other'],['server.log','other']]) {
+    await expect(treeRow(name).locator('.sidebar-tree-icon')).toHaveAttribute('style',`--tree-file-color: var(--id-color-explorer-file-${icon});`);
+  }
+  await openPath(page,file('settings.json'));
+  await expect(input()).toHaveValue('{"name": "값"}\n');
+  await expect(page.getByTestId('view-read')).toHaveCount(0);
+  const invalidJson = '{"name": "값",\n\t저장 그대로 }';
+  await input().fill(invalidJson);
+  await save();
+  expect((await read(file('settings.json'))).source).toBe(invalidJson);
+  await input().fill('가'.repeat(700_000));
+  await page.keyboard.press('Control+s');
+  await expect(page.getByTestId('status')).toHaveAttribute('data-operation','save-failed');
+  await showNotifications(page);
+  await expect(page.getByTestId('error')).toContainText('Text files larger than 2 MiB cannot be opened or saved.');
+  expect(await input().evaluate(node => node.value.length)).toBe(700_000);
+  expect((await read(file('settings.json'))).source).toBe(invalidJson);
+  await input().fill(invalidJson + '\n');
+  await save();
+  await page.getByRole('button',{name:'Close settings.json',exact:true}).click();
+  await expect(page.getByRole('tab',{name:/^settings\.json/})).toHaveCount(0);
+  await configure('ko','light');
+  await treeRow('server.log').click();
+  await showNotifications(page);
+  await expect(page.getByTestId('error')).toContainText('2 MiB를 초과하는 텍스트 파일은 열거나 저장할 수 없습니다.');
+  await expect(page.getByRole('tab',{name:/^server\.log/})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await configure('en','light');
+  await page.setViewportSize({width:640,height:900});
   await openPath(page,file('notes.txt'));
 
   // A held real Save acknowledgement cannot mark input typed later as saved.

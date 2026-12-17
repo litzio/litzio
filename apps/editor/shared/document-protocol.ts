@@ -12,12 +12,14 @@ import type {
 import type { ComplexTableInput, NativeDocumentErrorCode, TableCellBlock, WriteIssue } from "@litzio/core";
 import type { FileIdentity } from "./file-operations.ts";
 import type { SaveFailure } from "./save-error.ts";
+import type { TEXT_FILE_TOO_LARGE } from "./text-files.ts";
 
 /** Read-only recovery mode of document-source; disk is null only for an absent file. */
 export type RecoveryPreviewResponse = {
   disk: { source: string; revision: string; document?: EditableDocument; error?: string } | null;
   markdown?: string;
   error?: string;
+  code?: DocumentErrorResponse["code"];
   failure?: SaveFailure;
 };
 
@@ -231,12 +233,11 @@ export type LocalWriteStatus =
 
 export type SourceResponse = { markdown: string };
 
-export type DocumentErrorResponse = { error: string; code?: NativeDocumentErrorCode; issue?: WriteIssue; target?: OrderItem; failure?: SaveFailure };
+export type DocumentErrorResponse = { error: string; code?: NativeDocumentErrorCode | typeof TEXT_FILE_TOO_LARGE; issue?: WriteIssue; target?: OrderItem; failure?: SaveFailure };
 
-/** One entry of a folder listing: a regular sub-folder, or a regular `.md`/`.txt` file (an image file when choosing an image). */
 /**
- * A listed folder, document, image or other regular file. In the sidebar listing, `native` is true when
- * a Markdown marker was found, false for `.txt`, and otherwise absent. It does not predict admission.
+ * A listed folder, document (Markdown or plain text), image or other regular file. In the sidebar listing, `native` is true when
+ * a Markdown marker was found, false for plain-text files, and otherwise absent. It does not predict admission.
  * Optional `modifiedAt` is an ISO timestamp; `size` is bytes for files only. Missing stat metadata does not remove the entry.
  */
 export type FolderEntry = { name: string; kind: "folder" | "document" | "image" | "file"; path: string; modifiedAt?: string; size?: number };
