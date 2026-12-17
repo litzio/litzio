@@ -304,9 +304,21 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     await root.or(child).waitFor({state:'attached'});
   };
   const folderPath = file('').slice(0,-1);
+  // Opening a folder makes the app list it once more after its first version check.
+  // Wait for that request, so the count below holds only requests made by searching.
+  const forFolder = (message, endpoint) => {
+    const [path, query = ''] = message.url().split('?');
+    return path.endsWith(endpoint) && query.split('&').some(part => decodeURIComponent(part) === 'root=' + folderPath);
+  };
+  let versionChecked = false;
+  const noteVersion = response => { versionChecked ||= forFolder(response, '/api/folder-version'); };
+  page.on('response', noteVersion);
+  const firstRefresh = page.waitForRequest(request => versionChecked && forFolder(request, '/api/folder'));
   await openFolder(folderPath);
   const folder = page.getByTestId('folder').first();
   await folder.getByRole('treeitem',{name:'technical-8.md',exact:true}).waitFor();
+  await (await firstRefresh).response();
+  page.off('response', noteVersion);
   const sectionToggle = folder.getByRole('button', {name:/^(Collapse|Expand) folder /, includeHidden:true});
   await sectionToggle.click();
   const searchRequests = [];
