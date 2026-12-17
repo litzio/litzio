@@ -115,6 +115,10 @@ if (-not $worktree) {
   }
   "absent: $target"
   Remove-BrowserProfiles
+  if ($Branch) {
+    git -C $main show-ref --verify --quiet "refs/heads/$Branch"
+    if ($LASTEXITCODE -eq 0) { git -C $main branch -d $Branch }
+  }
   return
 }
 

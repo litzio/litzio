@@ -11,7 +11,7 @@
 5. Reviews and spikes: 당시 조사·검토·실험의 역사적 근거. 현재 요구사항이 아니다.
 6. [README](../../README.md): 제품 개요와 진입점.
 
-이 순서는 충돌을 숨기거나 코드가 무조건 옳다고 판정하는 규칙이 아니다. 충돌을 발견하면 실제 current behavior와 Accepted decision을 확인하고, 버그인지 stale 문서인지 판정한다. 같은 PR에서 코드 또는 문서를 수정하고 판정 근거를 남긴다. issue 번호만으로 문서 권위나 architecture 승인을 부여하지 않는다.
+이 순서는 충돌을 숨기거나 코드가 무조건 옳다고 판정하는 규칙이 아니다. 충돌을 발견하면 실제 current behavior와 Accepted decision을 확인하고, 버그인지 stale 문서인지 판정한다. 이번 변경 범위 안의 충돌은 같은 PR에서 코드 또는 문서를 수정하고 판정 근거를 남긴다. 범위 밖에서 발견한 충돌은 고치지 않고 보고한다. issue 번호만으로 문서 권위나 architecture 승인을 부여하지 않는다.
 
 ## Status vocabulary
 
