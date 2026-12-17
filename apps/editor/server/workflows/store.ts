@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { commitFile, createFile, decodeUtf8, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
+import { commitFile, createFile, decodeUtf8, preflightFileCommit, prepareFileCreation, replaceFile, textRevision } from "@litzio/file-commit";
 import { z } from "zod";
 import type { WorkflowDefinition, WorkflowRun } from "../../shared/workflows.ts";
 import { approvalTextSchema, definitionSchema } from "./definition.ts";
@@ -143,7 +143,7 @@ export class WorkflowStore {
     const { target, temporary } = prepareFileCreation(path.join(this.runs, `${run.id}.json`));
     try {
       fs.writeFileSync(temporary, json(run), { flag: "wx", mode: 0o600, flush: true });
-      fs.renameSync(temporary, target);
+      replaceFile(temporary, target);
     } finally {
       fs.rmSync(temporary, { force: true });
     }

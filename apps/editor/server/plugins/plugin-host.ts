@@ -23,7 +23,8 @@ import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_MOVED, PLUGIN_SOURCE_READD_REQUI
 import { operationValidator, publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
 import { assertNoPluginSecrets } from "./secret-redaction.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync, lstatSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, lstatSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
+import { replaceFile } from "@litzio/file-commit";
 import path from "node:path";
 import { accessPath, canonicalFilePath, inside, RootAccess, FileAccessError, LOCAL_FILE_ACCESS, type FileAccess } from "../file-access.ts";
 import { scaffoldPlugin } from "./plugin-authoring.ts";
@@ -362,7 +363,7 @@ export class PluginHost {
   private save(records = this.installed) {
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${randomUUID()}.tmp`;
-    try { writeFileSync(temporary, JSON.stringify(records, null, 2) + "\n", { flag: "wx" }); renameSync(temporary, this.file); }
+    try { writeFileSync(temporary, JSON.stringify(records, null, 2) + "\n", { flag: "wx" }); replaceFile(temporary, this.file); }
     finally { if (existsSync(temporary)) unlinkSync(temporary); }
   }
   private setRecord(id: string, record: InstalledPlugin) {

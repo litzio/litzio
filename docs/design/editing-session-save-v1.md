@@ -74,6 +74,8 @@ schema isolation, revision conflicts, file commit failure/cleanup and unchanged 
 Text editing has no CLI command because it adds no document semantic operation.
 The shared Host remains stateless, using existing revision checks, temporary sibling
 and rename in `packages/file-commit`; no daemon, backend state or autosave is added.
+Windows can briefly refuse the rename (`EPERM`) while another process holds the previous file.
+It is then retried for about 0.1 seconds, checking the revision before each attempt.
 
 ## Child-folder Trash (#1401)
 

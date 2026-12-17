@@ -1,5 +1,6 @@
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { PLUGIN_CLI_SOURCE, PLUGIN_CLI_OPERATION, verifyPluginCli } from "../../../test/helpers/external-plugin.ts";
+import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { availableHostCli, hostCli } from "../server/host-cli.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
 import fs from "node:fs";
@@ -3267,8 +3268,7 @@ test("web sources follow file redirects and apply verified bundles through the H
     }
     removeTestDirectory(root);
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  await listenForFetch(server);
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const origin = "http://127.0.0.1:" + address.port;

@@ -80,7 +80,7 @@ export function checkEditorUseEffectFiles(checked: ReadonlySet<string>): void {
 // 파일별 useEffect 호출 수. 실제 수와 정확히 같아야 하며, 호출을 없애면 함께 낮춘다.
 // 아래 수는 검사를 도입할 때 이미 있던 호출이다. 수를 올릴 때는 그 줄 위에 effect가 꼭 필요한 이유를 주석으로 남긴다.
 const allowance: Record<string, number> = {
-  "App.tsx": 13,
+  "App.tsx": 10,
   "AssistantCliUpdate.tsx": 1,
   "AssistantSettings.tsx": 2,
   "CommandMenu.tsx": 1,
@@ -132,6 +132,8 @@ const allowance: Record<string, number> = {
   "shell/useEditorTabDrag.ts": 1,
   // 창이 닫힐 때 진행 중인 파일 열기 요청을 끊는 정리 하나와, 커밋된 탭 배치에 맞춰 사라지거나 활성 탭이 바뀐 그룹의 요청을 끊는 동기화 하나. 네트워크 요청의 취소라 렌더 중에 할 수 없다.
   "shell/usePendingOpens.ts": 2,
+  // 화면 확인 응답은 탭이 닫힌 렌더가 확정된 뒤 Host로 보내고, 선언이 사라진 파일 요청은 나중에 선언이 돌아와도 되살리지 않으므로 파생값이 아니라 상태에서 지우며, 창의 open-plugin-screen 이벤트를 구독한다. 세 일은 시작 조건이 서로 달라 effect도 셋이다.
+  "shell/useScreenTabSync.ts": 3,
   "shell/useShellLayout.ts": 3,
   // window의 keydown 리스너 세 개(셸 단축키 capture, 본문 스크롤·편집 이력 bubble)를 등록 순서대로 한 번에 걸고 푼다. DOM 이벤트 구독이라 effect가 필요하다.
   "shell/useShellShortcuts.ts": 1,
