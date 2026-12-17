@@ -52,6 +52,10 @@ export function activate() { return { operations: {
 }, status: () => ({ available: true, message: "Ready" }), dispose() {} }; }`;
 
 async function fixture(t: TestContext) {
+  const services: WorkflowService[] = [];
+  let plugins: ReturnType<typeof createPluginService> | undefined;
+  // Cleanup runs in registration order: stop the writers before removing their directory.
+  t.after(async () => { await Promise.all(services.map(service => service.close())); await plugins?.close(); });
   const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
   const directory = path.join(root, "artifact");
   mkdirSync(directory);
@@ -69,18 +73,16 @@ async function fixture(t: TestContext) {
   ] });
   writeFileSync(path.join(directory, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
   writeFileSync(path.join(directory, "host.js"), HOST);
-  const plugins = createPluginService(undefined, path.join(root, "plugins.json"), path.join(root, "assistant"), undefined, path.join(root, "storage"), path.join(root, "data"));
-  const host = plugins.host!;
+  const pluginService = plugins = createPluginService(undefined, path.join(root, "plugins.json"), path.join(root, "assistant"), undefined, path.join(root, "storage"), path.join(root, "data"));
+  const host = pluginService.host!;
   await host.invoke("register", { directory });
   await host.invoke("trust", { id: "fixture.flow", registrationId: (await host.list())[0]!.registrationId });
   await host.invoke("enable", { id: "fixture.flow" });
-  const services: WorkflowService[] = [];
   const open = (directory = path.join(root, "workflows")) => {
-    const service = createWorkflowService(directory, workflowPlugins(plugins), { pollMs: 20, warn: () => {} });
+    const service = createWorkflowService(directory, workflowPlugins(pluginService), { pollMs: 20, warn: () => {} });
     services.push(service);
     return service;
   };
-  t.after(async () => { await Promise.all(services.map(service => service.close())); await plugins.close(); });
   const log = async () => ((await host.invokeOperation("fixture.flow.log", {})) as { result: { log: string[] } }).result.log;
   return { root, directory, host, open, log };
 }
@@ -114,11 +116,13 @@ const FLOW = { id: "meeting", name: "회의 정리", steps: [
 const SHORT = { id: "short", name: "Short", steps: [{ id: "prepare", kind: "plugin" as const, operation: "fixture.flow.prepare" }] };
 const shortDeclaration = { pluginId: "fixture.flow", id: "prepare", scope: "host" as const, workflow: true, outputSchema: {} };
 const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn = (_message: string) => {}, now = Date.now) => {
+  const services: WorkflowService[] = [];
+  t.after(() => Promise.all(services.map(service => service.close()))); // Before the directory is removed.
   const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
   const open = (access?: RootAccess) => {
     const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks },
       { access, warn, now, folderPollMs: false, schedulePollMs: false });
-    t.after(() => service.close());
+    services.push(service);
     return service;
   };
   return { root, open, runFile: (id: string) => path.join(root, "runs", `${id}.json`) };
