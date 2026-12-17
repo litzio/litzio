@@ -1,4 +1,5 @@
 import { writeHtmlPreviewFixture } from "../../../../test/helpers/html-preview-fixture.ts";
+import { listenForFetch } from "../../../../test/helpers/fetch-server.ts";
 import { writeSeriesReader } from "../../../../test/helpers/series-reader.ts";
 import {writeCodePluginManifest} from "../../../../test/helpers/code-plugin.ts";
 
@@ -581,8 +582,7 @@ export async function activate(context){
             response.write(bytes.subarray(0, middle));
             finishDownload = () => { response.end(bytes.subarray(middle)); };
           });
-          server.listen(0, "127.0.0.1");
-          await once(server, "listening");
+          await listenForFetch(server);
           const address = server.address();
           if (!address || typeof address === "string") throw new Error("Expected a loopback web source port");
           const origin = "http://127.0.0.1:" + address.port;

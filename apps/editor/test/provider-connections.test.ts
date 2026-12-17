@@ -1552,7 +1552,7 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
     invokeAssistantOperation: async () => ({ receipt: { outcome: "success" }, rows: [{ title: "Host read" }] }),
   } as any));
   const server = createServer((req, res) => { void conversations.mcp.handle(req, res); });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  await listenForFetch(server);
   conversations.mcp.base = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
   const clients: InstanceType<typeof Client>[] = [];
   t.after(async () => { await Promise.all(clients.map(client => client.close())); await connection.close(); await conversations.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); removeTestDirectory(root); });

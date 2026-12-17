@@ -750,4 +750,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await confirmation.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(external).toHaveCount(0);
   await expect(installed).toBeFocused();
+  // The Host outlives this scenario, so leave it without the plugins installed from GitHub.
+  for (const id of ["fixture.beta", "fixture.alpha"]) await managePlugin({ action: "unregister", id });
 }

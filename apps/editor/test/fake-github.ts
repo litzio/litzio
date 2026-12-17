@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { c } from "tar";
+import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 
 type GitObject = { type: "blob"; content: Buffer } | { type: "tree"; entries: { name: string; type: "blob" | "tree"; sha: string }[] };
 type Release = { tag: string; prerelease?: boolean; draft?: boolean };
@@ -97,7 +98,7 @@ export class FakeGitHub {
         response.end(result.body);
       }, error => { response.writeHead(500); response.end(String(error)); });
     });
-    await new Promise<void>(resolve => this.server!.listen(0, "127.0.0.1", resolve));
+    await listenForFetch(this.server);
     this.url = `http://127.0.0.1:${(this.server.address() as { port: number }).port}`;
     return this.url;
   }

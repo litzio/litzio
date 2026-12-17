@@ -1,8 +1,8 @@
 import { fork } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { reserveFetchPort, startFetchServer } from "../../../../test/helpers/fetch-server.ts";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
 import { catalogAccessPath } from "./host-environment.ts";
 
@@ -29,13 +29,7 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
   // The public production CLI deliberately rejects port zero. Ask the OS for
   // an available ephemeral port, then let the CLI bind strictly. If another
   // process wins the gap, CLI startup fails instead of attaching to that process.
-  const reservation = createServer();
-  await new Promise<void>((resolve, reject) => {
-    reservation.once("error", reject);
-    reservation.listen(0, "127.0.0.1", resolve);
-  });
-  const port = (reservation.address() as { port: number }).port;
-  await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
+  const port = await reserveFetchPort();
   const catalogRoot = process.env.LITZIO_BROWSER_CATALOG_DIR;
   const uncCatalog = catalogRoot && process.env.LITZIO_BROWSER_CATALOG_UNC === "1" ? catalogAccessPath(catalogRoot, true) : undefined;
   const fixtures = rejectionFixture ? ["--import", rejectionFixture] : [];
@@ -89,14 +83,17 @@ if (process.env.LITZIO_BROWSER_HOST === "http") {
     serveOfficialCatalog(brand.defaultPluginSource, path.join(process.env.LITZIO_BROWSER_RUN_DIR!, "plugin-catalog", "source"));
   }
   const { createServer } = await import("vite");
-  const server = await createServer({ root: path.join(REPOSITORY_ROOT, "apps/editor"), server: { host: "127.0.0.1", port: 0, strictPort: true } });
+  const running = await startFetchServer(async () => {
+    const vite = await createServer({ root: path.join(REPOSITORY_ROOT, "apps/editor"), server: { host: "127.0.0.1", port: 0, strictPort: true } });
+    await vite.listen();
+    return { server: vite.httpServer!, close: () => vite.close() };
+  });
   const stop = () => {
     github.releaseGate?.("download"); github.releaseGate?.("dependencies");
-    void Promise.all([server.close(), github.close()]).catch(error => { console.error(error); process.exitCode = 1; });
+    void Promise.all([running.close(), github.close()]).catch(error => { console.error(error); process.exitCode = 1; });
   };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
-  await server.listen();
-  const port = (server.httpServer!.address() as { port: number }).port;
+  const port = (running.server.address() as { port: number }).port;
   ready(`http://127.0.0.1:${port}`);
 }

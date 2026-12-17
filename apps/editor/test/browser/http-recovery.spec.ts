@@ -1,8 +1,7 @@
 import { startOwnedDaemon } from "./owned-daemon.ts";
 import { test as base, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
-import { createServer } from "node:net";
-import { once } from "node:events";
+import { reserveFetchPort } from "../../../../test/helpers/fetch-server.ts";
 import { DAEMON_PROTOCOL } from "../../server/daemon-protocol.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -56,10 +55,7 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
   prepareBrowserFixtures();
   // Own a production CLI daemon so stop/restart preserves the existing packaged
   // Host recovery coverage. Only the native bridge is a stand-in.
-  const reservation = createServer();
-  reservation.listen(0, "127.0.0.1"); await once(reservation, "listening");
-  const port = (reservation.address() as { port: number }).port;
-  await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
+  const port = await reserveFetchPort();
   const origin = `http://127.0.0.1:${port}`;
   const start = () => startOwnedDaemon(data,["a","b"].map(name=>path.join(REPOSITORY_ROOT,`tmp/http-host-${name}`)),port);
   let host = await start(), stopped = false;

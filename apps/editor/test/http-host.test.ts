@@ -205,7 +205,7 @@ test("HTTP Host starts with a 0.0.2 bundled plugin registration and reports how 
   fs.writeFileSync(settings, legacy);
   t.after(() => fs.unlinkSync(settings));
 
-  const host = await startHttpHost({ roots: [], editorDir, port: 0 });
+  const host = await startFetchServer(() => startHttpHost({ roots: [], editorDir, port: 0 }));
   try {
     const response = await fetch(host.url + "/api/plugins");
     assert.equal(response.status, 200);
@@ -963,7 +963,7 @@ test("fast Save verifies the original work, corrects only its own bytes, and kee
   assert.equal(shutdownSave.pendingLocalWrite, true);
   await waitingHost;
   await host.close();
-  const reopened = await startHttpHost({ editorDir, roots: [a], port: 0 });
+  const reopened = await startFetchServer(() => startHttpHost({ editorDir, roots: [a], port: 0 }));
   try {
     const address = reopened.server.address() as { port: number };
     const response = await fetch(`http://127.0.0.1:${address.port}${documentQuery(shutdown.path)}`);
@@ -2131,7 +2131,7 @@ test("HTTP Host records a thrown 500 with its cause and state-changing refusals,
   const identity = { pid: 1, startedAt: new Date(0).toISOString(), instanceId: "fixture" };
   const health = { ...identity, launcher: "cli-run" as const, daemonHome: "unused", executable: "unused", roots: [], nonLoopback: false, productVersion: "test", protocolVersion: DAEMON_PROTOCOL,
     get processStartedAt(): string { throw new Error(`health failed in ${path.join(isolatedData, "private-user", "health.ts")}`); } };
-  const host = await startHttpHost({ roots: [], editorDir, port: 0, daemon: { health, stop() {} }, log: message => lines.push(message) });
+  const host = await startFetchServer(() => startHttpHost({ roots: [], editorDir, port: 0, daemon: { health, stop() {} }, log: message => lines.push(message) }));
   t.after(() => host.close());
   const headers = { Origin: host.url, "X-Litzio-Protocol": DAEMON_PROTOCOL };
   assert.equal((await fetch(host.url + "/daemon/health?secret-query=1", { headers })).status, 500);

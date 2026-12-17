@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
+import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync } from 'node:fs';
@@ -97,7 +98,7 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
   }
   compile.mock.restore();
   assert.deepEqual(counts, [2, 1]);
-  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+  await listenForFetch(server);
   const origin=`http://127.0.0.1:${(server.address() as any).port}`;
   const invoke=async(input:unknown,action='invoke')=>{
     const response=await fetch(origin+'/api/plugins',{method:'POST',headers:{'Content-Type':'application/json',Connection:'close'},body:JSON.stringify({action,plugin:record.id,operation:record.id+'.check',input})});
