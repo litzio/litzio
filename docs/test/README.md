@@ -361,9 +361,9 @@ finally { Remove-Item Env:LITZIO_TEST_UPDATE_CHANNEL }
 
 ## Real GitHub Beta update
 
-최신 공개 Beta는 [`0.0.5-beta.12`](../releases/v0.0.5-beta.12.md), 직전 Beta는 [`0.0.5-beta.11`](../releases/v0.0.5-beta.11.md), 최신 공개 Stable/Latest는 [`0.0.4`](../releases/v0.0.4.md)다. [게시 대기 후보 `0.0.5-beta.13`](../releases/v0.0.5-beta.13.md)이 공개되면 opt-in 검사로 Beta 채널에서 `0.0.5-beta.12 → 0.0.5-beta.13`을 검증할 수 있다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. IeumDoc beta.4는 Litzio로 자동 업데이트되지 않으며 새 설치가 필요하고 데이터·설정·복구 기록은 이전되지 않는다.
+최신 공개 Beta는 [`0.0.5-beta.13`](../releases/v0.0.5-beta.13.md), 직전 Beta는 [`0.0.5-beta.12`](../releases/v0.0.5-beta.12.md), 최신 공개 Stable/Latest는 [`0.0.4`](../releases/v0.0.4.md)다. 두 Beta 버전은 모두 공개됐으며 opt-in 검사는 Beta 채널에서 `0.0.5-beta.12 → 0.0.5-beta.13`을 검증한다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. IeumDoc beta.4는 Litzio로 자동 업데이트되지 않으며 새 설치가 필요하고 데이터·설정·복구 기록은 이전되지 않는다.
 
-CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-beta.1 → 0.1.0-beta.2`이다. 릴리스 전 공개 설치본 회귀에서는 공개 `0.0.4` Stable을 설치하고 설정의 릴리스 채널에서 Beta를 선택한다. 선택이 반영되면 Beta 후보 `0.0.5-beta.13`으로 업데이트해 Beta daemon·`beta.yml`, NSIS 설치와 시작, 저장한 채널과 사용자 데이터 보존을 검증한다.
+CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-beta.1 → 0.1.0-beta.2`이다. 릴리스 전 공개 설치본 회귀에서는 공개 `0.0.4` Stable을 설치하고 설정의 릴리스 채널에서 Beta를 선택한다. 선택이 반영되면 공개 Beta `0.0.5-beta.13`으로 업데이트해 Beta daemon·`beta.yml`, NSIS 설치와 시작, 저장한 채널과 사용자 데이터 보존을 검증한다.
 
 이 opt-in 검증은 두 버전의 공개 후 명시적 승인 범위에서 실행한다. 모의 Feed 성공은 이 검증의 성공이 아니다. 이미 설치된 Litzio나 사용자 데이터·cache를 삭제해서 실행하지 않는다. 별도 Windows 테스트 계정/VM을 권장한다. 테스트는 기존 설치, `%APPDATA%\litzio`, `%LOCALAPPDATA%\litzio-updater`, 기본 설치 폴더가 하나라도 있으면 거부한다. 이 검사 후에만 테스트가 소유하는 per-user 설치와 profile/cache를 만들고 정리한다. Markdown은 `tmp/desktop-update/documents/`에만 만든다.
 
