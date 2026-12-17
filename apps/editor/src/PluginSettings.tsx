@@ -37,10 +37,10 @@ const ACTIVATION_HINTS = {
 } as const satisfies Record<NonNullable<Plugin["activationFailure"]>, string>;
 type RowAction = "enable" | "disable" | "reload" | "update" | "restart";
 
-export function PluginSettings({ desktop, browseOfficialPlugins, onOfficialPluginsOpened }: {
+export function PluginSettings({ desktop, browseOfficialPlugins }: {
   desktop?: DesktopBridge;
+  /** Opens on the official source. */
   browseOfficialPlugins?: boolean;
-  onOfficialPluginsOpened?(): void;
 }) {
   const { plugins, error, change, applyProgress } = usePlugins(true, true), [choosing, setChoosing] = useState(false), [problem, setProblem] = useState(""), [pending, setBusy] = useState(false), [selected, setSelected] = useState<string>(), [trust, setTrust] = useState<Plugin>();
   const [removing, setRemoving] = useState(false), [checking, setChecking] = useState<string | true>(), [fromGitHub, setFromGitHub] = useState(false);
@@ -50,16 +50,11 @@ export function PluginSettings({ desktop, browseOfficialPlugins, onOfficialPlugi
   const [folderProblem, setFolderProblem] = useState(false);
   const [rowProblems, setRowProblems] = useState(new Map<string, { action: RowAction; message: string }>());
   const [reinstalling, setReinstalling] = useState<string>();
-  const [tab, setTab] = useState("installed");
+  const [tab, setTab] = useState(browseOfficialPlugins ? "official" : "installed");
   const registry = usePluginSources();
   const official = registry.sources?.find(source => source.official);
   const installedTab = useRef<HTMLButtonElement>(null);
   const officialTab = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!browseOfficialPlugins) return;
-    setTab("official");
-    onOfficialPluginsOpened?.();
-  }, [browseOfficialPlugins, onOfficialPluginsOpened]);
   const removeButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();
@@ -91,13 +86,11 @@ export function PluginSettings({ desktop, browseOfficialPlugins, onOfficialPlugi
     ...(listError ? [{ id: `plugin-list:${listError}`, severity: "error" as const,
       message: githubErrorText(listError).text, render: () => <GitHubError message={listError} /> }] : []),
   ]);
-  useEffect(() => {
-    if (busy || error) return;
-    if (selected && !plugins.some(plugin => plugin.id === selected) || trust && !plugins.some(plugin => plugin.id === trust.id)) {
-      setSelected(undefined); setTrust(undefined); setRemoving(false);
-      setListProblem(i18n.t("The selected plugin is no longer available."));
-    }
-  }, [plugins, selected, trust, busy, error]);
+  // Another window or the CLI can remove the plugin whose dialog is open; leave that dialog in the same render.
+  if (!busy && !error && (selected && !plugins.some(plugin => plugin.id === selected) || trust && !plugins.some(plugin => plugin.id === trust.id))) {
+    setSelected(undefined); setTrust(undefined); setRemoving(false);
+    setListProblem(i18n.t("The selected plugin is no longer available."));
+  }
   const run = async (action: string, args: Record<string, unknown>, report = setListProblem) => {
     setBusy(true);
     report("");
@@ -476,7 +469,7 @@ function GitHubError({ message }: { message: string }) {
 function PluginState({ tone, label, detail }: { tone: "ok" | "error" | "warning" | "neutral" | "progress"; label: string; detail?: string }) {
   return <span className="plugin-status" role="status"><Status variant="plain" tone={tone} label={label} />{detail ? <PluginDetail>{detail}</PluginDetail> : null}</span>;
 }
-/** Dialog-owned drafts; Host remains the owner of saved settings. */
+/** Dialog-owned drafts of one plugin, keyed by its id; Host remains the owner of saved settings. */
 function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: (action: string, args: Record<string, unknown>) => Promise<unknown>; busy: boolean }) {
   const prefix = useId();
   const [draft, setDraft] = useState(plugin.settings ?? {});
@@ -576,7 +569,6 @@ function PluginSecrets({ plugin, busy, change }: { plugin?: Plugin; busy: boolea
   const [values, setValues] = useState<Record<string, string>>({}), [problems, setProblems] = useState<Record<string, string>>({}), [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<{ id: string; title: string }>(), [deletePending, setDeletePending] = useState(false), [deleteProblem, setDeleteProblem] = useState("");
   const deleteButton = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { setValues({}); setProblems({}); setDeleting(undefined); }, [client, plugin?.id]);
   if (!plugin?.secrets?.declarations.length) return null;
   const supported = plugin.secrets.supported;
   return <section className="settings-section settings-section--stacked" aria-label={i18n.t("Plugin secrets")}>
@@ -616,47 +608,51 @@ function SettingLabel({ title, description }: { title: string; description?: str
 }
 function PluginHealthCheck({ plugin, busy, ready }: { plugin?: Plugin; busy: boolean; ready: () => Promise<string | false> }) {
   const client = useHostClient();
-  const [checking, setChecking] = useState(false), [result, setResult] = useState<HealthCheckResult>();
-  const request = useRef<AbortController | undefined>(undefined);
+  /** The running check, or the last finished one with its result. */
+  const [check, setCheck] = useState<{ controller: AbortController; settings: string; result?: HealthCheckResult }>();
   const waiting = useRef(false);
   const generation = useRef(0);
-  const checkedSettings = useRef<string | undefined>(undefined);
-  const settingsKey = JSON.stringify(plugin?.settings);
-  useEffect(() => { setResult(undefined); setChecking(false); return () => { ++generation.current; request.current?.abort(); request.current = undefined; }; }, [client, plugin?.digest, plugin?.healthCheck]);
-  useEffect(() => {
-    if (checkedSettings.current === settingsKey) return;
-    request.current?.abort(); request.current = undefined; setResult(undefined); setChecking(false);
-  }, [settingsKey]);
-  useEffect(() => {
-    if (!plugin?.enabled || !plugin.running) { request.current?.abort(); request.current = undefined; setChecking(false); }
-  }, [plugin?.enabled, plugin?.running]);
+  const digest = plugin?.digest, healthCheck = plugin?.healthCheck, settings = JSON.stringify(plugin?.settings), runnable = !!plugin?.enabled && plugin.running;
+  const [seen, setSeen] = useState({ digest, healthCheck, settings, runnable });
+  if (seen.digest !== digest || seen.healthCheck !== healthCheck || seen.settings !== settings || seen.runnable !== runnable) {
+    setSeen({ digest, healthCheck, settings, runnable });
+    // A check ends with its plugin build and the settings it used; a stopped plugin ends only a running check.
+    const outdated = seen.digest !== digest || seen.healthCheck !== healthCheck || seen.settings !== settings && check?.settings !== settings;
+    if (outdated || seen.runnable && !runnable && !check?.result) setCheck(undefined);
+  }
+  const running = check?.result ? undefined : check?.controller;
+  useEffect(() => () => running?.abort(), [running]);
+  // A click that still waits for its settings to be saved belongs to this build and dialog too.
+  useEffect(() => () => { ++generation.current; }, [digest, healthCheck]);
   if (!plugin?.healthCheck) return null;
   const disabled = !plugin.enabled || !plugin.running;
   const reason = i18n.t(!plugin.enabled ? "Plugin disabled" : "Plugin unavailable");
   return <section className="settings-section settings-section--stacked" aria-label={i18n.t("Check connection")}>
-    <div className="settings-actions"><Tooltip><TooltipTrigger render={<span tabIndex={disabled ? 0 : undefined} />}><Button size="sm" variant="outline" disabled={disabled || busy || checking} onClick={async () => {
+    <div className="settings-actions"><Tooltip><TooltipTrigger render={<span tabIndex={disabled ? 0 : undefined} />}><Button size="sm" variant="outline" disabled={disabled || busy || !!running} onClick={async () => {
       if (waiting.current) return;
       waiting.current = true;
       const epoch = generation.current;
       const savedSettings = await ready();
       if (savedSettings === false || epoch !== generation.current) { waiting.current = false; return; }
-      checkedSettings.current = savedSettings;
       waiting.current = false;
-      const controller = new AbortController(); request.current = controller;
-      const timer = setTimeout(() => controller.abort(), 15000);
-      setChecking(true); setResult(undefined);
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
+      // A check replaced or ended meanwhile keeps no late result.
+      const finish = (result: HealthCheckResult) => setCheck(current => current?.controller === controller ? { ...current, result } : current);
+      setCheck({ controller, settings: savedSettings });
       try {
         const response = await client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "invoke", operation: `${plugin.id}.${plugin.healthCheck}`, input: {} }), signal: controller.signal });
         const value = await response.json();
         if (!response.ok || value.receipt?.outcome !== "success") throw new Error();
-        if (!controller.signal.aborted) setResult(healthCheckResultSchema.parse(value.result));
-      } catch { if (request.current === controller) setResult({ ok: false, message: i18n.t("Connection check failed. Check settings and try again.") }); }
+        finish(healthCheckResultSchema.parse(value.result));
+      } catch { finish({ ok: false, message: i18n.t("Connection check failed. Check settings and try again.") }); }
       finally {
         clearTimeout(timer);
-        if (request.current === controller) { setChecking(false); window.dispatchEvent(new Event("plugins-changed")); }
+        if (!controller.signal.aborted || timedOut) window.dispatchEvent(new Event("plugins-changed"));
       }
-    }}>{i18n.t(checking ? "Checking…" : "Check connection")}</Button></TooltipTrigger><TooltipContent>{disabled ? reason : i18n.t("Uses saved settings")}</TooltipContent></Tooltip></div>
-    {result ? <><PluginState tone={result.ok ? "ok" : "error"} label={i18n.t(result.ok ? "Connected" : "Error")} /><p className="settings-description" role="status">{result.message}</p></> : null}
+    }}>{i18n.t(running ? "Checking…" : "Check connection")}</Button></TooltipTrigger><TooltipContent>{disabled ? reason : i18n.t("Uses saved settings")}</TooltipContent></Tooltip></div>
+    {check?.result ? <><PluginState tone={check.result.ok ? "ok" : "error"} label={i18n.t(check.result.ok ? "Connected" : "Error")} /><p className="settings-description" role="status">{check.result.message}</p></> : null}
   </section>;
 }
 

@@ -2925,9 +2925,8 @@ function EditorApp() {
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
         category={settingsCategory}
         browseOfficialPlugins={browseOfficialPlugins}
-        onOfficialPluginsOpened={() => setBrowseOfficialPlugins(false)}
         highlightUpdate={highlightUpdate}
-        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); desktopRuntime?.viewUpdates(category === "about"); }}
+        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setBrowseOfficialPlugins(false); desktopRuntime?.viewUpdates(category === "about"); }}
         recoveryCount={recoveryRecords.length}
         recoveryProblem={recoveryProblem}
         onClearRecovery={() => deleteRecovery()}

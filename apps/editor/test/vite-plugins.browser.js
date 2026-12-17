@@ -657,6 +657,27 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(check).toBeEnabled();
   await check.click();
   await expect(dialog.getByRole("status").filter({ hasText: /^연결하지 못했습니다\./ })).toBeVisible();
+  // Settings saved elsewhere end a running check: its request is aborted and leaves no result.
+  let releaseCheck;
+  const heldCheck = new Promise(resolve => { releaseCheck = resolve; });
+  const isCheck = request => request.url().endsWith("/api/plugins") && request.method() === "POST" && request.postDataJSON()?.action === "invoke";
+  await page.route("**/api/plugins", async route => {
+    if (isCheck(route.request())) { await heldCheck; return route.abort().catch(() => undefined); }
+    await route.continue();
+  });
+  try {
+    const aborted = page.waitForEvent("requestfailed", isCheck);
+    await check.click();
+    await expect(dialog.getByRole("button", { name: "Checking…", exact: true })).toBeDisabled();
+    const changedElsewhere = await page.request.post(await page.evaluate(() => location.origin + "/api/plugins"), { headers: { Connection: "close", Origin: await page.evaluate(() => location.origin) }, data: { action: "settings", id: "fixture.vite", settings: { serverUrl: "https://fixture.example.test/updated" } } });
+    expect(changedElsewhere.ok()).toBe(true);
+    await aborted;
+    await expect(check).toBeEnabled();
+    await expect(dialog.getByRole("region", { name: "Check connection", exact: true }).getByRole("status")).toHaveCount(0);
+  } finally {
+    releaseCheck();
+    await page.unrouteAll({ behavior: "wait" });
+  }
   await page.keyboard.press("Escape");
   await toggle.click();
   await external.getByRole("button", { name: "Vite fixture settings", exact: true }).click();

@@ -41,12 +41,14 @@ type AssistantConversationViewState = ReturnType<typeof useAssistantConversation
  * calls this hook, renders `AssistantConversationView` and decides which conversation it shows through the returned
  * actions; the action lock and error are shared with that surface's own actions.
  */
-export function useAssistantConversationView({ client, request, list, open, conversationId, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
+export function useAssistantConversationView({ client, request, list, open, conversationId, initialMessage, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   /** The place shows this view. A hidden view keeps observing admitted work. */
   open: boolean;
   /** The conversation a tab shows; the panel leaves it out and chooses through the returned actions. */
   conversationId?: string;
+  /** The text the composer starts with. */
+  initialMessage?: string;
   /** The panel's check that a conversation is open in a tab; its remembered conversation is not resumed there too. */
   inTab?(conversationId: string): boolean;
   /** A conversation list covers the transcript; the view's own actions close it. */
@@ -94,9 +96,10 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem } = useAssistantProviderOptions({
     request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
+  if (!open && choicesOpen !== null) setChoicesOpen(null);
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
     useTranscriptScroll({ open, historyOpen, conversationId: conversation?.id, content: [conversation?.turns, conversation?.userInput, visibleSubmissions] });
-  const draft = useComposerDraft({ request, open, provider });
+  const draft = useComposerDraft({ request, open, provider, initialMessage });
   const { input, message, references } = draft;
   const initialFocus = useRef(false);
   const openedSettings = useRef(settingsRevision), providerVersion = useRef(0);
@@ -239,7 +242,8 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const catalogModel = models?.models.find(value => value.model === model);
   const efforts = provider === "ollama" ? catalogModel?.supportedReasoningEfforts : copilot?.reasoningEfforts ?? catalogModel?.supportedReasoningEfforts;
   const effectiveEffort = provider === "ollama" && catalogModel && !efforts?.some(value => value.reasoningEffort === effort) ? catalogModel.defaultReasoningEffort : effort;
-  useEffect(() => { if (effort !== effectiveEffort) setEffort(effectiveEffort); }, [effort, effectiveEffort, setEffort]);
+  // The next message sends the effort the choice shows.
+  if (effort !== effectiveEffort) setEffort(effectiveEffort);
   const effortLabel = (value: string) => i18n.t((provider === "ollama" && efforts?.find(option => option.reasoningEffort === value)?.description || value) as MessageKey);
   // A provider failure reaches both the diagnostic and the model list; report that reason once.
   const providerNotice = setup || (!target ? providerProblem : "");
@@ -545,7 +549,6 @@ function AssistantChoice({ triggerRef, label, value, help, disabled, visible, ch
 }) {
   const open = choiceOpen === label, name = i18n.t("{{name}} settings", { name: label });
   const change = (value: boolean) => onOpenChange(value ? label : null);
-  useEffect(() => { if (!visible) change(false); }, [visible]);
   return <DropdownMenu open={open && visible && !disabled} onOpenChange={change}>
     {/* A locked choice keeps its reason readable: the wrapper becomes the named keyboard stop. */}
     <Tooltip disabled={open}><TooltipTrigger render={disabled ? <span tabIndex={0} aria-label={name} /> : <span />}>

@@ -35,12 +35,11 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
   const container = useRef<HTMLDivElement>(null);
   const conversationId = tab.entry.id;
   const onViewing = useCallback((viewing: ViewedConversation | undefined) => report(tab.id, { viewing }), [report, tab.id]);
-  const view = useAssistantConversationView({ ...props, open: visible, conversationId, onViewing, container });
+  // A reopened tab starts with the text it had when it was closed.
+  const view = useAssistantConversationView({ ...props, open: visible, conversationId, initialMessage: tab.draft, onViewing, container });
   const { conversation, setConversation, input, status, ready, resumeProblem, draft, message } = view;
   const unsent = useRef(message); unsent.current = message;
   const composer = useRef(draft); composer.current = draft;
-  // A reopened tab starts with the text it had when it was closed.
-  useEffect(() => { if (tab.draft) draft.change(tab.draft, 0); }, []);
   useEffect(() => { report(tab.id, { shown: { id: conversationId, visible, status } }); }, [report, tab.id, conversationId, visible, status]);
   useEffect(() => () => forget(tab.id), [forget, tab.id]);
   useEffect(() => register(conversationId, {

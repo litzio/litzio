@@ -87,6 +87,10 @@ async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForEx
   await activateRow('archive.zip');
   await dialog().getByRole('button', { name: 'Browse official plugins', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Official source', exact: true })).toHaveAttribute('aria-selected', 'true');
+  // Only this opening starts there; coming back from another category shows the installed plugins.
+  await page.getByRole('button', { name: 'Saving & recovery', exact: true }).click();
+  await page.getByRole('button', { name: 'Plugins', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Installed plugins', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
   const direct = await page.context().newPage();
