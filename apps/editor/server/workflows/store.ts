@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { commitFile, createFile, decodeUtf8, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
+import { commitFile, createFile, decodeUtf8, preflightFileCommit, prepareFileCreation, replaceFile, textRevision } from "@litzio/file-commit";
 import { z } from "zod";
 import type { WorkflowDefinition, WorkflowRun } from "../../shared/workflows.ts";
 import { approvalTextSchema, definitionSchema } from "./definition.ts";
@@ -34,21 +34,6 @@ const triggerStateSchema = z.strictObject({ definitionRevision: z.string().regex
   enabled: z.boolean(), processed: z.array(z.string().refine(file => path.isAbsolute(file))), schedule: scheduleStateSchema.optional() });
 export type WorkflowScheduleState = z.infer<typeof scheduleStateSchema>;
 export type WorkflowTriggerState = Omit<z.infer<typeof triggerStateSchema>, "definitionRevision">;
-
-/**
- * Replace a Host-owned record. Windows can refuse this for a few milliseconds while another
- * process, such as a scanner, holds the previous file; a lasting refusal still fails.
- */
-function replaceRecord(temporary: string, target: string) {
-  for (let wait = 1; ; wait *= 2) {
-    try { return fs.renameSync(temporary, target); }
-    catch (error) {
-      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EPERM" || wait > 64) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
-    }
-  }
-}
-
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 
 /**
@@ -158,7 +143,7 @@ export class WorkflowStore {
     const { target, temporary } = prepareFileCreation(path.join(this.runs, `${run.id}.json`));
     try {
       fs.writeFileSync(temporary, json(run), { flag: "wx", mode: 0o600, flush: true });
-      replaceRecord(temporary, target);
+      replaceFile(temporary, target);
     } finally {
       fs.rmSync(temporary, { force: true });
     }
