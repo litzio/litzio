@@ -16,7 +16,7 @@ import { build } from "esbuild";
 import { createServer } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import { CliDiagnostics } from "../../../test/helpers/cli-diagnostics.ts";
-import { discoverDaemonForStart, prepareDaemonStart, acquireDaemonLock, processStart, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
+import { discoverDaemonForStart, prepareDaemonStart, acquireDaemonLock, processStart, prepareDaemonDirectory, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
 
 test("daemon CLI keeps one local instance, rejects occupied ports and warns for unrestricted remote mode", async t => {
   const userA = "sid:S-1-5-21-111-222-333-1001", userB = "sid:S-1-5-21-111-222-333-1002";
@@ -450,6 +450,23 @@ test("startup preserves occupied or changing records and recovers stable damage 
   assert.equal(fs.existsSync(file), false);
 });
 
+test("Windows identity and permission setup ignore same-named tools earlier in PATH", { skip: process.platform !== "win32" }, t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-path-"));
+  const previousPath = process.env.PATH;
+  t.after(() => { process.env.PATH = previousPath; removeTestDirectory(base); });
+  const tools = path.join(base, "tools"), directory = path.join(base, "daemon");
+  fs.mkdirSync(tools);
+  // Without a shell, only a real .exe shadows the tool; where.exe rejects these arguments like GNU whoami does.
+  const where = path.join(process.env.WINDIR ?? "C:\\Windows", "System32", "where.exe");
+  for (const name of ["whoami.exe", "icacls.exe"]) fs.copyFileSync(where, path.join(tools, name));
+  process.env.PATH = `${tools}${path.delimiter}${previousPath}`;
+  for (const [name, args] of [["whoami", ["/user", "/fo", "csv", "/nh"]], ["whoami", []], ["icacls", [base]]] as const) {
+    assert.throws(() => execFileSync(name, args, { stdio: "pipe", windowsHide: true }), `the fake ${name} must shadow System32`);
+  }
+  assert.doesNotThrow(() => daemonPort("development"));
+  assert.doesNotThrow(() => prepareDaemonDirectory(directory));
+  fs.writeFileSync(path.join(directory, "probe"), "");
+});
 test("exclusive lock never reclaims a PID or releases another generation", () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-lock-")), file = path.join(base, "daemon.lock");
   const identity = { pid: process.pid, startedAt: new Date().toISOString(), instanceId: "first" };

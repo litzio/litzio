@@ -89,14 +89,14 @@ const exceptions: Record<string, string[]> = {
   "bibliography.ts": ['fs.readSync(fd, buffer, length, buffer.length - length, null)'],
   // daemon 포트·권한 설정, 프로세스 시작 식별, 잠금·인스턴스 확인. 동기 명령에 timeout 없음
   "daemon-state.ts": [
-    'execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true })',
+    'execFileSync(system32("whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true })',
     'fs.readFileSync(`/proc/${pid}/stat`, "utf8")',
     'fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8")',
     'execFileSync(file, args, { encoding: "utf8", windowsHide: true, env })',
     'fs.readFileSync(lock, "utf8")',
     'fs.readFileSync(lock, "utf8")',
-    'execFileSync("whoami", [], { encoding: "utf8", windowsHide: true })',
-    'execFileSync("icacls", [directory, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], { stdio: "pipe", windowsHide: true })',
+    'execFileSync(system32("whoami.exe"), [], { encoding: "utf8", windowsHide: true })',
+    'execFileSync(system32("icacls.exe"), [directory, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], { stdio: "pipe", windowsHide: true })',
     'fs.readFileSync(path.join(directory, "instance.json"), "utf8")',
     'fs.readFileSync(path.join(directory, "daemon.lock"), "utf8")',
     'fs.readFileSync(file, "utf8")',
