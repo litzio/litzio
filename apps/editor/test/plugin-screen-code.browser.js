@@ -171,6 +171,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     return React.createElement(ui.ScreenLayout,{description:'Select a source or destination inside the opened folders.'},
       React.createElement(ui.Input,{'aria-label':'Action path',value:path,onChange:e=>setPath(e.target.value)}),
       React.createElement(ui.Toolbar,null,...['pdf','folder','document','file'].map(kind=>React.createElement(ui.Button,{key:kind,onClick:()=>run(pickPath({kind}))},'Pick '+kind)),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',scope:'host'}))},'Host folder'),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',scope:'host',initialPath:path,extensions:['.csv']}))},'Host CSV'),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',scope:'unknown'}))},'Invalid scope'),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'newFile',scope:'host',extension:'.csv'}))},'Invalid new file'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',initialPath:path}))},'Pick initial'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',extensions:['.csv']}))},'Pick filtered'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',initialPath:path}))},'Pick file initial'),
@@ -1797,6 +1801,24 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await workspace.getByRole('button',{name:'Open existing',exact:true}).click();await expect(output).toContainText('"status":"refused"');
   await workspace.getByRole('button',{name:'Save child',exact:true}).click();await expect(output).toContainText('Open a folder');
   await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();await expect(output).toContainText('inside this screen');
+  await workspace.getByRole('button',{name:'Invalid scope'}).click();
+  await expect(output).toHaveText('Error: Choose opened or host scope.');
+  await workspace.getByRole('button',{name:'Invalid new file'}).click();
+  await expect(output).toHaveText('Error: newFile requires opened scope.');
+  await workspace.getByRole('button',{name:'Host folder'}).click();
+  await dialog.locator('.folder-picker-place').first().click();
+  await dialog.getByRole('option',{name:'fixture',exact:true}).dblclick();
+  await dialog.getByRole('option',{name:'output',exact:true}).click();
+  await dialog.getByTestId('folder-open').click();
+  await expect(output).toHaveText(JSON.stringify({path:childFolder,kind:'folder'}));
+  await field.fill(inRoot('fixture'));
+  await workspace.getByRole('button',{name:'Host CSV'}).click();
+  await expect(measurements).toBeVisible();
+  await expect(dialog.getByRole('option',{name:'README',exact:true})).toHaveCount(0);
+  await measurements.dblclick();
+  await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
+  await workspace.getByRole('button',{name:'Save child',exact:true}).click();
+  await expect(output).toContainText('Open a folder');
   await openPath(page,actionPath);await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   await workspace.getByRole('button',{name:'Pick folder',exact:true}).click();await expect(dialog).toBeVisible();
   revision++;await expect(dialog).toHaveCount(0);await expect(output).toHaveText('Ready');

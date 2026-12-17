@@ -30,9 +30,9 @@ export async function browseInsideRoots(roots: readonly string[], path: string, 
   return { path: reply.path, crumbs, entries: reply.entries.filter(entry => isScreenPath(entry.path, [root])) };
 }
 
-/** Asks the Host for one level of any folder while choosing which folder to open, or an image. */
-export async function browseHostFolder(path: string, files?: "image" | "pdf", client = getHostClient()): Promise<FolderBrowseResponse> {
-  const response = await client.request(`/api/folder-browse?${new URLSearchParams({ path, ...(files ? { files } : {}) })}`);
+/** Asks the Host for one level of a Host folder with optional file filtering. */
+export async function browseHostFolder(path: string, files?: "image" | "pdf" | "all", client = getHostClient(), signal?: AbortSignal): Promise<FolderBrowseResponse> {
+  const response = await client.request(`/api/folder-browse?${new URLSearchParams({ path, ...(files ? { files } : {}) })}`, { signal });
   const payload = (await response.json()) as Partial<FolderBrowseResponse> & Partial<DocumentErrorResponse>;
   if (!response.ok || !Array.isArray(payload.entries) || !Array.isArray(payload.crumbs)) throw new Error(payload.error ?? `request failed (${response.status})`);
   return payload as FolderBrowseResponse;
@@ -51,8 +51,8 @@ export async function requestCreateFolder(parent: string, name: string, client =
 }
 
 /** Asks the Host where choosing a folder can start. */
-export async function folderPlaces(client = getHostClient()): Promise<FolderPlace[]> {
-  const response = await client.request(`/api/folder-places`);
+export async function folderPlaces(client = getHostClient(), signal?: AbortSignal): Promise<FolderPlace[]> {
+  const response = await client.request(`/api/folder-places`, { signal });
   const payload = (await response.json()) as Partial<FolderPlacesResponse> & Partial<DocumentErrorResponse>;
   if (!response.ok || !Array.isArray(payload.places)) throw new Error(payload.error ?? `request failed (${response.status})`);
   return payload.places;

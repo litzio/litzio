@@ -85,12 +85,8 @@ export function listFolder(requestedRoot: string | undefined, requestedPath?: st
   });
 }
 
-/**
- * One level of any folder, for choosing which folder to open: folders and Markdown names,
- * and the folders from the filesystem root down to it. Choosing an image lists images instead of
- * Markdown files. Only names are returned, never content.
- */
-export function browseFolder(requestedPath: string | undefined, access: FileAccess = LOCAL_FILE_ACCESS, files: FileKind = "document"): FolderBrowseResponse {
+/** One folder with Host-bounded crumbs and filtered entries, never file contents. */
+export function browseFolder(requestedPath: string | undefined, access: FileAccess = LOCAL_FILE_ACCESS, files: FileKind | "all" = "document"): FolderBrowseResponse {
   if (!requestedPath?.trim()) throw new Error("folder path is required");
   const folder = path.resolve(accessPath(requestedPath.trim(), access));
   const boundary = access?.boundary(folder);
