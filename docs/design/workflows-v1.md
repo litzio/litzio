@@ -117,7 +117,7 @@
 
 비서가 질문이나 권한 응답을 기다리는 동안 실행과 단계는 `running`이며 같은 흐름의 줄에서 자리를 계속 차지한다. `runs`의 현재 단계 요약과 `run-show`의 단계별 기록에 `assistant: {conversationId, waitingFor?}`가 있다. `waitingFor`는 응답을 기다릴 때만 `question` 또는 `permission`이다. 기존 비서 알림의 대화 열기나 CLI의 `litzio assistant conversation <conversationId> --host <origin>`으로 질문을 확인하고 기존 비서 답하기로 응답한다. 후속 턴도 같은 흐름 단계에 속한다.
 
-비동기 질문에 보낸 답의 전달 여부가 불확실하고 후속 턴이 없으면 산출물이 있어도 `assistant_answer_unknown`으로 실패한다. 답은 자동으로 다시 보내지 않는다.
+비동기 질문에 보낸 답의 전달 여부가 불확실하고 후속 턴이 없으면 산출물이 있어도 `assistant_answer_unknown`으로 실패한다. 답은 자동으로 다시 보내지 않는다. 공급자로 보내기 전에 거절된 답은 불확실한 전달이 아니므로 단계는 계속 그 질문의 답을 기다린다.
 
 ### 취소
 

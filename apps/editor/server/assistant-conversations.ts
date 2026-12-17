@@ -35,7 +35,9 @@ import { questionTool } from "./assistant-question-tool.ts";
 export class AssistantModelUnavailable extends Error {}
 const COPILOT_SIGN_IN = "Sign in to GitHub Copilot to start a conversation.";
 /** Where one send stopped if it starts no turn, for the daemon log. */
-type SendAttempt = { stage: "check" | "prepare" | "resume" | "session" | "configure" | "turn"; session: "new" | "resumed" | "continued"; started: number; conversation?: string; admitted?: boolean };
+type SendAttempt = { stage: "check" | "prepare" | "resume" | "session" | "configure" | "turn"; session: "new" | "resumed" | "continued"; started: number; conversation?: string; admitted?: boolean;
+  /** Runs when the message is about to reach the provider; a failure before this was never sent. */
+  onDispatch?: () => void };
 
 /** Providers own message content. Litzio's index also owns correlated question interactions. */
 export class AssistantConversations {
@@ -96,8 +98,9 @@ export class AssistantConversations {
     this.submissions.set(id, { receipt, result, dispatched: false, windowId: typeof input.windowId === "string" ? input.windowId : undefined });
     return result;
   }
-  private dispatch(input: AssistantConversationInput, conversation: AssistantConversation) {
+  private dispatch(input: AssistantConversationInput, conversation: AssistantConversation, attempt: SendAttempt) {
     this.attachments.claim(input.references ?? [], conversation.id);
+    attempt.onDispatch?.();
     const entry = input.submissionId ? this.submissions.get(input.submissionId) : undefined;
     if (entry) { entry.dispatched = true; entry.receipt.conversationId = conversation.id; }
   }
@@ -245,7 +248,7 @@ export class AssistantConversations {
       .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
       .map(({ attachments: _attachments, ...info }) => {
         const live = this.conversations.get(info.id);
-        const activity = live && conversationActivity(live, question => question.delivery === "async" || this.answers.has(this.answerKey(live.id, question.turnId, question.requestId)));
+        const activity = live && conversationActivity(live, question => question.delivery === "async" ? !this.awaitsTurnEnd(live) : this.answers.has(this.answerKey(live.id, question.turnId, question.requestId)));
         return activity ? { ...info, activity } : info;
       });
   }
@@ -443,7 +446,7 @@ export class AssistantConversations {
     if (!(await ollamaModels(url)).includes(model)) throw new Error(`This conversation's model ${model} is not in Ollama.`);
     return { url, model };
   }
-  async send(input: AssistantConversationInput, settings: AssistantSettings, workflow?: AssistantWorkflowOrigin) {
+  async send(input: AssistantConversationInput, settings: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: () => void) {
     if (!input || typeof input.message !== "string" || (!input.message.trim() && !input.references?.length) ||
       typeof input.model !== "string" || typeof input.reasoningEffort !== "string" || !Array.isArray(input.folders)) throw new Error("Invalid conversation input.");
     const existing = input.id ? this.current(input.id) : undefined;
@@ -471,7 +474,7 @@ export class AssistantConversations {
     this.pending.set(key, settings.provider);
     // Steering an active turn starts no turn, so its failure writes no turn line.
     const steering = !!conversation?.turns.some(turn => turn.status === "inProgress");
-    const attempt: SendAttempt = { stage: "prepare", session: conversation ? "continued" : "new", started: performance.now() };
+    const attempt: SendAttempt = { stage: "prepare", session: conversation ? "continued" : "new", started: performance.now(), onDispatch };
     try {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
       if (providerEngine(settings.provider) === "acp") {
@@ -514,7 +517,7 @@ export class AssistantConversations {
       const messages: object[] = [{ type: "text", text: input.message, text_elements: [] }, { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] }];
       messages.push(...skills.map(skill => ({ type: "skill", name: skill.name, path: skill.path })));
       messages.push(...references.filter(file => /\.(png|jpe?g|webp|gif)$/i.test(file.path)).map(file => ({ type: "localImage", path: file.path })));
-      this.dispatch(input, conversation);
+      this.dispatch(input, conversation, attempt);
       if (active) {
         await this.connection.client.request("turn/steer", { threadId: conversation.id, expectedTurnId: active.id, input: messages });
       } else {
@@ -626,7 +629,10 @@ export class AssistantConversations {
     const key = this.answerKey(id, turnId, requestId), respond = this.answers.get(key);
     if (!question || question.status !== "pending" || question.delivery === "blocking" && !respond) throw new Error("Question expired.");
     if (!validQuestionAnswers(question, answers)) throw new Error("Invalid question answers.");
-    if (question.delivery === "async") return this.answerAsync(conversation, question, answers);
+    if (question.delivery === "async") {
+      if (this.awaitsTurnEnd(conversation)) throw new Error("Wait for the assistant response to finish.");
+      return this.answerAsync(conversation, question, answers);
+    }
     this.validators.get(key)?.(answers);
     question.status = "answered";
     question.answers = recordedAnswers(question, answers);
@@ -635,18 +641,36 @@ export class AssistantConversations {
     catch (error) { question.status = "unknown"; question.error = (error as Error).message; throw error; }
     return conversation;
   }
+  /** ACP has no steering: a follow-up message, and so an async answer, waits for the running turn to end. */
+  private awaitsTurnEnd(conversation: AssistantConversation) {
+    return providerEngine(conversationProvider(conversation)) === "acp" && conversation.turns.some(turn => turn.status === "inProgress");
+  }
   private async answerAsync(conversation: AssistantConversation, question: AssistantQuestionRecord, answers: AssistantUserInputAnswers) {
-    question.status = "sending"; question.answers = recordedAnswers(question, answers); this.refreshQuestion(conversation);
+    const { id } = conversation, { turnId, requestId } = question;
+    let dispatched = false;
+    const settle = (status: AssistantQuestionRecord["status"], error?: string) => {
+      // The send may have reopened the conversation, which replaces its question records.
+      const live = this.conversations.get(id) ?? conversation;
+      const reopened = live.turns.find(turn => turn.id === turnId)?.items.find(item => item.question?.requestId === requestId)?.question;
+      for (const record of new Set([question, reopened ?? question])) {
+        record.status = status;
+        if (status === "pending") delete record.answers; else record.answers = recordedAnswers(record, answers);
+        if (error === undefined) delete record.error; else record.error = error;
+      }
+      this.refreshQuestion(live); this.save(live);
+      return live;
+    };
     try {
-      this.save(conversation);
-      const message = QUESTION_ANSWER_CONTEXT + JSON.stringify({ requestId: question.requestId, turnId: question.turnId, questions: question.questions, answers });
-      await this.send({ id: conversation.id, message, folders: conversation.folders, model: conversation.model, reasoningEffort: conversation.reasoningEffort },
-        { provider: conversationProvider(conversation), permissionMode: conversation.permissionMode ?? "read-only", model: conversation.model, reasoningEffort: conversation.reasoningEffort });
-    question.status = "answered"; this.save(conversation);
-      return conversation;
+      settle("sending");
+      const message = QUESTION_ANSWER_CONTEXT + JSON.stringify({ requestId, turnId, questions: question.questions, answers });
+      await this.send({ id, message, folders: conversation.folders, model: conversation.model, reasoningEffort: conversation.reasoningEffort },
+        { provider: conversationProvider(conversation), permissionMode: conversation.permissionMode ?? "read-only", model: conversation.model, reasoningEffort: conversation.reasoningEffort },
+        undefined, () => { dispatched = true; });
+      return settle("answered");
     } catch (error) {
-      question.status = "unknown"; question.error = (error as Error).message;
-      try { this.save(conversation); } catch { /* Keep the in-memory uncertainty; never replay the answer. */ }
+      // An answer that never left the Host stays answerable. After dispatch its delivery is uncertain; never replay it.
+      try { if (dispatched) settle("unknown", (error as Error).message); else settle("pending"); }
+      catch { /* Keep the in-memory state. */ }
       throw error;
     }
   }
@@ -766,7 +790,7 @@ export class AssistantConversations {
         item.questionAnswer = questionAnswer;
         this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
       }
-      this.dispatch(input, conversation);
+      this.dispatch(input, conversation, attempt);
       conversation.turns.push(turn); conversation.model = input.model; conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? input.reasoningEffort;
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AssistantQuestionRecord, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 
 function approvalLabel(value: string) {
@@ -9,9 +10,11 @@ function approvalLabel(value: string) {
   return i18n.t(label === "Allow once" ? "Allow" : label, { defaultValue: label });
 }
 
-export function AssistantQuestion({ question, disabled, composer, submit }: {
+export function AssistantQuestion({ question, disabled, awaitingTurn, composer, submit }: {
   question: AssistantUserInput;
   disabled?: boolean;
+  /** The provider takes the answer only after its running response ends; the answer can be prepared meanwhile. */
+  awaitingTurn?: boolean;
   composer?: RefObject<HTMLTextAreaElement | null>;
   submit?(answers: AssistantUserInputAnswers, control: HTMLElement | null): Promise<void>;
 }) {
@@ -33,15 +36,16 @@ export function AssistantQuestion({ question, disabled, composer, submit }: {
     return () => restoreFocus(element);
   }, [composer, waiting]);
   const send = (answers: AssistantUserInputAnswers, control: HTMLElement | null) => {
-    if (!waiting || lock.current || disabled || !submit) return;
+    if (!waiting || lock.current || disabled || awaitingTurn || !submit) return;
     // Move before disabling the focused control. Keep the transcript's reading position.
     restoreFocus(form.current);
     lock.current = true; setSending(true);
     void submit(answers, control).finally(() => { lock.current = false; setSending(false); });
   };
+  const submitButton = <Button type="submit" size="sm" disabled={disabled || sending || awaitingTurn || !question.questions.every(q => values.get(q.id)?.trim())}>{i18n.t("Submit answers")}</Button>;
   return <form ref={form} className="assistant-question" data-testid="assistant-question" data-question-status={status} data-question-request={JSON.stringify([question.turnId, typeof question.requestId, question.requestId])} onSubmit={event => {
     event.preventDefault();
-    if (!waiting || lock.current || disabled || !question.questions.every(q => values.get(q.id)?.trim())) return;
+    if (!waiting || lock.current || disabled || awaitingTurn || !question.questions.every(q => values.get(q.id)?.trim())) return;
     send(Object.fromEntries(question.questions.map(q => [q.id, { answers: [values.get(q.id)!] }])), (event.nativeEvent as SubmitEvent).submitter);
   }}>
     {question.questions.map(q => <fieldset key={q.id} disabled={disabled || sending}>
@@ -63,7 +67,8 @@ export function AssistantQuestion({ question, disabled, composer, submit }: {
       {!q.options?.length || other.get(q.id) ? <label>{i18n.t("Your answer")}<Input className="assistant-question-input" type={q.isSecret ? "password" : "text"} autoComplete="off" value={values.get(q.id) ?? ""} onChange={event => setValues(previous => new Map(previous).set(q.id, event.target.value))} /></label> : null}
       </>}
     </fieldset>)}
-    {waiting ? !approval && <Button type="submit" size="sm" disabled={disabled || sending || !question.questions.every(q => values.get(q.id)?.trim())}>{i18n.t("Submit answers")}</Button>
+    {waiting ? !approval && (awaitingTurn ? <Tooltip><TooltipTrigger render={<span tabIndex={0} className="assistant-question-submit" />}>{submitButton}</TooltipTrigger>
+      <TooltipContent side="bottom">{i18n.t("You can submit after the current response ends.")}</TooltipContent></Tooltip> : submitButton)
       : <p role="status">{i18n.t(status === "answered" ? "Answered" : status === "expired" ? "Response ended" : status === "sending" ? "Sending…" : "Answer delivery needs confirmation")}</p>}
     {record?.error ? <p role="alert">{i18n.t(record.error, { defaultValue: record.error })}</p> : null}
   </form>;

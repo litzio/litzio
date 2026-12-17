@@ -1,7 +1,7 @@
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
-import test, { type TestContext } from "node:test";
+import test, { mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs, { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -851,15 +851,31 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     if (twoCards) await connection.client.request("fixture/tool", { threadId: id, tool: "request_litzio_user_input",
       arguments: { questions: [{ title: "Include names?", options: ["Yes", "No"] }] } });
     await finish(id);
+    /** The provider may have taken the message: the reply to `turn/start` is lost. */
     const failAnswer = async (value: string) => {
-      renameSync(extra, extra + "-moved");
-      await assert.rejects(answer(id, value), /ENOENT/);
+      const request = connection.client.request.bind(connection.client);
+      const lost = mock.method(connection.client, "request", async (method: string, params: unknown) => {
+        if (method === "turn/start") throw new Error("Fixture answer delivery disconnected");
+        return request(method, params);
+      });
+      try { await assert.rejects(answer(id, value), /delivery disconnected/); }
+      finally { lost.mock.restore(); }
     };
-    return { run, id, before, failAnswer };
+    return { run, id, before, extra, failAnswer };
   };
 
-  await t.test("an uncertain answer without a follow-up turn stops the workflow despite a fresh draft", async () => {
-    const { run, id, before, failAnswer } = await askAboutDraft("single");
+  await t.test("an uncertain answer without a follow-up turn stops the workflow despite a fresh draft", async t => {
+    const { run, id, before, extra, failAnswer } = await askAboutDraft("single");
+    // Refused before sending: the question still waits and the step with it.
+    renameSync(extra, extra + "-moved");
+    await assert.rejects(answer(id, "Summary"), /ENOENT/);
+    renameSync(extra + "-moved", extra);
+    const poll = t.mock.method(assistant, "workflowConversation");
+    const waiting = await until(service, run.id, () => poll.mock.callCount() > 1);
+    poll.mock.restore();
+    assert.equal(waiting.state, "running");
+    assert.equal(waiting.steps[2]?.assistant?.waitingFor, "question");
+    assert.equal(assistant.workflowConversation(id).userInput?.questions[0]?.question, "Which title?");
     await failAnswer("Summary");
     const failed = await until(service, run.id, ended);
     const { turns } = assistant.workflowConversation(id);
