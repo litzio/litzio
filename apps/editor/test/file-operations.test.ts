@@ -1,5 +1,5 @@
 import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
-import { textRevision } from "@litzio/file-commit";
+import { commitFile, textRevision } from "@litzio/file-commit";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -107,7 +107,7 @@ test("folder trash bounds reference inspection and never reports partial removal
   assert.equal((await executeFolderTrash({ root, path: folder, expectedIdentity: checked.identity }, { remove: () => {} })).receipt.outcome, "refused");
 });
 
-test("Figure-form rename verifies its checkpoint and reports live/saved paths without saving local properties", t => {
+test("Figure-form rename verifies its checkpoint and reports live/saved paths without saving local properties", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-figure-rename-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const document = path.join(root, "a.md"), image = path.join(root, "old.svg");
@@ -118,9 +118,9 @@ test("Figure-form rename verifies its checkpoint and reports live/saved paths wi
     source: nativeSource(":::{figure} ./old.svg\n:alt: Local only\n\nCaption\n:::\n"), imageUrl: "./old.svg",
     historicalSources: ["././old.svg", "https://example.invalid/old.svg", "../outside.svg", "missing.svg"] };
   const request = { root, path: image, name: "회로도", figureDocument };
-  assert.throws(() => renameFile({ ...request, figureDocument: { ...figureDocument, revision: "stale" } }), /changed/);
+  await assert.rejects(() => renameFile({ ...request, figureDocument: { ...figureDocument, revision: "stale" } }), /changed/);
   assert.equal(fs.existsSync(image), true);
-  const result = renameFile(request);
+  const result = await renameFile(request);
   assert.deepEqual(result.figureDocument?.replacements, [
     { from: "./old.svg", to: "./회로도.svg" }, { from: "old.svg", to: "./회로도.svg" },
     { from: "././old.svg", to: "./회로도.svg" },
@@ -132,7 +132,7 @@ test("Figure-form rename verifies its checkpoint and reports live/saved paths wi
   assert.equal(fs.existsSync(image), false);
 });
 
-test("referenced image rename updates every admitted document and reports skipped files", t => {
+test("referenced image rename updates every admitted document and reports skipped files", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-references-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, "nested"));
@@ -140,7 +140,7 @@ test("referenced image rename updates every admitted document and reports skippe
   const docs = [path.join(root, "a.md"), path.join(root, "nested", "b.md")];
   for (const [index, doc] of docs.entries()) fs.writeFileSync(doc, nativeSource(`:::{figure} ${index ? "old.svg" : "./nested/old.svg"}\n:name: fig\n:alt: Keep\n\n**Caption**.\n:::\n`));
   fs.writeFileSync(path.join(root, "foreign.md"), "<div>Unsupported HTML</div>");
-  const result = renameFile({ root, path: image, name: "new" });
+  const result = await renameFile({ root, path: image, name: "new" });
   assert.equal(fs.existsSync(image), false);
   for (const [index, doc] of docs.entries()) {
     const figure = getEditableDocument(parse(fs.readFileSync(doc, "utf8"))).blocks.find(block => block.block === "figure");
@@ -152,7 +152,7 @@ test("referenced image rename updates every admitted document and reports skippe
   assert.deepEqual(result.skippedDocuments, ["foreign.md"]);
 });
 
-test("image rename detects references through differently cased file aliases by identity", t => {
+test("image rename detects references through differently cased file aliases by identity", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-image-case-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const image = path.join(root, "diagram.svg"), alias = path.join(root, "DIAGRAM.svg");
@@ -163,22 +163,22 @@ test("image rename detects references through differently cased file aliases by 
   const original = fs.statSync(image), referenced = fs.statSync(alias);
   assert.equal(original.dev, referenced.dev); assert.equal(original.ino, referenced.ino);
   fs.writeFileSync(path.join(root, "ref.md"), nativeSource("# Reference\n\n:::{figure} ./DIAGRAM.svg\n:alt: Image\n\nCaption.\n:::\n"));
-  assert.throws(() => renameFile({ root, path: image, name: "renamed", openDocuments: [{ path: path.join(root, "ref.md") }] }), ReferencedImageError);
+  await assert.rejects(() => renameFile({ root, path: image, name: "renamed", openDocuments: [{ path: path.join(root, "ref.md") }] }), ReferencedImageError);
   assert.equal(fs.readFileSync(image, "utf8"), "<svg/>");
   assert.equal(fs.existsSync(path.join(root, "renamed.svg")), false);
   if (fs.readdirSync(root).includes("DIAGRAM.svg")) {
     // Case-sensitive filesystems may hold two distinct files with these spellings.
     // Lowercasing names would wrongly reject this unreferenced file's rename.
     fs.unlinkSync(alias); fs.writeFileSync(alias, "<svg>different file</svg>");
-    assert.equal(renameFile({ root, path: image, name: "renamed" }).path, path.join(root, "renamed.svg"));
+    assert.equal((await renameFile({ root, path: image, name: "renamed" })).path, path.join(root, "renamed.svg"));
     assert.equal(fs.readFileSync(alias, "utf8"), "<svg>different file</svg>");
   } else {
-    renameFile({ root, path: image, name: "renamed" });
+    await renameFile({ root, path: image, name: "renamed" });
     assert.match(fs.readFileSync(path.join(root, "ref.md"), "utf8"), /\.\/renamed.svg/);
   }
 });
 
-test("moving a native document rebases its stored relative paths and supports the reverse move", t => {
+test("moving a native document rebases its stored relative paths and supports the reverse move", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-move-"));
   t.after(() => removeTestDirectory(root));
   const dst = path.join(root, "docs");
@@ -190,30 +190,79 @@ test("moving a native document rebases its stored relative paths and supports th
   const text = path.join(root, "notes.txt");
   fs.writeFileSync(text, "Saved notes");
   for (const [from, saved] of [[file, source], [text, "Saved notes"]]) {
-    assert.throws(() => renameFile({ root, path: from, destinationFolder: dst,
+    await assert.rejects(() => renameFile({ root, path: from, destinationFolder: dst,
       expectedRevision: textRevision(saved), openDocuments: [{ path: from }] }), /Save the document before moving it/);
     assert.equal(fs.readFileSync(from, "utf8"), saved);
     assert.equal(fs.existsSync(path.join(dst, path.basename(from))), false);
   }
-  const moved = renameFile({ root, path: file, destinationFolder: dst, expectedRevision: textRevision(source) });
+  const moved = await renameFile({ root, path: file, destinationFolder: dst, expectedRevision: textRevision(source) });
   assert.deepEqual(moved.updatedDocuments, [moved.path]);
   assert.equal(fs.existsSync(file), false);
   assert.match(fs.readFileSync(moved.path, "utf8"), /\.\/\.\.\/details\.md#section/);
   assert.match(fs.readFileSync(moved.path, "utf8"), /\.\/\.\.\/diagram\.svg/);
-  assert.equal(renameFile({ root, path: moved.path, destinationFolder: root }).path, file);
+  assert.equal((await renameFile({ root, path: moved.path, destinationFolder: root })).path, file);
   assert.equal(fs.readFileSync(file, "utf8"), source);
   const unlink = fs.unlinkSync;
   const mocked = t.mock.method(fs, "unlinkSync", (target: fs.PathLike) => {
     if (target === file) throw new Error("Source removal refused");
     unlink(target);
   });
-  assert.throws(() => renameFile({ root, path: file, destinationFolder: dst }), /rolled back/);
+  await assert.rejects(() => renameFile({ root, path: file, destinationFolder: dst }), /rolled back/);
   mocked.mock.restore();
   assert.equal(fs.readFileSync(file, "utf8"), source);
   assert.equal(fs.existsSync(moved.path), false);
 });
 
-test("image move updates clean references, reports dirty ones, and refuses invalid targets", t => {
+for (const interruption of ["source replaced", "source written", "destination removed"] as const) {
+  test(`a document move keeps the source when the ${interruption} during its last read`, async t => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-move-race-")));
+    t.after(() => removeTestDirectory(root));
+    const docs = path.join(root, "docs"), file = path.join(root, "guide.md"), destination = path.join(docs, "guide.md");
+    fs.mkdirSync(docs);
+    const source = serialize(parse(nativeSource("# Guide\n\n[Details](./details.md)\n")));
+    const saved = source.replace("Details", "Saved meanwhile");
+    fs.writeFileSync(file, source);
+    const readFile = fs.promises.readFile;
+    let interrupted = 0;
+    t.mock.method(fs.promises, "readFile", async (...args: Parameters<typeof readFile>) => {
+      const bytes = await readFile(...args);
+      if (args[0] === file && fs.existsSync(destination)) {
+        interrupted++;
+        if (interruption === "source replaced") commitFile(file, saved, textRevision(source));
+        else if (interruption === "source written") fs.writeFileSync(file, saved);
+        else fs.unlinkSync(destination);
+      }
+      return bytes;
+    });
+    await assert.rejects(() => renameFile({ root, path: file, destinationFolder: docs, expectedRevision: textRevision(source) }), ImageRenameError);
+    assert.equal(interrupted, 1);
+    assert.equal(fs.readFileSync(file, "utf8"), interruption === "destination removed" ? source : saved);
+    assert.equal(fs.existsSync(destination), false);
+  });
+}
+
+test("an image move plans references after its revision read, including a document saved meanwhile", async t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-image-move-race-")));
+  t.after(() => removeTestDirectory(root));
+  const assets = path.join(root, "assets"), image = path.join(root, "diagram.svg"), document = path.join(root, "ref.md");
+  fs.mkdirSync(assets);
+  fs.writeFileSync(image, "<svg/>");
+  const source = nativeSource("# Reference\n");
+  fs.writeFileSync(document, source);
+  const readFile = fs.promises.readFile;
+  t.mock.method(fs.promises, "readFile", async (...args: Parameters<typeof readFile>) => {
+    const bytes = await readFile(...args);
+    if (args[0] === image && !fs.existsSync(path.join(assets, "diagram.svg"))) {
+      commitFile(document, nativeSource(":::{figure} ./diagram.svg\n\nCaption.\n:::\n"), textRevision(source));
+    }
+    return bytes;
+  });
+  const moved = await renameFile({ root, path: image, destinationFolder: assets, expectedRevision: textRevision("<svg/>") });
+  assert.deepEqual(moved.updatedDocuments, [document]);
+  assert.match(fs.readFileSync(document, "utf8"), /\.\/assets\/diagram\.svg/);
+});
+
+test("image move updates clean references, reports dirty ones, and refuses invalid targets", async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-move-image-"));
   t.after(() => removeTestDirectory(base));
   const root = path.join(base, "open"), docs = path.join(root, "docs"), assets = path.join(root, "assets");
@@ -228,21 +277,21 @@ test("image move updates clean references, reports dirty ones, and refuses inval
   fs.writeFileSync(dirty, source);
   fs.writeFileSync(image, "<svg/>");
   const move = { root, path: image, destinationFolder: assets };
-  assert.throws(() => renameFile({ ...move, destinationFolder: base }), /outside the allowed folders/);
-  assert.throws(() => renameFile({ ...move, destinationFolder: image }), /directories/);
-  assert.throws(() => renameFile({ ...move, path: root, destinationFolder: docs }), /outside the allowed folders/);
-  assert.throws(() => renameFile({ ...move, path: docs, destinationFolder: child }), /regular files/);
-  assert.throws(() => renameFile({ ...move, expectedRevision: textRevision("old") }), /changed/);
+  await assert.rejects(() => renameFile({ ...move, destinationFolder: base }), /outside the allowed folders/);
+  await assert.rejects(() => renameFile({ ...move, destinationFolder: image }), /directories/);
+  await assert.rejects(() => renameFile({ ...move, path: root, destinationFolder: docs }), /outside the allowed folders/);
+  await assert.rejects(() => renameFile({ ...move, path: docs, destinationFolder: child }), /regular files/);
+  await assert.rejects(() => renameFile({ ...move, expectedRevision: textRevision("old") }), /changed/);
   fs.writeFileSync(destination, "existing");
-  assert.throws(() => renameFile(move), /already exists/);
+  await assert.rejects(() => renameFile(move), /already exists/);
   assert.equal(fs.readFileSync(destination, "utf8"), "existing");
   assert.equal(fs.readFileSync(clean, "utf8"), source);
   fs.unlinkSync(destination);
-  const result = renameFile({ ...move, openDocuments: [{ path: dirty }] });
+  const result = await renameFile({ ...move, openDocuments: [{ path: dirty }] });
   assert.deepEqual(result, { path: destination, updatedDocuments: [clean], skippedDocuments: [path.relative(root, dirty)] });
   assert.match(fs.readFileSync(clean, "utf8"), /\.\.\/assets\/diagram\.svg/);
   assert.equal(fs.readFileSync(dirty, "utf8"), source);
-  assert.equal(renameFile({ ...move, path: destination, destinationFolder: docs }).path, image);
+  assert.equal((await renameFile({ ...move, path: destination, destinationFolder: docs })).path, image);
   assert.equal(fs.readFileSync(clean, "utf8"), source);
 });
 
@@ -255,29 +304,29 @@ test("file operations constrain roots, symlinks, regular files, names and extens
   const request = { root, path: file };
   const access = new RootAccess([root]);
   for (const name of ["", " ", "../escape", "dir/file", "dir\\file", "CON", "con.txt", "COM¹", "LPT9", "a:b", "bad?", "end.", " end", "end ", "bad\0", "bad\ud800", ".hidden"]) {
-    assert.throws(() => renameFile({ ...request, name }, access), Error, name);
+    await assert.rejects(() => renameFile({ ...request, name }, access), Error, name);
     assert.equal(fs.readFileSync(file, "utf8"), "original");
   }
   await assert.rejects(deleteFile({ root, path: outside }));
   await assert.rejects(deleteFile({ root, path: root }));
   await assert.rejects(deleteFile({ root: base, path: outside }, access));
   const directory = path.join(root, "directory"); fs.mkdirSync(directory);
-  assert.throws(() => renameFile({ root, path: directory, name: "new" }));
+  await assert.rejects(() => renameFile({ root, path: directory, name: "new" }));
   const link = path.join(root, "linked");
   fs.symlinkSync(directory, link, process.platform === "win32" ? "junction" : "dir");
   fs.writeFileSync(path.join(directory, "inside.md"), "inside");
   await assert.rejects(deleteFile({ root, path: path.join(link, "inside.md") }));
   await assert.rejects(deleteFile({ root: link, path: path.join(link, "inside.md") }));
   fs.writeFileSync(path.join(root, "exists.md"), "keep");
-  assert.throws(() => renameFile({ ...request, name: "exists" }), /already exists/);
+  await assert.rejects(() => renameFile({ ...request, name: "exists" }), /already exists/);
   assert.equal(fs.readFileSync(path.join(root, "exists.md"), "utf8"), "keep");
   fs.linkSync(file, path.join(root, "same-inode.md"));
-  assert.throws(() => renameFile({ ...request, name: "same-inode" }), /already exists/);
-  let renamed = renameFile({ ...request, name: "새이름A😀" }, access);
+  await assert.rejects(() => renameFile({ ...request, name: "same-inode" }), /already exists/);
+  let renamed = await renameFile({ ...request, name: "새이름A😀" }, access);
   assert.equal(renamed.path, path.join(root, "새이름A😀.md"));
   assert.equal(fs.existsSync(file), false);
   assert.equal(fs.readFileSync(renamed.path, "utf8"), "original");
-  renamed = renameFile({ root, path: renamed.path, name: "새이름a😀" }, access);
+  renamed = await renameFile({ root, path: renamed.path, name: "새이름a😀" }, access);
   assert.equal(path.basename(renamed.path), "새이름a😀.md");
   assert.ok(fs.readdirSync(root).includes("새이름a😀.md"), "case-only rename updates the actual directory entry");
   let trashed = "";
@@ -394,7 +443,7 @@ test("Save as for text Markdown is limited to a same-folder byte copy", async t 
   assert.deepEqual(fs.readFileSync(sameFolder), source);
 });
 
-test("image rename checks admitted Figure read models recursively plus applied unsaved snapshots", t => {
+test("image rename checks admitted Figure read models recursively plus applied unsaved snapshots", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-image-rename-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const folder = path.join(root, "nested"); fs.mkdirSync(folder);
@@ -405,22 +454,22 @@ test("image rename checks admitted Figure read models recursively plus applied u
   const foreign = path.join(root, "foreign.md"); fs.writeFileSync(foreign, "![image](nested/그림.svg)");
   const hidden = path.join(root, ".hidden.md"); fs.writeFileSync(hidden, reference("./nested/그림.svg"));
   const before = fs.readFileSync(doc);
-  assert.throws(() => renameFile({ root, path: image, name: "new", openDocuments: [doc, nested, hidden].map(path => ({ path })) }), error => {
+  await assert.rejects(() => renameFile({ root, path: image, name: "new", openDocuments: [doc, nested, hidden].map(path => ({ path })) }), error => {
     assert.ok(error instanceof ReferencedImageError);
     assert.deepEqual(new Set(error.references), new Set(["ref.md", ".hidden.md", path.join("nested", "nested.md")]));
     return true;
   });
   assert.deepEqual(fs.readFileSync(doc), before, "dirty refusal keeps all files unchanged");
   fs.writeFileSync(doc, nativeSource("# Empty\n")); fs.unlinkSync(nested); fs.unlinkSync(hidden);
-  assert.throws(() => renameFile({ root, path: image, name: "new", openDocuments: [{ path: doc, source: reference("./nested/그림.svg") }] }), ReferencedImageError);
-  const result = renameFile({ root, path: image, name: "new" });
+  await assert.rejects(() => renameFile({ root, path: image, name: "new", openDocuments: [{ path: doc, source: reference("./nested/그림.svg") }] }), ReferencedImageError);
+  const result = await renameFile({ root, path: image, name: "new" });
   assert.equal(result.path, path.join(folder, "new.svg"));
   assert.equal(fs.readFileSync(result.path, "utf8"), "<svg/>");
 });
 
 // Fault hooks receive canonical commit targets, including when TEMP is an 8.3 alias.
 for (const cleanupFailure of ["once", "rollback", "external", "twice"] as const) {
-  test(`post-replacement cleanup failure (${cleanupFailure}) rolls back or reports the changed document`, t => {
+  test(`post-replacement cleanup failure (${cleanupFailure}) rolls back or reports the changed document`, async t => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-rename-cleanup-")));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const image = path.join(root, "old.svg"), destination = path.join(root, "new.svg");
@@ -445,7 +494,7 @@ for (const cleanupFailure of ["once", "rollback", "external", "twice"] as const)
     });
     try {
       const incomplete = cleanupFailure === "rollback" || cleanupFailure === "external";
-      assert.throws(() => renameFile({ root, path: image, name: "new" }), error => {
+      await assert.rejects(() => renameFile({ root, path: image, name: "new" }), error => {
         assert.ok(error instanceof ImageRenameError);
         assert.match(error.message, /post-replacement cleanup denied/);
         assert.deepEqual(error.updatedDocuments, incomplete ? [a] : []);
@@ -465,7 +514,7 @@ for (const cleanupFailure of ["once", "rollback", "external", "twice"] as const)
 }
 
 for (const failure of ["preflight", "publication", "document", "unlink", "rollback", "conflict", "case-only"] as const) {
-  test(`image rename ${failure} failure preserves originals or reports incomplete rollback`, t => {
+  test(`image rename ${failure} failure preserves originals or reports incomplete rollback`, async t => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-rename-failure-")));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const name = failure === "case-only" ? "OLD" : "new";
@@ -488,14 +537,21 @@ for (const failure of ["preflight", "publication", "document", "unlink", "rollba
       if (to === b || (failure === "rollback" && to === a && fs.readFileSync(from, "utf8") === original)) throw new Error("replacement failed");
       return rename(from, to);
     });
+    // A read lets other requests open documents, which then cannot be replaced on Windows.
+    const readFile = fs.promises.readFile;
+    let restoredBeforeRead: boolean | undefined;
+    if (failure === "document") t.mock.method(fs.promises, "readFile", (...args: Parameters<typeof readFile>) => {
+      restoredBeforeRead ??= fs.readFileSync(a, "utf8") === original;
+      return readFile(...args);
+    });
     if (failure === "unlink") t.mock.method(fs, "unlinkSync", (target: fs.PathLike) => {
       if (target === image) throw new Error("unlink failed");
       return unlink(target);
     });
     try {
-      if (failure === "preflight") assert.throws(() => renameFile({ root, path: image, name, openDocuments: [{ path:b }] }), ReferencedImageError,
+      if (failure === "preflight") await assert.rejects(() => renameFile({ root, path: image, name, openDocuments: [{ path:b }] }), ReferencedImageError,
         "dirty-document save guidance precedes write preflight");
-      assert.throws(() => renameFile({ root, path: image, name }), error => {
+      await assert.rejects(() => renameFile({ root, path: image, name }), error => {
         assert.ok(error instanceof Error);
         if (failure === "rollback") {
           assert.ok(error instanceof ImageRenameError);
@@ -506,6 +562,7 @@ for (const failure of ["preflight", "publication", "document", "unlink", "rollba
         } else if (["document", "unlink", "conflict"].includes(failure)) assert.match(error.message, /rolled back/);
         return true;
       });
+      if (failure === "document") assert.equal(restoredBeforeRead, true);
       assert.equal(fs.readFileSync(image, "utf8"), "<svg/>");
       assert.equal(fs.readdirSync(root).includes(path.basename(destination)), failure === "rollback");
       assert.equal(fs.readFileSync(b, "utf8"), failure === "conflict" ? "External content" : original);

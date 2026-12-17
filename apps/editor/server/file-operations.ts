@@ -161,6 +161,16 @@ function assertOwner(request: FileOperationRequest, owner: fs.BigIntStats, acces
   return current.file;
 }
 
+/** Other Host requests run during the read. Afterwards, refuse a file that was replaced or
+ * written since `owner` was taken, so the caller can act on these bytes without another await. */
+async function readOwnedFile(request: FileOperationRequest, owner: fs.BigIntStats, access: FileAccess): Promise<Buffer> {
+  const bytes = await fs.promises.readFile(assertOwner(request, owner, access));
+  const target = assertOwner(request, owner, access);
+  const { size, mtimeNs } = fs.lstatSync(target, { bigint: true });
+  if (size !== owner.size || mtimeNs !== owner.mtimeNs) throw new FileChangedError(target);
+  return bytes;
+}
+
 /** The same validated file deletion for permanent development deletion and OS trash adapters. */
 export async function deleteFile(request: FileOperationRequest, access: FileAccess = LOCAL_FILE_ACCESS, remove: (file: string) => void | Promise<void> = fs.unlinkSync): Promise<{ path: string }> {
   if (Object.keys(request).some(key => key !== "root" && key !== "path")) throw new Error("File deletion accepts only root and path.");
@@ -252,7 +262,7 @@ export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LO
         if (checkDestination() !== publication || canonicalFilePath(path.dirname(realTarget)) !== path.dirname(publication)) throw new FileAccessError();
       }, access);
     }
-    const bytes = fs.readFileSync(file);
+    const bytes = await readOwnedFile(request, owner, access);
     let document: ReturnType<typeof parse>;
     try { document = parse(decodeUtf8(bytes)); }
     catch { throw new Error("This document can only be saved in the same folder because its image and link paths cannot be rewritten."); }
@@ -362,7 +372,7 @@ function moveFolder(root: string, folder: string, access: FileAccess): string {
   return scope({ root, path: directory }, access, true).file;
 }
 
-export function renameFile(request: FileRelocationRequest, access: FileAccess = LOCAL_FILE_ACCESS): FileOperationResponse {
+export async function renameFile(request: FileRelocationRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<FileOperationResponse> {
   if (!request || typeof request !== "object") throw new Error("Folder and file paths are required.");
   const folder = "destinationFolder" in request ? request.destinationFolder : undefined;
   const moving = "destinationFolder" in request;
@@ -418,22 +428,23 @@ export function renameFile(request: FileRelocationRequest, access: FileAccess = 
   }
   const expectedRevision = moving ? request.expectedRevision : undefined;
   if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(expectedRevision))) throw new Error("Invalid expected revision.");
+  const assertSource = async (...revisions: (string | undefined)[]) => {
+    const expected = revisions.filter(revision => revision !== undefined);
+    if (!expected.length) return assertOwner(request, owner, access);
+    const actual = createHash("sha256").update(await readOwnedFile(request, owner, access)).digest("hex");
+    if (expected.some(revision => revision !== actual)) throw new FileChangedError(file);
+    return file;
+  };
+  // Read before planning: the plan, publication and document updates below run without an
+  // await, so no other Host request can save a document between its plan and its update.
+  await assertSource(expectedRevision);
   const plan = MEDIA_TYPES[kind] ? imageReferences(root, file, destination, request.openDocuments, access, figureDocument, moving) : { changes: [], skipped: [], replacements: [] };
   const doc = moving && kind === ".md" ? documentRelocation(root, file, destination, access) : undefined;
   if (doc && doc.skipped) plan.skipped.push(path.relative(root, destination));
-  const rewrittenRevision = doc ? doc.change?.revision : undefined;
-  const assertSource = () => {
-    const target = assertOwner(request, owner, access);
-    if (expectedRevision !== undefined || rewrittenRevision !== undefined) {
-      const actual = createHash("sha256").update(fs.readFileSync(target)).digest("hex");
-      if (expectedRevision !== undefined && actual !== expectedRevision || rewrittenRevision !== undefined && actual !== rewrittenRevision) throw new FileChangedError(target);
-    }
-    return target;
-  };
   // Hard-link publication is exclusive on Windows and POSIX, unlike rename which can overwrite.
   // A failed publication leaves the original intact. Unsupported filesystems report the error.
   if (typeof folder === "string") moveFolder(root, folder, access);
-  assertSource();
+  assertOwner(request, owner, access);
   // A case-only spelling resolves to this inode without being a distinct directory entry.
   // Enumerate exact spellings: Windows realpath preserves the caller's case. Existing hard
   // links have their own entry and still conflict, even when their inode is the same.
@@ -449,10 +460,10 @@ export function renameFile(request: FileRelocationRequest, access: FileAccess = 
   const rollbackCandidates: typeof plan.changes = [];
   let pending: (typeof plan.changes)[number] | undefined;
   let updatedDestinationOwner: fs.BigIntStats | undefined;
-  const hasOriginalContent = (change: (typeof plan.changes)[number]): boolean => {
+  const hasOriginalContent = async (change: (typeof plan.changes)[number]): Promise<boolean> => {
     try {
       const target = scope({ root, path: change.path }, access).file;
-      return fs.readFileSync(target).equals(Buffer.from(change.source, "utf8"));
+      return (await fs.promises.readFile(target)).equals(Buffer.from(change.source, "utf8"));
     } catch { return false; } // Unreadable/uncertain state must retain the image and be reported.
   };
   try {
@@ -468,32 +479,42 @@ export function renameFile(request: FileRelocationRequest, access: FileAccess = 
     if (doc && doc.change) {
       commitFile(destination, doc.change.markdown, doc.change.revision);
       updatedDestinationOwner = scope({ root, path: destination }, access).owner;
-      if (textRevision(fs.readFileSync(destination, "utf8")) !== textRevision(doc.change.markdown)) throw new FileChangedError(destination);
+      const written = await readOwnedFile({ root, path: destination }, updatedDestinationOwner, access);
+      if (!written.equals(Buffer.from(doc.change.markdown, "utf8"))) throw new FileChangedError(destination);
     }
-    if (!caseOnly) fs.unlinkSync(assertSource());
+    if (!caseOnly) {
+      const source = await assertSource(expectedRevision, doc?.change?.revision);
+      // Another request may have removed or replaced the new name during the reads.
+      assertOwner({ root, path: destination }, updatedDestinationOwner ?? owner, access);
+      fs.unlinkSync(source);
+    }
   } catch (error) {
     // commitFile may throw from temporary cleanup AFTER replacing the document. Only
     // its explicit revision conflict proves refusal before replacement. Keep every
     // other interrupted attempt; actual bytes and revision checks decide restoration.
     if (pending && !(error instanceof FileChangedError)) rollbackCandidates.push(pending);
     const remaining: string[] = [], failures: string[] = [], cleanupFailures: string[] = [];
+    const unrestored: { change: (typeof plan.changes)[number]; cause: unknown }[] = [];
+    // Restore every document before the first read yields: a document opened by another request
+    // meanwhile cannot be replaced on Windows. The revision check leaves other content alone.
     for (const change of [...rollbackCandidates].reverse()) {
-      if (hasOriginalContent(change)) continue;
       try {
         scope({ root, path: change.path }, access);
         commitFile(change.path, change.source, textRevision(change.markdown));
-      } catch (cause) {
-        if (hasOriginalContent(change)) cleanupFailures.push(`${change.path}: ${String(cause)}`);
-        else { remaining.push(change.path); failures.push(`${change.path}: ${String(cause)}`); }
-      }
+      } catch (cause) { unrestored.push({ change, cause }); }
+    }
+    for (const { change, cause } of unrestored) {
+      if (!await hasOriginalContent(change)) { remaining.push(change.path); failures.push(`${change.path}: ${String(cause)}`); }
+      // A refused revision with original content means this document was never replaced.
+      else if (!(cause instanceof FileChangedError)) cleanupFailures.push(`${change.path}: ${String(cause)}`);
     }
     if (!remaining.length) {
       try {
         if (caseOnly) fs.renameSync(assertOwner({ root, path: destination }, owner, access), file);
         else {
-          const target = assertOwner({ root, path: destination }, updatedDestinationOwner ?? owner, access);
-          if (updatedDestinationOwner && doc && doc.change && textRevision(fs.readFileSync(target, "utf8")) !== textRevision(doc.change.markdown)) throw new FileChangedError(target);
-          fs.unlinkSync(target);
+          const published = { root, path: destination };
+          if (updatedDestinationOwner && doc?.change && !(await readOwnedFile(published, updatedDestinationOwner, access)).equals(Buffer.from(doc.change.markdown, "utf8"))) throw new FileChangedError(destination);
+          fs.unlinkSync(assertOwner(published, updatedDestinationOwner ?? owner, access));
         }
       } catch (cause) { failures.push(`${destination}: ${String(cause)}`); }
     }

@@ -119,14 +119,6 @@ const exceptions: Record<string, string[]> = {
     'readFileSync(filePath)',
     'readFileSync(filePath)',
   ],
-  // 다른 폴더 저장 시 경로 변환, 이동·교체 중 해시와 원문 확인. 파일 전체를 읽음
-  "file-operations.ts": [
-    'fs.readFileSync(file)',
-    'fs.readFileSync(target)',
-    'fs.readFileSync(target)',
-    'fs.readFileSync(destination, "utf8")',
-    'fs.readFileSync(target, "utf8")',
-  ],
   // 크기를 확인한 강조 설정 읽기
   "highlight-sets.ts": ['fs.readFileSync(this.file)'],
   // 크기를 확인한 HTML 미리보기 읽기
