@@ -45,6 +45,7 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `danger` / `surface-danger` | `#a12b32` / `#fff1f0` | `#ffa4aa` / `#422b30` | Errors and destructive actions |
 | `success` / `surface-success` | `#14734b` / `#e8f7ef` | `#70d4a5` / `#1e3c34` | Normal, successful and connected status text, dots and tinted badges |
 | `warning` / `surface-warning` | `#875717` / `#fff8ed` | `#efc079` / `#3e3323` | Caution |
+| `signal` | `#1d5fe0` | `#5c9dff` | Something new to look at: the notification center's information count, the Settings update dot and the Assistant's unread completion. Fixed per theme, independent of the accent preset; count digits use `text-on-accent` (5.58:1 / 6.61:1) |
 | `info` / `surface-info` | Alias `text-muted` / `surface-subtle` | Same aliases | Neutral information |
 | `backdrop` | Black 10% | Black 45% | Modal backdrop |
 
@@ -175,12 +176,19 @@ Dialogs, dropdown and context menus, popovers and tooltips fade and scale betwee
 Typography hierarchy and the current-value segment exception follow [DESIGN.md — Typography](../../DESIGN.md#typography).
 
 The [assistant status](main-agent-v1.md#대화와-표시) (#1424, #2367)
-uses the existing 6px `agent-dot` slot as an absolute decoration at the top-right of the
+is an 8px mark (`--size-update-dot`), an absolute decoration at the top-right of the
 Activity bar Assistant item's icon, or, in tab full screen where the bar is hidden, inside the title-strip ghost
-Assistant button: outlined `text-muted` circle for work, filled accent circle for unread
-completion, warning square for attention. Shape and localized Tooltip/accessibility
+Assistant button: a circle with a 2px `text-muted` outline for work, a filled `signal` circle for unread
+completion, a `warning` square for attention. Shape and localized Tooltip/accessibility
 name supplement color. The indicator reserves no layout space, introduces no
 animation, and does not change the control variant or size.
+
+The Assistant status, the Settings update dot and the notification count are cut out of the
+icon by a 2px gap (`--size-mark-cutout`). The gap, and the inside of the work circle, take the
+color of the face behind the mark (`--mark-behind`): the bar or title strip at rest, and the
+button's own hover, selected or open face. The count overhangs its button, so its gap keeps the
+color of the surface around the button: the bar, the canvas in tab full screen, or the Settings
+dialog. These marks never change the button's face or icon color.
 
 These are independent axes. Visual interactions never write document attributes.
 

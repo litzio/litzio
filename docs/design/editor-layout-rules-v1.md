@@ -301,9 +301,10 @@ When a low window folds screen entries into More, the button stays in the bottom
 The button uses the shared compact ghost icon Button and right-side Tooltip, at the size
 of the bottom group's Settings and Color mode items, with a neutral bell for information and
 a severity-colored bell for warnings and errors. The count badge uses a solid fill:
-`--id-color-interaction` for information, `--id-color-warning` for warnings and
-`--id-color-danger` for errors. The digits use `--id-color-text-on-accent`. A thin
-outline in the bar background color separates the badge from the bell. Its name/tooltip is Notifications; the accessible description retains the
+`--id-color-signal` for information, `--id-color-warning` for warnings and
+`--id-color-danger` for errors. The semibold, centered digits use `--id-color-text-on-accent`, and
+one digit keeps the badge at least as wide as it is high. A 2px
+[cutout](editor-visual-language-v1.md#state-rules) separates the badge from the bell. Its name/tooltip is Notifications; the accessible description retains the
 localized severity/count or empty state. Registry, polite announcement, grouping,
 dismissals, progress/actions and error auto-expansion keep their owners. The
 nonediting notification DOM/history boundary remains outside `.app-shell`: the bar
