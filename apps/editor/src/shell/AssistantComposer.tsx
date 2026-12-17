@@ -14,9 +14,9 @@ export type ComposerDraft = ReturnType<typeof useComposerDraft>;
  * Draft text, attachments, the `/` skill picker and caret placement.
  * The caller owns this state for the panel's lifetime, so a hidden panel or another conversation keeps the draft.
  */
-export function useComposerDraft({ request, open, provider }: { request: Request; open: boolean; provider: AiProvider }) {
+export function useComposerDraft({ request, open, provider, initialMessage = "" }: { request: Request; open: boolean; provider: AiProvider; initialMessage?: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialMessage);
   const [references, setReferences] = useState<AssistantFileReference[]>([]);
   const [mention, setMention] = useState<{ start: number; end: number; query: string } | null>(null);
   const [skillCatalog, setSkillCatalog] = useState<AssistantSkills>();

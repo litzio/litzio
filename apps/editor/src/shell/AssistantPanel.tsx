@@ -67,6 +67,12 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Each opening or settings refresh shows the conversation, not the history list.
+  const [opening, setOpening] = useState({ open, settingsRevision });
+  if (opening.open !== open || opening.settingsRevision !== settingsRevision) {
+    setOpening({ open, settingsRevision });
+    if (open) setHistoryOpen(false);
+  }
   const [rosterNavigation, setRosterNavigation] = useState<{ entry?: Pick<AssistantConversationInfo, "id" | "provider">; control: HTMLElement | null }>();
   const historyControl = useRef<HTMLButtonElement>(null);
   const moreControl = useRef<HTMLButtonElement>(null);
@@ -86,8 +92,6 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const shownId = view.owner, history = open && historyOpen;
   useEffect(() => { onShown({ view: { id: shownId, visible: open, status: view.status }, history }); }, [onShown, shownId, open, view.status, history]);
   useEffect(() => () => { onShown(undefined); }, [onShown]);
-  // Each opening or settings refresh shows the conversation, not the history list.
-  useEffect(() => { if (open) setHistoryOpen(false); }, [open, settingsRevision]);
   const rosterError = !!view.problemControl?.closest(".assistant-roster");
   const visibleRosterAnchor = rosterError && view.problemControl?.isConnected && roster?.visible;
   useNotifications(rosterError && !visibleRosterAnchor && view.errorNotice ? [{
