@@ -61,7 +61,9 @@ test("screen popovers translate Base UI events into SDK reasons", () => {
   assert.equal(screenPopoverReason(true, "trigger-press"), "other");
 });
 
-test("screen capture distinguishes an old Desktop, a hidden tab, and a failed capture", async () => {
+test("screen capture distinguishes an old Desktop, a hidden tab, and a failed capture", async t => {
+  const timeouts: AbortController[] = [];
+  t.mock.method(AbortSignal, "timeout", () => { const timer = new AbortController(); timeouts.push(timer); return timer.signal; });
   const desktop = { capturePluginScreen: async () => { throw new Error("capture failed"); } };
   const box = () => ({ left: 30, top: 60, width: 150, height: 100, right: 180, bottom: 160 });
   const surface = (role: string) => ({
@@ -99,6 +101,9 @@ test("screen capture distinguishes an old Desktop, a hidden tab, and a failed ca
   } finally {
     for (const name of Object.keys(globals)) Reflect.deleteProperty(globalThis, name);
   }
+  // A finished capture no longer reads the page when its time limit passes.
+  assert.ok(timeouts.length);
+  for (const timer of timeouts) timer.abort();
 });
 
 test("screen checks wait for quiet, bound history and finish even while invoke is pending", async t => {

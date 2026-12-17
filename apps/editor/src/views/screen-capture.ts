@@ -42,7 +42,10 @@ export async function captureScreen(element: HTMLElement | null, signal?: AbortS
         after.height !== bounds.height || document.documentElement.dataset.theme !== theme) return obscured;
     return image.png.length > SCREEN_CAPTURE_BASE64_LIMIT ? captureTooLarge() : { ...image, theme };
   };
-  return Promise.race([take().catch(() => failed), new Promise<ScreenCapture>(resolve => {
-    timeout.addEventListener("abort", () => resolve(document.hidden ? obscured : failed), { once: true });
-  })]);
+  const settled = new AbortController();
+  try {
+    return await Promise.race([take().catch(() => failed), new Promise<ScreenCapture>(resolve => {
+      timeout.addEventListener("abort", () => resolve(document.hidden ? obscured : failed), { once: true, signal: settled.signal });
+    })]);
+  } finally { settled.abort(); }
 }
