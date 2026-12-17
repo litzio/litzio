@@ -131,7 +131,7 @@ unrestricted instance is registered for Desktop discovery. Manual modes
 are never published as Desktop candidates. `start/stop` manage only the local instance. `status` also inspects endpoint-specific manual locks and prints their verified URLs. JSON keeps the local status at the top level and includes `manualInstances` (each running or unreachable). Desktop discovery remains local-only.
 `--channel stable|beta|development` selects the user/channel namespace: default is development
 for source, beta for prerelease builds, otherwise stable. The fixed origin is derived from the OS
-user identity (Windows SID via `whoami /user /fo csv /nh`, POSIX numeric UID) and channel:
+user identity (Windows SID via `%WINDIR%\System32\whoami.exe /user /fo csv /nh`, POSIX numeric UID) and channel:
 SHA-256 of `brand.appId`, NUL and `sid:<SID>`/`uid:<UID>`, first unsigned big-endian 32 bits modulo
 8192 gives a user slot; port is `20000 + slot * 3 + channelOffset` (stable 0, beta 1, development 2).
 This stays in 20000–44575, below the dynamic-port range and away from usual development defaults.

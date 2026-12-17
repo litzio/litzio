@@ -72,9 +72,13 @@ export function rotateDaemonLog(log: string): void {
   catch { /* Missing or locked: keep appending rather than block startup. */ }
 }
 
+const windowsDirectory = () => process.env.WINDIR ?? "C:\\Windows";
+/** PATH may put a same-named GNU tool first (Git for Windows, MSYS2, Cygwin). */
+const system32 = (file: string) => path.join(windowsDirectory(), "System32", file);
+
 function daemonUser(): string {
   if (process.platform !== "win32") return `uid:${os.userInfo().uid}`;
-  const result = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
+  const result = execFileSync(system32("whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
   const sid = result.match(/"(S-1-(?:\d+-)+\d+)"\s*$/)?.[1];
   if (!sid) throw new Error("Cannot determine the Windows user SID for the daemon origin.");
   return `sid:${sid}`;
@@ -127,7 +131,7 @@ function processStartCommand(pid: number) {
   if (process.platform === "win32") {
     // Keep mandatory identity queries working when optional CLI cleanup has a damaged
     // SystemRoot; never repair the caller's own environment.
-    const windows = process.env.WINDIR ?? "C:\\Windows";
+    const windows = windowsDirectory();
     // Keep the exact microsecond identity used by existing records and the installer's CIM snapshot.
     // If the process exits during lookup or StartTime is inaccessible, retain CIM's outcome.
     const lookup = `
@@ -199,8 +203,8 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
 export function prepareDaemonDirectory(directory: string): void {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (process.platform === "win32") {
-    const user = execFileSync("whoami", [], { encoding: "utf8", windowsHide: true }).trim();
-    execFileSync("icacls", [directory, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], { stdio: "pipe", windowsHide: true });
+    const user = execFileSync(system32("whoami.exe"), [], { encoding: "utf8", windowsHide: true }).trim();
+    execFileSync(system32("icacls.exe"), [directory, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], { stdio: "pipe", windowsHide: true });
   } else fs.chmodSync(directory, 0o700);
 }
 
