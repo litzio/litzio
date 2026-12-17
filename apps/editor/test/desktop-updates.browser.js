@@ -895,7 +895,19 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.setViewportSize({width:1440,height:900});
   // Started without a document, nothing can be lost: the start allows the restart.
   // Close the saved tabs so navigation memory also deliberately starts empty (#383).
-  for (const name of ['updates.md','technical-document.md']) await page.getByRole('button',{name:`Close ${name}`,exact:true}).click();
+  await page.getByRole('button',{name:'Close technical-document.md',exact:true}).click();
+  // Closing the last tab in full screen returns to the normal layout, and the next opened tab stays there.
+  const fullScreenShell = page.locator('.app-shell--fullscreen');
+  await page.keyboard.press('F11');
+  await expect(fullScreenShell).toBeVisible();
+  await page.keyboard.press('Control+w');
+  await page.getByTestId('document-start').waitFor();
+  await expect(fullScreenShell).toHaveCount(0);
+  await openPath(page, file);
+  const lastTab = page.getByRole('button',{name:'Close updates.md',exact:true});
+  await lastTab.waitFor();
+  await expect(fullScreenShell).toHaveCount(0);
+  await lastTab.click();
   const firstRequest = route => route.request().method() === 'GET' ? route.fulfill({json:{start:true}}) : route.continue();
   await page.route(/\/api\/document$/, firstRequest);
   try {

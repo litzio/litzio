@@ -29,8 +29,10 @@ import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff, type ScreenPoint } from "./shell/detached-documents.ts";
 import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
-import { getHostClient, hostConnection, monitorDesktopHost, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
-import { bindDesktopConnection, desktopConnection, disconnectDesktop } from "./desktop-connection.ts";
+import { getHostClient, hostConnection, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
+import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.ts";
+import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
+import { narrowWindow } from "./shell/media-query.ts";
 import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
@@ -103,7 +105,7 @@ import type {
   FolderEntry,
   FolderResponse,
 } from "../shared/document-protocol.ts";
-import type { DesktopInfo, RestartCheck } from "../shared/desktop-bridge.ts";
+import type { RestartCheck } from "../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { DIALOG_SHORTCUT_BLOCKER, Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 
@@ -119,6 +121,8 @@ const SPLIT_MIN_WIDTH = SPLIT_GROUP_MIN_WIDTH * 2 + SPLIT_DIVIDER_WIDTH;
 
 /** The Desktop app's bridge; the browser Editor has none and shows no Desktop UI. */
 const desktop = typeof window === "undefined" ? undefined : window.litzioDesktop;
+const noDesktopInfo = () => null;
+const noSubscription = () => () => {};
 const hasVisiblePopup = (includeMenus = false) => [...globalThis.document.querySelectorAll(
   includeMenus ? '[role="dialog"], [aria-modal="true"], [role="menu"]' : '[role="dialog"], [aria-modal="true"]',
 )].some(element => !element.matches(".app-shell") && element.getClientRects().length > 0);
@@ -162,11 +166,15 @@ function EditorApp() {
   const [fileOperationPending, setFileOperationPending] = useState(false);
   const [fileMovePending, setFileMovePending] = useState(false);
   const [error, setError, errorCause] = useMessageState("");
-  const [fullscreen, setTabFullscreen] = useState(false);
+  const [tabFullscreen, setTabFullscreen] = useState(false);
   const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
   const focusedGroupIndex = navigation.groups.findIndex(group => group.id === navigation.focused);
   const focusedGroup = navigation.groups[focusedGroupIndex]!;
   const activeId = focusedGroup.active;
+  const fullscreen = tabFullscreen && Boolean(activeId);
+  // Forget full screen once no tab is left, so the next opened tab starts in the normal layout.
+  // Decide on the settled navigation, because replacing the only tab closes and opens it in one update.
+  if (tabFullscreen && !fullscreen) setTabFullscreen(false);
   const split = navigation.groups.length === 2;
   const {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
@@ -230,7 +238,10 @@ function EditorApp() {
   const pendingFolderFocus = useRef<string | null>(null);
   // Keep the handoff through finalFocus as well as onClosed: the dialog may call them in either
   // order. Reset only for the next picker, so a late default return cannot steal the tree focus.
-  useEffect(() => { if (folderDialog) pendingFolderFocus.current = null; }, [folderDialog]);
+  function openFolderDialog(): void {
+    pendingFolderFocus.current = null;
+    setFolderDialog(true);
+  }
   const [recentFolders, setRecentFolders] = useState(readRecentFolders);
   const recentFoldersRef = useRef(recentFolders);
   const [allowedRoots, setAllowedRoots] = useState<string[] | undefined>(undefined);
@@ -491,9 +502,6 @@ function EditorApp() {
   reopenPluginFileRef.current = openPluginFile;
   const [fileOpenDialog, setFileOpenDialog] = useState<FileOpenDialog>();
 
-  useEffect(() => {
-    if (!activeId && fullscreen) setTabFullscreen(false);
-  }, [activeId, fullscreen]);
   const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
   const workflowsFocused = activeId === "workflows";
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
@@ -511,13 +519,7 @@ function EditorApp() {
     title: screenTabTitle(tab),
   })),
     ...(workflowGroup ? [{ id: "workflows", path: "workflows", title: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> }] : [])];
-  const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.("(max-width: 64rem)").matches ?? false);
-  useEffect(() => {
-    const query = matchMedia("(max-width: 64rem)");
-    const change = () => setNarrow(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
+  const narrow = useSyncExternalStore(narrowWindow.subscribe, narrowWindow.get, narrowWindow.get);
   const [mainWidth, setMainWidth] = useState(0);
   // Docked panels can leave a narrow tab row even when the window is wide.
   const compactTabActions = split || narrow || (mainWidth > 0 && mainWidth < 512);
@@ -1700,7 +1702,6 @@ function EditorApp() {
     if (!continuationRunning.current && continuation?.kind === "screen" &&
         screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
   }, [continuation, screenUnsaved]);
-  const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
   function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; officialPlugins?: boolean }): void {
     if (operationRef.current || settingsDisabled) return;
@@ -1709,6 +1710,7 @@ function EditorApp() {
     setHighlightUpdate(options?.highlightUpdate ?? false);
     setBrowseOfficialPlugins(options?.officialPlugins ?? false);
     setSettingsOpen(true);
+    desktopRuntime?.viewUpdates(category === "about");
     if (category === "appearance" || category === "about") void refreshRecovery();
   }
   function openHighlightSettings(returnFocus: HTMLElement | null): void {
@@ -1930,7 +1932,7 @@ function EditorApp() {
     } else {
       dialogReturnFocus.current = returnFocus;
       setNewAfterFolder(true);
-      setFolderDialog(true);
+      openFolderDialog();
     }
   }
   const folderDialogClient = screenFolderRequest.current?.client;
@@ -1950,7 +1952,7 @@ function EditorApp() {
       } };
       screenFolderRequest.current = request;
       signal.addEventListener("abort", abort, { once: true });
-      setFolderDialog(true);
+      openFolderDialog();
     });
   }
   async function continueSession(shouldSave: boolean): Promise<void> {
@@ -2283,15 +2285,6 @@ function EditorApp() {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  useEffect(() => {
-    if (!desktop || detached) return;
-    let active = true;
-    let stop: (() => void) | undefined;
-    void desktop.info().then(({ version }) => {
-      if (active) stop = monitorDesktopHost(version);
-    }).catch(cause => setError({ key: "Desktop settings unavailable: {{reason}}", values: { reason: messageOf(cause) } }));
-    return () => { active = false; stop?.(); };
-  }, []);
   const restartCheck = useRef<() => RestartCheck>(() => ({ ok: false, reason: i18n.t("The editor is not ready.") }));
   // Discovery can wait indefinitely. Only the initial read, once it can start, is work.
   const waitingForAddress = () => !detached && !tabsRestored && operation === "loading" && waitingForDesktopHost();
@@ -2315,19 +2308,21 @@ function EditorApp() {
     desktop.reportPendingWork(pending);
     reportedPendingWork.current = pending;
   });
-  useEffect(() => {
-    if (!desktop || detached) return;
-    let active = true;
-    void desktop.info().then((info) => { if (active) setDesktopInfo(info); })
-      .catch((cause: unknown) => { if (active) setError({ key: "Desktop settings unavailable: {{reason}}", values: { reason: messageOf(cause) } }); });
-    const stopState = desktop.onUpdateState((update) => setDesktopInfo((info) => info && { ...info, update }));
-    const stopCheck = desktop.onRestartCheck(() => restartCheck.current());
-    return () => {
-      active = false;
-      stopState();
-      stopCheck();
-    };
-  }, []);
+  const [desktopRuntime] = useState(() => desktop && !detached ? createDesktopRuntime(desktop, {
+    problem: setError,
+    restartCheck: () => restartCheck.current(),
+    connection: version => {
+      for (const item of detachedTabs.current.values()) {
+        if (item.moved && item.target.kind === "screen" && !item.child.closed) {
+          item.child.litzioChildWindow?.syncConnection?.(version);
+        }
+      }
+    },
+  }) : undefined);
+  const detachedScreen = detached && viewTabs.some(tab => tab.screen);
+  const readDesktopInfo = desktopRuntime?.get ?? noDesktopInfo;
+  const desktopInfo = useSyncExternalStore(
+    desktopRuntime?.subscribe ?? (desktop && detachedScreen ? monitorDetachedScreenHost : noSubscription), readDesktopInfo, readDesktopInfo);
 
   /** Resolves to why the app did not restart, or "" when it is restarting to install. */
   async function installUpdate(): Promise<string> {
@@ -2336,52 +2331,12 @@ function EditorApp() {
     return result.ok ? "" : result.reason;
   }
 
-  const update = desktopInfo?.update;
-  const offeredUpdate = update && "version" in update ? update : update?.phase === "error" ? update.update : undefined;
-  const unseenUpdate = offeredUpdate && update?.phase !== "installing" && offeredUpdate.version !== desktopInfo?.seenUpdate
-    ? offeredUpdate.version : undefined;
+  const unseenUpdate = unseenUpdateVersion(desktopInfo);
   const [highlightUpdate, setHighlightUpdate] = useState(false);
 
   function openSettingsFromActivityBar(returnFocus: HTMLElement | null): void {
     openSettings(unseenUpdate ? "about" : "appearance", returnFocus, { highlightUpdate: !!unseenUpdate });
   }
-
-  // Viewing the offered version acknowledges it, including an offer arriving while About is open.
-  useEffect(() => {
-    if (!desktop || !settingsOpen || settingsCategory !== "about" || !unseenUpdate) return;
-    setDesktopInfo(info => info && { ...info, seenUpdate: unseenUpdate });
-    void desktop.markUpdateSeen(unseenUpdate).catch((cause: unknown) => setError(cause instanceof Error ? cause : String(cause)));
-  }, [settingsOpen, settingsCategory, unseenUpdate]);
-
-  useEffect(() => {
-    if (!desktop || detached) return;
-    let version = desktopConnection.get().version;
-    return desktopConnection.subscribe(() => {
-      const next = desktopConnection.get();
-      const changed = next.phase === "connected" && next.version !== version;
-      if (changed) version = next.version;
-      if (!changed && !next.ended) return;
-      for (const item of detachedTabs.current.values()) {
-        if (item.moved && item.target.kind === "screen" && !item.child.closed) {
-          item.child.litzioChildWindow?.syncConnection?.(changed ? next.version : undefined);
-        }
-      }
-    });
-  }, []);
-
-  const detachedScreen = detached && viewTabs.some(tab => tab.screen);
-  useEffect(() => {
-    if (!desktop || !detachedScreen) return;
-    let stop: (() => void) | undefined;
-    const monitor = () => {
-      stop?.();
-      const version = desktopConnection.get().version;
-      if (desktopConnection.get().phase === "connected" && version) stop = monitorDesktopHost(version.desktopVersion);
-    };
-    const unsubscribe = desktopConnection.subscribe(monitor);
-    monitor();
-    return () => { unsubscribe(); stop?.(); };
-  }, [detachedScreen]);
 
   useLayoutEffect(() => {
     editorWindow.litzioChildWindow = detached ? {
@@ -2560,7 +2515,7 @@ function EditorApp() {
       disabled: fullscreen || !activeId || !split || busy || Boolean(continuation), takesFocus: true,
       keywords: ["move tab group", "탭 그룹 이동"], run: () => { if (activeId) moveTab(activeId); } },
     { id: "open-folder", kind: "command", label: i18n.t("Open folder…"), icon: FolderOpen, takesFocus: true,
-      keywords: ["open folder", "폴더 열기"], run: () => { dialogReturnFocus.current = commandReturnFocus.current; setFolderDialog(true); } },
+      keywords: ["open folder", "폴더 열기"], run: () => { dialogReturnFocus.current = commandReturnFocus.current; openFolderDialog(); } },
     ...folders.trees.map(tree => ({ id: 'refresh-folder:' + tree.root, kind: "command" as const,
       label: i18n.t("Refresh folder"), detail: tree.root, icon: RotateCw,
       keywords: ["refresh folder", "폴더 새로고침"], run: () => folders.refreshRoot(tree.root) })),
@@ -2707,7 +2662,7 @@ function EditorApp() {
         documentPath={activeViewPath ?? openedPath}
         onOpenFolder={(returnFocus) => {
           dialogReturnFocus.current = returnFocus;
-          setFolderDialog(true);
+          openFolderDialog();
         }}
         recent={visibleRecent}
         onNewDocument={newDocument}
@@ -2871,7 +2826,7 @@ function EditorApp() {
               onNewDocument={newDocument}
               onOpenFolder={(returnFocus) => {
                 dialogReturnFocus.current = returnFocus;
-                setFolderDialog(true);
+                openFolderDialog();
               }}
               onOpenRecent={(folder) => void openFolder(folder).then((message) => { if (message) setError(message); })}
               onOpenSample={openSample}
@@ -2964,7 +2919,7 @@ function EditorApp() {
             outlineToggle.current?.focus();
           }}
         />
-      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)}
+      <SettingsDialog open={settingsOpen} onClose={() => { setSettingsOpen(false); desktopRuntime?.viewUpdates(false); }}
         finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
         onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
@@ -2972,13 +2927,13 @@ function EditorApp() {
         browseOfficialPlugins={browseOfficialPlugins}
         onOfficialPluginsOpened={() => setBrowseOfficialPlugins(false)}
         highlightUpdate={highlightUpdate}
-        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); }}
+        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); desktopRuntime?.viewUpdates(category === "about"); }}
         recoveryCount={recoveryRecords.length}
         recoveryProblem={recoveryProblem}
         onClearRecovery={() => deleteRecovery()}
         desktop={desktop}
         info={desktopInfo}
-        onInfo={setDesktopInfo}
+        onInfo={info => desktopRuntime?.setInfo(info)}
         onInstall={installUpdate}
       />
       {seriesDialog}
