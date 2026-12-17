@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { HostClient } from "../src/host-client.ts";
+import { retainFileOpens, screenCheckRefusal } from "../src/shell/screen-tab-policy.ts";
+import type { ViewScreen } from "../src/views/view-api.ts";
+import { SCREEN_OPEN_WITHOUT_ACTION, type ViewTab } from "../src/views/view-page.ts";
+
+// The policy compares connections by identity only.
+const client = {} as HostClient, otherClient = {} as HostClient;
+const open = { id: "open", label: "열기", icon: "FileText" as const, extensions: [".circuit"], screenId: "main", openByDefault: false };
+const circuit: ViewScreen = { plugin: "fixture.circuit", id: "main", title: "회로", icon: "FileText", entry: "screen.jsx", primary: true, fileActions: [open] };
+const tab = (actionId = "open", rest: Partial<ViewTab> = {}): ViewTab => ({
+  id: "circuit", client, root: "/pfc", screen: circuit, fileOpen: { request: 1, actionId, path: "/pfc/buck.circuit" }, ...rest,
+});
+
+test("a missing catalog keeps the file request, and a removed declaration drops it but keeps the tab", () => {
+  const tabs = [tab()];
+  assert.equal(retainFileOpens(tabs, undefined, client), tabs);
+  assert.deepEqual(retainFileOpens(tabs, [], client), [{ ...tabs[0], fileOpen: undefined }]);
+  assert.equal(retainFileOpens(tabs, [{ ...circuit, id: "waveform" }], client)[0]!.fileOpen, undefined, "another screen of the plugin");
+  assert.equal(retainFileOpens(tabs, [{ ...circuit, plugin: "fixture.other" }], client)[0]!.fileOpen, undefined, "same screen ID in another plugin");
+});
+
+test("a new or lost connection drops the file request even when the same screen is declared", () => {
+  for (const current of [otherClient, undefined]) {
+    for (const screens of [[circuit], undefined]) {
+      assert.equal(retainFileOpens([tab()], screens, current)[0]!.fileOpen, undefined);
+    }
+  }
+});
+
+test("a file request needs its action to accept the path, unless the screen opened the file without one", () => {
+  const kept = (actionId: string, fileActions: ViewScreen["fileActions"]) =>
+    !!retainFileOpens([tab(actionId)], [{ ...circuit, fileActions }], client)[0]!.fileOpen;
+  assert.equal(kept("open", [open]), true);
+  assert.equal(kept("open", undefined), false);
+  assert.equal(kept("open", [{ ...open, id: "review" }]), false, "the action was removed");
+  assert.equal(kept("open", [{ ...open, extensions: [".csv"] }]), false, "the action no longer matches the path");
+  assert.equal(kept(SCREEN_OPEN_WITHOUT_ACTION, undefined), true);
+  assert.equal(retainFileOpens([tab(SCREEN_OPEN_WITHOUT_ACTION)], [], client)[0]!.fileOpen, undefined, "the screen itself was removed");
+});
+
+test("unchanged tabs keep their array, and a change keeps the other tabs' objects", () => {
+  const plain = tab("open", { id: "plain", fileOpen: undefined, client: otherClient });
+  const tabs = [tab(), plain];
+  assert.equal(retainFileOpens(tabs, [{ ...circuit }], client), tabs);
+  const changed = retainFileOpens([...tabs, tab("gone", { id: "gone" })], [circuit], client);
+  assert.deepEqual(changed.map(item => !!item.fileOpen), [true, false, false]);
+  assert.equal(changed[0], tabs[0]);
+  assert.equal(changed[1], plain);
+});
+
+test("a screen check is refused once its tab closes or moves to another connection", () => {
+  const checking = { tab: "circuit", client };
+  const refusal = { code: "window_refused", error: "The screen tab was closed or moved." };
+  assert.equal(screenCheckRefusal(undefined, []), undefined);
+  assert.equal(screenCheckRefusal(checking, [tab()]), undefined);
+  assert.deepEqual(screenCheckRefusal(checking, [tab("open", { id: "other" })]), refusal);
+  assert.deepEqual(screenCheckRefusal(checking, [tab("open", { client: otherClient })]), refusal);
+});
