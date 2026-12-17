@@ -2,6 +2,8 @@ import { getSchema } from "@tiptap/core";
 import { createEditorExtensions } from "./editor-schema.tsx";
 import { prepareEditorSnapshot } from "./editor-snapshot.ts";
 import { collectSupportedEdits, toTiptapDocument } from "./tiptap-document.ts";
+import { isEditorFile, TEXT_FILE_TOO_LARGE } from "../shared/text-files.ts";
+import { textFileTooLarge } from "./document-session.ts";
 import { RECOVERY_VERSION, recoveryStorage, type RecoveryRecord } from "./recovery-storage.ts";
 import type { SessionSnapshot } from "./DocumentTab.tsx";
 import type { HostClient } from "./host-client.ts";
@@ -19,6 +21,7 @@ export async function requestRecoveryPreview(client: HostClient, path: string, s
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, save }), signal,
   });
   const result: RecoveryPreviewResponse = await response.json();
+  if (result.code === TEXT_FILE_TOO_LARGE) throw textFileTooLarge();
   if (!response.ok || result.disk === undefined) throw new Error(result.error ?? `HTTP ${response.status}`);
   return result;
 }
@@ -57,7 +60,7 @@ export function prepareRecovery(record: RecoveryRecord): SessionSnapshot {
   const snapshot = record.snapshot;
   if (snapshot?.kind === "text") {
     if (snapshot.file?.kind !== "text" || typeof record.id !== "string" || !record.id ||
-        typeof record.path !== "string" || !/\.(md|txt)$/i.test(record.path) || snapshot.file.path !== record.path ||
+        typeof record.path !== "string" || !isEditorFile(record.path) || snapshot.file.path !== record.path ||
         typeof snapshot.file.source !== "string" || typeof snapshot.text !== "string" ||
         typeof snapshot.savedSource !== "string" || snapshot.file.source !== snapshot.savedSource ||
         !/^[a-f0-9]{64}$/.test(snapshot.file.revision) || "editor" in snapshot || "savedEdits" in snapshot || "document" in snapshot.file) {

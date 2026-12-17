@@ -14,6 +14,7 @@ import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
 import { useOpenSeries } from "./timeseries/useOpenSeries.tsx";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
+import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
 import type { OpenFileIntent } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
@@ -1757,7 +1758,7 @@ function EditorApp() {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
       if (!pdfRoot) return i18n.t(reopening ? "Open the PDF’s folder before reopening it." : "The created file is outside the opened folders.");
       if (!reopening) { openPdf(pdfRoot); return ""; }
-    } else if (!/\.(md|txt)$/i.test(requestedPath)) return i18n.t("Only .md and .txt files can be opened.");
+    } else if (!isEditorFile(requestedPath)) return i18n.t("Only Markdown (.md) and text files ({{extensions}}) can be opened.", { extensions: PLAIN_TEXT_EXTENSIONS.join(", ") });
     if (operationRef.current || fileOperationPending || sessions.current.get(navigation.groups.find(item => item.id === group)?.active ?? "")?.busyRef.current || continuation) return i18n.t("Wait for the current operation to finish.");
     if (!pdf) markStartupOverride(requestedPath);
     const existing = openedTab(tabs, requestedPath);
@@ -2149,7 +2150,7 @@ function EditorApp() {
     const openedRoot = openedRoots.find(item => item.path === root);
     if (!openedRoot) {
       // Assistant answers can already open documents anywhere the Host allows.
-      if (allowOutsideDocument && /\.(md|txt)$/i.test(path)) {
+      if (allowOutsideDocument && isEditorFile(path)) {
         try {
           const message = await openFile(path, "", navigation.focused, client);
           if (message) setError(message);

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AssistantAttachments } from "./assistant-attachments.ts";
 import { accessPath, RootAccess, type FileAccess } from "./file-access.ts";
 import { listFolder, MEDIA_TYPES } from "./document-reader.ts";
+import { isEditorFile } from "../shared/text-files.ts";
 
 /** Restricted turns reuse Explorer visibility; full access still rejects links and respects Host Roots. */
 export function checkedReferences(value: string[], folders: string[], access: FileAccess, permissionMode: string | undefined, attachments?: AssistantAttachments, owner?: string) {
@@ -20,8 +21,7 @@ export function checkedReferences(value: string[], folders: string[], access: Fi
         if (path.dirname(current) === current) break;
       }
       if (!statSync(resolved).isFile()) throw new Error("File reference is unavailable.");
-      const extension = path.extname(resolved).toLowerCase();
-      const kind = extension === ".md" || extension === ".txt" ? "document" : Object.hasOwn(MEDIA_TYPES, extension) ? "image" : "file";
+      const kind = isEditorFile(resolved) ? "document" : Object.hasOwn(MEDIA_TYPES, path.extname(resolved).toLowerCase()) ? "image" : "file";
       if (!references.some(file => path.relative(file.path, resolved) === "")) references.push({ path: resolved, name: path.basename(resolved), kind });
       continue;
     }

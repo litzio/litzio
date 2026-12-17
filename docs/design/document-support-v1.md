@@ -1,21 +1,32 @@
 # Native document support v1
 
 - Status: Implemented
-- Last verified: 2026-12-03 — #2182: Core 공개 편집·정규 저장·재열기·저장 거절 시험으로 인라인 구분자 처리를 확인했다.
+- Last verified: 2026-12-17 — #2625: 일반 텍스트 확장자와 2 MiB 상한의 열기·저장·거절을 Host 단위 시험과 `text-mode` 브라우저 시나리오로 확인했다. 다른 절은 재검증하지 않았다.
 - Scope: Core, CLI and shared Editor Hosts; [ADR-0006](../adr/0006-native-document-boundary.md) and [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md).
 
 ## Text files in the Editor (#817)
 
 The owner's [2026-10-31 decision](https://github.com/litzio/litzio/issues/817)
-adds a separate text document kind. Existing `.txt` files and valid UTF-8 `.md` files
-that Core declines as native open successfully as text tabs. Under #939,
-non-native `.md` defaults to view-only Markdown with a Read/Text toggle; `.txt`
-continues directly in Text. Reading reflects the current unsaved source buffer
+adds a separate text document kind. Existing plain-text files and valid UTF-8 `.md` files
+that Core declines as native open successfully as text tabs. Plain-text files are
+`.txt`, `.json`, `.yaml`, `.yml`, `.toml`, `.xml`, `.ini` and `.log`, matched without case.
+`apps/editor/shared/text-files.ts` owns this list and the size limit for the Host and the Editor. Under #939,
+non-native `.md` defaults to view-only Markdown with a Read/Text toggle; plain-text files
+open directly in Text. Reading reflects the current unsaved source buffer
 without changing admission, saving or recovery. Raw HTML is disabled; the limited
-Markdown display and MyST limitations follow [Plain text mode](editor-ux-shell-v1.md#plain-text-mode-817). `.txt` is always
+Markdown display and MyST limitations follow [Plain text mode](editor-ux-shell-v1.md#plain-text-mode-817). Plain-text files are always
 text, even with native-looking content. No Editor-side Markdown support rules are added.
 Strict UTF-8 decoding still applies; unreadable/invalid-byte files and other extensions
-are refused. New Document still creates only native `.md` through Core.
+are refused. `.html`/`.htm`, `.csv` and `.bib` keep their own viewers and rules and are not
+plain-text files. New Document still creates only native `.md` through Core.
+
+A plain-text file larger than 2 MiB (2,097,152 bytes) is refused. Open and the recovery
+comparison check the file size before reading any content. Save checks the UTF-8 byte
+length of the submitted text and leaves the file unchanged. The refusal is HTTP 413 with
+`code: "text-file-too-large"`, which the Editor shows in its own language. When the disk file
+has grown past the limit since it was opened, Save reports the usual external-change
+conflict without reading it. `.md` has no size limit, including `.md` text tabs: Core
+must read the whole file to decide whether it is native.
 
 Native documents retain Core parse, operations, validation and canonical serialization.
 Text documents have only a source string and revision, no Core read model or semantic
@@ -236,7 +247,7 @@ before canonical serialization and exclusive creation. Text Markdown supports
 - Core native errors use `native-metadata` and `native-content`. All explicit write validation guards also carry a stable `WriteIssueCode` through `canonicalWriteIssue` / `writeIssueOf`, alongside the original English reason, action and snapshot path/source line where identified. Unknown exceptions have no code. The [diagnostic inventory](#save-diagnostic-codes-578-phase-2) defines the code families.
 - CLI `litzio create <file>` exclusively creates a new `.md` file. It never overwrites. Without `--input`, parent directories must already exist; authored `--input` creation follows the parent-directory rules below. Shared `createDocumentSourceFile` creation (empty/assistant/plugin-authored documents) uses `file-commit.createFile`: write and fsync a temporary sibling, then exclusively publish it with a hard link. Partial writes leave no destination or temporary sibling; existing names are never replaced. Filesystems without hard-link support fail without a direct-write fallback. `check` returns a failing exit code for rejected files; JSON failures contain `ok: false`, `validation.valid: false` and `error` diagnostics, without a document model. `inspect`, `format` and editing commands use the same admission and preserve rejected file bytes.
 - Markdown fragments (#1843): Core `readMarkdownFragment(markdown)` reads Markdown text as the whole body of a native document, through the same admission and canonical round-trip as Open. It returns the editable body blocks, the referenced endnote definitions and whether formatting was found, or nothing when any part is not native content or is source the parse consumes without editable content (link reference definitions, MyST comments, block breaks); it never returns part of the text. Canonical write is unchanged. The Editor's [plain-text Markdown paste](document-editing-v1.md#plain-text-markdown-paste-1843) uses it; pasting is an editor input interaction, so no CLI command is added.
-- Shared Host native Open/Reload/Save/Source and asset creation use Core admission; Core-refused `.md` and `.txt` opening follows the separate text kind above. Vite, HTTP and Desktop do not implement separate syntax decisions. Failed Open/Reload retains the current document, selection, unsaved content and drafts; startup failure has no document installed. Filesystem permissions and revision conflicts remain independent checks.
+- Shared Host native Open/Reload/Save/Source and asset creation use Core admission; Core-refused `.md` and [plain-text file](#text-files-in-the-editor-817) opening follows the separate text kind above. Vite, HTTP and Desktop do not implement separate syntax decisions. Failed Open/Reload retains the current document, selection, unsaved content and drafts; startup failure has no document installed. Filesystem permissions and revision conflicts remain independent checks.
 - For explicit Editor Open (sidebar file selection and the start screen's sample action), a failed HTTP response with a `native-*` code is shown only in a modal Alert. It names the file, displays the returned reason and corrective action, and identifies whether the current document was kept or no document opened. OK or Escape closes it and returns focus to the opening control. Other explicit Open failures, such as denied filesystem access, appear in the top error message. Startup and Reload failures follow their existing error presentation. Open/New preserves existing unsaved sessions in tabs. Operation guards, Close confirmation and recovery follow the [session protection contract](editing-session-save-v1.md#switching-and-recovery).
 - Choosing a folder (Open folder…) and browsing the sidebar list filenames and filesystem metadata. On Open, Core admission determines whether a readable `.md` opens as a structured document or as a text tab.
 - Whole-document Source previews the applied native document through Core without writing. It retains visual editor state and unapplied property drafts.

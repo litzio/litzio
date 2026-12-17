@@ -1,6 +1,8 @@
 import { i18n } from "./i18n.ts";
 import { getHostClient, type HostClient } from "./host-client.ts";
 import { SaveContentError } from "../shared/save-error.ts";
+import { PLAIN_TEXT_MAX_BYTES, TEXT_FILE_TOO_LARGE } from "../shared/text-files.ts";
+import { UiError } from "./ui-message.ts";
 import type { FigureContent } from "@litzio/core";
 import type { DocumentFileResponse, EditorFileResponse, TextSaveRequest, DocumentStartResponse, DocumentErrorResponse, SaveRequest, SaveResponse, SourceResponse } from "../shared/document-protocol.ts";
 
@@ -20,6 +22,9 @@ export class SaveConflictError extends SaveContentError {
     this.name = "SaveConflictError";
   }
 }
+
+/** The Host refuses the file or the text by size; the refusal code selects the localized message. */
+export const textFileTooLarge = () => new UiError({ key: "Text files larger than {{size}} MiB cannot be opened or saved.", values: { size: PLAIN_TEXT_MAX_BYTES / 1024 / 1024 } });
 
 const DOCUMENT_READ_TIMEOUT_MS = 15_000;
 
@@ -62,6 +67,7 @@ export function createDocumentRequests(client: HostClient) {
         ...(payload.sampleProblem ? { sampleProblem: payload.sampleProblem } : {}),
         ...(Array.isArray(payload.allowedRoots) && payload.allowedRoots.every(root => typeof root === "string") ? { allowedRoots: payload.allowedRoots } : {}) };
     }
+    if (payload.code === TEXT_FILE_TOO_LARGE) throw textFileTooLarge();
     if (!response.ok || (payload.kind !== "text" && !payload.document) || typeof payload.source !== "string" || typeof payload.revision !== "string" || typeof payload.path !== "string") {
       if (!response.ok && method === "GET" && payload.code?.startsWith("native-")) {
         throw new NativeOpenError(payload.issue?.reason ?? payload.error ?? "Unsupported native document.", payload.issue?.action ?? "", payload.code);
@@ -123,6 +129,7 @@ export function createDocumentRequests(client: HostClient) {
     if (response.status === 409) {
       throw new SaveConflictError(payload?.error ?? "Document changed outside the editor.");
     }
+    if (payload?.code === TEXT_FILE_TOO_LARGE) throw textFileTooLarge();
     if (!response.ok) {
       throw new SaveContentError(payload?.error ?? `request failed (${response.status})`, payload?.target ?? payload?.failure?.target, {
         phase: "request", action: "The Host rejected this request. Keep your edits and report this error if the reason does not identify a correction.", ...payload?.failure,

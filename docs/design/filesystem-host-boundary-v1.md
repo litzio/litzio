@@ -20,15 +20,16 @@ union, limits and snapshot policy are specified in [Citations v1](citations-v1.m
 ## Plain text file boundary (#817)
 
 Shared Vite/Desktop/HTTP `GET /api/document` returns either a native Core read model
-or `{ kind: text, path, source, revision }` for `.txt` and Core-refused `.md`.
+or `{ kind: text, path, source, revision }` for [plain-text files](document-support-v1.md#text-files-in-the-editor-817)
+and Core-refused `.md`. Plain-text files over 2 MiB are refused with HTTP 413 before they are read.
 Parser-loss refusals include Core's `issue` with a reason and source line when known.
 Native semantic Save requests keep their existing strict replay schema.
 A separate tagged request `{ kind: text, path, source, revision }` allows no native
 edit/base fields. It checks Root/path, UTF-8/Unicode and current revision before
 invoking the existing File commit with the supplied text. Open or Reload classifies
 the resulting file. New remains native `.md`.
-Folder listings include `.txt` as openable text files; other extensions are unchanged.
-Recovery's disk-only comparison also reads `.txt` without attempting native replay.
+Folder listings give plain-text files `kind: "document"`, as for `.md`; other extensions are unchanged.
+Recovery's disk-only comparison also reads plain-text files without attempting native replay.
 No retained document/session state or new persistence service is introduced.
 
 ## Desktop folder Explorer action (#487)

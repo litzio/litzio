@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertUnicode } from "@litzio/file-commit";
+import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
 import { accessPath, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 
 const editorRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -14,12 +15,12 @@ export function resolveDocumentPath(requestedPath?: string, access: FileAccess =
   return resolveEditorPath(requestedPath, access, create, false);
 }
 
-/** Only opening existing files and plain-text saving admit .txt. New remains native .md. */
+/** Only opening existing files and plain-text saving admit the plain-text extensions. New remains native .md. */
 export function resolveEditorPath(requestedPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, create = false, text = true): string {
   const candidate = requestedPath?.trim() || DEFAULT_DOCUMENT_PATH;
   const resolved = path.resolve(accessPath(candidate, access, create));
-  if (!(text ? [".md", ".txt"] : [".md"]).includes(path.extname(resolved).toLowerCase())) {
-    throw new Error(text ? "file path must point to a .md or .txt file" : "document path must point to a .md file");
+  if (text ? !isEditorFile(resolved) : path.extname(resolved).toLowerCase() !== ".md") {
+    throw new Error(text ? `file path must point to a .md file or a plain-text file (${PLAIN_TEXT_EXTENSIONS.join(", ")})` : "document path must point to a .md file");
   }
   return resolved;
 }

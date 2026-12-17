@@ -9,6 +9,7 @@ import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
 import { mediaBoundary, resolveMediaPath } from "./document-path.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
+import { isEditorFile } from "../shared/text-files.ts";
 import type { FolderTrashRequest, FolderTrashResult, SaveAsRequest, SaveAsSuggestion } from "../shared/file-operations.ts";
 import { TrashPreservedError } from "./os-trash.ts";
 import { documentRelocation, relativeReference } from "./document-relocation.ts";
@@ -422,7 +423,7 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   for (const opened of request.openDocuments ?? []) {
     if (!opened || typeof opened.path !== "string" || (opened.source !== undefined && typeof opened.source !== "string")) throw new Error("Invalid open document snapshot.");
   }
-  if (moving && (kind === ".md" || kind === ".txt") &&
+  if (moving && isEditorFile(file) &&
       request.openDocuments?.some(opened => actualFolderMembership(root, opened.path, access) === "inside" && sameDocument(file, opened.path))) {
     throw new Error("Save the document before moving it.");
   }

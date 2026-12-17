@@ -189,7 +189,9 @@ test("moving a native document rebases its stored relative paths and supports th
   fs.writeFileSync(path.join(root, "diagram.svg"), "<svg/>");
   const text = path.join(root, "notes.txt");
   fs.writeFileSync(text, "Saved notes");
-  for (const [from, saved] of [[file, source], [text, "Saved notes"]]) {
+  const config = path.join(root, "config.JSON");
+  fs.writeFileSync(config, "{}");
+  for (const [from, saved] of [[file, source], [text, "Saved notes"], [config, "{}"]]) {
     await assert.rejects(() => renameFile({ root, path: from, destinationFolder: dst,
       expectedRevision: textRevision(saved), openDocuments: [{ path: from }] }), /Save the document before moving it/);
     assert.equal(fs.readFileSync(from, "utf8"), saved);

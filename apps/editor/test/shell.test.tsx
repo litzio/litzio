@@ -970,6 +970,7 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
     { name: "plain.txt", kind: "document", path: String.raw`C:\docs\plain.txt` },
     { name: "plain.md", kind: "document", path: String.raw`C:\docs\plain.md` },
     { name: "note.md", kind: "document", path: String.raw`C:\docs\note.md` },
+    ...["a.json", "b.YAML", "c.yml", "d.xml", "e.toml", "f.ini", "g.log"].map(name => ({ name, kind: "document" as const, path: String.raw`C:\docs` + "\\" + name })),
   ]);
   const marked = renderToStaticMarkup(
     <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[mixed.path, mixed]]), expanded: new Set() }]}
@@ -978,6 +979,8 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
   assert.match(marked, /plain\.txt/);
   assert.match(marked, /plain\.md/);
   assert.match(marked, /note\.md/);
+  const icons = [...marked.matchAll(/--tree-file-color:var\(--id-color-explorer-file-(\w+)\)[^>]*>.*?sidebar-tree-name">([^<]+)</g)].map(match => `${match[2]}:${match[1]}`);
+  assert.deepEqual(icons.toSorted(), ["a.json:code", "b.YAML:code", "c.yml:code", "d.xml:code", "e.toml:other", "f.ini:other", "g.log:other", "note.md:document", "plain.md:document", "plain.txt:other"]);
   assert.doesNotMatch(marked, /data-foreign|Not a Litzio document/);
   try {
     void i18n.changeLanguage("ko");

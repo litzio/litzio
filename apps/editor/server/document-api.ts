@@ -3,7 +3,7 @@ import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 // Use the published ESM entry: its UMD factory leaves dynamic relative require calls in CLI bundles.
 
-import { browseFolder, checkFileTarget, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
+import { browseFolder, checkFileTarget, checkTextFileSize, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES, TextFileTooLargeError } from "./document-reader.ts";
 export { browseFolder, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
 import { executeCompareOperation } from "./document-compare.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
@@ -26,7 +26,7 @@ import { WORKFLOW_REQUEST_BYTES, WORKFLOWS_API } from "../shared/workflows.ts";
 import { MAX_ASSET_BYTES } from "../shared/asset-policy.ts";
 import { ImageValidationError, validateImage } from "./image-validation.ts";
 import fs, { readFileSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -70,12 +70,14 @@ import type {
   FolderPlacesResponse,
 } from "../shared/document-protocol.ts";
 import type { SaveFailure } from "../shared/save-error.ts";
+import { isPlainTextFile, PLAIN_TEXT_MAX_BYTES, TEXT_FILE_TOO_LARGE } from "../shared/text-files.ts";
 
 function errorPayload(error: unknown, access: FileAccess = LOCAL_FILE_ACCESS): DocumentErrorResponse {
   if (error instanceof SaveContentError) {
     return { error: error.phase === "file" ? fileErrorMessage(error.cause ?? error, access) : error.reason,
       target: error.target, failure: saveDiagnostic(error).failure };
   }
+  if (error instanceof TextFileTooLargeError) return { error: error.message, code: TEXT_FILE_TOO_LARGE };
   return { error: error instanceof NativeDocumentError ? error.message : fileErrorMessage(error, access),
     ...(error instanceof NativeDocumentError ? { code: error.code, issue: writeIssueOf(error) } : {}),
     ...(error instanceof DocumentConflictError ? { failure: { phase: "revision", action:
@@ -101,9 +103,14 @@ function fileStep<T>(apply: () => T): T {
 
 const EMPTY_DOCUMENT_MARKDOWN = serialize(createDocument());
 
+/** A disk file over the limit cannot be the version a tab opened, so Save reports a conflict without reading it. */
+const outgrewTextLimit = (filePath: string, bytes: number) => isPlainTextFile(filePath) && bytes > PLAIN_TEXT_MAX_BYTES;
+
 /** Text Save writes the submitted string to the checked revision. Open owns document classification. */
 export function saveTextFile(request: TextSaveRequest, access: FileAccess = LOCAL_FILE_ACCESS): SaveResponse {
   const filePath = fileStep(() => resolveEditorPath(request.path, access));
+  checkTextFileSize(filePath, Buffer.byteLength(request.source));
+  if (outgrewTextLimit(filePath, fileStep(() => statSync(accessPath(filePath, access))).size)) throw new DocumentConflictError();
   const source = fileStep(() => decodeUtf8(readFileSync(accessPath(filePath, access))));
   if (documentRevision(source) !== request.revision) throw new DocumentConflictError();
   assertUnicode(request.source);
@@ -145,7 +152,11 @@ async function inSaveOrderOf<T>(filePath: string, access: FileAccess, thread: Do
 }
 
 async function readDocumentBytes(filePath: string, access: FileAccess, thread?: DocumentThread, create = false): Promise<Buffer> {
-  return inSaveOrderOf(filePath, access, thread, async () => readFile(accessPath(filePath, access, create)));
+  return inSaveOrderOf(filePath, access, thread, async () => {
+    const target = accessPath(filePath, access, create);
+    if (isPlainTextFile(filePath)) checkTextFileSize(filePath, (await stat(target)).size);
+    return readFile(target);
+  });
 }
 
 async function openEditorFile(
@@ -161,6 +172,7 @@ async function openEditorFile(
 async function saveFileInOrder(request: SaveRequest | TextSaveRequest, access: FileAccess, thread: DocumentThread, signal: AbortSignal): Promise<SaveResponse> {
   const text = "kind" in request;
   const filePath = fileStep(() => text ? resolveEditorPath(request.path, access) : resolveDocumentPath(request.path, access));
+  if (text) checkTextFileSize(filePath, Buffer.byteLength(request.source));
   const target = fileStep(() => canonicalFilePath(filePath));
   const currentPath = () => {
     const checked = accessPath(filePath, access);
@@ -170,6 +182,7 @@ async function saveFileInOrder(request: SaveRequest | TextSaveRequest, access: F
   const commit = (markdown: string, revision = request.revision) => fileStep(() => replaceDocumentFile(currentPath(), markdown, revision));
   return thread.inSaveOrder(target, async () => {
     signal.throwIfAborted();
+    if (text && outgrewTextLimit(filePath, (await stat(fileStep(currentPath)).catch(fileStepFailed)).size)) throw new DocumentConflictError();
     const bytes = await readFile(fileStep(currentPath)).catch(fileStepFailed);
     // A text save publishes right after this read, without the worker's own cancellation check.
     signal.throwIfAborted();
@@ -247,7 +260,10 @@ function absentFile(error: unknown): null {
 export function previewRecoveryFile(requestedPath: string, request?: SaveRequest, access: FileAccess = LOCAL_FILE_ACCESS): RecoveryPreviewResponse {
   const filePath = resolveEditorPath(requestedPath, access, true);
   let bytes: Buffer | null;
-  try { bytes = readFileSync(accessPath(filePath, access, true)); }
+  try {
+    checkTextFileSize(filePath, statSync(accessPath(filePath, access, true)).size);
+    bytes = readFileSync(accessPath(filePath, access, true));
+  }
   catch (error) { bytes = absentFile(error); }
   return recoveryPreview(filePath, bytes, request, access);
 }
@@ -299,6 +315,7 @@ export async function handleDocumentRequest(
   const failure = (error: unknown) => sendJson(res,
     error instanceof DocumentConflictError ? 409 : error instanceof DocumentThreadError ? 503
       : error instanceof RequestBodyError || error instanceof ImageValidationError ? error.status
+      : error instanceof TextFileTooLargeError ? 413
       : fileErrorStatus(error instanceof SaveContentError && error.phase === "file" ? error.cause : error),
     errorPayload(error, access));
   let query: URLSearchParams;
