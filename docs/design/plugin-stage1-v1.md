@@ -61,6 +61,7 @@
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| 화면 경로 선택 범위 | 0.59.0 | `pickPath`의 `scope?: "opened" \| "host"`. 기본은 열린 폴더이며 Host 범위는 기존 파일·폴더에만 쓴다. [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다. |
 | 화면 상태색·현재 항목·입력 | 0.58.0 | `ui.Status`의 tinted, `ui.ItemList.currentId`, `ui.Checkbox`와 `ui.Textarea`. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
 | 화면 머리 구역의 뒤로 가기 | 0.12.0 | `ui.ScreenLayout`의 `back`과 타입 `ScreenLayoutBack`. [머리 구역](plugin-screens-v1.md#머리-구역과-작업-흐름)을 따른다. |

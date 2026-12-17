@@ -469,6 +469,10 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(page.getByRole('dialog').getByRole('option',{name:'settings.json',exact:true})).toHaveCount(0);
   await expect(page.getByRole('dialog').getByRole('option',{name:'README',exact:true})).toHaveCount(0);
   await page.keyboard.press('Escape');await expect(selection.locator('output')).toHaveText('null');
+  await selection.getByRole('button',{name:'Pick on Host while folder closes'}).click();
+  await page.getByRole('dialog').getByTestId('folder-open').click();
+  await expect(selection.locator('output')).toHaveText('{"path":"/example","kind":"folder"}');
+  await selection.getByRole('button',{name:'Restore example folder'}).click();
   await selection.getByRole('button',{name:'Pick while folder closes'}).click();
   await expect(selection.locator('output')).toHaveText('AbortError');await expect(page.getByRole('dialog')).toHaveCount(0);
   if (screenshots) for (const width of [1440,640]) for (const theme of ['light','dark']) {

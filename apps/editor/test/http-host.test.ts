@@ -1349,7 +1349,13 @@ test("HTTP starts with only allowed places and saves both roots through Core and
     assert.equal((await send("/api/folder", "POST", { parent: root, name: "sub" })).status, 201);
     const listing = await (await send(`/api/folder?${new URLSearchParams({ root })}`)).json();
     assert.ok(listing.entries.some((entry: { path: string }) => entry.path === created));
+    const csv = path.join(root, "sub", "data.csv");
+    fs.writeFileSync(csv, "value");
+    const all = await (await send(`/api/folder-browse?${new URLSearchParams({ path: path.dirname(csv), files: "all" })}`)).json();
+    assert.equal(all.entries[0].path, csv);
+    assert.equal(all.entries[0].kind, "file");
     const browse = await (await send(`/api/folder-browse?${new URLSearchParams({ path: path.join(root, "sub") })}`)).json();
+    assert.deepEqual(browse.entries, []);
     assert.deepEqual(browse.crumbs.map((crumb: { path: string }) => crumb.path), [root, path.join(root, "sub")]);
     if (process.platform === "win32") {
       const alternateCase = await (await send(`/api/folder-browse?${new URLSearchParams({ path: root.toUpperCase() })}`)).json();
@@ -1538,6 +1544,7 @@ test("every file endpoint denies outside paths without exposing or modifying the
     [`/api/folder?${new URLSearchParams({ root: outside })}`, "GET"],
     [`/api/folder?${new URLSearchParams({ root: a, path: outside })}`, "GET"],
     [`/api/folder-browse?${new URLSearchParams({ path: base })}`, "GET"],
+    [`/api/folder-browse?${new URLSearchParams({ path: outside, files: "all" })}`, "GET"],
     [`/api/folder-browse?${new URLSearchParams({ path: outside, files: "image" })}`, "GET"],
     ["/api/asset", "POST", { documentPath: path.join(a, "document.md"), source: path.join(outside, "image.png") }],
     ["/api/folder", "POST", { parent: outside, name: "new-folder" }],
@@ -1576,6 +1583,7 @@ test("symlink/junction escapes and replaced roots cannot grant file or asset acc
     // A missing name behind the link must look the same as an existing one.
     [documentQuery(path.join(link, "missing.md")), "GET"], ["/api/document", "PUT", { path: path.join(link, "missing", "new.md") }],
     [`/api/folder-version?${new URLSearchParams({ root: link })}`, "GET"],
+    [`/api/folder-browse?${new URLSearchParams({ path: link, files: "all" })}`, "GET"],
     [`/api/folder-browse?${new URLSearchParams({ path: link })}`, "GET"],
     ["/api/folder", "POST", { parent: link, name: "new-folder" }],
     [`/document/image.png?${new URLSearchParams({ path: escaped })}`, "GET"],

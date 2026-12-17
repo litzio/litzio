@@ -536,8 +536,9 @@ export async function handleDocumentRequest(
       return;
     }
     try {
+      const files = query.get("files");
       sendJson(res, 200, url === "/api/folder-places" ? folderPlaces(access)
-        : browseFolder(query.get("path") ?? undefined, access, query.get("files") === "image" ? "image" : query.get("files") === "pdf" ? "pdf" : "document"));
+        : browseFolder(query.get("path") ?? undefined, access, files === "image" || files === "pdf" || files === "all" ? files : "document"));
     } catch (error) {
       failure(error);
     }
