@@ -1,0 +1,155 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { bindDesktopConnection, disconnectDesktop } from "../src/desktop-connection.ts";
+import { createHostClient, createHostConnection, hostConnection, setHostConnection } from "../src/host-client.ts";
+import { createDesktopRuntime, monitorDetachedScreenHost } from "../src/shell/desktop-runtime.ts";
+import { mediaQueryStore } from "../src/shell/media-query.ts";
+import type { DesktopBridge, DesktopInfo, HostConnection, RestartCheck, UpdateState } from "../shared/desktop-bridge.ts";
+import type { UiMessage } from "../src/ui-message.ts";
+
+const settled = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test("a media query follows changes while subscribed and reads false without matchMedia", t => {
+  const missing = mediaQueryStore("(max-width: 64rem)");
+  assert.equal(missing.get(), false);
+  missing.subscribe(() => assert.fail("nothing can change"))();
+
+  const list = Object.assign(new EventTarget(), { matches: true });
+  const queries: string[] = [];
+  const holder = globalThis as { matchMedia?: unknown };
+  holder.matchMedia = (query: string) => { queries.push(query); return list; };
+  t.after(() => { delete holder.matchMedia; });
+  const store = mediaQueryStore("(max-width: 64rem)");
+  const seen: boolean[] = [];
+  const stop = store.subscribe(() => seen.push(store.get()));
+  assert.equal(store.get(), true);
+  list.matches = false; list.dispatchEvent(new Event("change"));
+  stop();
+  list.matches = true; list.dispatchEvent(new Event("change"));
+  assert.deepEqual(seen, [false], "the listener is removed on unsubscribe");
+  assert.deepEqual(queries, ["(max-width: 64rem)"]);
+});
+
+/** Records the versions the connection monitor probes, without network requests. */
+function monitoredConnection(t: TestContext): string[] {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const previous = hostConnection;
+  const probes: string[] = [];
+  const connection = createHostConnection(createHostClient("http://local.example"));
+  connection.connect = async (version, background) => { if (background) probes.push(String(version)); };
+  setHostConnection(connection);
+  t.after(() => setHostConnection(previous));
+  return probes;
+}
+
+const available = (version: string): UpdateState => ({ phase: "available", version, prerelease: true });
+
+function runtimeFixture(read?: () => Promise<DesktopInfo>) {
+  const calls = { info: 0, seen: [] as string[], problems: [] as UiMessage[], connections: [] as (HostConnection | undefined)[] };
+  const updates = new Set<(state: UpdateState) => void>();
+  const checks = new Set<() => RestartCheck>();
+  const answer: { check: RestartCheck; seen: () => Promise<void> } = { check: { ok: true }, seen: async () => {} };
+  const register = <T>(set: Set<T>, value: T) => { set.add(value); return () => { set.delete(value); }; };
+  const info: DesktopInfo = { version: "1.0.0", channel: "beta", updatesSupported: true, update: { phase: "idle" }, seenUpdate: null };
+  const runtime = createDesktopRuntime({
+    info: () => { calls.info++; return read ? read() : Promise.resolve(info); },
+    markUpdateSeen: (version: string) => { calls.seen.push(version); return answer.seen(); },
+    onUpdateState: (listener: (state: UpdateState) => void) => register(updates, listener),
+    onRestartCheck: (check: () => RestartCheck) => register(checks, check),
+  } as unknown as DesktopBridge, {
+    problem: message => calls.problems.push(message),
+    restartCheck: () => answer.check,
+    connection: version => calls.connections.push(version),
+  });
+  return { runtime, calls, updates, checks, answer, info, push: (state: UpdateState) => updates.forEach(listener => listener(state)) };
+}
+
+test("the Desktop runtime reads its information once for all subscribers and stops with the last one", async t => {
+  const probes = monitoredConnection(t);
+  const { runtime, calls, updates, checks, answer, info, push } = runtimeFixture();
+  assert.equal(calls.info, 0, "creating the runtime starts nothing");
+  let notified = 0;
+  const stopFirst = runtime.subscribe(() => { notified++; });
+  const stopSecond = runtime.subscribe(() => {});
+  push({ phase: "checking" });
+  assert.equal(runtime.get(), null, "an update state alone is not Desktop information");
+  await settled();
+  assert.equal(calls.info, 1);
+  assert.equal(runtime.get(), info);
+  assert.deepEqual(probes, ["1.0.0"], "the same read starts the connection monitor");
+  push({ phase: "checking" });
+  assert.deepEqual(runtime.get(), { ...info, update: { phase: "checking" } });
+  assert.equal(notified, 2);
+  answer.check = { ok: false, reason: "unsaved" };
+  assert.deepEqual([...checks].map(check => check()), [{ ok: false, reason: "unsaved" }], "the check answers from the current state");
+
+  const first = { url: "http://local.example", instanceId: "a", productVersion: "1", desktopVersion: "1" };
+  bindDesktopConnection(first);
+  disconnectDesktop("lost");
+  disconnectDesktop(undefined, true);
+  assert.deepEqual(calls.connections, [first, undefined], "a temporary loss is not passed on, an ended connection is");
+
+  stopFirst();
+  t.mock.timers.tick(5000); await settled();
+  assert.equal(probes.length, 2, "one remaining subscriber keeps the runtime running");
+  stopSecond();
+  t.mock.timers.tick(10000); await settled();
+  bindDesktopConnection({ ...first, instanceId: "b" });
+  assert.equal(probes.length, 2);
+  assert.equal(calls.connections.length, 2);
+  assert.equal(updates.size + checks.size, 0);
+});
+
+test("a Desktop read that settles after the runtime stopped has no effect, and a failure is reported once", async t => {
+  const probes = monitoredConnection(t);
+  const late = runtimeFixture();
+  late.runtime.subscribe(() => {})();
+  await settled();
+  assert.equal(late.runtime.get(), null);
+  assert.deepEqual(probes, []);
+
+  const failed = runtimeFixture(() => Promise.reject(new Error("no bridge")));
+  t.after(failed.runtime.subscribe(() => {}));
+  await settled();
+  assert.deepEqual(failed.calls.problems, [{ key: "Desktop settings unavailable: {{reason}}", values: { reason: "no bridge" } }]);
+});
+
+test("an offered update is acknowledged once, only while About & updates is open", async t => {
+  monitoredConnection(t);
+  const { runtime, calls, answer, push } = runtimeFixture();
+  t.after(runtime.subscribe(() => {}));
+  await settled();
+  push(available("1.1.0"));
+  assert.deepEqual(calls.seen, []);
+  runtime.viewUpdates(true);
+  assert.equal(runtime.get()?.seenUpdate, "1.1.0");
+  push({ phase: "installing", version: "1.1.0", prerelease: true });
+  push({ phase: "error", message: "failed", during: "install", update: { version: "1.1.0", prerelease: true } });
+  assert.deepEqual(calls.seen, ["1.1.0"]);
+  answer.seen = () => Promise.reject(new Error("not stored"));
+  push(available("1.2.0"));
+  await settled();
+  assert.deepEqual(calls.seen, ["1.1.0", "1.2.0"], "an offer arriving while About is open");
+  assert.deepEqual(calls.problems.map(String), ["Error: not stored"]);
+  runtime.viewUpdates(false);
+  push(available("1.3.0"));
+  assert.equal(calls.seen.length, 2);
+  assert.equal(runtime.get()?.seenUpdate, "1.2.0");
+});
+
+test("a detached screen monitors only a connected Host and moves to a new connection", async t => {
+  const probes = monitoredConnection(t);
+  const version = (desktopVersion: string) => ({ url: "http://local.example", instanceId: desktopVersion, productVersion: "1", desktopVersion });
+  bindDesktopConnection(version("1"));
+  const stop = monitorDetachedScreenHost();
+  disconnectDesktop("lost");
+  await settled(); t.mock.timers.tick(5000); await settled();
+  assert.deepEqual(probes, ["1"], "a lost connection stops the checks");
+  bindDesktopConnection(version("2"));
+  await settled(); t.mock.timers.tick(5000); await settled();
+  assert.deepEqual(probes, ["1", "2", "2"]);
+  stop();
+  t.mock.timers.tick(10000); await settled();
+  bindDesktopConnection(version("3"));
+  assert.equal(probes.length, 3);
+});
