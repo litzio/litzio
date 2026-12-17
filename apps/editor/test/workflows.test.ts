@@ -1,8 +1,9 @@
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
+import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1156,6 +1157,25 @@ test("an unsaved approval wait is visible and its complete record can be recover
   assert.deepEqual(invoked, ["prepare", "publish", "prepare"]);
 });
 
+test("a run starts although Windows briefly refuses to replace its record", { skip: process.platform !== "win32" }, async t => {
+  const warnings: string[] = [];
+  const { open, runFile } = openFixture(t, {}, message => warnings.push(message));
+  const service = open();
+  await call(service, "register", { definition: SHORT });
+  const rename = fs.renameSync;
+  let refusals = 2;
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    if (path.basename(path.dirname(to)) === "runs" && JSON.parse(readFileSync(from, "utf8")).state === "running" && refusals-- > 0) {
+      throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+    }
+    return rename(from, to);
+  });
+  const { run } = await call(service, "start", { id: SHORT.id });
+  assert.equal((await until(service, run.id, ended)).state, "succeeded");
+  assert.equal(JSON.parse(readFileSync(runFile(run.id), "utf8")).state, "succeeded");
+  assert.deepEqual(warnings, []);
+});
+
 test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
   for (const [state, blockWrite, pair] of [
     ["cancelled", false], ["cancelled", true], ["interrupted", false],
@@ -1263,7 +1283,7 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
     if (req.url === "/daemon/health") { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "fixture" })); return; }
     void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, undefined, Infinity, undefined, undefined, { workflows: service });
   });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  await listenForFetch(server);
   t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const output: string[] = [];
