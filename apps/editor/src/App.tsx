@@ -45,6 +45,7 @@ import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, EDITOR_SHORTCUTS, FIND_S
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
 import { useShellShortcuts } from "./shell/useShellShortcuts.ts";
+import { useScreenTabSync, type CheckingScreen } from "./shell/useScreenTabSync.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth } from "./shell/AssistantPanel.tsx";
 import { AssistantConversationTab, conversationTabItems } from "./shell/AssistantConversationTab.tsx";
@@ -283,33 +284,12 @@ function EditorApp() {
   }, [viewTabs]);
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
-  const [checking, setChecking] = useState<{ tab: string; client: HostClient; check: PendingScreenCheck }>();
+  const [checking, setChecking] = useState<CheckingScreen>();
   const { screenCatalog, pluginUpdates, pluginNotifications, initialNotifications } = useViewScreens(detached ? undefined : windowId, checkScreen);
-  useEffect(() => {
-    if (checking && !viewTabs.some(tab => tab.id === checking.tab && tab.client === checking.client)) {
-      checking.check.finish({ code: "window_refused", error: "The screen tab was closed or moved." });
-    }
-  }, [checking, viewTabs]);
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
   const nextScreenOpen = useRef(0);
-  useEffect(() => {
-    setViewTabs(previous => {
-      const next = previous.map(tab => {
-        if (!tab.fileOpen) return tab;
-        const { actionId, path } = tab.fileOpen;
-        const stillDeclared = screenCatalog?.screens.some(screen =>
-          screen.plugin === tab.screen?.plugin && screen.id === tab.screen.id &&
-          (actionId === SCREEN_OPEN_WITHOUT_ACTION || screen.fileActions?.some(action => action.id === actionId && matchesFileAction(action, path))));
-        return tab.client !== screenClient || (screenCatalog && !stillDeclared) ? { ...tab, fileOpen: undefined } : tab;
-      });
-      return next.some((tab, index) => tab !== previous[index]) ? next : previous;
-    });
-  }, [screenCatalog, screenClient]);
-  useEffect(() => {
-    const open = (event: Event) => { const screen = (event as CustomEvent<ViewScreen>).detail; openScreen(screen); };
-    window.addEventListener("open-plugin-screen", open); return () => window.removeEventListener("open-plugin-screen", open);
-  });
+  useScreenTabSync({ viewTabs, setViewTabs, checking, catalog: screenCatalog, client: screenClient, openScreen });
   function findDetachedScreenTab(key: string) {
     return [...detachedTabs.current.values()].find(item => item.target.kind === "screen" &&
       screenTargetKey(item.target) === key && item.moved && !item.child.closed);
