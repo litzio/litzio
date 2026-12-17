@@ -102,7 +102,7 @@
 .assistant-history-mark > svg { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); color: var(--id-color-text-muted); }
 .document-tab > [role="tab"] > .assistant-history-mark[aria-hidden="true"] { flex: 0 0 var(--size-icon-slot); }
 .assistant-history-mark .screen-status { gap: 0; }
-/* Waiting reuses the closed Assistant button's attention square; unread reuses its filled accent dot. */
+/* Waiting reuses the closed Assistant button's attention square; unread is a filled accent dot. */
 .assistant-history-mark[data-state="waiting"] [data-status-indicator] { border-radius: 0; }
 .assistant-history-mark[data-state="unread"] .screen-status { color: var(--id-color-accent); }
 .assistant-history-activity { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -136,15 +136,17 @@
 .assistant-choices { border-color: var(--id-color-border-control); }
 .assistant-controls > span { min-width: 0; max-width: 100%; display: inline-flex; }
 .assistant-controls button { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.assistant-trigger { position: relative; }
-.assistant-trigger .assistant-status { position: absolute; top: var(--space-1); right: var(--space-1); }
+.assistant-trigger { --mark-behind: var(--id-color-surface-subtle); position: relative; }
+.assistant-trigger:hover { --mark-behind: var(--id-color-surface-hover); }
+.assistant-trigger[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
+/* Half a step from the edge, so the cutout clears the label's last letter. */
+.assistant-trigger .assistant-status { position: absolute; top: var(--space-1); right: calc(var(--space-1) / 2); }
 /* The Activity bar Assistant item carries the same mark at its icon's top-right corner. */
 .activity-bar-icon:has(> .assistant-status) { position: relative; }
 .activity-bar-icon > .assistant-status { position: absolute; top: 0; right: 0; }
-:is(.assistant-trigger, .activity-bar-icon) .assistant-status { background: var(--id-color-text-muted); box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-subtle); pointer-events: none; }
-.activity-bar-item[data-selected] .assistant-status { box-shadow: 0 0 0 var(--border-width) var(--id-color-surface-selected); }
-:is(.assistant-trigger[data-status="working"] .assistant-status, .assistant-status[data-status="working"]) { background: transparent; border: var(--border-width) solid var(--id-color-text-muted); }
-:is(.assistant-trigger[data-status="completed"] .assistant-status, .assistant-status[data-status="completed"]) { background: var(--id-color-accent); }
+:is(.assistant-trigger, .activity-bar-icon) .assistant-status { width: var(--size-update-dot); height: var(--size-update-dot); background: var(--id-color-text-muted); box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind); pointer-events: none; }
+:is(.assistant-trigger[data-status="working"] .assistant-status, .assistant-status[data-status="working"]) { background: var(--mark-behind); border: 2px solid var(--id-color-text-muted); }
+:is(.assistant-trigger[data-status="completed"] .assistant-status, .assistant-status[data-status="completed"]) { background: var(--id-color-signal); }
 :is(.assistant-trigger[data-status="attention"] .assistant-status, .assistant-status[data-status="attention"]) { border-radius: 0; background: var(--id-color-warning); }
 .app-shell[data-assistant-compact="true"] .assistant-trigger-label { display: none; }
 

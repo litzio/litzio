@@ -167,6 +167,8 @@ button {
 /* Activity bar: Explorer, Assistant, Workflows | Plugin screens | Settings, Color mode, Desktop menu, connection. */
 .activity-bar {
   --activity-icon: calc(var(--size-icon-slot) + var(--space-1));
+  /* The face behind a status mark; items below follow their own hover and selected faces. */
+  --mark-behind: var(--id-color-surface-subtle);
   z-index: 1;
   grid-column: 1;
   grid-row: 2;
@@ -218,8 +220,9 @@ button {
   line-height: var(--line-height-meta);
   color: var(--id-color-text-muted);
 }
-.activity-bar [data-activity-id]:is([data-selected], [data-active]) { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); }
-.activity-bar [data-activity-id]:is([data-selected], [data-active]):hover { background: var(--id-color-surface-selected-hover); }
+.activity-bar [data-activity-id]:hover { --mark-behind: var(--id-color-surface-hover); }
+.activity-bar [data-activity-id]:is([data-selected], [data-active]) { --mark-behind: var(--id-color-surface-selected); background: var(--mark-behind); color: var(--id-color-text-selected); }
+.activity-bar [data-activity-id]:is([data-selected], [data-active]):hover { --mark-behind: var(--id-color-surface-selected-hover); }
 .activity-bar-item:is([data-selected], [data-active]) .activity-bar-label { color: inherit; }
 /* The open panel also carries the shared current-navigation marker at the bar's left edge. */
 .activity-bar-item[data-selected]::before {
@@ -1128,6 +1131,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   border-bottom: var(--border-width) solid var(--id-color-border);
 }
 .settings-notifications .notification-center {
+  --mark-behind: var(--id-color-surface);
   position: absolute;
   inset: var(--space-2) var(--space-12) auto auto;
   --notification-list-offset: var(--space-2);
@@ -3489,7 +3493,8 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   width: var(--size-update-dot);
   height: var(--size-update-dot);
   border-radius: 50%;
-  background: var(--id-color-interaction);
+  background: var(--id-color-signal);
+  box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind);
 }
 .settings-update-highlight {
   background: var(--id-color-surface-selected);
@@ -3515,9 +3520,9 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .shell-tab[hidden] { display: none; }
 .html-viewer { display: block; width: 100%; height: 100%; border: 0; background: white; }
 /* The button sits over its reserved Activity bar slot, above Settings; the shell sets the slot coordinates. */
-.notification-center { position: fixed; z-index: 40; top: var(--notification-top, calc(100dvh - var(--size-control-compact) - var(--space-4))); left: var(--notification-left, calc((var(--layout-activity-bar-width) - var(--size-control-compact)) / 2)); display: flex; width: var(--size-control-compact); height: var(--size-control-compact); color: var(--id-color-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-label); app-region: no-drag; }
+.notification-center { --mark-behind: var(--id-color-surface-subtle); position: fixed; z-index: 40; top: var(--notification-top, calc(100dvh - var(--size-control-compact) - var(--space-4))); left: var(--notification-left, calc((var(--layout-activity-bar-width) - var(--size-control-compact)) / 2)); display: flex; width: var(--size-control-compact); height: var(--size-control-compact); color: var(--id-color-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-label); app-region: no-drag; }
 .notification-center > button { position: relative; color: inherit; }
-.notification-center .notification-count { position: absolute; top: calc(-1 * var(--space-1)); right: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-radius: var(--id-radius-xl); background: var(--id-color-interaction); color: var(--id-color-text-on-accent); outline: var(--border-width) solid var(--id-color-surface-subtle); line-height: var(--line-height-meta); }
+.notification-center .notification-count { position: absolute; top: calc(-1 * var(--space-1)); right: calc(-1 * var(--space-1)); min-width: var(--line-height-meta); padding-inline: var(--space-1); border-radius: var(--id-radius-xl); background: var(--id-color-signal); color: var(--id-color-text-on-accent); outline: var(--size-mark-cutout) solid var(--mark-behind); font-weight: var(--font-weight-semibold); line-height: var(--line-height-meta); text-align: center; }
 .notification-center[data-severity="warning"] .notification-count { background: var(--id-color-warning); }
 .notification-center[data-severity="error"] .notification-count { background: var(--id-color-danger); }
 .notification-popover[data-slot="popover-content"] { width: min(28rem, calc(100vw - var(--space-8))); padding: 0; gap: 0; border: 0; color: inherit; overflow: hidden; }
@@ -3700,6 +3705,7 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .app-shell--fullscreen > .assistant-panel { top: var(--app-header-height); }
 .shell-notifications[data-fullscreen] { --layout-activity-bar-width: calc(var(--size-control-compact) + var(--space-2)); }
 .shell-notifications[data-fullscreen] .notification-center {
+  --mark-behind: var(--id-color-canvas);
   --notification-list-offset: var(--space-2);
   top: auto;
   bottom: var(--space-4);

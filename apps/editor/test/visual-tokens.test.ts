@@ -140,10 +140,11 @@ test("every accent preset meets text, primary-action, focus and control contrast
       check("document-heading-number", bg, 4.5);
       check("text-selected", bg, 4.5);
     }
-    for (const bg of ["accent", "accent-hover"]) check("text-on-accent", bg, 4.5);
+    for (const bg of ["accent", "accent-hover", "signal"]) check("text-on-accent", bg, 4.5);
     for (const bg of ["canvas", "paper", "surface", "surface-subtle", "surface-hover", "surface-pressed", "surface-selected", "surface-selected-hover"]) {
       check("border-focus", bg, 3);
       check("border-control", bg, 3);
+      check("signal", bg, 3);
     }
     for (const bg of ["surface", "surface-subtle", "canvas"]) check("success", bg, 4.5);
     check("accent", "surface-selected", 4.5);
