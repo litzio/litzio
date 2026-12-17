@@ -1422,6 +1422,23 @@ test("async questions retain metadata and accept follow-up answers after complet
   const reopenedOrigin = resumed.turns.at(-1)!.id;
   await restarted.client.request("fixture/finish", { threadId: c.id });
   restarted.client.emit("disconnected", "Fixture process ended");
+  // Reopening can fail too, here twice at once for the answer and a history selection: the question must survive both.
+  const request = restarted.client.request.bind(restarted.client);
+  const savedQuestions = () => JSON.parse(readFileSync(path.join(connection.cwd, "conversations.json"), "utf8"))
+    .find((entry: any) => entry.id === c.id).questions.map(({ question }: any) => [question.requestId, question.status]);
+  const before = savedQuestions();
+  assert.deepEqual(before.at(-1), ["reopened-question", "pending"]);
+  for (const failing of ["thread/resume", "thread/turns/list"]) for (const overlapping of [false, true]) {
+    const lost = t.mock.method(restarted.client, "request", async (method: string, params: unknown) => {
+      if (method === failing) throw new Error("Fixture reopen failure");
+      return request(method, params);
+    });
+    const attempts = await Promise.allSettled([history.answer(c.id, reopenedOrigin, "reopened-question", answers), ...(overlapping ? [history.resume(c.id, settings)] : [])]);
+    lost.mock.restore();
+    for (const attempt of attempts) assert.match(String(attempt.status === "rejected" && attempt.reason), /Fixture reopen failure/);
+    assert.deepEqual(savedQuestions(), before, `${failing} failure keeps every saved question`);
+    assert.equal(history.current(c.id).turns.flatMap(turn => turn.items).find(item => item.id === "reopened-question")?.question?.status, "pending", "the card stays answerable");
+  }
   const delivered = await history.answer(c.id, reopenedOrigin, "reopened-question", answers);
   assert.equal(delivered, history.current(c.id));
   assert.equal(delivered.turns.flatMap(turn => turn.items).find(item => item.id === "reopened-question")!.question!.status, "answered", "the reopened record is the one the list reads");
@@ -1741,7 +1758,10 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
     failedUrl = (params.mcpServers[0] as { url: string }).url;
     throw new Error("fixture resume setup failure");
   });
+  const shown = conversations.current(second.id);
+  assert.ok(shown.turns.length);
   await assert.rejects(conversations.resume(second.id, settings), /fixture resume setup failure/);
+  assert.equal(conversations.current(second.id), shown, "a failed reopen keeps the conversation it would have replaced");
   assert.equal((await fetch(failedUrl, { method: "POST" })).status, 403);
 });
 
@@ -2006,6 +2026,9 @@ test("Copilot late session load cannot trap explicit resume on an already loaded
       if (params.update.content?.text === "Delayed load completed") { clearTimeout(timer); resolve(); }
     });
   });
+  // This Host already showed the conversation before its earlier provider process ended.
+  (conversations as unknown as { conversations: Map<string, typeof saved> }).conversations.set(saved.id, saved);
+  const content = JSON.stringify(saved.turns);
   // Advance only the admitted load's Host deadline. CLI startup/diagnosis must
   // not inherit an artificial 300ms speed requirement from this fault injection.
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -2016,6 +2039,8 @@ test("Copilot late session load cannot trap explicit resume on an already loaded
     await assert.rejects(restoring, /timed out/);
   } finally { t.mock.timers.reset(); }
   await late; // Provider accepted the load; only its success response was delayed.
+  assert.equal(conversations.current(saved.id), saved);
+  assert.equal(JSON.stringify(saved.turns), content, "the abandoned replay adds nothing to the kept conversation");
   const diagnostic = await connection.diagnostics("copilot");
   assert.equal(diagnostic.connected, true, diagnostic.error);
   assert.equal((await conversations.resume(saved.id, settings)).id, saved.id);

@@ -98,9 +98,8 @@ export class AssistantConversations {
     this.submissions.set(id, { receipt, result, dispatched: false, windowId: typeof input.windowId === "string" ? input.windowId : undefined });
     return result;
   }
-  private dispatch(input: AssistantConversationInput, conversation: AssistantConversation, attempt: SendAttempt) {
+  private dispatch(input: AssistantConversationInput, conversation: AssistantConversation) {
     this.attachments.claim(input.references ?? [], conversation.id);
-    attempt.onDispatch?.();
     const entry = input.submissionId ? this.submissions.get(input.submissionId) : undefined;
     if (entry) { entry.dispatched = true; entry.receipt.conversationId = conversation.id; }
   }
@@ -399,7 +398,28 @@ export class AssistantConversations {
     const conversation: AssistantConversation = { ...info, permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
       tokenUsage: this.conversations.get(id)?.tokenUsage, copilotUsage: this.conversations.get(id)?.copilotUsage };
     // Install before the RPC so token-usage notifications during resume are retained.
+    const previous = this.recorded(id);
+    this.reopening.set(conversation, previous);
     this.conversations.set(id, conversation);
+    try { return await this.loadHistory(conversation, info, settings); }
+    catch (error) {
+      // Saving the empty stand-in would delete the question records Litzio owns.
+      if (this.conversations.get(id) === conversation) {
+        if (previous) this.conversations.set(id, previous); else this.conversations.delete(id);
+      }
+      throw error;
+    } finally { this.reopening.delete(conversation); }
+  }
+  /** Empty stand-ins whose provider history is still loading → the conversation each replaces. */
+  private reopening = new Map<AssistantConversation, AssistantConversation | undefined>();
+  /** The conversation that holds the records, also while it is being reopened. */
+  private recorded(id: string) {
+    const live = this.conversations.get(id);
+    return live && this.reopening.has(live) ? this.reopening.get(live) : live;
+  }
+  private async loadHistory(conversation: AssistantConversation, info: ConversationIndexEntry, settings: AssistantSettings) {
+    const { id } = info, provider = conversationProvider(info);
+    const acp = providerEngine(provider) === "acp" ? this.connection.acp(provider) : undefined;
     if (acp) {
       try {
         this.loaded.delete(id);
@@ -517,8 +537,9 @@ export class AssistantConversations {
       const messages: object[] = [{ type: "text", text: input.message, text_elements: [] }, { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] }];
       messages.push(...skills.map(skill => ({ type: "skill", name: skill.name, path: skill.path })));
       messages.push(...references.filter(file => /\.(png|jpe?g|webp|gif)$/i.test(file.path)).map(file => ({ type: "localImage", path: file.path })));
-      this.dispatch(input, conversation, attempt);
+      this.dispatch(input, conversation);
       if (active) {
+        onDispatch?.();
         await this.connection.client.request("turn/steer", { threadId: conversation.id, expectedTurnId: active.id, input: messages });
       } else {
         if (input.permissionMode !== undefined && input.permissionMode !== conversation.permissionMode) delete conversation.permissionFallback;
@@ -535,6 +556,7 @@ export class AssistantConversations {
           checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
           context.permissionMode = settings.permissionMode;
           messages[1] = { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] };
+          onDispatch?.();
           return this.connection.client.request("turn/start", { threadId: conversation!.id, input: messages,
           cwd: this.connection.cwd, model: input.model, effort: input.reasoningEffort, summary: "auto", approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request",
           sandboxPolicy: settings.permissionMode === "full-access" ? { type: "dangerFullAccess" } : settings.permissionMode === "opened-folders" ? { type: "workspaceWrite", writableRoots,
@@ -650,7 +672,7 @@ export class AssistantConversations {
     let dispatched = false;
     const settle = (status: AssistantQuestionRecord["status"], error?: string) => {
       // The send may have reopened the conversation, which replaces its question records.
-      const live = this.conversations.get(id) ?? conversation;
+      const live = this.recorded(id) ?? conversation;
       const reopened = live.turns.find(turn => turn.id === turnId)?.items.find(item => item.question?.requestId === requestId)?.question;
       for (const record of new Set([question, reopened ?? question])) {
         record.status = status;
@@ -790,7 +812,9 @@ export class AssistantConversations {
         item.questionAnswer = questionAnswer;
         this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
       }
-      this.dispatch(input, conversation, attempt);
+      this.dispatch(input, conversation);
+      // From here the turn is recorded as running, so a failure no longer counts as unsent.
+      attempt.onDispatch?.();
       conversation.turns.push(turn); conversation.model = input.model; conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? input.reasoningEffort;
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;
@@ -891,6 +915,8 @@ export class AssistantConversations {
       if (session) { conversation.copilot = copilotOptions(session, !!acp.ollama); conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort; }
       return;
     }
+    // An abandoned restore can still replay content; the conversation it failed to replace already has it.
+    if (!this.loaded.has(sessionId) && !this.reopening.has(conversation)) return;
     const latestTurn = conversation.turns.at(-1);
     if (update.sessionUpdate === "user_message_chunk" && update.content.type === "text") {
       if (latestTurn?.status === "inProgress") return;
