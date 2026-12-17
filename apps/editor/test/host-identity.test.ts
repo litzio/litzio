@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { startFetchServer } from "../../../test/helpers/fetch-server.ts";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
@@ -39,7 +40,7 @@ test("daemon health serves requests during and after a failed account lookup", {
   const health = { pid: process.pid, startedAt: new Date().toISOString(), instanceId: randomUUID(),
     processStartedAt: "test", daemonHome: root, executable: process.execPath, roots: [], nonLoopback: false,
     launcher: "cli-run" as const, productVersion: "test", protocolVersion: DAEMON_PROTOCOL };
-  const host = await startHttpHost({ roots: [], editorDir: root, port: 0, daemon: { health, stop() {} }, removeFile() {} });
+  const host = await startFetchServer(() => startHttpHost({ roots: [], editorDir: root, port: 0, daemon: { health, stop() {} }, removeFile() {} }));
   try {
     const get = async (route: string) => {
       const response = await fetch(host.url + route, { headers: { "X-Litzio-Protocol": DAEMON_PROTOCOL }, signal: AbortSignal.timeout(3000) });

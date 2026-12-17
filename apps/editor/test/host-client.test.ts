@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HostStatus } from "../src/components/HostStatus.tsx";
 import { i18n } from "../src/i18n.ts";
-import { once } from "node:events";
+import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { createHostClient, createHostConnection, monitorDesktopHost, hostConnection, setHostConnection } from "../src/host-client.ts";
 import { createDocumentRequests } from "../src/document-session.ts";
 import { createAssetHost, chooseHostImage } from "../src/image-assets.ts";
@@ -78,7 +78,7 @@ test("Host-bound operations retain origin, isolate outage, and never replay writ
       else if (req.url === "/api/host-capabilities") value = { fileDeletion: name === "a" ? "trash" : "permanent", identity: { runAs: `${name}-user` } };
       res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(value));
     });
-    server.listen(0, "127.0.0.1"); await once(server, "listening");
+    await listenForFetch(server);
     t.after(() => { server.closeAllConnections(); server.close(); });
     const address = server.address(); assert.ok(address && typeof address !== "string");
     return { server, requests, origin: `http://127.0.0.1:${address.port}` };

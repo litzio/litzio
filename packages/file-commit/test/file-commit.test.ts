@@ -151,6 +151,25 @@ test("a failed rename keeps the original and removes the temporary file", (conte
   });
 });
 
+test("a brief Windows refusal is retried, and an outside change meanwhile is never overwritten", { skip: process.platform !== "win32" }, (context) => {
+  withFile((dir, file) => {
+    const rename = fs.renameSync;
+    let refused = () => {};
+    let refusals = 2;
+    context.mock.method(fs, "renameSync", (from: string, to: string) => {
+      if (refusals-- > 0) { refused(); throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); }
+      return rename(from, to);
+    });
+    commitFile(file, "Changed.\n", textRevision(ORIGINAL));
+    assert.equal(readFileSync(file, "utf8"), "Changed.\n");
+    refusals = 1;
+    refused = () => writeFileSync(file, "Outside change.\n");
+    assert.throws(() => commitFile(file, "Late.\n", textRevision("Changed.\n")), /changed after it was read/);
+    assert.equal(readFileSync(file, "utf8"), "Outside change.\n");
+    assert.deepEqual(readdirSync(dir), ["document.md"]);
+  });
+});
+
 test("a symlinked document stays a link and its target is replaced", (context) => {
   withFile((dir, file) => {
     const link = path.join(dir, "link.md");

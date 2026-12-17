@@ -1,4 +1,5 @@
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
+import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -53,6 +54,10 @@ export function activate() { return { operations: {
 }, status: () => ({ available: true, message: "Ready" }), dispose() {} }; }`;
 
 async function fixture(t: TestContext) {
+  const services: WorkflowService[] = [];
+  let plugins: ReturnType<typeof createPluginService> | undefined;
+  // Cleanup runs in registration order: stop the writers before removing their directory.
+  t.after(async () => { await Promise.all(services.map(service => service.close())); await plugins?.close(); });
   const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
   const directory = path.join(root, "artifact");
   mkdirSync(directory);
@@ -70,18 +75,16 @@ async function fixture(t: TestContext) {
   ] });
   writeFileSync(path.join(directory, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
   writeFileSync(path.join(directory, "host.js"), HOST);
-  const plugins = createPluginService(undefined, path.join(root, "plugins.json"), path.join(root, "assistant"), undefined, path.join(root, "storage"), path.join(root, "data"));
-  const host = plugins.host!;
+  const pluginService = plugins = createPluginService(undefined, path.join(root, "plugins.json"), path.join(root, "assistant"), undefined, path.join(root, "storage"), path.join(root, "data"));
+  const host = pluginService.host!;
   await host.invoke("register", { directory });
   await host.invoke("trust", { id: "fixture.flow", registrationId: (await host.list())[0]!.registrationId });
   await host.invoke("enable", { id: "fixture.flow" });
-  const services: WorkflowService[] = [];
   const open = (directory = path.join(root, "workflows")) => {
-    const service = createWorkflowService(directory, workflowPlugins(plugins), { pollMs: 20, warn: () => {} });
+    const service = createWorkflowService(directory, workflowPlugins(pluginService), { pollMs: 20, warn: () => {} });
     services.push(service);
     return service;
   };
-  t.after(async () => { await Promise.all(services.map(service => service.close())); await plugins.close(); });
   const log = async () => ((await host.invokeOperation("fixture.flow.log", {})) as { result: { log: string[] } }).result.log;
   return { root, directory, host, open, log };
 }
@@ -115,11 +118,13 @@ const FLOW = { id: "meeting", name: "회의 정리", steps: [
 const SHORT = { id: "short", name: "Short", steps: [{ id: "prepare", kind: "plugin" as const, operation: "fixture.flow.prepare" }] };
 const shortDeclaration = { pluginId: "fixture.flow", id: "prepare", scope: "host" as const, workflow: true, outputSchema: {} };
 const openFixture = (t: TestContext, hooks: Partial<WorkflowPlugins> = {}, warn = (_message: string) => {}, now = Date.now) => {
+  const services: WorkflowService[] = [];
+  t.after(() => Promise.all(services.map(service => service.close()))); // Before the directory is removed.
   const root = testDirectory(t, "litzio-workflows-", fixtureRoot);
   const open = (access?: RootAccess) => {
     const service = createWorkflowService(root, { declaration: async () => shortDeclaration, invoke: async () => ({ result: {} }), ...hooks },
       { access, warn, now, folderPollMs: false, schedulePollMs: false });
-    t.after(() => service.close());
+    services.push(service);
     return service;
   };
   return { root, open, runFile: (id: string) => path.join(root, "runs", `${id}.json`) };
@@ -1193,6 +1198,25 @@ test("an unsaved approval wait is visible and its complete record can be recover
   assert.deepEqual(invoked, ["prepare", "publish", "prepare"]);
 });
 
+test("a run starts although Windows briefly refuses to replace its record", { skip: process.platform !== "win32" }, async t => {
+  const warnings: string[] = [];
+  const { open, runFile } = openFixture(t, {}, message => warnings.push(message));
+  const service = open();
+  await call(service, "register", { definition: SHORT });
+  const rename = fs.renameSync;
+  let refusals = 2;
+  t.mock.method(fs, "renameSync", (from: string, to: string) => {
+    if (path.basename(path.dirname(to)) === "runs" && JSON.parse(readFileSync(from, "utf8")).state === "running" && refusals-- > 0) {
+      throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+    }
+    return rename(from, to);
+  });
+  const { run } = await call(service, "start", { id: SHORT.id });
+  assert.equal((await until(service, run.id, ended)).state, "succeeded");
+  assert.equal(JSON.parse(readFileSync(runFile(run.id), "utf8")).state, "succeeded");
+  assert.deepEqual(warnings, []);
+});
+
 test("a cancellation or shutdown during plugin lookup prevents the pending call", async t => {
   for (const [state, blockWrite, pair] of [
     ["cancelled", false], ["cancelled", true], ["interrupted", false],
@@ -1300,7 +1324,7 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
     if (req.url === "/daemon/health") { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "fixture" })); return; }
     void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, undefined, Infinity, undefined, undefined, { workflows: service });
   });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  await listenForFetch(server);
   t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const output: string[] = [];

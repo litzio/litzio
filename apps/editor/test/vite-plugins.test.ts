@@ -1,5 +1,6 @@
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
+import { startFetchServer } from "../../../test/helpers/fetch-server.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -8,6 +9,15 @@ import { createServer, createLogger } from "vite";
 import { ResetGuard } from "../server/reset-guard.ts";
 import { once } from "node:events";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
+
+async function startVite(create: () => ReturnType<typeof createServer>) {
+  const running = await startFetchServer(async () => {
+    const vite = await create();
+    await vite.listen();
+    return { server: vite.httpServer!, close: () => vite.close() };
+  });
+  return { origin: `http://127.0.0.1:${(running.server.address() as { port: number }).port}` };
+}
 
 test("Vite development HTTP Host activates an external artifact with the Host SDK without import warnings", async t => {
   const root = testDirectory(t, "litzio-vite-plugins-");
@@ -25,11 +35,7 @@ test("Vite development HTTP Host activates an external artifact with the Host SD
     writeFileSync(path.join(directory, "host.mjs"), `import { SDK_VERSION } from '@litzio/plugin-sdk';
 export function activate(){return {operations:{},status:()=>({available:true,message:SDK_VERSION}),dispose(){}}}`);
     const editor = path.resolve(import.meta.dirname, "..");
-    server = await createServer({ root: editor, configFile: path.join(editor, "vite.config.ts"), customLogger: logger, server: { port: 0, open: false } });
-    await server.listen();
-    const address = server.httpServer!.address();
-    assert.ok(address && typeof address !== "string");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const { origin } = await startVite(async () => server = await createServer({ root: editor, configFile: path.join(editor, "vite.config.ts"), customLogger: logger, server: { port: 0, open: false } }));
     const endpoint = origin + "/api/plugins";
     const foreign = await fetch(origin + "/api/host-capabilities", { headers: { Origin: "https://preview.invalid" } });
     assert.equal(foreign.status, 403);
@@ -62,36 +68,37 @@ test("Vite retains its reset writer lease until an accepted mutation settles aft
   const began = new Promise<void>(resolve => { begin = resolve; });
   const allowed = new Promise<void>(resolve => { permit = resolve; });
   const completed = new Promise<void>(resolve => { complete = resolve; });
-  const hostClosed = new Promise<void>(resolve => { servicesClosed = resolve; });
+  let hostClosed!: Promise<void>;
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
   let settled = false;
   const guard = new ResetGuard();
   try {
     const editor = path.resolve(import.meta.dirname, "..");
-    server = await createServer({ root: editor, configFile: path.join(editor, "vite.config.ts"), logLevel: "error", server: { port: 0, open: false } });
-    // Keep the real config, middleware, listener and ResetGuard. Only the handler
-    // and service modules are fixtures, so completion has an explicit boundary.
-    const load = server.ssrLoadModule.bind(server);
-    server.ssrLoadModule = async (url, ...args) => {
-      if (url === "/server/host-services.ts") return { createHostServices: () => ({ close: async () => { servicesClosed(); } }) };
-      if (url === "/server/document-api.ts") return { handleDocumentRequest: async () => {
-        begin(); await allowed;
-        try { writeFileSync(path.join(root, "accepted-write"), "isolated fixture"); settled = true; }
-        finally { complete(); }
-      } };
-      return load(url, ...args);
-    };
-    await server.listen();
-    const address = server.httpServer!.address();
-    assert.ok(address && typeof address !== "string");
+    const { origin } = await startVite(async () => {
+      // A server closed for its port also closes its services; wait for the one under test.
+      hostClosed = new Promise<void>(resolve => { servicesClosed = resolve; });
+      const vite = server = await createServer({ root: editor, configFile: path.join(editor, "vite.config.ts"), logLevel: "error", server: { port: 0, open: false } });
+      // Keep the real config, middleware, listener and ResetGuard. Only the handler
+      // and service modules are fixtures, so completion has an explicit boundary.
+      const load = vite.ssrLoadModule.bind(vite);
+      vite.ssrLoadModule = async (url, ...args) => {
+        if (url === "/server/host-services.ts") return { createHostServices: () => ({ close: async () => { servicesClosed(); } }) };
+        if (url === "/server/document-api.ts") return { handleDocumentRequest: async () => {
+          begin(); await allowed;
+          try { writeFileSync(path.join(root, "accepted-write"), "isolated fixture"); settled = true; }
+          finally { complete(); }
+        } };
+        return load(url, ...args);
+      };
+      return vite;
+    });
     const controller = new AbortController();
-    const origin = `http://127.0.0.1:${address.port}`;
     const response = fetch(origin + "/api/file", { method: "DELETE", headers: { Origin: origin, "Content-Type": "application/json" }, signal: controller.signal })
       .catch(error => { if (error.name !== "AbortError") throw error; });
     await began; controller.abort(); await response;
-    const listenerClosed = once(server.httpServer!, "close");
+    const listenerClosed = once(server!.httpServer!, "close");
     let closeResolved = false;
-    const closing = server.close().then(() => { closeResolved = true; });
+    const closing = server!.close().then(() => { closeResolved = true; });
     await listenerClosed; await hostClosed;
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(settled, false);

@@ -1,7 +1,7 @@
-import type { Server } from "node:net";
+import { createServer, type Server } from "node:net";
 
 // Node/undici do not expose this list through a public API. Keep test listeners
-// off WHATWG Fetch's bad ports: https://fetch.spec.whatwg.org/#port-blocking
+// off WHATWG Fetch's bad ports, which browsers refuse too: https://fetch.spec.whatwg.org/#port-blocking
 const badPorts = new Set([
   0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
   87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137,
@@ -37,4 +37,13 @@ export async function listenForFetch(server: Server): Promise<void> {
       close: () => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())),
     };
   });
+}
+
+/** A free loopback port for a server that cannot take port zero. The caller's own bind fails if another process wins the gap. */
+export async function reserveFetchPort(): Promise<number> {
+  const reservation = createServer();
+  await listenForFetch(reservation);
+  const { port } = reservation.address() as { port: number };
+  await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
+  return port;
 }

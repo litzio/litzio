@@ -49,6 +49,22 @@ export function preflightFileCommit(filePath: string, text: string, revision: st
 }
 
 /**
+ * Rename a completed sibling over a file. Windows can refuse this for a few milliseconds while
+ * another process, such as a scanner, holds the previous file; a lasting refusal still fails.
+ * `check` runs before every attempt, so waiting never widens a caller's last check.
+ */
+export function replaceFile(temporary: string, target: string, check: () => void = () => {}): void {
+  for (let wait = 1; ; wait *= 2) {
+    check();
+    try { return fs.renameSync(temporary, target); }
+    catch (error) {
+      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EPERM" || wait > 64) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+    }
+  }
+}
+
+/**
  * Replace an existing file with UTF-8 text while it still has the revision the caller read.
  * The text is completed in a temporary sibling, the revision is checked again, and the
  * sibling is renamed over the file. A failure keeps the file and removes the sibling.
@@ -61,8 +77,7 @@ export function commitFile(filePath: string, text: string, revision: string): vo
     fs.writeFileSync(temporary, text, { encoding: "utf8", flag: "wx", mode });
     // The creation mode is reduced by the umask; the replacement keeps the file's own.
     fs.chmodSync(temporary, mode & 0o7777);
-    assertRevision(filePath, target, revision);
-    fs.renameSync(temporary, target);
+    replaceFile(temporary, target, () => assertRevision(filePath, target, revision));
   } finally {
     fs.rmSync(temporary, { force: true });
   }
@@ -154,8 +169,7 @@ async function publishFileFromPath(filePath: string, source: string, maxBytes: n
     beforePublish(target);
     if (replacement) {
       fs.chmodSync(temporary, replacement.mode & 0o7777);
-      assertRevision(filePath, target, revision!);
-      fs.renameSync(temporary, target);
+      replaceFile(temporary, target, () => assertRevision(filePath, target, revision!));
     } else fs.linkSync(temporary, target);
     return hash.digest("hex");
   } finally {

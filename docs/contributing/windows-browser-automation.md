@@ -39,7 +39,7 @@ Playwright의 Node 측 `page.request.*`와 `route.fetch()` 호출에만 `headers
 그대로 유지한다. 연결 설정 변경 시 실제 서버가 받은 두 Node 경로의 헤더와 Chromium의
 연결 재사용, 기존 재연결·프로세스 종료 검사를 확인한다.
 
-[현재 browser fixture](../../apps/editor/test/browser/scenarios.spec.ts)는 worker 시작 시 cookie와 해당 origin의 `localStorage`/`sessionStorage`를 정리한다. Chrome의 profile 자체는 유지하면서 이전 실행의 문서 폭·최근 folder 같은 browser preference가 다음 실행의 초기 조건에 섞이지 않게 하기 위해서다. 각 시나리오 시작 시 UI 언어·열린 폴더·섹션 접힘·탭·표 표시 기본값/문서별 환경설정을 지우고 복구 IndexedDB도 삭제한 뒤 다시 로드하여 이전 시나리오의 탐색 상태·복구 제안을 격리한다. HTTP/packaged Desktop 복구 검사도 최초 초기화에서만 탭 환경설정과 복구 DB를 정리하고, 같은 검사의 crash/restart에서는 보존한다. 개별 시나리오 안의 Reload와 storage persistence 검증은 유지한다. 테스트 격리를 이유로 매번 profile을 삭제해서는 안 된다.
+[현재 browser fixture](../../apps/editor/test/browser/scenarios.spec.ts)는 worker 시작 시 cookie와 해당 origin의 `localStorage`/`sessionStorage`를 정리한다. Chrome의 profile 자체는 유지하면서 이전 실행의 문서 폭·최근 folder 같은 browser preference가 다음 실행의 초기 조건에 섞이지 않게 하기 위해서다. Host에 설치한 플러그인은 시나리오 사이에 초기화되지 않으므로 설치한 시나리오가 끝에서 제거한다. 각 시나리오 시작 시 UI 언어·열린 폴더·섹션 접힘·탭·표 표시 기본값/문서별 환경설정을 지우고 복구 IndexedDB도 삭제한 뒤 다시 로드하여 이전 시나리오의 탐색 상태·복구 제안을 격리한다. HTTP/packaged Desktop 복구 검사도 최초 초기화에서만 탭 환경설정과 복구 DB를 정리하고, 같은 검사의 crash/restart에서는 보존한다. 개별 시나리오 안의 Reload와 storage persistence 검증은 유지한다. 테스트 격리를 이유로 매번 profile을 삭제해서는 안 된다.
 
 시나리오 간 초기화는 같은 origin의 일회성 빈 페이지에서 수행한 뒤 실제 Editor를 로드한다. 이전 시나리오의 scratch 파일이 이미 지워졌어도 App이 이전 탭 경로를 읽기 전에 환경설정을 비울 수 있다. 실제 Editor 시작과 시나리오 내부 Reload의 콘솔·Host 응답 검사는 그대로 수행한다.
 
@@ -64,7 +64,7 @@ or an external caller-supplied server. The normal fixture still isolates separat
 tests. Packaged Desktop has its own fixed Electron test profiles and resets recovery only on a
 test's first launch, preserving the record on subsequent launches within that test.
 
-worker fixture는 `finally`에서 자신이 연 persistent context를 닫는다. Playwright의 `webServer`는 로컬·CI 모두 매번 OS가 할당한 빈 포트로 자기 Vite 또는 production HTTP Host를 시작하고 종료한다. 실제 bind와 소유 서버의 기동 확인 후 `Browser server:` 한 줄에 URL·포트·소유 PID를 출력하고 worker에 전달한다. Windows의 [포트 0 bind](https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-bind)는 OS의 dynamic client port 할당을 사용하므로 예약·사용 중인 포트를 피한다. 특정 ephemeral 번호 자체가 항상 안전하다고 가정하지 않으며 매 실행 실제 bind가 성공한 번호만 사용한다. HTTP CLI는 포트 0을 받지 않으므로 잠시 bind한 포트를 해제해 전달하며, 그 사이 포트가 점유되면 기동 실패로 종료한다. 다른 서버로 붙이지 않는다. 명시적으로 지정한 `LITZIO_BROWSER_URL`만 caller 소유 서버에 붙이며 runner가 종료하지 않는다. 일반 개발 서버와 제품 daemon의 기본 포트는 유지한다. 직접 시작한 서버와 추가 CLI session은 이름과 PID를 확인해 정리한다. profile 재사용과 실행 중인 프로세스 방치는 다른 문제다.
+worker fixture는 `finally`에서 자신이 연 persistent context를 닫는다. Playwright의 `webServer`는 로컬·CI 모두 매번 OS가 할당한 빈 포트로 자기 Vite 또는 production HTTP Host를 시작하고 종료한다. 실제 bind와 소유 서버의 기동 확인 후 `Browser server:` 한 줄에 URL·포트·소유 PID를 출력하고 worker에 전달한다. Windows의 [포트 0 bind](https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-bind)는 OS의 dynamic client port 할당을 사용하므로 예약·사용 중인 포트를 피한다. 특정 ephemeral 번호 자체가 항상 안전하다고 가정하지 않으며 매 실행 실제 bind가 성공한 번호만 사용한다. 브라우저와 Node `fetch`가 거부하는 [차단 포트](https://fetch.spec.whatwg.org/#port-blocking)를 받으면 다시 할당받는다. dynamic port 범위가 낮은 PC에서는 6665~6669 같은 번호가 실제로 할당된다. fetch나 브라우저가 접속할 테스트 서버는 `test/helpers/fetch-server.ts`로 연다. HTTP CLI는 포트 0을 받지 않으므로 잠시 bind한 포트를 해제해 전달하며, 그 사이 포트가 점유되면 기동 실패로 종료한다. 다른 서버로 붙이지 않는다. 명시적으로 지정한 `LITZIO_BROWSER_URL`만 caller 소유 서버에 붙이며 runner가 종료하지 않는다. 일반 개발 서버와 제품 daemon의 기본 포트는 유지한다. 직접 시작한 서버와 추가 CLI session은 이름과 PID를 확인해 정리한다. profile 재사용과 실행 중인 프로세스 방치는 다른 문제다.
 
 자신이 시작한 프로세스만 종료하며, 같은 이름이나 port의 다른 프로세스를 광범위하게 종료하지 않는다. 정리에 실패하면 남아 있는 process/session/port와 이유를 작업 결과에 기록한다. 전체 규칙은 [AGENTS.md](../../AGENTS.md#process-cleanup)를 따른다.
 

@@ -1,19 +1,13 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
-import { once } from "node:events";
 import path from "node:path";
 import { expect } from "@playwright/test";
 import { DAEMON_PROTOCOL, type DaemonIdentity } from "../../server/daemon-protocol.ts";
+import { reserveFetchPort } from "../../../../test/helpers/fetch-server.ts";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
 
 /** The existing production CLI lifecycle, with request-owned paths and PID/instance-bound shutdown. */
 export async function startOwnedDaemon(data:string,roots:string[],requestedPort?:number) {
-  let port=requestedPort;
-  if(port===undefined){
-    const reservation=createServer();reservation.listen(0,"127.0.0.1");await once(reservation,"listening");
-    port=(reservation.address() as {port:number}).port;
-    await new Promise<void>((resolve,reject)=>reservation.close(error=>error?reject(error):resolve()));
-  }
+  const port=requestedPort??await reserveFetchPort();
   const url=`http://127.0.0.1:${port}`;
   const child=spawn(process.execPath,[path.join(REPOSITORY_ROOT,"packages/cli/dist/cli.mjs"),"daemon","run","--channel","development","--port",String(port),...roots.flatMap(root=>["--root",root])],{
     windowsHide:true,stdio:["ignore","pipe","pipe","ipc"],
