@@ -40,9 +40,10 @@ import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
 import { HighlightSetMenu } from "./shell/HighlightSetMenu.tsx";
 import { productName } from "../../../brand.ts";
-import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT, isMac } from "./shortcuts.ts";
+import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT } from "./shortcuts.ts";
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
+import { useShellShortcuts } from "./shell/useShellShortcuts.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth } from "./shell/AssistantPanel.tsx";
 import { AssistantConversationTab, conversationTabItems } from "./shell/AssistantConversationTab.tsx";
@@ -64,7 +65,6 @@ import { flushSync } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { DocumentEditorHandle } from "./DocumentEditor.tsx";
 import { DocumentTab, type EditorSession } from "./DocumentTab.tsx";
-import { scrollDocumentFromShell } from "./document-scroll.ts";
 import { DocumentScroll } from "./DocumentScroll.tsx";
 import { DocumentTabs } from "./shell/DocumentTabs.tsx";
 import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
@@ -108,7 +108,7 @@ import type {
 } from "../shared/document-protocol.ts";
 import type { RestartCheck } from "../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
-import { DIALOG_SHORTCUT_BLOCKER, Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 
 const SeriesViewer = lazy(() => import("./timeseries/Viewer.tsx"));
 const PdfViewer = lazy(() => import("./shell/PdfViewer.tsx").then(module => ({ default: module.PdfViewer })));
@@ -124,9 +124,6 @@ const SPLIT_MIN_WIDTH = SPLIT_GROUP_MIN_WIDTH * 2 + SPLIT_DIVIDER_WIDTH;
 const desktop = typeof window === "undefined" ? undefined : window.litzioDesktop;
 const noDesktopInfo = () => null;
 const noSubscription = () => () => {};
-const hasVisiblePopup = (includeMenus = false) => [...globalThis.document.querySelectorAll(
-  includeMenus ? '[role="dialog"], [aria-modal="true"], [role="menu"]' : '[role="dialog"], [aria-modal="true"]',
-)].some(element => !element.matches(".app-shell") && element.getClientRects().length > 0);
 
 type ClosedTab =
   | { kind: "file"; path: string; series?: boolean }
@@ -1718,11 +1715,6 @@ function EditorApp() {
     openSettings("highlights", returnFocus);
   }
 
-  useEffect(() => {
-    window.addEventListener("keydown", scrollDocumentFromShell);
-    return () => window.removeEventListener("keydown", scrollDocumentFromShell);
-  }, []);
-
   async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
     guard?.check();
     client.assertCurrent();
@@ -2207,84 +2199,14 @@ function EditorApp() {
     if (openedPath) folders.reveal(openedPath, tabMemory.hasExplicitNavigation);
   }, [openedPath]);
 
-  // Ctrl/Cmd+S is the Save button: same path, same messages. The browser's own page save
-  // never applies. Modal dialogs cover the Save button, so the shortcut waits for them too.
-  const saveShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
-  saveShortcut.current = (event) => {
-    if (!detached && event.key === "F11" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (fullscreen || activeId)) {
-      event.preventDefault();
-      if (!event.repeat) {
-        if (settingsOpen) return;
-        if (fullscreen) setTabFullscreen(false);
-        else if (!fileOperationPending && !hasVisiblePopup()) enterFullscreen();
-      }
-      return;
-    }
-    if (desktop && fullscreen && event.key === "Tab" && event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
-      event.preventDefault();
-      if (hasVisiblePopup(true)) return;
-      const ids = navigation.groups.flatMap(group => group.tabs);
-      const index = ids.indexOf(activeId ?? "");
-      const next = ids[(index + (event.shiftKey ? -1 : 1) + ids.length) % ids.length];
-      if (next && next !== activeId) {
-        activateTab(next);
-        requestAnimationFrame(() => globalThis.document.getElementById(`panel-${next}`)?.focus({ preventScroll: true }));
-      }
-      return;
-    }
-    if (ASSISTANT_SHORTCUT.matches(event) && event.key !== "Process" && event.keyCode !== 229 && assistantAvailable) {
-      if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER)) return;
-      event.preventDefault(); toggleAssistant(); return;
-    }
-    const switchAssistant = assistantAvailable && ASSISTANT_SWITCH_SHORTCUT.matches(event);
-    if (!detached && (switchAssistant || COMMAND_CENTER_SHORTCUT.matches(event))) {
-      event.preventDefault();
-      if (globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}:not(.command-center-dialog)`) ||
-          folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
-      if (!event.repeat || !switchAssistant) openCommandCenter(switchAssistant ? "assistant" : "all");
-      return;
-    }
-    const closeShortcut = desktop && CLOSE_TAB_SHORTCUT.matches(event);
-    const reopenShortcut = desktop && !detached && REOPEN_TAB_SHORTCUT.matches(event);
-    if (!closeShortcut && !reopenShortcut && (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
-        (event.key.toLowerCase() !== "s" && event.code !== "KeyS"))) return;
-    event.preventDefault();
-    if (globalThis.document.querySelector(DIALOG_SHORTCUT_BLOCKER) || folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison) return;
-    if (closeShortcut) {
-      if (activeId && !event.repeat) closeTab(activeId);
-    } else if (reopenShortcut) {
-      if (!event.repeat) void reopenClosedTab();
-    } else void save();
-  };
-  useEffect(() => {
-    // Capture, so inputs inside node views (Equation, Figure, code language) cannot swallow it.
-    const listener = (event: KeyboardEvent) => saveShortcut.current(event);
-    window.addEventListener("keydown", listener, true);
-    return () => window.removeEventListener("keydown", listener, true);
-  }, []);
-
-  // Nonediting shell focus shares the active document's existing keymap and focus policy.
-  const historyShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
-  historyShortcut.current = event => {
-    if (event.defaultPrevented || event.isComposing || busy || !document || view !== "visual" ||
-        (isMac() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return;
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || (target !== globalThis.document.body && !shell.current?.contains(target) && !target.closest('.notification-center')) ||
-        target.closest('input, textarea, select, .document-editor, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"]') ||
-        globalThis.document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [aria-modal="true"], dialog[open]`)) return;
-    const action = EDITOR_SHORTCUTS.undo.matches(event) ? "undo"
-      : EDITOR_SHORTCUTS.redo.matches(event) || EDITOR_SHORTCUTS.redoAlternative.matches(event) ? "redo" : undefined;
-    const editor = editorRef.current;
-    if (!action || !editor?.getFocusTarget()) return;
-    event.preventDefault();
-    editor[action]();
-  };
-  useEffect(() => {
-    // Bubble after native editable surfaces and local handlers have had their turn.
-    const listener = (event: KeyboardEvent) => historyShortcut.current(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
+  useShellShortcuts({
+    desktop: Boolean(desktop), detached, fullscreen, settingsOpen, fileOperationPending, assistantAvailable, activeId, groups: navigation.groups,
+    decisionPending: Boolean(folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison),
+    shell, editor: editorRef, historyAvailable: !busy && Boolean(document) && view === "visual",
+    enterFullscreen: () => enterFullscreen(), exitFullscreen: () => setTabFullscreen(false),
+    activateTab, closeTab, reopenClosedTab: () => void reopenClosedTab(),
+    toggleAssistant: () => toggleAssistant(), openCommandCenter, save: () => void save(),
+  });
 
   const restartCheck = useRef<() => RestartCheck>(() => ({ ok: false, reason: i18n.t("The editor is not ready.") }));
   // Discovery can wait indefinitely. Only the initial read, once it can start, is work.
