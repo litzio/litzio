@@ -28,7 +28,9 @@ import { trashFile } from "../server/os-trash.ts";
 import { ResetGuard } from "../server/reset-guard.ts";
 import { DAEMON_LOG_ROTATE_BYTES, LONG_RUNNING_ROUTES, SLOW_REQUEST_MS, daemonLog, describeError, logRoute, repeatLog, requestRecorder, shortenPaths, watchEventLoop } from "../server/daemon-log.ts";
 import { rotateDaemonLog } from "../server/daemon-state.ts";
+import { syncBuiltinESMExports } from "node:module";
 import { performance } from "node:perf_hooks";
+import { setTimeout as delay } from "node:timers/promises";
 import { resetHostPaths } from "../server/app-reset.ts";
 import { CodexAppServer } from "../server/codex-app-server.ts";
 import { brand } from "../../../brand.ts";
@@ -1061,6 +1063,57 @@ test("HTTP document worker preserves save order, external changes, and uncommitt
   assert.equal(finishing.worker.threadId, -1);
   assert.equal(fs.readFileSync(file, "utf8"), opening);
 });
+
+test("HTTP document reads and saves of one file take turns, and a save cancelled while reading writes nothing", async t => {
+  const { a, host, url, send } = await fixture(t);
+  const file = path.join(a, "notes.txt");
+  fs.writeFileSync(file, "Opening.");
+  const request = (source: string) => ({ kind: "text", path: file, revision: documentRevision("Opening."), source });
+
+  // Pause one asynchronous Host read with its file still open, as a slow disk would.
+  const readFile = fs.promises.readFile;
+  let holdNext: ((release: () => void) => void) | undefined;
+  t.mock.method(fs.promises, "readFile", async (...args: Parameters<typeof readFile>) => {
+    const observed = args[0] === file ? holdNext : undefined;
+    if (!observed) return readFile(...args);
+    holdNext = undefined;
+    const handle = await fs.promises.open(file);
+    try {
+      await new Promise<void>(release => observed(release));
+      return await handle.readFile();
+    } finally { await handle.close(); }
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const holdRead = () => new Promise<() => void>(resolve => { holdNext = resolve; });
+
+  const savingRead = holdRead();
+  const controller = new AbortController();
+  const disconnected = new Promise<void>(resolve => host.server.once("request", (_req, res) => res.once("close", resolve)));
+  const cancelled = assert.rejects(fetch(url + "/api/document", {
+    method: "POST", headers: { Origin: url, "Content-Type": "application/json" },
+    body: JSON.stringify(request("Client disconnected.")), signal: controller.signal,
+  }), { name: "AbortError" });
+  const finishRead = await savingRead;
+  controller.abort();
+  await Promise.all([cancelled, disconnected]);
+  finishRead();
+  // This read waits for the cancelled save to leave the same file's order.
+  assert.equal((await (await send(documentQuery(file))).json()).source, "Opening.");
+
+  const openingRead = holdRead();
+  const opening = send(documentQuery(file));
+  const finishOpening = await openingRead;
+  const saving = send("/api/document", "POST", request("Saved."));
+  // Without the shared order the save replaces the open file here, or fails on Windows.
+  const whileOpen = await Promise.race([saving.then(() => "settled"), delay(300, "waiting")]);
+  finishOpening();
+  assert.equal(whileOpen, "waiting");
+  assert.equal((await (await opening).json()).source, "Opening.");
+  assert.equal((await saving).status, 200);
+  assert.equal(fs.readFileSync(file, "utf8"), "Saved.");
+});
+
 // fetch normalizes/overrides Host; use an actual Node request to test a forged wire header.
 const rawStatus = (url: string, headers: Record<string, string>) => new Promise<number>((resolve, reject) => {
   const req = request(url, { headers }, res => { res.resume(); res.on("end", () => resolve(res.statusCode!)); });

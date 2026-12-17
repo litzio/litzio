@@ -164,7 +164,7 @@ export async function startHttpHost(options: HttpHostOptions) {
       return handleDocumentRequest(req, res, () => { routed.delete(res); json(res, 404, "Not found."); }, access, MAX_JSON_BYTES, options.removeFile ?? trashFile, undefined, services);
     }
     if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, "Method not allowed.");
-    const response = serveEditorFile(editorDir, url.pathname);
+    const response = await serveEditorFile(editorDir, url.pathname);
     if (htmlPreviewEnabled && req.socket.localPort) {
       response.headers.set("Content-Security-Policy", SECURITY_HEADERS["Content-Security-Policy"]
         .replace("frame-src 'none'", `frame-src ${htmlPreviewFrameSource(req.socket.localPort)}`));

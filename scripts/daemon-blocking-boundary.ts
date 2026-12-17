@@ -102,17 +102,14 @@ const exceptions: Record<string, string[]> = {
     'fs.readFileSync(file, "utf8")',
     'fs.readFileSync(file, "utf8")',
   ],
-  // 열기·저장·복구·미디어 응답은 전체 읽기(상한 확인 없음), 미리보기는 크기 제한
+  // 동기 호출 계약의 저장·미리보기 함수(문서 전체 읽기, 상한 확인 없음. 파일 미리보기는 크기 제한)와
+  // 부분 저장 검증의 디스크 대조. 대조와 교정 쓰기 사이에 다른 저장이 끼지 않도록 동기로 읽음
   "document-api.ts": [
     'readFileSync(accessPath(filePath, access))',
     'readFileSync(accessPath(filePath, access))',
-    'readFileSync(filePath)',
-    'readFileSync(currentPath())',
     'readFileSync(currentPath())',
     'readFileSync(filePath)',
     'readFileSync(accessPath(filePath, access, true))',
-    'readFileSync(filePath)',
-    'readFileSync(accessPath(file, access))',
     'fs.readSync(descriptor, buffer, length, buffer.length - length, null)',
   ],
   // 로컬 쓰기 검증 집계와 저장 revision 읽기
@@ -122,8 +119,6 @@ const exceptions: Record<string, string[]> = {
     'readFileSync(filePath)',
     'readFileSync(filePath)',
   ],
-  // 정적 자산 응답마다 파일 전체 읽기
-  "editor-static.ts": ['readFileSync(real)'],
   // 다른 폴더 저장 시 경로 변환, 이동·교체 중 해시와 원문 확인. 파일 전체를 읽음
   "file-operations.ts": [
     'fs.readFileSync(file)',

@@ -26,9 +26,11 @@ import { WORKFLOW_REQUEST_BYTES, WORKFLOWS_API } from "../shared/workflows.ts";
 import { MAX_ASSET_BYTES } from "../shared/asset-policy.ts";
 import { ImageValidationError, validateImage } from "./image-validation.ts";
 import fs, { readFileSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { createDocument, serialize, NativeDocumentError, writeIssueOf } from "@litzio/core";
 import { assertUnicode, commitFile, decodeUtf8, FileChangedError } from "@litzio/file-commit";
 import { accessPath, canonicalFilePath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
@@ -81,18 +83,20 @@ function errorPayload(error: unknown, access: FileAccess = LOCAL_FILE_ACCESS): D
   };
 }
 
+function fileStepFailed(error: unknown): never {
+  if (error instanceof DocumentConflictError) throw error;
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  const action = code === "EACCES" || code === "EPERM" ? "Check file/folder write permission and whether another application has locked the file."
+    : code === "ENOSPC" ? "Free disk space before trying to save again."
+    : code === "EROFS" ? "The filesystem is read-only. Use a writable location."
+    : code === "ENOENT" ? "Check that the document and its parent folder still exist."
+    : "Check the document location, file permissions and available disk space. If the problem persists, report this error.";
+  throw new SaveContentError(error instanceof Error ? error.message : String(error), undefined, { phase: "file", action, cause: error });
+}
+
 function fileStep<T>(apply: () => T): T {
   try { return apply(); }
-  catch (error) {
-    if (error instanceof DocumentConflictError) throw error;
-    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-    const action = code === "EACCES" || code === "EPERM" ? "Check file/folder write permission and whether another application has locked the file."
-      : code === "ENOSPC" ? "Free disk space before trying to save again."
-      : code === "EROFS" ? "The filesystem is read-only. Use a writable location."
-      : code === "ENOENT" ? "Check that the document and its parent folder still exist."
-      : "Check the document location, file permissions and available disk space. If the problem persists, report this error.";
-    throw new SaveContentError(error instanceof Error ? error.message : String(error), undefined, { phase: "file", action, cause: error });
-  }
+  catch (error) { return fileStepFailed(error); }
 }
 
 const EMPTY_DOCUMENT_MARKDOWN = serialize(createDocument());
@@ -130,11 +134,22 @@ export function saveDocumentFile(
   return { markdown: saved.markdown, revision: saved.revision, normalizedLineCount, path: filePath, ...(changed ? { blocks: describeBlocks(saved.document, changed) } : {}) };
 }
 
+/** Windows refuses to replace a file that a reader still holds open, so a read takes its turn
+ * with the saves of that file. The path is checked again because the turn can come later. */
+async function readDocumentBytes(filePath: string, access: FileAccess, thread?: DocumentThread, create = false): Promise<Buffer> {
+  const read = async () => readFile(accessPath(filePath, access, create));
+  if (!thread) return read();
+  let target = filePath;
+  try { target = canonicalFilePath(filePath); }
+  catch { /* The read itself reports a missing or inaccessible file. */ }
+  return thread.inSaveOrder(target, read);
+}
+
 async function openEditorFile(
   requestedPath: string | undefined, access: FileAccess, thread: DocumentThread, signal: AbortSignal,
 ): Promise<EditorFileResponse> {
   const filePath = resolveEditorPath(requestedPath, access);
-  const source = decodeUtf8(readFileSync(filePath));
+  const source = decodeUtf8(await readDocumentBytes(filePath, access, thread));
   const file = { path: filePath, source, revision: documentRevision(source) };
   if (path.extname(filePath).toLowerCase() !== ".md") return { ...file, kind: "text" };
   return { ...file, ...await thread.read({ kind: "open", path: canonicalFilePath(filePath), source }, signal) };
@@ -152,7 +167,10 @@ async function saveFileInOrder(request: SaveRequest | TextSaveRequest, access: F
   const commit = (markdown: string, revision = request.revision) => fileStep(() => replaceDocumentFile(currentPath(), markdown, revision));
   return thread.inSaveOrder(target, async () => {
     signal.throwIfAborted();
-    const disk = fileStep(() => decodeUtf8(readFileSync(currentPath())));
+    const bytes = await readFile(fileStep(currentPath)).catch(fileStepFailed);
+    // A text save publishes right after this read, without the worker's own cancellation check.
+    signal.throwIfAborted();
+    const disk = fileStep(() => decodeUtf8(bytes));
     verifySaveRevision(disk, request.revision);
     if (!text) {
       // The edits are fingerprinted and replayed; describing is only a reply option.
@@ -217,17 +235,27 @@ function previewSession(request: FileSaveRequest & { base?: SaveRequest["base"] 
   return { markdown: replayCurrent(opening, request).saved.markdown };
 }
 
+function absentFile(error: unknown): null {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  return null;
+}
+
 /** Current disk bytes and an independent session dry run. No acknowledgement or file commit. */
 export function previewRecoveryFile(requestedPath: string, request?: SaveRequest, access: FileAccess = LOCAL_FILE_ACCESS): RecoveryPreviewResponse {
   const filePath = resolveEditorPath(requestedPath, access, true);
+  let bytes: Buffer | null;
+  try { bytes = readFileSync(accessPath(filePath, access, true)); }
+  catch (error) { bytes = absentFile(error); }
+  return recoveryPreview(filePath, bytes, request, access);
+}
+
+function recoveryPreview(filePath: string, bytes: Buffer | null, request: SaveRequest | undefined, access: FileAccess): RecoveryPreviewResponse {
   let disk: RecoveryPreviewResponse["disk"] = null;
-  try {
-    const source = decodeUtf8(readFileSync(accessPath(filePath, access, true)));
+  if (bytes) {
+    const source = decodeUtf8(bytes);
     disk = { source, revision: documentRevision(source) };
     try { if (path.extname(filePath).toLowerCase() === ".md") disk.document = readModel(source).document; }
     catch (error) { disk.error = errorPayload(error, access).error; }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   if (!request) return { disk };
   try { return { disk, ...previewSession(request) }; }
@@ -405,7 +433,7 @@ export async function handleDocumentRequest(
   if (url === "/api/file-preview") {
     if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
     try {
-      const { bytes, mime } = readFilePreview(query.get("root") ?? undefined, query.get("path") ?? undefined, access);
+      const { bytes, mime } = await readFilePreviewAsync(query.get("root") ?? undefined, query.get("path") ?? undefined, access);
       res.setHeader("Content-Type", mime);
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "no-store");
@@ -416,7 +444,7 @@ export async function handleDocumentRequest(
   }
   if (url.startsWith("/document/")) {
     if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
-    serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD", query.get("root") ?? undefined);
+    await serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD", query.get("root") ?? undefined);
     return;
   }
   if (url === "/api/bibliography") {
@@ -425,7 +453,7 @@ export async function handleDocumentRequest(
       // Read only declarations from an admitted document, never arbitrary caller-supplied targets.
       const requestedPath = query.get("path") ?? undefined;
       const filePath = resolveDocumentPath(requestedPath, access);
-      const source = decodeUtf8(readFileSync(filePath));
+      const source = decodeUtf8(await readDocumentBytes(filePath, access, documents));
       const revision = documentRevision(source);
       const declarations = documents
         ? await withDocumentResponse(res, signal => documents.read({ kind: "bibliography", path: filePath, source }, signal))
@@ -468,7 +496,9 @@ export async function handleDocumentRequest(
         if (!isObject(body) || typeof body.path !== "string" || !body.path.trim()) throw new Error("document path is required");
         if (body.save !== undefined && !isObject(body.save)) throw new Error("invalid session source");
         const request = body.save === undefined ? undefined : saveRequestOf({ ...body.save as object, path: body.path });
-        sendJson(res, 200, previewRecoveryFile(body.path, request, access));
+        const filePath = resolveEditorPath(body.path, access, true);
+        const bytes = await readDocumentBytes(filePath, access, documents, true).catch(absentFile);
+        sendJson(res, 200, recoveryPreview(filePath, bytes, request, access));
         return;
       }
       const request = saveRequestOf(JSON.parse(await readBody(req)));
@@ -759,7 +789,7 @@ function isDirectory(candidate: string): boolean {
   }
 }
 
-function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false, root?: string): void {
+async function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false, root?: string): Promise<void> {
   let file: string;
   try {
     file = resolveMediaPath(assetPath, documentPath, access, root);
@@ -769,7 +799,7 @@ function serveMedia(assetPath: string, res: ServerResponse, documentPath?: strin
     return;
   }
   try {
-    const data = readFileSync(accessPath(file, access));
+    const data = await readFile(accessPath(file, access));
     res.statusCode = 200;
     res.setHeader("Content-Type", MEDIA_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -787,8 +817,32 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+const readDescriptor = promisify(fs.read);
+
+type FilePreview = { bytes: Buffer; mime: string };
+
 /** Folder preview is independent of document admission and document-relative media permissions. */
-export function readFilePreview(requestedRoot: string | undefined, requestedPath: string | undefined, access: FileAccess = LOCAL_FILE_ACCESS): { bytes: Buffer; mime: string } {
+export function readFilePreview(requestedRoot: string | undefined, requestedPath: string | undefined, access: FileAccess = LOCAL_FILE_ACCESS): FilePreview {
+  const { descriptor, buffer, finish } = openFilePreview(requestedRoot, requestedPath, access);
+  try {
+    let length = 0, count: number;
+    while (length < buffer.length && (count = fs.readSync(descriptor, buffer, length, buffer.length - length, null)) > 0) length += count;
+    return finish(length);
+  } finally { fs.closeSync(descriptor); }
+}
+
+/** The HTTP form of readFilePreview: the same checks, without holding the event loop while reading. */
+async function readFilePreviewAsync(requestedRoot: string | undefined, requestedPath: string | undefined, access: FileAccess): Promise<FilePreview> {
+  const { descriptor, buffer, finish } = openFilePreview(requestedRoot, requestedPath, access);
+  try {
+    let length = 0, count: number;
+    while (length < buffer.length && (count = (await readDescriptor(descriptor, buffer, length, buffer.length - length, null)).bytesRead) > 0) length += count;
+    return finish(length);
+  } finally { fs.closeSync(descriptor); }
+}
+
+/** Checks and opens one preview file. The caller fills the buffer, finishes with the length read, then closes the descriptor. */
+function openFilePreview(requestedRoot: string | undefined, requestedPath: string | undefined, access: FileAccess) {
   if (!requestedRoot?.trim() || !requestedPath?.trim()) throw new Error("folder and preview paths are required");
   const root = path.resolve(accessPath(requestedRoot, access));
   const file = path.resolve(accessPath(requestedPath, access));
@@ -816,20 +870,21 @@ export function readFilePreview(requestedRoot: string | undefined, requestedPath
     if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) throw new FileAccessError();
     // Bounded even if the file grows after stat; never read an unbounded stream into memory.
     const buffer = Buffer.alloc(limit + 1);
-    let length = 0, count: number;
-    while (length < buffer.length && (count = fs.readSync(descriptor, buffer, length, buffer.length - length, null)) > 0) length += count;
-    if (length > limit) throw tooLarge();
-    verify();
-    const current = fs.lstatSync(file, { bigint: true });
-    if (current.dev !== opened.dev || current.ino !== opened.ino || current.size !== opened.size || current.mtimeMs !== opened.mtimeMs) throw new FileAccessError();
-    const bytes = buffer.subarray(0, length);
-    if (pdf) {
-      if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("Invalid PDF.");
-    } else if (mime === "image/svg+xml") {
-      // Sniff the SVG root after an optional exported prolog. Never parse a DTD or resolve entities;
-      // the browser's image decoder handles XML. This is not sanitization; CSP/img isolate active SVG.
-      if (!/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[^]*?-->\s*)*(?:<!DOCTYPE\s+svg\b[^<>\[\]]*>\s*)?(?:<!--[^]*?-->\s*)*<svg(?:\s|\/?>)/i.test(decodeUtf8(bytes))) throw new Error("Invalid SVG image.");
-    } else validateImage(mime, bytes);
-    return { bytes, mime };
-  } finally { fs.closeSync(descriptor); }
+    const finish = (length: number): FilePreview => {
+      if (length > limit) throw tooLarge();
+      verify();
+      const current = fs.lstatSync(file, { bigint: true });
+      if (current.dev !== opened.dev || current.ino !== opened.ino || current.size !== opened.size || current.mtimeMs !== opened.mtimeMs) throw new FileAccessError();
+      const bytes = buffer.subarray(0, length);
+      if (pdf) {
+        if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("Invalid PDF.");
+      } else if (mime === "image/svg+xml") {
+        // Sniff the SVG root after an optional exported prolog. Never parse a DTD or resolve entities;
+        // the browser's image decoder handles XML. This is not sanitization; CSP/img isolate active SVG.
+        if (!/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[^]*?-->\s*)*(?:<!DOCTYPE\s+svg\b[^<>\[\]]*>\s*)?(?:<!--[^]*?-->\s*)*<svg(?:\s|\/?>)/i.test(decodeUtf8(bytes))) throw new Error("Invalid SVG image.");
+      } else validateImage(mime, bytes);
+      return { bytes, mime };
+    };
+    return { descriptor, buffer, finish };
+  } catch (error) { fs.closeSync(descriptor); throw error; }
 }

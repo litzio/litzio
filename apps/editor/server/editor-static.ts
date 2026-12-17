@@ -1,5 +1,6 @@
 // Fixed production Editor assets shared by the Desktop and HTTP transports.
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { assertUnicode } from "@litzio/file-commit";
 import { inside } from "./file-access.ts";
@@ -25,7 +26,7 @@ export const SECURITY_HEADERS = { "Content-Security-Policy": CONTENT_SECURITY_PO
 const notFound = () => new Response(null, { status: 404, headers: SECURITY_HEADERS });
 
 /** A file of the Editor build; nothing outside its folder, including through symlinks. */
-export function serveEditorFile(editorDir: string, pathname: string): Response {
+export async function serveEditorFile(editorDir: string, pathname: string): Promise<Response> {
   let relative: string;
   try {
     relative = decodeURIComponent(pathname === "/" ? "/index.html" : pathname);
@@ -39,7 +40,7 @@ export function serveEditorFile(editorDir: string, pathname: string): Response {
   try {
     const real = realpathSync(file);
     if (!inside(root, real) || !statSync(real).isFile()) return notFound();
-    return new Response(new Uint8Array(readFileSync(real)), {
+    return new Response(new Uint8Array(await readFile(real)), {
       headers: { ...SECURITY_HEADERS, "Content-Type": TYPES[path.extname(real).toLowerCase()] ?? "application/octet-stream" },
     });
   } catch {
