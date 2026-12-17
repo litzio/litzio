@@ -286,7 +286,7 @@ function EditorApp() {
   const detachedScreenFile = useRef<string>(undefined);
   detachedScreenFile.current = detached ? viewTabs.find(tab => tab.screen)?.currentFile : undefined;
   const [checking, setChecking] = useState<CheckingScreen>();
-  const { screenCatalog, pluginUpdates, pluginNotifications, initialNotifications } = useViewScreens(detached ? undefined : windowId, checkScreen);
+  const { screenCatalog, pluginBadges, pluginUpdates, pluginNotifications, initialNotifications } = useViewScreens(detached ? undefined : windowId, checkScreen);
   const screens = screenCatalog?.screens ?? [];
   const screenClient = hostConnection.getScreenClient();
   const nextScreenOpen = useRef(0);
@@ -2470,7 +2470,7 @@ function EditorApp() {
   const activityItems = screens
     .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
       const Icon = viewScreenIcon(screen.icon);
-      return { plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
+      return { badge: pluginBadges?.[screen.plugin], plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
         icon: <PluginIcon client={getHostClient()} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} /> };
     });
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import type { PluginBadge } from "@litzio/plugin-sdk";
 import { useTranslation } from "react-i18next";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Ellipsis, Files as FilesIcon, MessageSquare, Moon, Settings, Sun } from "lucide-react";
@@ -15,8 +16,20 @@ import { DesktopMenu } from "./DesktopDaemon.tsx";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
 
+function badgeCount(count: number) { return count > 99 ? "99+" : String(count); }
+
+function badgeLabel(label: string, badge?: PluginBadge) {
+  if (!badge) return label;
+  const tone = badge.tone === "error" ? i18n.t("Error") : badge.tone === "warning" ? i18n.t("Warning") : undefined;
+  return [label, badge.count ? badgeCount(badge.count) : undefined, tone ?? (badge.count ? undefined : i18n.t("Has notifications"))].filter(Boolean).join(" · ");
+}
+
+function ActivityBadge({ badge }: { badge?: PluginBadge }) {
+  return badge ? <span aria-hidden="true" className="activity-badge" data-wide={badge.count && badge.count > 9 ? "" : undefined} data-tone={badge.tone ?? "info"}>{badge.count ? badgeCount(badge.count) : null}</span> : null;
+}
+
 /** A task tab entry, pinned above the separator or in the middle group. */
-export type ActivityItem = { id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
+export type ActivityItem = { badge?: PluginBadge; id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
 
 type ActivityBarProps = {
   explorerOpen: boolean;
@@ -165,7 +178,8 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   const assistantLabel = `${i18n.t(assistant?.open ? "Collapse Assistant roster" : "Expand Assistant roster")}${assistantStatus ? ` — ${assistantStatus}` : ""}`;
   const itemButton = (item: ActivityItem, hidden: boolean) => <BarItem key={item.id} id={item.id} label={item.label} tabIndex={hidden ? -1 : tabIndex(item.id)}
     hidden={hidden} draggable={!hidden && !itemsDisabled && item !== pinnedItem} disabled={itemsDisabled} active={item.active} loading={item.loading}
-    tooltip={item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label} onClick={event => item.run(event.currentTarget)}>{item.icon}</BarItem>;
+    ariaLabel={badgeLabel(item.label, item.badge)}
+    tooltip={badgeLabel(item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label, item.badge)} onClick={event => item.run(event.currentTarget)}>{item.icon}<ActivityBadge badge={item.badge} /></BarItem>;
   return <div className="activity-bar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t("Activity bar")} data-testid="activity-bar"
     onFocus={event => { const id = (event.target as Element).closest<HTMLElement>("[data-activity-id]")?.dataset.activityId; if (id) setCurrent(id); }}
     onKeyDown={moveActivityFocus}>
@@ -210,7 +224,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       }}>
       {line && <div className="editor-tab-drop-indicator" style={line} aria-hidden="true" />}
       {items.slice(0, fit).map(item => itemButton(item, false))}
-      {overflow ? <MoreItems items={items} tabIndex={tabIndex(MORE)} disabled={itemsDisabled} /> : null}
+      {overflow ? <MoreItems fit={fit} items={items} tabIndex={tabIndex(MORE)} disabled={itemsDisabled} /> : null}
       {items.slice(fit).map(item => itemButton(item, true))}
     </div>
     <div className="activity-bar-group activity-bar-preferences">
@@ -265,8 +279,13 @@ function IconItem({ id, label, tooltip, tabIndex, active, disabled, children, on
 }
 
 /** More: the searchable list of every screen entry, so the list stays the same whatever the window height. */
-function MoreItems({ items, tabIndex, disabled }: { items: ActivityItem[]; tabIndex: number; disabled?: boolean }) {
+function MoreItems({ items, fit, tabIndex, disabled }: { fit: number; items: ActivityItem[]; tabIndex: number; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
+  const hidden = items.slice(fit);
+  const tone = (["error", "warning", "info"] as const).find(value =>
+    hidden.some(item => item.badge && (item.badge.tone ?? "info") === value));
+  const badge = tone ? { tone } : undefined;
+  const label = badgeLabel(i18n.t("More"), badge);
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const text = query.trim().toLocaleLowerCase();
@@ -278,21 +297,25 @@ function MoreItems({ items, tabIndex, disabled }: { items: ActivityItem[]; tabIn
   return <Popover open={open} onOpenChange={choose}>
     <Tooltip>
       <TooltipTrigger render={<PopoverPrimitive.Trigger render={<Button variant="ghost" className="activity-bar-item" data-activity-id={MORE} data-activity-more=""
-        aria-label={i18n.t("More")} tabIndex={tabIndex} disabled={disabled} />} />}>
-        <span className="activity-bar-icon"><Ellipsis aria-hidden="true" /></span>
+        aria-label={label} tabIndex={tabIndex} disabled={disabled} />} />}>
+        <span className="activity-bar-icon"><Ellipsis aria-hidden="true" /><ActivityBadge badge={badge} /></span>
         <span className="activity-bar-label" aria-hidden="true">{i18n.t("More")}</span>
       </TooltipTrigger>
-      <TooltipContent side="right">{i18n.t("More")}</TooltipContent>
+      <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
     <PopoverContent side="right" align="end" sideOffset={8} className="activity-more" aria-label={i18n.t("More")}>
       <Input autoFocus aria-label={i18n.t("Search screens")} placeholder={i18n.t("Search screens")} value={query} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing && shown[0]) { event.preventDefault(); run(shown[0], event.currentTarget); } }} />
       <ul className="activity-more-list">
         {shown.map(item => <li key={item.id}>
-          <Button variant="ghost" size="sm" className="activity-more-item" data-active={item.active ? "" : undefined} aria-current={item.active ? "page" : undefined}
-            data-loading={item.loading ? "" : undefined} aria-description={item.loading ? i18n.t("Loading") : undefined} onClick={event => run(item, event.currentTarget)}>
-            <span className="activity-bar-icon">{item.icon}</span><span className="activity-more-name">{item.label}</span>
-          </Button>
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="ghost" size="sm" className="activity-more-item" aria-label={badgeLabel(item.label, item.badge)} data-active={item.active ? "" : undefined} aria-current={item.active ? "page" : undefined}
+              data-loading={item.loading ? "" : undefined} aria-description={item.loading ? i18n.t("Loading") : undefined} onClick={event => run(item, event.currentTarget)} />}>
+              <span className="activity-bar-icon">{item.icon}</span><span className="activity-more-name">{item.label}</span>
+              <ActivityBadge badge={item.badge} />
+            </TooltipTrigger>
+            <TooltipContent side="right">{badgeLabel(item.label, item.badge)}</TooltipContent>
+          </Tooltip>
         </li>)}
         {shown.length ? null : <li className="type-helper activity-more-empty">{i18n.t("No matching screens")}</li>}
       </ul>

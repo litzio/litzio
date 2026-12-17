@@ -29,6 +29,13 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Vite fixture" })]));
     await expect(installedScreen).toBeVisible();
     await expect(installedPlugin).toBeVisible();
+    const setBadge = input => managePlugin({action:"screen-invoke", plugin:"fixture.vite", operation:"fixture.vite.badge", input});
+    for (const clear of [{count:0}, {}]) {
+      await setBadge({count:3});
+      await expect(activityBar.getByRole("button", {name:"Vite fixture · 3", exact:true, includeHidden:true})).toBeVisible();
+      await setBadge(clear);
+      await expect(installedScreen).toBeVisible();
+    }
   } finally {
     await managePlugin({ action: "unregister", id: "fixture.vite" });
   }

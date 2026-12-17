@@ -691,6 +691,7 @@ export const en = {
 
 
   "Activity bar": "Activity bar",
+  "Has notifications": "Has notifications",
   "More": "More",
   "Search screens": "Search screens",
   "No matching screens": "No matching screens",
@@ -2576,6 +2577,7 @@ export const ko: Record<keyof typeof en, string> = {
 
 
   "Activity bar": "작업 막대",
+  "Has notifications": "알림 있음",
   "More": "더 보기",
   "Search screens": "화면 검색",
   "No matching screens": "일치하는 화면이 없습니다",

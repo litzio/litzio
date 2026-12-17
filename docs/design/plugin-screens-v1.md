@@ -34,6 +34,8 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 신분증의 `screen`은 대표 화면 `main`이다. 선택 `screens`에 `{id,title,icon?,entry}`를 더할 수 있다. `id`는 소문자 영문자로 시작하며 소문자 영숫자와 점·하이픈으로 연결한다. 중복 ID와 `main`은 거절한다. 아이콘은 제공된 이름을 사용하고 생략하면 `LayoutDashboard`다. `entry`는 패키지 내부 파일이다. 각 진입점은 같은 번들 검증·32 MiB 상한·설치본 revision을 사용한다. 번들 출력 경로가 Host 진입 파일이나 화면 원본 또는 다른 진입점의 번들 출력과 같으면 manifest 검증과 번들이 `screen_bundle_collision` 공개 오류로 거절한다. 대소문자 차이도 충돌로 판정하며 첫 파일을 쓰기 전에 검사한다.
 
+주 창은 `/api/plugin-screens`의 `{action:"screens",screenCode:false}` 응답에서 플러그인 ID별 `badges`를 화면 목록과 함께 관찰한다. SDK 0.60.0의 Node 처리 코드가 `context.setBadge`로 정한 배지는 대표 화면 진입점에만 표시한다. 화면 코드에서 바꿀 때는 처리 작업을 호출한다.
+
 작업 막대에는 대표 화면을 선언한 플러그인마다 아이콘 하나를 표시한다. 커맨드센터에는 선언한 화면마다 열기 항목을 표시한다. 두 진입점과 파일을 지정하지 않은 `openScreen`은 화면마다 하나인 파일 없는 탭을 연다. 기본 동작은 이미 열린 탭을 기존 문서 그룹에서 활성화하는 것이다. 커맨드센터의 열린 탭 검색에는 파일로 연 탭도 따로 표시한다. `openScreen`은 같은 플러그인의 화면 열기 요청을 받아들이면 `true`를 반환한다. 새 화면은 호출한 화면의 문서 그룹에 열고, `beside: true`이고 분할할 수 있으면 다른 그룹에 연다. 다른 그룹이 없으면 오른쪽에 만든다. 분할할 수 없는 폭이나 전체화면에서는 호출한 그룹을 쓴다. 선언하지 않은 화면이나 현재 열 수 없는 화면은 `false`를 반환한다. 화면 열기는 창의 상호작용이다.
 
 합성 회로 화면에서 파형을 여는 예는 [열기 전](assets/plugin-multi-screens-2208/1440-before.png), 1440px [밝은 테마](assets/plugin-multi-screens-2208/1440-light.png)·[어두운 테마](assets/plugin-multi-screens-2208/1440-dark.png), [1920×1080](assets/plugin-multi-screens-2208/1920-light.png), [640px의 한 그룹](assets/plugin-multi-screens-2208/640-dark.png)에서 확인할 수 있다.

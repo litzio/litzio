@@ -52,6 +52,21 @@ const textual = value => typeof value === "string" ? value : undefined;
 const notify = async notification => contextRequest("notification", "notify", textual(notification?.id), {
   message: textual(notification?.message), severity: textual(notification?.severity),
 });
+// Project before JSON IPC so unsupported keys and values cannot silently become a dot.
+let disposing = false;
+const setBadge = async badge => {
+  if (disposing) throw new PublicError("badge_unavailable", "Plugin badges require a running activation.");
+  if (badge === null) return contextRequest("notification", "badge", undefined, null);
+  if (typeof badge !== "object" || ![null, Object.prototype].includes(Object.getPrototypeOf(badge)) ||
+      Reflect.ownKeys(badge).some(key => key !== "count" && key !== "tone")) {
+    throw new PublicError("badge_invalid_input", "Supply a badge object or null.");
+  }
+  const {count, tone} = badge;
+  return contextRequest("notification", "badge", undefined, {
+    count: count === undefined || typeof count === "number" ? count : null,
+    tone: tone === undefined || typeof tone === "string" ? tone : null,
+  });
+};
 const clearNotification = id => contextRequest("notification", "clear", textual(id));
 // JSON IPC would silently turn non-finite values and undefined into missing samples.
 const appendTimeseries = async (id, batch) => {
@@ -117,12 +132,12 @@ process.on('message', async ({id, method, args, contextReply, result: contextRes
       prepareStorageValue = sdk.preparePluginStorageValue;
       serializeScreenSignal = sdk.serializeScreenChannelMessage;
       const module = await import(pathToFileURL(args.entry).href);
-      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, appendTimeseries, notify, clearNotification, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
+      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, appendTimeseries, notify, clearNotification, setBadge, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
       if (!instance || typeof instance.status !== 'function' || typeof instance.dispose !== 'function' || !instance.operations || args.operations.some(key => typeof instance.operations[key] !== 'function' || !Object.hasOwn(instance.operations, key)) || Object.keys(instance.operations).some(key => typeof instance.operations[key] !== 'function' || !args.codeScreen && !args.operations.includes(key))) throw new Error('Invalid handlers');
       result = Object.keys(instance.operations);
     } else if (method === 'status') result = await instance.status();
     else if (method === 'invoke') result = await instance.operations[args.operation](args.input);
-    else if (method === 'dispose') await instance?.dispose?.();
+    else if (method === 'dispose') { disposing = true; await instance?.dispose?.(); }
     else throw new Error('Unknown method');
     process.send({id, ok: true, result});
   } catch (error) {

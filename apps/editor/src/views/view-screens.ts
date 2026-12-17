@@ -4,7 +4,7 @@ import { hostConnection, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewResult, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
 
 export type ScreenCatalog = { client: HostClient; screens: ViewScreen[]; onRepeat: Set<() => void> };
-type Notifications = { client: HostClient; items: HostPluginNotification[]; updates: PluginUpdate[]; initial: boolean };
+type Notifications = { badges: ViewResult["badges"]; client: HostClient; items: HostPluginNotification[]; updates: PluginUpdate[]; initial: boolean };
 type Observation = { catalog?: ScreenCatalog; notifications?: Notifications };
 
 export function observeScreens(previous: Observation, client: HostClient, value: ViewResult, initial: boolean) {
@@ -14,8 +14,9 @@ export function observeScreens(previous: Observation, client: HostClient, value:
     catalog: catalog?.client === client && JSON.stringify(catalog.screens) === JSON.stringify(screens)
       ? catalog : { client, screens, onRepeat: new Set<() => void>() },
     notifications: notifications?.client === client && notifications.initial === initial &&
+      JSON.stringify(notifications.badges) === JSON.stringify(value.badges) &&
       JSON.stringify(notifications.items) === JSON.stringify(items) && JSON.stringify(notifications.updates) === JSON.stringify(updates)
-      ? notifications : { client, items, updates, initial },
+      ? notifications : { client, items, updates, initial, badges: value.badges },
   };
 }
 
@@ -80,6 +81,7 @@ export function useViewScreens(windowId: string | undefined, onCheck: (request: 
     screenCatalog: hostConnection.get().state === "connected" && catalog?.client === client ? catalog : undefined,
     // Preserve the last observation through transient loss so dismissed causes stay hidden.
     initialNotifications: notifications?.initial,
+    pluginBadges: notifications?.client === client ? notifications?.badges : undefined,
     pluginUpdates: !client || notifications?.client === client ? notifications?.updates ?? [] : [],
     pluginNotifications: !client || notifications?.client === client ? notifications?.items ?? [] : [],
   };

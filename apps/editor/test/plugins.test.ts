@@ -979,7 +979,7 @@ test("screen signals retain only the newest eight for up to fifteen seconds per 
   signals.clear();
 });
 
-test("Node notifications retain their cause and follow the committed plugin activation", async () => {
+test("Node notifications and badges follow the committed plugin activation", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-notifications-"));
   const id = "fixture.notifications", peer = "fixture.peer-notifications";
   const secretWriteStarted = Promise.withResolvers<void>();
@@ -995,11 +995,24 @@ test("Node notifications retain their cause and follow the committed plugin acti
       },
     },
   });
+  const disposed = path.join(root, "badge-dispose.txt");
   const source = (ready: boolean) => `import { PluginPublicError } from "@litzio/plugin-sdk";
-    export async function activate({notify, clearNotification}) {
+    import { writeFileSync } from "node:fs";
+    export async function activate({notify, clearNotification, setBadge}) {
+      await setBadge({count:3});
       await notify({id:"boot",message:"Plugin started",severity:"info"});
       return {operations:{
         publish: async ({id, message, severity}) => {
+          if (id === "badge") {
+            for (const input of [-1, 1.5, NaN, Infinity, "1", null, 1n].map(count => ({count})).concat([
+              [], undefined, "NEW", 5, {tone:"other"}, {color:undefined}, {count:0,tone:null}
+            ])) {
+              try { await setBadge(input); return "accepted invalid badge"; }
+              catch (error) { if (!(error instanceof PluginPublicError) || error.code !== "badge_invalid_input") throw error; }
+            }
+            await setBadge({tone:"warning"});
+            return "ok";
+          }
           try { await notify({id,message,severity}); return "ok"; }
           catch (error) { if (error instanceof PluginPublicError) return error.code; throw error; }
         },
@@ -1008,7 +1021,10 @@ test("Node notifications retain their cause and follow the committed plugin acti
           for (let i = 0; i < 20; i++) await notify({id:"item-" + i,message:"In queue",severity:"warning"});
           return "ok";
         },
-      }, status: () => ({available:${ready ? 'true' : '"invalid"'}, message:"Ready"}), dispose() {}};
+      }, status: () => ({available:${ready ? 'true' : '"invalid"'}, message:"Ready"}), async dispose() {
+        try { await setBadge(null); }
+        catch (error) { if (error instanceof PluginPublicError) writeFileSync(${JSON.stringify(disposed)}, error.code); }
+      }};
     }`;
   const scope = { access: LOCAL_FILE_ACCESS, plugins: host };
   const read = async () => (await executeViewOperation({ action: "notifications" }, scope)).notifications!;
@@ -1025,6 +1041,10 @@ test("Node notifications retain their cause and follow the committed plugin acti
     assert.equal(initial.name, id);
     const observed = await executeViewOperation({ action: "screens", screenCode: false }, scope);
     assert.deepEqual(observed.notifications, await read());
+    assert.ok("badges" in observed);
+    assert.deepEqual(observed.badges, { [id]: { count: 3 }, [peer]: { count: 3 } });
+    assert.equal((await publish("badge", "Validate")).result, "ok");
+    assert.deepEqual(host.viewBadges()[id], { tone: "warning" });
     assert.equal((await publish("boot", "Updated message", "error")).result, "ok");
     assert.deepEqual((await read()).find(item => item.plugin === id), {
       ...initial, message: "Updated message", severity: "error",
@@ -1044,20 +1064,25 @@ test("Node notifications retain their cause and follow the committed plugin acti
 
     const rejectedWrite = assert.rejects(host.setSecret(id, "token", "fixture-token"), /Fixture secret write failed/);
     await Promise.race([secretWriteStarted.promise, rejectedWrite]);
-    try { assert.deepEqual(await read(), full); }
+    try { assert.deepEqual(await read(), full); assert.deepEqual(host.viewBadges()[id], { tone: "warning" }); }
     finally { secretWrite.resolve(); await rejectedWrite; }
     assert.deepEqual(await read(), full);
 
     writeFileSync(path.join(directory, "host.js"), source(false));
     await assert.rejects(host.invoke("reload", { id }));
     assert.deepEqual(await read(), full);
+    assert.deepEqual(host.viewBadges()[id], { tone: "warning" });
+    assert.equal(readFileSync(disposed, "utf8"), "badge_unavailable");
     writeFileSync(path.join(directory, "host.js"), source(true));
     await host.invoke("reload", { id });
+    assert.deepEqual(host.viewBadges()[id], { count: 3 });
     assert.deepEqual((await read()).filter(item => item.plugin === id).map(item => item.id), ["boot"]);
     await host.invoke("disable", { id });
+    assert.deepEqual(host.viewBadges(), { [peer]: { count: 3 } });
     assert.deepEqual((await read()).map(item => item.plugin), [peer]);
     await host.invoke("unregister", { id: peer });
     assert.deepEqual(await read(), []);
+    assert.deepEqual(host.viewBadges(), {});
     await host.invoke("enable", { id });
     assert.deepEqual((await read()).map(item => item.plugin), [id]);
   } finally {

@@ -61,6 +61,7 @@
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| 작업 막대 배지 | 0.60.0 | 선택 `PluginContext.setBadge`와 `PluginBadge`. 필수로 쓰면 `--min-sdk 0.60.0` 이상으로 게시한다. |
 | 화면 경로 선택 범위 | 0.59.0 | `pickPath`의 `scope?: "opened" \| "host"`. 기본은 열린 폴더이며 Host 범위는 기존 파일·폴더에만 쓴다. [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다. |
 | 화면 상태색·현재 항목·입력 | 0.58.0 | `ui.Status`의 tinted, `ui.ItemList.currentId`, `ui.Checkbox`와 `ui.Textarea`. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
@@ -286,6 +287,10 @@ Host는 폴더의 생성과 제거를 맡는다. 사용 중 파일 형식·크�
 업데이트 후보와 실행 중인 이전 판은 같은 경로를 받는다. 두 판의 동시 접근과 실패한 후보가 쓴 파일의 처리는 플러그인이 맡는다.
 
 ## 처리 코드 알림 (#2205)
+
+Node 처리 코드는 `await context.setBadge?.({count: 3, tone: "info"})`로 작업 막대의 배지 하나를 교체한다. `PluginBadge`의 두 키는 선택이다. `count`를 생략하면 점, 양의 정수는 99까지 그대로, 100 이상은 `99+`로 표시한다. `null`이나 `{count: 0}`으로 지운다. 톤은 기본 `info`, `warning`, `error` 중 하나다. 다른 키나 잘못된 값은 `PluginPublicError`의 `badge_invalid_input`, 종료 중이거나 비활성인 인스턴스는 `badge_unavailable`로 거부한다.
+
+배지는 알림 센터와 독립적이다. 활성화 후보의 배지는 교체가 확정돼야 보이며 reload 실패 시 기존 값을 유지한다. 화면 없이도 설정할 수 있고 탭을 닫아도 유지한다. 비활성화·제거·교체·프로세스 또는 Host 종료와 함께 사라진다.
 
 `await context.notify({id, message, severity})`와 `await context.clearNotification(id)`는 현재 Node 인스턴스의 알림을 등록·갱신하거나 지운다. `id`와 `message`는 공백만으로 이루어지지 않은 문자열이며 `severity`는 `info`, `warning`, `error` 중 하나다. 문구는 일반 텍스트로 표시한다. 잘못된 ID는 `PluginPublicError("notification_invalid_id", …)`, 문구나 심각도 오류는 `notification_invalid_input`, 종료 중인 인스턴스의 요청은 `notification_unavailable`로 거절한다. 없는 ID를 지워도 성공한다. 메시지에 포함된 플러그인 비밀값은 가리고 비밀값을 포함한 ID는 거절한다.
 

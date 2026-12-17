@@ -24,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.59.0";
+export const SDK_VERSION = "0.60.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -209,6 +209,7 @@ export type PluginManifest=ReturnType<typeof validateManifest>;
 export type OperationDefinition=z.infer<typeof operation>;
 export type ScreenContribution=PluginManifest["contributes"]["screens"][number];
 export type FileActionContribution = z.infer<typeof fileAction>;
+export type PluginBadge = { count?: number; tone?: "info" | "warning" | "error" };
 export type PluginNotification = { id: string; message: string; severity: "info" | "warning" | "error" };
 export type ScreenNotificationOpen = Readonly<{ request: number; id: string }>;
 /** `actionId` is empty when a screen opens the file with `openScreen`. */
@@ -223,6 +224,8 @@ export type PluginCli = Readonly<{ bin: string; args: readonly string[] }>;
 export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
  /** Await each batch before sending the next. Host SDK 0.54.0+. */
  appendTimeseries(id: string, batch: TimeseriesBatch): Promise<void>;
+ /** Set the activity icon dot or count for this activation. Clear with null or count zero. */
+ setBadge?(badge: PluginBadge | null): Promise<void>;
  /** Window notifications owned by this Host activation. Requires Host SDK 0.33.0+. */
  notify(notification: PluginNotification): Promise<void>;
  clearNotification(id: string): Promise<void>;

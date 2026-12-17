@@ -62,5 +62,5 @@ export async function executeViewOperation(input:unknown,scope:ViewScope) {
      (value.openWindow !== undefined || value.openTake !== undefined) &&
        (value.screenCode !== false || typeof value.openWindow !== "string" || typeof value.openTake !== "boolean")) throw new Error("Invalid screen request");
  const check = value.openWindow !== undefined ? scope.windows?.pollScreen(value.openWindow, value.openTake === true) : undefined;
- return {...(check ? { check } : {}), screens:scope.plugins?.viewScreens(value.screenCode!==false)??[],...(value.screenCode === false ? {updates: scope.plugins?.viewUpdates() ?? [], notifications: scope.plugins?.viewNotifications() ?? []} : {}),receipt:{requestId:randomUUID(),operation:"plugins.screens",version:1,scope:"host",outcome:"success"}};
+ return {...(check ? { check } : {}), screens:scope.plugins?.viewScreens(value.screenCode!==false)??[],...(value.screenCode === false ? {badges: scope.plugins?.viewBadges() ?? {}, updates: scope.plugins?.viewUpdates() ?? [], notifications: scope.plugins?.viewNotifications() ?? []} : {}),receipt:{requestId:randomUUID(),operation:"plugins.screens",version:1,scope:"host",outcome:"success"}};
 }
