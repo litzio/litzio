@@ -11,7 +11,7 @@ type OutsideFolderRevisionInputs = {
  * Checks documents outside every opened folder when the window becomes active again.
  * One monitor lives from window mount to dispose(), which cancels the request in flight.
  */
-export function createOutsideFolderRevisionMonitor({ checks: current, inOpenedFolder, visible, request, now = Date.now }: OutsideFolderRevisionInputs) {
+export function createOutsideFolderRevisionMonitor({ checks: current, inOpenedFolder, visible, request, now = () => Date.now() }: OutsideFolderRevisionInputs) {
   const controller = new AbortController();
   let pending = false, lastCheck = -Infinity;
   return {
