@@ -80,7 +80,7 @@ export function checkEditorUseEffectFiles(checked: ReadonlySet<string>): void {
 // 파일별 useEffect 호출 수. 실제 수와 정확히 같아야 하며, 호출을 없애면 함께 낮춘다.
 // 아래 수는 검사를 도입할 때 이미 있던 호출이다. 수를 올릴 때는 그 줄 위에 effect가 꼭 필요한 이유를 주석으로 남긴다.
 const allowance: Record<string, number> = {
-  "App.tsx": 18,
+  "App.tsx": 15,
   "AssistantCliUpdate.tsx": 1,
   "AssistantSettings.tsx": 2,
   "CommandMenu.tsx": 1,
@@ -131,6 +131,8 @@ const allowance: Record<string, number> = {
   "shell/useAssistantText.ts": 1,
   "shell/useEditorTabDrag.ts": 1,
   "shell/useShellLayout.ts": 3,
+  // window의 keydown 리스너 세 개(셸 단축키 capture, 본문 스크롤·편집 이력 bubble)를 등록 순서대로 한 번에 걸고 푼다. DOM 이벤트 구독이라 effect가 필요하다.
+  "shell/useShellShortcuts.ts": 1,
   "shell/useSplitPanelGroup.ts": 1,
   "table-tool-geometry.ts": 1,
   "table-tools.tsx": 3,
