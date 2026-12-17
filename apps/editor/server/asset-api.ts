@@ -11,6 +11,7 @@ import { ASSET_FORMATS, ASSET_TYPES, isAssetMime, MAX_ASSET_BYTES } from "../sha
 import type { AssetResponse, AssetRollbackRequest, ImageChoiceRequest, ImageChoiceResponse } from "../shared/asset-protocol.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
 import { mediaBoundary, resolveDocumentPath, resolveMediaPath } from "./document-path.ts";
+import { entryKind } from "./entry-kind.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
 import { requestQuery } from "./request-query.ts";
 import { accessPath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
@@ -159,7 +160,7 @@ function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Bu
   const directory = assetDirectory(scope.root, true, access);
   let sequence = 1;
   if (numbered) for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
+    if (entryKind(directory, entry) !== "file") continue;
     const name = entry.name;
     if (!name.toLowerCase().startsWith(`${stem}-`.toLowerCase())) continue;
     const match = /^(\d+)\.[^.]+$/.exec(name.slice(stem.length + 1));

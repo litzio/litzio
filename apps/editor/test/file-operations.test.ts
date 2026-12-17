@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { executeFolderTrash, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { nativeSource } from "./helpers/document.ts";
+import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { getEditableDocument, parse, serialize } from "@litzio/core";
 import { loadDocumentFile } from "../server/document-api.ts";
 
@@ -105,6 +106,27 @@ test("folder trash bounds reference inspection and never reports partial removal
   assert.equal(failed.receipt.outcome, "uncertain");
   fs.renameSync(folder, path.join(root, "old")); fs.mkdirSync(folder);
   assert.equal((await executeFolderTrash({ root, path: folder, expectedIdentity: checked.identity }, { remove: () => {} })).receipt.outcome, "refused");
+});
+
+test("folder trash and image rename find references in OneDrive items without following real links", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-cloud-references-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-cloud-outside-"));
+  t.after(() => { removeTestDirectory(root); removeTestDirectory(outside); });
+  const images = path.join(root, "images"), cloud = path.join(root, "cloud");
+  for (const folder of [images, cloud]) fs.mkdirSync(folder);
+  const image = path.join(images, "old.svg"), document = path.join(cloud, "ref.md");
+  fs.writeFileSync(image, "<svg/>");
+  fs.writeFileSync(document, nativeSource(":::{figure} ../images/old.svg\n\nCaption.\n:::\n"));
+  fs.writeFileSync(path.join(outside, "foreign.md"), "<div>Unsupported HTML</div>");
+  fs.symlinkSync(outside, path.join(root, "linked"), process.platform === "win32" ? "junction" : "dir");
+  reportAsCloudEntries(t, "cloud", "ref.md");
+  const checked = await executeFolderTrash({ root, path: images, checkOnly: true }, { remove: () => {} });
+  assert.deepEqual(checked.references, [path.join("cloud", "ref.md")]);
+  assert.equal(checked.referencesComplete, true, "the unsupported document behind the link was not inspected");
+  const renamed = await renameFile({ root, path: image, name: "new" });
+  assert.deepEqual(renamed.updatedDocuments, [document]);
+  assert.deepEqual(renamed.skippedDocuments, []);
+  assert.match(fs.readFileSync(document, "utf8"), /\.\.\/images\/new\.svg/);
 });
 
 test("Figure-form rename verifies its checkpoint and reports live/saved paths without saving local properties", async t => {

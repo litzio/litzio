@@ -2,8 +2,9 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -16,6 +17,7 @@ import { handleDocumentRequest } from "../server/document-api.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { DAEMON_PROTOCOL } from "../shared/daemon-version.ts";
 import type { WorkflowRun } from "../shared/workflows.ts";
+import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { workflowsCli } from "../../../packages/cli/src/workflows.ts";
 
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", required, properties });
@@ -471,6 +473,41 @@ test("arrival state survives Host restart, and failed state or run writes leave 
   assert.deepEqual((await call(fourth, "list")).workflows, []);
   await fourth.close();
   assert.equal((await call(open(), "show", { id: "short" })).status, 404);
+});
+
+test("folder arrivals include OneDrive files that directory reads report as links, but not real links", async t => {
+  const warnings: string[] = [];
+  const { root, open } = openFixture(t, {}, message => warnings.push(message));
+  const folder = path.join(root, "inbox"), outside = path.join(root, "outside");
+  mkdirSync(folder);
+  mkdirSync(outside);
+  reportAsCloudEntries(t, "existing.wav", "arrived.wav");
+  writeFileSync(path.join(folder, "existing.wav"), "");
+  const service = open();
+  const flow = folderFlow(folder);
+  await call(service, "register", { definition: flow });
+  assert.equal((await call(service, "enable", { id: flow.id })).status, 200);
+  writeFileSync(path.join(folder, "arrived.wav"), "");
+  symlinkSync(outside, path.join(folder, "linked.wav"), process.platform === "win32" ? "junction" : "dir");
+  await service.pollFolderArrivals();
+  await service.pollFolderArrivals();
+  const { runs } = await call(service, "runs");
+  assert.equal(runs.length, 1, "files present at enable stay in the baseline");
+  assert.equal((await until(service, runs[0].id, ended)).trigger?.name, "arrived");
+
+  // A present file whose kind cannot be read for a moment has not disappeared.
+  const lstat = fs.promises.lstat;
+  let failures = 1;
+  const fault = t.mock.method(fs.promises, "lstat", (async (target: fs.PathLike, options?: fs.StatOptions) => {
+    if (path.basename(String(target)) === "existing.wav" && failures-- > 0) throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return lstat(target, options);
+  }) as typeof fs.promises.lstat);
+  syncBuiltinESMExports();
+  t.after(() => { fault.mock.restore(); syncBuiltinESMExports(); });
+  for (let poll = 0; poll < 4; poll++) await service.pollFolderArrivals();
+  assert.ok(failures < 1, "the failure was injected");
+  assert.equal((await call(service, "runs")).runs.length, 1, "a recovered file is not a new arrival");
+  assert.equal(warnings.filter(message => message.includes("could not read folder")).length, 1);
 });
 
 test("enable refuses two triggers that resolve to the same folder", async t => {

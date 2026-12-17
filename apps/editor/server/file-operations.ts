@@ -7,6 +7,7 @@ import { fileIdentity, type FileIdentity, validFileStem, type FileOperationReque
 import { accessPath, actualFolderMembership, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
 import { mediaBoundary, resolveMediaPath } from "./document-path.ts";
+import { entryKind, type EntryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
 import { isEditorFile } from "../shared/text-files.ts";
@@ -95,7 +96,7 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
       let visited = 0, documents = 0, referencesComplete = true;
       const references: string[] = [];
       const inspectionAccess = new RootAccess([root]);
-      const walk = (start: string, inspect: (target: string, entry: fs.Dirent) => boolean | void): boolean => {
+      const walk = (start: string, inspect: (target: string, kind: EntryKind) => boolean | void): boolean => {
         const pending = [start];
         while (pending.length) {
           if (visited >= limit || Date.now() > deadline) return false;
@@ -107,9 +108,9 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
             directory = fs.opendirSync(accessPath(folder, access));
             for (let entry; (entry = directory.readSync());) {
               if (visited++ >= limit || Date.now() > deadline) return false;
-              const target = path.join(folder, entry.name);
-              if (inspect(target, entry) === false) continue;
-              if (entry.isDirectory() && !entry.isSymbolicLink()) {
+              const target = path.join(folder, entry.name), kind = entryKind(folder, entry);
+              if (inspect(target, kind) === false) continue;
+              if (kind === "folder") {
                 // Recheck real-path policy if a directory was replaced during inspection.
                 if (fs.lstatSync(target).isSymbolicLink()) throw new FileAccessError();
                 accessPath(target, access); pending.push(target);
@@ -122,9 +123,9 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
       };
       const state = folderState(file, access, limit, deadline);
       const realFolder = fs.realpathSync(file);
-      referencesComplete = walk(root, (target, entry) => {
+      referencesComplete = walk(root, (target, kind) => {
         if (inside(file, target)) return false;
-        if (!entry.isFile() || path.extname(target).toLowerCase() !== ".md") return;
+        if (kind !== "file" || path.extname(target).toLowerCase() !== ".md") return;
         if (++documents > 200 || fs.statSync(target).size > 1024 * 1024) { referencesComplete = false; return; }
         try {
           const loaded = loadDocumentFile(target, access);
@@ -317,11 +318,11 @@ function imageReferences(root: string, file: string, destination: string, openDo
   };
   const scan = (folder: string) => {
     for (const entry of fs.readdirSync(accessPath(folder, access), { withFileTypes: true })) {
-      const target = path.join(folder, entry.name);
-      if (entry.isDirectory()) {
+      const target = path.join(folder, entry.name), kind = entryKind(folder, entry);
+      if (kind === "folder") {
         scan(target);
       }
-      else if (entry.isFile() && path.extname(entry.name).toLowerCase() === ".md") {
+      else if (kind === "file" && path.extname(entry.name).toLowerCase() === ".md") {
         let loaded: ReturnType<typeof loadDocumentFile>;
         try { loaded = loadDocumentFile(target, access); }
         catch { skipped.push(path.relative(root, target)); continue; }
