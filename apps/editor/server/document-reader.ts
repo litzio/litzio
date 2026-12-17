@@ -4,6 +4,7 @@ import { writeIssueOf } from "@litzio/core";
 import { decodeUtf8, prepareFileCreation, textRevision } from "@litzio/file-commit";
 import { accessPath, inside, LOCAL_FILE_ACCESS, rootIdentity, type FileAccess } from "./file-access.ts";
 import { resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
+import { entryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
 import type { DocumentSaveCache } from "./document-save-cache.ts";
 import type { DocumentFileResponse, EditorFileResponse, FolderBrowseResponse, FolderCrumb, FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
@@ -118,7 +119,8 @@ function readFolder<T>(folder: string, files: FileKind | "all", check: () => T):
     const result = check();
     const entries = fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry): FolderEntry[] => {
       if (entry.name.startsWith(".")) return [];
-      const kind = entry.isDirectory() ? "folder" : !entry.isFile() ? undefined : files === "all"
+      const type = entryKind(folder, entry);
+      const kind = type !== "file" ? type : files === "all"
         ? fileKinds.document(entry.name) ? "document" : fileKinds.image(entry.name) ? "image" : "file"
         : fileKinds[files](entry.name) ? files === "pdf" ? "file" : files : undefined;
       if (!kind) return [];
