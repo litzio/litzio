@@ -45,6 +45,7 @@ import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, EDITOR_SHORTCUTS, FIND_S
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
 import { useShellShortcuts } from "./shell/useShellShortcuts.ts";
+import { usePendingOpens } from "./shell/usePendingOpens.ts";
 import { useScreenTabSync, type CheckingScreen } from "./shell/useScreenTabSync.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth } from "./shell/AssistantPanel.tsx";
@@ -584,20 +585,7 @@ function EditorApp() {
   const [operation, setOperation] = useState<Operation | "">("loading");
   const operationRef = useRef(true);
   // Pending reads belong to their destination group and captured Host, not the window lock.
-  const pendingOpens = useRef(new Map<number, { controller: AbortController; path: string; active: string | null }>());
-  const [, refreshOpens] = useReducer(value => value + 1, 0);
-  function cancelOpen(group: number): void {
-    pendingOpens.current.get(group)?.controller.abort();
-    pendingOpens.current.delete(group);
-    refreshOpens();
-  }
-  useEffect(() => () => { for (const pending of pendingOpens.current.values()) pending.controller.abort(); pendingOpens.current.clear(); }, []);
-  useEffect(() => {
-    for (const [id, pending] of pendingOpens.current) {
-      const group = navigation.groups.find(item => item.id === id);
-      if (!group || group.active !== pending.active) cancelOpen(id);
-    }
-  }, [navigation]);
+  const { opens, pending: pendingOpens } = usePendingOpens(navigation);
 
   const queuedOpens = useRef(Promise.resolve());
   const openQueuedFileRef = useRef(openQueuedFile);
@@ -831,7 +819,7 @@ function EditorApp() {
   function activateTab(id: string, explicit = true): void {
     const group = navigation.groups.find(group => group.tabs.includes(id));
     if (!group || explicit && (operationRef.current || continuation)) return;
-    if (explicit) cancelOpen(group.id);
+    if (explicit) opens.cancel(group.id);
     // Actual focus always follows a visible document, even while Open/Save is pending.
     // Switching a group's hidden tab still waits for that group's current operation.
     if (group.active !== id && (!explicit || group.active && sessions.current.get(group.active)?.busyRef.current)) return;
@@ -892,7 +880,7 @@ function EditorApp() {
   }, [fullscreen, activeId]);
 
   function placeTab(id: string, group = navigation.focused, position?: TabPosition): void {
-    cancelOpen(group);
+    opens.cancel(group);
     navigate({ ...position, type: "open", id, group });
     rememberTabs();
   }
@@ -1254,7 +1242,7 @@ function EditorApp() {
       return;
     }
     const closingGroup = navigation.groups.find(group => group.tabs.includes(id));
-    if (closingGroup) cancelOpen(closingGroup.id);
+    if (closingGroup) opens.cancel(closingGroup.id);
     const closing = latestTabs.current.find(tab => tab.id === id);
     if (closing && closingGroup) {
       rememberClosedTab({ kind: "file", path: closing.path });
@@ -1282,10 +1270,8 @@ function EditorApp() {
     if (isFolder && (action !== "delete" || hostConnection.get().capabilities?.fileDeletion !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
     // Invalidate before any await: the read may already contain the pre-mutation file.
     // Folder membership needs Host filesystem identity, so cancel all this Host's pending reads.
-    for (const [group, pending] of pendingOpens.current) {
-      if ((pending.path === entry.path || destinationFolder && pending.path === childPath(destinationFolder, entry.name) ||
-          entry.kind === "folder")) cancelOpen(group);
-    }
+    opens.cancelWhere(open => isFolder || open.path === entry.path ||
+      !!destinationFolder && open.path === childPath(destinationFolder, entry.name));
     operationRef.current = true; setFileOperationPending(true);
     if (destinationFolder) {
       setError("");
@@ -1728,30 +1714,28 @@ function EditorApp() {
       return "";
     }
     const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
-    cancelOpen(group);
-    const pending = { controller: new AbortController(), path: requestedPath, active: navigation.groups.find(item => item.id === group)?.active ?? null };
-    const abort = () => pending.controller.abort();
+    const request = opens.begin(group, requestedPath, navigation.groups.find(item => item.id === group)?.active ?? null);
+    const abort = () => request.controller.abort();
     guard?.signal.addEventListener("abort", abort, {once:true});
-    pendingOpens.current.set(group, pending); refreshOpens();
     setError("");
     try {
       if (pdfRoot) {
         const response = await client.request(`/api/file-preview?${new URLSearchParams({ root: pdfRoot, path: requestedPath })}`, {
-          method: "HEAD", signal: pending.controller.signal,
+          method: "HEAD", signal: request.controller.signal,
         });
-        if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
+        if (!opens.isCurrent(request)) return null;
         client.assertCurrent();
         if (!response.ok) return i18n.t("The PDF is missing or unavailable: {{path}}", { path: requestedPath });
         focusAfterClose.current = true;
         openPdf(pdfRoot);
         return "";
       }
-      const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, folders.rootOf(requestedPath), pending.controller.signal);
-      if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
+      const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, folders.rootOf(requestedPath), request.controller.signal);
+      if (!opens.isCurrent(request)) return null;
       guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
       if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) return "";
-      if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
+      if (!opens.isCurrent(request)) return null;
       guard?.check();
       preservedPaths.current.delete(next.path);
       if (reopening) focusAfterClose.current = true;
@@ -1760,14 +1744,14 @@ function EditorApp() {
       setNotice(openedNotice);
       return "";
     } catch (cause) {
-      if (pending.controller.signal.aborted || pendingOpens.current.get(group) !== pending) return null;
+      if (!opens.isCurrent(request)) return null;
       if (cause instanceof NativeOpenError && !reportRefusal) {
         openRefusalReturnFocus.current = returnFocus;
         setOpenRefusal({ path: requestedPath, reason: cause.reason, action: cause.action, code: cause.code });
         return null;
       }
       return messageOf(cause);
-    } finally { guard?.signal.removeEventListener("abort", abort); if (pendingOpens.current.get(group) === pending) { pendingOpens.current.delete(group); refreshOpens(); } }
+    } finally { guard?.signal.removeEventListener("abort", abort); opens.finish(request); }
   }
   function openWorkflows(): void {
     if (busy || continuation) return;
@@ -2497,7 +2481,7 @@ function EditorApp() {
     onUndoChange: async (path: string, undo: () => Promise<unknown>) => {
       if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
       const affected = tabs.filter(tab => tab.path === path);
-      for (const [group, pending] of pendingOpens.current) if (pending.path === path) cancelOpen(group);
+      opens.cancelWhere(open => open.path === path);
       operationRef.current = true; setFileOperationPending(true);
       const owners = affected.flatMap(tab => { const owner = sessions.current.get(tab.id); return owner ? [owner] : []; });
       owners.forEach(owner => owner.suspendRecovery());
@@ -2639,7 +2623,7 @@ function EditorApp() {
               wide={documentWidth === "wide"}
               onToggleWide={owner?.kind === "text" ? undefined : toggleDocumentWidth}
               compact={compactTabActions}
-              status={operation || (owner?.assetPending ? "adding-image" : owner?.busy ? owner.status : pendingOpens.current.has(group.id) ? "opening" : owner?.status ?? "ready")}
+              status={operation || (owner?.assetPending ? "adding-image" : owner?.busy ? owner.status : pendingOpens.some(open => open.group === group.id) ? "opening" : owner?.status ?? "ready")}
               unsaved={owner?.documentDirty || owner?.draftActive}
               draftNotice={owner?.draftNotice}
               textMode={owner?.kind === "text"}
@@ -2836,7 +2820,7 @@ function EditorApp() {
         onConfirm={() => undoConfirmation.resolve(true)} onClose={() => undoConfirmation.resolve(false)} /> : null}
       {assistantAvailable ? <AssistantPanel key="local" {...assistant.panel} {...assistantActions} overlay={assistantOverlay} width={assistantSize}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant} /> : null}
-      <NotificationSource items={[...pendingOpens.current].map(([group, pending]) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${pending.path}`, render: () => <><p>{i18n.t("Opening…")} {pending.path}</p><Button variant="ghost" size="sm" onClick={() => cancelOpen(group)}>{i18n.t("Cancel")}</Button></> }))} />
+      <NotificationSource items={pendingOpens.map(({ group, path }) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${path}`, render: () => <><p>{i18n.t("Opening…")} {path}</p><Button variant="ghost" size="sm" onClick={() => opens.cancel(group)}>{i18n.t("Cancel")}</Button></> }))} />
       <NotificationSource items={!detached && unseenUpdate ? [{
         id: `desktop-update:${unseenUpdate}`,
         severity: "info",
