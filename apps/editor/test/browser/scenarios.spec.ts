@@ -403,13 +403,18 @@ for (const name of scenarios) {
           <ui.Button onClick={() => choose()}>New circuit…</ui.Button>
           <ui.Button onClick={() => choose(true)}>Choose circuit twice</ui.Button><output>{picked}</output></>;
       }`);
-      writeCodePluginManifest(pluginDirectory,{id: "fixture.vite",name: "Vite fixture",version: "0.1.0",entry: "host.mjs",description: "Connection settings fixture",settingsSchema: { type: "object", properties: { serverUrl: { type: "string", title: "Service URL", minLength: 1, description: "HTTP(S) service URL" }, limit: { type: "integer", title: "Limit" }, failure: { type: "boolean", title: "Simulate failure", description: "Simulates service availability" } }, additionalProperties: false },secrets: [{ id: "api-key", title: "Access token", scope: "connection", required: false }],operations: [{ id: "connection", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", additionalProperties: false }, outputSchema: { type: "object" } }],healthCheck: "connection",screen:"screen.jsx"});
+      writeCodePluginManifest(pluginDirectory,{id: "fixture.vite",name: "Vite fixture",version: "0.1.0",entry: "host.mjs",description: "Connection settings fixture",settingsSchema: { type: "object", properties: { serverUrl: { type: "string", title: "Service URL", minLength: 1, description: "HTTP(S) service URL" }, limit: { type: "integer", title: "Limit" }, failure: { type: "boolean", title: "Simulate failure", description: "Simulates service availability" } }, additionalProperties: false },secrets: [{ id: "api-key", title: "Access token", scope: "connection", required: false }],operations: [
+        { id: "connection", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", additionalProperties: false }, outputSchema: { type: "object" } },
+        { id: "badge", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", properties: { count: { type: "integer" } } }, outputSchema: { type: "object" } },
+      ],healthCheck: "connection",screen:"screen.jsx"});
       writeFileSync(path.join(pluginDirectory, "host.mjs"), `import { SDK_VERSION } from '@litzio/plugin-sdk';
 import { existsSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 export async function activate(context){
   while (existsSync(${JSON.stringify(settingsRestartGate)})) await setTimeout(20);
-  return {operations:{connection:()=>({ok:context.settings.failure !== true,message:context.settings.failure !== true ? "Fixture connected" : "연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요."})},status:()=>({available:true,message:SDK_VERSION}),dispose(){}};
+  return {operations:{
+    badge: async ({count}) => { await context.setBadge(count === undefined ? null : {count}); return {}; },
+    connection:()=>({ok:context.settings.failure !== true,message:context.settings.failure !== true ? "Fixture connected" : "연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요."})},status:()=>({available:true,message:SDK_VERSION}),dispose(){}};
 }`);
     }
     if (name === "http-plugins") {

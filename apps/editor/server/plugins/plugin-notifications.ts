@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { PluginPublicError, type PluginNotification } from "@litzio/plugin-sdk";
+import { PluginPublicError, type PluginBadge, type PluginNotification } from "@litzio/plugin-sdk";
 import { safePluginValue } from "./secret-redaction.ts";
+
+export function pluginBadge(value: unknown): PluginBadge | undefined {
+  if (value === null) return undefined;
+  const { count, tone } = (value ?? {}) as PluginBadge;
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).some(key => key !== "count" && key !== "tone") ||
+      (count !== undefined && (!Number.isInteger(count) || count < 0)) ||
+      (tone !== undefined && tone !== "info" && tone !== "warning" && tone !== "error")) {
+    throw new PluginPublicError("badge_invalid_input", "Supply a nonnegative integer count and an info, warning or error tone.");
+  }
+  return count === 0 ? undefined : value as PluginBadge;
+}
 
 const MAX_PLUGIN_NOTIFICATIONS = 20;
 export type ActiveNotification = PluginNotification & { occurrence: string };

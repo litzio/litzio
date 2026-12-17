@@ -288,6 +288,10 @@ The existing notification button moves to the lower left and the automatic warni
 | Plugin, 1920×1080, light, Assistant open | [Normal](assets/tab-fullscreen/plugin-1920-light-open-normal.png) | [Full screen](assets/tab-fullscreen/plugin-1920-light-open-fullscreen.png) |
 | Document, 1440×900, dark, Assistant closed | [Normal](assets/tab-fullscreen/document-1440-dark-closed-normal.png) | [Full screen](assets/tab-fullscreen/document-1440-dark-closed-fullscreen.png) |
 
+## Plugin activity badges (#2647)
+
+A plugin badge sits at the top right of its icon without changing item height in either label mode. Use an 8px dot or a metadata-height pill (1–99, then 99+), signal, warning or danger fill and text-on-accent. The 2px cutout follows the button surface including hover and selection. More shows one dot for overflow entries only (error before warning before info). Its searchable list preserves each badge at the row end.
+
 ## Activity bar notifications (#1994)
 
 The owner approved the window notification button in the Activity bar's bottom app

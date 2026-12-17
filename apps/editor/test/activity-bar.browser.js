@@ -8,10 +8,11 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     1: svg('<circle cx="12" cy="12" r="10" fill="#2f7fd1"/>'),
     2: svg('<rect width="24" height="24" fill="#ffffff"/><rect x="4" y="4" width="16" height="16" fill="#2e9b6a"/>'),
   };
+  const badges = {};
   const catalog = ['Requirements review', 'Quality check', 'Process analysis', 'Supply documents', 'Project status report', 'References',
     'Drawing list', 'Release check', 'Meeting notes', 'Schedule', 'Glossary', 'Change history'];
   const code = title => `export default function(React){return function Screen(){return React.createElement('p',null,${JSON.stringify(`${title} screen`)});}}`;
-  await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:catalog.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
+  await page.route('**/api/plugin-screens', route => route.fulfill({json:{badges,screens:catalog.map((title, i) => ({plugin:`sample.plugin-${i + 1}`, id:'main', entry:'screen.jsx', title,
     icon:i === 1 ? 'Table' : '', ...(artwork[i + 1] ? {iconDigest:`d${i + 1}`} : {}), primary:true, code:code(title), codeRevision:'1'})), receipt:{outcome:'success'}}}));
   await page.route('**/api/plugins/icon?*', route => {
     const body = artwork[Number(((/[?&]id=([^&]+)/.exec(route.request().url()) ?? [])[1] ?? '').split('-').pop())];
@@ -179,6 +180,22 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await expect.poll(barState).toMatchObject({width:48, labels:0, hidden:iconOnly.hidden});
     await chooseLabels('shown');
     await expect.poll(barState).toEqual(named);
+    Object.assign(badges, {
+      'sample.plugin-1': {count:3}, 'sample.plugin-2': {count:100, tone:'warning'}, 'sample.plugin-3': {},
+      'sample.plugin-10': {tone:'warning'}, 'sample.plugin-11': {tone:'error'}, 'sample.plugin-12': {count:8},
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+    await expect(entries.first()).toHaveAccessibleName(names[0] + ' · 99+ · Warning');
+    await expect(entries.first().locator('.activity-badge[data-tone=warning]')).toHaveText('99+');
+    await expect(entries.nth(1).locator('.activity-badge')).toHaveText('3');
+    await expect(entries.nth(2)).toHaveAccessibleName(names[2] + ' · Has notifications');
+    await expect(entries.nth(2).locator('.activity-badge[data-tone=info]:empty')).toHaveCSS('width', '8px');
+    const folded = bar.getByRole('button', {name:'More · Error', exact:true});
+    await expect(folded.locator('.activity-badge[data-tone=error]:empty')).toBeVisible();
+    await folded.click();
+    await expect(list.getByRole('button', {name:'Glossary · Error'}).locator('.activity-badge:empty')).toBeVisible();
+    await expect(list.getByRole('button', {name:'Change history · 8'}).locator('.activity-badge')).toHaveText('8');
+    await page.keyboard.press('Escape');
   } finally {
     await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.endsWith('.activityLabels') || key.endsWith('.activityOrder')) localStorage.removeItem(key); document.documentElement.dataset.activityLabels = 'shown'; });
     await page.unroute('**/api/plugin-screens');

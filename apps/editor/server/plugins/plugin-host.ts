@@ -29,12 +29,12 @@ import path from "node:path";
 import { accessPath, canonicalFilePath, inside, RootAccess, FileAccessError, LOCAL_FILE_ACCESS, type FileAccess } from "../file-access.ts";
 import { scaffoldPlugin } from "./plugin-authoring.ts";
 import { startPluginProcess, type PluginProcessActivationFailure } from "./plugin-process.ts";
-import { GITHUB_TRACKS, parseGitHubSource, type GitHubTrack, healthCheckResultSchema, validateManifest, validatePluginSource, compileSchema, statusSchema, pluginManagementSchema, type PluginManifest, type PluginInstance } from "@litzio/plugin-sdk";
+import { GITHUB_TRACKS, parseGitHubSource, type GitHubTrack, healthCheckResultSchema, validateManifest, validatePluginSource, compileSchema, statusSchema, pluginManagementSchema, type PluginBadge, type PluginManifest, type PluginInstance } from "@litzio/plugin-sdk";
 import { hostPaths } from "../host-paths.ts";
 import { describeError } from "../daemon-log.ts";
 
 import { WindowsPluginSecretStore, type PluginSecretStore } from "./secret-store.ts";
-import { setPluginNotification, type ActiveNotification } from "./plugin-notifications.ts";
+import { pluginBadge, setPluginNotification, type ActiveNotification } from "./plugin-notifications.ts";
 import { PluginStorageStore } from "./plugin-storage.ts";
 import { createPluginScreenSignals } from "./plugin-screen-signals.ts";
 import type { ScreenSignalPoll } from "../../shared/screen-signals.ts";
@@ -165,7 +165,7 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
   return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
-type Loaded = { screenSchema: Record<string, unknown>; appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
+type Loaded = { screenSchema: Record<string, unknown>; appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; readonly badge: PluginBadge | undefined; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
 
 type ManagementAttempt = {
@@ -575,6 +575,7 @@ export class PluginHost {
     let candidate: PluginInstance | undefined;
     let committed = false;
     // Candidate notifications become visible only when this activation is committed.
+    let badge: PluginBadge | undefined;
     const notifications = new Map<string, ActiveNotification>();
     const appends: Loaded["appends"] = new Map();
     const screenSignals = createPluginScreenSignals(id, record.digest);
@@ -589,8 +590,10 @@ export class PluginHost {
         notification: (method, key, value) => {
           if (this.closed || signal.aborted || (committed &&
               (this.disabling.has(id) || this.loaded.get(id)?.instance !== candidate))) {
+            if (method === "badge") throw new PluginPublicError("badge_unavailable", "Plugin badges require a running activation.");
             throw new PluginPublicError("notification_unavailable", "Plugin notifications require a running activation.");
           }
+          if (method === "badge") { badge = pluginBadge(value); return; }
           setPluginNotification(notifications, method, key, value, secretValues);
         },
         timeseries: (method, key, value) => {
@@ -636,7 +639,7 @@ export class PluginHost {
       });
       this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
       this.processes.set(id, candidate);
-      this.loaded.set(id, { screenSchema: {}, appends, presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, notifications, screenSignals });
+      this.loaded.set(id, { screenSchema: {}, appends, presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, get badge() { return badge; }, notifications, screenSignals });
       committed = true;
       this.disabling.delete(id);
       this.errors.delete(id);
@@ -1218,6 +1221,13 @@ export class PluginHost {
     try { await activation.done; }
     catch { throw new Error(PLUGIN_OPERATION_UNAVAILABLE); }
     if (this.closed || this.disabling.has(id) || activation.controller.signal.aborted) throw new Error(PLUGIN_OPERATION_UNAVAILABLE);
+  }
+  viewBadges(): Record<string, PluginBadge> {
+    if (this.closed) return {};
+    return Object.fromEntries([...this.loaded].flatMap(([id, loaded]) => {
+      const badge = loaded.badge;
+      return badge ? [[id, badge]] : [];
+    }));
   }
   viewNotifications() {
     if (this.closed) return [];

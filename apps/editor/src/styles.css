@@ -203,7 +203,36 @@ button {
   white-space: normal;
   font-weight: var(--font-weight-normal);
 }
-.activity-bar-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--activity-icon); height: var(--activity-icon); }
+.activity-badge {
+  flex: none;
+  min-width: var(--line-height-meta);
+  padding-inline: calc(var(--space-1) / 2);
+  border-radius: var(--id-radius-xl);
+  background: var(--id-color-signal);
+  color: var(--id-color-text-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-meta);
+  text-align: center;
+  pointer-events: none;
+}
+.activity-badge:empty { min-width: var(--size-update-dot); height: var(--size-update-dot); padding: 0; }
+.activity-badge[data-tone="warning"] { background: var(--id-color-warning); }
+.activity-badge[data-tone="error"] { background: var(--id-color-danger); }
+.activity-more-item .activity-badge { margin-left: auto; }
+.activity-bar-icon > .activity-badge {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  right: calc(-2 * var(--space-1));
+  box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind);
+}
+:root:not([data-activity-labels="hidden"]) .activity-bar-icon > .activity-badge[data-wide] { right: calc(-1 * var(--space-4)); }
+/* Leave the lower left of the glyph visible beside a wide count in icon-only mode. */
+:root[data-activity-labels="hidden"] .activity-bar-icon:has(> .activity-badge[data-wide]) > :is(svg, .plugin-icon) {
+  translate: calc(-1 * var(--space-1)) var(--space-1);
+}
+.activity-bar-icon > .activity-badge:empty { top: 0; right: 0; }
+.activity-bar-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--activity-icon); height: var(--activity-icon); }
 :is(.activity-bar-item, .activity-more-item)[data-loading] > .activity-bar-icon { opacity: .5; }
 .activity-bar-icon > :is(svg, .plugin-icon) { width: var(--activity-icon); height: var(--activity-icon); }
 /* Up to two lines; a longer name ellipsizes and stays whole in the tooltip and accessible name. */
@@ -221,6 +250,7 @@ button {
   color: var(--id-color-text-muted);
 }
 .activity-bar [data-activity-id]:hover { --mark-behind: var(--id-color-surface-hover); }
+.activity-bar [data-activity-more][aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
 .activity-bar [data-activity-id]:is([data-selected], [data-active]) { --mark-behind: var(--id-color-surface-selected); background: var(--mark-behind); color: var(--id-color-text-selected); }
 .activity-bar [data-activity-id]:is([data-selected], [data-active]):hover { --mark-behind: var(--id-color-surface-selected-hover); }
 .activity-bar-item:is([data-selected], [data-active]) .activity-bar-label { color: inherit; }
