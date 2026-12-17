@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-15 — 패널·탭의 복원 중 전송과 전환, 접수 조회와 로그인 안내를 합성 Host 응답으로 확인했다. 실제 CLI의 로그인 해제는 포함하지 않는다.
+- Last verified: 2026-12-17 — 시험용 Copilot·Codex 공급자와 합성 Host 응답으로 질문 답의 진행 중 거절, 턴이 끝난 뒤의 제출, 불확실한 전달을 확인했다. 실제 Copilot CLI 호출은 포함하지 않는다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -249,7 +249,7 @@ Host 목록은 사용자가 마지막으로 보낸 메시지의 접수 시각(`u
 
 창마다 명단과 기록이 목록 하나와 읽음 기록을 공유한다. 창은 열릴 때 목록을 한 번 읽고, 이 창에서 메시지를 보낸 직후에도 읽는다. 그 밖에는 비서 패널이 열려 있거나 명단 보기가 보이거나 마지막 목록에 나를 기다림·작업 중인 대화가 있는 동안 다시 읽고, 보이는 대화가 목록이 모르는 끝난 턴을 보이면 한 번 읽는다. 읽기는 초당 1회를 넘지 않고 겹치지 않는다. 갱신 중 검색어·스크롤 위치·열린 행 메뉴·키보드 focus를 유지한다. 응답 중인 대화의 보관 비활성은 지금 보고 있는 대화와 목록의 `inProgress` 대화에 함께 적용한다. 질문을 기다리는(`waitingForUser`) 대화는 턴 진행 여부를 알 수 없어 메뉴가 활성이며, 턴이 진행 중이면 Host가 거절해 그 행에 사유 말풍선이 보인다.
 
-현재 Host가 메모리에 가지고 있는 대화에는 선택 필드 `activity`로 우선순위가 가장 높은 상태 하나를 싣는다. `waitingForUser`는 입력이나 승인을 기다리거나 답 전달이 불확실한 질문이며, 질문 문구의 첫 줄을 쓴다. Host가 아직 답을 전달할 수 있는 일반 질문 요청이면 대화 조회의 `userInput`과 같은 이름·모양으로 `activity.userInput`(`turnId`·`requestId`, 질문마다 `id`·`header`·`question`·`isOther`·`isSecret`·`options`)을 함께 싣는다. 전달이 불확실하거나 만료된 질문, 기다리는 콜백이 없는 차단 질문에는 싣지 않는다. 권한 승인 요청은 질문 문구에 도구 입력이, 비밀 값 질문이 들어 있는 요청은 폼 스키마·기본값이 들어 있으므로 전체 요청은 대화 조회(`assistant conversation <id>`)와 패널 카드에서 읽는다. `activity.userInput`이 없는 대기 요청은 요청 ID를 알고 있으면 불투명한 `activity.requestId`를 한 줄 요약과 함께 싣는다. 일반 질문은 이 값만으로 `assistant answer`에 필요한 `turnId`·`requestId`와 답의 질문 ID를 얻는다. `inProgress`는 진행 중인 턴이며, 최근 도구나 작업의 표시 이름 또는 최근 비서 답변의 마지막 줄을 쓴다. 마지막 턴이 `failed`이면 오류 사유의 첫 줄, `completed`이면 마지막 비서 답변의 첫 줄을 쓴다. 이 두 상태에만 `turnId`가 있고 읽음 여부는 화면이 관리한다. `summary`는 앞뒤 공백을 제거한 최대 160자의 한 줄이며, 해당 내용이 없으면 빈 문자열이다. 질문의 답, 도구 인자와 출력 원문은 근황에 쓰지 않는다.
+현재 Host가 메모리에 가지고 있는 대화에는 선택 필드 `activity`로 우선순위가 가장 높은 상태 하나를 싣는다. `waitingForUser`는 입력이나 승인을 기다리거나 답 전달이 불확실한 질문이며, 질문 문구의 첫 줄을 쓴다. Host가 아직 답을 전달할 수 있는 일반 질문 요청이면 대화 조회의 `userInput`과 같은 이름·모양으로 `activity.userInput`(`turnId`·`requestId`, 질문마다 `id`·`header`·`question`·`isOther`·`isSecret`·`options`)을 함께 싣는다. 전달이 불확실하거나 만료된 질문, 기다리는 콜백이 없는 차단 질문, ACP 연결(GitHub Copilot·Ollama)의 응답이 진행 중이라 아직 답을 보낼 수 없는 비동기 질문에는 싣지 않는다. 권한 승인 요청은 질문 문구에 도구 입력이, 비밀 값 질문이 들어 있는 요청은 폼 스키마·기본값이 들어 있으므로 전체 요청은 대화 조회(`assistant conversation <id>`)와 패널 카드에서 읽는다. `activity.userInput`이 없는 대기 요청은 요청 ID를 알고 있으면 불투명한 `activity.requestId`를 한 줄 요약과 함께 싣는다. 일반 질문은 이 값만으로 `assistant answer`에 필요한 `turnId`·`requestId`와 답의 질문 ID를 얻는다. `inProgress`는 진행 중인 턴이며, 최근 도구나 작업의 표시 이름 또는 최근 비서 답변의 마지막 줄을 쓴다. 마지막 턴이 `failed`이면 오류 사유의 첫 줄, `completed`이면 마지막 비서 답변의 첫 줄을 쓴다. 이 두 상태에만 `turnId`가 있고 읽음 여부는 화면이 관리한다. `summary`는 앞뒤 공백을 제거한 최대 160자의 한 줄이며, 해당 내용이 없으면 빈 문자열이다. 질문의 답, 도구 인자와 출력 원문은 근황에 쓰지 않는다.
 
 대기하거나 진행 중인 작업이 없고 마지막 턴이 중단됐거나 상태를 확인할 수 없으면 `activity`가 없다. 색인의 비동기 질문은 공급자 기록에 이미 답이 남았을 가능성이 있어 그것만으로 대기 상태를 판정하지 않는다. 목록 조회는 대화 색인을 한 번만 읽어 검증하며, 지시문이나 스킬 파일을 쓰거나 공급자에서 대화를 재개하지 않는다. 새 대화·이어 보내기·대화 복원·모델 목록용 세션 생성 전에는 Host가 지시문과 스킬을 준비한다.
 
@@ -334,6 +334,8 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 
 공용 `request_litzio_user_input`은 모든 공급자에 제공한다. `accepted:true`는 저장 접수이며 화면 렌더나 답변 수신을 뜻하지 않는다.
 공급자 차단 질문과 승인은 원래 RPC를 기다리게 하고, 일반 비동기 질문의 답은 후속 메시지로 보낸다.
+Codex는 진행 중인 턴에도 답을 바로 보낸다. ACP 연결(GitHub Copilot·Ollama)은 현재 턴이 끝난 뒤에만 답을 받으므로 그동안 질문 카드에서 답을 고르거나 쓸 수는 있지만 [답변 제출]은 [비활성](../reviews/assets/assistant-question-2609/after-light.png)이고 이유를 hover·keyboard focus 안내에 둔다. 턴이 끝나면 고른 답을 그대로 제출할 수 있다. 진행 중에 온 답은 Host가 ‘Wait for the assistant response to finish.’로 거절한다.
+답이 공급자로 나가기 전에 거절되면 질문은 답을 기다리는 상태로 돌아가 다시 답할 수 있다. 보낸 뒤 실패해 공급자가 받았는지 알 수 없을 때만 ‘답변 전달 확인 필요’로 남기고 다시 받지 않는다.
 Codex와 ACP 연결(GitHub Copilot·Ollama)에서 원래 질문과 일치하는 후속 답 메시지는 대화를 다시 열어도 질문 카드의 답변 기록으로 표시한다.
 Copilot의 native ACP 질문 확장은 현재 지원하지 않는다.
 

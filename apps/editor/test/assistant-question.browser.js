@@ -264,4 +264,26 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
     await page.screenshot({ path: 'tmp/assistant-roster-answer-2346/1440-light-refused.png', style: '.activity-bar-status { visibility: hidden !important; }' });
     await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, themeBefore);
   }
+
+  // #2609: Copilot takes the answer only after its response ends. The choice made meanwhile is kept and sent once.
+  conversation.provider = 'copilot';
+  addQuestion('copilot-question');
+  await page.reload();
+  if (!await panel.isVisible()) await trigger.click();
+  const choice = pending.getByRole('radio', { name: '음식 탐방', exact: true }), answerButton = pending.getByRole('button', { name: '답변 제출', exact: true });
+  await choice.check();
+  await expect(answerButton).toBeDisabled();
+  const reason = page.getByText('지금 응답이 끝나면 제출할 수 있습니다.', { exact: true });
+  await answerButton.locator('..').hover();
+  await expect(reason).toBeVisible();
+  if (screenshots) for (const theme of ['light', 'dark']) {
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+    await page.screenshot({ path: `tmp/2609/after-waiting-1440-${theme}.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
+  }
+  conversation.turns[0].status = 'completed';
+  await expect(answerButton).toBeEnabled();
+  await expect(choice).toBeChecked();
+  await answerButton.click();
+  await expect(panel.locator('[data-question-status="answered"]').last()).toContainText('음식 탐방');
+  expect(rosterAnswers.at(-1)).toMatchObject({ requestId: 'copilot-question', answers: { 0: { answers: ['음식 탐방'] } } });
 }

@@ -1366,6 +1366,11 @@ test("async questions retain metadata and accept follow-up answers after complet
   assert.equal(question.status, "pending");
   assert.equal(c.userInput?.requestId, question.requestId);
   const answers = { "0": { answers: ["음식 탐방"] }, "1": { answers: ["아이와 쉬는 시간을 넣어 주세요."] } };
+  c.folders = [path.join(root, "missing")];
+  await assert.rejects(async () => conversations.answer(c.id, turnId, question.requestId, answers), /ENOENT/);
+  assert.equal(question.status, "pending", "a send refused before it reaches the provider is not an uncertain delivery");
+  assert.equal(question.answers, undefined);
+  c.folders = [];
   await conversations.answer(c.id, turnId, question.requestId, answers);
   assert.equal(question.status, "answered");
   assert.deepEqual(question.answers, answers);
@@ -1412,6 +1417,31 @@ test("async questions retain metadata and accept follow-up answers after complet
   await history.answer(c.id, stoppedOrigin, "stopped-question", answers);
   assert.equal(resumed.turns.at(-1)!.status, "inProgress", "answers remain usable after interruption");
   assert.deepEqual(resumed.turns[0]!.items.find(item => item.id === "travel-question")!.question!.answers, answers);
+  // The provider process ends while a question waits; answering reopens the conversation from provider history.
+  await restarted.client.request("fixture/async-question", { threadId: c.id, itemId: "reopened-question", questions });
+  const reopenedOrigin = resumed.turns.at(-1)!.id;
+  await restarted.client.request("fixture/finish", { threadId: c.id });
+  restarted.client.emit("disconnected", "Fixture process ended");
+  // Reopening can fail too, here twice at once for the answer and a history selection: the question must survive both.
+  const request = restarted.client.request.bind(restarted.client);
+  const savedQuestions = () => JSON.parse(readFileSync(path.join(connection.cwd, "conversations.json"), "utf8"))
+    .find((entry: any) => entry.id === c.id).questions.map(({ question }: any) => [question.requestId, question.status]);
+  const before = savedQuestions();
+  assert.deepEqual(before.at(-1), ["reopened-question", "pending"]);
+  for (const failing of ["thread/resume", "thread/turns/list"]) for (const overlapping of [false, true]) {
+    const lost = t.mock.method(restarted.client, "request", async (method: string, params: unknown) => {
+      if (method === failing) throw new Error("Fixture reopen failure");
+      return request(method, params);
+    });
+    const attempts = await Promise.allSettled([history.answer(c.id, reopenedOrigin, "reopened-question", answers), ...(overlapping ? [history.resume(c.id, settings)] : [])]);
+    lost.mock.restore();
+    for (const attempt of attempts) assert.match(String(attempt.status === "rejected" && attempt.reason), /Fixture reopen failure/);
+    assert.deepEqual(savedQuestions(), before, `${failing} failure keeps every saved question`);
+    assert.equal(history.current(c.id).turns.flatMap(turn => turn.items).find(item => item.id === "reopened-question")?.question?.status, "pending", "the card stays answerable");
+  }
+  const delivered = await history.answer(c.id, reopenedOrigin, "reopened-question", answers);
+  assert.equal(delivered, history.current(c.id));
+  assert.equal(delivered.turns.flatMap(turn => turn.items).find(item => item.id === "reopened-question")!.question!.status, "answered", "the reopened record is the one the list reads");
 });
 
 test("Host question tool accepts saved questions without a viewing window", async t => {
@@ -1618,6 +1648,19 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   const asked = await one.callTool({ name: "request_litzio_user_input", arguments: { questions: [{ title: "Which result?", options: ["Summary", "Details"] }] } });
   assert.equal(asked.isError, false, "Copilot supports the shared structured question tool over HTTP MCP");
   assert.ok(first.turns.flatMap(t => t.items).some(item => item.question?.sourceQuestions?.[0]?.title === "Which result?"));
+  const listedActivity = () => conversations.listWithActivity().find(entry => entry.id === first.id)!.activity;
+  const asking = first.turns.flatMap(t => t.items).find(item => item.question?.sourceQuestions?.[0]?.title === "Which result?")!.question!;
+  const summary = { "0": { answers: ["Summary"] } };
+  // #2609: ACP takes the follow-up message only after the turn ends. A refused answer was never sent.
+  await assert.rejects(async () => conversations.answer(first.id, asking.turnId, asking.requestId, summary), /Wait for the assistant response to finish/);
+  assert.equal(asking.status, "pending", "an answer refused before sending leaves the card answerable");
+  assert.equal(asking.answers, undefined);
+  assert.equal(asking.error, undefined);
+  // A blocking approval takes precedence in the list and stays answerable during the turn.
+  const approval = () => first.turns.at(-1)!.items.find(item => item.question?.approval)?.question;
+  await until(approval, "the fixture permission request");
+  conversations.answer(first.id, approval()!.turnId, approval()!.requestId, { decision: { answers: ["Reject"] } });
+  assert.deepEqual(listedActivity(), { status: "waitingForUser", summary: "Which result?", requestId: asking.requestId }, "the list offers no answer the Host cannot deliver yet");
   await conversations.interrupt(first.id);
   await connection.copilot.call(async () => (await connection.copilot.connect()).unstable_setSessionModel({ sessionId: first.id, modelId: "auto" }));
   await assert.rejects(one.callTool({ name: "list_documents", arguments: { path: root } }), /No authorized active turn/);
@@ -1628,9 +1671,13 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   assert.equal(readFileSync(original, "utf8"), source);
 
   const question = first.turns.at(-1)!.items.find(item => item.question?.requestId === first.userInput?.requestId)!.question!;
-  const answers = { "0": { answers: ["Summary"] } };
+  assert.equal(question, asking);
+  const answers = summary;
+  const ended = listedActivity();
+  assert.ok(ended?.status === "waitingForUser" && ended.userInput?.requestId === question.requestId, "the ended turn makes the same question answerable");
   await conversations.answer(first.id, question.turnId, question.requestId, answers);
   assert.equal(question.status, "answered");
+  assert.equal(listedActivity()?.status, "inProgress", "a delivered answer ends waiting");
   const answerItem = first.turns.at(-1)!.items[0]!;
   assert.deepEqual(answerItem.questionAnswer?.answers, answers);
   await conversations.interrupt(first.id);
@@ -1711,7 +1758,10 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
     failedUrl = (params.mcpServers[0] as { url: string }).url;
     throw new Error("fixture resume setup failure");
   });
+  const shown = conversations.current(second.id);
+  assert.ok(shown.turns.length);
   await assert.rejects(conversations.resume(second.id, settings), /fixture resume setup failure/);
+  assert.equal(conversations.current(second.id), shown, "a failed reopen keeps the conversation it would have replaced");
   assert.equal((await fetch(failedUrl, { method: "POST" })).status, 403);
 });
 
@@ -1976,6 +2026,9 @@ test("Copilot late session load cannot trap explicit resume on an already loaded
       if (params.update.content?.text === "Delayed load completed") { clearTimeout(timer); resolve(); }
     });
   });
+  // This Host already showed the conversation before its earlier provider process ended.
+  (conversations as unknown as { conversations: Map<string, typeof saved> }).conversations.set(saved.id, saved);
+  const content = JSON.stringify(saved.turns);
   // Advance only the admitted load's Host deadline. CLI startup/diagnosis must
   // not inherit an artificial 300ms speed requirement from this fault injection.
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -1986,6 +2039,8 @@ test("Copilot late session load cannot trap explicit resume on an already loaded
     await assert.rejects(restoring, /timed out/);
   } finally { t.mock.timers.reset(); }
   await late; // Provider accepted the load; only its success response was delayed.
+  assert.equal(conversations.current(saved.id), saved);
+  assert.equal(JSON.stringify(saved.turns), content, "the abandoned replay adds nothing to the kept conversation");
   const diagnostic = await connection.diagnostics("copilot");
   assert.equal(diagnostic.connected, true, diagnostic.error);
   assert.equal((await conversations.resume(saved.id, settings)).id, saved.id);

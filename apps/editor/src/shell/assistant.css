@@ -179,7 +179,7 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-question-option span { min-width: 0; }
 .assistant-question-option small { display: block; }
 .assistant-question-input { display: block; width: 100%; margin-top: var(--space-1); }
-.assistant-question > button { justify-self: start; }
+.assistant-question > :is(button, .assistant-question-submit) { justify-self: start; }
 .assistant-question-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-turn-actions { margin-top: var(--space-2); }
 .assistant-answer + .assistant-answer { margin-top: var(--space-2); }
