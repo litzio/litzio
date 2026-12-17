@@ -4,6 +4,7 @@ import { bindDesktopConnection, disconnectDesktop } from "../src/desktop-connect
 import { createHostClient, createHostConnection, hostConnection, setHostConnection } from "../src/host-client.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost } from "../src/shell/desktop-runtime.ts";
 import { mediaQueryStore } from "../src/shell/media-query.ts";
+import { createOutsideFolderRevisionMonitor } from "../src/shell/outside-folder-revisions.ts";
 import type { DesktopBridge, DesktopInfo, HostConnection, RestartCheck, UpdateState } from "../shared/desktop-bridge.ts";
 import type { UiMessage } from "../src/ui-message.ts";
 
@@ -152,4 +153,96 @@ test("a detached screen monitors only a connected Host and moves to a new connec
   t.mock.timers.tick(10000); await settled();
   bindDesktopConnection(version("3"));
   assert.equal(probes.length, 3);
+});
+
+/** One document outside and one inside an opened folder, with manual time and replies. */
+function outsideFolderFixture() {
+  const state = { visible: true, now: 0, acknowledged: "r1", documents: ["/outside/a.md", "/opened/b.md"] };
+  const accepted: { path: string; revision: string | null; expected: string }[] = [];
+  const requests: { paths: string[]; signal: AbortSignal; reply(response: Response): void; fail(): void }[] = [];
+  const monitor = createOutsideFolderRevisionMonitor({
+    checks: () => state.documents.map(path => {
+      const expected = state.acknowledged;
+      return { path, accept: revision => { accepted.push({ path, revision, expected }); } };
+    }),
+    inOpenedFolder: path => path.startsWith("/opened/"),
+    visible: () => state.visible,
+    request: (path, { signal }) => new Promise((resolve, reject) => {
+      const url = new URL(path, "http://local.example");
+      assert.equal(url.pathname, "/api/folder-version");
+      requests.push({ paths: JSON.parse(url.searchParams.get("paths")!), signal, reply: resolve, fail: () => reject(new Error("offline")) });
+    }),
+    now: () => state.now,
+  });
+  return { state, accepted, requests, monitor };
+}
+
+const revisionsReply = (revision: string | null) => Response.json({ revisions: [{ path: "/outside/a.md", revision }] });
+
+test("the outside-folder check runs only in a visible window and only for documents outside opened folders", () => {
+  const { state, requests, monitor } = outsideFolderFixture();
+  state.visible = false;
+  void monitor.resume();
+  state.visible = true;
+  state.documents = [];
+  void monitor.resume();
+  state.documents = ["/opened/b.md"];
+  void monitor.resume();
+  assert.equal(requests.length, 0);
+  state.documents = ["/outside/a.md", "/opened/b.md"];
+  void monitor.resume();
+  assert.deepEqual(requests.map(request => request.paths), [["/outside/a.md"]], "a skipped check does not start the 2-second wait");
+});
+
+test("the outside-folder check does not repeat within 2 seconds or while a request is pending", async () => {
+  const { state, requests, monitor } = outsideFolderFixture();
+  const first = monitor.resume();
+  state.now = 5000;
+  void monitor.resume();
+  assert.equal(requests.length, 1, "a pending request blocks another one however long it takes");
+  requests[0].reply(revisionsReply("r1"));
+  await first;
+  const second = monitor.resume();
+  assert.equal(requests.length, 2);
+  requests[1].reply(revisionsReply("r1"));
+  await second;
+  state.now = 6999;
+  void monitor.resume();
+  assert.equal(requests.length, 2);
+  state.now = 7000;
+  void monitor.resume();
+  assert.equal(requests.length, 3);
+});
+
+test("the outside-folder check retries after a failed request or a refused response", async () => {
+  const { state, accepted, requests, monitor } = outsideFolderFixture();
+  const failed = monitor.resume();
+  requests[0].fail();
+  await failed;
+  state.now = 2000;
+  const refused = monitor.resume();
+  requests[1].reply(Response.json({}, { status: 500 }));
+  await refused;
+  assert.deepEqual(accepted, []);
+  state.now = 4000;
+  const retried = monitor.resume();
+  requests[2].reply(revisionsReply(null));
+  await retried;
+  assert.deepEqual(accepted, [{ path: "/outside/a.md", revision: null, expected: "r1" }]);
+});
+
+test("an outside-folder reply keeps the revision acknowledged at the start and is ignored after dispose", async () => {
+  const { state, accepted, requests, monitor } = outsideFolderFixture();
+  const saved = monitor.resume();
+  state.acknowledged = "r2";
+  requests[0].reply(revisionsReply("r3"));
+  await saved;
+  assert.deepEqual(accepted, [{ path: "/outside/a.md", revision: "r3", expected: "r1" }]);
+  state.now = 2000;
+  const late = monitor.resume();
+  monitor.dispose();
+  assert.equal(requests[1].signal.aborted, true);
+  requests[1].reply(revisionsReply("r4"));
+  await late;
+  assert.equal(accepted.length, 1);
 });
