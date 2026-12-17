@@ -33,6 +33,7 @@ import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
+import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
 import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -695,33 +696,18 @@ function EditorApp() {
   const revisionChecksRef = useRef(revisionChecks);
   revisionChecksRef.current = revisionChecks;
   useEffect(() => {
-    const controller = new AbortController();
-    let pending = false, lastCheck = -Infinity;
-    const resume = async () => {
-      if (globalThis.document.visibilityState !== "visible" || pending || Date.now() - lastCheck < 2000) return;
-      // Opened-folder checks already ride the Explorer request, including on focus.
-      const checks = revisionChecksRef.current().filter(check => !foldersRef.current.rootOf(check.path));
-      if (!checks.length) return;
-      pending = true; lastCheck = Date.now();
-      try {
-        const query = new URLSearchParams();
-        query.set("paths", JSON.stringify(checks.map(check => check.path)));
-        const response = await getHostClient().request(`/api/folder-version?${query}`, { signal: controller.signal });
-        if (!response.ok) return;
-        const { revisions } = await response.json() as { revisions?: { path: string; revision: string | null }[] };
-        if (!controller.signal.aborted) for (const check of checks) {
-          const result = revisions?.find(item => item.path === check.path);
-          if (result) check.accept(result.revision);
-        }
-      } catch { /* Save's revision check remains the final protection. */ }
-      finally { pending = false; }
-    };
-    window.addEventListener("focus", resume);
-    globalThis.document.addEventListener("visibilitychange", resume);
+    const monitor = createOutsideFolderRevisionMonitor({
+      checks: () => revisionChecksRef.current(),
+      inOpenedFolder: path => !!foldersRef.current.rootOf(path),
+      visible: () => globalThis.document.visibilityState === "visible",
+      request: (path, init) => getHostClient().request(path, init),
+    });
+    window.addEventListener("focus", monitor.resume);
+    globalThis.document.addEventListener("visibilitychange", monitor.resume);
     return () => {
-      controller.abort();
-      window.removeEventListener("focus", resume);
-      globalThis.document.removeEventListener("visibilitychange", resume);
+      monitor.dispose();
+      window.removeEventListener("focus", monitor.resume);
+      globalThis.document.removeEventListener("visibilitychange", monitor.resume);
     };
   }, []);
   // Tab reporting rerenders the shell; keep this memoized tab prop stable and read live trees.
