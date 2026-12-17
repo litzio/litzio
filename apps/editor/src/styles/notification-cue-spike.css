@@ -1,0 +1,44 @@
+/* SPIKE (activity-bar-notification-visibility). Scoped to [data-cue]; "now" has no rule, so it is the master look.
+   a  = button activation + 2px cutout,  b = fixed signal color + 2px cutout,  ab = both. */
+
+/* Shared by a, b, ab: 8px marks, 2px cutout in the color behind the mark, heavier count. */
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) {
+  --cue-mark: var(--id-color-interaction);
+  --cue-behind: var(--id-color-surface-subtle);
+}
+:is([data-cue="b"], [data-cue="ab"]) { --cue-mark: var(--cue-signal); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .settings-update-dot { background: var(--cue-mark); box-shadow: 0 0 0 2px var(--cue-behind); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .notification-center .notification-count {
+  min-width: var(--line-height-meta); background: var(--cue-mark); outline: 2px solid var(--id-color-surface-subtle); font-weight: var(--font-weight-semibold); text-align: center;
+}
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .notification-center[data-severity="warning"] .notification-count { background: var(--id-color-warning); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .notification-center[data-severity="error"] .notification-count { background: var(--id-color-danger); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .activity-bar-icon > .assistant-status { width: var(--size-update-dot); height: var(--size-update-dot); box-shadow: 0 0 0 2px var(--cue-behind); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .activity-bar-item[data-selected] { --cue-behind: var(--id-color-surface-selected); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .activity-bar-icon > .assistant-status[data-status="working"] { background: var(--cue-behind); border: 2px solid var(--id-color-text-muted); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .activity-bar-icon > .assistant-status[data-status="completed"] { background: var(--cue-mark); }
+:is([data-cue="a"], [data-cue="b"], [data-cue="ab"]) .activity-bar [data-activity-id]:hover { --cue-behind: var(--id-color-surface-hover); }
+
+/* a, ab: the button itself is lit. Work in progress is not something to act on, so it stays quiet. */
+:is([data-cue="a"], [data-cue="ab"]) :is(.activity-bar [data-activity-id]:has(.settings-update-dot, .assistant-status[data-status="completed"]), .notification-center[data-severity="info"] > button) {
+  --cue-behind: var(--id-color-surface-selected); color: var(--id-color-text-selected);
+}
+:is([data-cue="a"], [data-cue="ab"]) :is(.activity-bar [data-activity-id]:has(.assistant-status[data-status="attention"]), .notification-center[data-severity="warning"] > button) {
+  --cue-behind: var(--id-color-surface-warning); color: var(--id-color-warning);
+}
+:is([data-cue="a"], [data-cue="ab"]) .notification-center[data-severity="error"] > button { --cue-behind: var(--id-color-surface-danger); color: var(--id-color-danger); }
+:is([data-cue="a"], [data-cue="ab"]) :is(.activity-bar [data-activity-id]:has(.settings-update-dot, .assistant-status:not([data-status="working"])), .notification-center[data-severity] > button):not([aria-expanded="true"]) { background: var(--cue-behind); }
+:is([data-cue="a"], [data-cue="ab"]) .activity-bar-item:has(.assistant-status:not([data-status="working"])) .activity-bar-label { color: var(--id-color-text); }
+
+/* Comparison board (/cue-board). */
+.cue-board { width: 1960px; padding: 24px; background: var(--id-color-paper); color: var(--id-color-text); }
+.cue-board h1 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
+.cue-board-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; border-top: 1px solid var(--id-color-border); }
+.cue-board-row > strong { font-weight: 600; white-space: pre-line; }
+.cue-board-cells { display: grid; grid-template-columns: repeat(6, 120px) repeat(5, 208px); background: var(--id-color-surface-subtle); }
+.cue-board-cells > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding: 14px 0; }
+.cue-board-head { font-size: 13px; color: var(--id-color-text-muted); text-align: center; }
+.cue-board .activity-bar { position: static; display: block; width: auto; height: auto; padding: 0; border: 0; overflow: visible; background: none; }
+.cue-board .activity-bar-item { width: 64px; }
+.cue-board .notification-center { position: relative; top: auto; left: auto; z-index: auto; }
+.cue-board-large { zoom: 3; }

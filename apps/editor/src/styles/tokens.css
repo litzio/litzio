@@ -536,3 +536,11 @@
   --id-radius-paper: 0px;
   --shadow-paper: 0 0 0 transparent;
 }
+
+/* SPIKE (activity-bar-notification-visibility): fixed signal candidates, independent of the accent preset. */
+[data-signal="orange"] { --cue-signal: #c2410c; }
+[data-signal="blue"] { --cue-signal: #1d5fe0; }
+[data-signal="coral"] { --cue-signal: #d6336c; }
+:root[data-theme="dark"][data-signal="orange"], :root[data-theme="dark"] [data-signal="orange"] { --cue-signal: #ff922b; }
+:root[data-theme="dark"][data-signal="blue"], :root[data-theme="dark"] [data-signal="blue"] { --cue-signal: #5c9dff; }
+:root[data-theme="dark"][data-signal="coral"], :root[data-theme="dark"] [data-signal="coral"] { --cue-signal: #ff7096; }

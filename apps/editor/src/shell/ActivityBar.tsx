@@ -14,6 +14,7 @@ import { desktopConnection } from "../desktop-connection.ts";
 import { DesktopMenu } from "./DesktopDaemon.tsx";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
+import { forcedCue } from "../dev/notification-cue-spike.ts";
 
 /** A task tab entry, pinned above the separator or in the middle group. */
 export type ActivityItem = { id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
@@ -83,7 +84,9 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
  * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode, Desktop menu and
  * connection status. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant: liveAssistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion: liveUpdate, notificationSlot }: ActivityBarProps) {
+  const assistant = forcedCue && liveAssistant ? { ...liveAssistant, status: forcedCue.assistant } : liveAssistant;
+  const updateVersion = forcedCue ? forcedCue.update : liveUpdate;
   const { i18n: language } = useTranslation();
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const group = useRef<HTMLDivElement>(null);
@@ -242,7 +245,7 @@ type BarItemProps = {
 };
 
 /** An icon with its name below, up to two lines; the full name is the tooltip and accessible name. */
-function BarItem({ id, label, tooltip = label, ariaLabel = label, tabIndex, hidden, disabled, selected, active, loading, buttonRef, children, onClick, ...aria }: BarItemProps) {
+export function BarItem({ id, label, tooltip = label, ariaLabel = label, tabIndex, hidden, disabled, selected, active, loading, buttonRef, children, onClick, ...aria }: BarItemProps) {
   return <Tooltip>
     <TooltipTrigger render={<Button ref={buttonRef} variant="ghost" className="activity-bar-item" data-activity-id={id} data-activity-item=""
       data-selected={selected ? "" : undefined} data-active={active ? "" : undefined} aria-current={active ? "page" : undefined}
@@ -255,7 +258,7 @@ function BarItem({ id, label, tooltip = label, ariaLabel = label, tabIndex, hidd
 }
 
 /** A compact icon-only bottom item. */
-function IconItem({ id, label, tooltip, tabIndex, active, disabled, children, onClick, ...rest }: { id: string; label: string; tooltip: string; tabIndex: number; active?: boolean; disabled?: boolean; children: ReactNode;
+export function IconItem({ id, label, tooltip, tabIndex, active, disabled, children, onClick, ...rest }: { id: string; label: string; tooltip: string; tabIndex: number; active?: boolean; disabled?: boolean; children: ReactNode;
   onClick(event: React.MouseEvent<HTMLButtonElement>): void; "data-open-settings"?: string }) {
   return <Tooltip>
     <TooltipTrigger render={<Button variant="ghost" size="icon-sm" data-activity-id={id} data-active={active ? "" : undefined}

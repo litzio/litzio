@@ -7,6 +7,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "./popover.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./tooltip.tsx";
 import { i18n } from "../../i18n.ts";
+import { forcedCue } from "../../dev/notification-cue-spike.ts";
 
 export type Notification = {
   id: string; message: string; severity: "info" | "warning" | "error";
@@ -49,7 +50,8 @@ type NewsOptions = { settingsOpen?: boolean; visiblePlugins?: string[] };
  * slot (coordinates set by the shell); only automatic cards use panel geometry.
  */
 export function ShellNotificationCenter({ ref, fullscreen, panelWidth, documentPanelWidth, onKeyDown, ...news }: NewsOptions & { ref?: Ref<HTMLDivElement>; fullscreen?: boolean; panelWidth: string; documentPanelWidth?: number; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
-  return <div ref={ref} className="shell-notifications" data-fullscreen={fullscreen || undefined} onKeyDown={onKeyDown} style={{ "--notification-panel-width": panelWidth, "--document-panel-width": documentPanelWidth ? `${documentPanelWidth}px` : undefined } as CSSProperties}><NotificationCenter items={useContext(Items)} {...news} /></div>;
+  const live = useContext(Items);
+  return <div ref={ref} className="shell-notifications" data-fullscreen={fullscreen || undefined} onKeyDown={onKeyDown} style={{ "--notification-panel-width": panelWidth, "--document-panel-width": documentPanelWidth ? `${documentPanelWidth}px` : undefined } as CSSProperties}><NotificationCenter items={forcedCue?.items ?? live} {...news} /></div>;
 }
 
 /** Settings reports its own operation errors inside the modal focus boundary. */
