@@ -2,8 +2,9 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { writeCodePluginManifest } from "../../../test/helpers/code-plugin.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -475,7 +476,8 @@ test("arrival state survives Host restart, and failed state or run writes leave 
 });
 
 test("folder arrivals include OneDrive files that directory reads report as links, but not real links", async t => {
-  const { root, open } = openFixture(t);
+  const warnings: string[] = [];
+  const { root, open } = openFixture(t, {}, message => warnings.push(message));
   const folder = path.join(root, "inbox"), outside = path.join(root, "outside");
   mkdirSync(folder);
   mkdirSync(outside);
@@ -492,6 +494,20 @@ test("folder arrivals include OneDrive files that directory reads report as link
   const { runs } = await call(service, "runs");
   assert.equal(runs.length, 1, "files present at enable stay in the baseline");
   assert.equal((await until(service, runs[0].id, ended)).trigger?.name, "arrived");
+
+  // A present file whose kind cannot be read for a moment has not disappeared.
+  const lstat = fs.promises.lstat;
+  let failures = 1;
+  const fault = t.mock.method(fs.promises, "lstat", (async (target: fs.PathLike, options?: fs.StatOptions) => {
+    if (path.basename(String(target)) === "existing.wav" && failures-- > 0) throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return lstat(target, options);
+  }) as typeof fs.promises.lstat);
+  syncBuiltinESMExports();
+  t.after(() => { fault.mock.restore(); syncBuiltinESMExports(); });
+  for (let poll = 0; poll < 4; poll++) await service.pollFolderArrivals();
+  assert.ok(failures < 1, "the failure was injected");
+  assert.equal((await call(service, "runs")).runs.length, 1, "a recovered file is not a new arrival");
+  assert.equal(warnings.filter(message => message.includes("could not read folder")).length, 1);
 });
 
 test("enable refuses two triggers that resolve to the same folder", async t => {

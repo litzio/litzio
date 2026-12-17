@@ -20,10 +20,16 @@ export function entryKind(folder: string, entry: fs.Dirent): EntryKind {
   catch { return undefined; }
 }
 
-/** `entryKind` for callers that must not block the daemon. */
+/**
+ * `entryKind` for callers that must not block the daemon. Only a vanished entry is undefined:
+ * folder arrivals forget absent files, so any other failure is thrown, not reported as absence.
+ */
 export async function entryKindAsync(folder: string, entry: fs.Dirent): Promise<EntryKind> {
   const kind = kindOf(entry);
   if (kind) return kind;
   try { return kindOf(await lstat(path.join(folder, entry.name))); }
-  catch { return undefined; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
 }
