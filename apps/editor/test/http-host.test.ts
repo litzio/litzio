@@ -637,6 +637,7 @@ test("folder image preview is read-only, root bounded and isolated for GET, HEAD
   assert.equal((await send(route(a, pdf))).status, 413);
   fs.writeFileSync(pdf, "invalid");
   assert.equal((await send(route(a, pdf))).status, 400);
+  assert.equal((await send(route(a, pdf), "HEAD")).status, 400);
   const svg = path.join(a, "active.svg");
   fs.writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script></svg>');
   for (const method of ["GET", "HEAD"]) {
