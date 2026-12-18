@@ -46,7 +46,7 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
   const folder = [root, 'content-edit'].join(separator);
   const open = async () => {
     codeRevision++;
-    // The screen's scope is the Explorer's opened folders.
+    // Open the documents' folder so the Explorer lists content.md before the screen opens.
     await page.evaluate(folder => localStorage.setItem('litzio.openFolders.v2', JSON.stringify([folder])), folder);
     await page.reload();
     // The app restores its opened folder before an activity entry opens a screen tab.
@@ -364,6 +364,8 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
     await childParagraph('The first paragraph').click();
     await expect.poll(disk).toContain('Outside the folders.닫');
     expect((await disk()).match(/닫/g)).toHaveLength(1);
+    // The moved screen records its own Saves: the composed text took exactly one.
+    expect(await child.evaluate(() => (globalThis.__saves ?? []).length)).toBe(1);
     await expect(childEditor).toHaveAttribute('data-same-editor', 'yes');
     await child.getByRole('tab', {name: 'Compare', exact: true}).click({button: 'right'});
     await Promise.all([child.waitForEvent('close'), child.getByRole('menuitem', {name: 'Return to main window', exact: true}).click()]);

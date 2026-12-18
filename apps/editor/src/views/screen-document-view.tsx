@@ -44,7 +44,8 @@ export const DocumentViewScope = createContext<{ client: HostClient } | undefine
 
 /** A Host absolute path without dot segments; the Host resolves it and enforces its roots. */
 function assertDocumentViewPath(path: string) {
-  const normalized = typeof path === "string" ? path.replaceAll("\\", "/") : "";
+  // A lone leading backslash names no drive; the Host would add its own current drive.
+  const normalized = typeof path === "string" && !/^\\(?!\\)/.test(path) ? path.replaceAll("\\", "/") : "";
   if (!/^(?:[A-Za-z]:)?\//.test(normalized) || normalized.split("/").some(part => part === "." || part === "..")) {
     throw new Error(i18n.t("Choose a document by its absolute Host path."));
   }
