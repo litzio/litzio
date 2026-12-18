@@ -5,11 +5,11 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { accessPath, type FileAccess } from "./file-access.ts";
 import { matchesFileAction } from "../shared/plugin-file-actions.ts";
-type ViewScope = {
+export type ViewScope = {
   access: FileAccess;
   plugins?: PluginHost;
   isClosing?: () => boolean;
-  windows?: ReturnType<typeof createWindowRequests>;
+  windows?: Pick<ReturnType<typeof createWindowRequests>, "select" | "checkScreen" | "pollScreen">;
   submissionWindow?: (id: string) => string | undefined;
 };
 

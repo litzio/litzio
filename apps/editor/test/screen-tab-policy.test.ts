@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HostClient } from "../src/host-client.ts";
 import { retainFileOpens, screenCheckRefusal } from "../src/shell/screen-tab-policy.ts";
-import { hostFilePath, openTabSpelling } from "../src/views/screen-path.ts";
+import { hostFilePath, openedFolderSpelling, openTabSpelling } from "../src/views/screen-path.ts";
 import type { ViewScreen } from "../src/views/view-api.ts";
 import { SCREEN_OPEN_WITHOUT_ACTION, type ViewTab } from "../src/views/view-page.ts";
 
@@ -85,4 +85,14 @@ test("a drive or UNC path differing only by case takes an open tab's spelling, a
   assert.equal(openTabSpelling("C:\\lab\\\u212A.csv", ["C:\\lab\\k.csv"]), "C:\\lab\\\u212A.csv");
   assert.equal(openTabSpelling("C:\\lab\\k.csv", ["C:\\lab\\\u212A.csv"]), "C:\\lab\\k.csv");
   assert.equal(openTabSpelling("C:\\lab\\K.csv", ["C:\\lab\\k.csv"]), "C:\\lab\\k.csv");
+});
+
+test("a queued file takes the spelling of the favorite opened with another letter case, and only that prefix changes", () => {
+  // #2662: the Host delivers the canonical path; a favorite typed as APPS must still contain it.
+  const roots = ["C:\\Work\\APPS\\editor", "C:\\Work\\APPS\\editor\\Reports", "/home/lab/Docs"];
+  assert.equal(openedFolderSpelling("C:\\Work\\apps\\editor\\Reports\\index.html", roots), "C:\\Work\\APPS\\editor\\Reports\\index.html");
+  assert.equal(openedFolderSpelling("c:\\work\\apps\\editorial\\index.html", roots), "c:\\work\\apps\\editorial\\index.html");
+  assert.equal(openedFolderSpelling("C:\\Work\\apps\\\u212Aeditor\\a.html", ["C:\\Work\\apps\\keditor"]), "C:\\Work\\apps\\\u212Aeditor\\a.html");
+  assert.equal(openedFolderSpelling("D:\\notes.md", ["d:\\"]), "d:\\notes.md");
+  assert.equal(openedFolderSpelling("/home/lab/docs/a.html", roots), "/home/lab/docs/a.html");
 });

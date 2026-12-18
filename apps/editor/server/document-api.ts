@@ -571,6 +571,12 @@ export async function handleDocumentRequest(
     return;
   }
   if (url === OPEN_FILE_ROUTE && services?.openFile) {
+    if (req.method === "GET") {
+      res.setHeader("Cache-Control", "no-store");
+      try { sendJson(res, 200, { openFiles: services.openFile.poll(query.get("openWindow"), query.get("openTake") === "1") }); }
+      catch (error) { failure(error); }
+      return;
+    }
     if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
     try {
       const input: unknown = JSON.parse(decodeUtf8(await readRequestBody(req, bodyLimit)));
@@ -580,12 +586,8 @@ export async function handleDocumentRequest(
   }
   if (url === "/api/folder-version") {
     if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
-    const window = query.get("openWindow");
     const signalPoll = query.get("screenSignals");
-    if (window || signalPoll !== null) res.setHeader("Cache-Control", "no-store");
-    const openFiles = () => window && services?.openFile
-      ? { openFiles: services.openFile.poll(window, JSON.parse(query.get("openRoots") ?? "[]"), query.get("openTake") === "1") }
-      : {};
+    if (signalPoll !== null) res.setHeader("Cache-Control", "no-store");
     try {
       const paths: unknown = query.has("paths") ? JSON.parse(query.get("paths")!) : [];
       if (!Array.isArray(paths) || paths.some(path => typeof path !== "string" || !path.trim())) throw new Error("paths must be an array of file paths");
@@ -597,7 +599,7 @@ export async function handleDocumentRequest(
       const root = query.get("root");
       let changes;
       try {
-        changes = { ...(root || !paths.length && !window && signalPoll === null ? folderVersion(root ?? undefined, access) : {}),
+        changes = { ...(root || !paths.length && signalPoll === null ? folderVersion(root ?? undefined, access) : {}),
           ...(paths.length ? { revisions: await documentRevisions(paths, access) } : {}) };
       } catch (error) {
         if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
@@ -605,7 +607,7 @@ export async function handleDocumentRequest(
       }
       if (res.destroyed) return;
       const screenSignals = signalPoll === null ? {} : { screenSignals: services?.plugins?.host?.readScreenSignals(polls) ?? [] };
-      sendJson(res, 200, { ...changes, ...openFiles(), ...screenSignals });
+      sendJson(res, 200, { ...changes, ...screenSignals });
     }
     catch (error) {
       failure(error);
