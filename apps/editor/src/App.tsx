@@ -623,10 +623,6 @@ function EditorApp() {
   }, viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
-  // A screen's file reaches the Assistant once its Host has observed it, so a new one is checked before the next poll.
-  const unobservedScreenFiles = JSON.stringify(viewTabs.flatMap(tab =>
-    tab.currentFile && tab.currentFileRevision?.path !== tab.currentFile ? [tab.currentFile] : []));
-  useEffect(() => { if (unobservedScreenFiles !== "[]") folders.checkRevisions(); }, [unobservedScreenFiles]);
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   const onAssistantTurnFinished = () => {
     folders.checkRevisions();

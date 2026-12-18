@@ -354,7 +354,7 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
   await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Use an absolute file path on this screen's Host.");
   // #2662: an absolute path is accepted, but the Host refuses to observe a file outside its --root, so it is never read.
-  const refused = page.waitForResponse(response => new URL(response.url()).pathname === "/api/folder-version" && response.status() === 403);
+  const refused = page.waitForResponse(response => response.url().includes("/api/folder-version?") && response.status() === 403);
   await workspace.getByRole("button", { name: "Work outside the Host root", exact: true }).click();
   await expect(workspace.getByTestId("current-file-refusal")).toHaveText("");
   await refused;
