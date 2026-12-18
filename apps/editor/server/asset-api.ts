@@ -10,11 +10,11 @@ import path from "node:path";
 import { ASSET_FORMATS, ASSET_TYPES, isAssetMime, MAX_ASSET_BYTES } from "../shared/asset-policy.ts";
 import type { AssetResponse, AssetRollbackRequest, ImageChoiceRequest, ImageChoiceResponse } from "../shared/asset-protocol.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
-import { mediaBoundary, resolveDocumentPath, resolveMediaPath } from "./document-path.ts";
+import { mediaBoundary, resolveDocumentMediaPath, resolveDocumentPath, resolveMediaPath } from "./document-path.ts";
 import { entryKind } from "./entry-kind.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
 import { requestQuery } from "./request-query.ts";
-import { accessPath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, fileErrorMessage, fileErrorStatus, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { readRequestBody, RequestBodyError } from "./request-body.ts";
 
 const ASSET_PATH = /^\.\/assets\/([^/\\]+)\.(png|jpg|gif|webp)$/;
@@ -24,10 +24,10 @@ class AssetError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
 
-function documentScope(locator: string, writable: boolean, access: FileAccess, creating = false, openedFolder?: string): { document: string; root: string } {
+function documentScope(locator: string, writable: boolean, access: FileAccess, creating = false): { document: string; root: string } {
   if (typeof locator !== "string" || !locator.trim() || locator.includes("\0")) throw new AssetError("A valid document locator is required.");
   const document = resolveDocumentPath(locator, access, creating);
-  mediaBoundary(document, access, openedFolder, creating);
+  mediaBoundary(document, access, undefined, creating);
   const root = fs.realpathSync(path.dirname(document));
   if (creating) return { document, root };
   const actual = fs.realpathSync(document);
@@ -99,8 +99,8 @@ function readReceipt(token: string, key: Buffer): Receipt {
 }
 
 /** The signing key belongs to the Host process lifetime, never to an Editor session. */
-export function createImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess = LOCAL_FILE_ACCESS, originalName = "", source = "paste", openedFolder?: string): AssetResponse {
-  return publishImageAsset(locator, mime, bytes, key, access, originalName, source, false, false, openedFolder) as AssetResponse;
+export function createImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess = LOCAL_FILE_ACCESS, originalName = "", source = "paste"): AssetResponse {
+  return publishImageAsset(locator, mime, bytes, key, access, originalName, source) as AssetResponse;
 }
 
 /** Shared validated publication; new authored documents use their image key. */
@@ -135,12 +135,12 @@ export function importDocumentImageAsset(document: string, source: string, acces
 }
 
 function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess, originalName: string, source: string, creating: true, keyed?: boolean): Promise<ImageChoiceResponse>;
-function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess, originalName: string, source: string, creating?: false, keyed?: false, openedFolder?: string): ImageChoiceResponse;
-function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess, originalName: string, source: string, creating = false, keyed = false, openedFolder?: string): ImageChoiceResponse | Promise<ImageChoiceResponse> {
+function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess, originalName: string, source: string, creating?: false, keyed?: false): ImageChoiceResponse;
+function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Buffer, access: FileAccess, originalName: string, source: string, creating = false, keyed = false): ImageChoiceResponse | Promise<ImageChoiceResponse> {
   validateImage(mime, bytes); // Rejected input must not create even a directory/temp file.
   assertUnicode(originalName);
   if (source !== "paste" && source !== "drop") throw new AssetError("Invalid image input source.");
-  const scope = documentScope(locator, true, access, creating, openedFolder);
+  const scope = documentScope(locator, true, access, creating);
   const cleanStem = (name: string) => {
     let stem = name.replace(/%(?=2e|2f|5c|00)/gi, "-").replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, "-").replace(/\.{2,}/g, "-").trim().replace(/[. ]+$/, "").replace(/^\.+/, "");
     if (stem && !validFileStem(stem)) stem = `_${stem}`;
@@ -243,8 +243,8 @@ function publishImageAsset(locator: string, mime: string, bytes: Buffer, key: Bu
 }
 
 /**
- * An image the user chose on the Host. Inside the document's folder it is linked where it is,
- * so the document keeps a readable path; elsewhere it is copied into assets/ like a pasted image.
+ * Link the selected Host file only if the document can display that same file.
+ * Otherwise copy the explicitly chosen source into the document's assets/.
  */
 export function chooseImageAsset(request: ImageChoiceRequest, key: Buffer, access: FileAccess = LOCAL_FILE_ACCESS): ImageChoiceResponse {
   const source = request?.source;
@@ -255,29 +255,28 @@ export function chooseImageAsset(request: ImageChoiceRequest, key: Buffer, acces
   try { stat = fs.statSync(file); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new AssetError("The image does not exist."); throw error; }
   if (!stat.isFile() || !mime) throw new AssetError(`Choose a ${ASSET_FORMATS} or SVG image file.`);
-  const scope = documentScope(request.documentPath, false, access, false, request.root);
+  const scope = documentScope(request.documentPath, false, access);
   const directory = path.dirname(scope.document);
-  const boundary = mediaBoundary(scope.document, access, request.root);
-  if (inside(boundary.folder, file) && boundary.containsReal(file)) {
-    const relative = `./${path.relative(directory, file).split(path.sep).join("/")}`;
-    if (servable(relative, scope.document, access, request.root)) return { path: relative };
+  const relative = path.relative(directory, file);
+  if (!path.isAbsolute(relative)) {
+    const reference = `./${relative.split(path.sep).join("/")}`;
+    if (servable(reference, scope.document, file, access)) return { path: reference };
   }
   if (!isAssetMime(mime)) throw new AssetError(`Only ${ASSET_FORMATS} images can be copied into assets/. Move the SVG into the document's folder to use it.`);
   if (stat.size > MAX_ASSET_BYTES) throw new AssetError(`Image exceeds the ${MAX_ASSET_BYTES / 1024 / 1024} MiB limit.`, 413);
-  return createImageAsset(request.documentPath, mime, fs.readFileSync(file), key, access, path.basename(file), "drop", request.root);
+  return createImageAsset(request.documentPath, mime, fs.readFileSync(file), key, access, path.basename(file), "drop");
 }
 
 /**
  * The media route accepts the path as the Editor requests it, segments URL-encoded. A name it
  * cannot serve, such as one holding `%2e` or a backslash, is copied rather than linked.
  */
-function servable(relative: string, document: string, access: FileAccess, root?: string): boolean {
+function servable(relative: string, document: string, file: string, access: FileAccess): boolean {
   if (relative.includes("\\")) return false;
   try {
-    resolveMediaPath(figureMediaPath(relative)!, document, access, root);
-    return true;
-  } catch (error) {
-    if (error instanceof FileAccessError) throw error;
+    const resolved = resolveDocumentMediaPath(figureMediaPath(relative)!, document, access);
+    return canonicalFilePath(resolved) === canonicalFilePath(file);
+  } catch {
     return false;
   }
 }
@@ -287,10 +286,10 @@ export function rollbackImageAsset(request: AssetRollbackRequest, key: Buffer, a
   if (typeof request?.path !== "string" || !ASSET_PATH.test(request.path) || !validFileStem(ASSET_PATH.exec(request.path)![1])) throw new AssetError("Invalid relative asset path.");
   assertUnicode(request.path);
   const receipt = readReceipt(request.rollbackToken, key);
-  const scope = documentScope(request.documentPath, false, access, false, request.root);
+  const scope = documentScope(request.documentPath, false, access);
   if (receipt.document !== scope.document || receipt.path !== request.path) throw new AssetError("Asset rollback receipt does not match this request.");
   assetDirectory(scope.root, false, access);
-  const file = resolveMediaPath(figureMediaPath(request.path)!, scope.document, access, request.root);
+  const file = resolveMediaPath(figureMediaPath(request.path)!, scope.document, access);
   try {
     if (inspectAsset(file, undefined, access).identity !== receipt.identity) throw new AssetError("Asset file changed; rollback refused.");
   } catch (error) {
@@ -343,7 +342,7 @@ export async function handleAssetRequest(req: IncomingMessage, res: ServerRespon
       const locator = query.get("path");
       if (!locator) throw new AssetError("A document locator is required.");
       const bytes = await readRequestBody(req, MAX_ASSET_BYTES);
-      json(201, createImageAsset(locator, mime, bytes, key, access, query.get("name") ?? "", query.get("source") ?? "paste", query.get("root") ?? undefined));
+      json(201, createImageAsset(locator, mime, bytes, key, access, query.get("name") ?? "", query.get("source") ?? "paste"));
     } else if (req.method === "DELETE") {
       const body = JSON.parse(decodeUtf8(await readRequestBody(req, 8192))) as AssetRollbackRequest;
       rollbackImageAsset(body, key, access);

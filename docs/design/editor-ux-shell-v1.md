@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-17 — #2625의 일반 텍스트 파일 열기·저장·크기 거절과 탐색기 아이콘을 `text-mode` 대상 검사로 확인했다. 다른 Shell 계약 전체의 실행 재검증은 포함하지 않는다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -77,8 +77,7 @@ native pre-save comparison.
 The display uses the patched markdown-it 13.0.2 with tables, disabled task-list
 checkboxes, footnotes and dollar math rendered by existing KaTeX (`trust: false`).
 Raw HTML is disabled (`html: false`); HTML is displayed as escaped text rather than
-accepted into the DOM. Relative images use the existing Host media route and its
-Root checks; HTTP(S) images can display. Other image schemes are refused. External
+accepted into the DOM. Relative images follow the same [document-relative Host checks](filesystem-host-boundary-v1.md#relative-assets) as Figures in both main and detached windows. HTTP(S) images can display. Other image schemes are refused. External
 HTTP(S) links use the existing external opening path; relative document links do
 not navigate. Footnote links navigate only inside the reading surface. Mermaid
 stays a code block. Rejected MyST directives may appear as ordinary text or code
@@ -445,10 +444,13 @@ Each child-folder row also offers More actions with this command. It uses the sh
 button and action menu components; activating it does not expand/collapse the folder.
 Vite and HTTP omit the Explorer command but retain the child-folder menu for other actions.
 Folder right-click menus remain outside the body-menu scope of #223. Failure shows the existing localized error surface.
-Closing a folder synchronizes Desktop's active roots without closing its documents.
+Closing a folder leaves its documents open. In the primary Desktop window the
+active Markdown or text tab's **File actions** menu offers the same command before
+**Copy path**. It selects the file even when its folder is absent from favorites.
+See the [light](assets/reveal-tab-2662/after-light.png) and [dark](assets/reveal-tab-2662/after-dark.png) menus.
 
 Browser verification uses a stand-in Desktop bridge and checks root, child and file paths, browser absence,
-close synchronization and failure notification; it does not execute Explorer. A 1440px menu
+selection from a tab after closing its folder and failure notification; it does not execute Explorer. A 1440px menu
 capture is retained in the [menu screenshot](../reviews/assets/reveal-folder-487-1440.png).
 Windows folder opening, file selection and deleted-target failures require manual acceptance. See the [Desktop boundary](desktop-distribution-v1.md#open-folders-in-file-explorer-487).
 
@@ -859,7 +861,9 @@ user, disclosure changes, preference writes or focus/scroll commands. Surviving 
 and keyboard focus; open rename inputs and editor/tab state are untouched. Never-loaded folders stay
 lazy, including collapsed folders. Manual refresh continues to expose Host errors. Open document
 content stays mounted. #969 adds open-document byte revision checks to these same requests;
-outside opened folders, checks occur only on window focus/visibility return. External-change
+documents outside opened folders are checked only on window focus/visibility return.
+[Plugin screen files](plugin-screens-v1.md#화면-파일-변경-관찰-2326) and screen signals keep their
+own checks in both main and detached windows after the last folder closes. External-change
 and Save-conflict notifications offer the existing explicit Reload (with unsaved-work confirmation)
 and #655 comparison. Save-time 409 remains the final guard; no overwrite or automatic merge is offered.
 Core and CLI parity do not
@@ -972,7 +976,9 @@ description when they have no default plugin open action. Click and Enter/Space 
 Image preview and file information open a transient
 shared Dialog, preserving the existing editor, selection, Undo, dirty work and property drafts.
 Other files show name/path and an editing-unavailable explanation only. Image loading/failure stays
-inside the dialog; closing or Escape returns focus to its tree row. The modal blocks Save shortcuts.
+inside the dialog. Closing or Escape returns focus to the tree row if it still exists. The modal blocks Save shortcuts.
+Removing the folder keeps the preview, file information or plugin chooser open. Choosing a plugin
+checks the file in its parent folder on the original connection and rechecks the selected action.
 The image picker remains independent. HTML and HTM dispatch to [read-only HTML tabs](#read-only-html-tabs-2115). See the [Host preview contract](filesystem-host-boundary-v1.md#read-only-folder-preview-217).
 
 ### Plugin file actions (#2018)
@@ -1268,8 +1274,7 @@ has focus. Moving the caret outside the link, selecting a range, editing or comp
 closes it. Links retain ordinary StarterKit rendering and editing: no extra Tab stop,
 anchor-element focus or Enter/Tab interception. Click placement, double-click word
 selection, drag selection, Korean composition, link authoring and Undo stay unchanged.
-Destinations use the existing Figure Host resolver and document locator, including
-its access boundary. Missing or undecodable images show **Image not found /
+Previews use the [Figure media boundary](filesystem-host-boundary-v1.md#relative-assets) for the saved document in either window, independent of favorites. Missing or undecodable images show **Image not found /
 이미지를 찾을 수 없음**. Absolute paths, fragments, http(s) destinations and other
 schemes have no preview; hover/focus never requests a remote image. Click behavior
 remains the [ordinary-link contract](#open-ordinary-links-725).

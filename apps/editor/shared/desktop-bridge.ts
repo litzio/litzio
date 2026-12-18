@@ -75,8 +75,7 @@ export type DesktopBridge = {
   onReopen(listener: () => void): () => void;
   daemonRestartTarget(): Promise<string | undefined>;
   reconnectDaemon(restartInstance?: string): Promise<HostConnection>;
-  /** OS folder action capability; only Host-listed roots can be synchronized. */
-  setOpenedFolders(roots: string[]): Promise<void>;
+  /** Explicit OS actions. Main validates the individual target for each call. */
   openFolderInExplorer(folder: string): Promise<void>;
   showFileInExplorer(file: string): Promise<void>;
   /** Main chooses and creates the app's log directory; no renderer-supplied path. */

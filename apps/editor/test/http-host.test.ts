@@ -583,7 +583,7 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.ok(!fs.existsSync(path.join(outside, "note.txt")) && !fs.existsSync(path.join(a, "outside.md")));
 });
 
-test("relative media uses the selected folder and otherwise the document directory", async t => {
+test("relative media and image choice use one parent independent of favorites within the document Host root", async t => {
   const { a, b, send } = await fixture(t);
   const docs = path.join(a, "docs");
   fs.mkdirSync(docs);
@@ -592,13 +592,29 @@ test("relative media uses the selected folder and otherwise the document directo
   const media = (relative: string, root?: string) => send(
     `/document/${encodeURIComponent(relative)}?${new URLSearchParams({ path: file, ...(root ? { root } : {}) })}`,
   );
-  assert.equal((await media("../image.png", a)).status, 200);
-  assert.equal((await media("../image.png")).status, 400);
+  for (const root of [undefined, docs, a, b, undefined]) {
+    assert.equal((await media("../image.png", root)).status, 200);
+  }
+  assert.equal((await media("%2e%2e/image.png")).status, 400);
+  const atRoot = new URLSearchParams({ path: path.join(a, "document.md") });
+  assert.equal((await send(`/document/${encodeURIComponent("../" + path.basename(b) + "/image.png")}?${atRoot}`)).status, 400);
+  const deep = path.join(docs, "deep");
+  fs.mkdirSync(deep);
+  const nested = path.join(deep, "nested.md");
+  fs.copyFileSync(file, nested);
+  const far = new URLSearchParams({ path: nested, root: a });
+  assert.equal((await send(`/document/..%2F..%2Fimage.png?${far}`)).status, 400);
+  const copied = await send("/api/asset", "POST", { documentPath: nested, source: path.join(a, "image.png"), root: a });
+  assert.equal(copied.status, 200);
+  const receipt = await copied.json();
+  assert.equal(receipt.path, "./assets/image.png");
+  assert.equal((await send("/api/asset", "DELETE", { documentPath: nested, ...receipt })).status, 204);
+  assert.ok(!fs.existsSync(path.join(deep, receipt.path)));
+  assert.deepEqual(fs.readFileSync(path.join(a, "image.png")), png);
   assert.equal((await media("../../" + path.basename(b) + "/image.png", a)).status, 400);
-  assert.equal((await media("../image.png", b)).status, 403);
   fs.symlinkSync(b, path.join(a, "linked"), process.platform === "win32" ? "junction" : "dir");
   assert.equal((await media("../linked/image.png", a)).status, 403);
-  const chosen = await send("/api/asset", "POST", { documentPath: file, source: path.join(a, "image.png"), root: a });
+  const chosen = await send("/api/asset", "POST", { documentPath: file, source: path.join(a, "image.png") });
   assert.equal(chosen.status, 200);
   assert.deepEqual(await chosen.json(), { path: "./../image.png" });
   fs.writeFileSync(file, nativeSource(":::{figure} ../image.png\n\nCaption.\n:::\n"));

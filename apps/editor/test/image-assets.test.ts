@@ -22,6 +22,7 @@ import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { saveEdits } from "../server/document-replay.ts";
 import { chooseImageAsset, createImageAsset, handleAssetRequest, rollbackImageAsset } from "../server/asset-api.ts";
 import { createAuthoredDocumentFile } from "../server/document-authoring.ts";
+import { documentReadRoot, resolveDocumentMediaPath } from "../server/document-path.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { resolveMediaPath } from "../server/document-api.ts";
 import { renameFile } from "../server/file-operations.ts";
@@ -341,10 +342,30 @@ test("asset and media symlink escapes are rejected", t => {
   assert.deepEqual(fs.readdirSync(outside), ["outside.png"]);
 });
 
+test("relative reads stop below a volume or share root and cannot follow a directory alias up", t => {
+  const { root, doc } = fixture(t);
+  const volume = path.parse(root).root;
+  for (const base of process.platform === "win32" ? [volume, "\\\\server\\share\\"] : [volume]) {
+    const directory = path.join(base, "docs");
+    assert.equal(documentReadRoot(path.join(directory, "a.md"), null), directory);
+  }
+  const dir = path.join(root, "nested", "docs");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(doc, path.join(dir, "guide.md"));
+  const alias = path.join(root, "alias");
+  fs.symlinkSync(dir, alias, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(() => resolveDocumentMediaPath("..%2Fimage.png", path.join(alias, "guide.md")), /escape/);
+  assert.equal(documentReadRoot(path.join(dir, "guide.md"), new RootAccess([dir])), dir);
+});
+
 test("media paths reject cross-platform absolute and encoded traversal paths", t => {
   const { doc } = fixture(t);
-  for (const assetPath of ["../outside.png", "%2e%2e/outside.png", "%252e%252e/outside.png", "C:\\outside.png", "C:/outside.png", "\\\\server\\image.png", "/outside.png", "image%00.png"]) {
+  for (const assetPath of ["../outside.png", "%2e%2e/outside.png"]) {
     assert.throws(() => resolveMediaPath(assetPath, doc));
+  }
+  for (const assetPath of ["../../outside.png", "%252e%252e/outside.png", "C:outside.png", "C:\\outside.png", "C:/outside.png", "\\\\server\\image.png", "/outside.png", "image%00.png"]) {
+    assert.throws(() => resolveMediaPath(assetPath, doc));
+    assert.throws(() => resolveDocumentMediaPath(assetPath, doc));
   }
 });
 
@@ -423,11 +444,18 @@ test("unwritable Core snapshots and abnormal document locators cannot create ass
   assert.equal(fs.existsSync(assets), false);
 });
 
-test("a chosen image inside the document's folder is linked in place; one elsewhere is copied like a paste", t => {
-  const { root, doc, assets } = fixture(t);
+test("chosen images link within one parent and copy beyond it, including real link targets", t => {
+  const { root: parent, doc: original } = fixture(t);
+  const root = path.join(parent, "docs");
+  fs.mkdirSync(root);
+  const doc = path.join(root, "document.md"), assets = path.join(root, "assets");
+  fs.copyFileSync(original, doc);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-choice-outside-"));
   t.after(() => removeTestDirectory(outside));
   const choose = (source: string) => chooseImageAsset({ documentPath: doc, source }, key);
+  const sibling = path.join(parent, "sibling.png");
+  fs.writeFileSync(sibling, PNG);
+  assert.deepEqual(choose(sibling), { path: "./../sibling.png" });
   fs.mkdirSync(path.join(root, "figures 1"));
   fs.writeFileSync(path.join(root, "figures 1", "회로도.png"), PNG);
   fs.writeFileSync(path.join(root, "diagram.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
