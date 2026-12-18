@@ -144,4 +144,28 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
     expect((await response).status()).toBe(404);
   }
   finally { await released.close(); }
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
+  await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
+  await expect(report.getByRole("heading", { name: "Validation after removal" })).toBeVisible();
+  await expect(reportFrame).not.toHaveAttribute("src", renewed);
+  // Simulate a delivered file without writing to a drive root or accessing a real share.
+  await page.route("**/api/html-preview", route => route.request().method() === "POST" ? route.abort() : route.continue());
+  const rootFiles = ["C:\\root-report.html", "\\\\server\\share\\root-report.html", "/root-report.html"];
+  for (const [index, path] of rootFiles.entries()) {
+    // Switching tasks clears the previous error so the same cause can be announced again.
+    if (index > 0) {
+      const next = index === 1 ? page.getByRole("tab", { name: "wiring.html", exact: true }) : reportTab;
+      await next.click();
+      await expect(next).toHaveAttribute("aria-selected", "true");
+    }
+    await page.route("**/api/open-file?*openTake=1", route => route.fulfill({ json: {
+      openFiles: [{ path, kind: "file", beside: false }],
+    } }), { times: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const notice = page.locator(".notification-auto");
+    await expect(notice.getByText("Move the HTML file into a folder, then open it again.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "root-report.html", exact: true })).toHaveCount(0);
+    await notice.getByRole("button", { name: "Dismiss error", exact: true }).click();
+  }
 }

@@ -113,6 +113,24 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
     await expect(notification.getByText('The linked file is missing or unavailable: missing.md', {exact:true})).toBeVisible();
     await notification.getByRole('button', {name:'Dismiss error', exact:true}).click();
     for (const name of ['relative.md', 'Nearby note.md']) await page.getByRole('button', {name:`Close ${name}`, exact:true}).click();
+    await page.getByTestId('folder').getByRole('button', {name:'More actions', exact:true}).first().click();
+    await page.getByRole('menuitem', {name:'Close folder', exact:true}).click();
+    await expect(page.getByTestId('folder')).toHaveCount(0);
+    await openPath(page, [root, 'tmp', 'link-authoring', 'chapter', 'standalone.md'].join(separator));
+    const reportLink = editor.getByRole('link', {name:'report'});
+    await reportLink.hover();
+    await expect(page.locator('iframe.html-viewer')).toHaveCount(0);
+    await reportLink.click({modifiers:['ControlOrMeta']});
+    await expect(page.frameLocator('iframe[title="Test report.html"]').getByRole('heading', {name:'Linked report'})).toBeVisible();
+    await page.getByRole('tab', {name:'standalone.md', exact:true}).click({button:'right'});
+    const detached = page.waitForEvent('popup');
+    await page.getByRole('menuitem', {name:'Move to new window', exact:true}).click();
+    const child = await detached;
+    try {
+      await child.getByRole('link', {name:'note', exact:true}).click({modifiers:['ControlOrMeta']});
+      await expect(target).toHaveAttribute('aria-selected', 'true');
+    } finally { await child.close(); }
+    for (const name of ['Test report.html', 'Nearby note.md']) await page.getByRole('button', {name:`Close ${name}`, exact:true}).click();
   }
   await open();
   result.linkParagraphEditable = await editor.locator('p.paragraph', {hasText: 'OpenAI'}).count() === 1;

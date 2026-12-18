@@ -41,7 +41,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 삽입 방법과 무관하게 `litzio check <file> --format json`으로 문서와 그림 경로를 검사한다.
 
 ## CLI와 터미널 이어하기
-- 만든 결과물을 보여 줄 때는 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다. 경로는 즐겨찾기 폴더 밖이어도 된다. HTML은 즐겨찾기 폴더 안에 있을 때만 미리보기 탭으로 열리므로, 밖의 HTML은 답변의 파일 링크와 함께 그 폴더를 즐겨찾기에 추가하라고 안내한다.
+- 만든 결과물을 보여 줄 때는 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다. 경로는 즐겨찾기 폴더 밖이어도 된다. HTML 결과물도 같은 명령으로 연다. 창은 격리된 HTML 미리보기 탭을 사용한다.
   - PowerShell: `$env:LITZIO_ASSISTANT_SUBMISSION_ID = '현재_제출_ID'; try { litzio open '결과물_절대_경로' --host $env:LITZIO_HOST_ORIGIN } finally { Remove-Item Env:LITZIO_ASSISTANT_SUBMISSION_ID }`
   - POSIX: `LITZIO_ASSISTANT_SUBMISSION_ID='현재_제출_ID' litzio open '결과물_절대_경로' --host "$LITZIO_HOST_ORIGIN"`
 - Host 호출은 현재 비서를 소유한 listener가 전달한 `LITZIO_HOST_ORIGIN`을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`; POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 비어 있으면 대상 Host 주소가 없다고 보고하고 중단한다. 포트 탐색·기본값·다른 daemon 추측은 하지 않는다. 앱 밖 터미널에는 자동 전달되지 않으므로 의도한 주소를 직접 지정한다.

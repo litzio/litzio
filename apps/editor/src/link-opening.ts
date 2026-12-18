@@ -42,7 +42,7 @@ export function relativeFileLink(href: string): string | undefined {
   return path && !/^(?:[\\/]|[a-z][a-z\d+.-]*:)/i.test(path) ? path : undefined;
 }
 
-/** Resolve against the saved Host path. The opened-folder boundary is checked by the caller. */
+/** Resolve against the saved Host path. The Host checks the exact file on activation. */
 export function resolveRelativeFileLink(href: string, documentPath: string): string | undefined {
   const encoded = relativeFileLink(href);
   const root = /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+\\|\/)/i.exec(documentPath)?.[0];
@@ -56,7 +56,10 @@ export function resolveRelativeFileLink(href: string, documentPath: string): str
   const parts = documentPath.slice(root.length).split(separator).slice(0, -1);
   for (const part of path.split("/")) {
     if (part === "..") parts.pop();
-    else if (part && part !== ".") parts.push(part);
+    else if (part && part !== ".") {
+      if (part.startsWith(".")) return undefined;
+      parts.push(part);
+    }
   }
   return root + parts.join(separator);
 }

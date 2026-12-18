@@ -77,7 +77,7 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
       data: { path: root + sep + name, authoring: { title, inputs: [{ key: 'summary', blocks: [{ kind: 'paragraph', text }] }] } } });
     expect(response.ok()).toBe(true);
   }
-  // The Host tests exercise assistant submission routing. Use the actual Host queue and Explorer
+  // The Host tests exercise assistant submission routing. Use the actual Host queue and window
   // poll here so the browser assertions cover the focus handoff, including a dirty editor.
   await page.waitForResponse(response => response.url().startsWith(origin + '/api/open-file?openWindow=') &&
     response.url().includes('&openTake=1') && response.ok());
@@ -317,12 +317,15 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   refuseOutside = false;
   await queueOpen(assistantFixture.document);
   await expect(activeDocument(page)).toContainText('Ordinary editable content.');
-  // The HTML preview still needs the file's favorite. The window reports it instead of opening the page.
+  // The same Host queue delivers active HTML to the isolated viewer with no favorites.
   await queueOpen(root + sep + 'sheet.html');
-  const htmlNotice = page.locator('.notification-auto').getByText('Open the HTML file’s folder to preview it.', { exact: true });
-  await expect(htmlNotice).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'sheet.html', exact: true })).toHaveCount(0);
-  await page.locator('.notification-auto').getByRole('button', { name: 'Dismiss error', exact: true }).click();
+  await expect(page.frameLocator('iframe[title="sheet.html"]').getByRole('heading', { name: 'Test HTML', exact: true })).toBeVisible();
+  await closeResult('sheet.html');
+  await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
+  await panel.getByRole('link', { name: '제안서 열기', exact: true }).click();
+  await expect(page.getByTestId('view-workspace').locator('output')).toHaveText('Proposal.DOCX');
+  await expect(page.getByTestId('view-workspace').locator('output')).toBeVisible();
+  await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko');
   await page.getByTestId('theme').selectOption('dark');

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import { accessPath, inside, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, directFileParent, inside, type FileAccess } from "./file-access.ts";
 import { decodeUtf8 } from "@litzio/file-commit";
 import { readRequestBody } from "./request-body.ts";
 import { DESKTOP_ORIGIN } from "../shared/desktop-origin.ts";
@@ -26,7 +26,9 @@ function inspect(root: string, file: string, access: FileAccess) {
   for (let current = file; path.relative(root, current); current = path.dirname(current)) {
     if (path.basename(current).startsWith(".") || fs.lstatSync(current).isSymbolicLink()) throw new Error("Hidden file or link.");
   }
-  if (fs.lstatSync(root).isSymbolicLink() || !inside(fs.realpathSync(root), fs.realpathSync(file))) throw new Error("Outside preview folder.");
+  const realRoot = directFileParent(root, access);
+  // Resolve both paths the same way so Windows expands 8.3 aliases on both sides.
+  if (!realRoot || fs.lstatSync(root).isSymbolicLink() || !inside(realRoot, canonicalFilePath(file))) throw new Error("Outside preview folder.");
   accessPath(file, access);
   const stat = fs.lstatSync(file, { bigint: true });
   if (!stat.isFile()) throw new Error("Preview requires a regular file.");
@@ -62,12 +64,14 @@ export function createHtmlPreviews(access: FileAccess, enabled: boolean) {
           if (typeof root !== "string" || typeof requested !== "string" || !isHtmlPreviewFile(requested)) throw new Error();
           const opened = path.resolve(accessPath(root, access));
           const entry = path.resolve(accessPath(requested, access));
+          const directory = path.dirname(entry);
+          if (path.dirname(directory) === directory) return reply(res, 400, { error: "Move the HTML file into a folder, then open it again." });
           const stat = inspect(opened, entry, access);
           if (stat.size > MAX_BYTES) return reply(res, 413, { error: "HTML file is too large." });
           for (const id of scopes.keys()) current(id);
           if (scopes.size >= 128) return reply(res, 429, { error: "Too many HTML previews." });
           const id = randomBytes(16).toString("hex");
-          scopes.set(id, { root: opened, directory: path.dirname(entry), entry, expires: Date.now() + IDLE_MS });
+          scopes.set(id, { root: opened, directory, entry, expires: Date.now() + IDLE_MS });
           return reply(res, 201, { id, url: `http://${id}.localhost:${port}/${encodeURIComponent(path.basename(entry))}`, revision: htmlPreviewRevision(stat) });
         }
         if (req.method === "DELETE") {

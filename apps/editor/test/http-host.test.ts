@@ -1203,6 +1203,44 @@ const rawStatus = (url: string, headers: Record<string, string>) => new Promise<
   req.on("error", reject); req.end();
 });
 
+test("linked files use the exact Explorer entry and recheck replaced parents within Host Roots", async t => {
+  const { a, b, outside, send } = await fixture(t);
+  const lookup = (file: string) => send("/api/linked-file?" + new URLSearchParams({ path: file }));
+  const folder = path.join(a, "links");
+  fs.mkdirSync(folder);
+  const name = "Test #1.DOCX", target = path.join(folder, name);
+  fs.writeFileSync(target, "document");
+  fs.writeFileSync(path.join(b, name), "replacement");
+  const first = await lookup(target);
+  assert.equal(first.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await first.json(), { entry: { name, path: target, kind: "file" } });
+  if (process.platform === "win32") {
+    const alternate = path.join(a, "LINKS", name);
+    assert.deepEqual(await (await lookup(alternate)).json(), { entry: { name, path: alternate, kind: "file" } });
+  }
+  const hidden = path.join(folder, ".hidden.md");
+  fs.writeFileSync(hidden, "secret");
+  for (const file of [folder, hidden, path.join(folder, "missing.md")]) assert.deepEqual(await (await lookup(file)).json(), {});
+  assert.equal((await lookup(path.join(outside, "document.md"))).status, 403);
+  fs.renameSync(folder, path.join(a, "previous"));
+  fs.symlinkSync(b, folder, process.platform === "win32" ? "junction" : "dir");
+  assert.deepEqual(await (await lookup(target)).json(), {});
+});
+
+test("HTML preview refuses a filesystem root before looking up the entry", async t => {
+  const { a, send } = await fixture(t, undefined, true);
+  const root = path.parse(a).root;
+  const entry = path.join(root, "root-report.html");
+  // Give a synthetic root entry real file metadata without writing to the volume root.
+  const { lstatSync, realpathSync } = fs;
+  t.mock.method(fs, "lstatSync", (file: fs.PathLike, options?: fs.StatSyncOptions) =>
+    lstatSync(file === entry ? path.join(a, "document.md") : file, options));
+  t.mock.method(fs, "realpathSync", (file: fs.PathLike) => file === entry ? entry : realpathSync(file));
+  const response = await send("/api/html-preview", "POST", { root, path: entry });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Move the HTML file into a folder, then open it again." });
+});
+
 test("HTML preview serves only its directory and never dispatches Host APIs", async t => {
   const { a, outside, url, send } = await fixture(t);
   const folder = path.join(a, "report");
@@ -1222,7 +1260,8 @@ test("HTML preview serves only its directory and never dispatches Host APIs", as
   fs.writeFileSync(path.join(hidden, "page.html"), "hidden");
   fs.writeFileSync(path.join(nested, "page.html"), "linked");
   fs.writeFileSync(path.join(outside, "page.html"), "outside");
-  for (const [root, entry] of [[a, path.join(hidden, "page.html")], [a, path.join(folder, "linked", "page.html")], [outside, path.join(outside, "page.html")]]) {
+  for (const [root, entry] of [[a, path.join(hidden, "page.html")], [hidden, path.join(hidden, "page.html")],
+    [a, path.join(folder, "linked", "page.html")], [outside, path.join(outside, "page.html")]]) {
     assert.equal((await send("/api/html-preview", "POST", { root, path: entry })).status, 400, entry);
   }
   const register = await send("/api/html-preview", "POST", { root: a, path: entry });
@@ -1261,6 +1300,17 @@ test("HTML preview serves only its directory and never dispatches Host APIs", as
   assert.equal(rejected.status, 403);
   assert.equal((await send("/api/html-preview", "DELETE", { id: preview.id })).status, 204);
   assert.equal((await read("/Report.htm")).status, 404);
+  // A tab opened without a favorite fixes its own directory. Replacing an ancestor
+  // with a link must neither redirect that scope nor allow a fresh registration.
+  const own = await send("/api/html-preview", "POST", { root: nested, path: path.join(nested, "page.html") });
+  assert.equal(own.status, 201);
+  const ownHost = new URL((await own.json() as { url: string }).url).host;
+  assert.equal((await requestPreview("/style.css", { Host: ownHost })).status, 404);
+  const moved = path.join(a, "moved");
+  fs.renameSync(folder, moved);
+  fs.symlinkSync(moved, folder, process.platform === "win32" ? "junction" : "dir");
+  assert.equal((await requestPreview("/page.html", { Host: ownHost })).status, 404);
+  assert.equal((await send("/api/html-preview", "POST", { root: nested, path: path.join(nested, "page.html") })).status, 400);
 });
 const saveBody = (file: string, text = "Edited.") => {
   const loaded = loadDocumentFile(file);
