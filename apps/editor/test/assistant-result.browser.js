@@ -161,6 +161,11 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
     await openWithPanelFocus();
     await openWhileEditing(1440);
   }
+  // An HTML result inside a favorite opens in the isolated preview tab, as before.
+  await panel.getByRole('textbox').focus();
+  await queueOpen('sheet.html');
+  await expect(page.frameLocator('iframe[title="sheet.html"]').getByRole('heading', { name: 'Test HTML', exact: true })).toBeVisible();
+  await closeResult('sheet.html');
   const reportLink = panel.getByRole('link', { name: '보고서 열기', exact: true });
   await reportLink.click();
   await expect(activeDocument(page)).toContainText('Beta.');
@@ -312,6 +317,12 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   refuseOutside = false;
   await queueOpen(assistantFixture.document);
   await expect(activeDocument(page)).toContainText('Ordinary editable content.');
+  // The HTML preview still needs the file's favorite. The window reports it instead of opening the page.
+  await queueOpen(root + sep + 'sheet.html');
+  const htmlNotice = page.locator('.notification-auto').getByText('Open the HTML file’s folder to preview it.', { exact: true });
+  await expect(htmlNotice).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'sheet.html', exact: true })).toHaveCount(0);
+  await page.locator('.notification-auto').getByRole('button', { name: 'Dismiss error', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko');
   await page.getByTestId('theme').selectOption('dark');

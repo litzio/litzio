@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import path from "node:path";
 import type { OpenFileDelivery, OpenFileReceipt } from "../shared/open-file.ts";
-import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
 import { fileEntry } from "./document-reader.ts";
 import { createWindowRequests } from "./window-requests.ts";
@@ -14,10 +13,7 @@ function openableFile(requested: string, access: FileAccess): string {
   const file = accessPath(requested, access);
   const entry = lstatSync(file, { throwIfNoEntry: false });
   if (!entry?.isFile() || path.basename(file).startsWith(".")) throw new Error("The file is missing or cannot be opened.");
-  const canonical = canonicalFilePath(file);
-  // An HTML preview runs the page's scripts. The user opens it from a link or the Explorer.
-  if (isHtmlPreviewFile(canonical)) throw new Error("HTML files are not opened automatically. Link the file so the user can open it.");
-  return canonical;
+  return canonicalFilePath(file);
 }
 
 export function createOpenFileOperation(access: FileAccess, now = Date.now) {

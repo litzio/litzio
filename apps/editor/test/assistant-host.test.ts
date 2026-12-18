@@ -1445,12 +1445,14 @@ test("file open admits Host-checked files to windows without opened folders and 
   assert.deepEqual(open.poll(other, true), document(report), "the most recently visible window receives an unscoped request");
   writeFileSync(path.join(root, ".notes.md"), "hidden\n");
   writeFileSync(path.join(root, "page.html"), "<script>1</script>");
-  writeFileSync(path.join(root, "PAGE.HTM"), "<script>1</script>");
   assert.throws(() => queue(path.join(root, ".notes.md")), /missing or cannot be opened/);
   assert.throws(() => queue(path.join(root, "swap")), /missing or cannot be opened/);
   assert.throws(() => queue(path.join(root, "missing.md")), /missing or cannot be opened/);
-  for (const page of ["page.html", "PAGE.HTM"]) assert.throws(() => queue(path.join(root, page)), /HTML files are not opened automatically/);
+  time++;
   assert.deepEqual(open.poll(other, true), [], "a refusal leaves the window queue untouched");
+  queue(path.join(root, "page.html"));
+  assert.deepEqual(open.poll(other, true), [{ path: canonicalFilePath(path.join(root, "page.html")), beside: false, kind: "file" }],
+    "the window opens an HTML result in its isolated preview tab");
   queue(report);
   time += 30_000;
   assert.deepEqual(open.poll(other, true), [], "the request expires at the TTL");
