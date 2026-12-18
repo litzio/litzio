@@ -226,7 +226,10 @@ export class ProviderConnections {
       try { result.version = await acp.diagnose(); result.connected = true; } catch (error) {
         result.error = (error as Error).message;
         // ACP's auth_required: the CLI runs, but no GitHub account is signed in.
-        if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) result.account = null;
+        if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) {
+          result.account = null;
+          if (process.platform === "win32") result.terminalLogin = true;
+        }
       }
       result.version ??= await acp.installedVersion();
       return Object.assign(result, await this.updates.version("copilot", result.version));

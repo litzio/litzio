@@ -47,7 +47,7 @@ function listsUpdate(bin: string): Promise<boolean> {
 }
 
 /** A run the Host starts for an executable: its own update, its installation or the Copilot sign-in. */
-export type ProviderCliRequest = { action: ProviderCliAction; deviceCode?: boolean };
+export type ProviderCliRequest = { action: ProviderCliAction };
 
 /**
  * Target Host owner of a provider CLI's own runs: updates, installation and sign-in share one run per executable, so
@@ -111,7 +111,7 @@ export class ProviderUpdates {
     if (current?.status === "running") throw new Error(`The ${provider} CLI is busy: its ${current.action ?? "update"} is already running.`);
     const installed = action === "install" ? this.executable(provider) : null;
     if (installed && !vsCodeCopilotShim(installed)) throw new Error(`The ${provider} CLI is already installed on the Host.`);
-    const state: ProviderUpdate = { provider, action, status: "running", startedAt: Date.now(), output: "", ...(action === "login" ? { loginMethod: request.deviceCode ? "device-code" : "browser" } : {}) };
+    const state: ProviderUpdate = { provider, action, status: "running", startedAt: Date.now(), output: "" };
     // The last run stays in daemon memory: reopening the screen shows its progress or result.
     this.runs.set(provider, state);
     void (async () => {
@@ -121,6 +121,21 @@ export class ProviderUpdates {
       finally { state.finishedAt = Date.now(); state.status = succeeded ? "succeeded" : "failed"; }
     })();
     return this.state(provider, action === "login");
+  }
+  /** The user owns the new console. Expand the quoted path once, without cmd startup scripts or delayed expansion. */
+  async openLoginTerminal(provider: ProviderCli) {
+    if (this.closed) throw new Error("The Assistant Host is closing.");
+    if (provider !== "copilot" || process.platform !== "win32") throw new Error("Terminal sign-in requires Copilot on Windows.");
+    if (this.runs.get(provider)?.status === "running") throw new Error("The Copilot CLI is busy.");
+    const bin = this.executable(provider);
+    if (!bin || /["\r\n]/.test(bin)) throw new Error("The CLI was not found on the Host.");
+    // A detached Node child can lack a console. Start-Process creates one with interactive standard handles.
+    const script = `Start-Process -ErrorAction Stop -FilePath $env:ComSpec -ArgumentList '/d /v:off /s /k ""%LITZIO_LOGIN_BIN%" login"'`;
+    await new Promise<void>((resolve, reject) => {
+      execFile(process.env.SystemRoot + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
+        { env: { ...process.env, LITZIO_LOGIN_BIN: bin }, windowsHide: true }, error => error ? reject(error) : resolve());
+    });
+    return { provider, terminalOpened: true };
   }
   /** Ends a running sign-in at a person's request; updates and installation have no cancel. */
   async cancel(provider: ProviderCli) {
@@ -142,7 +157,7 @@ export class ProviderUpdates {
     }
     const bin = this.executable(state.provider);
     if (!bin) { state.error = "The CLI was not found on the Host."; return; }
-    if (state.action === "login") return { bin, args: ["login", ...(state.loginMethod === "device-code" ? ["--device-code"] : [])] };
+    if (state.action === "login") return { bin, args: ["login", "--device-code"] };
     if (!await listsUpdate(bin)) { state.error = "This CLI version has no update command."; return; }
     return { bin, args: ["update"] };
   }
@@ -152,7 +167,12 @@ export class ProviderUpdates {
     if (this.closed) { state.error = "The Host closed before the run started."; return false; }
     if (state.cancelled) return false;
     const { command, shell } = launcher(run.bin);
-    const child = spawn(command, run.args, { shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    const batchLogin = state.action === "login" && shell;
+    const child = spawn(batchLogin ? process.env.ComSpec ?? "cmd.exe" : command,
+      batchLogin ? ["/d", "/v:off", "/s", "/c", '""%LITZIO_LOGIN_BIN%" login --device-code"'] : run.args, {
+        shell: shell && !batchLogin, windowsVerbatimArguments: batchLogin, windowsHide: true, detached: process.platform !== "win32",
+        stdio: ["pipe", "pipe", "pipe"], env: batchLogin ? { ...process.env, LITZIO_LOGIN_BIN: run.bin } : process.env,
+      });
     child.stdin.end();
     let signIn = "";
     const append = (decoder: StringDecoder) => (chunk: Buffer) => {
@@ -161,9 +181,9 @@ export class ProviderUpdates {
       if (state.action === "login") {
         // A sign-in's output carries its one-time code: it is read for that code and not kept as the run's output.
         // The device flow prints where to go and the code; the token itself stays in the CLI's own store.
-        if (state.loginMethod !== "device-code" || state.deviceCode) return;
+        if (state.deviceCode) return;
         signIn = (signIn + text).slice(-OUTPUT_LIMIT);
-        const url = signIn.match(/https:\/\/\S+\/login\/device\b\S*/)?.[0], code = signIn.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/)?.[0];
+        const url = signIn.match(/https:\/\/github\.com\/login\/device(?=\s|$)/)?.[0], code = signIn.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/)?.[0];
         if (url && code) state.deviceCode = { url, code };
         return;
       }

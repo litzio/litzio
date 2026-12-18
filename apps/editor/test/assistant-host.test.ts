@@ -469,7 +469,7 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
     const again = await request("/api/assistant/provider-install", "POST", { provider: "copilot" });
     assert.equal(again.status, 400); assert.match((await again.json() as any).error, /already installed/);
 
-    const login = runCliAsync(["assistant", "provider-login", "copilot", "--device-code", "--host", origin]);
+    const login = runCliAsync(["assistant", "provider-login", "copilot", "--host", origin]);
     for (const deadline = Date.now() + 10_000; !errors.join("").includes("ABCD-1234");) {
       if (Date.now() > deadline) throw new Error("The CLI did not print the device code.");
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -482,10 +482,15 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
     copilot.write({ approved: true });
     assert.equal(await login, 0);
     const receipt = output.pop()!, signedIn = JSON.parse(receipt);
-    assert.deepEqual([signedIn.login.status, signedIn.login.loginMethod, signedIn.loginRequired], ["succeeded", "device-code", true]);
+    assert.deepEqual([signedIn.login.status, signedIn.loginRequired], ["succeeded", true]);
     assert.doesNotMatch(receipt, /ABCD-1234/);
+    const terminal = t.mock.method(agent.updates, "openLoginTerminal", async (provider: string) => ({ provider, terminalOpened: true }));
+    assert.equal(await runCliAsync(["assistant", "provider-login", "copilot", "--terminal", "--host", origin]), 0);
+    assert.deepEqual(JSON.parse(output.pop()!), { provider: "copilot", terminalOpened: true });
+    assert.equal(terminal.mock.callCount(), 1);
+    terminal.mock.restore();
   } finally { stdout.mock.restore(); stderr.mock.restore(); }
-  // A person ends a browser sign-in; the run is not a failure to report.
+  // A person ends a sign-in; the run is not a failure to report.
   copilot.write({ approved: false });
   assert.equal((await request("/api/assistant/provider-login", "POST", { provider: "copilot" })).status, 200);
   const cancelled = await (await request("/api/assistant/provider-login", "DELETE", { provider: "copilot" })).json() as any;

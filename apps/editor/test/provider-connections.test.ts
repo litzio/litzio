@@ -1133,10 +1133,10 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
   assert.throws(() => updates.start("copilot", async () => false, { action: "install" }), /already installed/);
 
   // Sign-in runs the installed executable; nothing else may run on it meanwhile, and a person can end it.
-  updates.start("copilot", async () => { reread++; return false; }, { action: "login", deviceCode: true });
+  updates.start("copilot", async () => { reread++; return false; }, { action: "login" });
   while (!updates.state("copilot", true).deviceCode) await new Promise(resolve => setTimeout(resolve, 20));
   const device = updates.state("copilot", true);
-  assert.deepEqual([device.loginMethod, device.deviceCode, device.output], ["device-code", { url: "https://github.com/login/device", code: "ABCD-1234" }, ""]);
+  assert.deepEqual([device.deviceCode, device.output], [{ url: "https://github.com/login/device", code: "ABCD-1234" }, ""]);
   // The one-time code reaches only the sign-in's own read: not an update check, the cancel receipt or the finished run.
   assert.deepEqual([updates.state("copilot").status, updates.state("copilot").deviceCode], ["running", undefined]);
   assert.throws(() => updates.start("copilot", async () => false), /busy: its login is already running/);
@@ -1149,11 +1149,11 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
   assert.throws(() => process.kill(copilot.read().pid!, 0), /ESRCH/, "the sign-in process is gone");
 
   updates.start("copilot", async () => { reread++; return false; }, { action: "login" });
-  while (copilot.read().args?.length !== 1) await new Promise(resolve => setTimeout(resolve, 20));
+  while (!updates.state("copilot", true).deviceCode) await new Promise(resolve => setTimeout(resolve, 20));
   copilot.write({ approved: true });
   while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
-  const browser = updates.state("copilot", true);
-  assert.deepEqual([browser.status, browser.loginMethod, browser.deviceCode, browser.output, copilot.read().args, reread], ["succeeded", "browser", undefined, "", ["login"], 5]);
+  const signedIn = updates.state("copilot", true);
+  assert.deepEqual([signedIn.status, signedIn.deviceCode, signedIn.output, copilot.read().args, reread], ["succeeded", undefined, "", ["login", "--device-code"], 5]);
 });
 
 test("diagnostic results precede probe exit, but another probe and Host shutdown wait for it", async t => {
