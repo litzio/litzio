@@ -374,6 +374,8 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
     await openFolderPicker(page);
     await page.getByTestId("folder-path").fill(folder);
     await page.getByTestId("folder-open").click();
+    // The tree can render while the closing picker still blocks Ctrl+/.
+    await expect(page.getByTestId("folder-open")).toHaveCount(0);
     await expect(pdf).toBeVisible();
   };
   await closeFolder();
