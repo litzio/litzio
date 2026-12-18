@@ -289,6 +289,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @litzio/cli package
       - run: pnpm --filter @litzio/cli test:packaged
+        if: matrix.group == 'host'
       - run: pnpm browser:test ${{ matrix.scenarios }}
       - name: Upload HTTP browser diagnostics on failure
         if: failure()

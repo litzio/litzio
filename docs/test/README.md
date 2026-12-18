@@ -33,7 +33,7 @@ git diff --check
 
 [업무 흐름 검증](../design/workflows-v1.md#검증)에서 단위 검사와 화면 검사 범위를 확인한다. 기본 `pnpm browser:test workflows`는 Vite에서 실행하며, 빌드된 CLI로 등록하는 변형은 HTTP 모드에서만 실행한다.
 
-PR CI는 품질·Linux browser·Linux HTTP를 실행하며, Windows HTTP·Desktop package/제거·Stable/Beta는 merge queue와 전체 main fallback에서 경로 규칙에 따라 실행한다. 제품 패키지·공용 설정·미분류 경로는 PR에서도 기존 Windows unit 두 묶음을 실행하여 Windows 결함을 queue 진입 전에 차단한다. 문서·정책 allowlist와 SDK Markdown 단독 변경은 선택하지 않는다.  Windows HTTP는 packaged CLI 검사 또는 공용 외부 플러그인 fixture 변경 PR에서도 실행한다. PR의 수동 Windows CI 실행 경로는 없다. Linux unit은 기존 foundation·editor 두 묶음으로 병렬 실행하고 정책·문서·typecheck·build는 quality job이 소유한다.
+PR CI는 품질·Linux browser·Linux HTTP를 실행하며, Windows unit·HTTP·Desktop package/제거·Stable/Beta는 merge queue와 전체 main fallback에서 경로 규칙에 따라 실행한다. Windows HTTP는 packaged CLI 검사 또는 공용 외부 플러그인 fixture 변경 PR에서도 실행한다. PR의 수동 Windows CI 실행 경로는 없다. Linux unit은 기존 foundation·editor 두 묶음으로 병렬 실행하고 정책·문서·typecheck·build는 quality job이 소유한다.
 
 CI quality는 문서 전용 PR과 merge group에서 문서·checker tests, diff/whitespace, issue 정책, AI provenance validator·event commit 검사와 경로 분류 회귀만 실행한다. 제품 테스트·typecheck·Editor build는 생략한다. `node --test scripts/ci-quality-mode.test.mjs scripts/ci-execution-policy.test.mjs`는 PR merge-base diff와 group 전체 base..head diff, 문서·Editor·설치기·lockfile·다중 PR·삭제/rename·diff 실패, main push의 같은 SHA 성공 run 재사용/API 실패 fallback, aggregate와 캐시 갱신 조건을 검증한다. queue head별 CI가 서로 취소되지 않는지도 검사한다. smartquotes 대형 패치 검사는 기본 Core suite에서 분리한 `pnpm --filter @litzio/core test:smartquotes`이며 의존성·patch·parser 경로 변경 때 선택한다. 정확한 allowlist·실행 조건·캐시 key/scope는 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다. 로컬 probe와 PR CI만으로 실제 merge_group 실행을 검증했다고 보고하지 않는다.
 
@@ -52,7 +52,7 @@ pnpm browser:test --shard=1/8         # CI의 8개 shard 중 하나
 
 CI의 8개 shard는 stable 목록을 순환 분배하며 각 시나리오는 전체 shard에서 정확히 한 번 실행된다. `pnpm --filter @litzio/editor exec tsx --test test/browser-fixtures.test.ts`가 누락·중복·빈 shard 없이 분할되는지 검사한다. CI 로그에는 각 shard의 시나리오 배정이 출력되고 실패 artifact는 `editor-browser-ci-logs-1`부터 `editor-browser-ci-logs-8`까지 구분된다. 로컬에서 전체를 분할 실행하려면 `1/8`부터 `8/8`까지 순서대로 실행한다.
 
-2026-11-10 8분할: 기존 순환 배치를 유지한다. 최근 [PR 실행](https://github.com/litzio/litzio/actions/runs/42705604581)과 [queue 실행](https://github.com/litzio/litzio/actions/runs/42707709775)의 동일 96개 시나리오 시간을 8분할로 계산하면 합계는 각각 206.0/244.4/289.1/245.6/281.4/197.0/292.3/206.1초와 217.2/199.7/291.7/199.5/297.7/155.7/298.3/168.6초다. 로그의 반올림과 setup·실행 변동을 제외한 예상치이며 실제 8-shard 성능 보장은 아니다. 최대 약 5분에 준비·종료 예산 60~110초를 더해 목표 6~8분 범위이므로 파일 재배치는 하지 않는다. 새 stable 시나리오도 같은 순환 규칙에 자동 포함된다. Playwright 다운로드 캐시와 매번 Chromium 설치 검증은 유지한다.
+CI와 Desktop 릴리스는 같은 stable 목록을 사용한다. 최근 CI의 시나리오별 실행 시간 중앙값이 긴 순서로 예상 합계가 가장 작은 shard에 배정하고 목록에 교차로 기록한다. Playwright 다운로드 캐시와 매번 Chromium 설치 검증은 유지한다.
 
 runner는 원본 fixture의 scratch 사본을 준비한다. `file-actions`의 실제 파일 삭제·이름 변경은 저장소 밖 OS 임시 폴더의 실행별 사본에서만 실행하며, runner의 `/api/file` guard가 저장소 내부 경로를 거부하는지도 확인한다. runner가 종료될 때 자신이 만든 사본을 정리한다. 테스트 실행을 위해 `apps/editor/document/`나 `apps/editor/test/browser/fixtures/`의 원본을 직접 수정하지 않는다. fixture 자체를 바꾸는 작업이라면 의도한 변경으로 검토하고 관련 regression을 실행한다. Windows에서는 [persistent profile과 session 규칙](../contributing/windows-browser-automation.md)을 따른다. 작업 후 직접 시작한 서버와 세션을 종료한다.
 
@@ -312,9 +312,9 @@ pnpm --filter @litzio/cli test:packaged
 
 The archive test installs outside the checkout with no runtime dependencies and runs Node-only CLI/daemon run, real writes, port conflict and shutdown. The separate HTTP browser scenario starts the built Host with two scratch roots and verifies real Save/Reload, New file/folder, images, dirty/draft guards, revision conflict and SVG script blocking. Do not combine it with Vite scenarios. Windows uses the existing persistent browser profile. `pnpm browser:test http-host --screenshots` saves optional wide/narrow/saved-document manual captures under `tmp/http-host-capture/`. CI runs without this option and uploads only browser failure diagnostics from `tmp/browser-results/`; all DOM and Save/Reload assertions remain enabled.
 
-Windows HTTP는 [CI의 HTTP 시나리오 목록](../../.github/workflows/ci.yml)에 따라 host와 plugins 두 독립 runner에서 실행한다. 각각 package·test:packaged 및 crash recovery를 유지하며 runner별 checkout·fixture·daemon·포트를 공유하지 않는다. Linux는 동일 runner에서 전체 묶음을 실행한다.
+Windows HTTP는 [CI의 HTTP 시나리오 목록](../../.github/workflows/ci.yml)에 따라 host와 plugins 두 독립 runner에서 실행한다. 두 그룹 모두 package와 crash recovery를 실행하며 `test:packaged`는 host에서만 실행한다. runner별 checkout·fixture·daemon·포트를 공유하지 않는다. Linux는 동일 runner에서 전체 묶음을 실행한다.
 
-HTTP boundary tests are included in `pnpm test`; targeted command: `pnpm --filter @litzio/editor exec tsx --test test/http-host.test.ts`. When the HTTP job is selected, CI requires the archive and HTTP browser paths on Windows and Linux. Windows unit/integration coverage, including `file-identity.test.ts`, belongs to the two Desktop unit partitions (together `pnpm test`); `http ⇒ desktop` path selection prevents a coverage gap. PR path selection and full checks on main pushes follow the [Verification matrix](../../CONTRIBUTING.md#verification-matrix), with [ci.yml](../../.github/workflows/ci.yml) as the path-rule source of truth. See [HTTP contract](../design/http-host-v1.md) for scope and deployment limitations.
+HTTP boundary tests are included in `pnpm test`; targeted command: `pnpm --filter @litzio/editor exec tsx --test test/http-host.test.ts`. Each selected OS runs the archive test once and all HTTP browser scenarios. Windows unit/integration coverage, including `file-identity.test.ts`, belongs to the two Desktop unit partitions (together `pnpm test`); the queue selects Desktop whenever HTTP is selected. PR path selection and full checks on main pushes follow the [Verification matrix](../../CONTRIBUTING.md#verification-matrix), with [ci.yml](../../.github/workflows/ci.yml) as the path-rule source of truth. See [HTTP contract](../design/http-host-v1.md) for scope and deployment limitations.
 
 ## Windows Desktop regression
 

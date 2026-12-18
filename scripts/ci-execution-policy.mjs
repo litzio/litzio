@@ -119,10 +119,10 @@ function selectPathJobs(eventName, paths) {
   };
 }
 
-// Unit coverage follows product consumers on both events; packaging stays queue-only.
+// Windows Desktop units and packaging follow the same queue and main selection.
 export function selectJobs(eventName, paths) {
   const jobs = selectPathJobs(eventName, paths);
-  return eventName === 'pull_request' ? { ...jobs, desktop: false } : jobs;
+  return eventName === 'pull_request' ? { ...jobs, desktop: false, windowsUnit: false } : jobs;
 }
 
 export async function successfulQueueRun({ repository, sha, token, apiUrl = 'https://api.github.com', fetchRuns = fetch }) {
