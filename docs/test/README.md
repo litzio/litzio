@@ -33,7 +33,7 @@ git diff --check
 
 [업무 흐름 검증](../design/workflows-v1.md#검증)에서 단위 검사와 화면 검사 범위를 확인한다. 기본 `pnpm browser:test workflows`는 Vite에서 실행하며, 빌드된 CLI로 등록하는 변형은 HTTP 모드에서만 실행한다.
 
-PR CI는 품질·Linux browser·Linux HTTP를 실행하며, Windows unit·HTTP·Desktop package/제거·Stable/Beta는 merge queue와 전체 main fallback에서 경로 규칙에 따라 실행한다. Windows HTTP는 packaged CLI 검사 또는 공용 외부 플러그인 fixture 변경 PR에서도 실행한다. PR의 수동 Windows CI 실행 경로는 없다. Linux unit은 기존 foundation·editor 두 묶음으로 병렬 실행하고 정책·문서·typecheck·build는 quality job이 소유한다.
+PR과 merge queue는 품질과 Linux unit foundation·editor를 실행한다. 변경 경로에 따라 PR은 Linux Editor browser·Linux/Windows HTTP·Windows Desktop 패키지와 제거를, 큐는 Windows unit foundation·editor를 추가한다. 전체 main fallback은 두 이벤트의 검사를 모두 실행한다. PR의 수동 Windows CI 실행 경로는 없다.
 
 CI quality는 문서 전용 PR과 merge group에서 문서·checker tests, diff/whitespace, issue 정책, AI provenance validator·event commit 검사와 경로 분류 회귀만 실행한다. 제품 테스트·typecheck·Editor build는 생략한다. `node --test scripts/ci-quality-mode.test.mjs scripts/ci-execution-policy.test.mjs`는 PR merge-base diff와 group 전체 base..head diff, 문서·Editor·설치기·lockfile·다중 PR·삭제/rename·diff 실패, main push의 같은 SHA 성공 run 재사용/API 실패 fallback, aggregate와 캐시 갱신 조건을 검증한다. queue head별 CI가 서로 취소되지 않는지도 검사한다. smartquotes 대형 패치 검사는 기본 Core suite에서 분리한 `pnpm --filter @litzio/core test:smartquotes`이며 의존성·patch·parser 경로 변경 때 선택한다. 정확한 allowlist·실행 조건·캐시 key/scope는 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다. 로컬 probe와 PR CI만으로 실제 merge_group 실행을 검증했다고 보고하지 않는다.
 
@@ -41,7 +41,7 @@ CI quality는 문서 전용 PR과 merge group에서 문서·checker tests, diff/
 
 ## Browser regression
 
-CI 경로 정책은 `packages/plugin-sdk/**`를 알려진 패키지로 분류한다. Markdown 단독 변경은 제품 quality만 유지하며, 그 외 변경은 품질·Editor browser·HTTP와 queue의 Desktop package·대표 제거를 유지한다. `vite-plugins`가 코드 화면 fixture를 켜고 끄며 화면 코드 fixture를 사용하므로 browser도 실행 소비자다. HTTP에서는 화면 코드·설정·secret·공용 저장을 검사한다. SDK 경로의 전용 변경은 `package.json`을 포함해 업데이트·제거 전수·레이아웃 전수를 선택하지 않는다. 설치 구성 파일의 기존 전체 제거, 혼합 변경의 합집합, unknown·판정 실패의 전체 실행은 유지한다. 이 범위는 PR/group 단독·혼합 정책 테스트와 실제 workflow 집계 선택식 대조로 보호한다.
+CI 경로 정책은 `packages/plugin-sdk/**`를 알려진 패키지로 분류한다. Markdown 단독 변경은 제품 quality만 유지하며, 그 외 변경은 PR의 품질·Editor browser·HTTP·Desktop package·대표 제거와 큐의 품질·단위 시험를 유지한다. `vite-plugins`가 코드 화면 fixture를 켜고 끄며 화면 코드 fixture를 사용하므로 browser도 실행 소비자다. HTTP에서는 화면 코드·설정·secret·공용 저장을 검사한다. SDK 경로의 전용 변경은 `package.json`을 포함해 제거 전수·레이아웃 전수를 선택하지 않는다. 설치 구성 파일의 기존 전체 제거, 혼합 변경의 합집합, unknown·판정 실패의 전체 실행은 유지한다. 이 범위는 PR/group 단독·혼합 정책 테스트와 실제 workflow 집계 선택식 대조로 보호한다.
 
 ```bash
 pnpm editor                          # 별도 터미널, 개발 서버
@@ -314,11 +314,11 @@ The archive test installs outside the checkout with no runtime dependencies and 
 
 Windows HTTP는 [CI의 HTTP 시나리오 목록](../../.github/workflows/ci.yml)에 따라 host와 plugins 두 독립 runner에서 실행한다. 두 그룹 모두 package와 crash recovery를 실행하며 `test:packaged`는 host에서만 실행한다. runner별 checkout·fixture·daemon·포트를 공유하지 않는다. Linux는 동일 runner에서 전체 묶음을 실행한다.
 
-HTTP boundary tests are included in `pnpm test`; targeted command: `pnpm --filter @litzio/editor exec tsx --test test/http-host.test.ts`. Each selected OS runs the archive test once and all HTTP browser scenarios. Windows unit/integration coverage, including `file-identity.test.ts`, belongs to the two Desktop unit partitions (together `pnpm test`); the queue selects Desktop whenever HTTP is selected. PR path selection and full checks on main pushes follow the [Verification matrix](../../CONTRIBUTING.md#verification-matrix), with [ci.yml](../../.github/workflows/ci.yml) as the path-rule source of truth. See [HTTP contract](../design/http-host-v1.md) for scope and deployment limitations.
+HTTP boundary tests are included in `pnpm test`; targeted command: `pnpm --filter @litzio/editor exec tsx --test test/http-host.test.ts`. Each selected OS runs the archive test once and all HTTP browser scenarios. Windows unit/integration coverage, including `file-identity.test.ts`, belongs to the two Desktop unit partitions (together `pnpm test`); PRs select Desktop packaging whenever HTTP is selected. PR path selection and full checks on main pushes follow the [Verification matrix](../../CONTRIBUTING.md#verification-matrix), with [ci-execution-policy.mjs](../../scripts/ci-execution-policy.mjs) as the path-rule source of truth. See [HTTP contract](../design/http-host-v1.md) for scope and deployment limitations.
 
 ## Windows Desktop regression
 
-Windows Desktop CI는 artifact 전달 없는 독립 Windows runner에서 unit foundation·editor 두 묶음, Stable update, Beta update, package+verify+packaged+uninstall을 실행한다. job 선택 조건과 실행 이벤트는 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다. Published 0.0.4 Stable은 릴리스 전 검사에만 남기고, 모든 release 모드에서 Published·Stable·Beta·전체 제거를 실행해 게시를 차단한다. 필수 aggregate는 선택된 모든 job의 성공을 요구한다. 진단 artifact는 job별 고유 이름을 사용한다.
+Windows Desktop 패키지·자산 검증·packaged 회귀·제거는 PR에서, Windows 단위 시험 두 묶음은 큐에서 경로에 따라 실행한다. [Verification matrix](../../CONTRIBUTING.md#verification-matrix)에 따라 전체 main fallback은 양쪽을 실행한다. 모든 릴리스 모드에서 공개 Stable 0.0.4 기반 갱신과 같은 소스의 Stable·Beta 갱신, 전체 제거의 성공을 요구한다.
 
 공개 0.0.4 Stable fixture는 `GH_TOKEN`이 있으면 GitHub Releases asset API에 인증하여 다운로드하고, 토큰이 없으면 공개 URL을 사용한다. 두 경로 모두 기존 크기·SHA-256·업데이트 SHA-512 검증과 HTTP 504 재시도 횟수를 유지한다. 인증 여부와 요청 URL은 Actions 로그에 남기며 토큰은 출력하지 않는다. 다운로드 캐시의 실제 경로·키·main 저장 정책은 [Verification matrix](../../CONTRIBUTING.md#verification-matrix)를 따른다.
 
@@ -518,7 +518,7 @@ offline 설치·shim·Node 문서 명령과 실행 Host의 SDK/화면·두 Root 
 
 `packages/cli/test/packaged.test.ts`는 오프라인 npm 설치·설치된 shim·Node CLI·Host 기동·외부 플러그인 dependencies/bundle·두 Root 저장·종료·정리의 단계 시간을 JSON으로 출력한다. npm의 idealTree/unpack/install 시간도 출력하며 경로·설정값은 기록하지 않는다. 실제 npm tarball 설치와 shim 및 외부 라이브러리의 offline bundle 보호는 유지한다. 의존성을 테스트 프로젝트에 먼저 선언해 npm의 중복 tarball manifest 해석을 피한다. 로컬 측정에서 `LITZIO_PACKAGED_RETAIN=1`은 검증 자료 폴더만 보존하며 제품 검사를 생략하지 않는다.
 
-이 테스트 또는 `test/helpers/external-plugin.ts`가 바뀌면 `prWindowsPackaged` 경로 규칙이 기존 Windows HTTP host/plugins 두 job을 PR에서도 선택한다. 일반 PR의 Windows·Desktop 지연과 merge queue 검사는 유지하며 aggregate도 같은 선택식을 사용한다. 새 수동 workflow는 없다.
+이 테스트와 `test/helpers/external-plugin.ts` 변경도 일반 HTTP 경로 규칙을 따른다. PR의 Windows HTTP host·plugins 두 job과 필수 집계는 Linux HTTP와 같은 선택 값을 사용한다.
 
 포함 npm의 압축 배포 후 packaged 검사는 일반 Host 기동에서 npm cache가 생성되지 않고, 외부 라이브러리 설치 시에만 Host 데이터의 cache가 준비됨을 함께 확인한다. 배포물에는 npm 디렉터리 없이 npm.tar.gz가 있어야 한다. 단위 검사는 동시 게시·cache 재사용·부분 archive 실패·이전 staging 잔재 무시·archive 변경을 보호하며 실제 offline npm 설치/bundle 검사를 대체하지 않는다.
 
