@@ -207,14 +207,18 @@ Both use **Open in File Explorer** / **파일 탐색기에서 열기** in the pr
 Vite and HTTP omit these commands.
 
 Main accepts only the primary window's bundled main frame. Each request requires
-an absolute local path. Windows checks the drive type before descending and rejects
-reparse points, UNC/device paths and alternate data streams. Main checks the type
-and physical identity of the target and its ancestors before and after the connected
+an absolute local path. Windows rejects UNC/device paths and alternate data streams.
+PowerShell checks only the drive type. Main uses Node to reject junctions and symbolic
+links before descending and refuses a real path that differs from the requested path.
+A Cloud Files placeholder such as a OneDrive folder can carry the reparse attribute
+and still resolve to the same local path. Main checks the type and physical
+identity of the target and its ancestors before and after the connected
 daemon lists the directory (the parent for a file). The requested directory and its
 physical ID must match the reply. A newer request, navigation, renderer loss or
 connection change invalidates pending work. No favorite membership is required.
 
-Main passes an existing local directory's canonical path to `shell.openPath`.
+Main rechecks directory type and identity immediately before passing the canonical
+path to `shell.openPath`. The OS consumes the path separately from this check.
 For a regular file it passes the canonical path to `shell.showItemInFolder` to
 select the file in its containing folder without executing it. Rejected calls
 and folder-open error strings produce localized, target-specific Editor notices.
