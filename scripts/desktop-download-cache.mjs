@@ -1,4 +1,4 @@
-// CI download cache configuration and master-only warming; never package or install the product.
+// CI download cache configuration and main-only warming; never package or install the product.
 import { createRequire } from 'node:module';
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';

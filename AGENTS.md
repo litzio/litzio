@@ -46,7 +46,7 @@
 ## Repository map
 
 - [docs/README.md](docs/README.md) — 문서의 진입점. ADR·설계 계약·리뷰·기여 안내의 목록과 문서별 상태·권위를 둔다.
-- `docs/spikes/` — 스파이크 코드는 `spike/*` 브랜치와 태그에만 두며 master에 병합하거나 PR로 올리지 않는다. 새 작업을 계획할 때 [색인](docs/spikes/README.md)에서 관련 스파이크를 먼저 확인하고, 스파이크를 진행할 때는 [스파이크 규칙](docs/spikes/README.md#스파이크를-진행하는-에이전트의-규칙)을 따른다.
+- `docs/spikes/` — 스파이크 코드는 `spike/*` 브랜치와 태그에만 두며 main에 병합하거나 PR로 올리지 않는다. 새 작업을 계획할 때 [색인](docs/spikes/README.md)에서 관련 스파이크를 먼저 확인하고, 스파이크를 진행할 때는 [스파이크 규칙](docs/spikes/README.md#스파이크를-진행하는-에이전트의-규칙)을 따른다.
 - `patches/` — 고정한 의존성의 로컬 패치. 사유와 제거 조건은 [패치 등록부](docs/contributing/dependency-patches.md)에 둔다.
 - `packages/core/` — Litzio의 headless document engine. 문서의 parse, semantic operations, structural validation, canonical serialization을 소유한다.
 - `packages/core/src/myst/` — MyST 파싱·직렬화 구현의 경계. MyST 전용 파싱·직렬화 로직은 이 안에 둔다. Core의 다른 모듈은 이 경계의 타입과 함수를 참조할 수 있다.
@@ -106,7 +106,7 @@ machine-readable provenance trailers.
 Exception: merge commits created by GitHub's merge queue are platform-generated
 and carry no AI trailers. Provenance stays in the PR's own commits, which the
 validator checks on `pull_request`. Manually authored merges by an AI agent
-(for example, merging master into a PR branch) still require the trailers below.
+(for example, merging main into a PR branch) still require the trailers below.
 
 Required:
 

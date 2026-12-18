@@ -6,7 +6,7 @@
 
 1. [AGENTS.md](../../AGENTS.md): 저장소 전체의 작업·구현 제약.
 2. Accepted ADRs: 승인된 아키텍처 결정.
-3. Implemented design documents: 현재 master의 동작·인터페이스 계약.
+3. Implemented design documents: 현재 main의 동작·인터페이스 계약.
 4. Code and tests: 실행 가능한 구현과 회귀 근거.
 5. Reviews and spikes: 당시 조사·검토·실험의 역사적 근거. 현재 요구사항이 아니다.
 6. [README](../../README.md): 제품 개요와 진입점.
@@ -20,7 +20,7 @@
 | Draft | 논의 중이며 현재 구현 계약이 아님 |
 | Proposed | 소유자의 최종 ADR 수락을 기다리는 아키텍처 제안 |
 | Accepted | 승인된 architecture decision |
-| Implemented | 현재 master behavior를 설명하는 계약 |
+| Implemented | 현재 main behavior를 설명하는 계약 |
 | Historical | 당시 조사·검토·실험 기록이며 현재 요구사항이 아님 |
 | Superseded | 다른 문서로 대체됨. 후속 문서를 반드시 링크 |
 

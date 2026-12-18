@@ -115,23 +115,23 @@ test("manual release modes accept unsigned Stable and Beta but reject unsafe tag
   assert.throws(() => releaseMode("publish", "v1.0.0"));
 });
 
-test("preflight accepts only an existing, version-matched tag in the captured master history", () => {
+test("preflight accepts only an existing, version-matched tag in the captured main history", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-release-git-")); roots.push(root);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  git("init", "-b", "master"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
+  git("init", "-b", "main"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
   mkdirSync(path.join(root, "apps/desktop"), { recursive: true });
   writeFileSync(path.join(root, "apps/desktop/package.json"), '{"version":"0.0.1-beta.2"}');
   git("add", "."); git("commit", "-m", "Fixture"); git("tag", "-a", "v0.0.1-beta.2", "-m", "Fixture tag");
-  const master = git("rev-parse", "HEAD");
+  const main = git("rev-parse", "HEAD");
   git("tag", "v0.0.1-beta.3");
-  git("switch", "-c", "other"); writeFileSync(path.join(root, "other.txt"), "other"); git("add", "."); git("commit", "-m", "Other fixture"); git("tag", "v0.0.1-beta.4"); git("switch", "master");
+  git("switch", "-c", "other"); writeFileSync(path.join(root, "other.txt"), "other"); git("add", "."); git("commit", "-m", "Other fixture"); git("tag", "v0.0.1-beta.4"); git("switch", "main");
   const origin = path.join(root, "origin.git"); git("clone", "--bare", root, origin); git("remote", "add", "origin", origin);
-  assert.equal(resolveRelease(root, "v0.0.1-beta.2", "unsigned", master).commit, master);
-  assert.throws(() => resolveRelease(root, "v0.0.1-beta.9", "unsigned", master));
-  assert.throws(() => resolveRelease(root, "v0.0.1-beta.3", "unsigned", master), /package version differ/);
-  assert.throws(() => resolveRelease(root, "v0.0.1-beta.4", "unsigned", master), /trusted master history/);
+  assert.equal(resolveRelease(root, "v0.0.1-beta.2", "unsigned", main).commit, main);
+  assert.throws(() => resolveRelease(root, "v0.0.1-beta.9", "unsigned", main));
+  assert.throws(() => resolveRelease(root, "v0.0.1-beta.3", "unsigned", main), /package version differ/);
+  assert.throws(() => resolveRelease(root, "v0.0.1-beta.4", "unsigned", main), /trusted main history/);
   git("--git-dir", origin, "update-ref", "-d", "refs/tags/v0.0.1-beta.2");
-  assert.throws(() => resolveRelease(root, "v0.0.1-beta.2", "unsigned", master), /Remote release tag/);
+  assert.throws(() => resolveRelease(root, "v0.0.1-beta.2", "unsigned", main), /Remote release tag/);
   writeFileSync(path.join(root, "apps/desktop/package.json"), '{"version":"0.0.1"}');
   git("add", "."); git("commit", "-m", "Stable fixture"); git("tag", "v0.0.1"); git("tag", "v0.0.2");
   git("push", "origin", "--tags");

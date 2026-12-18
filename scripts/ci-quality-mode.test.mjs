@@ -160,7 +160,7 @@ test('release browser shards match CI while preserving trusted checkout and publ
   assert.equal(diagnostics.with.path, ci.jobs.browser.steps.find(step => step.uses?.startsWith('actions/upload-artifact@')).with.path);
   assert.deepEqual(publish.needs, ['preflight', 'browser', 'build']);
   // No status function overrides Actions' implicit success() gate for all matrix jobs.
-  assert.equal(publish.if, "inputs.mode != 'verify' && github.ref == 'refs/heads/master'");
+  assert.equal(publish.if, "inputs.mode != 'verify' && github.ref == 'refs/heads/main'");
 });
 
 // These expressions use the JS-compatible subset of Actions expressions.

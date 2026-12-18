@@ -306,7 +306,7 @@ Host는 확인 성공을 표시하지 않고 조회를 끝낸다. 전체 쓰기�
 저장하며 CLI에는 집계만 반환한다. 규칙 수정으로 집계를 다시 시작할 때 저장소의 규칙
 버전을 올린다. 현재 규칙 버전 9에는 [숫자에 인접한 달러 구분자의 읽기·쓰기 규칙](document-support-v1.md#canonical-output-and-compatibility)이 반영되어 있다([#2076](https://github.com/litzio/litzio/issues/2076)). 코드 펜스의 언어 뒤 정보를 정규 원문과 인접 블록의 의미 비교에 포함하고, 변경 블록 또는 인접 구간에서 원문 손실이 감지되면 전체 저장 경로로 넘어간다([#2070](https://github.com/litzio/litzio/issues/2070)). 코드 펜스 정보가 있는 문서도 정규 바이트 기준을 충족하면 집계한다. [#1986](https://github.com/litzio/litzio/issues/1986)의 종료 조건을 채우면
 `verify-local-write` 확인·교정·알림·CLI·집계와 이 임시 계약을 걷어낸다. CI에서는
-기존 씨앗 고정 사례 112건과 머리말 사례 12건, 코드 펜스 인접 사례 6건을 대조한다. 릴리스 준비 때 전체 대조를 master에서
+기존 씨앗 고정 사례 112건과 머리말 사례 12건, 코드 펜스 인접 사례 6건을 대조한다. 릴리스 준비 때 전체 대조를 main에서
 `pnpm exec tsx packages/core/test/local-write-corpus.ts`로 수동 실행해 불일치가 0건인지
 확인한다. 대조 검사는 뒤따르는 확인을 걷어낸 뒤에도 유지한다.
 

@@ -26,7 +26,7 @@ function queueConflictProblems(pr, head) {
   let queued;
   try {
     const pages = JSON.parse(gh(['api', 'graphql', '--paginate', '--slurp', '-f',
-      'query=query($endCursor:String){repository(owner:"litzio",name:"litzio"){mergeQueue(branch:"master"){entries(first:100,after:$endCursor){nodes{pullRequest{number headRefOid}} pageInfo{hasNextPage endCursor}}}}}']));
+      'query=query($endCursor:String){repository(owner:"litzio",name:"litzio"){mergeQueue(branch:"main"){entries(first:100,after:$endCursor){nodes{pullRequest{number headRefOid}} pageInfo{hasNextPage endCursor}}}}}']));
     queued = pages.flatMap(page => page.data.repository.mergeQueue.entries.nodes)
       .map(entry => entry.pullRequest).filter(entry => entry.number !== pr);
   } catch (error) {
@@ -36,7 +36,7 @@ function queueConflictProblems(pr, head) {
   }
 
   if (!queued.length) {
-    console.error('merge queue: no other PRs on master');
+    console.error('merge queue: no other PRs on main');
     return [];
   }
 
@@ -106,9 +106,9 @@ if (enqueue && !reviewDecision(readFileSync(noteFile, 'utf8'), view.headRefOid))
   problems.push('note must start with the CONTRIBUTING approval block for the current Head SHA');
 }
 if (view.state !== 'OPEN') problems.push(`PR is ${view.state}`);
-if (view.baseRefName !== 'master') problems.push(`base is ${view.baseRefName}, not master`);
+if (view.baseRefName !== 'main') problems.push(`base is ${view.baseRefName}, not main`);
 if (view.isDraft) problems.push('PR is a draft (run `gh pr ready` first)');
-if (view.mergeable === 'CONFLICTING') problems.push('PR conflicts with master');
+if (view.mergeable === 'CONFLICTING') problems.push('PR conflicts with main');
 
 const checks = view.statusCheckRollup ?? [];
 problems.push(...ciProblems(checks));
@@ -123,13 +123,13 @@ if (view.state !== 'OPEN') {
   console.log(JSON.stringify({ pr, head: view.headRefOid, problems }, null, 2));
   process.exit(1);
 }
-git(['fetch', '-q', 'origin', 'master', view.headRefName]);
+git(['fetch', '-q', 'origin', 'main', view.headRefName]);
 const fetched = git(['rev-parse', `refs/remotes/origin/${view.headRefName}`]);
 if (fetched !== view.headRefOid) problems.push(`remote branch ${fetched} differs from PR head ${view.headRefOid}`);
 else {
   // Reuse the repository's own provenance validator instead of re-implementing trailer rules.
   const { validateRange } = await import(pathToFileURL(path.join(root, 'scripts', 'commit-provenance.mjs')).href);
-  const base = git(['merge-base', 'refs/remotes/origin/master', view.headRefOid]);
+  const base = git(['merge-base', 'refs/remotes/origin/main', view.headRefOid]);
   try { validateRange(base, view.headRefOid, root); } catch (error) { problems.push(`provenance: ${error.message}`); }
 }
 

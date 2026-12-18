@@ -144,7 +144,7 @@ export async function successfulQueueRun({ repository, sha, token, apiUrl = 'htt
 }
 
 export async function executionPolicy(eventName, event, { sha, repository, token, apiUrl, fetchRuns, git } = {}) {
-  if (eventName === 'push' && event.ref === 'refs/heads/master') {
+  if (eventName === 'push' && event.ref === 'refs/heads/main') {
     try {
       const run = await successfulQueueRun({ sha, repository, token, apiUrl, fetchRuns });
       if (run) {

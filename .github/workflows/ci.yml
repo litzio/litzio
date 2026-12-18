@@ -6,7 +6,7 @@ on:
     types: [checks_requested]
   push:
     branches:
-      - master
+      - main
 
 permissions:
   contents: read
@@ -536,7 +536,7 @@ jobs:
           retention-days: 7
 
   cache-warm:
-    name: Refresh master dependency caches (${{ matrix.os }})
+    name: Refresh main dependency caches (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.reused == 'true'
     runs-on: ${{ matrix.os }}

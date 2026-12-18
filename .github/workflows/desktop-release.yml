@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing trusted master tag matching the Desktop version (vX.Y.Z[-beta.N])
+        description: Existing trusted main tag matching the Desktop version (vX.Y.Z[-beta.N])
         required: true
         type: string
       mode:
@@ -26,14 +26,14 @@ concurrency:
 
 jobs:
   preflight:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 5
     outputs:
       commit: ${{ steps.tag.outputs.commit }}
       version: ${{ steps.tag.outputs.version }}
     steps:
-      # Execute the controller from the dispatch master commit, never unverified tag code.
+      # Execute the controller from the dispatch main commit, never unverified tag code.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.22.3
-      - name: Validate mode, existing tag, master ancestry and package version
+      - name: Validate mode, existing tag, main ancestry and package version
         id: tag
         shell: pwsh
         env:
@@ -177,7 +177,7 @@ jobs:
           retention-days: 14
 
   publish:
-    if: inputs.mode != 'verify' && github.ref == 'refs/heads/master'
+    if: inputs.mode != 'verify' && github.ref == 'refs/heads/main'
     needs: [preflight, browser, build]
     runs-on: windows-latest
     timeout-minutes: 15
