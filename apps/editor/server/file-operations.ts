@@ -245,7 +245,8 @@ export async function duplicateFile(request: DuplicateFileRequest, access: FileA
     try {
       return await copySavedFile(file, destination, realTarget => {
         parent.check();
-        if (path.dirname(realTarget) !== parent.real) throw new FileAccessError();
+        // The staging path may retain a Windows short name or alternate casing.
+        if (canonicalFilePath(path.dirname(realTarget)) !== parent.real) throw new FileAccessError();
         const current = fs.lstatSync(assertOwner(request, owner, access), { bigint: true });
         if (current.size !== owner.size || current.mtimeNs !== owner.mtimeNs || current.ctimeNs !== owner.ctimeNs) throw new FileChangedError(file);
       }, access);

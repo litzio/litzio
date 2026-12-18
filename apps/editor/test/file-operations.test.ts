@@ -452,6 +452,13 @@ test("duplicate copies saved bytes to the next free copy name without overwritin
   assert.equal(fs.existsSync(copy("회로 (사본 6).litzsim")), false);
   fs.writeFileSync(copy("Makefile"), "all:");
   assert.equal((await duplicateFile({ root, path: copy("Makefile") }, access)).path, copy("Makefile (사본)"));
+  if (process.platform === "win32") {
+    // Exercise a noncanonical parent spelling even when TEMP does not use an 8.3 alias.
+    const alias = path.join(base, "ROOT", "Makefile");
+    const duplicate = await duplicateFile({ root, path: alias }, access);
+    assert.equal(duplicate.path, path.join(base, "ROOT", "Makefile (사본 2)"));
+    assert.equal(fs.readFileSync(copy("Makefile (사본 2)"), "utf8"), "all:");
+  }
   const outside = path.join(base, "outside.md"); fs.writeFileSync(outside, "outside");
   await assert.rejects(duplicateFile({ root, path: outside }));
   await assert.rejects(duplicateFile({ root: base, path: outside }, access));
