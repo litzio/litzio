@@ -41,7 +41,8 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
       :React.createElement(ui.DocumentView,document);
     return React.createElement(ui.ScreenLayout,{description:'Correct the converted document in place.',status,actions:React.createElement(ui.Button,{onClick:()=>setReload(value=>value+1)},'Read again')},body);
   }}`;
-  await page.route('**/api/plugin-screens', route => route.fulfill({json: {screens: [{plugin: 'fixture.import', id: 'compare', entry: 'screen.jsx', title: 'Compare', icon: 'Columns2', primary: true, code: code(), codeRevision: String(codeRevision)}], receipt: {outcome: 'success'}}}));
+  const screenCatalog = route => route.fulfill({json: {screens: [{plugin: 'fixture.import', id: 'compare', entry: 'screen.jsx', title: 'Compare', icon: 'Columns2', primary: true, code: code(), codeRevision: String(codeRevision)}], receipt: {outcome: 'success'}}});
+  await page.route('**/api/plugin-screens', screenCatalog);
   const folder = [root, 'content-edit'].join(separator);
   const open = async () => {
     codeRevision++;
@@ -289,6 +290,85 @@ async (page, {expect, screenshots, pluginFixture, viewChange}) => {
     release();
     await expect.poll(lastEdit).toMatchObject({state: 'clean'});
     await page.unroute('**/api/document');
+  }
+
+  // Closing the opened folder keeps the view (#2662): its fixed Host checks the file, so a Save in
+  // progress, later edits, a conflict and Read again continue for a document outside the folders.
+  const sidebarDocument = page.getByTestId('sidebar').getByRole('treeitem', {name: 'content.md', exact: true});
+  const closeFolder = async () => {
+    await page.locator('.sidebar').getByRole('button', {name: 'More actions', exact: true}).first().click();
+    await page.getByRole('menuitem', {name: 'Close folder', exact: true}).click();
+    await expect(sidebarDocument).toHaveCount(0);
+  };
+  const markEditor = target => target.evaluate(node => { node.dataset.sameEditor = 'yes'; });
+  await markEditor(editor);
+  let releaseSave;
+  const heldSave = new Promise(resolve => { releaseSave = resolve; });
+  const holdSave = async route => { if (route.request().method() === 'POST') await heldSave; await route.continue(); };
+  await page.route('**/api/document', holdSave);
+  await paragraph('Closing paragraph').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Saved while closing.');
+  await paragraph('The first paragraph').click();
+  await expect.poll(lastEdit).toMatchObject({state: 'saving'});
+  await closeFolder();
+  releaseSave();
+  await expect.poll(lastEdit).toMatchObject({state: 'clean'});
+  await page.unroute('**/api/document', holdSave);
+  expect(await disk()).toContain('Saved while closing.');
+  await expect(editor).toHaveAttribute('data-same-editor', 'yes');
+  await paragraph('Closing paragraph').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Outside the folders.');
+  await paragraph('The first paragraph').click();
+  await expect.poll(disk).toContain('Saved while closing. Outside the folders.');
+  pluginFixture.writeContentEditDocument('content.md', (await disk()).replace('Changed by another program.', 'Changed again elsewhere.'));
+  await paragraph('Closing paragraph').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Conflict outside.');
+  await paragraph('The first paragraph').click();
+  await expect.poll(lastEdit).toMatchObject({state: 'conflict'});
+  await workspace.getByTestId('document-view-conflict').getByRole('button', {name: 'Read again (discard edits)', exact: true}).click();
+  await expect(paragraph('Changed again elsewhere.')).toBeVisible();
+  await expect(paragraph('Conflict outside.')).toHaveCount(0);
+  const loads = () => page.evaluate(() => globalThis.__viewStates.filter(value => value.state === 'loading').length);
+  const loadsBefore = await loads();
+  await workspace.getByRole('button', {name: 'Read again', exact: true}).click();
+  await expect.poll(loads).toBe(loadsBefore + 1);
+  const outsideRevision = (await read(documentPath)).revision;
+  await expect.poll(() => page.evaluate(() => globalThis.__viewStates.at(-1))).toMatchObject({revision: outsideRevision});
+  await expect(view).not.toHaveAttribute('data-state', 'error');
+  // A moved screen follows the main window's folders: closing them reaches it during composition.
+  await open();
+  await page.context().route('**/api/plugin-screens', screenCatalog);
+  try {
+    await page.getByRole('tab', {name: 'Compare', exact: true}).click({button: 'right'});
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('menuitem', {name: 'Move to new window', exact: true}).click();
+    const child = await popup;
+    const childContent = child.getByRole('region', {name: 'Converted document content', exact: true});
+    const childEditor = childContent.locator('.document-editor');
+    const childParagraph = text => childContent.locator('p').filter({hasText: text}).first();
+    await childParagraph('Closing paragraph').click();
+    await markEditor(childEditor);
+    await child.keyboard.press('End');
+    const composing = () => childEditor.evaluate(node => node.editor.view.composing);
+    const childIme = await child.context().newCDPSession(child);
+    await childIme.send('Input.imeSetComposition', {text: 'ㄷ', selectionStart: 1, selectionEnd: 1});
+    await expect.poll(composing).toBe(true);
+    await closeFolder();
+    expect(await composing()).toBe(true);
+    await childIme.send('Input.imeSetComposition', {text: '닫', selectionStart: 1, selectionEnd: 1});
+    await childIme.send('Input.insertText', {text: '닫'});
+    await childIme.detach();
+    await childParagraph('The first paragraph').click();
+    await expect.poll(disk).toContain('Outside the folders.닫');
+    expect((await disk()).match(/닫/g)).toHaveLength(1);
+    await expect(childEditor).toHaveAttribute('data-same-editor', 'yes');
+    await child.getByRole('tab', {name: 'Compare', exact: true}).click({button: 'right'});
+    await Promise.all([child.waitForEvent('close'), child.getByRole('menuitem', {name: 'Return to main window', exact: true}).click()]);
+  } finally {
+    await page.context().unroute('**/api/plugin-screens', screenCatalog);
   }
 
   // Save completes endnotes from their references: removing the only reference would remove its

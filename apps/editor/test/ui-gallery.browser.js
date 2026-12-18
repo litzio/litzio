@@ -738,11 +738,6 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect.poll(()=>documentView.locator('.table-scroll').evaluate(node=>node.scrollLeft)).toBeGreaterThan(0);
   await expect.poll(()=>page.getByTestId('document-view-highlight').evaluate(node=>{const cell=node.getBoundingClientRect(),scroll=node.closest('.screen-document-view').querySelector('.table-scroll').getBoundingClientRect();return cell.left>=scroll.left&&cell.right<=scroll.right;})).toBe(true);
   expect(await documentView.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
-  const reads=await page.getByLabel('Document reads',{exact:true}).textContent();
-  await page.getByRole('button',{name:'Toggle unrelated folder',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Toggle unrelated folder',exact:true})).toHaveAttribute('aria-pressed','true');
-  await expect(page.locator('.screen-document-view')).toHaveAttribute('data-state','ready');
-  await expect(page.getByLabel('Document reads',{exact:true})).toHaveText(reads);
   const sourcePassages=page.getByRole('region',{name:'Source passages',exact:true});
   await sourcePassages.hover();await page.mouse.wheel(0,600);
   await expect(page.getByTestId('document-view-highlight')).toHaveCount(0);

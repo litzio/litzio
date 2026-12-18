@@ -1679,8 +1679,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await workspace.getByRole('button',{name:'Missing document',exact:true}).click();
   await expect(workspace.locator('output')).toHaveText('Failed');
   await expect(workspace.locator('.screen-document-view [role="alert"]')).toBeVisible();
+  // The opened folders do not bound the view; the Host's roots still refuse the path (#2662).
   await workspace.getByRole('button',{name:'Outside folder',exact:true}).click();
-  await expect(workspace.locator('.screen-document-view')).toContainText("inside this screen's opened folders");
+  await expect(workspace.locator('output')).toHaveText('Failed');
+  await expect(workspace.locator('.screen-document-view')).toContainText('outside the allowed folders');
   await expect(preview).toHaveCount(0);
   documentMode=false;revision++;
   await expect(workspace.getByRole('button',{name:'Load measurements',exact:true})).toBeVisible();
