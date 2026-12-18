@@ -72,6 +72,8 @@ export type AssistantQuestionRecord = AssistantUserInput & {
 };
 export type AssistantConversationTurn = { id: string; status: string; items: AssistantConversationItem[]; error?: string };
 export type AssistantConversation = AssistantConversationInfo & { turns: AssistantConversationTurn[]; userInput?: AssistantUserInput; model: string; reasoningEffort: string;
+  /** Unavailable location hints from the last send, kept only in the live conversation. */
+  skippedFolders?: string[];
   copilot?: AiCopilotOptions;
   copilotUsage?: { cost?: { amount: number; currency: string }; prompt?: { totalTokens: number; inputTokens: number; outputTokens: number; thoughtTokens?: number | null; cachedReadTokens?: number | null; cachedWriteTokens?: number | null } };
   tokenUsage?: { used: number; limit: number | null } };

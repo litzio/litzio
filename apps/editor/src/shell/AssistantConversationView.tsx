@@ -20,7 +20,7 @@ import "./assistant.css";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { AssistantAnswer } from "./AssistantAnswer.tsx";
 import { FolderDialog } from "./FolderDialog.tsx";
-import { browseInsideRoots } from "./folder-requests.ts";
+import { browseHostFolder, browseInsideRoots, folderPlaces } from "./folder-requests.ts";
 import { splitDocumentPath } from "./document-path.ts";
 import { isScreenPath } from "../views/screen-path.ts";
 import type { FolderPlace } from "../../shared/document-protocol.ts";
@@ -221,11 +221,14 @@ export function useAssistantConversationView({ client, request, list, open, conv
   }, [referenceRequest, onReferenceConsumed]);
   const [choosingFile, setChoosingFile] = useState(false);
   const fileButton = useRef<HTMLButtonElement>(null), filePicked = useRef(false);
-  const folderKey = folders.join("\n");
-  // Same range as the explorer: files inside the opened folders, never another place on the Host.
-  const browseFiles = useCallback((path: string) => browseInsideRoots(folders, path, client), [folderKey, client]);
-  const fileRoots = useCallback(async (): Promise<FolderPlace[]> => folders.map(path => ({ kind: "root", name: pathName(path), path })), [folderKey]);
-  const fileStart = documentPath && isScreenPath(documentPath, folders) ? splitDocumentPath(documentPath).directory : folders[0] ?? "";
+  const fileLimits = ready && !target && permissionMode === "full-access" ? undefined : folders;
+  const folderKey = fileLimits?.join("\n");
+  const browseFiles = useCallback((path: string) => fileLimits
+    ? browseInsideRoots(fileLimits, path, client) : browseHostFolder(path, "all", client), [folderKey, client]);
+  const fileRoots = useCallback(async (): Promise<FolderPlace[]> => fileLimits
+    ? fileLimits.map(path => ({ kind: "root", name: pathName(path), path })) : folderPlaces(client), [folderKey, client]);
+  const fileStart = documentPath && (!fileLimits || isScreenPath(documentPath, fileLimits))
+    ? splitDocumentPath(documentPath).directory : fileLimits?.[0] ?? "";
   const chooseFile = async (path: string) => {
     const listing = await browseFiles(splitDocumentPath(path).directory);
     const entry = listing.entries.find(value => value.path === path);
@@ -297,7 +300,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
     comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled,
     // For `AssistantConversationView`.
-    conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
+    conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     setConversation, enabled, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard, send, pasteImages,
     uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot, effortHelp, currentEffortHelp,
@@ -320,7 +323,7 @@ export function AssistantActionError({ view, portalContainer }: { view: Assistan
 
 /** Transcript, local submission rows, composer and choices of one conversation view. `history` replaces the turns while shown. */
 export function AssistantConversationView({ view, history }: { view: AssistantConversationViewState; history?: ReactNode }) {
-  const { conversationId, client, request, folders, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
+  const { conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
     send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
@@ -395,6 +398,12 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           </div> : null}
         </section>)}
       {!historyOpen && !steerTurn && localRows}
+      {!historyOpen && conversation?.skippedFolders?.length ? <Tooltip>
+        <TooltipTrigger render={<div tabIndex={0} role="status" />}>
+          <Status variant="plain" tone="warning" label={i18n.t("Skipped unavailable folders ({{count}})", { count: conversation.skippedFolders.length })} />
+        </TooltipTrigger>
+        <TooltipContent><span className="break-all whitespace-pre-line">{conversation.skippedFolders.join("\n")}</span></TooltipContent>
+      </Tooltip> : null}
       {/* A tab's conversation is on its way; only the panel starts an empty one. */}
       {!historyOpen && !conversation && !conversationId && !target && !unresolved.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Opened folders")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Opened folders.")}</TooltipContent></Tooltip> : null}
@@ -445,7 +454,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       </div>
       <div className="assistant-footer">
         {(() => {
-          const unavailable = !folders.length, label = i18n.t("Add file");
+          const unavailable = fileLimits?.length === 0, label = i18n.t("Add file");
           return <Tooltip><TooltipTrigger render={unavailable ? <span tabIndex={0} aria-label={label} /> : <span />}>
             <Button ref={fileButton} type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={unavailable} onClick={() => { filePicked.current = false; setChoosingFile(true); }}><Paperclip /></Button>
           </TooltipTrigger><TooltipContent>{i18n.t(unavailable ? "Open a folder to add its files." : "Add file")}</TooltipContent></Tooltip>;
@@ -460,7 +469,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>
       </div>
     </form>
-    <FolderDialog open={choosingFile} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={folders}
+    <FolderDialog open={choosingFile} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={fileLimits}
       browse={browseFiles} places={fileRoots} onOpen={chooseFile} onClose={() => setChoosingFile(false)}
       preserveOutsideFocus={() => !filePicked.current}
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />

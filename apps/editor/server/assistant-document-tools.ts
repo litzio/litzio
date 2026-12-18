@@ -99,7 +99,7 @@ export function documentFolders(folders: string[], permissionMode: string, acces
     override readonly roots = folders;
     override resolve(value: string, create = false) { return accessPath(value, access, create); }
     override boundary(value: string) { return access instanceof RootAccess ? access.boundary(value) : path.parse(value).root; }
-  }(folders.length ? folders : [process.cwd()]);
+  }([process.cwd()]);
   if (!folders.length) return null;
   const limited = new RootAccess(folders), resolve = limited.resolve.bind(limited);
   limited.resolve = (value, create = false) => {

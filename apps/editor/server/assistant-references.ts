@@ -5,10 +5,27 @@ import { accessPath, RootAccess, type FileAccess } from "./file-access.ts";
 import { listFolder, MEDIA_TYPES } from "./document-reader.ts";
 import { isEditorFile } from "../shared/text-files.ts";
 
+/** Only full-access chat treats opened folders as optional location hints. */
+export function checkedFolders(paths: string[], access: FileAccess, skipped?: string[]) {
+  const folders = new Set<string>();
+  for (const folder of new Set(paths)) {
+    if (typeof folder !== "string" || !path.isAbsolute(folder)) throw new Error("Invalid opened folder.");
+    try {
+      const resolved = accessPath(folder, access);
+      if (!statSync(resolved).isDirectory()) throw new Error("Opened folder is unavailable.");
+      folders.add(resolved);
+    } catch (error) {
+      if (!skipped) throw error;
+      skipped.push(folder);
+    }
+  }
+  return [...folders];
+}
+
 /** Restricted turns reuse Explorer visibility; full access still rejects links and respects Host Roots. */
 export function checkedReferences(value: string[], folders: string[], access: FileAccess, permissionMode: string | undefined, attachments?: AssistantAttachments, owner?: string) {
   if (!Array.isArray(value)) throw new Error("Invalid file references.");
-  const scope = folders.length ? new RootAccess(folders) : null;
+  const scope = permissionMode !== "full-access" && folders.length ? new RootAccess(folders) : null;
   const references: import("../shared/assistant.ts").AssistantFileReference[] = [];
   for (const requested of value) {
     const attachment = attachments?.reference(requested, owner);
