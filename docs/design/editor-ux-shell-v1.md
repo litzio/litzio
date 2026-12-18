@@ -178,16 +178,22 @@ The tab context menu groups Open to the right and Move to other group separately
 ### Save as (#775)
 
 **Save as…** uses the clicked document tab or the active tab in Command Center.
-The document must have a saved file and an opened folder containing it. Unsaved edits
+The document must have a saved file. It need not be inside an opened folder. Unsaved edits
 and unapplied drafts disable the action with guidance on hover and keyboard focus.
 To preserve the original, the guidance directs users to make a copy before editing.
 The [location and name form](plugin-screens-v1.md#새-파일-위치와-이름-2098) starts in
 the source folder with the first available copy name and the original extension.
-The destination can be under any opened folder. The form reports name conflicts
-and refuses locations where relative references would leave the destination Root.
+The location list offers the source folder and the opened folders as suggestions.
+**Choose…** opens the shared [folder picker](folder-picker-v1.md) to pick another Host folder
+without adding it to Explorer. The Host checks the chosen destination against its own path
+policy. Closing a folder while the form is open does not cancel it, and the selected
+location stays listed so the shown folder is the one used. The form reports name conflicts and refuses locations where
+relative references would leave the destination Root: the opened folder containing the
+destination, or the destination folder itself.
 For Markdown opened in text mode, the form shows the source folder as a fixed location.
 The copy opens and receives focus in a new tab in
-the source group, or in the main window if the source is detached. The source tab
+the source group, or in the main window if the source is detached, whether or not an
+opened folder contains the copy. The source tab
 and file stay in place. Bibliography files are excluded. Explorer retains its
 same-folder Duplicate action. [Plugin screens](plugin-screens-v1.md#화면이-다루는-파일-2236)
 open the copy in a new file tab for the same plugin screen and focus that tab.

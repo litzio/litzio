@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScreenPickedPath, ScreenPickPathInput } from "@litzio/plugin-sdk";
-import type { FolderBrowseResponse, FolderPlace } from "../../shared/document-protocol.ts";
+import type { FolderBrowseResponse } from "../../shared/document-protocol.ts";
 import type { HostClient } from "../host-client.ts";
 import { HostClientContext } from "../host-context.tsx";
-import { browseHostFolder, browseInsideRoots, folderPlaces } from "../shell/folder-requests.ts";
+import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
 import { NewDialog, type NewDestination } from "../shell/NewDialog.tsx";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { i18n } from "../i18n.ts";
+import { isScreenDocumentPath } from "./screen-document.ts";
 import { isScreenPath } from "./screen-path.ts";
 
 type Choice = { id: number; input: ScreenPickPathInput; roots: string[]; controller: AbortController; returnFocus: HTMLElement | null;
@@ -42,13 +43,15 @@ export function useScreenPathPicker(client: HostClient, roots: string[], lifetim
     const host = requestedScope === "host";
     if (requestedScope !== undefined && requestedScope !== "opened" && !host) throw new Error("Choose opened or host scope.");
     if (host && input.kind === "newFile") throw new Error("newFile requires opened scope.");
-    if (host && input.initialPath !== undefined && typeof input.initialPath !== "string") throw new Error("Use a string for initialPath.");
-    if (!host && input.kind !== "newFile" && scope.rootsKey !== rootsKey) throw new DOMException("Screen folders changed.", "AbortError");
+    if (input.kind !== "newFile" && input.initialPath !== undefined) {
+      if (typeof input.initialPath !== "string") throw new Error("Use a string for initialPath.");
+      if (!host && !isScreenDocumentPath(input.initialPath)) throw new Error("Use an absolute Host folder path for initialPath.");
+    }
     if (!["pdf", "folder", "document", "file", "newFile"].includes(input.kind)) throw new Error("Choose pdf, folder, document, file or newFile.");
     if (input.kind === "file" && input.extensions !== undefined && (!Array.isArray(input.extensions) || input.extensions.some(extension => typeof extension !== "string" || !/^\.[^/\\]+$/.test(extension)))) throw new Error("Use dotted file extensions, such as .csv.");
     if (pending.current || openingFolder.current) throw new Error(i18n.t("Wait for the current operation to finish."));
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let initialPath = input.initialPath ?? (host ? "" : scope.roots[0]);
+    let initialPath = input.initialPath ?? (host ? "" : scope.roots[0] ?? "");
     if (input.kind === "newFile") {
       if (typeof input.extension !== "string" || !/^\.[a-z0-9_-]+$/i.test(input.extension) || /^\.md$/i.test(input.extension)) {
         throw new Error("Use one dotted extension for a plugin file, such as .litzsim. For .md use saveDocument.");
@@ -68,12 +71,14 @@ export function useScreenPathPicker(client: HostClient, roots: string[], lifetim
         } finally { openingFolder.current = false; }
       }
     }
-    if (!host && (!initialPath || !isScreenPath(initialPath, scope.roots, true))) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
+    if (input.kind === "newFile" && (!initialPath || !isScreenPath(initialPath, scope.roots, true))) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
     const kind: Kind = request.kind;
+    const folderKey = kind === "newFile" ? scope.rootsKey : undefined;
     return new Promise((resolve, reject) => {
       const controller = new AbortController();
       const abort = () => next.finish(null, new DOMException("Screen closed or reloaded.", "AbortError"));
-      const next: Choice = { id: ++nextId.current, input: { ...input, initialPath }, roots: [...scope.roots], controller, returnFocus, isCurrent: () => host || latest.current.rootsKey === scope.rootsKey,
+      const next: Choice = { id: ++nextId.current, input: { ...input, initialPath }, roots: folderKey === undefined ? [] : [...scope.roots], controller, returnFocus,
+        isCurrent: () => folderKey === undefined || latest.current.rootsKey === folderKey,
         finish(path, error) {
           if (pending.current !== next) return;
           pending.current = undefined; controller.abort(); signal?.removeEventListener("abort", abort); setChoice(undefined);
@@ -81,7 +86,7 @@ export function useScreenPathPicker(client: HostClient, roots: string[], lifetim
         } };
       pending.current = next; signal?.addEventListener("abort", abort, { once: true }); setChoice(next);
     });
-  }, [client, rootsKey, lifetime]);
+  }, [client, lifetime]);
   const dialog = !choice ? null : choice.input.kind === "newFile"
     ? <ScreenNewFileDialog key={choice.id} choice={choice} input={choice.input} client={client} destinations={location?.destinations ?? []} />
     : <ScreenPathDialog choice={choice} input={choice.input} client={client} />;
@@ -126,31 +131,20 @@ function ScreenNewFileDialog({ choice, input, client, destinations }: { choice: 
 }
 
 function ScreenPathDialog({ choice, input, client }: { choice: Choice; input: Exclude<ScreenPickPathInput, {kind: "newFile"}>; client: HostClient }) {
-  const { roots, controller } = choice;
-  const host = input.scope === "host";
-  const assertPath = (path: string) => {
-    controller.signal.throwIfAborted(); client.assertCurrent();
-    if (!choice.isCurrent()) throw new DOMException("Screen folders changed.", "AbortError");
-    if (!host && !isScreenPath(path, roots, true)) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
-  };
+  const { signal } = choice.controller;
+  const assertCurrent = () => { signal.throwIfAborted(); client.assertCurrent(); };
   const browse = useMemo(() => async (path: string): Promise<FolderBrowseResponse> => {
-    assertPath(path);
-    if (input.kind === "file") {
-      const reply = host ? await browseHostFolder(path, "all", client, controller.signal) : await browseInsideRoots(roots, path, client, controller.signal);
-      assertPath(reply.path);
-      return { ...reply, entries: reply.entries.filter(entry => entry.kind === "folder" || !input.extensions || input.extensions.some(extension => entry.name.toLowerCase().endsWith(extension.toLowerCase()))) };
-    }
-    const reply = await browseHostFolder(path, input.kind === "pdf" ? "pdf" : undefined, client, controller.signal);
-    assertPath(reply.path);
-    if (host) return reply;
-    return { ...reply, crumbs: reply.crumbs.filter(crumb => isScreenPath(crumb.path, roots, true)),
-      entries: reply.entries.filter(entry => isScreenPath(entry.path, roots)) };
-  }, [choice, client]);
-  const places = useCallback(async (): Promise<FolderPlace[]> => host ? folderPlaces(client, controller.signal) : roots.map(path => ({ kind: "root", name: splitDocumentPath(path).name || path, path })), [choice, client]);
+    assertCurrent();
+    const reply = await browseHostFolder(path, input.kind === "file" ? "all" : input.kind === "pdf" ? "pdf" : undefined, client, signal);
+    assertCurrent();
+    if (input.kind !== "file" || !input.extensions) return reply;
+    const { extensions } = input;
+    return { ...reply, entries: reply.entries.filter(entry => entry.kind === "folder" || extensions.some(extension => entry.name.toLowerCase().endsWith(extension.toLowerCase()))) };
+  }, [input, client, signal]);
+  const places = useCallback(() => folderPlaces(client, signal), [client, signal]);
   const select = async (path: string) => {
-    assertPath(path);
     const listing = await browse(input.kind === "folder" ? path : splitDocumentPath(path).directory);
-    assertPath(path);
+    assertCurrent();
     const entry = listing.entries.find(entry => entry.path === path);
     if (input.kind !== "folder" && (!entry || entry.kind === "folder" || (input.kind !== "file" && !(input.kind === "pdf" ? /\.pdf$/i : /\.md$/i).test(path)))) throw new Error(i18n.t("Unavailable"));
     choice.finish(input.kind === "folder" ? listing.path : entry!.path);
@@ -158,7 +152,7 @@ function ScreenPathDialog({ choice, input, client }: { choice: Choice; input: Ex
   };
   return <HostClientContext.Provider value={client}><FolderDialog open selectOnly choose={input.kind} extensions={input.kind === "file" ? input.extensions : undefined} initialPath={input.initialPath!}
     title={i18n.t(input.kind === "folder" ? "Choose folder" : input.kind === "pdf" ? "Choose PDF" : input.kind === "file" ? "Choose file" : "Choose document")}
-    description={i18n.t(host ? "Choose a path on the Host. This does not open another folder." : "Choose inside this screen's opened folders. This does not open another folder.")}
-    recent={[]} allowedRoots={host ? undefined : roots} browse={browse} places={places}
+    description={i18n.t("Choose a path on the Host. This does not open another folder.")}
+    recent={[]} browse={browse} places={places}
     onOpen={select} onClose={() => choice.finish(null)} /></HostClientContext.Provider>;
 }

@@ -397,7 +397,7 @@ The iframe preserves this separate origin and blocks access to the app's frame, 
 
 ### Folder picker v1
 
-플러그인 화면의 일반 파일 선택은 Folder listing v1의 `/api/folder`를 화면의 열린 Root 안에 고정해 재사용한다. 기존 Host 목록·허용 범위 계약은 그대로다.
+플러그인 화면의 기존 파일·폴더 선택은 탐색과 확정에 고정된 Host의 `/api/folder-browse`를 쓴다. 일반 파일은 `files=all`로 조회한다. 즐겨찾기는 시작 위치만 정하며 Host의 `--root`와 `allowedRoots` 검사는 매 요청에 적용한다.
 
 - [Folder picker](folder-picker-v1.md)는 앱 안에서 경로를 고른다. OS 선택창, upload, 별도 복사본은 없다. Open을 누르기 전의 탐색은 sidebar와 문서를 바꾸지 않는다.
 - `GET /api/folder-browse?path=<folder>`는 `{ path, crumbs, entries }`를 돌려준다. `crumbs`는 filesystem root부터 해당 folder까지의 `{ name, path }` 목록이며 Host가 계산한다. 정렬과 hidden/symlink 제외는 Folder listing v1과 같지만, 기본은 문서 필터이며 `files=image`는 이미지, `files=pdf`는 PDF, `files=all`은 일반 파일 전체를 포함한다. 모든 모드에서 Host 허용 Root 제한을 적용한다. 선택 전 탐색은 이름·종류·경로와 선택적 메타데이터를 돌려주고 파일 내용(`native`)은 읽지 않는다. 선택 전의 탐색은 sidebar의 `root` 제한을 사용하지 않는다.
@@ -638,8 +638,10 @@ not retried locally.
 `GET /api/file-save-as?root=…&path=…&extension=…` suggests the next available copy
 name using Duplicate's naming sequence. It does not reserve the name.
 `POST /api/file-save-as` accepts `{root, path, target, targetRoot?, bytes?}`. The
-source is a regular file inside its opened Root. The destination can use another
-opened Root supplied as `targetRoot`, which defaults to `root`. Both Roots use
+source is a regular file inside `root`. The Editor sends the opened folder containing the
+source, or else the source's own folder. `targetRoot` defaults to `root`; the Editor sends the
+opened folder containing the destination, or else the destination folder. Opened folders are
+not required. Both Roots must pass the Host's fixed Roots and use
 existing Host RootAccess and source/parent symlink checks. The target's extension must match the
 source's extension. Bibliography files are refused. Exclusive creation keeps
 existing names and the source intact. Success returns `{path, revision, identity}`.
@@ -651,7 +653,7 @@ Core prefixes the existing spellings of relative Figure images and file links.
 The Host checks their resolved locations against the destination Root before
 canonical creation and reports any escape in the form. Text Markdown supports byte
 copies in the same folder. A request to save it in another folder fails before publication.
-`bytes: true` applies the opaque copy behavior to plugin files across opened Roots.
+`bytes: true` applies the opaque copy behavior to plugin files across folders.
 
 `litzio save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`
 invokes the same operation. Without `--host`, it uses the local filesystem.
