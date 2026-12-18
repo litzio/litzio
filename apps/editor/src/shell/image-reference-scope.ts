@@ -30,6 +30,13 @@ export function insideFolder(folder: string, target: string, orSame = false): bo
   return (inner.length > outer.length || orSame && inner.length === outer.length) && outer.every((part, index) => part === inner[index]);
 }
 
+/** Whether a document moved to another window has unsaved work below the checked folder. The image
+ * rename or move then asks the user to save it or return it first, as its draft cannot be rewritten here. */
+export function detachedReferenceDraft(folder: string, windows: Iterable<{ moved: boolean; path?: string; pending(): boolean }>): boolean {
+  for (const item of windows) if (item.moved && item.path && insideFolder(folder, item.path) && item.pending()) return true;
+  return false;
+}
+
 /** The default folder, then each folder holding the image below the volume or share root and inside an allowed Root. */
 export function referenceFolderChoices(start: string, image: string, allowedRoots?: readonly string[]): string[] {
   // A volume or share root is never offered, not even as the default.

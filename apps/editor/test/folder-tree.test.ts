@@ -3,7 +3,7 @@ import test from "node:test";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { containsFolder, containingRoot, folderChain, folderTreeReducer, folderTreesReducer, knownFolders, treeKey, visibleTreeItems, type FolderTreeState } from "../src/shell/folder-tree.ts";
 import { sortExplorerEntries } from "../src/shell/explorer-sort.ts";
-import { insideFolder, normalizeHostPath, referenceFolderChoices } from "../src/shell/image-reference-scope.ts";
+import { detachedReferenceDraft, insideFolder, normalizeHostPath, referenceFolderChoices } from "../src/shell/image-reference-scope.ts";
 
 const ROOT = "/r";
 const folder = (path: string): FolderEntry => ({ name: path.split("/").pop()!, kind: "folder", path });
@@ -224,6 +224,18 @@ test("restoring nested roots in either order reduces them with the same open rul
     assert.deepEqual(trees.map(tree => tree.root), ["/r", "/s"]);
     assert.equal(trees[0].sectionExpanded, false);
   }
+});
+
+test("image rename and move both stop for another window's draft below the checked folder", () => {
+  const draft = (path: string, pending = true, moved = true) => ({ moved, path, pending: () => pending });
+  // The same check runs before a rename and before a move, after the first check and after confirmation.
+  for (const operation of ["rename", "move"]) {
+    assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("d:\\p\\assets\\sub\\notes.md")]), true, operation);
+  }
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("D:\\P\\docs\\notes.md")]), false, "outside the folder");
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("D:\\P\\assets\\notes.md", false)]), false, "saved");
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("D:\\P\\assets\\notes.md", true, false)]), false, "not moved to another window");
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [{ moved: true, pending: () => true }]), false, "a screen, not a document");
 });
 
 test("image rename offers the default folder and each folder holding the image, with dot segments resolved", () => {

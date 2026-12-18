@@ -90,7 +90,7 @@ import { ImageRenameCancelled, type ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
-import { insideFolder, normalizeHostPath, referenceFolderChoices } from "./shell/image-reference-scope.ts";
+import { detachedReferenceDraft, normalizeHostPath, referenceFolderChoices } from "./shell/image-reference-scope.ts";
 import { ImageRenameReview, type ImageRenameReviewState } from "./shell/ImageRenameReview.tsx";
 import { useOpenRequests } from "./shell/open-requests.ts";
 import { hostFilePath, openedFolderSpelling, openTabSpelling } from "./views/screen-path.ts";
@@ -1356,9 +1356,12 @@ function EditorApp() {
       if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
         openDocuments.push({ path: entry.path });
       }
-      const detachedDraftIn = (folder: string) => !destinationFolder && [...detachedTabs.current.values()].some(item => item.moved &&
-        item.target.kind === "document" && insideFolder(folder, item.target.path) && childPendingWork(item.child));
-      const detachedRefusal = () => new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
+      // Renames and moves alike: another window's draft cannot be skipped or rewritten from here.
+      const detachedDraftIn = (folder: string) => detachedReferenceDraft(folder, [...detachedTabs.current.values()].map(item => ({
+        moved: item.moved, path: item.target.kind === "document" ? item.target.path : undefined, pending: () => !!childPendingWork(item.child) })));
+      const detachedRefusal = () => new UiError({ key: destinationFolder
+        ? "Save the document in the other window or return it to the main window before moving the image."
+        : "Save the document in the other window or return it to the main window before renaming the image." });
       if (referenceFolder && detachedDraftIn(referenceFolder)) throw detachedRefusal();
       const figureDocument = async () => figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
         historicalSources: formSession.imageRenameSources(),
