@@ -3,6 +3,7 @@ import test from "node:test";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { containsFolder, containingRoot, folderChain, folderTreeReducer, folderTreesReducer, knownFolders, treeKey, visibleTreeItems, type FolderTreeState } from "../src/shell/folder-tree.ts";
 import { sortExplorerEntries } from "../src/shell/explorer-sort.ts";
+import { detachedReferenceDraft, insideFolder, normalizeHostPath, referenceFolderChoices } from "../src/shell/image-reference-scope.ts";
 
 const ROOT = "/r";
 const folder = (path: string): FolderEntry => ({ name: path.split("/").pop()!, kind: "folder", path });
@@ -223,4 +224,32 @@ test("restoring nested roots in either order reduces them with the same open rul
     assert.deepEqual(trees.map(tree => tree.root), ["/r", "/s"]);
     assert.equal(trees[0].sectionExpanded, false);
   }
+});
+
+test("image rename and move both stop for another window's draft below the checked folder", () => {
+  const draft = (path: string, pending = true, moved = true) => ({ moved, path, pending: () => pending });
+  // The same check runs before a rename and before a move, after the first check and after confirmation.
+  for (const operation of ["rename", "move"]) {
+    assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("d:\\p\\assets\\sub\\notes.md")]), true, operation);
+  }
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("D:\\P\\docs\\notes.md")]), false, "outside the folder");
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("D:\\P\\assets\\notes.md", false)]), false, "saved");
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [draft("D:\\P\\assets\\notes.md", true, false)]), false, "not moved to another window");
+  assert.equal(detachedReferenceDraft("D:\\P\\assets", [{ moved: true, pending: () => true }]), false, "a screen, not a document");
+});
+
+test("image rename offers the default folder and each folder holding the image, with dot segments resolved", () => {
+  assert.equal(normalizeHostPath("D:\\P\\docs\\..\\assets\\x.png"), "D:\\P\\assets\\x.png");
+  assert.equal(normalizeHostPath("\\\\srv\\share\\a\\..\\b.md"), "\\\\srv\\share\\b.md");
+  assert.equal(normalizeHostPath("/top/P/docs/./../assets/x.png"), "/top/P/assets/x.png");
+  assert.equal(insideFolder("d:\\p", "D:\\P\\docs\\..\\assets\\x.png"), true, "Windows letter case and dot segments");
+  assert.equal(insideFolder("/top/P/docs", "/top/P/docs/../assets/x.png"), false);
+  assert.equal(insideFolder("/top/P", "/top/P"), false);
+  assert.equal(insideFolder("/top/P", "/top/P", true), true);
+  assert.deepEqual(referenceFolderChoices("/top/P/docs", "/top/P/docs/../assets/x.png"), ["/top/P/docs", "/top/P/assets", "/top/P", "/top"]);
+  assert.deepEqual(referenceFolderChoices("D:\\P\\assets", "D:\\P\\assets\\x.png", ["d:\\p"]), ["D:\\P\\assets", "D:\\P"], "never above the allowed Root");
+  assert.deepEqual(referenceFolderChoices("\\\\srv\\share\\a", "\\\\srv\\share\\a\\x.png"), ["\\\\srv\\share\\a"], "never the share root");
+  assert.deepEqual(referenceFolderChoices("C:\\a", "C:\\a\\x.png"), ["C:\\a"], "never the volume root");
+  assert.deepEqual(referenceFolderChoices("C:\\", "C:\\x.png"), [], "not even as the default");
+  assert.deepEqual(referenceFolderChoices("\\\\srv\\share", "\\\\srv\\share\\x.png"), [], "nor a share root");
 });

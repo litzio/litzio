@@ -393,7 +393,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await context('diagram.svg','Rename…');
   await fileName.fill('updated');
   await fileName.press('Enter');
-  await expect(fileName).toHaveAccessibleDescription(/Save these documents before renaming the image: ref\.md/);
+  await expect(fileName).toHaveAccessibleDescription(/Save these documents before renaming the image: ref\.md$/);
   await fileName.press('Escape'); await row('ref.md').focus(); await row('ref.md').press('Enter');
   await expect(page.getByRole('textbox',{name:'Alt text',exact:true})).toHaveValue('Unapplied alt');
   await page.getByTestId('figure-alt').press('Escape');
@@ -410,6 +410,27 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await context('diagram.svg','Rename…');
     await fileName.fill('updated');
     await fileName.press('Enter');
+    // #2662: the image's folder is checked by default; a wider folder holding the image can be chosen for this rename.
+    const review = page.getByRole('dialog',{name:'Update image references?'});
+    const listed = review.getByTestId('image-rename-documents').getByRole('listitem');
+    const folderChoice = review.getByTestId('image-rename-folder');
+    await expect(folderChoice).toHaveValue(root);
+    await expect(listed).toHaveText(['ref.md', 'second-ref.md', /^nested[\\/]ref\.md$/]);
+    await expect(review.getByRole('button',{name:'Cancel'})).toBeFocused();
+    const wider = root.slice(0, root.lastIndexOf(sep));
+    await folderChoice.selectOption(wider);
+    await expect(listed).toHaveText([/^file-actions[\\/]ref\.md$/, /^file-actions[\\/]second-ref\.md$/, /^file-actions[\\/]nested[\\/]ref\.md$/]);
+    await expect(review.getByTestId('image-rename-scope')).toContainText(wider.slice(wider.lastIndexOf(sep) + 1));
+    if (screenshots) {
+      const theme = await page.locator('html').getAttribute('data-theme');
+      await setLanguage('ko');
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+      await page.screenshot({path:'tmp/image-rename-scope-2662/review-1440-ko-light.png', mask:evidenceMask});
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.screenshot({path:'tmp/image-rename-scope-2662/review-1440-ko-dark.png', mask:evidenceMask});
+      await setLanguage('en'); await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+    }
+    await review.getByRole('button',{name:'Rename and update'}).click();
     await expect(fileName).toHaveCount(0);
     expect(await activeDocument(page).getByTestId('source-view').count()).toBe(0);
     // Direct state after the operation: no polling/reload may mask a stale open tab.
@@ -462,7 +483,11 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     };
   });
   await fileName.fill('free');
-  await fileName.press('Enter'); await fileName.waitFor({state:'detached'});
+  await fileName.press('Enter');
+  // An unreferenced image still shows the folder that was checked before renaming.
+  const unreferenced = page.getByRole('dialog',{name:'Update image references?'});
+  await expect(unreferenced.getByTestId('image-rename-documents')).toHaveCount(0);
+  await unreferenced.getByRole('button',{name:'Rename',exact:true}).click(); await fileName.waitFor({state:'detached'});
   await expect(row('free.svg')).toBeFocused();
   await context('notes.txt','Delete file…'); await cancel(); await expect(row('notes.txt')).toBeFocused();
   await paragraph.click(); await page.keyboard.press('End'); await page.keyboard.type(' Unsaved.');

@@ -440,7 +440,19 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const pauseChecks = route => route.fulfill({ json: { version: 'rename-checkpoint-test' } });
   await page.route('**/api/folder-version?*', pauseChecks);
+  // #2662: every image rename shows its reference folder first; Cancel keeps the form and its drafts.
+  const referenceReview = page.getByRole('dialog', {name:'Update image references?'});
+  const confirmRename = async () => {
+    await referenceReview.getByRole('button', {name:/^Rename/}).click();
+    await referenceReview.waitFor({state:'detached'});
+  };
   await page.getByTestId('figure-rename').click();
+  await expect(referenceReview.getByTestId('image-rename-folder')).toHaveValue(/[\\/]fresh$/);
+  await referenceReview.getByRole('button', {name:'Cancel'}).click();
+  assert(await filename.inputValue() === '회로도-final' && await page.getByTestId('figure-alt').inputValue() === 'Renamed alt' &&
+    JSON.stringify(await documentJSON()) === priorRename, 'Cancelling the reference review keeps every draft and changes nothing');
+  await page.getByTestId('figure-rename').click();
+  await confirmRename();
   await page.getByTestId('figure-editor').waitFor({state:'detached'});
   assert(await page.getByTestId('external-change').count() === 0, 'Our acknowledged image rename must not appear as an external change');
   await page.unroute('**/api/folder-version?*', pauseChecks);
@@ -472,6 +484,7 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   if (!await filename.isVisible()) await page.getByTestId('figure-editor').getByText('Advanced', {exact:true}).click();
   await filename.fill('just-pasted');
   await page.getByTestId('figure-rename').click();
+  await confirmRename();
   await page.getByTestId('figure-editor').waitFor({state:'detached'});
   const pastedRename = JSON.stringify(await documentJSON());
   await historyKey('Control+z');
@@ -499,6 +512,7 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   await editFigure(0); if (!await filename.isVisible()) await page.getByTestId('figure-editor').getByText('Advanced', {exact:true}).click();
   await filename.fill('history-spelling');
   await page.getByTestId('figure-rename').click();
+  await confirmRename();
   await page.getByTestId('figure-editor').waitFor({state:'detached'});
   const spellingRenamed = await firstImage();
   await historyKey('Control+z');
@@ -528,6 +542,7 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   await forms.last().getByText('Advanced', {exact:true}).focus(); await page.keyboard.press('Enter');
   await forms.last().getByTestId('figure-file-name').fill('shared-renamed');
   await forms.last().getByTestId('figure-rename').focus(); await page.keyboard.press('Enter');
+  await confirmRename();
   await expect(forms).toHaveCount(1);
   assert(await forms.first().getByTestId('figure-image-url').inputValue() === './assets/shared-renamed.png', 'Other open form follows the renamed path');
   assert(await forms.first().getByTestId('figure-alt').inputValue() === 'Shared B draft' &&
@@ -555,6 +570,7 @@ async (page, { openFolderPicker, openPath, openDocument, screenshots, recoveryRe
   await forms.last().getByText('Advanced', {exact:true}).focus(); await page.keyboard.press('Enter');
   await forms.last().getByTestId('figure-file-name').fill('shared-final');
   await forms.last().getByTestId('figure-rename').focus(); await page.keyboard.press('Enter');
+  await confirmRename();
   await expect(forms).toHaveCount(1);
   assert(await forms.first().getByTestId('figure-image-url').inputValue() === explicitImage &&
     await forms.first().getByTestId('figure-alt').inputValue() === 'Manual Image draft preserved', 'Explicit Image and Alt draft survive another form rename');

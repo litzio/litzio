@@ -16,14 +16,14 @@ export type FileActionRequest = {
   confirmation?: DeletionConfirmation;
   /** Folder Trash checks this window's unsaved tabs and verifies cleanup candidates. */
   folder?: { openDocuments: string[]; cleanupPaths: string[] };
-  /** Rename or move: the new location and this window's dirty documents. */
-  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & { name?: string; destinationFolder?: string };
+  /** Rename or move: the new location and this window's dirty documents. An image rename is checked, then confirmed. */
+  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & Pick<RenameFileRequest, "checkOnly" | "referenceRoot" | "confirmedDocuments" | "confirmedIncomplete"> & { name?: string; destinationFolder?: string };
   /** Image rename from a Figure form: that form's own document. */
   figureDocument?: NonNullable<RenameFileRequest["figureDocument"]>;
 };
 
 export type FileActionResult = Partial<Omit<FileOperationResponse, "path">> & Partial<Pick<FolderTrashResult, "unsavedDocuments" | "containedPaths">> & {
-  path?: unknown; error?: string; references?: string[];
+  path?: unknown; error?: string; references?: string[]; linkedDocuments?: string[];
 };
 export type FileActionReply = { ok: boolean; status: number; result: FileActionResult };
 
@@ -31,6 +31,7 @@ export type FileActionReply = { ok: boolean; status: number; result: FileActionR
 export async function requestFileAction(client: HostClient, request: FileActionRequest): Promise<FileActionReply> {
   const { action, root, path, confirmation, folder, rename, figureDocument } = request;
   const interrupted = (cause: unknown): never => {
+    if (rename?.checkOnly) throw cause;
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
     if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
     if (figureDocument) throw new Error(i18n.t("The image rename response was interrupted. Files may have changed. Keep your edits and check the files before Reloading."));
@@ -82,6 +83,7 @@ export function saveFirstRefusal(result: FileActionResult, folder: boolean, unsa
       : new Error(i18n.t("Save these documents before moving the folder to Trash: {{documents}}", { documents: names }));
   }
   if (Array.isArray(result.references)) return new Error(i18n.t("Save these documents before renaming the image: {{documents}}", { documents: result.references.join(", ") }));
+  if (Array.isArray(result.linkedDocuments)) return new Error(i18n.t("These documents have hard links, so their image references cannot be updated: {{documents}}", { documents: result.linkedDocuments.join(", ") }));
   return undefined;
 }
 

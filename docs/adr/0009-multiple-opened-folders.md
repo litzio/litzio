@@ -255,3 +255,9 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 ## Amendment 2026-12-18 — 참고문헌 읽기 경계 (#2662)
 
 §3의 가장 바깥쪽 열린 폴더는 참고문헌 읽기 경계가 아니며, 탭이 열릴 때 그 맥락을 정해 닫힐 때까지 유지하던 규칙도 없앤다. `.bib`는 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)와 같은 문서 기준(저장 문서 폴더의 한 단계 위까지, Host 허용 Root 안)으로 읽는다. 즐겨찾기를 바꾸거나 다시 읽기·탭 복원·복구 비교를 해도 같은 문서는 같은 결과를 낸다. 탭 복원은 폴더 복원을 기다리지 않는다. TopBar 위치 표시는 그대로 열린 폴더를 쓴다. 세부는 [Citations](../design/citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b)를 따른다.
+
+## Amendment 2026-12-18 — 이미지 이름 변경의 참조 조사 범위 (#2662)
+
+§3의 즐겨찾기는 이미지 이름 변경·이동 때 참조를 찾는 범위가 아니다. [소유자 결정](https://github.com/litzio/litzio/issues/2662#issuecomment-7830065324)에 따라 이름 변경은 Figure 속성에서 시작하면 그 문서의 폴더 이하, 탐색기에서 시작하면 그림 폴더 이하의 문서를 조사한다. 탐색기의 그림 이동도 같은 흐름으로 그림의 원래 폴더 이하를 기본으로 조사한다. 더 넓게 고칠 때는 사용자가 확인 창에서 그림을 담은 상위 폴더 하나를 그 작업에만 고른다. 볼륨·공유 최상단과 Host 허용 Root 밖은 고를 수 없고, Host가 자동으로 범위를 넓히지 않는다. 그래서 상위 폴더를 열거나 빼도 결과가 같다. Figure를 시작한 문서의 저장본은 범위와 관계없이 항상 고친다. 기본 폴더가 드라이브·공유 최상단이면 조사하지 않고 거절한다.
+
+이름을 바꾸거나 옮기기 전에 조사한 폴더, 고칠 문서, 범위 밖 문서가 예전 이름으로 남는다는 점, 조사가 중간에 멈췄는지를 알린다. 확인한 문서 목록과 revision이 달라지거나 확인 때 완료였던 조사가 적용 때 멈추면 거절한다. 하드링크로 연결된 문서는 안전하게 고칠 수 없으므로 파일을 바꾸기 전에 거절한다. 열린 탭과 분리 창의 미저장 내용은 고른 폴더 기준으로 확인한다. 실제 파일 identity 비교, 문서별 revision·링크 재확인과 실패 복원은 [이미지 이름 변경 계약](../design/filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a)을 따른다.

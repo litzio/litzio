@@ -176,6 +176,38 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   assert.match(readFileSync(moved, "utf8"), /\.\.\/move-cli\/art\.svg/);
 });
 
+test("move CLI and its Host update the same image references below the chosen folder", async t => {
+  // #2662: an image move checks the image folder, or --reference-root when given, never --root itself.
+  const project = path.join(fixtures, "move-image-scope"), assets = path.join(project, "assets"), images = path.join(project, "images");
+  const docs = path.join(project, "docs"), far = path.join(project, "team", "deep");
+  for (const folder of [assets, images, docs, far]) mkdirSync(folder, { recursive: true });
+  const figure = (url: string) => nativeSource(`:::{figure} ${url}\nCaption.\n:::\n`);
+  const report = path.join(docs, "report.md"), unrelated = path.join(far, "far.md");
+  writeFileSync(path.join(assets, "chart.svg"), "<svg/>");
+  writeFileSync(report, figure("../assets/chart.svg"));
+  // The automatic read rule never shows this from team/deep, so it is not a reference to update.
+  writeFileSync(unrelated, figure("../../assets/chart.svg"));
+  const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), null));
+  await listenForFetch(server);
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const host = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  let stdout = "";
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
+    if (typeof text !== "string") return originalWrite(text);
+    stdout += text; return true;
+  });
+  const expected = (destination: string) => ({ path: destination, updatedDocuments: [report], skippedDocuments: [], referenceRoot: project, referencesComplete: true });
+  assert.equal(await runCliAsync(["move", path.join(assets, "chart.svg"), "--root", project, "--to", images, "--reference-root", project, "--host", host, "--json"]), 0);
+  assert.deepEqual(JSON.parse(stdout), expected(path.join(images, "chart.svg")));
+  assert.equal(readFileSync(report, "utf8"), figure("../images/chart.svg"));
+  stdout = "";
+  assert.equal(await runCliAsync(["move", path.join(images, "chart.svg"), "--root", project, "--to", assets, "--reference-root", project, "--json"]), 0);
+  assert.deepEqual(JSON.parse(stdout), expected(path.join(assets, "chart.svg")));
+  assert.equal(readFileSync(report, "utf8"), figure("../assets/chart.svg"));
+  assert.equal(readFileSync(unrelated, "utf8"), figure("../../assets/chart.svg"));
+});
+
 test("open CLI forwards relative paths, placement and the active assistant submission to its Host", async t => {
   const origin = "http://127.0.0.1:5180";
   const original = { ...process.env };

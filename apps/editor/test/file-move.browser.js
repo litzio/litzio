@@ -112,12 +112,29 @@ async (page, { activeDocument, brand, expect, fileActionsRoot, openFolderPicker,
   } finally { await page.unroute('**/api/file', interrupted); }
   await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
   if (!(await row('그림.svg').isVisible())) await row('원본').click();
-  const imageMove = page.waitForResponse(response => response.url().endsWith('/api/file') && response.request().method() === 'PATCH');
+  // #2662: an image move shows the checked folder first. 안내.md now sits outside the image's folder,
+  // so the default check finds nothing and says documents outside keep the old path.
   await drag(header, undefined, row('그림.svg'));
-  expect((await imageMove).status()).toBe(400);
-  await expect(error).toContainText(screenshots ? '그림이나 파일 링크를 유지할 수 없습니다' : 'Cannot preserve image or link references');
-  if (screenshots) await page.screenshot({ path: 'tmp/file-move-evidence/after-1440-ko-dark.png' });
-  await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
+  const review = page.getByRole('dialog', { name: screenshots ? '그림 참조도 고칠까요?' : 'Update image references?' });
+  const folderChoice = review.getByTestId('image-rename-folder');
+  await expect(folderChoice).toHaveValue([root, '원본'].join(separator));
+  await expect(review.getByTestId('image-rename-documents')).toHaveCount(0);
+  await expect(review.getByTestId('image-rename-scope')).toContainText('원본');
+  if (screenshots) {
+    await page.screenshot({ path: 'tmp/image-rename-scope-2662/move-1440-ko-dark.png' });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await page.screenshot({ path: 'tmp/image-rename-scope-2662/move-1440-ko-light.png' });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  }
+  // Picking the folder holding both finds 안내.md, whose reference cannot reach the other tree.
+  const imageCheck = page.waitForResponse(response => response.url().endsWith('/api/file') && response.request().method() === 'PATCH');
+  await folderChoice.selectOption(root);
+  expect((await imageCheck).status()).toBe(400);
+  await expect(review.getByRole('button', { name: screenshots ? '옮기기' : 'Move', exact: true })).toHaveAccessibleDescription(screenshots ? /그림이나 파일 링크를 유지할 수 없습니다/ : /Cannot preserve image or link references/);
+  await expect(folderChoice).toHaveValue([root, '원본'].join(separator));
+  await review.getByRole('button', { name: screenshots ? '취소' : 'Cancel', exact: true }).click();
+  await expect(review).toBeHidden();
+  await expect(row('그림.svg')).toHaveAttribute('data-path', [root, '원본', '그림.svg'].join(separator));
   const unsafe = page.waitForResponse(response => response.url().endsWith('/api/file') && response.request().method() === 'PATCH');
   await drag(row('하위'));
   expect((await unsafe).status()).toBe(400);

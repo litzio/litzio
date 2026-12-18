@@ -170,6 +170,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.getByTestId('figure-file-name').fill('http-image');
   await page.getByTestId('figure-alt').fill('HTTP renamed image');
   await page.getByTestId('figure-rename').click();
+  await page.getByRole('dialog', {name:'Update image references?'}).getByRole('button', {name:/^Rename/}).click();
   await page.getByTestId('figure-editor').waitFor({state:'detached'});
   await save();
   await reloadDocument(page); await ready();

@@ -6,7 +6,7 @@ import { parse, rebaseDocumentReferences, serialize, updateMediaReferences } fro
 import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
 import { accessPath, actualFolderMembership, canonicalFilePath, directoryIdentity, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
-import { resolveMediaPath } from "./document-path.ts";
+import { documentReadRoot, resolveDocumentMediaPath, resolveMediaPath } from "./document-path.ts";
 import { entryKind, type EntryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
@@ -18,6 +18,10 @@ import { createDocumentSourceFile } from "./document-create.ts";
 
 export class ReferencedImageError extends Error {
   constructor(readonly references: string[]) { super(`Save these documents before renaming the image: ${references.join(", ")}`); }
+}
+/** The Host would replace only one name of a hard-linked document, so it changes nothing. */
+export class LinkedDocumentsError extends Error {
+  constructor(readonly linkedDocuments: string[]) { super(`These documents have hard links and cannot be updated safely: ${linkedDocuments.join(", ")}`); }
 }
 
 /** A complete bounded metadata manifest, not a sample. An incomplete scan grants no deletion permission. */
@@ -319,63 +323,105 @@ export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LO
   }
 }
 
-function imageReferences(root: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {
-  const documents: { loaded: ReturnType<typeof loadDocumentFile>; sources: Set<string> }[] = [];
+/** The folder whose documents an image rename or move checks: the Figure document's folder or the
+ * image's folder by default, or a wider folder holding the image that the user chose for this
+ * operation. Never a volume or share root, whose whole drive would be read. */
+const REFERENCE_ENTRY_LIMIT = 2000;
+function referenceScope(chosen: unknown, file: string, access: FileAccess, figureDocument?: { path: string }): string {
+  const fallback = path.dirname(figureDocument?.path ?? file);
+  if (chosen !== undefined && (typeof chosen !== "string" || !chosen.trim())) throw new Error("Choose a folder that holds the image.");
+  if (typeof chosen === "string") assertUnicode(chosen);
+  const folder = chosen === undefined ? fallback : path.resolve(accessPath(chosen, access));
+  if (path.dirname(folder) === folder) throw new FileAccessError("Image references are not checked at the top of a drive or share. Move the image into a folder first.");
+  if (!path.relative(folder, fallback)) return fallback;
+  // The image must physically sit below the folder.
+  if (!inside(folder, file) || actualFolderMembership(folder, file, access) !== "inside") {
+    throw new FileAccessError("Choose a folder that holds the image, below the volume or share root.");
+  }
+  return folder;
+}
+
+/** Request-local scan of every regular `.md` below the folder; links are skipped. */
+function referenceDocuments(folder: string, access: FileAccess) {
+  const documents: string[] = [], pending = [folder];
+  let entries = 0, complete = true;
+  scan: while (pending.length) {
+    const directory = pending.shift()!;
+    let listing: fs.Dirent[];
+    try { listing = fs.readdirSync(accessPath(directory, access), { withFileTypes: true }); }
+    catch { if (directory === folder) throw new FileAccessError(); complete = false; continue; }
+    for (const entry of listing) {
+      if (++entries > REFERENCE_ENTRY_LIMIT) { complete = false; break scan; }
+      const target = path.join(directory, entry.name), kind = entryKind(directory, entry);
+      if (kind === "folder") pending.push(target);
+      else if (kind === "file" && path.extname(entry.name).toLowerCase() === ".md") documents.push(target);
+    }
+  }
+  return { documents, complete };
+}
+
+/** The automatic read rule (rule B) decides which image a Figure source names. */
+function documentMedia(source: string, documentPath: string, access: FileAccess) {
+  const encoded = figureMediaPath(source);
+  if (!encoded) throw new Error("Choose a document-relative image file.");
+  return resolveDocumentMediaPath(encoded, documentPath, access);
+}
+
+function imageReferences(folder: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {
+  const documents: { target: string; loaded: ReturnType<typeof loadDocumentFile>; sources: Set<string> }[] = [];
   const references = new Set<string>(), skipped: string[] = [];
   const image = fs.statSync(file, { bigint: true });
+  const scope = referenceDocuments(folder, access);
+  // The Figure form's own saved document is always checked, even outside the chosen folder.
+  if (figureDocument && !scope.documents.some(target => !path.relative(target, figureDocument.path) || sameDocument(target, figureDocument.path))) scope.documents.push(figureDocument.path);
+  const name = (target: string) => path.relative(folder, target);
   const matches = (documentPath: string, source: string) => {
     try {
-      const encoded = figureMediaPath(source);
-      if (!encoded) return false;
-      const target = moving ? referenceTarget(source, "image", documentPath, access)
-        : resolveMediaPath(encoded, documentPath, access, root);
-      const referenced = fs.statSync(target, { bigint: true });
+      const referenced = fs.statSync(referenceTarget(source, "image", documentPath, access), { bigint: true });
       return referenced.dev === image.dev && referenced.ino === image.ino;
     } catch { return false; } // Remote, missing and out-of-scope media are not this image.
   };
   const inspect = (documentPath: string, document: ReturnType<typeof readModel>["document"]) => {
     const sources = new Set<string>();
-    if (!inside(root, documentPath)) return sources;
     for (const block of document.blocks) {
       if (block.block !== "figure" || !block.imageUrl) continue;
       if (matches(documentPath, block.imageUrl)) sources.add(block.imageUrl);
     }
     return sources;
   };
-  const scan = (folder: string) => {
-    for (const entry of fs.readdirSync(accessPath(folder, access), { withFileTypes: true })) {
-      const target = path.join(folder, entry.name), kind = entryKind(folder, entry);
-      if (kind === "folder") {
-        scan(target);
-      }
-      else if (kind === "file" && path.extname(entry.name).toLowerCase() === ".md") {
-        let loaded: ReturnType<typeof loadDocumentFile>;
-        try { loaded = loadDocumentFile(target, access); }
-        catch { skipped.push(path.relative(root, target)); continue; }
-        const sources = inspect(target, loaded.document);
-        if (!sources.size) continue;
-        references.add(target);
-        documents.push({ loaded, sources });
-      }
-    }
-  };
-  scan(root);
-  const dirty = new Set<string>();
+  for (const target of scope.documents) {
+    let loaded: ReturnType<typeof loadDocumentFile>;
+    try { loaded = loadDocumentFile(target, access); }
+    catch { skipped.push(name(target)); continue; }
+    const sources = inspect(target, loaded.document);
+    if (!sources.size) continue;
+    references.add(target);
+    documents.push({ target, loaded, sources });
+  }
+  // Open drafts in the checked folder count, whichever opened folder holds them; membership is by identity.
+  const dirty = new Map<string, string>();
   for (const opened of openDocuments ?? []) {
     const documentPath = path.resolve(accessPath(opened.path, access));
-    if (!inside(root, documentPath)) continue;
-    const saved = references.has(documentPath) ? documentPath : moving ? [...references].find(target => sameDocument(target, documentPath)) : undefined;
-    if (saved || (opened.source !== undefined && inspect(documentPath, readModel(opened.source).document).size)) dirty.add(path.relative(root, saved ?? documentPath));
+    const saved = references.has(documentPath) ? documentPath : [...references].find(target => sameDocument(target, documentPath));
+    if (!saved && actualFolderMembership(folder, documentPath, access) === "outside") continue;
+    let referenced = !!saved;
+    if (!referenced) {
+      try { referenced = inspect(documentPath, loadDocumentFile(documentPath, access).document).size > 0; }
+      catch { /* An unreadable disk copy is checked through its applied snapshot. */ }
+    }
+    if (referenced || (opened.source !== undefined && inspect(documentPath, readModel(opened.source).document).size)) dirty.set(saved ?? documentPath, name(saved ?? documentPath));
   }
-  if (dirty.size && !moving) throw new ReferencedImageError([...dirty]);
-  skipped.push(...dirty);
-  const changes = documents.filter(({ loaded }) => !dirty.has(path.relative(root, loaded.path))).map(({ loaded, sources }) => {
-    // A hard-link alias may be reachable where the newly named image is not. Preserve
-    // the existing media boundary: refuse the whole plan rather than write a broken URL.
+  if (dirty.size && !moving) throw new ReferencedImageError([...dirty.values()]);
+  // commitFile replaces one path; another hard link to the same document would keep the old name.
+  const linked = documents.filter(({ target }) => { try { return fs.statSync(target).nlink > 1; } catch { return false; } });
+  if (linked.length) throw new LinkedDocumentsError(linked.map(({ target }) => name(target)));
+  skipped.push(...dirty.values());
+  const changes = documents.filter(({ target }) => !dirty.has(target)).map(({ loaded, sources }) => {
+    // A hard-link alias may be reachable where the newly named image is not. Preserve the
+    // automatic read boundary: refuse the whole plan rather than write a broken URL.
     const replacements = [...sources].map(from => {
       const to = relativeReference(moving ? from : "./", loaded.path, destination);
-      if (moving) checkReference(destination, to, "image", loaded.path, access);
-      else resolveMediaPath(figureMediaPath(to)!, loaded.path, access, root);
+      checkReference(destination, to, "image", loaded.path, access);
       return { from, to };
     });
     const markdown = serialize(updateMediaReferences(parse(loaded.source), replacements));
@@ -386,7 +432,7 @@ function imageReferences(root: string, file: string, destination: string, openDo
     ...inspect(figureDocument.path, loadDocumentFile(figureDocument.path, access).document),
     ...(figureDocument.historicalSources ?? []).filter(source => matches(figureDocument.path, source))])]
     .map(from => ({ from, to: `./${path.relative(path.dirname(figureDocument.path), destination).split(path.sep).join("/")}` })) : [];
-  return { changes, skipped, replacements };
+  return { changes, skipped, replacements, referenceRoot: folder, referencesComplete: scope.complete };
 }
 
 function sameDocument(first: string, second: string): boolean {
@@ -428,11 +474,10 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
     }
     const loaded = loadDocumentFile(current.path, access);
     if (loaded.revision !== current.revision) throw new FileChangedError(current.path);
-    // The shared media resolver decides eligibility, including real file and folder boundaries.
-    const relative = figureMediaPath(current.imageUrl);
-    if (!relative) throw new Error("Choose a document-relative image file.");
-    const file = resolveMediaPath(relative, loaded.path, access, request.root);
-    request = { ...request, path: file };
+    // The form renames what it displays: the automatic read rule decides eligibility and the
+    // operation root, whichever opened folder the document is in.
+    const file = documentMedia(current.imageUrl, loaded.path, access);
+    request = { ...request, root: documentReadRoot(loaded.path, access), path: file };
     figureDocument = { ...current, path: loaded.path };
   }
   const { root, file, owner } = scope(request, access);
@@ -459,7 +504,7 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
     const leaf = name + extension;
     if (Buffer.byteLength(leaf, "utf8") > 255) throw new Error("The file name is too long.");
     destination = path.join(path.dirname(file), leaf);
-    if (figureDocument) resolveMediaPath(figureMediaPath(relativeReference("./", figureDocument.path, destination))!, figureDocument.path, access, root);
+    if (figureDocument) documentMedia(relativeReference("./", figureDocument.path, destination), figureDocument.path, access);
     if (destination === file) return { path: file };
     // Do not turn a no-extension or hidden entry into a different kind of tree item.
     if (path.extname(leaf) !== extension || leaf.startsWith(".")) throw new Error("The file extension must stay unchanged.");
@@ -485,7 +530,23 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   // Read before planning: the plan, publication and document updates below run without an
   // await, so no other Host request can save a document between its plan and its update.
   await assertSource(expectedRevision);
-  const plan = MEDIA_TYPES[kind] ? imageReferences(root, file, destination, request.openDocuments, access, figureDocument, moving) : { changes: [], skipped: [], replacements: [] };
+  const references = MEDIA_TYPES[kind] ? imageReferences(referenceScope(request.referenceRoot, file, access, figureDocument), file, destination, request.openDocuments, access, figureDocument, moving) : undefined;
+  const plan = references ?? { changes: [] as NonNullable<typeof references>["changes"], skipped: [] as string[], replacements: [] };
+  // Referring documents are rechecked against the reference scope, not the request root.
+  const changeRoot = (target: string) => !references ? root : inside(references.referenceRoot, target) ? references.referenceRoot : path.dirname(target);
+  const review = references ? { referenceRoot: references.referenceRoot, referencesComplete: references.referencesComplete } : {};
+  const checkOnly = request.checkOnly === true;
+  if (checkOnly) return { path: destination, checkOnly, updatedDocuments: plan.changes.map(change => change.path), skippedDocuments: [...new Set(plan.skipped)],
+    documentRevisions: plan.changes.map(change => change.revision), ...review };
+  const confirmed = request.confirmedDocuments;
+  if (confirmed !== undefined) {
+    if (!Array.isArray(confirmed) || confirmed.some(item => !item || typeof item.path !== "string" || typeof item.revision !== "string")) throw new Error("Invalid confirmed documents.");
+    // The reviewed list is the write list: a document changed or added since then asks for review again.
+    const reviewed = (items: { path: string; revision: string }[]) => JSON.stringify(items.map(item => [item.path, item.revision]).sort());
+    if (reviewed(confirmed) !== reviewed(plan.changes) || references?.referencesComplete === false && request.confirmedIncomplete !== true) {
+      throw new Error("Documents that reference this image changed. Review them and try again.");
+    }
+  }
   const doc = moving && kind === ".md" ? documentRelocation(file, destination, access) : undefined;
   if (doc?.skipped) {
     if (canonicalFilePath(root) !== canonicalFilePath(destinationRoot)) {
@@ -516,14 +577,14 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   let updatedDestinationOwner: fs.BigIntStats | undefined;
   const hasOriginalContent = async (change: (typeof plan.changes)[number]): Promise<boolean> => {
     try {
-      const target = scope({ root, path: change.path }, access).file;
+      const target = scope({ root: changeRoot(change.path), path: change.path }, access).file;
       return (await fs.promises.readFile(target)).equals(Buffer.from(change.source, "utf8"));
     } catch { return false; } // Unreadable/uncertain state must retain the image and be reported.
   };
   try {
     for (const change of plan.changes) {
       // Recheck root/symlink policy immediately before each replacement as well as revision.
-      scope({ root, path: change.path }, access);
+      scope({ root: changeRoot(change.path), path: change.path }, access);
       pending = change;
       commitFile(change.path, change.markdown, change.revision);
       rollbackCandidates.push(change);
@@ -556,7 +617,7 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
     // meanwhile cannot be replaced on Windows. The revision check leaves other content alone.
     for (const change of [...rollbackCandidates].reverse()) {
       try {
-        scope({ root, path: change.path }, access);
+        scope({ root: changeRoot(change.path), path: change.path }, access);
         commitFile(change.path, change.source, textRevision(change.markdown));
       } catch (cause) { unrestored.push({ change, cause }); }
     }
@@ -585,6 +646,6 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
       ? ` Cleanup errors after verified content restoration: ${cleanupFailures.join("; ")}` : ""}`, remaining, plan.skipped);
   }
   const currentChange = figureDocument && plan.changes.find(change => change.path === figureDocument.path);
-  return { path: destination, updatedDocuments: doc && doc.change ? [destination] : plan.changes.map(change => change.path), skippedDocuments: [...new Set(plan.skipped)],
+  return { path: destination, updatedDocuments: doc && doc.change ? [destination] : plan.changes.map(change => change.path), skippedDocuments: [...new Set(plan.skipped)], ...review,
     ...(current ? { figureDocument: { revision: currentChange ? textRevision(currentChange.markdown) : current.revision, replacements: plan.replacements } } : {}) };
 }
