@@ -551,7 +551,7 @@ Core `countDocumentCharacters(readModel)`은 문서 본문의 grapheme 수를 �
 
 ## 공식 문서 작성 입력
 
-HTTP `PUT /api/document`는 최상위 필드로 `path`, `authoring`, `images`만 허용한다. 경로만 보내면 빈 문서를 만든다. 구조화된 새 문서 작성은 화면 `saveDocument`, CLI `create --input`, HTTP `PUT /api/document`가 같은 `createAuthoredDocumentFile`을 사용한다. 열린 폴더·Host Root 범위 확인 후 없는 상위 폴더를 단계별로 만든다. 실패하면 요청이 만든 동일 식별자의 빈 폴더만 역순으로 제거한다. 다른 파일이나 완성된 공유 그림이 있으면 보존한다. 기존 문서는 배타적 게시로 보호하며 임시 파일·fsync·hard-link 게시와 크기·개수 한도는 유지한다.
+HTTP `PUT /api/document`는 최상위 필드로 `path`, `authoring`, `images`만 허용한다. 경로만 보내면 빈 문서를 만든다. 구조화된 새 문서 작성은 화면 `saveDocument`, CLI `create --input`, HTTP `PUT /api/document`가 같은 `createAuthoredDocumentFile`을 사용한다. 화면은 저장 폴더를 생략했을 때만 첫 열린 폴더를 쓴다. Host는 허용 Root를 확인하고 없는 상위 폴더를 단계별로 만든다. 실패하면 요청이 만든 동일 식별자의 빈 폴더만 역순으로 제거한다. 다른 파일이나 완성된 공유 그림이 있으면 보존한다. 기존 문서는 배타적 게시로 보호하며 임시 파일·fsync·hard-link 게시와 크기·개수 한도는 유지한다.
 
 그림은 key에서 만든 `<stem>.<MIME 확장자>`를 사용한다. 이미 저장된 파일과 편집기 붙여넣기·가져오기·검토 내보내기의 이름은 바꾸지 않는다.
 

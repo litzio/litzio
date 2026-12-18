@@ -168,10 +168,11 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   const code = () => probeMode ? probeCode() : sharedMode ? sharedCode() : frameMode ? frameCode() : emptyMode ? `export default function(React){return function Screen({ui}){return React.createElement(ui.ScreenLayout,null,React.createElement('section',null,React.createElement('h3',null,'Selected measurement'),React.createElement('p',null,'Details of the selected measurement.')),React.createElement(ui.DataTable,{title:'Empty measurements',columns:['Value'],rows:[]}));}}` : documentMode ? `export default function(React){return function Screen({ui}) { const [fillHeight,setFillHeight]=React.useState(false); const [scale,setScale]=React.useState(1),[key,setKey]=React.useState(0),[target,setTarget]=React.useState({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(complexPath)}}),[state,setState]=React.useState(),[shown,setShown]=React.useState(true),[narrow,setNarrow]=React.useState(false),[,setSeen]=React.useState(),[requestedPath,setPath]=React.useState(${JSON.stringify(documentPath)});return React.createElement(ui.ScreenLayout,{description:"Synthetic document comparison",fillHeight,actions:React.createElement(ui.Button,{onClick:()=>setFillHeight(value=>!value)},"Toggle fill height")},React.createElement(ui.Toolbar,null,React.createElement(ui.Button,{onClick:()=>setScale(value=>value===1?0.5:1)},"Toggle preview scale"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:${JSON.stringify(documentRevision)},path:${JSON.stringify(tableCell)}})},"Go to table cell"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(lastPath)}})},"Go to last block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)}})},"Go to complex equation"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:120})},"Place complex equation at 120"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(complexPath)},top:240})},"Place complex equation at 240"),React.createElement(ui.Button,{onClick:()=>setTarget(value=>({...value,highlight:false}))},"Hide target highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(definitionPath)}})},"Go to endnote definition"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)}})},"Go to endnote call"),React.createElement(ui.Button,{onClick:()=>setNarrow(value=>!value)},"Toggle narrow preview"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(callPath)},highlight:false})},"Follow call without highlight"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:[9999]})},"Unknown target"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:"old",path:${JSON.stringify(tableCell)}})},"Use stale target"),React.createElement(ui.Button,{onClick:()=>setKey(k=>k+1)},"Read again"),React.createElement(ui.Button,{onClick:()=>setShown(s=>!s)},"Toggle preview"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)}+".missing.md")},"Missing document"),React.createElement(ui.Button,{onClick:()=>setPath("/outside/not-open.md")},"Outside folder"),React.createElement(ui.Button,{onClick:()=>setPath(${JSON.stringify(documentPath)})},"Original document"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstPath)}})},"Go to first block"),React.createElement(ui.Button,{onClick:()=>setTarget({revision:state?.revision,path:${JSON.stringify(firstCell)}})},"Go to first cell"),React.createElement("output",null,({loading:"Loading",ready:"Ready",error:"Failed","stale-target":"Saved document changed","target-not-found":"Target not found"})[state?.state]??"Ready")),React.createElement("div",{style:{display:"flex",flexWrap:fillHeight?"nowrap":"wrap",flex:fillHeight?1:undefined,minHeight:0,gap:"var(--space-4)"}},React.createElement("section",{style:{flex:"1 1 320px",minWidth:0,overflow:"auto"}},React.createElement("h2",null,"Source material"),React.createElement("p",null,"Synthetic source for comparison. Source display is owned by the plugin.")),shown&&React.createElement("div",{style:{flex:narrow?"0 1 260px":"1 1 320px",minWidth:0}},React.createElement(ui.DocumentView,{path:requestedPath,scale,reloadKey:key,target:target&&{...target},onStateChange:setState,height:fillHeight?"fill":480,onVisibleBlockLayoutChange:value=>(globalThis.__viewLayouts??=[]).push(value),onVisibleBlockChange:value=>{setSeen(value.path);(globalThis.__viewScroll??=[]).push({...value,time:performance.now()});},onBlockClick:value=>(globalThis.__viewClicks??=[]).push(value)}))));}}` : !interactions ? baselineCode() : `export default function(React){return function Screen({ui,pickPath,openDocument,saveDocument}) {
     const [path,setPath]=React.useState(${JSON.stringify(actionPath)}),[result,setResult]=React.useState('Ready');
     const firstSave=React.useRef(saveDocument);const run=promise=>promise.then(value=>setResult(JSON.stringify(value))).catch(error=>setResult(error.name+': '+error.message));
-    return React.createElement(ui.ScreenLayout,{description:'Select a source or destination inside the opened folders.'},
+    return React.createElement(ui.ScreenLayout,{description:'Select a source or destination on this Host.'},
       React.createElement(ui.Input,{'aria-label':'Action path',value:path,onChange:e=>setPath(e.target.value)}),
       React.createElement(ui.Toolbar,null,...['pdf','folder','document','file'].map(kind=>React.createElement(ui.Button,{key:kind,onClick:()=>run(pickPath({kind}))},'Pick '+kind)),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',scope:'host'}))},'Host folder'),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'document',scope:'host',initialPath:path}))},'Host document'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',scope:'host',initialPath:path,extensions:['.csv']}))},'Host CSV'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',scope:'unknown'}))},'Invalid scope'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'newFile',scope:'host',extension:'.csv'}))},'Invalid new file'),
@@ -179,7 +180,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',extensions:['.csv']}))},'Pick filtered'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',initialPath:path}))},'Pick file initial'),
         React.createElement(ui.Button,{onClick:()=>run(openDocument({path}))},'Open existing'),
-        React.createElement(ui.Button,{onClick:()=>run(firstSave.current({name:'screen-child.md',folder:path,authoring:{title:'Child result',inputs:[{key:'child',blocks:[{kind:'paragraph',text:'Created in a selected subfolder.'}]}]},open:true}))},'Save child')),
+        React.createElement(ui.Button,{onClick:()=>run(firstSave.current({name:'screen-child.md',folder:path || undefined,authoring:{title:'Child result',inputs:[{key:'child',blocks:[{kind:'paragraph',text:'Created in a selected subfolder.'}]}]},open:true}))},'Save child')),
       React.createElement('details',null,React.createElement('summary',null,'Details'),React.createElement('output',null,result)));}}`;
   const screenCatalogRoute = route => watchFiles ? route.fallback() : route.fulfill({json:{screens:enabled ? [{
     plugin:'fixture.code',id:'main',entry:'screen.jsx',title:'Measurements',icon:'ChartColumn',primary:true,
@@ -1790,8 +1791,8 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await page.setViewportSize({width:1440,height:1000});
   // Saving a new descendant uses the shared Host parent creation path.
   await field.fill(childFolder+'/new/nested');
-  // A successful creation keeps its receipt when the subsequent root/open preflight fails.
-  await page.route('**/api/folder?root=*',route=>route.fulfill({status:403,json:{error:'Fixture opening refused'}}),{times:1});
+  // A successful creation keeps its receipt when the subsequent document read fails.
+  await page.route('**/api/document?path=*screen-child.md',route=>route.fulfill({status:403,json:{error:'Fixture opening refused'}}),{times:1});
   let creations=0;const countCreate=request=>{if(request.method()==='PUT'&&request.url().split('?')[0].endsWith('/api/document'))creations++;};page.on('request',countCreate);
   await workspace.getByRole('button',{name:'Save child',exact:true}).click();
   await expect(output).toContainText('"opening":{"status":"refused"');await expect(output).toContainText('"revision":');expect(creations).toBe(1);page.off('request',countCreate);
@@ -1800,8 +1801,18 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   await page.locator('.sidebar').getByRole('button',{name:'More actions',exact:true}).first().click();
   await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
-  await workspace.getByRole('button',{name:'Open existing',exact:true}).click();await expect(output).toContainText('"status":"refused"');
-  await workspace.getByRole('button',{name:'Save child',exact:true}).click();await expect(output).toContainText('Open a folder');
+  await field.fill(inRoot('fixture'));
+  await workspace.getByRole('button',{name:'Host document'}).click();
+  await dialog.getByRole('option',{name:'a.md',exact:true}).dblclick();
+  await expect(output).toHaveText(JSON.stringify({path:actionPath,kind:'document'}));
+  await field.fill(JSON.parse(await output.textContent()).path);
+  await workspace.getByRole('button',{name:'Open existing',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'a.md, Unsaved changes',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('.tiptap:visible')).toContainText('unsaved-screen-fixture');
+  await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
+  await field.fill('');
+  await workspace.getByRole('button',{name:'Save child',exact:true}).click();
+  await expect(output).toContainText('Choose a folder');
   await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();await expect(output).toContainText('inside this screen');
   await workspace.getByRole('button',{name:'Invalid scope'}).click();
   await expect(output).toHaveText('Error: Choose opened or host scope.');
@@ -1813,14 +1824,22 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await dialog.getByRole('option',{name:'output',exact:true}).click();
   await dialog.getByTestId('folder-open').click();
   await expect(output).toHaveText(JSON.stringify({path:childFolder,kind:'folder'}));
+  await field.fill(JSON.parse(await output.textContent()).path);
+  await workspace.getByRole('button',{name:'Save child',exact:true}).click();
+  await expect(page.locator('.tiptap:visible')).toContainText('Created in a selected subfolder.');
+  await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
+  await expect(output).toContainText('"opening":{"status":"opened"');
+  expect(JSON.parse(await output.textContent()).path).toBe(inRoot('fixture','output','screen-child.md'));
   await field.fill(inRoot('fixture'));
   await workspace.getByRole('button',{name:'Host CSV'}).click();
   await expect(measurements).toBeVisible();
   await expect(dialog.getByRole('option',{name:'README',exact:true})).toHaveCount(0);
   await measurements.dblclick();
   await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
-  await workspace.getByRole('button',{name:'Save child',exact:true}).click();
-  await expect(output).toContainText('Open a folder');
+  await field.fill(JSON.parse(await output.textContent()).path);
+  await workspace.getByRole('button',{name:'Open existing',exact:true}).click();
+  await expect(output).toContainText('"status":"refused"');
+  await expect(output).toContainText('.md');
   await openPath(page,actionPath);await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   await workspace.getByRole('button',{name:'Pick folder',exact:true}).click();await expect(dialog).toBeVisible();
   revision++;await expect(dialog).toHaveCount(0);await expect(output).toHaveText('Ready');

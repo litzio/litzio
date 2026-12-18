@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { eventDiff, isDocumentationOnly } from './ci-quality-mode.mjs';
 
-const allJobs = () => ({ quality: true, browser: true, http: true, desktop: true, windowsUnit: true, update: true, fullLifecycle: true, fullRemoval: true, fullLayout: true, smartquotes: true, prWindowsPackaged: false });
+const allJobs = () => ({ quality: true, browser: true, http: true, desktop: true, windowsUnit: true, fullRemoval: true, fullLayout: true, smartquotes: true });
 // Consumers: root issue/docs commands and the always-run CI policy checks.
 // Product builds/tests do not load these files. Keep other scripts conservative.
 const policyFiles = new Set([
@@ -21,8 +21,6 @@ const inPackage = (path, name) => path.startsWith(`${name}/`);
 const pluginPackage = path => ['packages/plugin-sdk']
   .some(name => inPackage(path, name));
 const pluginDocumentation = path => pluginPackage(path) && path.endsWith('.md');
-const editorUpdate = path => ['apps/editor/shared/desktop-bridge.ts',
-  'apps/editor/src/shell/SettingsDialog.tsx', 'apps/editor/src/shell/MessageArea.tsx'].includes(path);
 const shared = path => ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'].includes(path) ||
   /^(patches\/|tsconfig[^/]*$|\.github\/workflows\/|scripts\/)/.test(path);
 const product = path => ['packages/cli', 'apps/editor', 'packages/core', 'packages/file-commit', 'apps/desktop']
@@ -33,14 +31,14 @@ const known = path => policyOnly(path) || product(path) || pluginPackage(path) |
 const parserSettings = ['parse.ts', 'serialize.ts', 'footnote.ts', 'literal-syntax.ts']
   .map(name => `packages/core/src/myst/${name}`);
 
-// Full install/update/uninstall coverage: packaging, updater/channel and CLI ownership.
+// Full uninstall coverage: packaging, updater/channel and CLI ownership.
 // Unknown Desktop files remain full; only these audited Host-only files are representative.
 const representativeDesktop = new Set([
   'src/host-protocol.ts', 'src/explorer.ts', 'src/first-document.ts',
   'test/host-protocol.test.ts', 'test/explorer.test.ts', 'test/first-document.test.ts',
 ].map(path => `apps/desktop/${path}`));
 // Desktop copies CLI dist, including official AI and the production Editor.
-// Keep transitive build composition/configuration here without broadening update.
+// Keep transitive build composition/configuration here.
 const desktopBuildInputs = new Set([
   'packages/cli/scripts/build.ts',
 
@@ -54,7 +52,7 @@ const desktopBuildInputs = new Set([
 ]);
 const desktopBuildInput = path => desktopBuildInputs.has(path) || path.startsWith('apps/editor/public/licenses/');
 // Build-only inputs that determine installed SDK/plugin supply or copied sample payload.
-// Removal must cover them without changing Stable/Beta or layout selection.
+// Removal must cover them without changing layout selection.
 const removalBuildInputs = new Set([
   'packages/cli/scripts/plugin-sdk.ts',
   'apps/editor/server/plugins/artifact-digest.mjs',
@@ -68,7 +66,7 @@ const lifecycleFullPaths = path => !pluginPackage(path) && (shared(path) || !kno
     'windows-environment.ts'].some(name => path === `apps/desktop/src/${name}`) ||
   (inPackage(path, 'apps/desktop') && !representativeDesktop.has(path)));
 
-// Layout and native caption coverage is independent of install/update ownership.
+// Layout and native caption coverage is independent of removal coverage.
 // New shell/desktop inputs and global styling stay conservative; feature-local
 // document semantics retain representative coverage.
 // Development-only UI is excluded from production, including its styles (#1013 1A).
@@ -98,18 +96,11 @@ function selectPathJobs(eventName, paths) {
   const browser = full || paths.some(path => ['apps/editor', 'packages/core', 'packages/file-commit', ]
     .some(name => inPackage(path, name))) || pluginConsumers;
   const http = browser || paths.some(path => ['packages/cli', ].some(name => inPackage(path, name)));
-  const update = full || paths.some(path => inPackage(path, 'apps/desktop') || editorUpdate(path));
+  const desktop = http || paths.some(path => inPackage(path, 'apps/desktop'));
   return {
-    // Exercise Windows packaging on PRs that change its regression or shared fixture.
-    prWindowsPackaged: paths.some(path => ['packages/cli/test/packaged.test.ts', 'test/helpers/external-plugin.ts'].includes(path)),
     quality: !paths.every(path => policyOnly(path) || isDocumentationOnly(eventName, [path])),
-    browser, http,
-    desktop: http || paths.some(path => inPackage(path, 'apps/desktop')),
-    windowsUnit: http || paths.some(path => inPackage(path, 'apps/desktop')),
-    update,
-    // Removal runs with every Desktop package; build inputs must not depend on update selection.
+    browser, http, desktop, windowsUnit: desktop,
     fullRemoval: paths.some(path => !policyOnly(path) && (lifecycleFullPaths(path) || removalBuildInput(path))),
-    fullLifecycle: update && paths.some(path => !policyOnly(path) && lifecycleFullPaths(path)),
     fullLayout: paths.some(path => !policyOnly(path) && layoutFullPaths(path)),
     // Package manifests cover MyST/markdown-it version declarations; the lockfile
     // covers transitive updates. Keep the installed patch probe separate from Core.
@@ -119,10 +110,12 @@ function selectPathJobs(eventName, paths) {
   };
 }
 
-// Unit coverage follows product consumers on both events; packaging stays queue-only.
+// Apply event limits even when the diff is unavailable or empty.
 export function selectJobs(eventName, paths) {
   const jobs = selectPathJobs(eventName, paths);
-  return eventName === 'pull_request' ? { ...jobs, desktop: false } : jobs;
+  if (eventName === 'pull_request') return { ...jobs, windowsUnit: false };
+  if (eventName === 'merge_group') return { ...jobs, browser: false, http: false, desktop: false };
+  return jobs;
 }
 
 export async function successfulQueueRun({ repository, sha, token, apiUrl = 'https://api.github.com', fetchRuns = fetch }) {
