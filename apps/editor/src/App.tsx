@@ -261,7 +261,6 @@ function EditorApp() {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const detachedTabs = useRef(new Map<string, DetachedTab>());
   const preservedPaths = useRef(new Set<string>());
-  const [handoffRoot, setHandoffRoot] = useState<string>();
   const [detachedScreenFolders, setDetachedScreenFolders] = useState<ScreenFolderContext>();
   const handoffReceived = useRef(false);
   const transferred = useRef(false);
@@ -991,17 +990,16 @@ function EditorApp() {
     const tab = latestTabs.current.find(tab => tab.id === id);
     const owner = sessions.current.get(id);
     if (!tab || !canHandoff(owner)) return;
-    return { kind: "document", snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId, root: handoffRoot ?? folders.rootOf(tab.path) };
+    return { kind: "document", snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId };
   }
 
-  function addHandoff({ snapshot, recoveryId, root }: DocumentHandoff): void {
+  function addHandoff({ snapshot, recoveryId }: DocumentHandoff): void {
     const id = `document-${++nextId.current}`;
     const file = snapshot.file;
     const tab = { id, client: getHostClient(), path: file.path, file, recoveryId, restored: snapshot };
     setTabs(previous => [...previous, tab]);
     placeTab(id);
-    if (detached) setHandoffRoot(root);
-    else rememberTabs();
+    if (!detached) rememberTabs();
   }
 
   function moveToWindow(id: string, at?: ScreenPoint): void {
@@ -2726,7 +2724,7 @@ function EditorApp() {
           {tabs.map(tab => {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
-            return <DocumentTab client={tab.client} mediaRoot={handoffRoot ?? folders.rootOf(tab.path)} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
+            return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onOpenFileLink={followFileLink} onCompare={compareExternal} />;

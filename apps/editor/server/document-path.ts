@@ -41,7 +41,27 @@ function includesRealPath(root: string, target: string): boolean {
   return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 }
 
-/** The client supplies its current folder per request, as for folder listing. */
+/** Automatic relative reads may use one parent, never the volume/share root or another Host root.
+ * Keep the document directory when a directory alias has a different physical parent. */
+export function documentReadRoot(document: string, access: FileAccess): string {
+  const directory = path.dirname(document);
+  const parent = path.dirname(directory);
+  if (parent === path.dirname(parent) || (access && !inside(access.boundary(directory), parent))) return directory;
+  const realDirectory = canonicalFilePath(directory);
+  if (path.dirname(canonicalFilePath(document, true)) !== realDirectory) throw new FileAccessError();
+  const realParent = path.dirname(realDirectory);
+  if (realParent === path.dirname(realParent) || canonicalFilePath(parent) !== realParent) return directory;
+  return parent;
+}
+
+/** Display and image choice share this rule. Relocation and mutation have separate scopes. */
+export function resolveDocumentMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS): string {
+  const document = resolveDocumentPath(documentPath, access);
+  const root = documentReadRoot(document, access);
+  return resolveMediaPath(assetPath, document, access, root === path.dirname(document) ? undefined : root);
+}
+
+/** Check logical and physical containment within the operation's boundary. */
 export function mediaBoundary(document: string, access: FileAccess, openedFolder?: string, creating = false) {
   const folder = path.resolve(accessPath(openedFolder ?? path.dirname(document), access));
   const real = canonicalFilePath(folder);

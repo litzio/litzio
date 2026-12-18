@@ -8,7 +8,7 @@ import type { HostClient } from "../host-client.ts";
 import type { ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import type { NewDestination } from "./NewDialog.tsx";
 
-export type DocumentHandoff = { kind: "document"; snapshot: SessionSnapshot; recoveryId: string; root?: string };
+export type DocumentHandoff = { kind: "document"; snapshot: SessionSnapshot; recoveryId: string };
 export type ScreenHandoff = { kind: "screen"; tab: Omit<ScreenTab, "client"> };
 export type ScreenFolderContext = { roots: string[]; destinations: NewDestination[]; directory?: string };
 export type DetachedTarget = { kind: "document"; path: string } | ({ kind: "screen" } & ScreenTarget);

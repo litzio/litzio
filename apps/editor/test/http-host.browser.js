@@ -103,6 +103,13 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await page.getByRole('button', {name:'Save', exact:true}).click();
     await page.locator('[data-testid="status"][data-operation="saved"]').waitFor({state:'attached'});
   };
+  const checkSharedImage = async surface => {
+    await surface.getByRole('link', {name:'shared image', exact:true}).hover();
+    const image = surface.getByTestId('image-link-preview').locator('img');
+    await expect(image).toHaveJSProperty('naturalWidth', 32);
+    expect(await image.getAttribute('src')).not.toContain('&root=');
+  };
+  await checkSharedImage(page.locator('[data-document-tab][data-active=true]'));
   await editor.locator('p').filter({hasText:'Alpha.'}).click();
   await page.keyboard.press('End'); await page.keyboard.type(' HTTP saved.');
   // Cross-root Open retains A; single-tab close owns the work-loss dialog.
@@ -285,6 +292,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
       const header = document.querySelector('.app-header').getBoundingClientRect();
       return header.top === 0 && scroll.getBoundingClientRect().top >= header.bottom;
     })).toBe(true);
+    await checkSharedImage(child);
     await childEditor.getByText('Changed elsewhere.', {exact:true}).click();
     await child.keyboard.press('End');
     await child.keyboard.type(' Saved in the new window.');
