@@ -2,21 +2,21 @@ import { editorFile } from "./document-reader.ts";
 import { readFileSync, statSync } from "node:fs";
 import { parsePatch } from "diff";
 import { commitFile, decodeUtf8, textRevision } from "@litzio/file-commit";
-import { accessPath, canonicalFilePath, RootAccess, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, type RootAccess, type FileAccess } from "./file-access.ts";
 
 const maxBytes = 1024 * 1024;
 /** Owned by one conversation; never persisted or reconstructed from provider history. */
 export class AssistantFileChanges {
-  private records = new Map<string, { path: string; before: string; after: string; roots: RootAccess; undone?: boolean } | null>();
+  private records = new Map<string, { path: string; before: string; after: string; undone?: boolean } | null>();
   private acp = new Map<string, { path: string; oldText: string | null; newText: string }[]>();
-  copilot(turn: string, item: string, content: any[] | null | undefined, completed: boolean, folders: string[]) {
+  copilot(turn: string, item: string, content: any[] | null | undefined, completed: boolean, folders: RootAccess) {
     const itemKey = this.key(turn, item);
     if (content) this.acp.set(itemKey, content.filter(part => part.type === "diff"));
     if (!completed) return [];
     const parts = this.acp.get(itemKey) ?? []; this.acp.delete(itemKey);
     return parts.flatMap(part => {
       if (typeof part.oldText !== "string") {
-        try { this.records.set(this.key(turn, this.checked(part.path, new RootAccess(folders))), null); }
+        try { this.records.set(this.key(turn, this.checked(part.path, folders)), null); }
         catch { /* Outside or deleted path: no capture. */ }
         return [];
       }
@@ -26,6 +26,7 @@ export class AssistantFileChanges {
   }
   constructor(private access: FileAccess) {}
   private key(turn: string, file: string) { return JSON.stringify([turn, file]); }
+  // Keep the live turn resolver: full access delegates to the Host even with no opened folders.
   private checked(file: string, roots: RootAccess) { return canonicalFilePath(accessPath(accessPath(file, roots), this.access)); }
   private read(file: string) {
     const stat = statSync(file);
@@ -34,10 +35,10 @@ export class AssistantFileChanges {
     if (text.includes("\0")) throw new Error("Comparison unavailable for binary files.");
     return text;
   }
-  codex(turn: string, change: any, folders: string[]) {
+  codex(turn: string, change: any, folders: RootAccess) {
     let key: string | undefined;
     try {
-      const roots = new RootAccess(folders), target = this.checked(change.path, roots);
+      const target = this.checked(change.path, folders);
       key = this.key(turn, target);
       if (change.kind?.type !== "update" || change.kind.move_path || typeof change.diff !== "string" || Buffer.byteLength(change.diff) > 2 * maxBytes) throw new Error("Unsupported change.");
       const after = this.read(target);
@@ -47,34 +48,42 @@ export class AssistantFileChanges {
       return this.record(turn, change.path, before, after, folders);
     } catch { if (key) this.records.set(key, null); return false; }
   }
-  record(turn: string, file: string, before: string, after: string, folders: string[]) {
+  record(turn: string, file: string, before: string, after: string, folders: RootAccess) {
     let key: string | undefined;
     try {
-      const roots = new RootAccess(folders), target = this.checked(file, roots);
+      const target = this.checked(file, folders);
       key = this.key(turn, target);
       if (this.records.has(key) && this.records.get(key) === null) return false;
       if (typeof before !== "string" || typeof after !== "string" || Buffer.byteLength(before) > maxBytes || Buffer.byteLength(after) > maxBytes || before.includes("\0") || after.includes("\0")) throw new Error("Unsupported text.");
       if (this.read(target) !== after) throw new Error("Result mismatch.");
       const previous = this.records.get(key);
       if (previous && (previous.after !== before || previous.undone)) { this.records.set(key, null); return false; }
-      this.records.set(key, { path: target, before: previous?.before ?? before, after, roots });
+      this.records.set(key, { path: target, before: previous?.before ?? before, after });
       return target;
     } catch { if (key) this.records.set(key, null); return false; }
   }
-  compare(turn: string, file: string, folders: string[]) {
-    const record = this.records.get(this.key(turn, this.checked(file, new RootAccess(folders))));
+  private recorded(turn: string, file: string) {
+    const record = this.records.get(this.key(turn, file));
     if (!record || record.undone) throw new Error("This change is unavailable in this Host session.");
-    this.checked(record.path, new RootAccess(folders));
-    const after = this.read(this.checked(record.path, record.roots));
+    return record;
+  }
+  private reviewPath(file: string) {
+    if (canonicalFilePath(accessPath(file, this.access)) !== file) {
+      throw new Error("This change is unavailable in this Host session.");
+    }
+    return file;
+  }
+  compare(turn: string, file: string) {
+    const record = this.recorded(turn, file);
+    const after = this.read(this.reviewPath(record.path));
     return { before: record.before, after, sourceOnly: editorFile(record.path, record.before).kind !== "native" || editorFile(record.path, after).kind !== "native", changed: false, missing: false };
   }
-  undo(turn: string, file: string, folders: string[]) {
-    const comparison = this.compare(turn, file, folders);
-    const record = this.records.get(this.key(turn, this.checked(file, new RootAccess(folders))))!;
-    if (comparison.after !== record.after) throw new Error("The file changed after the assistant edit. Undo was refused.");
-    commitFile(this.checked(record.path, record.roots), record.before, textRevision(record.after));
+  undo(turn: string, file: string) {
+    const record = this.recorded(turn, file);
+    if (this.read(this.reviewPath(record.path)) !== record.after) throw new Error("The file changed after the assistant edit. Undo was refused.");
+    commitFile(this.reviewPath(record.path), record.before, textRevision(record.after));
     record.undone = true;
-    return { path: file, revision: textRevision(record.before) };
+    return { path: record.path, revision: textRevision(record.before) };
   }
 }
 

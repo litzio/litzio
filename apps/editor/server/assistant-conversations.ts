@@ -45,12 +45,12 @@ export class AssistantConversations {
   private index: AssistantConversationIndex;
   private readonly copilotRoot = copilotLogRoot();
   private fileChanges = new Map<string, AssistantFileChanges>();
-  fileChange(id: string, turnId: string, file: string, undo = false, folders?: string[]) {
+  fileChange(id: string, turnId: string, file: string, undo = false) {
     const conversation = this.current(id);
     if (conversation.turns.some(turn => turn.status === "inProgress")) throw new Error("Wait for the assistant response to finish.");
     const changes = this.fileChanges.get(id);
     if (!changes) throw new Error("This change is unavailable in this Host session.");
-    const result = undo ? changes.undo(turnId, file, folders ?? conversation.folders) : changes.compare(turnId, file, folders ?? conversation.folders);
+    const result = undo ? changes.undo(turnId, file) : changes.compare(turnId, file);
     if (undo) for (const item of conversation.turns.find(turn => turn.id === turnId)?.items ?? []) item.fileChanges = item.fileChanges?.filter(path => path !== file);
     return result;
   }
@@ -952,8 +952,9 @@ export class AssistantConversations {
       if (update.content) Object.assign(item.work, boundedWork(update.content.map((part: any) => part.type === "content" && part.content?.type === "text" ? part.content.text : part.type === "diff" ? `${part.path}\n${part.newText}` : "").filter(Boolean).join("\n")));
       const paths = update.locations?.map((location: any) => location.path).filter((file: string) => !item!.text.includes(file));
       if (paths?.length) item.text += " · " + paths.join(", ");
-      if (turn.status === "inProgress" && this.scopes.get(sessionId)?.turnId === turn.id) {
-        const files = this.changes(sessionId).copilot(turn.id, item.id, update.content, update.status === "completed", [...(this.scopes.get(sessionId)?.folders?.roots ?? [])]);
+      const scope = this.scopes.get(sessionId);
+      if (turn.status === "inProgress" && scope?.turnId === turn.id && scope.folders) {
+        const files = this.changes(sessionId).copilot(turn.id, item.id, update.content, update.status === "completed", scope.folders);
         if (files.length) item.fileChanges = [...new Set([...(item.fileChanges ?? []), ...files])];
       }
       if (update.status) item.status = update.status === "in_progress" ? "inProgress" : update.status;
@@ -985,9 +986,11 @@ export class AssistantConversations {
       if (method === "turn/completed") this.turnEnded(conversation.id, turnId, turn.status, `stage=response ${codexErrorFields(params.turn.error)}`);
     } else if (method === "item/started" || method === "item/completed") {
       const item = itemFrom(params.item, "provider-live", turn.id);
-      if (item && params.item.type === "fileChange" && method === "item/completed" && params.item.status === "completed" && turn.status === "inProgress" && this.scopes.get(conversation.id)?.turnId === turn.id) {
+      const scope = this.scopes.get(conversation.id);
+      const folders = scope?.turnId === turn.id ? scope.folders : null;
+      if (item && params.item.type === "fileChange" && method === "item/completed" && params.item.status === "completed" && turn.status === "inProgress" && folders) {
         item.fileChanges = params.item.changes.flatMap((change: any) => {
-          const target = this.changes(conversation.id).codex(turn.id, change, [...(this.scopes.get(conversation.id)?.folders?.roots ?? [])]);
+          const target = this.changes(conversation.id).codex(turn.id, change, folders);
           return target ? [target] : [];
         });
       }

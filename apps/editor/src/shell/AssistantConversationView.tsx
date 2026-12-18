@@ -374,11 +374,11 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
                 <span className="min-w-0 break-all flex-1" title={path}>{label}</span>
                 <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" aria-label={target ? i18n.t("View changes") + target : undefined} disabled={pending || turn.status === "inProgress"} />} onClick={event => {
                   changeFocus.current = event.currentTarget;
-                  const body = { action: "file-change-compare", id: conversation.id, turnId: turn.id, path, folders };
+                  const body = { action: "file-change-compare", id: conversation.id, turnId: turn.id, path };
                   setChangeComparison({ path, label, load: signal => request<Comparison>(ASSISTANT.conversationsRoute, body, signal) });
                 }}>{i18n.t("View changes")}</TooltipTrigger><TooltipContent>{i18n.t("Compare the content before this turn with the current disk file.")}</TooltipContent></Tooltip>
                 <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" aria-label={target ? i18n.t("Undo change") + target : undefined} disabled={pending || turn.status === "inProgress"} />} onClick={event => void run(async () => {
-                  await onUndoChange(path, () => request(ASSISTANT.conversationsRoute, { action: "file-change-undo", id: conversation.id, turnId: turn.id, path, folders }));
+                  await onUndoChange(path, () => request(ASSISTANT.conversationsRoute, { action: "file-change-undo", id: conversation.id, turnId: turn.id, path }));
                 }, event.currentTarget)}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
               </div>;
             })} /> : null)}

@@ -281,7 +281,6 @@ export const en = {
   "The file changed after the assistant edit. Undo was refused.": "The file changed after the assistant edit. Undo was refused.",
   "This change is unavailable in this Host session.": "This change is unavailable in this Host session.",
   "Wait for the assistant response to finish.": "Wait for the assistant response to finish.",
-  "At least one --root directory is required.": "At least one --root directory is required.",
 
   "Undo change?": "Undo change?",
   "Restore “{{name}}” and discard unsaved changes and recovery records?": "Restore “{{name}}” and discard unsaved changes and recovery records?",
@@ -2165,7 +2164,6 @@ export const ko: Record<keyof typeof en, string> = {
   "The file changed after the assistant edit. Undo was refused.": "비서 수정 이후 파일이 바뀌어 되돌리지 않았습니다.",
   "This change is unavailable in this Host session.": "현재 Host 세션에서는 이 변경을 확인하거나 되돌릴 수 없습니다.",
   "Wait for the assistant response to finish.": "비서 응답이 끝날 때까지 기다리세요.",
-  "At least one --root directory is required.": "열린 폴더가 없어 변경을 확인하거나 되돌릴 수 없습니다.",
 
   "Undo change?": "변경을 되돌릴까요?",
   "Restore “{{name}}” and discard unsaved changes and recovery records?": "“{{name}}”을 되돌리고 저장하지 않은 변경과 복구 기록을 버릴까요?",
