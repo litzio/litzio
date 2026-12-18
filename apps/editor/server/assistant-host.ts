@@ -76,14 +76,15 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (conversations) conversations.attachments.readIndex();
     return history();
   };
-  const provider = (args?: { provider?: AiProvider }): AiProvider => {
+  const provider = (args?: { provider?: AiProvider | "" }): AiProvider => {
     const value = args?.provider ?? settings().provider;
+    if (value === "") throw new Error("Select an AI provider.");
     if (!isAiProvider(value)) throw new Error("Invalid AI provider.");
     return value;
   };
   /** CLI updates are per executable: `codex` or `copilot` (which also runs Ollama). */
   const cli = (args?: { provider?: string }): ProviderCli => {
-    const value = args?.provider ?? providerCli(settings().provider);
+    const value = args?.provider ?? providerCli(provider());
     if (!PROVIDER_CLIS.includes(value as ProviderCli)) throw new Error("Invalid AI provider CLI.");
     return value as ProviderCli;
   };
@@ -186,16 +187,26 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args.action === "interrupt") return history().interrupt(args.id);
       throw new Error("Unknown conversation action.");
   };
-  const submitWorkflow = (input: Omit<WorkflowAssistantStep, "kind" | "id">, workflow: AssistantWorkflowOrigin, submissionId: string) => {
+  const submitWorkflow = async (input: Omit<WorkflowAssistantStep, "kind" | "id">, workflow: AssistantWorkflowOrigin, submissionId: string) => {
     if (closed) throw new Error("The Assistant Host is closing.");
     const defaults = settings();
+    const selected = input.provider ?? defaults.provider;
+    if (!selected) throw new Error("Specify a provider in the assistant step or set a default AI provider.");
     checkHistory();
+    let model = input.model ?? defaults.model, effort = input.effort ?? defaults.reasoningEffort;
+    if (!defaults.provider && (!model || input.effort === undefined)) {
+      const catalog = await providerConnection().models(selected, { settings: defaults });
+      const choice = model ? catalog.models.find(item => item.model === model) : catalog.models[0];
+      if (!choice) throw new Error("Choose an available model for the assistant step.");
+      model = choice.model;
+      effort = input.effort ?? choice.defaultReasoningEffort;
+    }
     return submitConversation({ action: "send", submissionId,
       message: `${input.prompt}\n\nWorkflow output path: ${JSON.stringify(input.output)}. Save the result at this path. `
         + "If you create the output by copying or moving a file, update the output file's modification time to the current time as your final step. "
         + "Workflow runs have no originating window. Use the file link in your final reply.",
       folders: input.folders ?? [], references: input.references, permissionMode: input.permission,
-      provider: input.provider ?? defaults.provider, model: input.model ?? defaults.model, reasoningEffort: input.effort ?? defaults.reasoningEffort,
+      provider: selected, model, reasoningEffort: effort,
     }, workflow);
   };
   let configurationQueue = Promise.resolve();
@@ -204,7 +215,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     const next = checkedAssistantSettings(args), current = settingsForConfigure();
     const selected = next.provider;
     const addressChanged = next.ollamaUrl !== current?.ollamaUrl;
-    if (!current || selected !== current.provider || next.model !== current.model || next.reasoningEffort !== current.reasoningEffort) {
+    if (selected && (!current || selected !== current.provider || next.model !== current.model || next.reasoningEffort !== current.reasoningEffort)) {
       // Recovery has no saved address to read. An Ollama change uses the address being saved.
       const catalog = await providerConnection().models(selected, { settings: next }, next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
       const model = catalog.models.find(model => model.model === next.model);
@@ -215,7 +226,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       }
     }
     if (closed) throw new Error("The Assistant Host is closing.");
-    if (current && selected !== current.provider) conversations?.expireProviderQuestions(current.provider);
+    if (current?.provider && selected !== current.provider) conversations?.expireProviderQuestions(current.provider);
     const saved = configure(next);
     if (addressChanged) { readModels.forget("ollama"); readDiagnostics.forget("ollama"); }
     return saved;

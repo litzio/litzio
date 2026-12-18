@@ -1,7 +1,7 @@
 /** Serializable work messages. Domain validation and freshness belong to the caller. */
 
 export type AssistantExecutionSettings = { model: string; reasoningEffort: string; responseLanguage?: AssistantResponseLanguage };
-export const DEFAULT_ASSISTANT_SETTINGS: AssistantExecutionSettings = { model: "gpt-6.1-sol", reasoningEffort: "medium" };
+export const DEFAULT_ASSISTANT_SETTINGS: AssistantExecutionSettings = { model: "", reasoningEffort: "" };
 /** Fallback for tasks started without a conversation; never a conversation override. */
 type AssistantResponseLanguage = "ko" | "en" | "ja";
 /** The one list of AI providers; input checks and choices read it. */
@@ -20,7 +20,7 @@ export function providerEngine(provider: AiProvider): ProviderEngine { return EN
 export type ProviderCli = "codex" | "copilot";
 export const PROVIDER_CLIS: readonly ProviderCli[] = ["codex", "copilot"];
 export function providerCli(provider: AiProvider): ProviderCli { return providerEngine(provider) === "acp" ? "copilot" : "codex"; }
-export type AssistantSettings = AssistantExecutionSettings & { provider: AiProvider; permissionMode: "opened-folders" | "read-only" | "full-access";
+export type AssistantSettings = AssistantExecutionSettings & { provider: AiProvider | ""; permissionMode: "opened-folders" | "read-only" | "full-access";
   /** Ollama provider: the Ollama server the Host reaches. */
   ollamaUrl?: string };
 export const DEFAULT_OLLAMA_URL = "http://localhost:11434";

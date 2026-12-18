@@ -4,7 +4,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkS
 import path from "node:path";
 
 export function createAssistantSettings(settingsFile: string, assistantDefaults = DEFAULT_ASSISTANT_SETTINGS) {
-  const defaults = (): AssistantSettings => ({ ...(assistantDefaults), provider: "codex", permissionMode: "full-access", ollamaUrl: DEFAULT_OLLAMA_URL, responseLanguage: defaultLanguage() });
+  const defaults = (): AssistantSettings => ({ ...(assistantDefaults), provider: "", permissionMode: "full-access", ollamaUrl: DEFAULT_OLLAMA_URL, responseLanguage: defaultLanguage() });
   const read = () => {
     let contents: string;
     try { contents = readFileSync(settingsFile, "utf8"); }
@@ -43,9 +43,10 @@ export function checkedAssistantSettings(value: unknown, stored = false): Assist
   if (stored) v = Object.fromEntries(Object.entries(v).filter(([key]) => FIELDS.includes(key))) as AssistantSettings;
   const unknown = Object.keys(v).filter(key => !FIELDS.includes(key));
   if (unknown.length) throw new Error(`Assistant settings: unknown field(s): ${unknown.join(", ")}. Allowed: ${FIELDS.join(", ")}.`);
-  if (typeof v.model !== "string" || !v.model.trim() || /[\r\n\x00]/u.test(v.model)) throw new Error("AI model: expected a non-empty string without newline or NUL.");
-  if (typeof v.reasoningEffort !== "string" || !(v.provider === "ollama" && v.reasoningEffort === "") && !/^[a-z][a-z0-9-]{0,63}$/.test(v.reasoningEffort)) throw new Error("AI reasoningEffort: expected 1-64 lowercase letters, digits or hyphens, starting with a letter.");
-  if (!isAiProvider(v.provider)) throw new Error(`AI provider: allowed values: ${AI_PROVIDERS.join(", ")}.`);
+  if (v.provider === "" && (v.model !== "" || v.reasoningEffort !== "")) throw new Error("AI model and reasoningEffort must be empty when provider is unset.");
+  if (v.provider !== "" && (typeof v.model !== "string" || !v.model.trim() || /[\r\n\x00]/u.test(v.model))) throw new Error("AI model: expected a non-empty string without newline or NUL.");
+  if (typeof v.reasoningEffort !== "string" || !((v.provider === "ollama" || v.provider === "") && v.reasoningEffort === "") && !/^[a-z][a-z0-9-]{0,63}$/.test(v.reasoningEffort)) throw new Error("AI reasoningEffort: expected 1-64 lowercase letters, digits or hyphens, starting with a letter.");
+  if (v.provider !== "" && !isAiProvider(v.provider)) throw new Error(`AI provider: allowed values: empty string, ${AI_PROVIDERS.join(", ")}.`);
   if (v.permissionMode !== undefined && !["opened-folders", "read-only", "full-access"].includes(v.permissionMode)) throw new Error("AI permissionMode: allowed values: opened-folders, read-only, full-access.");
   if (v.responseLanguage !== undefined && !["ko", "en", "ja"].includes(v.responseLanguage)) throw new Error("AI responseLanguage: allowed values: ko, en, ja.");
   return { model: v.model.trim(), reasoningEffort: v.reasoningEffort, provider: v.provider, permissionMode: v.permissionMode ?? "full-access",

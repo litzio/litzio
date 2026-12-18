@@ -90,7 +90,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
-    folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (providerEngine(selected) !== "codex") draft.dropSkills(); } });
+    folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem } = useAssistantProviderOptions({
@@ -104,7 +104,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const initialFocus = useRef(false);
   const openedSettings = useRef(settingsRevision), providerVersion = useRef(0);
   const enabled = !!settings;
-  const acp = providerEngine(provider) === "acp";
+  const acp = !!provider && providerEngine(provider) === "acp";
   const showStop = active && (acp || (!message.trim() && !references.length));
   const composerAction = i18n.t(showStop ? "Stop response" : active ? "Steer conversation" : "Send message");
   // Read acknowledgement is local presentation state; conversation/submission owners stay unchanged.
@@ -197,7 +197,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
       if (isCurrent()) { busy.current = false; setPending(false); }
     }
   };
-  const canSend = ready && enabled && !setup && !navigating && (!!target || !!model) && !awaitingReceipt;
+  const canSend = ready && enabled && !setup && !navigating && (!!target || !!provider && !!model) && !awaitingReceipt;
   const send = async () => {
     if (busy.current || pendingImageUploads.current || !canSend || active && acp) return;
     const value = message.trim(); if (!value && !references.length) return;
@@ -412,7 +412,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       <div className="assistant-controls">
         {target ? <span role="status"><Status variant="plain" tone={target.promise ? "progress" : "error"}
           label={i18n.t(target.promise ? "Opening conversation…" : "Could not open conversation.")} /></span> : <>
-        <AssistantChoice triggerRef={providerControl} label={i18n.t("Provider")} value={providerLabel(provider)}
+        <AssistantChoice triggerRef={providerControl} label={i18n.t("Provider")} value={provider ? providerLabel(provider) : i18n.t("Select a provider")}
           help={i18n.t(conversation ? "Provider is fixed after a conversation starts. Start a new conversation to change it." : "These choices apply only to this conversation. Defaults are in Assistant settings.")}
           disabled={!!conversation || active || pending || !ready} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={provider}
           options={AI_PROVIDERS.map(value => ({ value, label: providerLabel(value) }))}
@@ -429,10 +429,10 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         {providerNotice ? <InPlaceStatus tone="error" className="assistant-provider-status">
           <p>{i18n.t(providerNotice, { defaultValue: providerNotice })}</p>
           <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button>
-        </InPlaceStatus> : <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || awaitingReceipt || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
-          onSelect={selection => { const value = models!.models.find(model => model.model === selection)!; setModel(value.model); if (provider === "ollama" ? !value.supportedReasoningEfforts.some(option => option.reasoningEffort === effort) : !conversation || provider === "codex") setEffort(value.defaultReasoningEffort); }} />}
+        </InPlaceStatus> : provider ? <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || awaitingReceipt || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
+          onSelect={selection => { const value = models!.models.find(model => model.model === selection)!; setModel(value.model); if (provider === "ollama" ? !value.supportedReasoningEfforts.some(option => option.reasoningEffort === effort) : !conversation || provider === "codex") setEffort(value.defaultReasoningEffort); }} /> : null}
 
-        {(provider === "ollama" ? !!efforts?.length : copilot?.reasoningEfforts?.length !== 0) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || awaitingReceipt || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
+        {!!provider && (provider === "ollama" ? !!efforts?.length : copilot?.reasoningEfforts?.length !== 0) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || awaitingReceipt || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
 
         <AssistantChoice label={i18n.t("Write access")} value={i18n.t(permissionMode === "full-access" ? "Full access" : permissionMode === "read-only" ? "Read-only" : "Opened folders")}
           help={i18n.t("Opened folders allows folder edits and network access; Read-only allows reads. Provider requests beyond these defaults ask for approval. Full access automatically approves provider tools and allows Host tools outside opened folders, within Host roots. Document edits apply directly; supported changes can be viewed and undone.") + (models?.fullAccessAllowed === false ? ` ${i18n.t("Your organization does not allow Full access. Choose Opened folders or Read-only and send again.")}` : "")} disabled={active || pending || awaitingReceipt || !settings} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={permissionMode} options={[
@@ -440,7 +440,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           ]} onSelect={value => setPermissionMode(value as AssistantSettings["permissionMode"])} />
 
         {acp && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending || awaitingReceipt} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
-        {open && ready && !models && !modelProblem && !providerNotice ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
+        {open && ready && !!provider && !models && !modelProblem && !providerNotice ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
         </>}
       </div>
       <div className="assistant-footer">

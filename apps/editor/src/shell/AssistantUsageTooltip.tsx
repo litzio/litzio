@@ -6,7 +6,7 @@ import { useHostClient } from "../host-context.tsx";
 import { i18n } from "../i18n.ts";
 import { Tooltip, TooltipTrigger, TooltipContent } from "../components/ui/tooltip.tsx";
 
-export function AssistantUsageTooltip({ provider, active, context, copilotUsage, children }: { provider: AiProvider; active: boolean; context: string; copilotUsage?: AssistantConversation["copilotUsage"]; children: ReactNode }) {
+export function AssistantUsageTooltip({ provider, active, context, copilotUsage, children }: { provider: AiProvider | ""; active: boolean; context: string; copilotUsage?: AssistantConversation["copilotUsage"]; children: ReactNode }) {
   const client = useHostClient();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<AssistantAccountUsage>();

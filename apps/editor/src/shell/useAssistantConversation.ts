@@ -22,7 +22,7 @@ const completedActivity = ({ kind, status }: AssistantConversationItem) =>
   kind === "tool" && (status === "completed" || status === "failed" || status === "success" || status === "failure");
 const pluginActivityRefreshDelay = 250;
 
-type Choices = { provider: AiProvider; permissionMode: AssistantSettings["permissionMode"]; model: string; effort: string; mode: string };
+type Choices = { provider: AssistantSettings["provider"]; permissionMode: AssistantSettings["permissionMode"]; model: string; effort: string; mode: string };
 const agentMode = (catalog: AiModels | undefined) => catalog?.copilot?.modes.find(mode => /(?:^|#)agent$/.test(mode.id))?.id ?? "";
 /**
  * The one place that decides which provider, model, reasoning effort, mode and permission a conversation uses.
@@ -58,11 +58,11 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   onTurnFinished(): void;
   /** The model list shown in the calling render; settings defaults take its agent mode. */
   catalog(): AiModels | undefined;
-  onChooseProvider(selected: AiProvider, changed: boolean): void;
+  onChooseProvider(selected: Choices["provider"], changed: boolean): void;
 }) {
   const [settings, setSettings] = useState<AssistantSettings>();
   const [conversation, setConversation] = useState<AssistantConversation>();
-  const [provider, setProvider] = useState<AiProvider>("codex");
+  const [provider, setProvider] = useState<Choices["provider"]>("");
   const [permissionMode, setPermissionMode] = useState<AssistantSettings["permissionMode"]>("full-access");
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
@@ -89,7 +89,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     ? (value.conversationId ?? value.receipt.conversationId) === owner
     : value.provider === provider && value.conversationId === undefined);
   const submitted = useRef(visibleSubmissions); submitted.current = visibleSubmissions;
-  const chooseProvider = (selected: AiProvider) => {
+  const chooseProvider = (selected: Choices["provider"]) => {
     onChooseProvider(selected, selected !== provider);
     setProvider(selected);
   };
@@ -301,7 +301,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     const { provider: sendProvider, mode: sendMode } = choices;
     const body = { action: "send", submissionId, windowId, id, message,
       provider: sendProvider, permissionMode: choices.permissionMode, model: choices.model, reasoningEffort: choices.effort,
-      ...(providerEngine(sendProvider) === "acp" && sendMode ? { mode: sendMode } : {}),
+      ...(sendProvider && providerEngine(sendProvider) === "acp" && sendMode ? { mode: sendMode } : {}),
       references: files.filter(file => file.kind !== "skill").map(file => file.path),
       skills: files.filter(file => sendProvider === "codex" && file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document: documentPath ? { path: documentPath } : undefined };
     const signal = AbortSignal.timeout(10_000);

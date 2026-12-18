@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_ASSISTANT_SETTINGS, type AssistantExecutionSettings } from "../shared/assistant.ts";
+import { DEFAULT_ASSISTANT_SETTINGS } from "../shared/assistant.ts";
 import { brand } from "../../../brand.ts";
 
 declare const __LITZIO_CLI_BUILD__: unknown;
@@ -15,7 +15,7 @@ export function hostPaths(run: HostRun = {}, env: NodeJS.ProcessEnv = process.en
   const data = process.platform === "win32" ? env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming")
     : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Application Support") : env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share");
   return {
-    assistantDefaults: (packaged ? DEFAULT_ASSISTANT_SETTINGS : { model: "gpt-6-luna", reasoningEffort: "low" }) as AssistantExecutionSettings,
+    assistantDefaults: DEFAULT_ASSISTANT_SETTINGS,
     timeseriesCache: path.resolve(base, "timeseries"),
     timeseriesPresets: path.resolve(base, "timeseries-presets"),
     plugins: path.join(base, "plugins"),
