@@ -391,7 +391,7 @@ export class AssistantConversations {
         launch.supportsVision = model.supportsVision;
         if (!model.supportedReasoningEfforts.some(value => value.reasoningEffort === effort)) effort = model.defaultReasoningEffort;
       }
-      await this.prepareCopilotLaunch(effort, settings, launch);
+      await this.prepareCopilotLaunch(effort, { ...settings, provider }, launch);
     }
     if (acp && this.loaded.has(id)) return this.current(id);
     const conversation: AssistantConversation = { ...info, permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
@@ -465,15 +465,17 @@ export class AssistantConversations {
     if (!(await ollamaModels(url)).includes(model)) throw new Error(`This conversation's model ${model} is not in Ollama.`);
     return { url, model };
   }
-  async send(input: AssistantConversationInput, settings: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: () => void) {
+  async send(input: AssistantConversationInput, defaults: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: () => void) {
     if (!input || typeof input.message !== "string" || (!input.message.trim() && !input.references?.length) ||
       typeof input.model !== "string" || typeof input.reasoningEffort !== "string" || !Array.isArray(input.folders)) throw new Error("Invalid conversation input.");
     const existing = input.id ? this.current(input.id) : undefined;
     if (input.provider !== undefined && !isAiProvider(input.provider)) throw new Error("Invalid AI provider.");
     if (input.permissionMode !== undefined && !["opened-folders", "read-only", "full-access"].includes(input.permissionMode)) throw new Error("Invalid permission mode.");
     if (existing && input.provider !== undefined && input.provider !== conversationProvider(existing)) throw new Error("Provider is locked after a conversation starts.");
-    settings = { ...settings, provider: existing?.provider ?? input.provider ?? settings.provider,
-      permissionMode: input.permissionMode ?? existing?.permissionMode ?? settings.permissionMode };
+    const provider = existing?.provider ?? input.provider ?? defaults.provider;
+    if (!provider) throw new Error("Select an AI provider.");
+    let settings = { ...defaults, provider,
+      permissionMode: input.permissionMode ?? existing?.permissionMode ?? defaults.permissionMode };
     const referenceMode = existing?.turns.some(turn => turn.status === "inProgress") ? existing.permissionMode : settings.permissionMode;
     const skipped: string[] | undefined = referenceMode === "full-access" && !workflow && !existing?.workflow ? [] : undefined;
     let folders = checkedFolders(input.folders, this.access, skipped);
@@ -713,7 +715,7 @@ export class AssistantConversations {
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
-  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
+  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider);
     if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
     // Read the Ollama address once: validation and launch use the address this send started with.
@@ -866,7 +868,7 @@ export class AssistantConversations {
       throw error;
     }
   }
-  private async prepareCopilotLaunch(effort: string, settings: AssistantSettings, ollama: CopilotOllama | undefined) {
+  private async prepareCopilotLaunch(effort: string, settings: AssistantSettings & { provider: AiProvider }, ollama: CopilotOllama | undefined) {
     const acp = this.connection.acp(settings.provider);
     if ((acp.reasoningEffort !== effort || !sameOllama(acp.ollama, ollama)) && [...this.conversations.values()].some(value => conversationProvider(value) === settings.provider && value.turns.some(turn => turn.status === "inProgress"))) throw new Error("Stop the Copilot response before changing launch settings.");
     await acp.useLaunchSettings(effort, ollama);

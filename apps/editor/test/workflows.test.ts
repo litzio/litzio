@@ -712,6 +712,13 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
     args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });
   const assistant = createAssistantHost(access, path.join(root, "settings.json"), { agent: connection });
   close = () => assistant.close();
+  const step = { permission: "read-only" as const, prompt: "Write report", output };
+  const origin = { workflowId: "report", workflowName: "Report", runId: "initial", stepId: "write" };
+  await assert.rejects(assistant.submitWorkflow(step, origin, "missing-provider"), /Specify a provider.*default AI provider/);
+  const explicit = await assistant.submitWorkflow({ ...step, provider: "codex" }, origin, "explicit-provider");
+  assert.equal(explicit.submission.status, "accepted", explicit.submission.error);
+  assert.equal(explicit.conversation?.provider, "codex");
+  await connection.client.request("fixture/finish", { threadId: explicit.conversation!.id });
   const settings = await assistant.invoke("configure", { provider: "codex", permissionMode: "read-only", model: "gpt-6.1-sol", reasoningEffort: "medium" });
   let prepareCount = 0;
   const plugins: WorkflowPlugins = {

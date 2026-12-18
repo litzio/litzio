@@ -140,10 +140,11 @@ loopback(127.* 또는 ::1) HTTP Host는 listen을 완료한 자신의 정규화�
 
 AI 공급자는 Codex·GitHub Copilot·Ollama 셋이고 사용자가 대화마다 고른다. 공급자는 실행 엔진 하나를 쓴다: Codex는 `codex app-server`, GitHub Copilot과 Ollama는 Copilot CLI의 `copilot --acp`다. 공급자→엔진 표는 [중립 타입](../../apps/editor/shared/assistant.ts) 한 곳에 있고 실행 엔진을 고르는 설정은 없다. 프로세스는 Host가 필요할 때 시작하며, GitHub Copilot과 Ollama는 같은 실행 파일의 별도 프로세스다. 쓰지 않는 공급자의 프로세스는 띄우지 않는다.
 Host는 실행 파일(`codex`·`copilot`)을 진단·실행할 때마다 daemon 프로세스의 PATH, Windows에 저장된 시스템·사용자 PATH(`%VAR%` 확장), winget 링크 폴더(`%LOCALAPPDATA%\Microsoft\WinGet\Links`) 순서로 찾는다. daemon이 시작된 뒤 설치한 CLI도 리치오를 다시 시작하지 않고 다시 진단만으로 찾는다. VS Code가 PATH에 넣는 Copilot 실행기(`bin\copilot-shim\copilot.exe`)는 자기가 찾은 Copilot CLI를 대신 실행할 뿐이므로, 세 곳 어디에도 다른 후보가 없을 때만 고른다. 이 실행기만 있고 그 `--version`이 터미널 없이 종료 코드 127(쓸 수 있는 CLI 없음, microsoft/vscode `copilot_shim/REQUIREMENTS.md`)로 끝나면 진단은 CLI가 없는 것으로 보고 설치할 수 있게 한다. 버전을 답하면 그 실행기를 CLI로 쓴다.
-설정은 대상 Host의 기본 공급자(`codex`·`copilot`·`ollama`)·현재 카탈로그 모델·추론 강도·기본 언어·권한과 Ollama 주소를 저장한다. 저장된 설정 파일을 읽을 때 지금 버전에 없는 필드는 값 변환 없이 버리고 다음 저장 때 파일에서 사라지며, 새로 들어오는 설정 입력의 알 수 없는 필드는 거절한다.
+설정은 대상 Host의 기본 공급자(미지정·`codex`·`copilot`·`ollama`)·현재 카탈로그 모델·추론 강도·기본 언어·권한과 Ollama 주소를 저장한다. 저장된 설정 파일을 읽을 때 지금 버전에 없는 필드는 값 변환 없이 버리고 다음 저장 때 파일에서 사라지며, 새로 들어오는 설정 입력의 알 수 없는 필드는 거절한다.
+설정 파일이 없으면 기본 공급자는 미지정이다. 미지정일 때 설정 파일·HTTP·CLI에서 `provider`·`model`·`reasoningEffort`는 모두 빈 문자열이며 설정 화면은 모델과 추론 강도를 숨긴다. 새 대화는 공급자를 선택하라는 안내를 보인다. 선택 전에는 모델 목록이나 준비 상태를 조회하지 않고 전송할 수 없다.
 설정 UI는 변경을 순차 자동 저장하며, 대화별 선택은 전역 기본값을 바꾸지 않는다.
 같은 Host에 접수된 설정 변경은 앞 요청의 검증과 저장이 끝난 뒤 접수 순서대로 처리한다. 두 변경이 모두 성공하면 나중 요청의 설정 전체가 저장된다.
-저장 파일의 JSON이나 필드가 잘못되면 설정 조회와 새 비서 실행은 오류를 반환한다. 설정 PUT 또는 `litzio assistant configure --file <json-file>`로 전체 설정을 명시하면 입력과 공급자 모델 목록을 검증한 뒤 손상 파일을 교체한다. 검증에 실패하면 기존 파일을 보존한다.
+저장 파일의 JSON이나 필드가 잘못되면 설정 조회와 새 비서 실행은 오류를 반환한다. 설정 PUT 또는 `litzio assistant configure --file <json-file>`로 전체 설정을 명시하면 입력을 검증하고 공급자가 지정된 경우 모델 목록과 대조한 뒤 손상 파일을 교체한다. 검증에 실패하면 기존 파일을 보존한다.
 
 ACP 연결의 상태는 연결마다 따로다. 전송 보호(연결마다 한 번에 하나의 전송), 연결 끊김 때의 정리(그 연결의 대화의 턴 실패·승인 만료·Host 도구 회수·다시 불러오기 표시), 권한 요청 콜백, 업데이트 뒤 다시 띄우기 대기는 그 연결의 공급자 대화에만 적용된다. 한 연결의 취소·장애·다시 띄우기는 다른 연결의 대화를 건드리지 않는다. 두 프로세스 모두 daemon의 부모 환경에서 물려받은 모델 출처 환경 변수(`COPILOT_PROVIDER_*`·`COPILOT_MODEL`)를 받지 않는다.
 
@@ -171,6 +172,8 @@ AI 공급자 [전](assets/assistant-ollama-1917/before-settings-1440-light-ko.pn
 Host는 마지막 모델 목록과 종합 진단 결과를 공급자별로 daemon 메모리에 보관한다. 설정과 비서 패널은 진입 시 마지막 모델 목록을 먼저 표시하고 백그라운드에서 확인한 뒤 갱신한다. 설정은 종합 진단에도 같은 방식을 쓴다. 같은 확인은 진행 중인 요청을 공유하며, 3초 이내에 완료된 결과도 재사용한다.
 설정의 상태에 마우스를 올리거나 키보드로 포커스하면 마지막 확인 시각을 볼 수 있다. 모델 목록의 새로고침과 진단 실행은 공급자를 다시 조회하며 확인 중에도 기존 결과를 표시한다. 종합 진단은 설정 화면과 명시적인 진단 요청에서 실행한다. Copilot·Ollama 진단은 진행 대화와 분리된 짧은 연결을 쓴다. 결과를 얻으면 진단 프로세스의 종료를 기다리지 않고 반환한다. 다음 진단과 Host 종료는 앞선 진단 프로세스의 종료 확인을 기다린다. 끊기거나 초기화에 실패한 Copilot CLI 프로세스와 초기화에 실패한 Codex 프로세스의 종료를 확인하지 못하면 그 시점에 기다리던 요청만 실패하고, 다음 요청은 새 프로세스로 연결한다.
 공급자 확인 중에도 설정과 대화 입력을 조작할 수 있다. 모델·추론 강도를 바꾸려면 모델 목록이 필요하다. 저장한 모델이 있으면 목록이 오기 전에도 저장한 공급자·모델·추론 강도로 보낸다. 모델이 없으면 목록에서 고른다. 저장한 모델을 Host가 거절하면 그 이유를 표시하고 메시지를 다시 보낼 수 있게 남긴다. 목록에서 현재 모델이 사라지면 현재 선택을 보존하고 사용 가능한 다른 모델을 고르도록 안내한다. 새 작업이 공급자 사용 불가 또는 모델 제거로 거절되면 Host는 해당 공급자의 종합 진단 결과를 버리고 모델 목록을 다시 확인한다.
+
+[기본 공급자 미지정](assets/assistant-provider-2655/after-light-settings.png) · [어두운 설정](assets/assistant-provider-2655/after-dark-settings.png) · [새 대화의 공급자 선택](assets/assistant-provider-2655/after-light-panel.png) · [어두운 패널](assets/assistant-provider-2655/after-dark-panel.png)
 
 [공급자 상태와 마지막 확인 시각](assets/assistant-provider-1699/settings-1440-light.png)
 

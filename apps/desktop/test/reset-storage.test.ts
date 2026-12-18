@@ -131,7 +131,7 @@ test("reset then normal startup matches clean skill, setting and sample loaders 
   const original = fs.readFileSync(baseline.samples.ko, "utf8");
   fs.appendFileSync(used.samples.ko, "\nUser sample edit\n");
   const defaults = createAssistantSettings(f.locations.host.settingsFile("assistant"));
-  const baselineSettings = defaults.settings(); defaults.configure({ ...baselineSettings, model: "custom-model" });
+  const baselineSettings = defaults.settings(); defaults.configure({ ...baselineSettings, provider: "codex", model: "custom-model", reasoningEffort: "low" });
   const cleanAgent = new ProviderConnections(f.file("clean-assistant")), usedAgent = new ProviderConnections(f.locations.host.assistant);
   t.after(async () => { await Promise.all([cleanAgent.close(), usedAgent.close()]); });
   const cleanEnvironment = cleanAgent.environment(); usedAgent.environment();

@@ -23,7 +23,7 @@ export function providerIssue(status: AssistantDiagnostics) {
  * Drop replies for an earlier provider, read revision or opening.
  */
 export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, onModels }: {
-  request: Request; open: boolean; ready: boolean; provider: AiProvider; providerReadRevision: number;
+  request: Request; open: boolean; ready: boolean; provider: AiProvider | ""; providerReadRevision: number;
   onModels(value: AiModels): void;
 }) {
   const [catalog, setModels] = useState<AiModels>();
@@ -31,7 +31,7 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
   const [providerProblem, setProviderProblem] = useState("");
   const models = catalog?.provider === provider ? catalog : undefined;
   useEffect(() => {
-    if (!open || !ready) return;
+    if (!open || !ready || !provider) return;
     let alive = true;
     setModelProblem("");
     void observeAssistantProvider(request<AiModels>, ASSISTANT.modelsRoute, provider, value => {

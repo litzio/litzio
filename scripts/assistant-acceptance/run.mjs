@@ -41,7 +41,7 @@ fs.mkdirSync(profile,{recursive:true}); fs.mkdirSync(cwd,{recursive:true});
 for (const key of Object.keys(process.env)) if (/^LITZIO_.*_SETTINGS_FILE$/.test(key)) delete process.env[key];
 Object.assign(process.env, isolatedHostEnvironment(root, profile));
 const model=smoke?'gpt-6-luna':'gpt-6.1-terra', reasoningEffort=smoke?'low':'high';
-fs.writeFileSync(path.join(profile,'assistant.json'),JSON.stringify({provider:'codex',permissionMode:'opened-folders',model,reasoningEffort,responseLanguage:'ko'}));
+fs.writeFileSync(path.join(profile,'assistant.json'),JSON.stringify({provider:'',permissionMode:'opened-folders',model:'',reasoningEffort:'',responseLanguage:'ko'}));
 const hostLog=[];
 const consoleOriginal={warn:console.warn,error:console.error};
 for(const key of ['warn','error']) console[key]=(...args)=>{hostLog.push(format(...args));if(hostLog.length>40)hostLog.shift();consoleOriginal[key](...args);};
@@ -125,6 +125,8 @@ async function run(task,permissionMode){
 }
 console.log('Output: '+root+'; PID: '+process.pid);
 try {
+ const defaults=await fetch(host.url+'/api/assistant/settings',{headers:{Origin:host.url},signal:AbortSignal.timeout(30_000)}).then(r=>r.json());
+ if(defaults.provider!==''||defaults.model!==''||defaults.reasoningEffort!=='')throw new Error('Expected unset Assistant defaults before explicit Codex submissions.');
  if (previous) {
   for (const r of report.results) {
    const task=tasks.find(t=>t.id===r.id);

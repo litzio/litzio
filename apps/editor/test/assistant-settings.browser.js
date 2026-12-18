@@ -199,6 +199,28 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/diagnostics-640-dark-ko.png' });
   await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  const defaultProvider = page.getByLabel('기본 AI 공급자', { exact: true });
+  await expect(defaultProvider.locator('option').first()).toHaveText('미지정');
+  await defaultProvider.selectOption('');
+  await expect.poll(() => settings.provider).toBe('');
+  expect([settings.model, settings.reasoningEffort]).toEqual(['', '']);
+  await expect(page.getByLabel('모델', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('추론 강도', { exact: true })).toHaveCount(0);
+  await closeSettingsDialog(page);
+  const beforeOpen = refreshes;
+  await assistantToggle.click();
+  const choose = page.getByText('공급자를 선택하세요', { exact: true });
+  await expect(choose).toBeVisible();
+  await page.locator('.assistant-panel textarea').fill('질문');
+  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeDisabled();
+  await expect(page.locator('.assistant-provider-status')).toHaveCount(0);
+  expect(refreshes).toBe(beforeOpen);
+  await choose.click();
+  await page.getByRole('menuitem', { name: 'GitHub Copilot' }).click();
+  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
+  await page.getByRole('button', { name: '새 대화', exact: true }).click();
+  await expect(choose).toBeVisible();
+  expect(settings.provider).toBe('');
   await page.evaluate(prefix => {
     localStorage.removeItem(prefix + '.uiLanguage');
     localStorage.removeItem(prefix + '.theme');

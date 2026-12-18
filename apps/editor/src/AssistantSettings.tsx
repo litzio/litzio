@@ -86,9 +86,10 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       await Promise.allSettled([loadModels(inspecting, false).catch(report), loadDiagnostics(inspecting, false).catch(report)]);
       if (alive.current) setLoading(false);
     };
-    const selectProvider = async (provider: AiProvider) => {
+    const selectProvider = async (provider: AssistantSettings["provider"]) => {
       const current = latest.current!;
       if (provider === current.provider) { save({ ...current }); return; }
+      if (!provider) { save({ ...current, provider, model: "", reasoningEffort: "" }); return; }
       setSelectingProvider(true); setProblem("");
       try {
         const catalog = await get<AiModels>(ASSISTANT.modelsRoute, provider), first = catalog.models[0];
@@ -131,14 +132,14 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       void get<AssistantSettings>(ASSISTANT.settingsRoute).then(next => {
         if (!alive.current) return;
         next = { ...next, responseLanguage: next.responseLanguage ?? (navigator.language.startsWith("ko") ? "ko" : navigator.language.startsWith("ja") ? "ja" : "en") };
-        latest.current = next; setSettings(next); setStoredSettings(next); setInspecting(next.provider); setOllamaDraft(next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
+        latest.current = next; setSettings(next); setStoredSettings(next); if (next.provider) setInspecting(next.provider); setOllamaDraft(next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
       }).catch(report);
       return () => { alive.current = false; };
     }, []);
     const savedProvider = storedSettings?.provider;
     useEffect(() => {
-      if (!savedProvider) return;
-      void loadModels(savedProvider).catch(report);
+      if (savedProvider === undefined) return;
+      if (savedProvider) void loadModels(savedProvider).catch(report);
       for (const provider of AI_PROVIDERS) void loadDiagnostics(provider).catch(report);
     }, [savedProvider, providerReadRevision]);
     // One run per executable: the Copilot CLI's run shows in the Copilot list row and in the Copilot and Ollama diagnostics.
@@ -166,7 +167,7 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       ? diagnostics.path === null ? t("Copilot CLI is not installed. Ollama runs through the Copilot CLI.")
         : ollamaModelCount > 0 ? diagnostics.error : undefined
       : undefined;
-    const defaultModels = settings ? catalogs[settings.provider] : undefined;
+    const defaultModels = settings?.provider ? catalogs[settings.provider] : undefined;
     const model = defaultModels?.models.find(item => item.model === settings?.model);
     const hiddenEffort = settings?.provider === "ollama" && model?.supportedReasoningEfforts.length === 0;
     const ollamaDefaults = settings?.provider === "ollama" && !!model;
@@ -227,11 +228,11 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
         <CliUpdateResult update={copilotRun.update} problem={copilotRun.problem} output={false} />
         </Section>
         <Section title={t("Defaults")} description={t("Changes apply to the next task.")}>
-        <SettingsSelect label={t("Default provider")} value={settings?.provider ?? "codex"} disabled={!settings || selectingProvider}
-          options={AI_PROVIDERS.map(value => ({ value, label: providerLabel(value) }))} onChange={value => void selectProvider(value as AiProvider)} />
-        <SettingsSelect label={t("Model")} value={settings?.model ?? ""} disabled={!defaultModels || !settings || selectingProvider} onChange={selectModel}
-          options={[...(!model ? [{ value: settings?.model ?? "", label: settings?.model ?? t("Checking…") }] : []), ...(defaultModels?.models.map(item => ({ value: item.model, label: item.displayName })) ?? [])]} />
-        {!hiddenEffort && <div title={settings && providerEngine(settings.provider) === "acp" && defaultModels?.copilot?.reasoningEffortSource === "cli" ? t("Copilot CLI reasoning effort is fixed for a conversation. Start a new conversation to change it.") : undefined}><SettingsSelect label={t("Reasoning effort")} value={ollamaDefaults && !valid ? model.defaultReasoningEffort : settings?.reasoningEffort ?? ""} disabled={!model || !settings || selectingProvider}
+        <SettingsSelect label={t("Default provider")} value={settings?.provider ?? ""} disabled={!settings || selectingProvider}
+          options={[{ value: "", label: t("Unspecified") }, ...AI_PROVIDERS.map(value => ({ value, label: providerLabel(value) }))]} onChange={value => void selectProvider(value as AssistantSettings["provider"])} />
+        {!!settings?.provider && <SettingsSelect label={t("Model")} value={settings?.model ?? ""} disabled={!defaultModels || !settings || selectingProvider} onChange={selectModel}
+          options={[...(!model ? [{ value: settings?.model ?? "", label: settings?.model ?? t("Checking…") }] : []), ...(defaultModels?.models.map(item => ({ value: item.model, label: item.displayName })) ?? [])]} />}
+        {!!settings?.provider && !hiddenEffort && <div title={settings && providerEngine(settings.provider) === "acp" && defaultModels?.copilot?.reasoningEffortSource === "cli" ? t("Copilot CLI reasoning effort is fixed for a conversation. Start a new conversation to change it.") : undefined}><SettingsSelect label={t("Reasoning effort")} value={ollamaDefaults && !valid ? model.defaultReasoningEffort : settings?.reasoningEffort ?? ""} disabled={!model || !settings || selectingProvider}
           onChange={value => { save({ ...latest.current!, reasoningEffort: value }); }}
           options={[...(!valid && !ollamaDefaults ? [{ value: settings?.reasoningEffort ?? "", label: settings?.reasoningEffort ?? "—" }] : []), ...(model?.supportedReasoningEfforts.map(item => ({ value: item.reasoningEffort, label: t(settings?.provider === "ollama" && item.description || item.reasoningEffort) })) ?? [])]} /></div>}
         <Tooltip><TooltipTrigger render={<div tabIndex={0} />}>

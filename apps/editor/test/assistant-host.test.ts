@@ -200,7 +200,7 @@ test("official settings HTTP and CLI share validation and the stored snapshot wi
   await listenForFetch(server);
   const url = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
   t.after(async () => { server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); await host.close(); removeTestDirectory(root); });
-  const settings = { ...await host.invoke("settings"), model: "gpt-6.1-sol", reasoningEffort: "high" };
+  const settings = { ...await host.invoke("settings"), provider: "codex", model: "gpt-6.1-sol", reasoningEffort: "high" };
   const put = (value: unknown) => fetch(`${url}/api/assistant/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
   assert.equal(settings.permissionMode, "full-access", "unsaved permission defaults to full access");
   assert.equal(settings.ollamaUrl, "http://localhost:11434");
@@ -244,6 +244,14 @@ test("official settings HTTP and CLI share validation and the stored snapshot wi
     assert.deepEqual(JSON.parse(output.pop()!), settings);
     // The Ollama address changes through the same CLI operation; without a model change it is not validated.
     const local = path.join(root, "local.json");
+    const unset = { ...settings, provider: "", model: "", reasoningEffort: "" };
+    assert.equal((await put({ ...settings, provider: "" })).status, 400);
+    writeFileSync(local, JSON.stringify(unset));
+    assert.equal(await runCliAsync(["assistant", "configure", "--file", local]), 0);
+    assert.deepEqual(JSON.parse(output.pop()!), unset);
+    assert.equal(await runCliAsync(["assistant", "settings"]), 0);
+    assert.deepEqual(JSON.parse(output.pop()!), unset);
+    assert.equal((await put(settings)).status, 200);
     writeFileSync(local, JSON.stringify({ ...settings, ollamaUrl: " http://127.0.0.1:9/ollama/ " }));
     assert.equal(await runCliAsync(["assistant", "configure", "--file", local]), 0);
     assert.deepEqual(JSON.parse(output.pop()!), { ...settings, ollamaUrl: "http://127.0.0.1:9/ollama" });
@@ -342,7 +350,7 @@ test("two HTTP settings clients save in the order the Host accepts their changes
   });
   await listenForFetch(server);
   const url = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/api/assistant/settings`;
-  const original = { ...await host.invoke("settings"), responseLanguage: "ko" };
+  const original = { ...await host.invoke("settings"), provider: "codex", model: "gpt-6-luna", reasoningEffort: "low", responseLanguage: "ko" };
   writeFileSync(file, JSON.stringify(original));
   t.mock.method(agent, "models", async () => {
     modelCheckStarted.resolve();
@@ -392,7 +400,7 @@ test("provider CLI update is one Host run shared by HTTP and the explicit-Host C
   t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
   const post = async (route: string, body: unknown) => fetch(`${origin}${route}`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify(body) });
   const pids = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).pid).filter(Boolean);
-  const running = await (await post("/api/assistant/conversations", { action: "send", message: "Draft", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" })).json() as any;
+  const running = await (await post("/api/assistant/conversations", { action: "send", provider: "codex", message: "Draft", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" })).json() as any;
   assert.equal(running.turns.at(-1).status, "inProgress");
   const output: string[] = [];
   const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
@@ -509,7 +517,7 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
   t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
   const post = async (body: unknown) => (await fetch(`${origin}/api/assistant/conversations`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify(body) })).json() as Promise<any>;
-  const c = await post({ action: "send", message: "Ask about travel", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" });
+  const c = await post({ action: "send", provider: "codex", message: "Ask about travel", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" });
   const questions = [{ title: "예시 여행 계획에서 어떤 여행 방식을 선호하시나요?", options: ["휴식 중심", "관광 중심", "음식 탐방"] }];
   await agent.client.request("fixture/async-question", { threadId: c.id, itemId: "http-travel-question", questions });
   const snapshot = await (await fetch(`${origin}/api/assistant/conversations?id=${c.id}`, { headers: { Connection: "close" } })).json() as any;
@@ -584,7 +592,7 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
     return { status: response.status, body: await response.json() as any };
   };
   const listed = async () => (await fetch(`${origin}/api/assistant/conversations`, { headers: { Connection: "close" } })).json() as Promise<any[]>;
-  const send = { folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" };
+  const send = { provider: "codex", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const older = (await post({ action: "send", message: "Draft the report", ...send })).body;
   const instructions = path.join(agent.cwd, "AGENTS.md");
   const guide = path.join(agent.cwd, ".agents", "skills", "litzio-guide", "SKILL.md");
@@ -802,7 +810,7 @@ test("unavailable provider rejects new work with a reason; settings do not close
   const lines: string[] = [];
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent: connection, log: line => lines.push(line) });
   t.after(async () => { await host.close(); removeTestDirectory(root); });
-  const settings = { ...await host.invoke("settings"), model: "gpt-6.1-sol", reasoningEffort: "medium" };
+  const settings = { ...await host.invoke("settings"), provider: "codex", model: "gpt-6.1-sol", reasoningEffort: "medium" };
   await host.invoke("configure", settings);
   const cachedArgs = { provider: "codex", cache: "prefer" };
   await t.test("reopening observes logout and login on the same Host", async t => {
@@ -1014,7 +1022,7 @@ test("submission IDs survive pending plugin activation, event-before-response, d
   open.poll(primaryWindow, scope, true);
   open.poll(conversationWindow, scope, true);
   const queue = (path: string, submissionId?: string) => open.enqueue({ path, submissionId }, host.submissionWindow);
-  const input = { action: "send", submissionId: "submission-first", windowId: conversationWindow, message: "Same message", folders: [root], model: "gpt-6.1-sol", reasoningEffort: "medium" };
+  const input = { action: "send", provider: "codex", submissionId: "submission-first", windowId: conversationWindow, message: "Same message", folders: [root], model: "gpt-6.1-sol", reasoningEffort: "medium" };
   const originalRequest = agent.client.request.bind(agent.client);
   let release!: () => void, observed!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
