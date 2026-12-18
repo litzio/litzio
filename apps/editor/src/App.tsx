@@ -91,7 +91,7 @@ import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
 import { useOpenRequests } from "./shell/open-requests.ts";
-import { hostFilePath, openTabSpelling } from "./views/screen-path.ts";
+import { hostFilePath, openedFolderSpelling, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -2093,11 +2093,13 @@ function EditorApp() {
     }
   }
 
-  // The Host checked the file when this window took the request; opened folders do not bound it.
+  // The Host checked the file when this window took the request; opened folders do not bound it. The Host sends the
+  // canonical path, so spell it under a favorite opened with another letter case to keep that folder's context.
   async function openQueuedFile(file: OpenFileDelivery, client: HostClient) {
     if (client !== getHostClient()) return;
+    const path = openedFolderSpelling(file.path, folders.roots);
     try {
-      await placeQueuedFileRef.current({ name: splitDocumentPath(file.path).name, kind: file.kind, path: file.path }, client, file.beside);
+      await placeQueuedFileRef.current({ name: splitDocumentPath(path).name, kind: file.kind, path }, client, file.beside);
     } catch (cause) { setError(messageOf(cause)); }
   }
 
