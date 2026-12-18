@@ -238,4 +238,6 @@ test("image rename offers the default folder and each folder holding the image, 
   assert.deepEqual(referenceFolderChoices("D:\\P\\assets", "D:\\P\\assets\\x.png", ["d:\\p"]), ["D:\\P\\assets", "D:\\P"], "never above the allowed Root");
   assert.deepEqual(referenceFolderChoices("\\\\srv\\share\\a", "\\\\srv\\share\\a\\x.png"), ["\\\\srv\\share\\a"], "never the share root");
   assert.deepEqual(referenceFolderChoices("C:\\a", "C:\\a\\x.png"), ["C:\\a"], "never the volume root");
+  assert.deepEqual(referenceFolderChoices("C:\\", "C:\\x.png"), [], "not even as the default");
+  assert.deepEqual(referenceFolderChoices("\\\\srv\\share", "\\\\srv\\share\\x.png"), [], "nor a share root");
 });

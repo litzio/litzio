@@ -32,7 +32,8 @@ export function insideFolder(folder: string, target: string, orSame = false): bo
 
 /** The default folder, then each folder holding the image below the volume or share root and inside an allowed Root. */
 export function referenceFolderChoices(start: string, image: string, allowedRoots?: readonly string[]): string[] {
-  const choices = [normalizeHostPath(start)];
+  // A volume or share root is never offered, not even as the default.
+  const choices = split(start).parts.length ? [normalizeHostPath(start)] : [];
   const { prefix, parts } = split(image);
   for (let length = parts.length - 1; length > 0; length -= 1) {
     const folder = normalizeHostPath(`${prefix}/${parts.slice(0, length).join("/")}`);

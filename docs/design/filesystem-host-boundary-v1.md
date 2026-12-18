@@ -582,21 +582,22 @@ leave an old-path record. There is no data loss; the extra record can be discard
 
 Image rename and move check a request-local, bounded **image reference scope** (#2662), following
 the [owner decision](https://github.com/litzio/litzio/issues/2662#issuecomment-7830065324). A rename
-checks the regular `.md` files below one folder, at any depth and including hidden files: the
-Figure document's folder for a Figure-form rename, otherwise the image's folder. `referenceRoot`
-in the request widens it for that request only. It must hold the image (checked by real directory
-identity), may not be a volume/share root and must pass the Host's root policy; otherwise the Host
-refuses. The Host never widens the scope on its own, and opened folders and the request root do not
-change it. A move checks below the nearest folder holding both the source and the destination,
-or the image folder when that is a volume/share root or outside the Host's roots. Symlinks are
+or move checks the regular `.md` files below one folder, at any depth and including hidden files:
+the Figure document's folder for a Figure-form rename, otherwise the image's (source) folder.
+`referenceRoot` in the request widens it for that request only. It must hold the image (checked by
+real directory identity), may not be a volume/share root and must pass the Host's root policy;
+otherwise the Host refuses. A default folder that is itself a volume/share root is refused as
+well, so an image there cannot be renamed or moved until it is in a folder. The Host never widens
+the scope on its own, and opened folders and the request root do not change it. Symlinks are
 skipped. The check stops after 2,000 directory entries with `referencesComplete: false`. The
-response reports the folder as `referenceRoot`. Documents outside it keep the old name.
+response reports the folder as `referenceRoot`. Documents outside it keep the old name or path.
 A Figure-form rename always plans its own saved document, wherever the scope is.
 It admits each readable native document through Core's existing read model and resolves Figure
 paths with the same automatic read rule as image requests (`resolveDocumentMediaPath`). Matching compares
 filesystem `dev`/`ino` identity, so Windows case variants cannot evade the check; it never equates
 names by string lowercasing. A document to rewrite that has other hard links (`nlink > 1`) refuses
-the whole operation before any file changes, because the Host would replace only one of its names.
+the whole operation before any file changes, because the Host would replace only one of its names;
+the response names them in `linkedDocuments` so the Editor can explain it.
 Unreadable/non-native documents are skipped and reported. Applied unsaved sources from open
 sessions supplement the disk check. A dirty tab matching either the disk references or its applied
 snapshot refuses the whole rename with document names and save-first guidance. A draft alone also
@@ -614,8 +615,8 @@ as rename. The filename stays the same. The source must be below `root`. The des
 `destinationRoot` (defaults to `root`) or a real directory below it. The Host validates
 each side independently against its request root and any operator roots, pinning both
 physical parents through publication, source removal and destination rollback.
-The scan for documents referring to a moved image covers the folder holding both ends
-([reference scope](#file-deletion-and-rename-505--504-pr-a)), not the source root.
+The scan for documents referring to a moved image uses the same
+[reference scope](#file-deletion-and-rename-505--504-pr-a) as rename, not the source root.
 Cross-device hard links fail without removing the source.
 A move to the current parent, a folder as source, linked directories
 and existing destination entries are refused. An optional SHA-256 revision is compared against
@@ -654,8 +655,8 @@ documents. A referring document that cannot reach the destination refuses the mo
 writing. A moved document's own skipped entry is relative to the source root. Skipped references
 may require edits after the move. External changes are protected by revision checks on writes.
 
-`litzio move <path> --to <folder> --root <folder> [--to-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`
-invokes the same operation. `--to-root` specifies `destinationRoot`. Without `--host`, the CLI uses the local filesystem. Editor drafts
+`litzio move <path> --to <folder> --root <folder> [--to-root <folder>] [--reference-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`
+invokes the same operation. `--to-root` specifies `destinationRoot` and `--reference-root` specifies `referenceRoot`. Without `--host`, the CLI uses the local filesystem. Editor drafts
 are available only to the requesting window.
 
 ### File duplicate (#2237)
@@ -775,8 +776,12 @@ known allowed roots; each change repeats the check with that `referenceRoot`. Ca
 nothing and keeps Figure drafts. The rename then sends the same `referenceRoot`,
 `confirmedDocuments` (path and revision of each planned document) and, if the reviewed check
 stopped early, `confirmedIncomplete: true`. The Host refuses before publication if its new plan
-writes any other list or stops early without that acknowledgement. Moves keep their receipt-only
-flow; the move notice says when the check stopped early.
+writes any other list or stops early without that acknowledgement. An Explorer move of an image
+file uses the same check, review and confirmation (with Move actions and "old path" wording); the
+new path must still reach the image from each planned document or the move is refused before
+writing, and the move notice says when the check stopped early. Other file moves keep their
+receipt-only flow. Detached-window drafts are checked again after the confirmation, just before the
+final request.
 
 Same-window dirty tabs other than the initiating Figure form refuse and clean affected tabs
 reload before the operation closes.

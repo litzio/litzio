@@ -220,7 +220,7 @@ test("image rename checks the image folder by default, or a wider folder chosen 
   assert.deepEqual(await renameFile({ root: assets, path: image, name: "graph", checkOnly: true }), narrow);
   // A wider folder must hold the image and stay below the volume or share root.
   for (const referenceRoot of [path.join(project, "docs"), path.parse(top).root]) {
-    await assert.rejects(() => renameFile({ root: assets, path: image, name: "graph", referenceRoot, checkOnly: true }), /holds the image/);
+    await assert.rejects(() => renameFile({ root: assets, path: image, name: "graph", referenceRoot, checkOnly: true }), /holds the image|top of a drive/);
   }
   const wide = { root: assets, path: image, name: "graph", referenceRoot: project };
   const checked = await renameFile({ ...wide, checkOnly: true });
@@ -441,6 +441,32 @@ test("an image move plans references after its revision read, including a docume
   assert.match(fs.readFileSync(document, "utf8"), /\.\/assets\/diagram\.svg/);
 });
 
+test("image move checks the image's folder unless the user picks a wider folder holding it", async t => {
+  const root = projectFolder(t, "litzio-move-scope-");
+  const assets = path.join(root, "assets"), sub = path.join(assets, "sub");
+  fs.mkdirSync(sub, { recursive: true });
+  const image = path.join(assets, "x.svg"), report = path.join(root, "report.md");
+  fs.writeFileSync(image, "<svg/>");
+  const source = serialize(parse(nativeSource(":::{figure} ./assets/x.svg\n\nCaption.\n:::\n")));
+  fs.writeFileSync(report, source);
+  const move = { root, path: image, destinationFolder: sub };
+  // The default leaves the report outside, and says which folder was checked.
+  assert.deepEqual(await renameFile({ ...move, checkOnly: true }),
+    { path: path.join(sub, "x.svg"), checkOnly: true, updatedDocuments: [], skippedDocuments: [], documentRevisions: [], referenceRoot: assets, referencesComplete: true });
+  const wide = await renameFile({ ...move, referenceRoot: root, checkOnly: true });
+  assert.deepEqual([wide.updatedDocuments, wide.referenceRoot], [[report], root]);
+  assert.equal(fs.existsSync(path.join(sub, "x.svg")), false);
+  await assert.rejects(renameFile({ ...move, referenceRoot: root, confirmedDocuments: [] }), /changed\. Review them/);
+  await renameFile({ ...move, referenceRoot: root, confirmedDocuments: [{ path: report, revision: wide.documentRevisions![0]! }] });
+  assert.match(fs.readFileSync(report, "utf8"), /\.\/assets\/sub\/x\.svg/);
+  // An applied draft only in the checked folder is reported as skipped, not silently left behind.
+  const notes = path.join(assets, "notes.md");
+  fs.writeFileSync(notes, nativeSource("# Notes\n"));
+  const moved = await renameFile({ root, path: path.join(sub, "x.svg"), destinationFolder: assets, referenceRoot: assets,
+    openDocuments: [{ path: notes, source: nativeSource(":::{figure} ./sub/x.svg\n\nCaption.\n:::\n") }] });
+  assert.deepEqual(moved.skippedDocuments, ["notes.md"]);
+});
+
 test("image move updates clean references, reports dirty ones, and refuses invalid targets", async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-move-image-"));
   t.after(() => removeTestDirectory(base));
@@ -467,10 +493,11 @@ test("image move updates clean references, reports dirty ones, and refuses inval
   assert.equal(fs.readFileSync(clean, "utf8"), source);
   fs.unlinkSync(destination);
   const result = await renameFile({ ...move, openDocuments: [{ path: dirty }] });
-  assert.deepEqual(result, { path: destination, updatedDocuments: [clean], skippedDocuments: [path.relative(root, dirty)], referenceRoot: root, referencesComplete: true });
+  assert.deepEqual(result, { path: destination, updatedDocuments: [clean], skippedDocuments: [path.relative(docs, dirty)], referenceRoot: docs, referencesComplete: true });
   assert.match(fs.readFileSync(clean, "utf8"), /\.\.\/assets\/diagram\.svg/);
   assert.equal(fs.readFileSync(dirty, "utf8"), source);
-  assert.equal((await renameFile({ ...move, path: destination, destinationFolder: docs })).path, image);
+  // Moving back checks the destination image's folder by default; the user picks the folder holding both.
+  assert.equal((await renameFile({ ...move, path: destination, destinationFolder: docs, referenceRoot: root })).path, image);
   assert.equal(fs.readFileSync(clean, "utf8"), source);
   const across = { ...move, root: docs, destinationRoot: assets };
   await assert.rejects(renameFile(across, new RootAccess([docs, assets])), /Cannot preserve image/);

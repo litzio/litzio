@@ -41,7 +41,7 @@ export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expe
   destinationFolder: string;
   destinationRoot?: string;
   openDocuments?: RenameFileRequest["openDocuments"];
-};
+} & Pick<RenameFileRequest, "checkOnly" | "referenceRoot" | "confirmedDocuments" | "confirmedIncomplete">;
 export type FileRelocationRequest = RenameFileRequest | MoveFileRequest;
 export type DuplicateFileRequest = Pick<FileOperationRequest, "root" | "path">;
 export type SaveAsSuggestion = DuplicateFileRequest & { extension: string };

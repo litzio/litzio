@@ -1332,34 +1332,31 @@ function EditorApp() {
         cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path), ...affectedViewers.map(view => view.path),
           ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
       }
-      // Image rename looks for references below one folder: the document's (Figure) or the image's (Explorer) by default,
-      // or a folder holding the image that the user picks for this rename only.
-      const referenceChoices = action === "rename" && entry.kind === "image" && !destinationFolder
+      // Image rename and move look for references below one folder: the document's (Figure) or the image's (Explorer)
+      // by default, or a folder holding the image that the user picks for this operation only.
+      const referenceChoices = action === "rename" && entry.kind === "image"
         ? referenceFolderChoices(splitDocumentPath(figure?.documentPath ?? entry.path).directory, entry.path, allowedRoots) : [];
       let referenceFolder = referenceChoices[0];
       if (action === "rename" && entry.kind === "image") {
         for (const current of openSessions()) {
           if (current.kind !== "native" || current.openedPath === figure?.documentPath || !current.editorRef.current?.hasUnsavedChanges()) continue;
-          // Drafts outside every folder the user may pick still let the Host check their saved copy.
-          if (!referenceChoices.some(folder => insideFolder(folder, current.openedPath))) openDocuments.push({ path: current.openedPath });
-          else {
-            try {
-              openDocuments.push({ path: current.openedPath,
-                ...(current.editorRef.current.hasDocumentChanges() ? { source: await current.appliedSource() } : {}) });
-            } catch (cause) {
-              if (destinationFolder) {
-                openDocuments.push({ path: current.openedPath });
-                continue;
-              }
-              throw new Error(`${i18n.t("Save these documents before renaming the image: {{documents}}", { documents: splitDocumentPath(current.openedPath).name })}\n${messageOf(cause)}`);
+          // Every applied draft goes along; the Host decides by folder identity which ones are in the checked folder.
+          try {
+            openDocuments.push({ path: current.openedPath,
+              ...(current.editorRef.current.hasDocumentChanges() ? { source: await current.appliedSource() } : {}) });
+          } catch (cause) {
+            if (destinationFolder) {
+              openDocuments.push({ path: current.openedPath });
+              continue;
             }
+            throw new Error(`${i18n.t("Save these documents before renaming the image: {{documents}}", { documents: splitDocumentPath(current.openedPath).name })}\n${messageOf(cause)}`);
           }
         }
       }
       if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
         openDocuments.push({ path: entry.path });
       }
-      const detachedDraftIn = (folder: string) => [...detachedTabs.current.values()].some(item => item.moved &&
+      const detachedDraftIn = (folder: string) => !destinationFolder && [...detachedTabs.current.values()].some(item => item.moved &&
         item.target.kind === "document" && insideFolder(folder, item.target.path) && childPendingWork(item.child));
       const detachedRefusal = () => new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
       if (referenceFolder && detachedDraftIn(referenceFolder)) throw detachedRefusal();
@@ -1368,11 +1365,11 @@ function EditorApp() {
         revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {};
       let review: Pick<RenameFileRequest, "referenceRoot" | "confirmedDocuments" | "confirmedIncomplete"> = {};
       if (referenceFolder) {
-        // Review the folder and the documents the rename would rewrite; the Host then writes exactly that list.
+        // Review the folder and the documents the operation would rewrite; the Host then writes exactly that list.
         const check = async (folder: string) => {
           if (detachedDraftIn(folder)) throw detachedRefusal();
           const reply = await requestFileAction(client, { action, root, path: entry.path,
-            rename: { name, openDocuments, checkOnly: true, ...(folder !== referenceChoices[0] ? { referenceRoot: folder } : {}) }, ...await figureDocument() });
+            rename: { name, openDocuments, destinationFolder, destinationRoot, checkOnly: true, ...(folder !== referenceChoices[0] ? { referenceRoot: folder } : {}) }, ...await figureDocument() });
           const refused = saveFirstRefusal(reply.result, false, []) ?? fileActionFailure(reply);
           if (refused) throw refused;
           return reply.result;
@@ -1380,7 +1377,7 @@ function EditorApp() {
         let checked = await check(referenceFolder);
         const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
         const confirmed = await new Promise<boolean>(resolve => {
-          const show = (pending: boolean, error: string) => setImageRenameReview({ name: entry.name, choices: referenceChoices,
+          const show = (pending: boolean, error: string) => setImageRenameReview({ name: entry.name, move: !!destinationFolder, choices: referenceChoices,
             folder: referenceFolder!, documents: (checked.updatedDocuments ?? []).filter(path => path !== figure?.documentPath),
             complete: checked.referencesComplete !== false, pending, error, returnFocus, resolve,
             choose: folder => {
@@ -1395,6 +1392,8 @@ function EditorApp() {
           if (figure) throw new ImageRenameCancelled();
           return entry.path;
         }
+        // A detached window may have applied a reference while the review was open.
+        if (detachedDraftIn(referenceFolder)) throw detachedRefusal();
         const revisions = checked.documentRevisions ?? [];
         review = { ...(referenceFolder !== referenceChoices[0] ? { referenceRoot: referenceFolder } : {}),
           confirmedDocuments: (checked.updatedDocuments ?? []).map((path, index) => ({ path, revision: revisions[index] ?? "" })),

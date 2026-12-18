@@ -19,6 +19,10 @@ import { createDocumentSourceFile } from "./document-create.ts";
 export class ReferencedImageError extends Error {
   constructor(readonly references: string[]) { super(`Save these documents before renaming the image: ${references.join(", ")}`); }
 }
+/** The Host would replace only one name of a hard-linked document, so it changes nothing. */
+export class LinkedDocumentsError extends Error {
+  constructor(readonly linkedDocuments: string[]) { super(`These documents have hard links and cannot be updated safely: ${linkedDocuments.join(", ")}`); }
+}
 
 /** A complete bounded metadata manifest, not a sample. An incomplete scan grants no deletion permission. */
 function folderState(folder: string, access: FileAccess, limit: number, deadline = Date.now() + 250) {
@@ -319,30 +323,22 @@ export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LO
   }
 }
 
-/** The folder whose documents an image rename checks: the Figure document's folder or the image's
- * folder by default, or a wider folder holding the image that the user chose for this operation. */
+/** The folder whose documents an image rename or move checks: the Figure document's folder or the
+ * image's folder by default, or a wider folder holding the image that the user chose for this
+ * operation. Never a volume or share root, whose whole drive would be read. */
 const REFERENCE_ENTRY_LIMIT = 2000;
 function referenceScope(chosen: unknown, file: string, access: FileAccess, figureDocument?: { path: string }): string {
   const fallback = path.dirname(figureDocument?.path ?? file);
-  if (chosen === undefined) return fallback;
-  if (typeof chosen !== "string" || !chosen.trim()) throw new Error("Choose a folder that holds the image.");
-  assertUnicode(chosen);
-  const folder = path.resolve(accessPath(chosen, access));
+  if (chosen !== undefined && (typeof chosen !== "string" || !chosen.trim())) throw new Error("Choose a folder that holds the image.");
+  if (typeof chosen === "string") assertUnicode(chosen);
+  const folder = chosen === undefined ? fallback : path.resolve(accessPath(chosen, access));
+  if (path.dirname(folder) === folder) throw new FileAccessError("Image references are not checked at the top of a drive or share. Move the image into a folder first.");
   if (!path.relative(folder, fallback)) return fallback;
-  // Never a volume or share root; the image must physically sit below the folder.
-  if (path.dirname(folder) === folder || !inside(folder, file) || actualFolderMembership(folder, file, access) !== "inside") {
+  // The image must physically sit below the folder.
+  if (!inside(folder, file) || actualFolderMembership(folder, file, access) !== "inside") {
     throw new FileAccessError("Choose a folder that holds the image, below the volume or share root.");
   }
   return folder;
-}
-
-/** A move checks the closest folder holding both ends, as the user pointed at both; never a volume
- * or share root or a folder outside the Host root, where it keeps to the source folder. */
-function moveScope(file: string, destination: string, access: FileAccess): string {
-  let folder = path.dirname(file);
-  while (!inside(folder, destination) && path.dirname(folder) !== folder) folder = path.dirname(folder);
-  try { if (path.dirname(folder) !== folder && inside(folder, destination) && accessPath(folder, access)) return folder; } catch { /* Outside the Host root. */ }
-  return path.dirname(file);
 }
 
 /** Request-local scan of every regular `.md` below the folder; links are skipped. */
@@ -418,7 +414,7 @@ function imageReferences(folder: string, file: string, destination: string, open
   if (dirty.size && !moving) throw new ReferencedImageError([...dirty.values()]);
   // commitFile replaces one path; another hard link to the same document would keep the old name.
   const linked = documents.filter(({ target }) => { try { return fs.statSync(target).nlink > 1; } catch { return false; } });
-  if (linked.length) throw new Error(`These documents have hard links and cannot be updated safely: ${linked.map(({ target }) => name(target)).join(", ")}`);
+  if (linked.length) throw new LinkedDocumentsError(linked.map(({ target }) => name(target)));
   skipped.push(...dirty.values());
   const changes = documents.filter(({ target }) => !dirty.has(target)).map(({ loaded, sources }) => {
     // A hard-link alias may be reachable where the newly named image is not. Preserve the
@@ -534,20 +530,20 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   // Read before planning: the plan, publication and document updates below run without an
   // await, so no other Host request can save a document between its plan and its update.
   await assertSource(expectedRevision);
-  const references = MEDIA_TYPES[kind] ? imageReferences(moving ? moveScope(file, destination, access) : referenceScope("referenceRoot" in request ? request.referenceRoot : undefined, file, access, figureDocument), file, destination, request.openDocuments, access, figureDocument, moving) : undefined;
+  const references = MEDIA_TYPES[kind] ? imageReferences(referenceScope(request.referenceRoot, file, access, figureDocument), file, destination, request.openDocuments, access, figureDocument, moving) : undefined;
   const plan = references ?? { changes: [] as NonNullable<typeof references>["changes"], skipped: [] as string[], replacements: [] };
   // Referring documents are rechecked against the reference scope, not the request root.
   const changeRoot = (target: string) => !references ? root : inside(references.referenceRoot, target) ? references.referenceRoot : path.dirname(target);
   const review = references ? { referenceRoot: references.referenceRoot, referencesComplete: references.referencesComplete } : {};
-  const checkOnly = !moving && "checkOnly" in request && request.checkOnly === true;
+  const checkOnly = request.checkOnly === true;
   if (checkOnly) return { path: destination, checkOnly, updatedDocuments: plan.changes.map(change => change.path), skippedDocuments: [...new Set(plan.skipped)],
     documentRevisions: plan.changes.map(change => change.revision), ...review };
-  const confirmed = !moving && "confirmedDocuments" in request ? request.confirmedDocuments : undefined;
+  const confirmed = request.confirmedDocuments;
   if (confirmed !== undefined) {
     if (!Array.isArray(confirmed) || confirmed.some(item => !item || typeof item.path !== "string" || typeof item.revision !== "string")) throw new Error("Invalid confirmed documents.");
     // The reviewed list is the write list: a document changed or added since then asks for review again.
     const reviewed = (items: { path: string; revision: string }[]) => JSON.stringify(items.map(item => [item.path, item.revision]).sort());
-    if (reviewed(confirmed) !== reviewed(plan.changes) || references?.referencesComplete === false && !("confirmedIncomplete" in request && request.confirmedIncomplete === true)) {
+    if (reviewed(confirmed) !== reviewed(plan.changes) || references?.referencesComplete === false && request.confirmedIncomplete !== true) {
       throw new Error("Documents that reference this image changed. Review them and try again.");
     }
   }

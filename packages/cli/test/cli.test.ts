@@ -176,8 +176,8 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   assert.match(readFileSync(moved, "utf8"), /\.\.\/move-cli\/art\.svg/);
 });
 
-test("move CLI and its Host update the same image references, only where the image can be shown", async t => {
-  // #2662: a move checks the folder holding both ends, not --root, so moving back finds the same documents.
+test("move CLI and its Host update the same image references below the chosen folder", async t => {
+  // #2662: an image move checks the image folder, or --reference-root when given, never --root itself.
   const project = path.join(fixtures, "move-image-scope"), assets = path.join(project, "assets"), images = path.join(project, "images");
   const docs = path.join(project, "docs"), far = path.join(project, "team", "deep");
   for (const folder of [assets, images, docs, far]) mkdirSync(folder, { recursive: true });
@@ -198,11 +198,11 @@ test("move CLI and its Host update the same image references, only where the ima
     stdout += text; return true;
   });
   const expected = (destination: string) => ({ path: destination, updatedDocuments: [report], skippedDocuments: [], referenceRoot: project, referencesComplete: true });
-  assert.equal(await runCliAsync(["move", path.join(assets, "chart.svg"), "--root", project, "--to", images, "--host", host, "--json"]), 0);
+  assert.equal(await runCliAsync(["move", path.join(assets, "chart.svg"), "--root", project, "--to", images, "--reference-root", project, "--host", host, "--json"]), 0);
   assert.deepEqual(JSON.parse(stdout), expected(path.join(images, "chart.svg")));
   assert.equal(readFileSync(report, "utf8"), figure("../images/chart.svg"));
   stdout = "";
-  assert.equal(await runCliAsync(["move", path.join(images, "chart.svg"), "--root", project, "--to", assets, "--json"]), 0);
+  assert.equal(await runCliAsync(["move", path.join(images, "chart.svg"), "--root", project, "--to", assets, "--reference-root", project, "--json"]), 0);
   assert.deepEqual(JSON.parse(stdout), expected(path.join(assets, "chart.svg")));
   assert.equal(readFileSync(report, "utf8"), figure("../assets/chart.svg"));
   assert.equal(readFileSync(unrelated, "utf8"), figure("../../assets/chart.svg"));

@@ -132,7 +132,7 @@ const COMMANDS: CommandSpec[] = [
   { name: "folder-trash", group: "Create and inspect", summary: "Move a child folder to OS Trash", usage: `${brand.cliCommand} folder-trash <path> --root <folder> [--host <origin>] [--check | --revision <sha256>] --json`, details: ["Only descendants of root are eligible. No permanent deletion. --check inspects file count and image references under the target’s parent without moving. Receipts distinguish refusal before mutation from uncertain OS results. Window drafts are not visible to CLI."] },
   { name: "duplicate", group: "Create and inspect", summary: "Copy a file beside itself", usage: `${brand.cliCommand} duplicate <path> --root <folder> [--host <origin>] --json`, details: ["Copies the saved bytes to \"<name> (사본).<ext>\", or the next free \"(사본 N)\", in the same folder. Never overwrites. Prints the new path, revision and identity. Window drafts are not visible to CLI."] },
   { name: "save-as", group: "Create and inspect", summary: "Save a file under a new name", usage: `${brand.cliCommand} save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`, details: ["The target must be unused and keep the original extension. --target-root defaults to --root. When a Markdown copy changes folders, links must stay within Host access and images must be readable from both locations. Text Markdown can only be copied to the same folder. Use --bytes for an opaque plugin file. Bibliography files are excluded. Prints the new path, revision and identity."] },
-  { name: "move", group: "Create and inspect", summary: "Move a file to another folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--to-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`, details: ["The destination must be within --to-root (defaults to --root). Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
+  { name: "move", group: "Create and inspect", summary: "Move a file to another folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--to-root <folder>] [--reference-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`, details: ["The destination must be within --to-root (defaults to --root). Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. An image move checks documents below the image's folder, or below --reference-root, a folder holding the image; documents elsewhere keep the old path. Window drafts are not visible to CLI."] },
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
   { name: "timeseries", readOnly: true, group: "Serve", summary: "Query CSV or plugin samples and manage Host presets and cache",
     usage: `${brand.cliCommand} timeseries <readers|definition|info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
@@ -1504,14 +1504,14 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const options = new Map<string, string | undefined>();
       for (let index = 0; index < tokens.length; index++) {
         const option = tokens[index];
-        if (!["--to", "--root", "--to-root", "--host", "--if-revision", "--json"].includes(option) || options.has(option)) throw new Error(commandHelp("move"));
+        if (!["--to", "--root", "--to-root", "--reference-root", "--host", "--if-revision", "--json"].includes(option) || options.has(option)) throw new Error(commandHelp("move"));
         const value = option === "--json" ? undefined : tokens[++index];
         if (option !== "--json" && (!value || value.startsWith("--"))) throw new Error(commandHelp("move"));
         options.set(option, value);
       }
       const root = options.get("--root"), destinationFolder = options.get("--to");
       if (!target || target.startsWith("--") || !root || !destinationFolder || !options.has("--json")) throw new Error(commandHelp("move"));
-      const input: MoveFileRequest = { root, path: target, destinationFolder, destinationRoot: options.get("--to-root"), expectedRevision: options.get("--if-revision") };
+      const input: MoveFileRequest = { root, path: target, destinationFolder, destinationRoot: options.get("--to-root"), referenceRoot: options.get("--reference-root"), expectedRevision: options.get("--if-revision") };
       const host = options.get("--host");
       if (!host) {
         process.stdout.write(JSON.stringify(await renameFile(input)) + "\n");

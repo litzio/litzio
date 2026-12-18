@@ -23,7 +23,7 @@ export type FileActionRequest = {
 };
 
 export type FileActionResult = Partial<Omit<FileOperationResponse, "path">> & Partial<Pick<FolderTrashResult, "unsavedDocuments" | "containedPaths">> & {
-  path?: unknown; error?: string; references?: string[];
+  path?: unknown; error?: string; references?: string[]; linkedDocuments?: string[];
 };
 export type FileActionReply = { ok: boolean; status: number; result: FileActionResult };
 
@@ -83,6 +83,7 @@ export function saveFirstRefusal(result: FileActionResult, folder: boolean, unsa
       : new Error(i18n.t("Save these documents before moving the folder to Trash: {{documents}}", { documents: names }));
   }
   if (Array.isArray(result.references)) return new Error(i18n.t("Save these documents before renaming the image: {{documents}}", { documents: result.references.join(", ") }));
+  if (Array.isArray(result.linkedDocuments)) return new Error(i18n.t("These documents have hard links, so their image references cannot be updated: {{documents}}", { documents: result.linkedDocuments.join(", ") }));
   return undefined;
 }
 

@@ -127,7 +127,7 @@ work. The Host refuses the move before publication and the notification center a
 save before moving. A moved file's open tab and local recovery follow the destination path as
 for Rename. When the Host rewrites its saved bytes, the tab loads the destination as a new saved
 checkpoint. Other clean tabs whose references to a moved image change reload through the normal
-load path. Dirty referring documents appear as skipped in the move receipt. The notification
+load path. An image move first shows the same [reference review](#referenced-image-rename-504) as rename. Dirty referring documents appear as skipped in the move receipt. The notification
 center shows updated and skipped documents when present.
 
 ### Referenced image rename (#504)

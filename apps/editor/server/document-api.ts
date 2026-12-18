@@ -36,7 +36,7 @@ import { assertUnicode, commitFile, decodeUtf8, FileChangedError } from "@litzio
 import { accessPath, canonicalFilePath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { readRequestBody, RequestBodyError } from "./request-body.ts";
 import { requestQuery } from "./request-query.ts";
-import { executeFolderTrash, inspectFileDeletion, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
+import { executeFolderTrash, inspectFileDeletion, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, LinkedDocumentsError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
 import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
 import { resolveDocumentMediaPath, resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
@@ -418,6 +418,7 @@ export async function handleDocumentRequest(
       }
     } catch (error) {
       if (error instanceof ReferencedImageError) sendJson(res, 400, { error: error.message, references: error.references });
+      else if (error instanceof LinkedDocumentsError) sendJson(res, 400, { error: error.message, linkedDocuments: error.linkedDocuments });
       else if (error instanceof ImageRenameError) sendJson(res, 400, { error: error.message, updatedDocuments: error.updatedDocuments, skippedDocuments: error.skippedDocuments });
       else failure(error);
     }
