@@ -6,9 +6,10 @@ import type { TabPlacement } from "../document-tabs.ts";
 import { i18n } from "../i18n.ts";
 import { usePluginSources } from "../plugin-source-registry.ts";
 import type { ViewScreen } from "../views/view-api.ts";
-import { defaultViewFileActions, viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
+import { defaultViewFileActions, viewFileActions, type ViewFileAction } from "../views/view-file-actions.ts";
+import type { HostClient } from "../host-client.ts";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
 
 export function opensFileTab({ kind, path }: FolderEntry): boolean {
@@ -25,18 +26,19 @@ export type FileOpenDialog = {
   entry: FolderEntry;
   root: string;
   returnFocus: HTMLElement | null;
-} & ({ kind: "preview" } | { kind: "plugin"; placement?: TabPlacement });
+} & ({ kind: "preview" } | { kind: "plugin"; client: HostClient; placement?: TabPlacement });
 
 export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, onBrowseOfficialPlugins, onClose }: {
   dialog: FileOpenDialog;
   screens: readonly ViewScreen[];
   disabled: boolean;
-  onOpenPluginFile: OpenPluginFile;
+  onOpenPluginFile(choice: ViewFileAction): Promise<boolean>;
   onBrowseOfficialPlugins(): void;
   onClose(): void;
 }) {
   const { entry, root, returnFocus } = dialog;
   const focus = useRef(returnFocus);
+  const [opening, setOpening] = useState(false);
   const unsupported = dialog.kind === "preview" && entry.kind !== "image" && !viewFileActions(screens, entry.path).length;
   const { sources } = usePluginSources(unsupported);
   const canBrowse = unsupported && sources?.some(source => source.official);
@@ -54,9 +56,10 @@ export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, o
       <div className="grid gap-2">
         {choices.map(choice => {
           const Icon = viewScreenIcon(choice.action.icon);
-          return <Button key={choice.key} variant="outline" className="h-auto min-h-[var(--size-control)] justify-start whitespace-normal text-left" disabled={disabled}
-            onClick={() => {
-              if (!onOpenPluginFile(choice, entry.path, dialog.placement)) return;
+          return <Button key={choice.key} variant="outline" className="h-auto min-h-[var(--size-control)] justify-start whitespace-normal text-left" disabled={disabled || opening}
+            onClick={async () => {
+              setOpening(true);
+              if (!await onOpenPluginFile(choice)) { setOpening(false); return; }
               focus.current = null;
               onClose();
             }}>

@@ -365,19 +365,25 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await screenTab("Proposal.DOCX").click();
   // A closed folder's file is neither shown nor sent; reopening the folder brings the tab's file back.
   const folderSection = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
-  await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
-  await action("Close folder").click();
-  await folderSection.waitFor({ state: "hidden" });
+  const closeFolder = async () => {
+    await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
+    await action("Close folder").click();
+    await folderSection.waitFor({ state: "hidden" });
+  };
+  const restoreFolder = async () => {
+    await openFolderPicker(page);
+    await page.getByTestId("folder-path").fill(folder);
+    await page.getByTestId("folder-open").click();
+    await expect(pdf).toBeVisible();
+  };
+  await closeFolder();
   await expect(viewed).toHaveText("No file opened");
   expect(await sendViewed()).toBeUndefined();
   await tab("Sample.csv").click();
   await expect(viewed).toHaveText("No file opened");
   expect(await sendViewed()).toBeUndefined();
   await screenTab("Proposal.DOCX").click();
-  await openFolderPicker(page);
-  await page.getByTestId("folder-path").fill(folder);
-  await page.getByTestId("folder-open").click();
-  await expect(pdf).toBeVisible();
+  await restoreFolder();
   await expect(viewed).toHaveText("Preview.pdf");
   await tab("Sample.csv").click();
   await expect(viewed).toHaveText("Sample.csv");
@@ -414,8 +420,26 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await page.keyboard.press("Escape");
   await expect(choices).toHaveCount(0);
   await expect(message).toBeFocused();
+  const messagePath = await message.getAttribute("data-path");
+  // A modal blocks pointer input to Explorer. Deliver the independent folder action directly.
+  const removeBehindDialog = async dialog => {
+    await expect(dialog).toBeVisible();
+    await folderSection.locator("[data-folder-menu]").dispatchEvent("click");
+    await page.getByRole("menuitem", { name: "Close folder", includeHidden: true }).dispatchEvent("click");
+    await expect(folderSection).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  };
+  await plainSvg.click();
+  await removeBehindDialog(chooser("Plain.svg"));
+  await expect(chooser("Plain.svg").getByRole("img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chooser("Plain.svg")).toHaveCount(0);
+  await restoreFolder();
   await message.press("Space");
+  await removeBehindDialog(choices);
+  const checked = page.waitForResponse(response => response.url().includes("/api/folder?") && response.ok());
   await choices.getByRole("button", { name: "Message viewer · Inspect message", exact: true }).click();
+  await checked;
   await expect(output).toHaveText("Message.eml");
   await expect(screenTab("Message viewer · Message.eml")).toHaveAttribute("aria-selected", "true");
 
@@ -423,9 +447,22 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await closeTab("Preview.pdf");
   await closeTab("Message viewer · Message.eml", true);
 
-  await (await reopenCommand()).click();
-  await expect(output).toHaveAttribute("title", await message.getAttribute("data-path"));
+  await restoreFolder();
+  const pending = Promise.withResolvers();
+  const parentListing = /\/api\/folder\?(?!.*background=)/;
+  await page.route(parentListing, async route => {
+    await pending.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    const listing = page.waitForRequest(parentListing);
+    await (await reopenCommand()).click();
+    await listing;
+    await closeFolder();
+  } finally { pending.resolve(); }
+  await expect(output).toHaveAttribute("title", messagePath);
   await expect(screenTab("Message viewer · Message.eml")).toHaveAttribute("aria-selected", "true");
+  await restoreFolder();
   await (await reopenCommand()).click();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".pdf-viewer .textLayer").first().getByText("Selectable PDF text", { exact: true })).toBeVisible();

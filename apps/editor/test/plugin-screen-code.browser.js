@@ -593,6 +593,17 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(hiddenRange).toHaveText('Default');
       await expect(activeRange).toHaveText('Default');
       await expect(ranges(child)).toHaveText('Default');
+      const folder = page.getByTestId('folder');
+      const rootPath = await folder.getAttribute('data-root');
+      await folder.locator('[data-folder-menu]').click();
+      await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
+      await expect(folder).toHaveCount(0);
+      // No tree in either window. A refused path must not suppress revisions or signals.
+      await page.route('**/api/folder-version?**', refuseReview);
+      const outside = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,29\n');
+      await page.waitForResponse(response => response.url().includes('screenSignals=') && response.status() === 403);
+      await expect(visibleStatus(child)).toHaveAttribute('data-revision',outside);
+      await expect(status(page).filter({visible:false})).toHaveAttribute('data-revision',outside);
       expect(pluginFixture.updateMeasurementView(32).receipt.outcome).toBe('success');
       await expect(hiddenRange).toHaveText('32');
       await expect(activeRange).toHaveText('32');
@@ -600,9 +611,27 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(hiddenRange).toHaveAttribute('data-signals','1');
       await expect(activeRange).toHaveAttribute('data-signals','1');
       await expect(ranges(child)).toHaveAttribute('data-signals','1');
+      await page.unroute('**/api/folder-version?**', refuseReview);
+      // Hold a real revision response until its tab is gone. The next poll must drop that path.
+      const stale = Promise.withResolvers();
+      const poll = /\/api\/folder-version\?.*measurements\.CSV/;
+      await page.route(poll, async route => {
+        pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,31\n');
+        const response = await route.fetch();
+        stale.resolve({route,response});
+      }, {times:1});
+      const {route,response} = await stale.promise;
       await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
-      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
+      const following = page.waitForRequest(request => request.url().includes('screenSignals='));
+      await route.fulfill({response});
+      expect((await following).url()).not.toContain('measurements.CSV');
+      await expect(status(page)).toHaveCount(1);
+      const next = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
+      await expect(visibleStatus(child)).toHaveAttribute('data-revision',next);
       await expect(visibleStatus(child)).toHaveText('Changed');
+      await openFolderPicker(page);
+      await page.getByTestId('folder-path').fill(rootPath);
+      await page.getByTestId('folder-open').click();
       await row('measurements.CSV').click({button:'right'});
       await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
       const name = page.getByTestId('sidebar').getByRole('textbox',{name:'File name',exact:true});

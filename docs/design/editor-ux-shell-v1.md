@@ -853,7 +853,9 @@ user, disclosure changes, preference writes or focus/scroll commands. Surviving 
 and keyboard focus; open rename inputs and editor/tab state are untouched. Never-loaded folders stay
 lazy, including collapsed folders. Manual refresh continues to expose Host errors. Open document
 content stays mounted. #969 adds open-document byte revision checks to these same requests;
-outside opened folders, checks occur only on window focus/visibility return. External-change
+documents outside opened folders are checked only on window focus/visibility return.
+[Plugin screen files](plugin-screens-v1.md#화면-파일-변경-관찰-2326) and screen signals keep their
+own checks in both main and detached windows after the last folder closes. External-change
 and Save-conflict notifications offer the existing explicit Reload (with unsaved-work confirmation)
 and #655 comparison. Save-time 409 remains the final guard; no overwrite or automatic merge is offered.
 Core and CLI parity do not
@@ -966,7 +968,9 @@ description when they have no default plugin open action. Click and Enter/Space 
 Image preview and file information open a transient
 shared Dialog, preserving the existing editor, selection, Undo, dirty work and property drafts.
 Other files show name/path and an editing-unavailable explanation only. Image loading/failure stays
-inside the dialog; closing or Escape returns focus to its tree row. The modal blocks Save shortcuts.
+inside the dialog. Closing or Escape returns focus to the tree row if it still exists. The modal blocks Save shortcuts.
+Removing the folder keeps the preview, file information or plugin chooser open. Choosing a plugin
+checks the file in its parent folder on the original connection and rechecks the selected action.
 The image picker remains independent. HTML and HTM dispatch to [read-only HTML tabs](#read-only-html-tabs-2115). See the [Host preview contract](filesystem-host-boundary-v1.md#read-only-folder-preview-217).
 
 ### Plugin file actions (#2018)
