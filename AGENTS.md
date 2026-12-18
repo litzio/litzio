@@ -62,7 +62,7 @@
 - `apps/desktop/` — Electron Windows shell, NSIS 패키징과 Stable/Beta 업데이트. ADR-0016의 공유 로컬 daemon 수명을 따르고 ADR-0017에 따른 앱 번들 UI + 대상 Host를 아는 HTTP 클라이언트를 사용한다. 문서 의미를 구현하지 않는다.
 - [DESIGN.md](DESIGN.md) — UI 작업의 진입점. 표면과 공통 구현은 [UI 결정표](docs/design/ui-decision-table-v1.md)에서 고른다. 기존 토큰·variant·아이콘 관례 안의 선택은 묻지 않고 정하고, 새 표면 구조·기존 계약 변경·새 공통 상호작용 변경만 소유자에게 올린다.
 - [docs/test/](docs/test/README.md) — 자동 검증 실행 방법과 수동 확인 항목.
-- `.agents/skills/` — Codex와 Claude Code가 함께 쓰는 프로젝트 전용 스킬(`.claude/skills/`는 진입점). `litzio-orchestrator`는 명시적으로 호출할 때만 실행한다.
+- `scripts/orchestration/` — PR 병합 확인·merge queue 감시·worktree 정리 도구.
 
 ## Documentation authority and lifecycle
 

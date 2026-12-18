@@ -19,7 +19,7 @@ if ($worktree -and -not $worktree.PSIsContainer) { "absent: $target"; return }
 $worktreeState = if ($worktree) { 'present' } else { 'absent' }
 
 # REPOSITORY_ROOT in the browser fixtures is an absolute path ending with a separator.
-$profileModule = Join-Path $PSScriptRoot '../../../../apps/editor/test/browser/profile-path.ts'
+$profileModule = Join-Path $PSScriptRoot '../../apps/editor/test/browser/profile-path.ts'
 $profileJson = node --input-type=module -e '
   import { realpathSync } from "node:fs";
   import { join, sep } from "node:path";

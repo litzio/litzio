@@ -58,10 +58,10 @@ test('merge_group payloads apply the same path rules as PRs to the entire group 
     [['apps/editor/server/assistant-host.ts'], expected(true, true, true, true, false)],
     [['apps/editor/package.json'], { ...expected(true, true, true, true, false, false, true), fullRemoval: true }],
     [['apps/editor/package.json'], { ...expected(true, true, true, true, false, false, true), fullRemoval: true }],
-    [['.agents/skills/litzio-orchestrator/scripts/pr-gate.mjs'], expected(false, false, false, false, false)],
-    [['.agents/skills/litzio-orchestrator/SKILL.md'], expected(false, false, false, false, false)],
-    [['.agents/skills/litzio-orchestrator/agents/openai.yaml'], expected(false, false, false, false, false)],
-    [['.agents/skills/litzio-orchestrator/SKILL.md', 'apps/editor/server/assistant-host.ts'], expected(true, true, true, true, false)],
+    [['scripts/orchestration/pr-gate.mjs'], expected(false, false, false, false, false)],
+    [['scripts/orchestration/queue-watch.mjs'], expected(false, false, false, false, false)],
+    [['scripts/orchestration/remove-worktree.ps1'], expected(false, false, false, false, false)],
+    [['scripts/orchestration/queue-watch.mjs', 'apps/editor/server/assistant-host.ts'], expected(true, true, true, true, false)],
     [['apps/editor/src/components/ui/settings.tsx', 'apps/desktop/src/main.ts'], expected(true, true, true, true, true, false)],
     [['.agents/other/config.json'], expected(true, true, true, true, true, false)],
     [['unknown/config.json'], expected(true, true, true, true, true, false)],
@@ -89,8 +89,8 @@ test('only audited policy tooling skips product jobs, with mixed changes taking 
     '.github/ISSUE_TEMPLATE/bug.yml', '.github/ISSUE_TEMPLATE/decision.yml',
     '.github/ISSUE_TEMPLATE/enhancement.yml', '.github/ISSUE_TEMPLATE/task.yml',
     '.github/ISSUE_TEMPLATE/config.yml',
-    '.agents/skills/litzio-orchestrator/scripts/pr-gate.mjs',
-    '.claude/skills/litzio-orchestrator/SKILL.md',
+    'scripts/orchestration/pr-gate.mjs',
+    'scripts/orchestration/pr-gate.test.mjs',
   ];
   const { reused, ...none } = expected(false, false, false, false, false);
   for (const eventName of ['pull_request', 'merge_group']) {
@@ -517,7 +517,7 @@ test('event selection and aggregate agree on PR and queue Windows checks', () =>
 });
 
 test('PR gate requires successful aggregate and rejects pending or failed checks', async () => {
-  const { ciProblems } = await import('../.agents/skills/litzio-orchestrator/scripts/pr-gate.mjs');
+  const { ciProblems } = await import('./orchestration/pr-gate.mjs');
   const aggregate = { name: 'Core, CLI, Editor, and browser regressions', conclusion: 'SUCCESS' };
   const windows = { name: 'Windows Desktop unit', conclusion: 'SKIPPED' };
   assert.deepEqual(ciProblems([aggregate, windows]), []);
@@ -529,7 +529,7 @@ test('PR gate requires successful aggregate and rejects pending or failed checks
 });
 
 test('PR gate enqueues only with a written review decision', async () => {
-  const { reviewDecision } = await import('../.agents/skills/litzio-orchestrator/scripts/pr-gate.mjs');
+  const { reviewDecision } = await import('./orchestration/pr-gate.mjs');
   const head = '0123abcd'.repeat(5);
   const approval = 'Reviewer agent: reviewer\r\nVerdict: APPROVE\r\nHead SHA: ' + head +
     '\r\nRequired CI: PASSED\r\nUnresolved review threads: NONE';
