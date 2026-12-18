@@ -531,9 +531,11 @@ export class AssistantConversations {
         this.loaded.add(conversation.id);
         this.save(conversation);
       }
-      references = checkedReferences(input.references ?? [], folders, this.access, active ? conversation!.permissionMode : settings.permissionMode, this.attachments, conversation.id);
+      const permissionMode = active ? conversation!.permissionMode : settings.permissionMode;
+      references = checkedReferences(input.references ?? [], folders, this.access, permissionMode, this.attachments, conversation.id);
       // Keep all injected text inside the envelope: Codex may flatten text inputs in history.
-      const context = { permissionMode: active ? conversation!.permissionMode : settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,  references: [...references, ...skills.map(skill => ({ ...skill, kind: "skill" }))] };
+      const context = { permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,
+        folders: !input.document && permissionMode !== "read-only" ? folders : undefined, references: [...references, ...skills.map(skill => ({ ...skill, kind: "skill" }))] };
       const messages: object[] = [{ type: "text", text: input.message, text_elements: [] }, { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] }];
       messages.push(...skills.map(skill => ({ type: "skill", name: skill.name, path: skill.path })));
       messages.push(...references.filter(file => /\.(png|jpe?g|webp|gif)$/i.test(file.path)).map(file => ({ type: "localImage", path: file.path })));
@@ -804,7 +806,8 @@ export class AssistantConversations {
         conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort;
       }
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
-      const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,  references };
+      const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,
+        folders: !input.document && settings.permissionMode !== "read-only" ? folders : undefined, references };
       const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [{ id: randomUUID(), kind: "user", userMessageSource: "host", ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references }] };
       const questionAnswer = questionAnswerFrom(input.message);
       if (questionAnswer) {

@@ -478,6 +478,8 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   const rpc = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
   // Plan mode too: the CLI supplies AGENTS.md and the authoring skill is a file (#1926).
   for (const message of rpc.filter(message => message.method === "session/prompt")) {
+    const context = JSON.parse(message.params.prompt[0].text.split("(JSON):\n")[1]);
+    assert.deepEqual(context.folders, context.permissionMode === "read-only" ? undefined : [root]);
     assert.doesNotMatch(message.params.prompt[0].text, /Litzio plugin authoring skill|pluginAuthoring/);
     assert.equal(message.params.prompt[0].text.includes(ASSISTANT_INSTRUCTIONS.split("\n")[0]!), false);
   }
@@ -1511,7 +1513,13 @@ test("Codex requirements disable full access; policy rejection retries once befo
       if (!discovery) throw new Error("Method not found");
       return { requirements: { allowedSandboxModes: ["read-only", "workspace-write"] } };
     }
-    if (method === "turn/start") { policies.push(params.sandboxPolicy.type); assert.equal(JSON.parse(params.input[1].text.split("(JSON):\n")[1]).permissionMode, params.sandboxPolicy.type === "dangerFullAccess" ? "full-access" : params.sandboxPolicy.type === "readOnly" ? "read-only" : "opened-folders"); if (uncertain) throw new Error("Connection closed before response"); }
+    if (method === "turn/start") {
+      policies.push(params.sandboxPolicy.type);
+      const context = JSON.parse(params.input[1].text.split("(JSON):\n")[1]);
+      assert.equal(context.permissionMode, params.sandboxPolicy.type === "dangerFullAccess" ? "full-access" : params.sandboxPolicy.type === "readOnly" ? "read-only" : "opened-folders");
+      assert.deepEqual(context.folders, context.permissionMode === "read-only" ? undefined : [opened]);
+      if (uncertain) throw new Error("Connection closed before response");
+    }
     if (method === "turn/start" && params.sandboxPolicy.type === "dangerFullAccess") throw new Error("invalid thread settings override: invalid value for sandbox_mode: DangerFullAccess is not in the allowed set [ReadOnly, WorkspaceWrite] (set by enterprise-managed requirements private-organization)");
     return original(method, params);
   });
