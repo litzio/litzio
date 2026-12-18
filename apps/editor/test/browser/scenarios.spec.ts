@@ -71,6 +71,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       // Playwright otherwise adds --hide-scrollbars in headless Chromium.
       ...(screenshots || scenarios.includes("linked-document-view") ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
       locale: "en-US",
+      timezoneId: "UTC",
       viewport: { width: 1280, height: 720 },
       // Chromium reuses connections; only Node request calls close them (#658, #1361).
     });
