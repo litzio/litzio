@@ -456,7 +456,7 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await restoreFolder();
   await message.press("Space");
   await removeBehindDialog(choices);
-  const checked = page.waitForResponse(response => response.url().includes("/api/folder?") && response.ok());
+  const checked = page.waitForResponse(response => response.url().includes("/api/linked-file?") && response.ok());
   await choices.getByRole("button", { name: "Message viewer · Inspect message", exact: true }).click();
   await checked;
   await expect(output).toHaveText("Message.eml");

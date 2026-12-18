@@ -135,6 +135,7 @@ export const STABLE_SCENARIOS = [
  * All others assume the floating center is absent (#1003 owner decision).
  */
 export const NOTIFICATION_SCENARIOS = [
+  "html-preview",
   "plugin-screen-connection",
   "workflows",
   "assistant-cli-update",

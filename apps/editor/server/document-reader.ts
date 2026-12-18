@@ -3,7 +3,7 @@ import fs, { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { writeIssueOf } from "@litzio/core";
 import { decodeUtf8, prepareFileCreation, textRevision } from "@litzio/file-commit";
-import { accessPath, inside, LOCAL_FILE_ACCESS, rootIdentity, directoryIdentity, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, directFileParent, inside, LOCAL_FILE_ACCESS, rootIdentity, directoryIdentity, type FileAccess } from "./file-access.ts";
 import { resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
 import { entryKind, entryKindAsync, type EntryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
@@ -147,6 +147,21 @@ function folderItem(folder: string, name: string, type: EntryKind, files: FileKi
 /** A file's Explorer kind, classified by its name as in folder listings. */
 export function fileEntry(file: string): FolderEntry {
   return folderItem(path.dirname(file), path.basename(file), "file", "all")!;
+}
+
+/** Resolve only the clicked entry. Never follow a replacement link or classify an alias by its suffix. */
+export function linkedFile(requested: string, access: FileAccess): FolderEntry | undefined {
+  if (!path.isAbsolute(requested) || requested !== path.resolve(requested) || requested !== requested.trim()) return;
+  const name = path.basename(requested);
+  if (name.startsWith(".")) return;
+  try {
+    const file = accessPath(requested, access);
+    const realParent = directFileParent(path.dirname(file), access);
+    if (!realParent || !fs.lstatSync(file).isFile() || canonicalFilePath(file) !== path.join(realParent, name)) return;
+    return fileEntry(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 function addMetadata(item: FolderEntry, metadata: fs.Stats) {

@@ -170,6 +170,22 @@ export function accessPath(value: string, access: FileAccess, create = false): s
   return value;
 }
 
+/** A file's own directory can be the preview root. Check the directory itself and
+ * reject redirection above it, even when the real destination is also allowed. */
+export function directFileParent(directory: string, access: FileAccess): string | undefined {
+  const boundary = access?.boundary(directory) ?? path.dirname(directory);
+  if (path.relative(boundary, directory).split(path.sep).some(part => part.startsWith("."))) return;
+  const real = canonicalFilePath(directory);
+  if (real === directory) return real;
+  // Explorer retains the user's Windows directory spelling. Distinguish casing
+  // from a redirected ancestor without folding filesystem names in JavaScript.
+  if (process.platform !== "win32") return;
+  for (let current = directory; current !== path.dirname(current); current = path.dirname(current)) {
+    if (fs.lstatSync(current).isSymbolicLink()) return;
+  }
+  return real;
+}
+
 /** Directory identity along canonical physical ancestors alone authorizes membership.
  * realpath.native resolves junction aliases and keeps NTFS names that JS case-folding merges distinct.
  */
