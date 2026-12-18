@@ -320,11 +320,8 @@ function EditorApp() {
       return check.finish({ code: "screen_unavailable", error: "The requested screen revision is no longer available." });
     }
     const file = request.file;
-    if (file !== undefined && !isScreenPath(file, openedFolderPaths)) {
-      return check.finish({ code: "window_refused", error: "Choose a file inside this window's opened folders." });
-    }
     const fileOpen = file === undefined ? undefined : { request: ++nextScreenOpen.current,
-      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths) };
+      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: file };
     const { placement } = queuedPlacement(false);
     if (operationRef.current || fileOperationPending || continuation ||
         !openScreen(screen, { fileOpen, placement, check })) {

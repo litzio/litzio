@@ -53,6 +53,7 @@ PDF 열기와 PDF·CSV·로그의 닫은 탭 다시 열기는 즐겨찾기 등�
 - 폴더 목록을 plain-text 파일이나 `.litzio/` 설정으로 저장하지 않는다. Host endpoint, Host 상태, Core 의미, Markdown은 바뀌지 않는다.
 - CLI parity 대상이 아니다. 사이드바 폴더 목록은 interface 탐색 상태이며 문서 의미 operation이 아니다. headless에서는 파일 경로를 직접 지정한다.
 - HTTP Root는 계속 접근 경계다. 열어 둔 폴더 각각은 허용 Root나 그 하위여야 하며 Root를 합치거나 넓히지 않는다.
+- 2026-12-18 개정(#2662) — `plugins check-screen --file`의 접근 범위는 Host가 정한다. 창의 열린 폴더는 즐겨찾기이므로 목록이 비어 있어도 Host가 확인한 파일을 화면에 전달한다.
 
 ### 3·4절 개정 (2026-12-18) — 플러그인 화면의 명시적 문서 경로
 
