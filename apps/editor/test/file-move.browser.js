@@ -33,8 +33,7 @@ async (page, { activeDocument, brand, expect, fileActionsRoot, openFolderPicker,
   const tabId = await tab.getAttribute('id');
   await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path === original)).toBe(true);
 
-  const drag = async (target, theme) => {
-    const source = row('안내.md');
+  const drag = async (target, theme, source = row('안내.md')) => {
     await expect(source).toBeVisible();
     const start = await source.boundingBox(), end = await target.boundingBox();
     const x = start.x + start.width / 2, y = start.y + start.height / 2;
@@ -93,4 +92,41 @@ async (page, { activeDocument, brand, expect, fileActionsRoot, openFolderPicker,
   const source = (await (await read(moved)).json()).source;
   expect(source).toContain(work.trim());
   expect(source).toContain('../원본/그림.svg');
+
+  await page.keyboard.press('Escape');
+  const other = [fileActionsRoot, 'nested'].join(separator);
+  await openFolderPicker(page, screenshots ? 'ko' : 'en');
+  await page.getByTestId('folder-path').fill(other);
+  await page.getByTestId('folder-open').click();
+  const header = page.locator('.sidebar-folder-header').filter({ hasText: 'nested' });
+  await expect(header).toBeVisible();
+  // A lost reply must not relocate the tab or replay the operation.
+  let attempts = 0;
+  const interrupted = route => { attempts++; return route.fulfill({ status: 200, body: '{' }); };
+  await page.route('**/api/file', interrupted);
+  try {
+    await drag(header);
+    await expect(error).toContainText(screenshots ? '파일 이동 응답이 끊겼습니다' : 'The move response was interrupted');
+    await waitForActivePath(page, moved);
+    expect(attempts).toBe(1);
+  } finally { await page.unroute('**/api/file', interrupted); }
+  await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
+  const unsafe = page.waitForResponse(response => response.url().endsWith('/api/file') && response.request().method() === 'PATCH');
+  await drag(header);
+  expect((await unsafe).status()).toBe(400);
+  await expect(error).toContainText(screenshots ? '같은 폴더 트리 안에서 옮기거나' : 'Move within the same folder tree');
+  await waitForActivePath(page, moved);
+  await expect(tab).toHaveAttribute('id', tabId);
+  await expect.poll(() => figure.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  if (screenshots) await page.screenshot({ path: 'tmp/file-move-evidence/cross-refusal-1440-ko-dark.png' });
+  await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
+  const text = row('참고.txt');
+  await text.click();
+  await waitForActivePath(page, [root, '대상', '참고.txt'].join(separator));
+  await drag(header, undefined, text);
+  const across = [other, '참고.txt'].join(separator);
+  await waitForActivePath(page, across);
+  // The two tree listings refresh independently after the active tab changes path.
+  await expect.poll(() => text.evaluateAll(items => items.map(item => item.dataset.path))).toEqual([across]);
+  expect((await (await read(across)).json()).source).toContain('Synthetic reference.');
 }

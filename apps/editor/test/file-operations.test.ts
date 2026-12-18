@@ -84,6 +84,22 @@ test("folder trash refuses roots, links, unavailable trash and dirty documents; 
   assert.equal(result.receipt.outcome, "success"); assert.equal(calls, 1);
 });
 
+test("folder trash reports the same parent scan under a wider source root", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "trash-scan-"));
+  t.after(() => removeTestDirectory(root));
+  const parent = path.join(root, "docs"), folder = path.join(parent, "images");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "a.svg"), "<svg/>");
+  fs.writeFileSync(path.join(parent, "ref.md"), nativeSource(":::{figure} ./images/a.svg\n\nCaption.\n:::\n"));
+  fs.writeFileSync(path.join(root, "outside.md"), "<div>Not native</div>");
+  const inspect = (root: string) => executeFolderTrash({ root, path: folder, checkOnly: true }, { remove: () => {} });
+  const result = await inspect(root);
+  assert.equal(result.referenceRoot, parent);
+  assert.deepEqual(result.references, ["ref.md"]);
+  assert.equal(result.referencesComplete, true);
+  assert.deepEqual(result, await inspect(parent));
+});
+
 test("folder trash bounds reference inspection and never reports partial removal as success", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-trash-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -198,6 +214,42 @@ test("image rename detects references through differently cased file aliases by 
     await renameFile({ root, path: image, name: "renamed" });
     assert.match(fs.readFileSync(path.join(root, "ref.md"), "utf8"), /\.\/renamed.svg/);
   }
+});
+
+test("moves across independently validated roots and refuses a replaced destination parent", async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-cross-move-"));
+  t.after(() => removeTestDirectory(base));
+  const root = path.join(base, "source"), destinationRoot = path.join(base, "other");
+  const destinationFolder = path.join(destinationRoot, "child");
+  fs.mkdirSync(root); fs.mkdirSync(destinationFolder, { recursive: true });
+  const file = path.join(root, "note.txt"), target = path.join(destinationFolder, "note.txt");
+  fs.writeFileSync(file, "original");
+  const move = { root, path: file, destinationRoot, destinationFolder, expectedRevision: textRevision("original") };
+  await assert.rejects(renameFile(move, new RootAccess([root])), /outside/);
+  await assert.rejects(renameFile({ ...move, destinationFolder: base }), /outside/);
+  const link = path.join(destinationRoot, "link");
+  fs.symlinkSync(destinationFolder, link, process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(renameFile({ ...move, destinationFolder: link }), /Symlinks/);
+  await assert.rejects(renameFile({ ...move, destinationRoot: link, destinationFolder: link }), /Symlinks/);
+  const pending = renameFile(move);
+  fs.renameSync(destinationFolder, destinationFolder + "-old");
+  fs.mkdirSync(destinationFolder);
+  await assert.rejects(pending, /changed/);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.readFileSync(file, "utf8"), "original");
+  const access = new RootAccess([root, destinationRoot]);
+  assert.equal((await renameFile(move, access)).path, target);
+  assert.equal(fs.readFileSync(target, "utf8"), "original");
+  assert.equal(fs.existsSync(file), false);
+  const markdown = path.join(root, "guide.md"), across = path.join(destinationFolder, "guide.md");
+  const relocate = () => renameFile({ root, path: markdown, destinationRoot, destinationFolder }, access);
+  const unreadable = Buffer.from([0xff]);
+  fs.writeFileSync(markdown, unreadable);
+  await assert.rejects(relocate, /Image references may not be preserved at the destination/);
+  assert.deepEqual(fs.readFileSync(markdown), unreadable);
+  assert.equal(fs.existsSync(across), false);
+  fs.writeFileSync(markdown, nativeSource("No references."));
+  assert.equal((await relocate()).path, across);
 });
 
 test("moving a native document rebases its stored relative paths and supports the reverse move", async t => {
@@ -394,6 +446,10 @@ test("duplicate copies saved bytes to the next free copy name without overwritin
   assert.equal(fs.readFileSync(copy("회로 (사본 4).litzsim"), "utf8"), "raced");
   assert.deepEqual(fs.readFileSync(first.path), bytes);
   assert.equal(fs.readdirSync(root).some(name => name.endsWith(".tmp")), false);
+  const pending = duplicateFile({ root, path: file }, access);
+  fs.appendFileSync(file, "changed during copy");
+  await assert.rejects(pending, /changed/);
+  assert.equal(fs.existsSync(copy("회로 (사본 6).litzsim")), false);
   fs.writeFileSync(copy("Makefile"), "all:");
   assert.equal((await duplicateFile({ root, path: copy("Makefile") }, access)).path, copy("Makefile (사본)"));
   const outside = path.join(base, "outside.md"); fs.writeFileSync(outside, "outside");

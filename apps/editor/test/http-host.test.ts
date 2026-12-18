@@ -571,6 +571,21 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.deepEqual(await changed.json(), { path:path.join(a, "changed.png"), updatedDocuments:[file], skippedDocuments:["foreign.md"] });
   assert.match(fs.readFileSync(file, "utf8"), /\.\/changed.png/);
   assert.equal(fs.readFileSync(path.join(b, "document.md"), "utf8"), source, "another allowed root is outside the chosen opened folder");
+  const moving = { root: b, path: other, destinationRoot: a, destinationFolder: a };
+  assert.equal((await send("/api/file", "PATCH", { ...moving, destinationRoot: outside, destinationFolder: outside })).status, 403);
+  assert.equal((await send("/api/file", "PATCH", { ...moving, root: outside, path: path.join(outside, "document.md") })).status, 403);
+  const moved = await send("/api/file", "PATCH", moving);
+  assert.equal(moved.status, 200);
+  const movedFile = path.join(a, "other.md");
+  assert.equal((await moved.json()).path, movedFile);
+  const inspect = (root: string, path: string) => send("/api/file-delete-check?" + new URLSearchParams({ root, path }));
+  assert.equal((await inspect(outside, path.join(outside, "document.md"))).status, 403);
+  const confirmation = await (await inspect(a, movedFile)).json();
+  assert.match(confirmation.revision, /^[a-f0-9]{64}$/);
+  fs.renameSync(movedFile, movedFile + ".old");
+  fs.copyFileSync(movedFile + ".old", movedFile);
+  assert.equal((await send("/api/file", "DELETE", { root: a, path: movedFile, confirmation })).status, 400);
+  assert.ok(fs.existsSync(movedFile));
   // Save as names the file's own folder and the chosen folder; the Host's fixed Roots still bound both ends.
   const note = path.join(b, "note.txt"), noteCopy = path.join(a, "note.txt");
   fs.writeFileSync(note, "note");

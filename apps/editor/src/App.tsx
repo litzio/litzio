@@ -35,7 +35,7 @@ import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.t
 import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
-import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
+import type { DeletionConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
@@ -917,8 +917,8 @@ function EditorApp() {
       const tree = folders.trees.find(tree => tree.root === root);
       if (tree) return tree.nodes.get(folder)?.entries.some(item => item.name === entry.name) ? "collision" : "allowed";
     },
-    moveFile: (entry, root, folder) => {
-      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder)
+    moveFile: (entry, root, folder, destinationRoot) => {
+      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder, destinationRoot)
         .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
     },
   });
@@ -1261,7 +1261,7 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
-  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
+  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, confirmation?: DeletionConfirmation, destinationFolder?: string, destinationRoot?: string) => {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
     if ([...detachedTabs.current.values()].some(item => {
@@ -1311,7 +1311,7 @@ function EditorApp() {
       client.assertCurrent();
       affectedSessions.forEach(session => session.client.assertCurrent());
       if (figure && !formSession) throw new Error("Editor is not ready");
-      const root = figure || destinationFolder ? chosenRoot : folders.rootOf(entry.path) ?? chosenRoot;
+      const root = chosenRoot;
       const openDocuments = [];
       let folderRecovery: FolderRecoverySnapshot | undefined;
       let cleanupPaths: string[] = [], protectedPaths: string[] = [];
@@ -1355,9 +1355,9 @@ function EditorApp() {
         const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
         throw refusal;
       }
-      const reply = await requestFileAction(client, { action, root, path: entry.path,
-        ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
+      const reply = await requestFileAction(client, { action, root, path: entry.path, confirmation,
+        ...(isFolder ? { folder: { openDocuments: protectedPaths, cleanupPaths } } : {}),
+        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
         ...(figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
           historicalSources: formSession.imageRenameSources(),
           revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {}) });
@@ -1416,7 +1416,7 @@ function EditorApp() {
               fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
           }
           if (viewerPath(tab) !== entry.path) return current;
-          const moved = { ...current, root, label: splitDocumentPath(path).name };
+          const moved = { ...current, root: destinationRoot ?? root, label: splitDocumentPath(path).name };
           if (tab.series) return { ...moved, series: { ...tab.series, path } };
           return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
         }));
@@ -1468,7 +1468,7 @@ function EditorApp() {
     operationRef.current = true; setFileOperationPending(true);
     try {
       client.assertCurrent();
-      const path = await requestFileDuplicate(client, folders.rootOf(entry.path) ?? chosenRoot, entry.path);
+      const path = await requestFileDuplicate(client, chosenRoot, entry.path);
       folders.reveal(path);
       return path;
     } catch (cause) {

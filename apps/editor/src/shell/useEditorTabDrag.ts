@@ -12,16 +12,17 @@ export type StartFileDrag = (event: DragEvent, entry: FolderEntry, root: string,
 type FileSource = { entry: FolderEntry; root: string; open?: (placement: TabPlacement) => void };
 type Source = { id: string } | FileSource;
 type Preview = { kind: "tab" | "area"; left: number; top: number; width: number; height: number };
-type ExplorerTarget = { folder: string; blank: boolean };
+type ExplorerTarget = { root: string; folder: string; blank: boolean };
 
 function explorerTarget(event: DragEvent, item: FileSource): ExplorerTarget | undefined {
   if (!(event.target instanceof Element) || !event.target.closest("#sidebar-files")) return;
   const row = event.target.closest<HTMLElement>(".sidebar-tree-item, .sidebar-folder-header");
   const folder = row ? row.dataset.destinationFolder : item.root;
-  if (!folder || (row && row.closest<HTMLElement>(".sidebar-folder")?.dataset.root !== item.root)) return;
+  const root = row ? row.closest<HTMLElement>(".sidebar-folder")?.dataset.root : item.root;
+  if (!folder || !root) return;
   const parent = splitDocumentPath(item.entry.path).directory;
   if (folder.replace(/[\\/]+$/, "") === parent.replace(/[\\/]+$/, "")) return;
-  return { folder, blank: !row };
+  return { root, folder, blank: !row };
 }
 
 function dropTarget(event: DragEvent, canSplit: boolean): { placement: TabPlacement; preview: Preview } | undefined {
@@ -81,7 +82,7 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
   /** Moves a tab dropped outside the window into a new window. */
   moveOut?: (id: string, at: ScreenPoint) => void;
   canMoveFile: (item: FolderEntry, root: string, folder: string) => "allowed" | "collision" | undefined;
-  moveFile: (item: FolderEntry, root: string, folder: string) => void;
+  moveFile: (item: FolderEntry, root: string, folder: string, destinationRoot: string) => void;
 }) {
   const source = useRef<Source | null>(null);
   const sourceObserver = useRef<MutationObserver | null>(null);
@@ -126,7 +127,7 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
     const item = source.current;
     if (!enabled || !item || !("entry" in item) || !event.dataTransfer.types.includes(FILE_TYPE)) return;
     const destination = explorerTarget(event, item);
-    const status = destination && canMoveFile(item.entry, item.root, destination.folder);
+    const status = destination && canMoveFile(item.entry, destination.root, destination.folder);
     if (destination && status) return { item, destination, status };
   }
   const startFile: StartFileDrag = (event, entry, root, open) => start(event, { entry, root, open });
@@ -171,7 +172,7 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
         const next = target(event);
         end();
         if (drop) {
-          if (event.dataTransfer.getData(FILE_TYPE) === drop.item.entry.path) moveFile(drop.item.entry, drop.item.root, drop.destination.folder);
+          if (event.dataTransfer.getData(FILE_TYPE) === drop.item.entry.path) moveFile(drop.item.entry, drop.item.root, drop.destination.folder, drop.destination.root);
           return;
         }
         if (!next) return;

@@ -3,7 +3,7 @@ export function fileIdentity(stat: { dev: bigint; ino: bigint; birthtimeMs: bigi
   return { dev: stat.dev.toString(), ino: stat.ino.toString(), birthtimeMs: stat.birthtimeMs.toString() };
 }
 export type FileOperationRequest = { root: string; path: string; expectedRevision?: string };
-export type FolderTrashConfirmation = { identity: FileIdentity; revision: string };
+export type DeletionConfirmation = { identity: FileIdentity; revision: string };
 export type FolderTrashRequest = FileOperationRequest & {
   expectedIdentity?: FileIdentity;
   checkOnly?: boolean;
@@ -14,7 +14,7 @@ export type FolderTrashRequest = FileOperationRequest & {
 };
 export type FolderTrashResult = {
   path?: string; identity?: FileIdentity; revision?: string; fileCount?: number; countComplete?: boolean;
-  references?: string[]; referencesComplete?: boolean; unsavedDocuments?: string[]; error?: string;
+  referenceRoot?: string; references?: string[]; referencesComplete?: boolean; unsavedDocuments?: string[]; error?: string;
   containedPaths?: string[];
   receipt: { operation: "folder.trash"; outcome: "success" | "refused" | "uncertain"; source: "unchanged" | "moved" | "unknown"; checkOnly: boolean };
 };
@@ -30,6 +30,7 @@ export type RenameFileRequest = FileOperationRequest & {
 };
 export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expectedRevision"> & {
   destinationFolder: string;
+  destinationRoot?: string;
   openDocuments?: RenameFileRequest["openDocuments"];
 };
 export type FileRelocationRequest = RenameFileRequest | MoveFileRequest;

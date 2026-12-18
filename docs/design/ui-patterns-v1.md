@@ -200,7 +200,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 탐색기의 열 수 있는 파일과 기존 탭을 끌 때, [그룹과 탭 줄](editor-ux-shell-v1.md#two-editor-groups-488)은 기존 포인트 색 토큰으로 삽입선이나 놓을 문서 영역을 표시한다. 표시는 드래그 중에만 보이며 탭이나 문서의 배치를 밀지 않는다.
 
-[탐색기 파일 이동](editor-ux-shell-v1.md#explorer-file-move-2201)도 같은 포인트 색으로 놓을 수 있는 위치를 표시한다. 이동 결과와 거절은 공용 알림 센터에 표시한다.
+[탐색기 파일 이동](editor-ux-shell-v1.md#explorer-file-move-2201)은 다른 트리에서도 같은 포인트 색으로 놓을 수 있는 위치를 표시한다. 이동 결과와 [그림 참조를 확인할 수 없을 때의 거절](assets/explorer-targets-2662/cross-refusal-1440-ko-dark.png)은 공용 알림 센터에 표시한다.
 
 ## P11 선택값·보기·탐색
 
