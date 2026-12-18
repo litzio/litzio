@@ -1,7 +1,6 @@
 import { brand } from "../../../brand.ts";
 /** Bundled UI resources. English source phrases are translation keys, never operation IDs. */
 export const en = {
-  "Open the CSV folder before reopening the tab.": "Open the CSV folder before reopening the tab.",
   "Minimum value": "Minimum value",
   "Maximum value": "Maximum value",
   "Time series viewer": "Time series viewer",
@@ -11,7 +10,6 @@ export const en = {
   "Change definition": "Change definition",
   "Forget definition": "Forget definition",
   "Remembered file": "Remembered file",
-  "Open the log folder first.": "Open the log folder first.",
   "Reader changed": "Reader changed",
   "Log changed": "Log changed",
   "Definition changed or unavailable": "Definition changed or unavailable",
@@ -773,7 +771,6 @@ export const en = {
   "tokens": "tokens",
 
   "The file changed during the operation. Review it and try again.": "The file changed during the operation. Review it and try again.",
-  "The created file is outside the opened folders.": "The created file is outside the opened folders.",
   "Save this document before opening a relative file link.": "Save this document before opening a relative file link.",
   "The linked file could not be opened: {{path}}": "The linked file could not be opened: {{path}}",
   "The linked file is outside the opened folders: {{path}}": "The linked file is outside the opened folders: {{path}}",
@@ -1396,7 +1393,6 @@ export const en = {
   "Exit full screen": "Exit full screen",
   "Close tab": "Close tab",
   "Reopen closed tab": "Reopen closed tab",
-  "Open the PDF’s folder before reopening it.": "Open the PDF’s folder before reopening it.",
   "The PDF is missing or unavailable: {{path}}": "The PDF is missing or unavailable: {{path}}",
   "The file is missing or unavailable: {{path}}": "The file is missing or unavailable: {{path}}",
   "The plugin screen is unavailable. Check that its plugin is enabled.": "The plugin screen is unavailable. Check that its plugin is enabled.",
@@ -1888,7 +1884,6 @@ export const en = {
   "Remove “{{word}}” from highlights": "Remove “{{word}}” from highlights",
 } as const;
 export const ko: Record<keyof typeof en, string> = {
-  "Open the CSV folder before reopening the tab.": "CSV 탭을 다시 열려면 먼저 CSV가 있는 폴더를 여세요.",
   "Minimum value": "최솟값",
   "Maximum value": "최댓값",
   "Time series viewer": "시계열 뷰어",
@@ -1898,7 +1893,6 @@ export const ko: Record<keyof typeof en, string> = {
   "Change definition": "정의 파일 바꾸기",
   "Forget definition": "기억 지우기",
   "Remembered file": "기억한 파일",
-  "Open the log folder first.": "로그가 있는 폴더를 먼저 여세요.",
   "Reader changed": "해석기 변경됨",
   "Log changed": "로그 변경됨",
   "Definition changed or unavailable": "정의 파일 변경 또는 접근 불가",
@@ -2660,7 +2654,6 @@ export const ko: Record<keyof typeof en, string> = {
   "tokens": "토큰",
 
   "The file changed during the operation. Review it and try again.": "작업 중 파일이 다시 바뀌었습니다. 확인 후 다시 시도하세요.",
-  "The created file is outside the opened folders.": "만든 파일이 현재 열린 폴더 범위 밖에 있습니다.",
   "Save this document before opening a relative file link.": "상대 경로 링크를 열려면 먼저 이 문서를 저장하세요.",
   "The linked file could not be opened: {{path}}": "링크된 파일을 열 수 없습니다. {{path}}",
   "The linked file is outside the opened folders: {{path}}": "링크된 파일이 열린 폴더 범위 밖에 있습니다. {{path}}",
@@ -3278,7 +3271,6 @@ export const ko: Record<keyof typeof en, string> = {
   "Exit full screen": "전체화면 끝내기",
   "Close tab": "탭 닫기",
   "Reopen closed tab": "닫은 탭 다시 열기",
-  "Open the PDF’s folder before reopening it.": "PDF 탭을 다시 열려면 먼저 PDF가 있는 폴더를 여세요.",
   "The PDF is missing or unavailable: {{path}}": "PDF가 없거나 열 수 없습니다. {{path}}",
   "The file is missing or unavailable: {{path}}": "파일이 없거나 열 수 없습니다. {{path}}",
   "The plugin screen is unavailable. Check that its plugin is enabled.": "플러그인 화면을 열 수 없습니다. 플러그인이 켜져 있는지 확인하세요.",

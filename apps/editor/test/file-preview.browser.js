@@ -254,6 +254,17 @@ async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForEx
   }
   await row('broken.pdf').dblclick();
   await expect(page.locator('.pdf-viewer:visible').getByRole('alert')).toContainText('The PDF could not be opened.');
+  await page.getByRole('button', { name: 'Close broken.pdf', exact: true }).click();
+  await page.getByRole('button', { name: 'Close reading.pdf', exact: true }).click();
+  await page.getByTestId("folder").filter({ hasText: "file-preview" }).getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
+  await expect(page.getByTestId("folder").filter({ hasText: "file-preview" })).toHaveCount(0);
+  const head = page.waitForResponse(r => r.request().method() === 'HEAD' && r.url().includes('reading.pdf'));
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
+  await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
+  expect((await head).ok()).toBeTruthy();
+  await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
   return {longDialogLayouts, readOnly:true, dirtyDraftSelectionUndo:true, focus:true, svgIsolation:true, errorLateResponse:true, i18n:true, widths:[1440,640]};
   async function measureLongDialog(name, dialog) {
     await dialog.waitFor();

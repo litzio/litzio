@@ -76,8 +76,16 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(button("Standard.def")).toBeVisible();
     await draw();
     await button("Close First.test.bin").click();
-    await tree("First.test.bin").click();
+    await page.getByTestId("folder").filter({ hasText: "recordings" }).getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
+    await expect(page.getByTestId("folder").filter({ hasText: "recordings" })).toHaveCount(0);
+    await page.keyboard.press("Control+/");
+    await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
+    await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
     await expect(page.getByText("Remembered file")).toBeVisible();
+    await openFolderPicker(page);
+    await page.getByTestId("folder-path").fill(folder + sep + "next");
+    await page.getByTestId("folder-open").click();
     await tree("Next.test.bin").click();
     await expect(option("Standard.def")).toHaveAttribute("aria-selected", "true");
     await capture("definition");
@@ -98,11 +106,15 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.getByRole("row", { name: /Voltage/ }).getByRole("cell").last()).toHaveText(/\d/);
     await button("Close Next.test.bin").click();
     await tree("Next.test.bin").click();
+    await button("Up").click();
     await expect(option("Extended.def")).toHaveAttribute("aria-selected", "false");
     await page.keyboard.press("Escape");
 
     await button("Close First.test.bin").click();
     const recording = "Recording-" + "0123456789".repeat(8) + ".test.bin";
+    await openFolderPicker(page);
+    await page.getByTestId("folder-path").fill(folder);
+    await page.getByTestId("folder-open").click();
     await tree(recording).click();
     const dialog = page.getByRole("dialog", { name: /Choose definition file/ });
     await expect(dialog).toBeVisible();

@@ -309,6 +309,9 @@ async (page, { expect, openFolderPicker }) => {
   await expect(page.getByRole("table", { name: "Interval measurements" })).toBeHidden();
   await expect(canvas).toBeVisible();
   await button("Close Test.csv").click();
+  await page.getByTestId("folder").filter({ hasText: "signals" }).getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
+  await expect(page.getByTestId("folder").filter({ hasText: "signals" })).toHaveCount(0);
   // Reopen against a held partial snapshot. A cursor at its last sample requires
   // the next exclusive bound, so the Host refuses measurement until completion.
   let ready = false;

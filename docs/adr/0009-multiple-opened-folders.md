@@ -40,11 +40,19 @@ child-folder expansion and listings remain unremembered. The original decisions 
 - New의 기본 위치는 누른 폴더 섹션 안에서 정한다. 열린 문서의 폴더가 그 섹션 안이면 그 폴더, 아니면 섹션 폴더다.
 - 탭이 열릴 때 정한 참고문헌 맥락은 기존 계약대로 탭이 닫힐 때까지 유지한다. 폴더를 더 열거나 닫아도 바뀌지 않는다.
 
+#### 2026-12-18 개정 · PDF와 시계열 보기 탭 (#2662)
+
+PDF 열기와 PDF·CSV·로그의 닫은 탭 다시 열기는 즐겨찾기 등록 여부와 무관하다. PDF는 파일의 부모 폴더를 미리보기 요청 범위로 쓴다. 로그와 정의 파일은 Host가 각각 접근을 검사한다. 정의 파일 선택 창에서 즐겨찾기는 이동할 위치를 제안하며, 후보와 확인은 [ADR-0028 2절](0028-timeseries-open-paths.md#2-같은-로그는-정의-파일을-재사용하고-새-로그는-확인을-받는다)을 따른다.
+
 ### 4. Workspace 파일이나 project 개념은 만들지 않는다
 
 - 폴더 목록을 plain-text 파일이나 `.litzio/` 설정으로 저장하지 않는다. Host endpoint, Host 상태, Core 의미, Markdown은 바뀌지 않는다.
 - CLI parity 대상이 아니다. 사이드바 폴더 목록은 interface 탐색 상태이며 문서 의미 operation이 아니다. headless에서는 파일 경로를 직접 지정한다.
 - HTTP Root는 계속 접근 경계다. 열어 둔 폴더 각각은 허용 Root나 그 하위여야 하며 Root를 합치거나 넓히지 않는다.
+
+### 3·4절 개정 (2026-12-18) — 플러그인 화면의 명시적 문서 경로
+
+[#2662](https://github.com/litzio/litzio/issues/2662)의 소유자 결정에 따라 화면의 `openDocument`와 `saveDocument`는 고정된 Host가 허용한 경로를 사용한다. 사이드바의 열린 폴더는 즐겨찾기다. 저장 폴더를 생략했을 때만 첫 즐겨찾기를 쓰며, 기본 위치도 없으면 위치 선택을 안내한다. 사용자가 즐겨찾기를 바꿔도 명시한 대상과 저장 뒤 열기는 유지한다. 기존 초안 탭을 우선하며, 열기 거절은 생성 결과와 분리한다. Host의 실제 경로 검사와 수동 HTTP Host의 `--root` 및 운영자 `allowedRoots` 제한은 그대로 적용한다.
 
 ## Consequences
 
