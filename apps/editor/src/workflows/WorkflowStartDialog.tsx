@@ -6,7 +6,7 @@ import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { browseHostFolder, folderPlaces, requestFolder } from "../shell/folder-requests.ts";
+import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
 import { FieldError } from "../ui/primitives.tsx";
 import { useMessageState, type UiMessage } from "../ui-message.ts";
 import type { WorkflowSummary } from "../../shared/workflows.ts";
@@ -22,12 +22,7 @@ export function WorkflowStartDialog({ workflow, client, opener, pending, start, 
   const [submit, setSubmit] = useState<HTMLButtonElement | null>(null);
   const errorId = useId();
   const fieldId = useId();
-  const browse = useCallback(async (path: string) => {
-    // The browse operation supplies Host breadcrumbs. The ordinary folder listing includes all file kinds.
-    const location = await browseHostFolder(path, undefined, client);
-    const { entries } = await requestFolder(location.path, undefined, false, client);
-    return { ...location, entries };
-  }, [client]);
+  const browse = useCallback((path: string) => browseHostFolder(path, "all", client), [client]);
   const places = useCallback(() => folderPlaces(client), [client]);
   const file = values.get("file");
 

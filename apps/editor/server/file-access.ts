@@ -207,7 +207,10 @@ export function fileErrorStatus(error: unknown, fallback = 400): number {
 /** Opaque directory identity from the same filesystem metadata used by file operations. */
 export function rootIdentity(value: string, access: FileAccess): string {
   const folder = accessPath(value, access);
-  const stat = fs.statSync(folder, { bigint: true });
+  return directoryIdentity(fs.statSync(folder, { bigint: true }));
+}
+
+export function directoryIdentity(stat: fs.BigIntStats): string {
   if (!stat.isDirectory()) throw new FileAccessError("Root must be a directory.");
   return createHash("sha256").update(JSON.stringify(fileIdentity(stat))).digest("hex");
 }

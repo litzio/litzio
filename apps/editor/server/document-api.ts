@@ -3,7 +3,7 @@ import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 // Use the published ESM entry: its UMD factory leaves dynamic relative require calls in CLI bundles.
 
-import { browseFolder, checkFileTarget, checkTextFileSize, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES, TextFileTooLargeError } from "./document-reader.ts";
+import { browseFolder, checkFileTarget, checkTextFileSize, documentRevision, listFolderAsync, loadDocumentFile, loadEditorFile, MEDIA_TYPES, TextFileTooLargeError } from "./document-reader.ts";
 export { browseFolder, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
 import { executeCompareOperation } from "./document-compare.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
@@ -537,8 +537,9 @@ export async function handleDocumentRequest(
     }
     try {
       const files = query.get("files");
-      sendJson(res, 200, url === "/api/folder-places" ? folderPlaces(access)
-        : browseFolder(query.get("path") ?? undefined, access, files === "image" || files === "pdf" || files === "all" ? files : "document"));
+      sendJson(res, 200, url === "/api/folder-places" ? await folderPlaces(access)
+        : await withDocumentResponse(res, signal => browseFolder(query.get("path") ?? undefined, access,
+          files === "image" || files === "pdf" || files === "all" ? files : "document", query.get("metadata") !== "0", signal)));
     } catch (error) {
       failure(error);
     }
@@ -617,7 +618,8 @@ export async function handleDocumentRequest(
         sendJson(res, 201, createFolder(typeof body.parent === "string" ? body.parent : undefined, typeof body.name === "string" ? body.name : undefined, access));
         return;
       }
-      sendJson(res, 200, listFolder(query.get("root") ?? undefined, query.get("path") ?? undefined, access));
+      sendJson(res, 200, await withDocumentResponse(res, signal => listFolderAsync(
+        query.get("root") ?? undefined, query.get("path") ?? undefined, access, query.get("metadata") !== "0", signal)));
     } catch (error) {
       // Disappearance during a background refresh is an availability result, not a failed command.
       if (req.method === "GET" && query.get("background") === "1" && error instanceof Error &&
@@ -756,17 +758,26 @@ function supportedEditsOf(value: unknown): SupportedEdits {
 }
 
 /** Where choosing a folder can start: the home and Documents folders, then each drive or `/`. */
-export function folderPlaces(access: FileAccess = LOCAL_FILE_ACCESS): FolderPlacesResponse {
+export async function folderPlaces(access: FileAccess = LOCAL_FILE_ACCESS): Promise<FolderPlacesResponse> {
   if (access) return { places: access.roots.map(root => ({ kind: "root", name: path.basename(root) || root, path: access.resolve(root) })) };
   const home = os.homedir();
   const documents = path.join(home, "Documents");
-  const drives = process.platform === "win32"
-    ? [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(letter => `${letter}:\\`).filter(drive => fs.existsSync(drive))
+  const candidates = process.platform === "win32"
+    ? [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(letter => `${letter}:\\`)
     : ["/"];
+  const available = new Set<string>();
+  const probes = [documents, ...candidates].map(async candidate => {
+    if (await isDirectory(candidate)) available.add(candidate);
+  });
+  // An offline mapped drive must not delay the other places.
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([Promise.all(probes), new Promise<void>(resolve => { timer = setTimeout(resolve, 200); })]);
+  clearTimeout(timer);
+  const drives = candidates.filter(drive => available.has(drive));
   return {
     places: [
       { kind: "home", name: "Home", path: home },
-      ...(isDirectory(documents) ? [{ kind: "documents" as const, name: "Documents", path: documents }] : []),
+      ...(available.has(documents) ? [{ kind: "documents" as const, name: "Documents", path: documents }] : []),
       ...drives.map(drive => ({ kind: "drive" as const, name: drive, path: drive })),
     ],
   };
@@ -803,9 +814,9 @@ export function createFolder(requestedParent: string | undefined, requestedName:
   return { path: folder };
 }
 
-function isDirectory(candidate: string): boolean {
+async function isDirectory(candidate: string): Promise<boolean> {
   try {
-    return statSync(candidate).isDirectory();
+    return (await stat(candidate)).isDirectory();
   } catch {
     return false;
   }

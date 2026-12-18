@@ -7,7 +7,7 @@ import { WORKFLOW_WEEKDAYS } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { browseHostFolder, folderPlaces, requestFolder } from "../shell/folder-requests.ts";
+import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
 import { FieldError } from "../ui/primitives.tsx";
 import { WorkflowField, WorkflowValueInput } from "./WorkflowValueInput.tsx";
 import type { Trigger, ValueOption } from "./workflow-editor-model.ts";
@@ -92,12 +92,7 @@ export function WorkflowAssistantFields({ client, step, path, issue, options, on
 }) {
   const [picking, setPicking] = useState<"folders" | "references" | "output">();
   const opener = useRef<HTMLButtonElement>(null);
-  const browse = useCallback(async (path: string) => {
-    const location = await browseHostFolder(path, undefined, client);
-    if (picking === "folders") return location;
-    const { entries } = await requestFolder(location.path, undefined, false, client);
-    return { ...location, entries };
-  }, [client, picking]);
+  const browse = useCallback((path: string) => browseHostFolder(path, picking === "folders" ? undefined : "all", client), [client, picking]);
   const places = useCallback(() => folderPlaces(client), [client]);
   function picker(field: NonNullable<typeof picking>) {
     return <Button type="button" size="sm" variant="outline" onClick={event => {

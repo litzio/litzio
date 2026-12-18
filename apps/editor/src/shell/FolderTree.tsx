@@ -1,3 +1,5 @@
+import { requestFolder, withMetadata } from "./folder-requests.ts";
+import type { FolderResponse } from "../../shared/document-protocol.ts";
 import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
 import { readers } from "../timeseries/api.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
@@ -8,7 +10,7 @@ import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from ".
 import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, FileArchive, FileAudio, FileChartColumn, FileCode, FileSpreadsheet, FileText, FileType, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
@@ -138,7 +140,38 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   const RootIcon = tree.sectionExpanded ? FolderOpen : Folder;
   const toggleName = i18n.t(tree.sectionExpanded ? "Collapse folder {{name}}" : "Expand folder {{name}}", { name: folderName });
   const locale = i18n.language;
-  const items = useMemo(() => visibleTreeItems(tree, sort, locale), [tree, sort, locale]);
+  // Only date sorting needs stats. Tie each answer to the exact listing it describes.
+  const [dated, setDated] = useState(() => new Map<FolderResponse, FolderResponse>());
+  useEffect(() => {
+    if (sort !== "modifiedAt") {
+      if (dated.size) setDated(new Map());
+      return;
+    }
+    const controller = new AbortController();
+    const client = getHostClient();
+    const nodes = [...tree.nodes.values()];
+    const next = new Map<FolderResponse, FolderResponse>();
+    for (const node of nodes) {
+      const cached = dated.get(node);
+      if (cached) next.set(node, cached);
+    }
+    if (next.size !== dated.size) setDated(new Map(next));
+    for (const node of nodes) {
+      if (next.has(node) || !node.entries.length) continue;
+      void requestFolder(node.root, node.path, true, client, controller.signal, true).then(reply => {
+        if (controller.signal.aborted || client !== getHostClient() || reply.rootId !== node.rootId) return;
+        next.set(node, { ...node, entries: withMetadata(node.entries, reply.entries) });
+        setDated(new Map(next));
+      }, () => { /* Keep names when optional dates are unavailable. */ });
+    }
+    return () => controller.abort();
+  }, [tree.nodes, sort]);
+  const items = useMemo(() => {
+    if (sort !== "modifiedAt") return visibleTreeItems(tree, sort, locale);
+    const nodes = new Map(tree.nodes);
+    for (const [path, node] of nodes) nodes.set(path, dated.get(node) ?? node);
+    return visibleTreeItems({ ...tree, nodes }, sort, locale);
+  }, [tree, sort, locale, dated]);
   const rows = useRef(new Map<string, HTMLLIElement>());
   useLayoutEffect(() => {
     const target = focusFolder && tree.sectionExpanded ? rows.current.get(focusFolder) : undefined;

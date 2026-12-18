@@ -1,7 +1,8 @@
+import { withMetadata, type PickerListing } from "./folder-requests.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, File, FileText, Folder, FolderPlus, HardDrive, House, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -28,7 +29,7 @@ type FolderDialogProps = {
   recent: string[];
   restricted?: boolean;
   allowedRoots?: string[];
-  browse(path: string): Promise<FolderBrowseResponse>;
+  browse(path: string): Promise<PickerListing>;
   places(): Promise<FolderPlace[]>;
   /** Resolves to an error message, or "" once the folder is open or the image chosen. */
   onOpen(path: string): Promise<string>;
@@ -103,18 +104,28 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   // Choosing an image needs an image the listing shows; a typed folder is a place to look.
   const named = partial ? result?.entries.find(entry => entry.name.toLowerCase() === partial) : undefined;
 
-  const options = (result?.entries.filter(entry => (entry.kind === "folder" || (image && matchesFile(entry))) && entry.name.toLowerCase().startsWith(partial)) ?? []).sort((a, b) => {
-    if ((a.kind === "folder") !== (b.kind === "folder")) return a.kind === "folder" ? -1 : 1;
-    const order = sort.key === "name" ? a.name.localeCompare(b.name, i18n.language, { numeric: true }) : sort.key === "size" ? (a.size ?? 0) - (b.size ?? 0) : (a.modifiedAt ?? "").localeCompare(b.modifiedAt ?? "");
-    return (sort.descending ? -1 : 1) * order;
-  });
+  const locale = i18n.language;
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);
+  const sizeFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), [locale]);
+  const options = useMemo(() => {
+    const names = new Intl.Collator(locale, { numeric: true });
+    return (result?.entries.filter(entry => (entry.kind === "folder" || (image && matchesFile(entry))) && entry.name.toLowerCase().startsWith(partial)) ?? []).sort((a, b) => {
+      if ((a.kind === "folder") !== (b.kind === "folder")) return a.kind === "folder" ? -1 : 1;
+      const order = sort.key === "name" ? names.compare(a.name, b.name) : sort.key === "size" ? (a.size ?? 0) - (b.size ?? 0) : (a.modifiedAt ?? "").localeCompare(b.modifiedAt ?? "");
+      return (sort.descending ? -1 : 1) * order;
+    });
+  }, [result, choose, partial, sort, locale]);
   const chosen = options.find(entry => entry.path === selected) ??
     (named && (image ? matchesFile(named) : named.kind === "folder") ? named : undefined);
   // A draft prefix is not a target. The current directory is known only after its read completes.
   const targetPath = chosen?.path ?? (image ? "" : editing ? (!partial ? result?.path ?? "" : "") : result?.path ?? "");
   const ready = !busy && !!result && !!targetPath;
   const chosenIndex = chosen ? options.indexOf(chosen) : -1;
-  const activeIndex = highlight >= 0 && options[highlight] ? highlight : chosenIndex >= 0 ? chosenIndex : options.length ? 0 : -1;
+  const activeIndex = editing && highlight >= 0 && options[highlight] ? highlight : chosenIndex >= 0 ? chosenIndex : options.length ? 0 : -1;
+  const [firstRow, setFirstRow] = useState(0);
+  const windowSize = 80;
+  const start = Math.min(firstRow, Math.max(0, options.length - windowSize));
+  const end = Math.min(start + windowSize, options.length);
   const activeImage = choose === "image" && chosen?.kind === "image" ? chosen : undefined;
 
   const crumbs = result?.crumbs ?? [];
@@ -156,18 +167,32 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
       setListing({ directory, error: "Path is outside the allowed folders." });
       return;
     }
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setListing({ directory });
     browse(directory).then(
-      next => { if (active) setListing({ directory, result: next }); },
-      (cause: unknown) => { if (active) setListing({ directory, error: cause instanceof Error ? cause.message : String(cause) }); },
+      next => {
+        if (signal.aborted) return;
+        setListing({ directory, result: next });
+        if (next.entries.length) void next.loadMetadata?.(signal).then(details => {
+          if (!signal.aborted) setListing({ directory, result: { ...next, entries: withMetadata(next.entries, details) } });
+        }, () => { /* Metadata is optional. Keep the usable names. */ });
+      },
+      (cause: unknown) => { if (!signal.aborted) setListing({ directory, error: cause instanceof Error ? cause.message : String(cause) }); },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [open, directory, browse, restricted, allowedRoots, refresh]);
 
-  useEffect(() => {
-    if (activeIndex >= 0) list.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex]);
+  useLayoutEffect(() => {
+    if (activeIndex < 0 || !list.current) return;
+    const row = list.current.querySelector<HTMLElement>(`#folder-option-${activeIndex}`);
+    if (row) row.scrollIntoView({ block: "nearest" });
+    else {
+      setFirstRow(Math.max(0, activeIndex - 10));
+      const height = list.current.firstElementChild?.getBoundingClientRect().height;
+      if (height) list.current.parentElement!.scrollTop = Math.max(0, activeIndex - 3) * height;
+    }
+  }, [activeIndex, directory, partial]);
 
   useEffect(() => { if (crumbList.current) crumbList.current.scrollLeft = crumbList.current.scrollWidth; }, [result?.path, editing]);
   useEffect(() => { if (editing) { field.current?.focus(); field.current?.select(); } }, [editing]);
@@ -297,7 +322,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
           <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Forward")} disabled={busy || historyIndex >= history.length - 1} onClick={() => travel(1)}><ArrowRight /></Button>
           <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Up")} disabled={!parent || busy} onClick={() => parent && go(parent.path)}><ArrowUp /></Button>
           <div className="folder-picker-field">
-            {editing ? <input ref={field} id="folder-path" data-testid="folder-path" className="folder-picker-input" role="combobox" aria-label={pathLabel} aria-expanded={options.length > 0} aria-controls="folder-picker-list" aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} aria-autocomplete="list" value={input} onChange={event => { setInput(event.target.value); setSelected(undefined); setHighlight(-1); setError(""); }} onKeyDown={keyDown} spellCheck={false} autoComplete="off" disabled={busy} /> : <>
+            {editing ? <input ref={field} id="folder-path" data-testid="folder-path" className="folder-picker-input" role="combobox" aria-label={pathLabel} aria-expanded={options.length > 0} aria-controls="folder-picker-list" aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} aria-autocomplete="list" value={input} onChange={event => { setInput(event.target.value); setSelected(undefined); setHighlight(-1); setError(""); }} onKeyDown={keyDown} spellCheck={false} autoComplete="off" disabled={busy} /> : <>
               <nav ref={crumbList} aria-label={i18n.t("Folder location")} className="folder-picker-crumbs">{crumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 ? <ChevronRight aria-hidden="true" /> : null}<Button variant="ghost" size="sm" className="folder-picker-crumb" title={crumb.path} aria-current={index === crumbs.length - 1 ? "location" : undefined} disabled={busy} onClick={() => go(crumb.path)}>{crumb.name}</Button></span>)}</nav>
               {!browseOnly && <Button variant="ghost" size="sm" className="folder-picker-address" aria-label={i18n.t("Edit path")} disabled={busy} onClick={editPath} />}
             </>}
@@ -311,7 +336,10 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
           </aside>
           <div className="folder-picker-main">
             <div className="folder-picker-columns" role="table" aria-label={i18n.t("Sort files")}><div role="row">{([["name", i18n.t("Name")], ["modifiedAt", i18n.t("Date modified")], ["size", i18n.t("Size")]] as const).map(([key, label]) => <div key={key} role="columnheader" aria-sort={sort.key === key ? sort.descending ? "descending" : "ascending" : "none"}><Button variant="ghost" size="sm" onClick={() => setSort({ key, descending: sort.key === key && !sort.descending })}>{label}{sort.key === key ? sort.descending ? " ↓" : " ↑" : ""}</Button></div>)}</div></div>
-            <div className="folder-picker-scroll">
+            <div className="folder-picker-scroll" onScroll={event => {
+              const height = list.current?.firstElementChild?.getBoundingClientRect().height;
+              if (height) setFirstRow(Math.max(0, Math.floor(event.currentTarget.scrollTop / height) - 15));
+            }}>
               {creating ? <form className="folder-picker-new" onSubmit={event => void createFolder(event)}>
                 <Folder />
                 <Input data-testid="new-folder-name" aria-label={i18n.t("New folder name")} value={newName}
@@ -321,11 +349,14 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
                 <Button type="button" variant="ghost" size="sm" aria-label={i18n.t("Cancel new folder")} disabled={createPending} onClick={cancelCreate}>{i18n.t("Cancel")}</Button>
                 <FieldError id={createErrorId} align="end">{createError}</FieldError>
               </form> : null}
-              <ul ref={list} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= 0 ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
-                {options.map((entry, index) => <li key={entry.path} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { setSelected(entry.path); setHighlight(index); setError(""); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
-                  <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
-                  <span className="folder-picker-date">{entry.modifiedAt ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.modifiedAt)) : ""}</span><span className="folder-picker-size">{entry.size === undefined ? "" : entry.size < 1024 ? `${entry.size} B` : `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(entry.size / 1024)} KB`}</span>
-                </li>)}
+              <ul ref={list} style={{ paddingTop: `calc(${start} * var(--size-control))`, paddingBottom: `calc(${options.length - end} * var(--size-control))` }} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
+                {options.slice(start, end).map((entry, offset) => {
+                  const index = start + offset;
+                  return <li key={entry.path} aria-posinset={index + 1} aria-setsize={options.length} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { setSelected(entry.path); setHighlight(index); setError(""); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
+                    <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
+                    <span className="folder-picker-date">{entry.modifiedAt ? dateFormat.format(new Date(entry.modifiedAt)) : ""}</span><span className="folder-picker-size">{entry.size === undefined ? "" : entry.size < 1024 ? `${entry.size} B` : `${sizeFormat.format(entry.size / 1024)} KB`}</span>
+                  </li>;
+                })}
               </ul>
               {meta ? <p className="folder-picker-meta" data-testid="folder-picker-meta" role={listing.error ? "alert" : "status"}>{meta}</p> : null}
             </div>

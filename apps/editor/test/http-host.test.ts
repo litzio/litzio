@@ -1354,6 +1354,12 @@ test("HTTP starts with only allowed places and saves both roots through Core and
     const all = await (await send(`/api/folder-browse?${new URLSearchParams({ path: path.dirname(csv), files: "all" })}`)).json();
     assert.equal(all.entries[0].path, csv);
     assert.equal(all.entries[0].kind, "file");
+    assert.equal(all.entries[0].size, 5);
+    for (const route of ["folder-browse", "folder"]) {
+      const query = new URLSearchParams({ root, path: path.dirname(csv), files: "all", metadata: "0" });
+      const names = await (await send(`/api/${route}?${query}`)).json();
+      assert.deepEqual(names.entries, [{ path: csv, kind: "file", name: "data.csv" }]);
+    }
     const browse = await (await send(`/api/folder-browse?${new URLSearchParams({ path: path.join(root, "sub") })}`)).json();
     assert.deepEqual(browse.entries, []);
     assert.deepEqual(browse.crumbs.map((crumb: { path: string }) => crumb.path), [root, path.join(root, "sub")]);
