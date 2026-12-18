@@ -195,6 +195,10 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 
 §2–3의 열린 폴더는 전체 접근 대화에서 새 문서의 위치 후보다. 사용할 수 없는 후보는 제외하고 알린다. 목록이 비어도 Host가 허용하는 파일을 선택하고 첨부할 수 있다. 제한 권한과 정책 강등에는 [해당 턴의 폴더와 첨부 검사](../design/main-agent-v1.md#권한-모드)를 적용한다. 업무 흐름에 명시한 폴더는 필수 검증 대상이다.
 
+## Amendment 2026-12-18 — 플러그인 화면의 파일과 비서 맥락 (#2662)
+
+§3–4의 열린 폴더 목록은 플러그인 화면이 `setCurrentFile`·`openScreen(file)`로 정하는 파일과 비서에게 보내는 보기 탭 파일의 범위가 아니다. 화면이 준 경로는 Host 절대 경로 형식과 화면의 고정 client로 받고, 파일을 관찰하거나 비서 맥락으로 보낼 때 Host가 파일 정책(수동 Host의 `--root`·운영자 허용 Root, 링크의 실제 목적지)을 확인한다. 비서에게는 활성 탭에서 Host가 확인한 파일만 보내며 본문 전달과 쓰기 허용은 바꾸지 않는다. 세부는 [화면이 다루는 파일](../design/plugin-screens-v1.md#화면이-다루는-파일-2236)을 따른다.
+
 ## Amendment 2026-12-18 — 플러그인 문서 보기의 수명 (#2662)
 
 §1의 Close folder와 §3의 문서 폴더 맥락은 플러그인 화면의 DocumentView·LinkedDocumentView를 묶지 않는다. 보기는 화면의 고정 Host client와 문서 경로·revision으로 수명을 정하고, 열린 폴더 밖의 문서도 보여 준다. 폴더를 목록에서 빼도 읽기·내용 편집·저장·적용 대기·충돌과 다시 읽기, 떼어 낸 창의 보기가 이어진다. 읽기와 저장은 Host의 파일 접근 검사와 [revision·저장 계약](../design/plugin-screens-v1.md#문서-보기)을 그대로 따른다.

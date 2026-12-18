@@ -3,7 +3,6 @@ import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
 import type { ViewTab } from "../views/view-page.ts";
-import { isScreenPath } from "../views/screen-path.ts";
 import type { AssistantConversationInfo } from "../../shared/assistant.ts";
 import type { EditorGroups } from "../document-tabs.ts";
 import type { AssistantPanel, AssistantLocalSubmission } from "./AssistantPanel.tsx";
@@ -77,11 +76,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const openConversation = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null) => {
     if (!conversationTabs.reveal(entry.id)) setConversationRequest({ entry, control });
   };
-  // A view tab's file reaches the assistant only while one of the opened folders contains it.
-  const screenFileInFolders = (path?: string) => path && isScreenPath(path, folders) ? path : undefined;
-  const documentPath = (activeView
-    ? screenFileInFolders(activeView.currentFile ?? activeView.series?.path ?? activeView.pdf ?? activeView.html)
-    : session?.openedPath) ?? "";
+  const documentPath = (activeView ? checkedViewFile(activeView) : session?.openedPath) ?? "";
   const shared = {
     client, request, list, submissions, setSubmissions, settingsRevision, providerReadRevision: providerRevision,
     onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
@@ -132,4 +127,15 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   return { list, status, panel, notifications, openConversation, addToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1) };
+}
+
+/**
+ * The file of a view tab once a Host has checked it, wherever the file is: a plugin screen's file after its Host
+ * observed it under the file policy, a built-in viewer's file because the viewer opened it through the Host.
+ * The Host checks the path again when the message is sent.
+ */
+function checkedViewFile(view: ViewTab): string | undefined {
+  if (!view.screen) return view.series?.path ?? view.pdf ?? view.html;
+  const observed = view.currentFileRevision;
+  return view.currentFile && observed?.path === view.currentFile && observed.revision !== null ? view.currentFile : undefined;
 }
