@@ -571,6 +571,16 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.deepEqual(await changed.json(), { path:path.join(a, "changed.png"), updatedDocuments:[file], skippedDocuments:["foreign.md"] });
   assert.match(fs.readFileSync(file, "utf8"), /\.\/changed.png/);
   assert.equal(fs.readFileSync(path.join(b, "document.md"), "utf8"), source, "another allowed root is outside the chosen opened folder");
+  // Save as names the file's own folder and the chosen folder; the Host's fixed Roots still bound both ends.
+  const note = path.join(b, "note.txt"), noteCopy = path.join(a, "note.txt");
+  fs.writeFileSync(note, "note");
+  assert.equal((await send("/api/file-save-as", "POST", { root: b, path: note, target: noteCopy, targetRoot: a })).status, 200);
+  assert.equal(fs.readFileSync(noteCopy, "utf8"), "note");
+  for (const refused of [
+    { root: b, path: note, target: path.join(outside, "note.txt"), targetRoot: outside },
+    { root: outside, path: path.join(outside, "document.md"), target: path.join(a, "outside.md"), targetRoot: a },
+  ]) assert.equal((await send("/api/file-save-as", "POST", refused)).status, 403);
+  assert.ok(!fs.existsSync(path.join(outside, "note.txt")) && !fs.existsSync(path.join(a, "outside.md")));
 });
 
 test("relative media uses the selected folder and otherwise the document directory", async t => {

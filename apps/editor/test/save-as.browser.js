@@ -78,4 +78,41 @@ async (page, { activeDocument, expect, fileActionsRoot, openFolderPicker, screen
   await expect(original).toBeVisible();
   await expect.poll(() => activeDocument(page).getByRole("img", { name: "Figure", exact: true })
     .evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+
+  // Opened folders only suggest locations: after closing the folder, open tabs keep Save as in their own folder.
+  // The copy's parent-folder image is left to the relative path rule, so its tab closes first.
+  await page.getByRole("button", { name: "Close reference-copy.md", exact: true }).click();
+  await row("b.md").click();
+  const second = tab("b.md");
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  const folder = page.getByTestId("folder").filter({ has: row("b.md") });
+  await folder.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
+  await expect(row("b.md")).toHaveCount(0);
+  const own = root + separator;
+  await second.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Save as…", exact: true }).click();
+  await expect(location).toHaveValue(own);
+  await dialog.getByTestId("new-file-name").fill("standalone-copy");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  const standalone = tab("standalone-copy.md");
+  await expect(standalone).toHaveAttribute("aria-selected", "true");
+  await expect(standalone).toBeFocused();
+
+  // A detached window's copy opens in the main window even though no folder contains it.
+  await standalone.click({ button: "right" });
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("menuitem", { name: "Move to new window", exact: true }).click();
+  const child = await popup;
+  const childTab = child.getByRole("tab", { name: "standalone-copy.md", exact: true });
+  await childTab.click({ button: "right" });
+  await child.getByRole("menuitem", { name: "Save as…", exact: true }).click();
+  const childDialog = child.getByRole("dialog", { name: "Save as…", exact: true });
+  await expect(childDialog.getByTestId("new-file-directory")).toHaveValue(own);
+  await childDialog.getByTestId("new-file-name").fill("detached-copy");
+  await childDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await childDialog.waitFor({ state: "hidden" });
+  await expect(tab("detached-copy.md")).toHaveAttribute("aria-selected", "true");
+  await expect(childTab).toBeVisible();
 }

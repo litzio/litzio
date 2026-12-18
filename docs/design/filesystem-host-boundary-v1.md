@@ -635,8 +635,10 @@ not retried locally.
 `GET /api/file-save-as?root=…&path=…&extension=…` suggests the next available copy
 name using Duplicate's naming sequence. It does not reserve the name.
 `POST /api/file-save-as` accepts `{root, path, target, targetRoot?, bytes?}`. The
-source is a regular file inside its opened Root. The destination can use another
-opened Root supplied as `targetRoot`, which defaults to `root`. Both Roots use
+source is a regular file inside `root`. The Editor sends the opened folder containing the
+source, or else the source's own folder. `targetRoot` defaults to `root`; the Editor sends the
+opened folder containing the destination, or else the destination folder. Opened folders are
+not required. Both Roots must pass the Host's fixed Roots and use
 existing Host RootAccess and source/parent symlink checks. The target's extension must match the
 source's extension. Bibliography files are refused. Exclusive creation keeps
 existing names and the source intact. Success returns `{path, revision, identity}`.
@@ -648,7 +650,7 @@ Core prefixes the existing spellings of relative Figure images and file links.
 The Host checks their resolved locations against the destination Root before
 canonical creation and reports any escape in the form. Text Markdown supports byte
 copies in the same folder. A request to save it in another folder fails before publication.
-`bytes: true` applies the opaque copy behavior to plugin files across opened Roots.
+`bytes: true` applies the opaque copy behavior to plugin files across folders.
 
 `litzio save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`
 invokes the same operation. Without `--host`, it uses the local filesystem.
