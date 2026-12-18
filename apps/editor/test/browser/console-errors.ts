@@ -25,6 +25,8 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { text: "has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @", pathname: "", minimum: 0, maximum: 2, description: "other preview and Host origins do not allow access" },
     { networkError: "net::ERR_FAILED", pathname: "/wiring.html", minimum: 0, maximum: 1, description: "foreign preview fetch is blocked" },
     { networkError: "net::ERR_FAILED", pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "cross-origin Host refusal is blocked by CORS" },
+    { status: 404, pathname: "/api/html-preview", minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
+    { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
   ],
   "local-host": [{status:503,pathname:"/api/host-capabilities",minimum:1,description:"local observation recovers after outage"}],
   "vite-plugins": [

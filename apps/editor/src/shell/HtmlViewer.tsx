@@ -8,7 +8,8 @@ type Preview = { id: string; url: string; revision: string };
 export type HtmlViewerHandle = { reload(): void; openInBrowser(): void; observe(revision: string | null): void };
 
 export function HtmlViewer({ client, root, path, label, ref }: {
-  client: HostClient; root: string | undefined; path: string; label: string; ref: Ref<HtmlViewerHandle>;
+  /** root fixes the hidden-name and link checks for the tab's lifetime; the scope serves the file's own folder. */
+  client: HostClient; root: string; path: string; label: string; ref: Ref<HtmlViewerHandle>;
 }) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<Preview>();
@@ -18,7 +19,7 @@ export function HtmlViewer({ client, root, path, label, ref }: {
   const reload = () => { if (preview && !problem) increment(value => value + 1); else retry(value => value + 1); };
   useImperativeHandle(ref, () => ({
     reload,
-    openInBrowser() { if (root && preview && !problem) window.open(preview.url, "_blank", "noopener,noreferrer"); },
+    openInBrowser() { if (preview && !problem) window.open(preview.url, "_blank", "noopener,noreferrer"); },
     observe(revision) {
       if (!preview || (!problem && revision === preview.revision)) return;
       if (revision === null) { setProblem("failed"); return; }
@@ -37,7 +38,6 @@ export function HtmlViewer({ client, root, path, label, ref }: {
     }
     setPreview(undefined);
     setProblem(undefined);
-    if (!root) return;
     void (async () => {
       try {
         const response = await client.request(HTML_PREVIEW_API, {
@@ -67,8 +67,8 @@ export function HtmlViewer({ client, root, path, label, ref }: {
     };
   }, [client, root, path, attempt]);
 
-  if (!root || problem) return <InPlaceStatus tone="error">{t(problem === "unavailable" ? "HTML preview is unavailable on this connection."
-    : !root ? "Open the HTML file’s folder to preview it." : "The HTML file could not be previewed.")}</InPlaceStatus>;
+  if (problem) return <InPlaceStatus tone="error">{t(problem === "unavailable" ? "HTML preview is unavailable on this connection."
+    : "The HTML file could not be previewed.")}</InPlaceStatus>;
   if (!preview) return <InPlaceStatus>{t("Loading…")}</InPlaceStatus>;
   return <iframe className="html-viewer" key={generation} src={preview.url} title={label} referrerPolicy="no-referrer"
     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" />;

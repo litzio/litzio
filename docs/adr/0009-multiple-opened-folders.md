@@ -226,3 +226,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 ## Amendment 2026-12-18 — Desktop의 파일 위치 표시와 폴더 열기 (#2662)
 
 §4에 따라 Desktop 주 창에서 ‘파일 탐색기에서 열기’를 선택하면 즐겨찾기 밖의 문서 탭에서도 파일 위치를 표시할 수 있다. [Desktop](../design/desktop-distribution-v1.md#open-folders-in-file-explorer-487)은 요청마다 송신 창과 로컬 대상의 종류·실체를 확인한다. 네트워크 위치, 재지정된 경로, 확인 중 교체된 대상과 오래된 응답을 거절한다. 폴더는 열고 일반 파일은 위치만 표시한다. 수동 HTTP Host의 `--root`와 운영자의 `allowedRoots`는 그대로 적용한다.
+
+## Amendment 2026-12-18 — 읽기 전용 HTML 탭의 수명 (#2662)
+
+§1의 Close folder와 §3의 문서 폴더 맥락은 이미 열린 HTML 탭을 묶지 않는다. 탭은 열 때의 즐겨찾기를 Host의 숨김 이름·링크 검사 기준으로 닫힐 때까지 유지하고, 미리보기는 HTML 파일의 폴더와 그 하위만 제공한다. 폴더를 목록에서 빼거나 상위 폴더가 흡수해도 탭, 미리보기 주소, 다시 읽기, 브라우저에서 열기, 만료 뒤 갱신이 이어진다. 즐겨찾기 밖이 된 HTML은 창이 다시 활성화될 때 변경을 확인한다. 탭을 닫으면 미리보기를 해제한다. 새 HTML 탭과 닫은 탭 다시 열기는 지금처럼 즐겨찾기 안의 파일만 받는다. 격리 출처, 응답 CSP와 Host의 고정 Root(`--root`, allowedRoots) 검사는 [능동 HTML 미리보기 계약](../design/filesystem-host-boundary-v1.md#active-html-preview-2115)을 따른다.

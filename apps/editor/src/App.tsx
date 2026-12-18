@@ -599,11 +599,14 @@ function EditorApp() {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
     return { path, accept: (revision: string | null) => owner.observeRevision(revision, expected) };
   });
+  // HTML tabs keep their own entry check; favorites only decide whether it rides Explorer polling or window activation.
+  const htmlRevisionChecks = () => viewTabs.flatMap(({ id, html }) => html ? [{ path: html,
+    accept: (revision: string | null) => { if (!operationRef.current) htmlViewers.current.get(id)?.observe(revision); } }] : []);
   // Opened folders are checked every 2 seconds. A file operation's own disk change can land there
   // before its reply updates the tabs, so those checks wait for the next one.
   const folders = useFolderTrees(requestFolder, setError, () => [
     ...revisionChecks(),
-    ...viewTabs.flatMap(({ id, html }) => html ? [{ path: html, accept: (revision: string | null) => htmlViewers.current.get(id)?.observe(revision) }] : []),
+    ...htmlRevisionChecks(),
     ...viewTabs.flatMap(tab => {
       const path = tab.currentFile;
       // The Host applies its file policy to each path; a refused path is never observed.
@@ -672,7 +675,7 @@ function EditorApp() {
   const foldersRef = useRef(folders);
   foldersRef.current = folders;
   const revisionChecksRef = useRef(revisionChecks);
-  revisionChecksRef.current = revisionChecks;
+  revisionChecksRef.current = () => [...revisionChecks(), ...htmlRevisionChecks()];
   useEffect(() => {
     const monitor = createOutsideFolderRevisionMonitor({
       checks: () => revisionChecksRef.current(),
@@ -2688,7 +2691,7 @@ function EditorApp() {
               hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={folders.rootOf(tab.html)} path={tab.html} label={tab.label ?? ""}
+              {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={tab.root} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace windowScreens={screenCatalog?.client === tab.client ? screenCatalog : undefined} check={checking?.tab === tab.id && checking.client === tab.client ? checking.check : undefined}
