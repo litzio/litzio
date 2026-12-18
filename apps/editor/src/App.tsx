@@ -1475,6 +1475,11 @@ function EditorApp() {
   };
   const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const saveAsLocations = detachedScreenFolders?.destinations ?? newLocations;
+  const saveAsChooserClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
+  const saveAsChooser = useMemo(() => saveAsChooserClient && {
+    browse: (path: string) => browseHostFolder(path, undefined, saveAsChooserClient), places: () => folderPlaces(saveAsChooserClient),
+    restricted: allowedRoots !== undefined, allowedRoots,
+  }, [saveAsChooserClient, allowedRoots]);
   const documentHasDrafts = (id: string) => {
     const owner = sessions.current.get(id);
     return Boolean(owner?.documentDirty || owner?.draftActive || owner?.editorRef.current?.hasUnsavedChanges());
@@ -2904,6 +2909,7 @@ function EditorApp() {
         ] : []}
         directory={saveAsForm?.directory ?? ""}
         fixedDirectory={saveAsForm?.sameFolderOnly}
+        chooseFolder={saveAsChooser}
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}

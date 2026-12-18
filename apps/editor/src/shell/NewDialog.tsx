@@ -7,6 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input.tsx";
 import { isNewItemName } from "../../shared/file-operations.ts";
 import { FieldError } from "../ui/primitives.tsx";
+import { FolderDialog } from "./FolderDialog.tsx";
+import { splitDocumentPath } from "./document-path.ts";
+import type { PickerListing } from "./folder-requests.ts";
+import type { FolderPlace } from "../../shared/document-protocol.ts";
 
 export type NewDestination = { path: string; label: string };
 
@@ -28,6 +32,11 @@ type NewDialogProps = {
   /** The destination selected when the dialog opens. */
   directory: string;
   fixedDirectory?: boolean;
+  /**
+   * Save as: Choose… picks any Host folder without adding it to the Explorer, and the
+   * selected location stays listed when it leaves `destinations`, so the shown and used folder match.
+   */
+  chooseFolder?: { browse(path: string): Promise<PickerListing>; places(): Promise<FolderPlace[]>; restricted?: boolean; allowedRoots?: string[] };
   /** Resolves to an error message, or "" once the item is created (and a document open). */
   onCreate(directory: string, name: string): Promise<string>;
   /** Successful creation hands focus to the new document after the modal closes. */
@@ -38,12 +47,15 @@ type NewDialogProps = {
   onClosed?(): void;
 };
 
-export function NewDialog({ newFile, open, busy, destinations, directory, fixedDirectory, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
+export function NewDialog({ newFile, open, busy, destinations, directory, fixedDirectory, chooseFolder, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
   useTranslation();
-  const errorId = useId();
+  const errorId = useId(), locationId = useId();
   const defaultName = newFile?.defaultName ?? "";
   const [name, setName] = useState(defaultName);
   const [destination, setDestination] = useState(directory);
+  const [kept, setKept] = useState<NewDestination>();
+  const [choosing, setChoosing] = useState(false);
+  const chooseButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useMessageState("");
   const [pending, setPending] = useState(false);
   const created = useRef(false);
@@ -59,9 +71,13 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
       created.current = false;
       setName(defaultName);
       setDestination(directory);
+      setKept(undefined);
       setError("");
     }
   }, [open, directory, defaultName]);
+  const selected = destinations.find(option => option.path === destination);
+  useEffect(() => { if (chooseFolder && selected) setKept(selected); }, [chooseFolder, selected]);
+  const options = chooseFolder && kept?.path === destination && !selected ? [...destinations, kept] : destinations;
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}
@@ -96,23 +112,28 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
             <DialogTitle>{newFile ? newFile.title ?? i18n.t("New file") : TEXT.title}</DialogTitle>
             <DialogDescription>{newFile ? extension ? i18n.t("Name your file. The {{extension}} extension is added if omitted.", { extension }) : i18n.t("Enter a file name without a directory path.") : TEXT.description}</DialogDescription>
           </DialogHeader>
-          <label className="form-field">
-            <span>{i18n.t("Location")}</span>
-            <select
-              className="form-select h-[var(--size-control)] w-full min-w-0 rounded-md border border-input bg-background pl-[var(--space-3)] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-              data-testid="new-file-directory"
-              title={destination}
-              value={fixedDirectory ? directory : destination}
-              onChange={(event) => {
-                setDestination(event.target.value);
-                setError("");
-              }}
-              disabled={disabled || fixedDirectory}
-            >
-              {destinations.filter(option => !fixedDirectory || option.path === directory)
-                .map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
-            </select>
-          </label>
+          <div className="form-field">
+            <span><label htmlFor={locationId}>{i18n.t("Location")}</label></span>
+            <div className="flex min-w-0 gap-[var(--space-2)]">
+              <select
+                id={locationId}
+                className="form-select h-[var(--size-control)] w-full min-w-0 flex-1 rounded-md border border-input bg-background pl-[var(--space-3)] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                data-testid="new-file-directory"
+                title={destination}
+                value={fixedDirectory ? directory : destination}
+                onChange={(event) => {
+                  setDestination(event.target.value);
+                  setError("");
+                }}
+                disabled={disabled || fixedDirectory}
+              >
+                {options.filter(option => !fixedDirectory || option.path === directory)
+                  .map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
+              </select>
+              {chooseFolder && !fixedDirectory ? <Button ref={chooseButton} type="button" variant="outline"
+                disabled={disabled} onClick={() => setChoosing(true)}>{i18n.t("Choose…")}</Button> : null}
+            </div>
+          </div>
           <label className="form-field">
             <span>{i18n.t("Name")}</span>
             <Input
@@ -140,6 +161,15 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
             <Button type="submit" size="sm" disabled={disabled || !trimmed}>{newFile?.submitLabel ?? i18n.t("Create")}</Button>
           </DialogFooter>
         </form>
+        {chooseFolder ? <FolderDialog open={choosing} title={i18n.t("Choose folder")} selectOnly initialPath={destination} recent={[]}
+          restricted={chooseFolder.restricted} allowedRoots={chooseFolder.allowedRoots} browse={chooseFolder.browse} places={chooseFolder.places}
+          returnFocus={chooseButton} preserveOutsideFocus onClose={() => setChoosing(false)}
+          onOpen={async folder => {
+            setKept({ path: folder, label: splitDocumentPath(folder.replace(/(?<=.)[\\/]+$/, "")).name || folder });
+            setDestination(folder);
+            setError("");
+            return "";
+          }} /> : null}
       </DialogContent>
     </Dialog>
   );

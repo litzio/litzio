@@ -183,9 +183,11 @@ and unapplied drafts disable the action with guidance on hover and keyboard focu
 To preserve the original, the guidance directs users to make a copy before editing.
 The [location and name form](plugin-screens-v1.md#새-파일-위치와-이름-2098) starts in
 the source folder with the first available copy name and the original extension.
-The location list offers the source folder and the opened folders as suggestions, and the
-Host checks the chosen destination against its own path policy. Closing a folder while the
-form is open does not cancel it. The form reports name conflicts and refuses locations where
+The location list offers the source folder and the opened folders as suggestions.
+**Choose…** opens the shared [folder picker](folder-picker-v1.md) to pick another Host folder
+without adding it to Explorer. The Host checks the chosen destination against its own path
+policy. Closing a folder while the form is open does not cancel it, and the selected
+location stays listed so the shown folder is the one used. The form reports name conflicts and refuses locations where
 relative references would leave the destination Root: the opened folder containing the
 destination, or the destination folder itself.
 For Markdown opened in text mode, the form shows the source folder as a fixed location.
