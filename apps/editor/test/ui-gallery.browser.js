@@ -469,12 +469,34 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(page.getByRole('dialog').getByRole('option',{name:'settings.json',exact:true})).toHaveCount(0);
   await expect(page.getByRole('dialog').getByRole('option',{name:'README',exact:true})).toHaveCount(0);
   await page.keyboard.press('Escape');await expect(selection.locator('output')).toHaveText('null');
+  const picker=page.getByRole('dialog');
+  const hostPlace=picker.getByRole('button',{name:'Host',exact:true});
+  const confirmExample=async () => {
+    await picker.getByTestId('folder-open').click();
+    await expect(selection.locator('output')).toHaveText('{"path":"/example","kind":"folder"}');
+  };
+  // Host starts at places even with a favorite. Removing it during the request must not dismiss the picker.
   await selection.getByRole('button',{name:'Pick on Host while folder closes'}).click();
-  await page.getByRole('dialog').getByTestId('folder-open').click();
-  await expect(selection.locator('output')).toHaveText('{"path":"/example","kind":"folder"}');
+  await expect(picker.getByTestId('folder-open')).toBeDisabled();
+  await hostPlace.click();
+  await picker.getByRole('option',{name:'Example',exact:true}).click();
+  await confirmExample();
   await selection.getByRole('button',{name:'Restore example folder'}).click();
   await selection.getByRole('button',{name:'Pick while folder closes'}).click();
-  await expect(selection.locator('output')).toHaveText('AbortError');await expect(page.getByRole('dialog')).toHaveCount(0);
+  await confirmExample();
+  // Adding the first favorite must not redirect the pending picker from places.
+  await selection.getByRole('button',{name:'Pick while adding a favorite'}).click();
+  await expect(hostPlace).toBeVisible();
+  await expect(picker.getByTestId('folder-open')).toBeDisabled();
+  await page.keyboard.press('Escape');await expect(selection.locator('output')).toHaveText('null');
+  await selection.getByRole('button',{name:'Pick while opening the parent'}).click();
+  await confirmExample();
+  await expect(selection).toContainText('Current favorite: /.');
+  await selection.getByRole('button',{name:'Restore example folder'}).click();
+  await selection.getByRole('button',{name:'Choose file example'}).click();
+  await picker.getByRole('button',{name:'Up',exact:true}).click();
+  await picker.getByRole('option',{name:'Notes.txt',exact:true}).dblclick();
+  await expect(selection.locator('output')).toHaveText('{"path":"/Notes.txt","kind":"file"}');
   if (screenshots) for (const width of [1440,640]) for (const theme of ['light','dark']) {
     await page.setViewportSize({width,height:1000});
     await page.evaluate(theme=>document.documentElement.setAttribute('data-theme',theme),theme);

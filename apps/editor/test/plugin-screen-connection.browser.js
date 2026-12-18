@@ -32,7 +32,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
   };
   await page.addInitScript(installBridge, version);
   const code = legacy => `export default function(React) {
-    return function Screen({ ui, saveDocument, setCurrentFile }) {
+    return function Screen({ ui, saveDocument, setCurrentFile, pickPath }) {
       const [status, setStatus] = React.useState("Ready");
       async function save(name) {
         setStatus("Saving sample");
@@ -44,6 +44,11 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
       return React.createElement(ui.ScreenLayout, { status: React.createElement(ui.Status, { tone: "neutral", label: status }),
         actions: React.createElement(React.Fragment, null,
           React.createElement("input", { "aria-label": "Memo" }),
+          React.createElement(ui.Button, { onClick: () => {
+            const pick = () => pickPath({kind:"folder"}).then(() => "resolved", error => error.name);
+            window.firstPick = pick();
+            window.duplicatePick = pick();
+          } }, "Pick twice"),
           React.createElement(ui.Button, { onClick: () => save(${JSON.stringify(legacy ? "legacy-save.md" : "slow-save.md")}) }, "Save sample"),
           ${legacy ? 'React.createElement(ui.Button, { onClick: () => save("replacement-save.md") }, "Save after replacement")' : "null"},
           ${["README", "measurements.CSV"].map(name => `React.createElement(ui.Button, { onClick: () => setCurrentFile(${JSON.stringify(pluginFixture.folder + "/" + name)}) }, ${JSON.stringify("Work on " + name)})`).join(", ")}) });
@@ -179,6 +184,10 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await expect(memo(page)).toHaveValue("main draft");
     await expect(memo(child)).toHaveValue("detached draft");
 
+    // Keep a picker open in the detached window while the main window replaces the client.
+    await child.getByRole("button", { name: "Pick twice" }).click();
+    await expect(child.getByRole("dialog", { name: "Choose folder" })).toBeVisible();
+    expect(await child.evaluate(() => window.duplicatePick)).toBe("Error");
     // An explicit Reconnect still ends both screens before the new binding arrives.
     await page.evaluate(() => { window.offline = true; });
     await page.locator("button.activity-bar-status").click();
@@ -186,6 +195,8 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await page.waitForFunction(() => !!window.resume);
     await expect(memo(page)).toHaveCount(0);
     await expect(memo(child)).toHaveCount(0);
+    await expect(child.getByRole("dialog", { name: "Choose folder" })).toHaveCount(0);
+    expect(await child.evaluate(() => window.firstPick)).toBe("AbortError");
     await page.evaluate(() => window.resume());
     await expect(memo(page)).toHaveValue("");
     await expect(memo(child)).toHaveValue("");
