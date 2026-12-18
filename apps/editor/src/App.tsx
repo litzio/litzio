@@ -1,5 +1,5 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
-import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces } from "./shell/folder-requests.ts";
+import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces, screenFileExists } from "./shell/folder-requests.ts";
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
@@ -477,9 +477,25 @@ function EditorApp() {
     });
   };
 
-  const reopenPluginFileRef = useRef(openPluginFile);
-  reopenPluginFileRef.current = openPluginFile;
   const [fileOpenDialog, setFileOpenDialog] = useState<FileOpenDialog>();
+  const screenOpens = { screenCatalog, openScreen, openPluginFile, fileOpenDialog };
+  const latestScreenOpens = useRef(screenOpens);
+  latestScreenOpens.current = screenOpens;
+
+  async function openChosenFile(choice: ViewFileAction) {
+    if (fileOpenDialog?.kind !== "plugin") return false;
+    const { entry, client, placement } = fileOpenDialog;
+    try {
+      const exists = await screenFileExists(entry.path, client);
+      const latest = latestScreenOpens.current;
+      if (latest.fileOpenDialog !== fileOpenDialog || latest.screenCatalog?.client !== client) return false;
+      if (exists) return latest.openPluginFile(choice, entry.path, placement);
+      setError({ key: "The file is missing or unavailable: {{path}}", values: { path: entry.path } });
+    } catch (cause) {
+      if (latestScreenOpens.current.fileOpenDialog === fileOpenDialog) setError(messageOf(cause));
+    }
+    return false;
+  }
 
   const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
   const workflowsFocused = activeId === "workflows";
@@ -612,7 +628,7 @@ function EditorApp() {
       } }];
     }),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })),
-  !!detachedScreenFolders?.roots.length, detached ? undefined : {
+  detached ? undefined : {
     id: windowId,
     receive(files, client) {
       for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
@@ -1785,24 +1801,24 @@ function EditorApp() {
     const action = viewFileActions([screen], path).find(entry => entry.action.id === actionId);
     if (action || actionId === SCREEN_OPEN_WITHOUT_ACTION) {
       try {
-        // A file action can also originate in a document tab opened without Explorer.
-        const chain = openedFolderPaths.map(root => folderChain(root, path)).find(chain => chain.length);
-        const root = chain?.[0] ?? splitDocumentPath(path).directory;
-        const listing = await requestFolder(root, chain?.at(-1), false, screenCatalog.client);
-        if (!listing.entries.some(entry => entry.path === path) ||
-            (chain && !foldersRef.current.trees.some(tree => tree.root === root))) {
+        if (!await screenFileExists(path, screenCatalog.client)) {
           report({ key: "The file is missing or unavailable: {{path}}", values: { path } });
           return;
         }
+        const latest = latestScreenOpens.current;
+        const current = latest.screenCatalog?.screens.find(item => item.plugin === target.plugin && item.id === target.screenId);
+        if (!current || latest.screenCatalog?.client !== screenCatalog.client || operationRef.current ||
+            (action && !viewFileActions([current], path).some(entry => entry.action.id === actionId))) {
+          report(unavailable);
+          return;
+        }
         if (restore || !action) {
-          if (screenCatalog.client === hostConnection.getScreenClient() && !operationRef.current) {
-            if (openScreen(screen, { fileOpen: { request: ++nextScreenOpen.current, actionId, path }, focusTab: !restore, restore })) return;
-          }
+          if (latest.openScreen(current, { fileOpen: { request: ++nextScreenOpen.current, actionId, path }, focusTab: !restore, restore })) return;
           report(unavailable);
           return;
         }
         focusAfterClose.current = true;
-        if (reopenPluginFileRef.current(action, path)) return;
+        if (latest.openPluginFile(action, path)) return;
         focusAfterClose.current = false;
       } catch (cause) {
         report(messageOf(cause));
@@ -2070,7 +2086,7 @@ function EditorApp() {
     if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
     else if (busy || continuation || candidates.length === 1 && !openPluginFile(candidates[0]!, entry.path, placement)) {
       if (linkClient) setError({ key: "The linked file could not be opened: {{path}}", values: { path: entry.name } });
-    } else if (candidates.length > 1) setFileOpenDialog({ kind: "plugin", entry, root, returnFocus, placement });
+    } else if (candidates.length > 1 && screenCatalog) setFileOpenDialog({ kind: "plugin", entry, root, client: screenCatalog.client, returnFocus, placement });
   }
 
   const openDefaultFileRef = useRef(openDefaultFile);
@@ -2569,7 +2585,7 @@ function EditorApp() {
         } : undefined}
         onRevealFile={revealFile}
         onRefreshFolder={folders.refreshRoot}
-        onCloseFolder={root => { if (fileOpenDialog?.root === root) setFileOpenDialog(undefined); folders.close(root); }}
+        onCloseFolder={folders.close}
       />
       <div className="app-titlebar" ref={titlebar}>
         <div className="app-brand">
@@ -2809,7 +2825,7 @@ function EditorApp() {
       />
       {seriesDialog}
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
-        onOpenPluginFile={openPluginFile} onBrowseOfficialPlugins={() => {
+        onOpenPluginFile={openChosenFile} onBrowseOfficialPlugins={() => {
           if (operationRef.current || settingsDisabled) return;
           openSettings("plugins", fileOpenDialog.returnFocus, { officialPlugins: true });
           setFileOpenDialog(undefined);

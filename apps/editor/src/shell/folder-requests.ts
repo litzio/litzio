@@ -12,6 +12,13 @@ export async function requestFolder(root: string, path?: string, background = fa
   return payload as FolderResponse;
 }
 
+/** Screen targets can outlive their Explorer tree. Only the Host admits the parent listing. */
+export async function screenFileExists(path: string, client: HostClient): Promise<boolean> {
+  const listing = await requestFolder(splitDocumentPath(path).directory, undefined, false, client);
+  client.assertCurrent();
+  return listing.entries.some(entry => entry.path === path && entry.kind !== "folder");
+}
+
 export type PickerListing = FolderBrowseResponse & { loadMetadata?: (signal: AbortSignal) => Promise<FolderEntry[]> };
 
 /** Merge only metadata for the original rows. Changes to membership require a new listing. */
