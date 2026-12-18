@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import { accessPath, directFileParent, inside, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, directFileParent, inside, type FileAccess } from "./file-access.ts";
 import { decodeUtf8 } from "@litzio/file-commit";
 import { readRequestBody } from "./request-body.ts";
 import { DESKTOP_ORIGIN } from "../shared/desktop-origin.ts";
@@ -27,7 +27,8 @@ function inspect(root: string, file: string, access: FileAccess) {
     if (path.basename(current).startsWith(".") || fs.lstatSync(current).isSymbolicLink()) throw new Error("Hidden file or link.");
   }
   const realRoot = directFileParent(root, access);
-  if (!realRoot || fs.lstatSync(root).isSymbolicLink() || !inside(realRoot, fs.realpathSync(file))) throw new Error("Outside preview folder.");
+  // Resolve both paths the same way so Windows expands 8.3 aliases on both sides.
+  if (!realRoot || fs.lstatSync(root).isSymbolicLink() || !inside(realRoot, canonicalFilePath(file))) throw new Error("Outside preview folder.");
   accessPath(file, access);
   const stat = fs.lstatSync(file, { bigint: true });
   if (!stat.isFile()) throw new Error("Preview requires a regular file.");
