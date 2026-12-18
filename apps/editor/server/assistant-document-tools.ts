@@ -19,8 +19,8 @@ export const documentTools = [
     { type: "object", properties: { type: { const: "paragraph" }, text: string }, required: ["type", "text"], additionalProperties: false },
     { type: "object", properties: { type: { const: "heading" }, text: string, level: { type: "integer", minimum: 1, maximum: 6 } }, required: ["type", "text", "level"], additionalProperties: false },
   ] } } }, required: ["path"], additionalProperties: false } },
-  { type: "function", name: "read_document", description: "Read a document's disk source and revision within opened folders in restricted modes, or within Host Roots in full-access.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
-  { type: "function", name: "list_documents", description: "List documents and child folders one level within opened folders in restricted modes, or within Host Roots in full-access; hidden entries and symlinks are omitted.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
+  { type: "function", name: "read_document", description: "Read a document's disk source and revision within this turn's folders in restricted modes, or within Host Roots in full-access.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
+  { type: "function", name: "list_documents", description: "List documents and child folders one level within this turn's folders in restricted modes, or within Host Roots in full-access; hidden entries and symlinks are omitted.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
 ];
 
 /** Provider-neutral Host operation. Core alone owns document meaning and serialization. */
@@ -31,7 +31,7 @@ export function executeDocumentTool(name: string, input: unknown, scope: Documen
     const message = error instanceof Error ? error.message : String(error);
     const code = (error as NodeJS.ErrnoException).code;
     const classified = (error as {errorKind?: string})?.errorKind;
-    const errorKind = classified && ["invalid_input", "conflict", "forbidden", "unavailable", "uncertain"].includes(classified) ? classified : error instanceof FileAccessError || ["EACCES", "EPERM"].includes(code ?? "") || /read-only|No opened folders/.test(message) ? "forbidden"
+    const errorKind = classified && ["invalid_input", "conflict", "forbidden", "unavailable", "uncertain"].includes(classified) ? classified : error instanceof FileAccessError || ["EACCES", "EPERM"].includes(code ?? "") || /read-only|No folders are allowed/.test(message) ? "forbidden"
       : /file already exists/.test(message) ? "conflict"
       : code === "ENOENT" || /parent directory does not exist/.test(message) ? "unavailable"
       : code ? "uncertain" : "invalid_input";
@@ -46,7 +46,7 @@ function execute(name: string, input: unknown, scope: DocumentToolScope) {
   if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.path !== "string" || !path.isAbsolute(value.path)) invalid("An absolute path is required.");
   let creationPath: string | undefined;
   if (name === "create_document") {
-    if (!scope.folders) throw Object.assign(new Error("No opened folders for this turn."), { errorKind: "forbidden" });
+    if (!scope.folders) throw Object.assign(new Error("No folders are allowed for this turn."), { errorKind: "forbidden" });
     if (scope.permissionMode !== "opened-folders" && scope.permissionMode !== "full-access") throw Object.assign(new Error("Document creation is read-only for this turn."), { errorKind: "forbidden" });
     creationPath = scope.folders.resolve(accessPath(value.path, scope.access, true), true);
     if (lstatSync(creationPath, { throwIfNoEntry: false })) throw Object.assign(new Error("file already exists"), { errorKind: "conflict" });
@@ -54,7 +54,7 @@ function execute(name: string, input: unknown, scope: DocumentToolScope) {
   const keys = name === "import_document_image" ? ["path", "source"] : name === "create_document" ? ["path", "title", "blocks", "operations"] : ["path"];
   const unsupported = Object.keys(value).find(key => !keys.includes(key));
   if (unsupported) invalid(`Unsupported field: ${unsupported}. Allowed fields: ${keys.join(", ")}.`);
-  if (!scope.folders) throw Object.assign(new Error("No opened folders for this turn."),{errorKind:"forbidden"});
+  if (!scope.folders) throw Object.assign(new Error("No folders are allowed for this turn."),{errorKind:"forbidden"});
   if (name === "import_document_image") {
     if (!["opened-folders", "full-access"].includes(scope.permissionMode)) throw Object.assign(new Error("Image import is read-only for this turn."), { errorKind: "forbidden" });
     const source = (input as { source: string }).source;
@@ -104,7 +104,7 @@ export function documentFolders(folders: string[], permissionMode: string, acces
   const limited = new RootAccess(folders), resolve = limited.resolve.bind(limited);
   limited.resolve = (value, create = false) => {
     try { return resolve(value, create); }
-    catch (error) { if (error instanceof FileAccessError) throw Object.assign(new Error('Path is outside this turn opened folders. Ask the user to choose Full access or open the containing folder, then retry.'), { errorKind: "forbidden" }); throw error; }
+    catch (error) { if (error instanceof FileAccessError) throw Object.assign(new Error("Path is outside this turn's folders. Ask the user to choose Full access or open the containing folder in the explorer, then retry."), { errorKind: "forbidden" }); throw error; }
   };
   return limited;
 }

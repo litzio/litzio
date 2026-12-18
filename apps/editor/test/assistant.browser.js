@@ -320,7 +320,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await page.keyboard.press('Tab');
   try {
     await expect(permissionButton).toBeFocused();
-    await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Opened folders allows folder edits and network access');
+    await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Favorite folders only allows edits in the favorite folders');
     await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Provider requests beyond these defaults ask for approval');
     await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Document edits apply directly; supported changes can be viewed and undone.');
     await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Your organization does not allow Full access');

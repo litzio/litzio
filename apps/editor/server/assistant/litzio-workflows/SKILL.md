@@ -40,4 +40,6 @@ Host 호출마다 `--host <LITZIO_HOST_ORIGIN 값> --json`을 붙인다. PowerSh
 }
 ```
 
+비서 단계의 `opened-folders`는 화면에서 ‘지정 폴더만’이며 `folders`에 적은 폴더에만 쓰기를 자동 허용한다. 현재 창의 즐겨찾기나 `output` 폴더를 자동으로 더하지 않으므로 `output`은 `folders` 안에 둔다.
+
 비서 단계는 지정한 절대 경로에 단계 실행 중에 쓴 일반 파일을 남긴다. 복사하거나 옮겼다면 마지막에 산출물의 수정 시각을 현재 시각으로 갱신하라고 `prompt`에 적는다. 뒷단계는 예시의 요약 파일을 `{{steps.summary.output}}`으로 받는다.

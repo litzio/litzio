@@ -36,7 +36,7 @@ export async function executePluginTool(host: PluginHost, input: unknown, activi
   if (writes && scope?.permissionMode === "read-only") {
     const entry = { action, id: args.id, outcome: "failure" as const };
     activity(entry);
-    return { errorKind:"forbidden", error: `Plugin management action ${action} is blocked in read-only turns. Switch to Opened folders or Full access to change plugins.`, activity: entry };
+    return { errorKind:"forbidden", error: `Plugin management action ${action} is blocked in read-only turns. Switch to Favorite folders only or Full access to change plugins.`, activity: entry };
   }
   try {
     let creationScope = scope?.folders;
