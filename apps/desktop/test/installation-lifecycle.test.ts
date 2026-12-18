@@ -118,15 +118,19 @@ test("a reused PID never proves Desktop ownership of a CLI process", () => {
 });
 
 test("mandatory Windows process query survives damaged optional-cleanup environment without repairing it", { skip: process.platform !== "win32" }, () => {
-  const saved = process.env.SystemRoot;
+  const key = Object.keys(process.env).find(name => name.toLowerCase() === "systemroot");
+  const saved = key && process.env[key];
   const damaged = "C:\\missing-windows-1164";
-  process.env.SystemRoot = damaged;
+  // Another spelling than the child's SystemRoot, as Git Bash passes it (#2704).
+  if (key) delete process.env[key];
+  process.env.SYSTEMROOT = damaged;
   try {
     // Read-only OS query, no record reads, window closes, user data or registry writes.
     assert.equal(installationPort(process.execPath).processes().some(p => p.pid === process.pid), false);
     assert.equal(process.env.SystemRoot, damaged, "optional cleanup must still see its own failure");
   } finally {
-    if (saved === undefined) delete process.env.SystemRoot; else process.env.SystemRoot = saved;
+    delete process.env.SYSTEMROOT;
+    if (key) process.env[key] = saved;
   }
 });
 
