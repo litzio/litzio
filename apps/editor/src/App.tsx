@@ -35,7 +35,7 @@ import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.t
 import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
-import type { DeletionConfirmation } from "../shared/file-operations.ts";
+import type { DeletionConfirmation, RenameFileRequest } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
@@ -86,11 +86,11 @@ import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.ts
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
 import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
 import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
-import type { ImageRenamer } from "./image-rename.ts";
+import { ImageRenameCancelled, type ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
-import { inImageReferenceScope } from "./shell/image-reference-scope.ts";
+import { insideFolder, normalizeHostPath, referenceFolderChoices } from "./shell/image-reference-scope.ts";
 import { ImageRenameReview, type ImageRenameReviewState } from "./shell/ImageRenameReview.tsx";
 import { useOpenRequests } from "./shell/open-requests.ts";
 import { hostFilePath, openedFolderSpelling, openTabSpelling } from "./views/screen-path.ts";
@@ -1315,7 +1315,7 @@ function EditorApp() {
       affectedSessions.forEach(session => session.client.assertCurrent());
       if (figure && !formSession) throw new Error("Editor is not ready");
       const root = chosenRoot;
-      const openDocuments = [];
+      const openDocuments: NonNullable<RenameFileRequest["openDocuments"]> = [];
       let folderRecovery: FolderRecoverySnapshot | undefined;
       let cleanupPaths: string[] = [], protectedPaths: string[] = [];
       let unsavedScreenPaths: string[] = [];
@@ -1332,11 +1332,16 @@ function EditorApp() {
         cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path), ...affectedViewers.map(view => view.path),
           ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
       }
+      // Image rename looks for references below one folder: the document's (Figure) or the image's (Explorer) by default,
+      // or a folder holding the image that the user picks for this rename only.
+      const referenceChoices = action === "rename" && entry.kind === "image" && !destinationFolder
+        ? referenceFolderChoices(splitDocumentPath(figure?.documentPath ?? entry.path).directory, entry.path, allowedRoots) : [];
+      let referenceFolder = referenceChoices[0];
       if (action === "rename" && entry.kind === "image") {
         for (const current of openSessions()) {
           if (current.kind !== "native" || current.openedPath === figure?.documentPath || !current.editorRef.current?.hasUnsavedChanges()) continue;
-          // Drafts outside the reference scope, whichever opened folder holds them, still let the Host check their saved copy.
-          if (!inImageReferenceScope(entry.path, current.openedPath)) openDocuments.push({ path: current.openedPath });
+          // Drafts outside every folder the user may pick still let the Host check their saved copy.
+          if (!referenceChoices.some(folder => insideFolder(folder, current.openedPath))) openDocuments.push({ path: current.openedPath });
           else {
             try {
               openDocuments.push({ path: current.openedPath,
@@ -1354,36 +1359,50 @@ function EditorApp() {
       if (destinationFolder && tab && (owner?.editorRef.current ? owner.editorRef.current.hasUnsavedChanges() : tab.restored)) {
         openDocuments.push({ path: entry.path });
       }
-      if (action === "rename" && entry.kind === "image" && !destinationFolder &&
-          [...detachedTabs.current.values()].some(item => item.moved && item.target.kind === "document" &&
-            inImageReferenceScope(entry.path, item.target.path) && childPendingWork(item.child))) {
-        const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
-        throw refusal;
-      }
+      const detachedDraftIn = (folder: string) => [...detachedTabs.current.values()].some(item => item.moved &&
+        item.target.kind === "document" && insideFolder(folder, item.target.path) && childPendingWork(item.child));
+      const detachedRefusal = () => new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
+      if (referenceFolder && detachedDraftIn(referenceFolder)) throw detachedRefusal();
       const figureDocument = async () => figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
         historicalSources: formSession.imageRenameSources(),
         revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {};
-      let confirmedDocuments: { path: string; revision: string }[] | undefined;
-      if (action === "rename" && entry.kind === "image" && !destinationFolder) {
-        // Review the documents the rename would rewrite; the Host then writes exactly that list.
-        const check = await requestFileAction(client, { action, root, path: entry.path,
-          rename: { name, openDocuments, checkOnly: true }, ...await figureDocument() });
-        const refused = saveFirstRefusal(check.result, false, []) ?? fileActionFailure(check);
-        if (refused) throw refused;
-        const planned = check.result.updatedDocuments ?? [], revisions = check.result.documentRevisions ?? [];
-        confirmedDocuments = planned.map((path, index) => ({ path, revision: revisions[index] ?? "" }));
-        const others = planned.filter(path => path !== figure?.documentPath);
-        if (others.length || check.result.referencesComplete === false) {
-          const confirmed = await new Promise<boolean>(resolve => setImageRenameReview({ name: entry.name, documents: others,
-            folder: check.result.referenceRoot ?? "", complete: check.result.referencesComplete !== false, resolve,
-            returnFocus: globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null }));
-          setImageRenameReview(undefined);
-          if (!confirmed) return figure ? figure.imageUrl : entry.path;
+      let review: Pick<RenameFileRequest, "referenceRoot" | "confirmedDocuments" | "confirmedIncomplete"> = {};
+      if (referenceFolder) {
+        // Review the folder and the documents the rename would rewrite; the Host then writes exactly that list.
+        const check = async (folder: string) => {
+          if (detachedDraftIn(folder)) throw detachedRefusal();
+          const reply = await requestFileAction(client, { action, root, path: entry.path,
+            rename: { name, openDocuments, checkOnly: true, ...(folder !== referenceChoices[0] ? { referenceRoot: folder } : {}) }, ...await figureDocument() });
+          const refused = saveFirstRefusal(reply.result, false, []) ?? fileActionFailure(reply);
+          if (refused) throw refused;
+          return reply.result;
+        };
+        let checked = await check(referenceFolder);
+        const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
+        const confirmed = await new Promise<boolean>(resolve => {
+          const show = (pending: boolean, error: string) => setImageRenameReview({ name: entry.name, choices: referenceChoices,
+            folder: referenceFolder!, documents: (checked.updatedDocuments ?? []).filter(path => path !== figure?.documentPath),
+            complete: checked.referencesComplete !== false, pending, error, returnFocus, resolve,
+            choose: folder => {
+              show(true, "");
+              check(folder).then(result => { checked = result; referenceFolder = folder; show(false, ""); },
+                cause => show(false, messageOf(cause)));
+            } });
+          show(false, "");
+        });
+        setImageRenameReview(undefined);
+        if (!confirmed) {
+          if (figure) throw new ImageRenameCancelled();
+          return entry.path;
         }
+        const revisions = checked.documentRevisions ?? [];
+        review = { ...(referenceFolder !== referenceChoices[0] ? { referenceRoot: referenceFolder } : {}),
+          confirmedDocuments: (checked.updatedDocuments ?? []).map((path, index) => ({ path, revision: revisions[index] ?? "" })),
+          ...(checked.referencesComplete === false ? { confirmedIncomplete: true } : {}) };
       }
       const reply = await requestFileAction(client, { action, root, path: entry.path, confirmation,
         ...(isFolder ? { folder: { openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...(confirmedDocuments ? { confirmedDocuments } : {}), ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
+        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...review, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
         ...await figureDocument() });
       const { result } = reply;
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
@@ -1453,6 +1472,7 @@ function EditorApp() {
           setNotice([moved,
             updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
             skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
+            result.referencesComplete === false ? i18n.t("The check stopped early. Other documents may still use the old name.") : "",
           ].filter(Boolean).join(" "));
         }
       } else {
@@ -1612,7 +1632,7 @@ function EditorApp() {
   renameImageRef.current = async (documentPath, imageUrl, name) => {
     const { directory } = splitDocumentPath(documentPath);
     const separator = documentPath.includes("\\") ? "\\" : "/";
-    const path = directory + imageUrl.replace(/^\.\//, "").replaceAll("/", separator);
+    const path = normalizeHostPath(directory + imageUrl.replace(/^\.\//, "").replaceAll("/", separator));
     const root = folders.rootOf(documentPath) ?? directory.replace(/[\\/]$/, "");
     return fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
   };

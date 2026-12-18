@@ -5,6 +5,8 @@ import type { MediaReplacement } from "../shared/file-operations.ts";
 import type { TiptapJSON } from "./tiptap-document.ts";
 
 export type ImageRenamer = (documentPath: string, imageUrl: string, name: string) => Promise<string>;
+/** The user cancelled the reference review; the Figure form keeps its drafts. */
+export class ImageRenameCancelled extends Error {}
 export const ImageRenameContext = createContext<ImageRenamer | undefined>(undefined);
 type RenameState = { seen: ReadonlyMap<string, ReadonlySet<string>>; aliases: ReadonlyMap<string, ReadonlyMap<string, string>> };
 const imageKey = (attrs: Record<string, unknown>) => JSON.stringify([attrs.sourcePath, attrs.imageIdentity ?? ""]);

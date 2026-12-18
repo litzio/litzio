@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
 import { type UiMessage, useMessageState } from "../ui-message.ts";
-import { ImageRenameContext, imageFileStem } from "../image-rename.ts";
+import { ImageRenameCancelled, ImageRenameContext, imageFileStem } from "../image-rename.ts";
 import { validFileStem } from "../../shared/file-operations.ts";
 import { figureMediaPath, mediaRequestPath } from "../../shared/figure-media-path.ts";
 import { PropertyForm } from "../block-properties.tsx";
@@ -262,7 +262,7 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
         setFilename(imageFileStem(candidate.imageUrl) ?? filename);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (!(cause instanceof ImageRenameCancelled)) setError(cause instanceof Error ? cause.message : String(cause));
       setValidating(false);
       return;
     }

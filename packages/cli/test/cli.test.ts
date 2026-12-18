@@ -177,7 +177,7 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
 });
 
 test("move CLI and its Host update the same image references, only where the image can be shown", async t => {
-  // #2662: the reference scope follows the image's folder, not --root, and both paths share it.
+  // #2662: a move checks the folder holding both ends, not --root, so moving back finds the same documents.
   const project = path.join(fixtures, "move-image-scope"), assets = path.join(project, "assets"), images = path.join(project, "images");
   const docs = path.join(project, "docs"), far = path.join(project, "team", "deep");
   for (const folder of [assets, images, docs, far]) mkdirSync(folder, { recursive: true });

@@ -397,6 +397,8 @@ draft or error opens it. Only its explicit **Rename** action invokes the Host fi
 Done/outside completion never renames a file: an unconfirmed filename survives closing and
 reopening, remains an unapplied draft, and Escape discards it. Rename retains existing validation,
 checkpoint and history contracts. See [filename](document-editing-v1.md#figure-file-name-652).
+Rename first shows the [reference review](filesystem-host-boundary-v1.md#referenced-image-rename-504-pr-b), which checks the
+document's folder by default; Cancel keeps every draft.
 If a document detached from the main window has unsaved work in the image's reference scope, Rename keeps the
 property drafts and asks the user through the form error to save that document or return it to the
 main window. See [detached documents](editor-ux-shell-v1.md#move-a-document-to-another-window-2221).

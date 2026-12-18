@@ -3,7 +3,7 @@ import test from "node:test";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { containsFolder, containingRoot, folderChain, folderTreeReducer, folderTreesReducer, knownFolders, treeKey, visibleTreeItems, type FolderTreeState } from "../src/shell/folder-tree.ts";
 import { sortExplorerEntries } from "../src/shell/explorer-sort.ts";
-import { inImageReferenceScope } from "../src/shell/image-reference-scope.ts";
+import { insideFolder, normalizeHostPath, referenceFolderChoices } from "../src/shell/image-reference-scope.ts";
 
 const ROOT = "/r";
 const folder = (path: string): FolderEntry => ({ name: path.split("/").pop()!, kind: "folder", path });
@@ -226,14 +226,16 @@ test("restoring nested roots in either order reduces them with the same open rul
   }
 });
 
-test("detached-window and draft checks use the image reference scope, whichever folder is opened", () => {
-  const image = "/top/P/assets/chart.png";
-  for (const document of ["/top/P/assets/a.md", "/top/P/assets/sub/n.md", "/top/P/README.md", "/top/P/docs/report.md"]) {
-    assert.equal(inImageReferenceScope(image, document), true, document);
-  }
-  for (const document of ["/top/P/team/deep/far.md", "/top/other/far.md", "/top/above.md", "/top/P/assets/sub/deeper/x.md"]) {
-    assert.equal(inImageReferenceScope(image, document), false, document);
-  }
-  assert.equal(inImageReferenceScope("C:\\Top\\P\\Assets\\chart.png", "c:\\top\\p\\docs\\report.md"), true, "Windows letter case");
-  assert.equal(inImageReferenceScope("/assets/chart.png", "/docs/report.md"), false, "no parent above a top-level folder");
+test("image rename offers the default folder and each folder holding the image, with dot segments resolved", () => {
+  assert.equal(normalizeHostPath("D:\\P\\docs\\..\\assets\\x.png"), "D:\\P\\assets\\x.png");
+  assert.equal(normalizeHostPath("\\\\srv\\share\\a\\..\\b.md"), "\\\\srv\\share\\b.md");
+  assert.equal(normalizeHostPath("/top/P/docs/./../assets/x.png"), "/top/P/assets/x.png");
+  assert.equal(insideFolder("d:\\p", "D:\\P\\docs\\..\\assets\\x.png"), true, "Windows letter case and dot segments");
+  assert.equal(insideFolder("/top/P/docs", "/top/P/docs/../assets/x.png"), false);
+  assert.equal(insideFolder("/top/P", "/top/P"), false);
+  assert.equal(insideFolder("/top/P", "/top/P", true), true);
+  assert.deepEqual(referenceFolderChoices("/top/P/docs", "/top/P/docs/../assets/x.png"), ["/top/P/docs", "/top/P/assets", "/top/P", "/top"]);
+  assert.deepEqual(referenceFolderChoices("D:\\P\\assets", "D:\\P\\assets\\x.png", ["d:\\p"]), ["D:\\P\\assets", "D:\\P"], "never above the allowed Root");
+  assert.deepEqual(referenceFolderChoices("\\\\srv\\share\\a", "\\\\srv\\share\\a\\x.png"), ["\\\\srv\\share\\a"], "never the share root");
+  assert.deepEqual(referenceFolderChoices("C:\\a", "C:\\a\\x.png"), ["C:\\a"], "never the volume root");
 });

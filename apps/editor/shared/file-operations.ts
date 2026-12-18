@@ -29,8 +29,13 @@ export type RenameFileRequest = FileOperationRequest & {
   figureDocument?: { path: string; revision: string; source: string; imageUrl: string; historicalSources?: string[] };
   /** Plan only: report the documents the rename would change, then stop. */
   checkOnly?: boolean;
+  /** The folder to check for references: a folder holding the image, chosen for this rename.
+   * Defaults to the Figure document's folder, or else the image's folder. */
+  referenceRoot?: string;
   /** The documents and revisions the user reviewed. Any other write list refuses the rename. */
   confirmedDocuments?: { path: string; revision: string }[];
+  /** The user saw that the check did not finish. Without it an unfinished check refuses. */
+  confirmedIncomplete?: boolean;
 };
 export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expectedRevision"> & {
   destinationFolder: string;
@@ -45,7 +50,7 @@ export type SaveAsRequest = DuplicateFileRequest & { target: string; targetRoot?
 export type DuplicateFileResponse = { path: string; revision: string; identity: FileIdentity };
 export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
-  /** Image rename/move: the folder above the image whose documents were checked, and whether the check finished. */
+  /** Image rename/move: the folder whose documents were checked, and whether the check finished. */
   referenceRoot?: string; referencesComplete?: boolean;
   /** checkOnly: nothing changed; `documentRevisions` pairs with `updatedDocuments`. */
   checkOnly?: true; documentRevisions?: string[];

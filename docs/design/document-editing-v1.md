@@ -802,10 +802,11 @@ the full document, selection, focus and the existing paste Undo/Redo steps.
 Figure properties offer File name (stem only) in collapsed Advanced, with an explicit Rename
 action (#757). Done/outside completion never performs this filesystem action; an unconfirmed
 filename remains an unapplied draft across reopening, while Escape discards it. Advanced opens
-when such a draft or error exists. The field is available for the already applied, loadable document-relative
-image. External/absolute URLs, paths containing `..` or backslashes, missing images and a newly
-chosen/unapplied Image path hide the field. Apply that image first to rename it. The Host checks
-actual regular-image existence, real document-folder containment and #504 root/symlink policy;
+when such a draft or error exists. The field is available for the already applied, document-relative image
+with a supported image extension, including `../` paths the [relative asset read rule](filesystem-host-boundary-v1.md#relative-assets)
+can display. External/absolute URLs, backslashes, other extensions and a newly chosen/unapplied
+Image path hide the field. Apply that image first to rename it. The Host checks actual
+regular-image existence, the document's read rule and #504 root/symlink policy;
 a syntactically local hint never grants access. Extension is preserved and Korean stems work.
 A collision, invalid name or Host refusal retains all input and shows the reason in the form.
 Alt/Label validate before rename and apply only after success. Filename and its reference paths

@@ -17,7 +17,7 @@ export type FileActionRequest = {
   /** Folder Trash checks this window's unsaved tabs and verifies cleanup candidates. */
   folder?: { openDocuments: string[]; cleanupPaths: string[] };
   /** Rename or move: the new location and this window's dirty documents. An image rename is checked, then confirmed. */
-  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & Pick<RenameFileRequest, "checkOnly" | "confirmedDocuments"> & { name?: string; destinationFolder?: string };
+  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & Pick<RenameFileRequest, "checkOnly" | "referenceRoot" | "confirmedDocuments" | "confirmedIncomplete"> & { name?: string; destinationFolder?: string };
   /** Image rename from a Figure form: that form's own document. */
   figureDocument?: NonNullable<RenameFileRequest["figureDocument"]>;
 };
