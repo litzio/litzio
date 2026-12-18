@@ -302,7 +302,7 @@ test("image rename detects references through differently cased file aliases by 
   // Windows resolves this spelling directly. Case-sensitive systems exercise the same
   // identity contract through a hard link, rather than pretending names compare alike.
   if (!fs.existsSync(alias)) fs.linkSync(image, alias);
-  const original = fs.statSync(image), referenced = fs.statSync(alias);
+  const original = fs.statSync(image, { bigint: true }), referenced = fs.statSync(alias, { bigint: true });
   assert.equal(original.dev, referenced.dev); assert.equal(original.ino, referenced.ino);
   fs.writeFileSync(path.join(root, "ref.md"), nativeSource("# Reference\n\n:::{figure} ./DIAGRAM.svg\n:alt: Image\n\nCaption.\n:::\n"));
   await assert.rejects(() => renameFile({ root, path: image, name: "renamed", openDocuments: [{ path: path.join(root, "ref.md") }] }), ReferencedImageError);

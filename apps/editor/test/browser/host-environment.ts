@@ -15,13 +15,13 @@ export function catalogAccessPath(directory: string, unc = false) {
 export function ownedBrowserDirectory(prefix: string, root = tmpdir()) {
   const parent = realpathSync(root);
   const directory = mkdtempSync(path.join(parent, prefix));
-  const identity = lstatSync(directory);
+  const identity = lstatSync(directory, { bigint: true });
   return {
     directory,
     cleanup() {
       // Refuse replacement directories, symlinks/junctions and changed ancestors.
       // If ownership is ambiguous, leave the directory for inspection.
-      const current = lstatSync(directory);
+      const current = lstatSync(directory, { bigint: true });
       if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== identity.dev || current.ino !== identity.ino
         || realpathSync(directory) !== directory || path.dirname(directory) !== parent) {
         throw new Error(`Refusing to remove browser Host directory with changed ownership: ${directory}`);
