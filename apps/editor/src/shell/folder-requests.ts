@@ -1,4 +1,6 @@
 import { type HostClient, getHostClient } from "../host-client.ts";
+import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
+import { UiError } from "../ui-message.ts";
 import type { DocumentErrorResponse, FolderBrowseResponse, FolderEntry, FolderCreateRequest, FolderCreateResponse, FolderPlace, FolderPlacesResponse, FolderResponse } from "../../shared/document-protocol.ts";
 import { isScreenPath } from "../views/screen-path.ts";
 import { splitDocumentPath } from "./document-path.ts";
@@ -10,6 +12,16 @@ export async function requestFolder(root: string, path?: string, background = fa
   const payload = (await response.json()) as Partial<FolderResponse> & Partial<DocumentErrorResponse>;
   if (!response.ok || !Array.isArray(payload.entries)) throw new Error(payload.error ?? `request failed (${response.status})`);
   return payload as FolderResponse;
+}
+
+/** A plugin choice may follow the original click much later. Check the entry again on each activation. */
+export async function requestLinkedFile(path: string, client: HostClient): Promise<FolderEntry | undefined> {
+  const response = await client.request("/api/linked-file?" + new URLSearchParams({ path }));
+  const { entry, error } = await response.json() as { entry?: FolderEntry; error?: string };
+  client.assertCurrent();
+  if (response.status === 403 && isHtmlPreviewFile(path)) throw new UiError({ key: "Open the HTML file’s folder to preview it." });
+  if (!response.ok) throw new Error(error ?? `request failed (${response.status})`);
+  return entry?.path === path && entry.kind !== "folder" ? entry : undefined;
 }
 
 /** Screen targets can outlive their Explorer tree. Only the Host admits the parent listing. */

@@ -774,7 +774,6 @@ export const en = {
   "The file changed during the operation. Review it and try again.": "The file changed during the operation. Review it and try again.",
   "Save this document before opening a relative file link.": "Save this document before opening a relative file link.",
   "The linked file could not be opened: {{path}}": "The linked file could not be opened: {{path}}",
-  "The linked file is outside the opened folders: {{path}}": "The linked file is outside the opened folders: {{path}}",
   "The linked file is missing or unavailable: {{path}}": "The linked file is missing or unavailable: {{path}}",
   "Plugins": "Plugins",
 
@@ -2657,7 +2656,6 @@ export const ko: Record<keyof typeof en, string> = {
   "The file changed during the operation. Review it and try again.": "작업 중 파일이 다시 바뀌었습니다. 확인 후 다시 시도하세요.",
   "Save this document before opening a relative file link.": "상대 경로 링크를 열려면 먼저 이 문서를 저장하세요.",
   "The linked file could not be opened: {{path}}": "링크된 파일을 열 수 없습니다. {{path}}",
-  "The linked file is outside the opened folders: {{path}}": "링크된 파일이 열린 폴더 범위 밖에 있습니다. {{path}}",
   "The linked file is missing or unavailable: {{path}}": "링크된 파일이 없거나 접근할 수 없습니다. {{path}}",
   "Plugins": "플러그인",
 

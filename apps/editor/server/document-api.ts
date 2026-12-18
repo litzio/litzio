@@ -3,7 +3,7 @@ import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 // Use the published ESM entry: its UMD factory leaves dynamic relative require calls in CLI bundles.
 
-import { browseFolder, checkFileTarget, checkTextFileSize, documentRevision, listFolderAsync, loadDocumentFile, loadEditorFile, MEDIA_TYPES, TextFileTooLargeError } from "./document-reader.ts";
+import { browseFolder, checkFileTarget, checkTextFileSize, documentRevision, linkedFile, listFolderAsync, loadDocumentFile, loadEditorFile, MEDIA_TYPES, TextFileTooLargeError } from "./document-reader.ts";
 export { browseFolder, documentRevision, listFolder, loadDocumentFile, loadEditorFile, MEDIA_TYPES } from "./document-reader.ts";
 import { executeCompareOperation } from "./document-compare.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
@@ -549,6 +549,13 @@ export async function handleDocumentRequest(
     } catch (error) {
       failure(error);
     }
+    return;
+  }
+  if (url === "/api/linked-file") {
+    if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
+    res.setHeader("Cache-Control", "no-store");
+    try { sendJson(res, 200, { entry: linkedFile(query.get("path") ?? "", access) }); }
+    catch (error) { failure(error); }
     return;
   }
   if (url === "/api/file-target") {

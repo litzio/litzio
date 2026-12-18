@@ -144,4 +144,9 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
     expect((await response).status()).toBe(404);
   }
   finally { await released.close(); }
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
+  await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
+  await expect(report.getByRole("heading", { name: "Validation after removal" })).toBeVisible();
+  await expect(reportFrame).not.toHaveAttribute("src", renewed);
 }

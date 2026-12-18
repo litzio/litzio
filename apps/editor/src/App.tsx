@@ -1,5 +1,5 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
-import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces, screenFileExists } from "./shell/folder-requests.ts";
+import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
@@ -476,10 +476,10 @@ function EditorApp() {
     if (fileOpenDialog?.kind !== "plugin") return false;
     const { entry, client, placement } = fileOpenDialog;
     try {
-      const exists = await screenFileExists(entry.path, client);
+      const checked = await requestLinkedFile(entry.path, client);
       const latest = latestScreenOpens.current;
       if (latest.fileOpenDialog !== fileOpenDialog || latest.screenCatalog?.client !== client) return false;
-      if (exists) return latest.openPluginFile(choice, entry.path, placement);
+      if (checked?.kind === entry.kind) return latest.openPluginFile(choice, entry.path, placement);
       setError({ key: "The file is missing or unavailable: {{path}}", values: { path: entry.path } });
     } catch (cause) {
       if (latestScreenOpens.current.fileOpenDialog === fileOpenDialog) setError(messageOf(cause));
@@ -1691,8 +1691,7 @@ function EditorApp() {
     }
     if (isHtmlPreviewFile(requestedPath)) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
-      const root = folders.rootOf(requestedPath);
-      if (!root) return i18n.t("Open the HTML file’s folder to preview it.");
+      const root = folders.rootOf(openedFolderSpelling(requestedPath, folders.roots)) ?? splitDocumentPath(requestedPath).directory;
       const id = viewTabs.find(tab => tab.html === requestedPath)?.id ?? `html-${++nextId.current}`;
       setViewTabs(previous => previous.some(tab => tab.id === id) ? previous
         : [...previous, { id, client, root, html: requestedPath, label: splitDocumentPath(requestedPath).name }]);
@@ -2061,33 +2060,14 @@ function EditorApp() {
     return openAbsoluteFileLink(path, target, client);
   }
 
-  async function openAbsoluteFileLink(path: string, target: string, client: HostClient, allowOutsideDocument = false, afterListing?: (entry: FolderEntry) => void | Promise<unknown>) {
+  async function openAbsoluteFileLink(path: string, target: string, client: HostClient) {
     const returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
-    const root = folders.rootOf(path);
-    const openedRoot = openedRoots.find(item => item.path === root);
-    if (!openedRoot) {
-      // Assistant answers can already open documents anywhere the Host allows.
-      if (allowOutsideDocument && isEditorFile(path)) {
-        try {
-          const message = await openFile(path, "", navigation.focused, client);
-          if (message) setError(message);
-        } catch (cause) { setError(messageOf(cause)); }
-        return;
-      }
-      return setError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
-    }
-    const parent = folderChain(openedRoot.path, path).at(-1);
     try {
-      const listing = await requestFolder(openedRoot.path, parent, false, client);
-      client.assertCurrent();
-      if (listing.rootId !== openedRoot.id || !foldersRef.current.trees.some(tree =>
-        tree.root === openedRoot.path && tree.nodes.get(tree.root)?.rootId === openedRoot.id)) {
-        throw new UiError({ key: "The linked file is outside the opened folders: {{path}}", values: { path: target } });
+      const entry = await requestLinkedFile(path, client);
+      if (!entry) {
+        throw new UiError({ key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
       }
-      const entry = listing.entries.find(entry => entry.path === path && entry.kind !== "folder");
-      if (!entry) throw new UiError({ key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
-      if (afterListing) await afterListing(entry);
-      else await openDefaultFileRef.current(entry, openedRoot.path, returnFocus, undefined, client);
+      await openDefaultFileRef.current(entry, folders.rootOf(path) ?? splitDocumentPath(path).directory, returnFocus, undefined, client);
     } catch (cause) {
       setError(cause instanceof UiError ? cause.detail : { key: "The linked file is missing or unavailable: {{path}}", values: { path: target } });
     }
@@ -2457,7 +2437,7 @@ function EditorApp() {
   /** What the window does for an Assistant view, the panel or a conversation tab. */
   const assistantActions = {
     settingsDisabled, onTurnFinished: onAssistantTurnFinished,
-    onOpen: (path: string, client: HostClient) => openAbsoluteFileLink(path, path, client, true),
+    onOpen: (path: string, client: HostClient) => openAbsoluteFileLink(path, path, client),
     onUndoChange: async (path: string, undo: () => Promise<unknown>) => {
       if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
       const affected = tabs.filter(tab => tab.path === path);

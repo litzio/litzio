@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import { accessPath, inside, type FileAccess } from "./file-access.ts";
+import { accessPath, directFileParent, inside, type FileAccess } from "./file-access.ts";
 import { decodeUtf8 } from "@litzio/file-commit";
 import { readRequestBody } from "./request-body.ts";
 import { DESKTOP_ORIGIN } from "../shared/desktop-origin.ts";
@@ -26,7 +26,8 @@ function inspect(root: string, file: string, access: FileAccess) {
   for (let current = file; path.relative(root, current); current = path.dirname(current)) {
     if (path.basename(current).startsWith(".") || fs.lstatSync(current).isSymbolicLink()) throw new Error("Hidden file or link.");
   }
-  if (fs.lstatSync(root).isSymbolicLink() || !inside(fs.realpathSync(root), fs.realpathSync(file))) throw new Error("Outside preview folder.");
+  const realRoot = directFileParent(root, access);
+  if (!realRoot || fs.lstatSync(root).isSymbolicLink() || !inside(realRoot, fs.realpathSync(file))) throw new Error("Outside preview folder.");
   accessPath(file, access);
   const stat = fs.lstatSync(file, { bigint: true });
   if (!stat.isFile()) throw new Error("Preview requires a regular file.");
