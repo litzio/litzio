@@ -195,6 +195,10 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 
 §2–3의 열린 폴더는 전체 접근 대화에서 새 문서의 위치 후보다. 사용할 수 없는 후보는 제외하고 알린다. 목록이 비어도 Host가 허용하는 파일을 선택하고 첨부할 수 있다. 제한 권한과 정책 강등에는 [해당 턴의 폴더와 첨부 검사](../design/main-agent-v1.md#권한-모드)를 적용한다. 업무 흐름에 명시한 폴더는 필수 검증 대상이다.
 
+## Amendment 2026-12-18 — 플러그인 화면의 파일과 비서 맥락 (#2662)
+
+§3–4의 열린 폴더 목록은 플러그인 화면이 `setCurrentFile`·`openScreen(file)`로 정하는 파일과 비서에게 보내는 보기 탭 파일의 범위가 아니다. 화면이 준 경로는 Host 절대 경로 형식과 화면의 고정 client로 받고, 파일을 관찰하거나 비서 맥락으로 보낼 때 Host가 파일 정책(수동 Host의 `--root`·운영자 허용 Root, 링크의 실제 목적지)을 확인한다. 비서에게는 활성 탭에서 Host가 확인한 파일만 보내며 본문 전달과 쓰기 허용은 바꾸지 않는다. 세부는 [화면이 다루는 파일](../design/plugin-screens-v1.md#화면이-다루는-파일-2236)을 따른다.
+
 ## Amendment 2026-12-18 — 플러그인 문서 보기의 수명 (#2662)
 
 §1의 Close folder와 §3의 문서 폴더 맥락은 플러그인 화면의 DocumentView·LinkedDocumentView를 묶지 않는다. 보기는 화면의 고정 Host client와 문서 경로·revision으로 수명을 정하고, 열린 폴더 밖의 문서도 보여 준다. 폴더를 목록에서 빼도 읽기·내용 편집·저장·적용 대기·충돌과 다시 읽기, 떼어 낸 창의 보기가 이어진다. 읽기와 저장은 Host의 파일 접근 검사와 [revision·저장 계약](../design/plugin-screens-v1.md#문서-보기)을 그대로 따른다.
@@ -210,3 +214,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 ## Amendment 2026-12-18 — 상대 미디어와 이미지 선택 (#2662)
 
 §3의 즐겨찾기 목록과 관계없이 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)는 저장 문서 폴더를 기준으로 한 단계 위까지 읽는다. 볼륨·공유 최상단으로 올라가거나 문서가 속한 Host 허용 Root를 벗어나지 않는다. 논리 경로와 실제 위치가 모두 이 범위 안이어야 한다. 편집·읽기·일반 Markdown·분리 창과 이미지 선택에 같은 판정을 쓴다. 직접 고른 이미지가 상대 경로로 표시되지 않으면 지원 형식만 문서 옆 `assets/`에 복사한다. 상위 폴더를 읽을 수 있어도 자산 생성과 취소는 문서의 `assets/`에 한정한다.
+
+## Amendment 2026-12-18 — Desktop의 파일 위치 표시와 폴더 열기 (#2662)
+
+§4에 따라 Desktop 주 창에서 ‘파일 탐색기에서 열기’를 선택하면 즐겨찾기 밖의 문서 탭에서도 파일 위치를 표시할 수 있다. [Desktop](../design/desktop-distribution-v1.md#open-folders-in-file-explorer-487)은 요청마다 송신 창과 로컬 대상의 종류·실체를 확인한다. 네트워크 위치, 재지정된 경로, 확인 중 교체된 대상과 오래된 응답을 거절한다. 폴더는 열고 일반 파일은 위치만 표시한다. 수동 HTTP Host의 `--root`와 운영자의 `allowedRoots`는 그대로 적용한다.

@@ -14,7 +14,7 @@ function Read-Path {
 }
 `;
 
-async function powershell(script: string, input = ""): Promise<string> {
+export async function powershell(script: string, input = ""): Promise<string> {
   const executable = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   return new Promise((resolve, reject) => {
     const child = execFile(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
