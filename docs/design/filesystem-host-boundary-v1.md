@@ -1,7 +1,7 @@
 # Filesystem Host Boundary v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 탐색기 작업의 경로·교체·휴지통 사전 검사는 Host와 CLI 대상 시험으로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았고, 실제 OS 휴지통과 Desktop 패키지는 재검증하지 않았다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 탐색기 작업의 경로·교체·휴지통 사전 검사와 사본·이동의 상대 참조는 Host와 CLI 대상 시험으로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았고, 실제 OS 휴지통과 Desktop 패키지는 재검증하지 않았다.
 - Authority: shared file Host boundary for Vite, [ADR-0004 Desktop](../adr/0004-desktop-host-distribution.md) and [ADR-0005 HTTP](../adr/0005-http-host.md). [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md) owns persistence semantics.
 - Date: 2026-09-23
 - Scope: 실제 filesystem에 접근하는 주체와 Browser Editor, Host, Core 사이의 책임 경계.
@@ -599,8 +599,8 @@ as rename. The filename stays the same. The source must be below `root`. The des
 `destinationRoot` (defaults to `root`) or a real directory below it. The Host validates
 each side independently against its request root and any operator roots, pinning both
 physical parents through publication, source removal and destination rollback.
-Moving between Explorer trees does not expand reference processing beyond the source
-root or bypass the media resolver. Cross-device hard links fail without removing the source.
+The scan for documents referring to a moved image stays under the source root.
+Cross-device hard links fail without removing the source.
 A move to the current parent, a folder as source, linked directories
 and existing destination entries are refused. An optional SHA-256 revision is compared against
 source bytes before publication and removal.
@@ -617,9 +617,11 @@ Markdown relocation plan skips a reference check, including when the file cannot
 parsed. A document without relative references can move. Within one root the existing
 skipped-document receipt still applies.
 
-Moved images update matching native Figure references under the source root. A moved native
-document rebases its relative Figure sources and ordinary relative Markdown links against the
-new directory. Link titles, fragments and queries are preserved. The Host resolves paths and
+Moved images update matching native Figure references only if each rewritten reference
+can reach the destination from its document. A moved native document rebases its relative
+Figure sources and ordinary relative Markdown links against the new directory.
+A link to the moving document itself follows its new path. Link titles, fragments and queries
+are preserved. The Host checks original and rewritten targets as for [Save as](#save-as-775) and
 Core preserves the document semantics through canonical serialization. A moved document that
 needs rewriting is published exclusively with the source bytes first. The Host rewrites the
 destination via `commitFile` and removes the source only after both paths pass ownership checks.
@@ -671,8 +673,12 @@ The client handles tab opening separately after creation.
 Same-directory copies, plain-text files and opaque plugin files use the same
 byte-copy path as Duplicate. For a native Markdown copy in another directory,
 Core prefixes the existing spellings of relative Figure images and file links.
-The Host checks their resolved locations against the destination Root before
-canonical creation and reports any escape in the form. Text Markdown supports byte
+The Host resolves each reference from the source and again from the planned copy.
+File links must keep the same target within the operator's allowed paths. Images must
+also satisfy the [relative media rule](#relative-assets) at both locations, including
+the one-parent limit and physical path checks. Request roots constrain file operations
+independently of these checks. An unrepresentable relative path (including a drive
+change) or a different target prevents publication. Text Markdown supports byte
 copies in the same folder. A request to save it in another folder fails before publication.
 `bytes: true` applies the opaque copy behavior to plugin files across folders.
 

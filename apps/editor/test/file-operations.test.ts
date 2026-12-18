@@ -8,6 +8,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { executeFolderTrash, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "../server/file-operations.ts";
 import { RootAccess } from "../server/file-access.ts";
+import { resolveDocumentMediaPath } from "../server/document-path.ts";
+import { relativeReference } from "../server/document-relocation.ts";
 import { nativeSource } from "./helpers/document.ts";
 import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { getEditableDocument, parse, serialize } from "@litzio/core";
@@ -245,7 +247,7 @@ test("moves across independently validated roots and refuses a replaced destinat
   const relocate = () => renameFile({ root, path: markdown, destinationRoot, destinationFolder }, access);
   const unreadable = Buffer.from([0xff]);
   fs.writeFileSync(markdown, unreadable);
-  await assert.rejects(relocate, /Image references may not be preserved at the destination/);
+  await assert.rejects(relocate, /Cannot preserve image or link references/);
   assert.deepEqual(fs.readFileSync(markdown), unreadable);
   assert.equal(fs.existsSync(across), false);
   fs.writeFileSync(markdown, nativeSource("No references."));
@@ -369,6 +371,13 @@ test("image move updates clean references, reports dirty ones, and refuses inval
   assert.equal(fs.readFileSync(dirty, "utf8"), source);
   assert.equal((await renameFile({ ...move, path: destination, destinationFolder: docs })).path, image);
   assert.equal(fs.readFileSync(clean, "utf8"), source);
+  const across = { ...move, root: docs, destinationRoot: assets };
+  await assert.rejects(renameFile(across, new RootAccess([docs, assets])), /Cannot preserve image/);
+  assert.equal(fs.readFileSync(image, "utf8"), "<svg/>");
+  assert.equal(fs.readFileSync(clean, "utf8"), source);
+  assert.equal(fs.existsSync(destination), false);
+  await renameFile(across, new RootAccess([root]));
+  assert.match(fs.readFileSync(clean, "utf8"), /\.\.\/assets\/diagram\.svg/);
 });
 
 test("file operations constrain roots, symlinks, regular files, names and extension; publish without overwrite", async t => {
@@ -492,7 +501,44 @@ test("Save as publishes a new file only inside the chosen Roots and excludes bib
   assert.ok(!fs.existsSync(path.join(base, "escape.md")));
 });
 
-test("Save as accepts a separate destination Root and refuses references escaping it", async t => {
+test("Save as and move preserve the same targets across favorites under the document media rule", async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-relocation-"));
+  t.after(() => removeTestDirectory(base));
+  const root = path.join(base, "source"), targetRoot = path.join(base, "reports"), deep = path.join(targetRoot, "deep");
+  fs.mkdirSync(root);
+  fs.mkdirSync(deep, { recursive: true });
+  const file = path.join(root, "guide.md"), target = path.join(targetRoot, "copy.md");
+  const image = path.join(root, "art.svg");
+  fs.writeFileSync(image, "<svg/>");
+  fs.writeFileSync(path.join(targetRoot, "art.svg"), "wrong image");
+  const source = nativeSource('[Details](notes%20one.md?q=1#here "Title")\n\n:::{figure} ./art.svg\n\nCaption.\n:::\n');
+  fs.writeFileSync(file, source);
+  const access = new RootAccess([base]);
+  const check = (doc: string) => {
+    const loaded = loadDocumentFile(doc, access);
+    const figure = loaded.document.blocks.find(block => block.block === "figure");
+    assert.ok(figure?.block === "figure");
+    assert.equal(resolveDocumentMediaPath(encodeURIComponent(figure.imageUrl), doc, access), image);
+    assert.match(loaded.source, /\.\.\/source\/notes%20one\.md\?q=1#here "Title"/);
+  };
+  const request = { root, path: file, target, targetRoot };
+  await saveFileAs(request, access);
+  check(target);
+  await assert.rejects(saveFileAs(request, access), /file already exists/);
+  check(target);
+  assert.equal(fs.readFileSync(file, "utf8"), source);
+  await assert.rejects(saveFileAs({ ...request, root: base, targetRoot: base, target: path.join(deep, "copy.md") }, access), /references/);
+  assert.equal(fs.existsSync(path.join(deep, "copy.md")), false);
+  const moved = await renameFile({ root, path: file, destinationRoot: targetRoot, destinationFolder: targetRoot }, access);
+  assert.deepEqual(moved.updatedDocuments, [moved.path]);
+  check(moved.path);
+});
+
+test("a relative path cannot represent a different Windows drive", { skip: process.platform !== "win32" }, () => {
+  assert.throws(() => relativeReference("notes.md", "D:/target/doc.md", "C:/source/notes.md", true));
+});
+
+test("Save as accepts a separate destination Root and respects operator restrictions", async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-save-as-roots-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const root = path.join(base, "source"), targetRoot = path.join(base, "destination");
@@ -504,7 +550,7 @@ test("Save as accepts a separate destination Root and refuses references escapin
   fs.writeFileSync(path.join(root, "art.svg"), "<svg/>");
   const request = { root, path: file, target, targetRoot };
   const access = new RootAccess([root, targetRoot]);
-  await assert.rejects(saveFileAs(request, access), /references outside the destination folder/);
+  await assert.rejects(saveFileAs(request, access), /Cannot preserve image or link references/);
   assert.ok(!fs.existsSync(target));
   assert.equal((await saveFileAs({ ...request, bytes: true }, access)).path, target);
   assert.equal(fs.readFileSync(target, "utf8"), source);
