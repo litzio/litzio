@@ -137,7 +137,7 @@ test("owning HTTP listener pins assistant CLI operations across Hosts, turns and
     process.env.LITZIO_PLUGINS_SETTINGS_FILE = path.join(data, "plugins.json");
     process.env.LITZIO_HOST_ORIGIN = "http://wrong-parent.invalid";
     const host = await fixture(t, label === "foreground" ? "https://proxy.invalid" : undefined, label === "local-daemon" ? "desktop" : true);
-    assert.equal((await host.send("/api/assistant/models")).status, 200);
+    assert.equal((await host.send("/api/assistant/models?provider=codex")).status, 200);
     const client = clients.get(cwd)!;
     const directory = path.join(host.a, "plugin"), marker = path.join(host.a, "written.txt"), input = path.join(host.a, "input.json");
     fs.mkdirSync(directory);
@@ -172,7 +172,7 @@ test("owning HTTP listener pins assistant CLI operations across Hosts, turns and
   for (const host of hosts) {
     const args = ["operation", "invoke", "fixture.target.read", "--input", host.input, "--json"];
     assert.equal((await host.cli(args)).result, host.label);
-    const sent = await host.send("/api/assistant/conversations", "POST", { action: "send", permissionMode: "full-access", message: "Fixture turn", folders: [host.a], model: "gpt-6.1-sol", reasoningEffort: "medium" });
+    const sent = await host.send("/api/assistant/conversations", "POST", { action: "send", provider: "codex", permissionMode: "full-access", message: "Fixture turn", folders: [host.a], model: "gpt-6.1-sol", reasoningEffort: "medium" });
     assert.equal(sent.status, 200, await sent.clone().text());
     const conversation = await sent.json();
     await host.client.request("fixture/finish", { threadId: conversation.id });
@@ -375,7 +375,7 @@ test("an IPv4-mapped listener leaves assistant CLI origin absent instead of gran
   const { url } = await fixture(t, "https://proxy.invalid", true, "::ffff:127.0.0.1");
   // IPv4-mapped binds accept the existing loopback route, without admitting the mapped authority.
   const route = `http://127.0.0.1:${new URL(url).port}`;
-  assert.equal((await fetch(route + "/api/assistant/models", { headers: { Origin: route } })).status, 200);
+  assert.equal((await fetch(route + "/api/assistant/models?provider=codex", { headers: { Origin: route } })).status, 200);
   const result = await client!.request("fixture/cli", { command: brand.cliCommand, args: ["plugins", "list", "--json"], hostFromEnvironment: true });
   assert.equal(result.hostOrigin, null);
   assert.equal(result.status, 1);
