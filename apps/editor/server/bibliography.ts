@@ -27,7 +27,9 @@ export function readBibliographySources(documentPath: string, declarations: read
     try {
       const target = admit(path.resolve(path.dirname(document), source));
       const real = fs.realpathSync(target);
-      fd = fs.openSync(target, "r");
+      // A FIFO without a writer blocks a plain open; refuse it first and never wait on POSIX.
+      if (!fs.statSync(target).isFile()) return error("bibliography-unreadable");
+      fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
       const before = fs.fstatSync(fd, { bigint: true });
       if (!before.isFile()) return error("bibliography-unreadable");
       if (before.size > BIBLIOGRAPHY_LIMITS.fileBytes || BigInt(total) + before.size > BIBLIOGRAPHY_LIMITS.totalBytes) return error("bibliography-limit");

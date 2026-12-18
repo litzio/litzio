@@ -1,5 +1,6 @@
 import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,6 +56,25 @@ test("bibliography rejects junction escapes, replaced Roots, directories, invali
   fs.renameSync(root, root + "-old"); fs.mkdirSync(root);
   fs.mkdirSync(chapter); fs.writeFileSync(document, "replacement"); fs.writeFileSync(path.join(root, "refs.bib"), "replacement");
   assert.equal(readBibliographySources(document, ["../refs.bib"], pinned)[0].status, "error");
+});
+
+test("bibliography refuses a non-regular target before opening, so a FIFO without a writer never blocks", t => {
+  const { chapter, document } = fixture(t);
+  const fifo = path.join(chapter, "refs.bib");
+  if (process.platform !== "win32") {
+    execFileSync("mkfifo", [fifo]);
+    assert.deepEqual(readBibliographySources(document, ["refs.bib"])[0], { source: "refs.bib", status: "error", code: "bibliography-unreadable" });
+    return;
+  }
+  fs.writeFileSync(fifo, "@misc{key,title={Title}}");
+  const statSync = fs.statSync.bind(fs);
+  t.mock.method(fs, "statSync", (file: fs.PathLike, options?: fs.StatOptions) => {
+    const stat = statSync(file, options as any);
+    return path.resolve(String(file)) === fifo && !options?.bigint ? Object.assign(Object.create(Object.getPrototypeOf(stat)), stat, { isFile: () => false, isFIFO: () => true }) : stat;
+  });
+  const open = t.mock.method(fs, "openSync");
+  assert.deepEqual(readBibliographySources(document, ["refs.bib"])[0], { source: "refs.bib", status: "error", code: "bibliography-unreadable" });
+  assert.equal(open.mock.calls.length, 0, "a non-regular target is refused before open");
 });
 
 test("bibliography reads enforce exact per-file, aggregate-byte and file-count bounds", t => {
