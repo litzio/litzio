@@ -1547,7 +1547,7 @@ function EditorApp() {
   async function submitSaveAs(form: SaveAsForm, directory: string, name: string): Promise<string> {
     const source = saveAsSource(form.id);
     const target = childPath(directory, name);
-    // The Host checks the destination; an opened folder only widens where references may point.
+    // This scopes creation. The Host checks references from each document location.
     const targetRoot = containingRoot(saveAsRoots, target) ?? directory;
     if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client) return i18n.t("Unavailable");
     if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");

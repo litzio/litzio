@@ -36,6 +36,14 @@ function realMediaLocation(locator: string, allowMissing: boolean): string {
   }
 }
 
+/** Windows path.relative also equates some Unicode names that NTFS keeps distinct. */
+export function sameReferenceTarget(first: string, second: string): boolean {
+  if (path.relative(first, second)) return false;
+  if (process.platform !== "win32") return true;
+  try { return realMediaLocation(first, true) === realMediaLocation(second, true); }
+  catch { return false; }
+}
+
 /** Compare canonical spellings without JavaScript's Windows Unicode case folding. */
 function includesRealPath(root: string, target: string): boolean {
   return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
@@ -54,11 +62,11 @@ export function documentReadRoot(document: string, access: FileAccess): string {
   return parent;
 }
 
-/** Display and image choice share this rule. Relocation and mutation have separate scopes. */
-export function resolveDocumentMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS): string {
-  const document = resolveDocumentPath(documentPath, access);
+/** Relocation checks the same read boundary before publishing the new document. */
+export function resolveDocumentMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, creating = false): string {
+  const document = resolveDocumentPath(documentPath, access, creating);
   const root = documentReadRoot(document, access);
-  return resolveMediaPath(assetPath, document, access, root === path.dirname(document) ? undefined : root);
+  return resolveRelativeMedia(assetPath, document, access, root === path.dirname(document) ? undefined : root);
 }
 
 /** Check logical and physical containment within the operation's boundary. */
@@ -76,9 +84,12 @@ export function mediaBoundary(document: string, access: FileAccess, openedFolder
 }
 
 export function resolveMediaPath(assetPath: string, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, openedFolder?: string): string {
+  return resolveRelativeMedia(assetPath, resolveDocumentPath(documentPath, access), access, openedFolder);
+}
+
+function resolveRelativeMedia(assetPath: string, documentFile: string, access: FileAccess, openedFolder?: string): string {
   const decodedPath = decodeURIComponent(assetPath);
   assertUnicode(decodedPath);
-  const documentFile = resolveDocumentPath(documentPath, access);
   const documentDirectory = path.dirname(documentFile);
   const boundaryName = openedFolder === undefined ? "document directory" : "opened folder";
   if (!decodedPath || decodedPath.includes("\0") || path.isAbsolute(decodedPath) || path.win32.isAbsolute(decodedPath) || /^[A-Za-z]:/.test(decodedPath)) {

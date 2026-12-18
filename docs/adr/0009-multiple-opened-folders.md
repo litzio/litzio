@@ -240,6 +240,12 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 
 §1의 Close folder와 §3의 문서 폴더 맥락은 이미 열린 HTML 탭을 묶지 않는다. 탭은 열 때의 즐겨찾기를 Host의 숨김 이름·링크 검사 기준으로 닫힐 때까지 유지하고, 미리보기는 HTML 파일의 폴더와 그 하위만 제공한다. 폴더를 목록에서 빼거나 상위 폴더가 흡수해도 탭, 미리보기 주소, 다시 읽기, 브라우저에서 열기, 만료 뒤 갱신이 이어진다. 즐겨찾기 밖이 된 HTML은 창이 다시 활성화될 때 변경을 확인한다. 탭을 닫으면 미리보기를 해제한다. 새 HTML 탭과 닫은 탭 다시 열기는 지금처럼 즐겨찾기 안의 파일만 받는다. 격리 출처, 응답 CSP와 Host의 고정 Root(`--root`, allowedRoots) 검사는 [능동 HTML 미리보기 계약](../design/filesystem-host-boundary-v1.md#active-html-preview-2115)을 따른다.
 
+## Amendment 2026-12-18 — 사본과 이동의 상대 참조 (#2662)
+
+§3의 [다른 이름으로 저장](../design/filesystem-host-boundary-v1.md#save-as-775)과 §1의 [파일 이동](../design/filesystem-host-boundary-v1.md#file-move-2201)에서 상대 참조의 기준은 출발·도착 문서의 위치다. 즐겨찾기는 참조 범위를 정하지 않는다. 파일 링크는 Host 허용 범위 안에서, 그림은 각 문서의 상대 미디어 읽기 범위 안에서 같은 대상을 가리키도록 다시 쓴다. 이동 문서의 자기 링크는 새 경로를 따른다.
+
+기존 참조를 새 위치에서 유지할 수 없으면 쓰기 전에 거절한다. 출발 문서나 원래 그림 경로를 해석하지 못한 경우 같은 트리 이동은 누락을 보고하며 다른 트리 이동은 거절한다. 일반 텍스트로 여는 Markdown의 사본은 같은 폴더에만 만든다.
+
 ## Amendment 2026-12-18 — 참고문헌 읽기 경계 (#2662)
 
 §3의 가장 바깥쪽 열린 폴더는 참고문헌 읽기 경계가 아니며, 탭이 열릴 때 그 맥락을 정해 닫힐 때까지 유지하던 규칙도 없앤다. `.bib`는 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)와 같은 문서 기준(저장 문서 폴더의 한 단계 위까지, Host 허용 Root 안)으로 읽는다. 즐겨찾기를 바꾸거나 다시 읽기·탭 복원·복구 비교를 해도 같은 문서는 같은 결과를 낸다. 탭 복원은 폴더 복원을 기다리지 않는다. TopBar 위치 표시는 그대로 열린 폴더를 쓴다. 세부는 [Citations](../design/citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b)를 따른다.
