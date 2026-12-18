@@ -93,8 +93,10 @@ in source order, with its source, `complete`/`incomplete`/`duplicate` status and
 canonical output. Ordinary successful file edits retain their existing stdout contract and send
 resource warnings to stderr; resource warnings do not change successful exit 0. Text check/inspect
 and text dry-run diagnostics appear on stdout; JSON output embeds them under `citations`.
-Document check/inspect/edit commands accept optional `--bibliography-root <directory>`; default
-is the document directory, independent of process cwd. This is not a `daemon run` option.
+Document check/inspect/edit commands accept optional `--bibliography-root <directory>`, which
+replaces the [document read rule](#bibliography-snapshots-and-limited-formatting-unit-b) for that
+run. Omitted, the CLI uses that same rule as the Editor Host, independent of process cwd. This is
+not a `daemon run` option.
 
 ## Editor
 
@@ -178,8 +180,8 @@ staged declaration valid. Equivalent existing paths (including `./` and cancella
 and filenames Core rejects are hidden. No declaration/path rules are duplicated in the Editor.
 Long candidate names ellipsize inside compact buttons, keeping the full name in their title and
 accessible name. Existing declarations, including parent/subfolder paths, remain visible and can be
-disconnected. Paths remain document-relative; the existing pinned local folder context or HTTP
-Root union and real-path checks still govern reads. Files outside the reading boundary remain
+disconnected. Paths remain document-relative; the [document read rule](#bibliography-snapshots-and-limited-formatting-unit-b)
+and real-path checks still govern reads. Files outside the reading boundary remain
 unverified. Litzio never writes `.bib` files.
 
 Connect/Disconnect changes one ProseMirror document attribute in one isolated Undo step, using
@@ -190,7 +192,7 @@ search choices retain their last loaded data, and the UI says “Save this docum
 connected bibliography files.” The declaration list reflects staged changes immediately.
 
 After a successful Save whose submitted declaration differs from the loaded snapshot, the
-session requests only `/api/bibliography` for that Save's revision and pinned folder context.
+session requests only `/api/bibliography` for that Save's revision.
 It replaces only `DocumentFileResponse.bibliography`; the editor body, history, selection,
 property drafts and edits made after the submitted snapshot are retained. Save remains busy
 until this bounded read settles. A read failure yields existing unverified resource states
@@ -242,14 +244,15 @@ are unverified because unseen duplicates remain possible. Unresolved means all r
 read but the key was absent. Resource failures never affect native admission or lossless Save.
 
 The shared stateless `/api/bibliography?path=…&revision=…` handler derives declarations from the
-admitted document, checks its revision, and cannot accept arbitrary resource targets. Local Vite/
-Desktop reads pin the folder context on document Open: the outermost opened sidebar folder containing
-the document ([ADR-0009](../adr/0009-multiple-opened-folders.md)); absent context means document
-directory. Sidebar folder changes and Reload retain that tab boundary; explicit close/reopen uses
-the new context. HTTP always uses the startup Root union and ignores local folder context. CLI
-uses its explicit root or document directory. Lexical/real paths, symlinks and Root identity are
-checked through the existing RootAccess helper. Document/media admission and folder filtering
-are unchanged.
+admitted document, checks its revision, and cannot accept arbitrary resource targets or a read
+boundary. Declared files are read by the same document rule as
+[relative media](filesystem-host-boundary-v1.md#relative-assets): the saved document's folder and
+one folder above, never the volume or share root, within the Host policy. A manual HTTP Host's
+`--root` and operator allowed Roots further limit it; another allowed Root is never a candidate.
+Opened folders play no part, so the same document gives the same result standalone, after a
+Sidebar change, on Reload, on tab restoration and in recovery comparison. CLI uses its explicit
+root, otherwise this rule. Lexical and real paths must both stay inside; links escaping it are
+refused.
 
 Limits are **16 files, 1 MiB per file, 4 MiB combined UTF-8 bytes, 5,000 parsed entries**. Node
 reads are bounded and compare descriptor/path identity, size and timestamps before/after; malformed
@@ -259,9 +262,8 @@ snapshot limits. No read-in-progress check guarantees observation of every futur
 Each tab owns its loaded resource snapshot and displays an external-change notice. Ordinary Save
 retains it; Save of a changed declaration refreshes only that snapshot, and Reload replaces it only
 in that tab. Removing the last declaration clears the snapshot without a resource read. Recovery
-stores declarations/context, never bibliography text: restored sources are unverified until Reload
-or Save of a changed declaration. Old recovery records without resource context retain
-unchecked chips. The References section reuses document spacing, color and type tokens, wraps at
+stores declarations, never bibliography text: restored sources are unverified until Reload
+or Save of a changed declaration. Records without stored declarations retain unchecked chips. The References section reuses document spacing, color and type tokens, wraps at
 the supported minimum width of 640px ([ADR-0010](../adr/0010-supported-viewport-and-input.md)), and renders strings with typed React nodes rather than HTML injection.
 
 ## Dependency and fixture provenance

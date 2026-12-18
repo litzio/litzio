@@ -487,7 +487,7 @@ export async function handleDocumentRequest(
         : readModel(source).bibliography.declarations;
       const sources = query.get("revision") !== revision
         ? declarations.map(source => ({ source, status: "error", code: "bibliography-changed" }))
-        : readBibliographySources(filePath, declarations, access, query.get("root") ?? undefined);
+        : readBibliographySources(filePath, declarations, access);
       sendJson(res, 200, { revision, sources });
     } catch (error) { failure(error); }
     return;

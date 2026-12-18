@@ -246,6 +246,10 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 
 기존 참조를 새 위치에서 유지할 수 없으면 쓰기 전에 거절한다. 출발 문서나 원래 그림 경로를 해석하지 못한 경우 같은 트리 이동은 누락을 보고하며 다른 트리 이동은 거절한다. 일반 텍스트로 여는 Markdown의 사본은 같은 폴더에만 만든다.
 
+## Amendment 2026-12-18 — 참고문헌 읽기 경계 (#2662)
+
+§3의 가장 바깥쪽 열린 폴더는 참고문헌 읽기 경계가 아니며, 탭이 열릴 때 그 맥락을 정해 닫힐 때까지 유지하던 규칙도 없앤다. `.bib`는 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)와 같은 문서 기준(저장 문서 폴더의 한 단계 위까지, Host 허용 Root 안)으로 읽는다. 즐겨찾기를 바꾸거나 다시 읽기·탭 복원·복구 비교를 해도 같은 문서는 같은 결과를 낸다. 탭 복원은 폴더 복원을 기다리지 않는다. TopBar 위치 표시는 그대로 열린 폴더를 쓴다. 세부는 [Citations](../design/citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b)를 따른다.
+
 ## Amendment 2026-12-18 — 이미지 이름 변경의 참조 조사 범위 (#2662)
 
 §3의 즐겨찾기는 이미지 이름 변경·이동 때 참조를 찾는 범위가 아니다. Host는 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets) 읽기 규칙을 거꾸로 적용해 그 그림을 자동으로 표시할 수 있는 문서만 조사한다. 대상은 그림 폴더와 한 단계 위 폴더, 그리고 두 폴더 바로 아래 폴더의 문서다. 한 단계 위가 볼륨·공유 최상단이거나 Host 허용 Root 밖이면 그림 폴더만 기준으로 쓴다. 그래서 상위 폴더를 열어도 먼 문서를 고치지 않고, 폴더를 빼도 결과가 같다. 이 범위보다 위에서 그림을 가리키는 문서는 예전 이름으로 남는다. 이름을 바꾸기 전에 고칠 문서와 조사 위치를 알리고, 확인한 문서 목록과 revision이 달라지면 거절한다. 열린 탭과 분리 창의 미저장 내용도 즐겨찾기와 관계없이 같은 범위로 확인한다. 실제 파일 identity 비교, 문서별 revision·링크 재확인과 실패 복원은 [이미지 이름 변경 계약](../design/filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a)을 따른다.

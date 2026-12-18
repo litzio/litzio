@@ -1216,7 +1216,8 @@ function commandHelp(name: string): string {
       "apply-batch accepts the same position as \"at\": \"end\"."] : []),
     ...(editing && addressed ? ["", BODY_INDEX_NOTE] : []),
     "", "--bibliography-root <directory> permits declared bibliography files within that directory.",
-    "Default: document directory. Applies to check, inspect, edits and their previews; never writes .bib files.",
+    "Default: one folder above the document directory, as the Editor reads them; never the volume or share root.",
+    "Applies to check, inspect, edits and their previews; never writes .bib files.",
     ...(editing ? ["", ...REVISION_NOTE, ...DRY_RUN_NOTE] : []), ""].join("\n");
 }
 

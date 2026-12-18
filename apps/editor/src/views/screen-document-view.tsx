@@ -31,7 +31,7 @@ async function readDocumentFile(scope: { client: HostClient } | undefined, path:
   if (!scope) throw new Error("DocumentView requires a plugin screen's Host.");
   assertDocumentViewPath(path);
   scope.client.assertCurrent();
-  const result = await createDocumentRequests(scope.client).requestDocument("GET", path, undefined, signal);
+  const result = await createDocumentRequests(scope.client).requestDocument("GET", path, signal);
   signal.throwIfAborted(); scope.client.assertCurrent();
   if (!("kind" in result) || result.kind !== "native") throw new Error(i18n.t("This input file is not supported."));
   assertDocumentViewPath(result.path);

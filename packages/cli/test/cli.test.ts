@@ -3661,7 +3661,7 @@ test("CLI heading numbering persists document settings and exposes the computed 
     assert.equal(readFileSync(file, "utf8"), saved);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
-test("CLI bibliography roots are explicit and warnings preserve actual Markdown and BibTeX files", () => {
+test("CLI bibliography default matches the Editor document rule, explicit roots replace it, and warnings preserve files", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-cli-bibliography-"));
   const chapter = path.join(dir, "chapters"); fs.mkdirSync(chapter);
   const file = path.join(chapter, "paper.md"), bibFile = path.join(dir, "refs.bib");
@@ -3671,12 +3671,13 @@ test("CLI bibliography roots are explicit and warnings preserve actual Markdown 
   try {
     for (const command of ["check", "inspect", "format"]) {
       const tail = command === "format" ? ["--dry-run"] : [];
-      const denied = run([command, file, ...tail, "--format", "json"]);
+      const denied = run([command, file, ...tail, "--bibliography-root", chapter, "--format", "json"]);
       assert.equal(denied.status, 0, denied.stderr);
       assert.deepEqual(JSON.parse(denied.stdout).citations.references.map((r: { status: string }) => r.status), ["unverified", "unverified"]);
-      const allowed = run([command, file, ...tail, "--bibliography-root", dir, "--format", "json"]);
+      const [omitted, allowed] = [[], ["--bibliography-root", dir]].map(root => run([command, file, ...tail, ...root, "--format", "json"]));
       assert.equal(allowed.status, 0, allowed.stderr);
       const report = JSON.parse(allowed.stdout).citations;
+      assert.deepEqual(JSON.parse(omitted.stdout).citations, report, "omitted root reads one folder above, as the Editor Host does");
       assert.deepEqual(report.references.map((r: { status: string }) => r.status), ["complete", "unresolved"]);
       assert.equal(report.readiness.complete, false);
       assert.equal(report.references[0].text, "[1] W. Zhang, “Study,” Journal, 2024.");
@@ -3687,7 +3688,7 @@ test("CLI bibliography roots are explicit and warnings preserve actual Markdown 
     // Citation atoms are not rewritten by ordinary text replacement.
     assert.equal(changed.status, 1);
     assert.equal(readFileSync(file, "utf8"), source);
-    const formatted = run(["format", file]);
+    const formatted = run(["format", file, "--bibliography-root", chapter]);
     assert.equal(formatted.status, 0, formatted.stderr);
     assert.match(formatted.stderr, /bibliography-unreadable/);
     const canonical = readFileSync(file, "utf8");
