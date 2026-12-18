@@ -1,7 +1,7 @@
-import { MediaRootContext, useHostClient } from "./host-context.tsx";
+import { useHostClient } from "./host-context.tsx";
 import type { Editor, EditorEvents } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
-import { useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { documentScrollContainer } from "./document-scroll.ts";
 import { useEditorVisible } from "./editor-visibility.ts";
@@ -18,7 +18,6 @@ export function ReadingPreview({ editor, host, documentPath }: {
   editor: Editor; host: RefObject<HTMLElement | null>; documentPath?: string;
 }) {
   const client = useHostClient();
-  const root = useContext(MediaRootContext);
   const visible = useEditorVisible();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [style, setStyle] = useState<CSSProperties>({});
@@ -137,7 +136,7 @@ export function ReadingPreview({ editor, host, documentPath }: {
 
   if (!visible || !anchor) return null;
   const image = anchor.matches("a[href]") && isRelativeImageLink(anchor.getAttribute("href")!);
-  const src = image ? resolveFigureSource(anchor.getAttribute("href")!, documentPath, client, root) : "";
+  const src = image ? resolveFigureSource(anchor.getAttribute("href")!, documentPath, client) : "";
   const target = image ? undefined : previewTargetBlock(editor, anchor);
   if (!image && target === undefined && !anchor.matches(".footnote-reference, [data-citation]")) return null;
   const kind = image ? "image-link-preview" : target === undefined ? "reference-preview" : "target-preview";

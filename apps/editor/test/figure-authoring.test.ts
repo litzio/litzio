@@ -502,6 +502,9 @@ test("Host address applies to API and rendered media without entering serialized
   const media = "http://127.0.0.1:43123/document/assets/a.svg?path=%2Froot%2Fa.md";
   assert.equal(resolveFigureSource("./assets/a.svg", "/root/a.md", target), media);
   assert.ok(renderPlainMarkdown("![Diagram](./assets/a.svg)", "/root/a.md", target).includes(media));
+  const parent = "http://127.0.0.1:43123/document/..%2Fassets%2Fa.svg?path=%2Froot%2Fdocs%2Fa.md";
+  assert.equal(resolveFigureSource("../assets/a.svg", "/root/docs/a.md", target), parent);
+  assert.ok(renderPlainMarkdown("![Diagram](../assets/a.svg)", "/root/docs/a.md", target).includes(parent));
   assert.equal(resolveFigureSource("https://example.com/a.svg", "/root/a.md"), "https://example.com/a.svg");
   const after = serialize(document);
   assert.equal(after, before);

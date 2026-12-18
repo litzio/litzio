@@ -175,7 +175,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'document',scope:'host',initialPath:path}))},'Host document'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',scope:'host',initialPath:path,extensions:['.csv']}))},'Host CSV'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',scope:'unknown'}))},'Invalid scope'),
-        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'newFile',scope:'host',extension:'.csv'}))},'Invalid new file'),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'newFile',scope:'host',extension:'.csv'}))},'Host new file'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',initialPath:path}))},'Pick initial'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',extensions:['.csv']}))},'Pick filtered'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',scope:'opened',initialPath:path}))},'Pick file initial'),
@@ -325,6 +325,19 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       const child = await popup;
       const childField = child.getByRole('textbox',{name:'Measurement name'});
       await childField.fill('Detached sweep');
+      await chooseSaveResponse('Choose location',child);
+      await child.getByRole('button',{name:'Close Measurements',exact:true}).click();
+      await child.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();
+      const childForm = child.getByRole('dialog',{name:'Save measurement',exact:true});
+      await childForm.getByRole('button',{name:'Choose…'}).click();
+      const childPicker = child.getByRole('dialog',{name:'Choose folder',exact:true});
+      await childPicker.getByRole('button',{name:'Edit path',exact:true}).click();
+      await childPicker.getByTestId('folder-path').fill(probeDocumentPath.slice(0,-'a.md'.length));
+      await childPicker.getByTestId('folder-open').click();
+      await expect(childForm.getByTestId('new-file-directory')).toHaveValue(probeDocumentPath.slice(0,-'/a.md'.length));
+      await expect(page.getByTestId('folder')).toHaveCount(0);
+      await childForm.getByRole('button',{name:'Cancel',exact:true}).click();
+      await expect(childForm).toHaveCount(0);
       await chooseSaveResponse('Succeed',child);
       await guardMove(child, 'Return to main window');
       await expect(childField).toHaveValue('Detached sweep');
@@ -352,10 +365,6 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await preference('uiLanguage','en');
     }
     await saveScreen.click();
-    const openSaveFolder = page.getByRole('dialog',{name:'Open folder',exact:true});
-    await openSaveFolder.getByRole('button',{name:'Edit path',exact:true}).click();
-    await openSaveFolder.getByTestId('folder-path').fill(probeDocumentPath.slice(0,-'a.md'.length));
-    await openSaveFolder.getByTestId('folder-open').click();
     const saveLocation = page.getByRole('dialog',{name:'Save measurement',exact:true});
     await expect(saveLocation).toBeVisible();
     await saveLocation.getByRole('button',{name:'Cancel',exact:true}).click();
@@ -1790,6 +1799,11 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(dialog.getByRole('option',{name:'README',exact:true})).toBeVisible();
   await measurements.click();
   await dialog.getByTestId('folder-open').click();await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
+  await workspace.getByRole('button',{name:'Host new file'}).click();
+  const newFileForm = page.getByRole('dialog',{name:'New file',exact:true});
+  await expect(newFileForm.getByTestId('new-file-directory')).toHaveValue('');
+  await newFileForm.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(output).toHaveText('null');
   await workspace.getByRole('button',{name:'Pick filtered',exact:true}).click();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
   await dialog.getByTestId('folder-path').fill(inRoot('fixture')+'/');
@@ -1875,8 +1889,6 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(page.getByTestId('sidebar').getByTestId('folder')).toHaveCount(0);
   await workspace.getByRole('button',{name:'Invalid scope'}).click();
   await expect(output).toHaveText('Error: Choose opened or host scope.');
-  await workspace.getByRole('button',{name:'Invalid new file'}).click();
-  await expect(output).toHaveText('Error: newFile requires opened scope.');
   await workspace.getByRole('button',{name:'Host folder'}).click();
   await dialog.locator('.folder-picker-place').first().click();
   await dialog.getByRole('option',{name:'fixture',exact:true}).dblclick();

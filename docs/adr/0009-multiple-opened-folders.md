@@ -37,8 +37,13 @@ child-folder expansion and listings remain unremembered. The original decisions 
 ### 3. 문서의 폴더 맥락은 그 문서를 담은 가장 바깥쪽의 열린 폴더다
 
 - 참고문헌 읽기 경계(Vite/Desktop의 local folder context)와 TopBar 위치 표시는 문서를 담은 열린 폴더 중 가장 바깥쪽 것을 기준으로 한다. 사용자가 상위 폴더의 자료(예: `../refs.bib`)를 쓰려고 그 폴더를 열었다면, 함께 열린 하위 폴더가 그 맥락을 좁히지 않는다. 어느 열린 폴더에도 없는 문서는 전과 같이 문서 자신의 폴더를 쓴다.
-- New의 기본 위치는 누른 폴더 섹션 안에서 정한다. 열린 문서의 폴더가 그 섹션 안이면 그 폴더, 아니면 섹션 폴더다.
 - 탭이 열릴 때 정한 참고문헌 맥락은 기존 계약대로 탭이 닫힐 때까지 유지한다. 폴더를 더 열거나 닫아도 바뀌지 않는다.
+
+#### 2026-12-18 개정 · 새 문서와 플러그인 새 파일의 위치 (#2662)
+
+탐색기 폴더 행에서 만들면 그 폴더에 만든다. 공통 새 문서 양식은 현재 문서가 즐겨찾기 안에 있으면 그 문서의 폴더를, 그 밖에는 첫 즐겨찾기를 제안한다. 플러그인 화면의 `newFile`은 보이는 문서를 기준으로 같은 규칙을 쓰며, 명시한 `initialPath`가 우선한다. `scope:"host"`는 즐겨찾기 제안을 생략한다.
+
+두 양식 모두 제안이 없어도 ‘선택…’으로 Host가 허용한 위치를 고른다. 선택은 즐겨찾기나 최근 폴더를 바꾸지 않는다. 경로 확인은 파일을 예약하지 않으며 실제 생성은 배타적이다. 수동 Host의 `--root`와 운영자의 `allowedRoots`는 계속 적용한다.
 
 #### 2026-12-18 개정 · PDF와 시계열 보기 탭 (#2662)
 
@@ -135,9 +140,8 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
   or cancellation returns focus to that menu trigger. Long names ellipsize;
   full path/name remain available. Preserve section/tree roles, keyboard navigation and #425
   collapse memory; only the visual indentation of children gains the root step.
-- Empty Files retains Open folder… and New document…; New first chooses a folder through the
-  existing picker. Start-screen and command-center entries remain. This supersedes only #385's
-  entry placement; folder access, add/relist, persistence and creation semantics are unchanged.
+- Empty Files retains Open folder… and New document…. New uses the same location and name
+  form as the start screen and command center, following §3.
 - This is interface composition, with no new Core operation or CLI command. The current
   [shell contract](../design/editor-ux-shell-v1.md#sidebar-and-native-title-bar-582--605) defines
   focus return and the related #605 native title-bar integration.
@@ -216,6 +220,14 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 
 §3–4의 열린 폴더는 즐겨찾기이며 비서의 가운데 권한 단계에서만 쓰기 허용 범위로 남는다. 이 단계의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’, 업무 흐름에서 ‘지정 폴더만’이고 내부 값 `opened-folders`와 흐름의 `folders`는 그대로다. 그 턴에 보낸 폴더에만 쓰기를 기본 허용하며 읽기 범위는 읽기 전용과 같다. 흐름은 단계에 적은 `folders`만 쓰고 현재 창의 즐겨찾기를 더하지 않는다. 새 문서의 기본 위치는 활성 문서가 있으면 그 맥락을 따르고, 없을 때만 즐겨찾기 폴더를 순서대로 후보로 보낸다([권한 모드](../design/main-agent-v1.md#권한-모드)).
 
+## Amendment 2026-12-18 — 상대 미디어와 이미지 선택 (#2662)
+
+§3의 즐겨찾기 목록과 관계없이 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)는 저장 문서 폴더를 기준으로 한 단계 위까지 읽는다. 볼륨·공유 최상단으로 올라가거나 문서가 속한 Host 허용 Root를 벗어나지 않는다. 논리 경로와 실제 위치가 모두 이 범위 안이어야 한다. 편집·읽기·일반 Markdown·분리 창과 이미지 선택에 같은 판정을 쓴다. 직접 고른 이미지가 상대 경로로 표시되지 않으면 지원 형식만 문서 옆 `assets/`에 복사한다. 상위 폴더를 읽을 수 있어도 자산 생성과 취소는 문서의 `assets/`에 한정한다.
+
 ## Amendment 2026-12-18 — Desktop의 파일 위치 표시와 폴더 열기 (#2662)
 
 §4에 따라 Desktop 주 창에서 ‘파일 탐색기에서 열기’를 선택하면 즐겨찾기 밖의 문서 탭에서도 파일 위치를 표시할 수 있다. [Desktop](../design/desktop-distribution-v1.md#open-folders-in-file-explorer-487)은 요청마다 송신 창과 로컬 대상의 종류·실체를 확인한다. 네트워크 위치, 재지정된 경로, 확인 중 교체된 대상과 오래된 응답을 거절한다. 폴더는 열고 일반 파일은 위치만 표시한다. 수동 HTTP Host의 `--root`와 운영자의 `allowedRoots`는 그대로 적용한다.
+
+## Amendment 2026-12-18 — 읽기 전용 HTML 탭의 수명 (#2662)
+
+§1의 Close folder와 §3의 문서 폴더 맥락은 이미 열린 HTML 탭을 묶지 않는다. 탭은 열 때의 즐겨찾기를 Host의 숨김 이름·링크 검사 기준으로 닫힐 때까지 유지하고, 미리보기는 HTML 파일의 폴더와 그 하위만 제공한다. 폴더를 목록에서 빼거나 상위 폴더가 흡수해도 탭, 미리보기 주소, 다시 읽기, 브라우저에서 열기, 만료 뒤 갱신이 이어진다. 즐겨찾기 밖이 된 HTML은 창이 다시 활성화될 때 변경을 확인한다. 탭을 닫으면 미리보기를 해제한다. 새 HTML 탭과 닫은 탭 다시 열기는 지금처럼 즐겨찾기 안의 파일만 받는다. 격리 출처, 응답 CSP와 Host의 고정 Root(`--root`, allowedRoots) 검사는 [능동 HTML 미리보기 계약](../design/filesystem-host-boundary-v1.md#active-html-preview-2115)을 따른다.

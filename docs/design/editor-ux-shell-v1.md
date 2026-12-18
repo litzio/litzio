@@ -77,8 +77,7 @@ native pre-save comparison.
 The display uses the patched markdown-it 13.0.2 with tables, disabled task-list
 checkboxes, footnotes and dollar math rendered by existing KaTeX (`trust: false`).
 Raw HTML is disabled (`html: false`); HTML is displayed as escaped text rather than
-accepted into the DOM. Relative images use the existing Host media route and its
-Root checks; HTTP(S) images can display. Other image schemes are refused. External
+accepted into the DOM. Relative images follow the same [document-relative Host checks](filesystem-host-boundary-v1.md#relative-assets) as Figures in both main and detached windows. HTTP(S) images can display. Other image schemes are refused. External
 HTTP(S) links use the existing external opening path; relative document links do
 not navigate. Footnote links navigate only inside the reading surface. Mermaid
 stays a code block. Rejected MyST directives may appear as ordinary text or code
@@ -622,11 +621,9 @@ Current document settings examples:
 The approved explorer layout puts only **Explorer / 탐색기** in the header; the Activity bar owns collapse and expand.
 Each opened folder shows **New document… / 새 문서…** and its More actions
 menu (New folder…, Open folder…, Refresh, Close folder, in that order). There is no additional New document row while
-a folder is open. Empty Explorer retains Open folder… and New document…; the latter first
-chooses a folder, then opens the existing filename form. Start and command-center entries
-use the same New document… name. Folder selection and creation semantics are unchanged.
-Cancel returns to the invoking button; if opening the first folder removed that empty-state
-button, the Activity bar Explorer item receives focus. Menu-originated dialogs return to that
+a folder is open. Empty Explorer retains Open folder… and New document…. Start and
+command-center entries use the same [New document form](#new-document-entry-553).
+Cancel returns to the invoking button or, if unavailable, the Activity bar Explorer item. Menu-originated dialogs return to that
 folder's More actions trigger. Each opened root has the same chevron, folder icon and name,
 regular typography, 28px row and spacing as child folders, at visual depth zero, without extra
 heading or inter-section gaps. Root actions remain visible without hover. The full opened-root header uses the same
@@ -747,15 +744,14 @@ same actions; opened folders collect their creation actions in the folder headin
 with Korean and English document/file aliases, available without an open document and disabled
 during pending work or a close confirmation.
 
-With no opened folder, New document opens the existing FolderDialog, including New folder.
-Successful Open adds the Host-normalized folder to the Sidebar and recent/opened preferences,
-then, after the picker closes, opens the existing filename form in that exact folder. Cancelling
-the picker opens nothing. Cancelling the filename leaves the selected folder open and creates
-no document. Both cancellations return focus to the invoking control, or the Sidebar toggle if opening the first folder removed that control. A failed location stays
-in the picker; a failed creation stays in the filename form.
+The form suggests the current document's folder when it is inside a favorite, otherwise
+the first favorite. **Choose… / 선택…** opens the [Host folder picker](folder-picker-v1.md#behavior)
+at the selected location or, with no suggestion, at Host places. The picker includes
+New folder. Selecting a location leaves Explorer and recent folders unchanged. Cancelling
+the picker keeps the form and name. Creation requires a location and name. Errors leave
+the form open for correction. Cancelling the form returns focus to its invoking control.
 
-With opened folders, the common entry defaults to the current document's containing folder in
-its opened tree, or the first opened folder if none contains that document. The form is titled **New document / 새 문서** and explains
+The form is titled **New document / 새 문서** and explains
 the `.md` suffix once. All entries reuse Host/Core creation and the existing tab/focus protections;
 no temporary untitled document, autosave, new semantic operation or CLI command is introduced.
 
@@ -1275,8 +1271,7 @@ has focus. Moving the caret outside the link, selecting a range, editing or comp
 closes it. Links retain ordinary StarterKit rendering and editing: no extra Tab stop,
 anchor-element focus or Enter/Tab interception. Click placement, double-click word
 selection, drag selection, Korean composition, link authoring and Undo stay unchanged.
-Destinations use the existing Figure Host resolver and document locator, including
-its access boundary. Missing or undecodable images show **Image not found /
+Previews use the [Figure media boundary](filesystem-host-boundary-v1.md#relative-assets) for the saved document in either window, independent of favorites. Missing or undecodable images show **Image not found /
 이미지를 찾을 수 없음**. Absolute paths, fragments, http(s) destinations and other
 schemes have no preview; hover/focus never requests a remote image. Click behavior
 remains the [ordinary-link contract](#open-ordinary-links-725).
@@ -2265,7 +2260,7 @@ Upstream viewer CSS is scoped to the PDF viewer to avoid changing the app shell.
 
 ## Read-only HTML tabs (#2115)
 
-Explorer and Command Center open `.html` and `.htm` from an opened folder in an ordinary task tab. Opening the same path selects that tab. The shared tab menu provides Reload, Open in browser and View full screen. The [title strip toggle](#tab-full-screen-2037) enters and exits full screen and stays visible in both modes. The frame keeps its state while hidden, so audio and timers can continue. A detected change to the entry file reloads it through the Explorer's existing folder polling. Reload also refreshes its local resources. Closing the tab releases its preview scope. Closing its containing folder removes access and shows an unavailable view until the folder is opened again. Closed-tab reopen uses the current folder. HTML has no startup tab restoration, editing, Save, recovery record or CLI command.
+Explorer and Command Center open `.html` and `.htm` from an opened folder in an ordinary task tab. Opening the same path selects that tab. The shared tab menu provides Reload, Open in browser and View full screen. The [title strip toggle](#tab-full-screen-2037) enters and exits full screen and stays visible in both modes. The frame keeps its state while hidden, so audio and timers can continue. A detected change to the entry file reloads it, through the Explorer's folder polling inside favorites and otherwise when the window becomes active again. Reload also refreshes its local resources. The tab keeps the favorite it was opened from as the base of the Host's hidden-name and link checks until it closes. Removing that folder from favorites or opening an ancestor that absorbs it leaves the tab, its preview address, Reload, Open in browser and scope renewal unchanged. Closing the tab releases its preview scope. Closed-tab reopen uses the current folder. HTML has no startup tab restoration, editing, Save, recovery record or CLI command.
 
 The iframe executes scripts, loads network and relative resources, and permits forms, browser popups and downloads within browser policy. Local HTML links can navigate the frame. Markdown links do not open the Litzio editor. The static server accepts GET and HEAD. External HTTP(S) popups go to the system browser in Desktop. Script-created blank popups, cross-origin JavaScript dialogs and Desktop viewer-specific find or zoom are unavailable. Standard browser find and zoom remain browser-owned. The frame uses the authored document's styles. [Host isolation and storage](filesystem-host-boundary-v1.md#active-html-preview-2115).
 
