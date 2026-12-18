@@ -1753,7 +1753,12 @@ function folderWatchThreads(t: TestContext) {
   });
   const terminate = t.mock.method(Worker.prototype, "terminate");
   t.after(() => Promise.all(threads.map(thread => thread.terminate())));
-  return { threads, listening, released: () => new Set(terminate.mock.calls.map(call => call.this)).size };
+  function released() {
+    // A real lease from an earlier test can expire while these mock timers are active.
+    const terminated = new Set(terminate.mock.calls.map(call => call.this));
+    return threads.filter(thread => terminated.has(thread)).length;
+  }
+  return { threads, listening, released };
 }
 
 test("folder notifications distinguish identities that collide as numbers", t => {
