@@ -604,7 +604,6 @@ function EditorApp() {
   const queuedOpens = useRef(Promise.resolve());
   const openQueuedFileRef = useRef(openQueuedFile);
   openQueuedFileRef.current = openQueuedFile;
-  // Restore folder context before opening tabs, including their bibliography resources.
   const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current).map(owner => {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
     return { path, accept: (revision: string | null) => owner.observeRevision(revision, expected) };
@@ -964,7 +963,7 @@ function EditorApp() {
     sessions, setTabs, navigate, placeTab, rememberTabs, setRecoveryReview, refreshRecovery,
   });
   useHostTabRestore({
-    memory: tabMemory, folders, desktop, addInitial, detached,
+    memory: tabMemory, desktop, addInitial, detached,
     refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate,
     setError, operationRef, setOperation,
   });
@@ -1753,7 +1752,7 @@ function EditorApp() {
         openPdf(pdfRoot);
         return "";
       }
-      const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, folders.rootOf(requestedPath), request.controller.signal);
+      const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, request.controller.signal);
       if (!opens.isCurrent(request)) return null;
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
       guard?.check(next.path);
@@ -1869,8 +1868,7 @@ function EditorApp() {
       const client = explorer?.client ?? getHostClient();
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
-      const root = explorer?.root ?? folders.rootOf(path);
-      const file = await createDocumentRequests(client).requestDocument("PUT", path, root);
+      const file = await createDocumentRequests(client).requestDocument("PUT", path);
       if (!await focusDetachedDocument(client, file.path)) {
         acceptFile(file, client, navigation.focused);
         if (explorer) {

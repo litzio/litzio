@@ -2,13 +2,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { BIBLIOGRAPHY_LIMITS, type BibliographySource } from "@litzio/core";
 import { decodeUtf8, textRevision } from "@litzio/file-commit";
-import { RootAccess, type FileAccess } from "./file-access.ts";
+import { accessPath, inside, type FileAccess } from "./file-access.ts";
+import { documentReadRoot, mediaBoundary } from "./document-path.ts";
 
-/** Read-only dependency I/O shared by CLI and all stateless Hosts. */
+/** Read-only dependency I/O shared by CLI and all stateless Hosts.
+ * The boundary is the document read root shared with relative media, within the Host's policy.
+ * Only the CLI passes an explicit `root`; Hosts never take one from a request. */
 export function readBibliographySources(documentPath: string, declarations: readonly string[], access: FileAccess = null, root?: string): BibliographySource[] {
-  let boundary: RootAccess;
-  try { boundary = access ?? new RootAccess([root ?? path.dirname(path.resolve(documentPath))]); boundary.resolve(documentPath); }
+  const document = path.resolve(documentPath);
+  let boundary: ReturnType<typeof mediaBoundary>;
+  try { boundary = mediaBoundary(accessPath(document, access), access, root ?? documentReadRoot(document, access)); }
   catch { return declarations.map(source => ({ source, status: "error", code: "bibliography-unreadable" })); }
+  const admit = (target: string) => {
+    if (!inside(boundary.folder, target) || !boundary.containsReal(target)) throw new Error("outside the bibliography boundary");
+    return accessPath(target, access);
+  };
   let total = 0;
   return declarations.map((source, index): BibliographySource => {
     const error = (code: "bibliography-unreadable" | "bibliography-invalid" | "bibliography-limit" | "bibliography-changed"): BibliographySource => ({ source, status: "error", code });
@@ -17,7 +25,7 @@ export function readBibliographySources(documentPath: string, declarations: read
     if (!source.endsWith(".bib") || source.startsWith("/") || /[\\:\u0000-\u001f]/u.test(source)) return error("bibliography-unreadable");
     let fd: number | undefined;
     try {
-      const target = boundary.resolve(path.resolve(path.dirname(documentPath), source));
+      const target = admit(path.resolve(path.dirname(document), source));
       const real = fs.realpathSync(target);
       fd = fs.openSync(target, "r");
       const before = fs.fstatSync(fd, { bigint: true });
@@ -27,7 +35,7 @@ export function readBibliographySources(documentPath: string, declarations: read
       let length = 0;
       while (length < buffer.length) { const n = fs.readSync(fd, buffer, length, buffer.length - length, null); if (!n) break; length += n; }
       const after = fs.fstatSync(fd, { bigint: true });
-      const current = fs.statSync(boundary.resolve(target), { bigint: true });
+      const current = fs.statSync(admit(target), { bigint: true });
       if (BigInt(length) !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs ||
           current.dev !== before.dev || current.ino !== before.ino || current.size !== after.size || current.mtimeMs !== after.mtimeMs || current.ctimeMs !== after.ctimeMs || fs.realpathSync(target) !== real) return error("bibliography-changed");
       total += length;

@@ -8,8 +8,8 @@
 
 Bibliography reads reuse the shared stateless Host and existing Root checks through the dedicated
 `/api/bibliography` endpoint. Only declarations of an admitted, revision-matched document are read;
-resource errors do not block Markdown Save. The local per-document folder context, HTTP fixed Root
-union, limits and snapshot policy are specified in [Citations v1](citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b).
+resource errors do not block Markdown Save. The document read rule shared with relative media,
+limits and snapshot policy are specified in [Citations v1](citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b).
 
 검증 이력은 [별도 기록](../reviews/filesystem-host-boundary-history-2026-11.md)에 보존한다.
 
@@ -185,7 +185,7 @@ Markdown의 `image.svg`, `assets/image.svg`, `./image.svg` 같은 상대 media�
 
 정상 경로는 segment별 URL encoding으로 `/` 구분자를 유지한다. leading `./`를 제외한 literal `.`·`..` segment가 있으면 전체 경로를 인코딩하여 browser가 `/document/` 밖으로 정규화하지 못하게 한다. 단독 `.`·`..`는 요청에만 trailing slash를 붙여 `.%2F`·`..%2F`로 전달한다. Host의 기존 single decode와 `resolveMediaPath`가 원래와 같은 위치로 resolve하거나 거부한다. `%2e` 같은 입력 문자는 추가 인코딩되어 기존 encoded-traversal 검사에 도달한다. Vite·HTTP·Desktop은 같은 handler를 사용하며 읽기 요청은 저장 문자열을 바꾸지 않는다. Encoded slash를 막는 proxy는 dot-segment 요청을 Host 전에 거부할 수 있으나 정상 이미지 경로에는 encoded slash가 생기지 않는다.
 
-Host는 저장 문서의 디렉터리를 기준으로 상대 media를 해석하고 한 단계 위 디렉터리와 그 하위에서 읽는다. 예를 들어 `project/docs/guide.md`의 `../assets/x.png`는 즐겨찾기를 추가하거나 빼도 같은 `project/assets/x.png`를 가리킨다. Editor는 문서 경로만 보내고 열린 폴더를 경계로 전달하지 않는다. 복구·다시 열기와 다른 이름으로 저장 뒤에도 해당 문서 경로를 쓴다.
+Host는 저장 문서의 디렉터리를 기준으로 상대 media를 해석하고 한 단계 위 디렉터리와 그 하위에서 읽는다. 예를 들어 `project/docs/guide.md`의 `../assets/x.png`는 즐겨찾기를 추가하거나 빼도 같은 `project/assets/x.png`를 가리킨다. Editor는 문서 경로만 보내고 열린 폴더를 경계로 전달하지 않는다. 복구·다시 열기와 다른 이름으로 저장 뒤에도 해당 문서 경로를 쓴다. [참고문헌 `.bib` 읽기](citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b)도 이 기준을 쓴다.
 
 상위 디렉터리가 볼륨·공유 최상단이거나 문서가 속한 Host 허용 Root 밖이면 문서 디렉터리까지만 허용한다. 디렉터리 링크로 논리 경로의 부모와 실제 부모가 다를 때도 같다. 정규화한 경로와 링크를 따라간 실제 위치 모두 경계 안에 있어야 한다. 다른 허용 Root로의 이탈, 절대·드라이브 상대 경로와 중복 인코딩을 이용한 우회를 거부한다.
 

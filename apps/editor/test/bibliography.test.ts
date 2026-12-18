@@ -22,29 +22,35 @@ function fixture(t: TestContext) {
   return { base, root, chapter, outside, document, bib };
 }
 
-test("bibliography local default, explicit common folder and fixed HTTP Root union remain distinct", t => {
-  const { root, document, outside, bib } = fixture(t);
-  assert.equal(readBibliographySources(document, ["../refs.bib"])[0].status, "error");
-  const local = readBibliographySources(document, ["../refs.bib"], null, root)[0];
+test("bibliography reads one parent above the document within the Host, independent of opened folders", t => {
+  const { base, root, chapter, document, outside, bib } = fixture(t);
+  // Standalone local read: the document rule, not a remembered Sidebar folder.
+  const local = readBibliographySources(document, ["../refs.bib"])[0];
   assert.equal(local.status, "ok");
   assert.equal(local.status === "ok" && local.text, bib);
-  assert.equal(readBibliographySources(document, ["../../outside/refs.bib"], null, root)[0].status, "error");
-  const http = new RootAccess([root, outside]);
-  assert.equal(readBibliographySources(document, ["../../outside/refs.bib"], http, path.dirname(document))[0].status, "ok");
-  assert.equal(readBibliographySources(document, ["../refs.bib"], new RootAccess([root]), outside)[0].status, "ok");
-  assert.equal(readBibliographySources(document, ["../../outside/refs.bib"], new RootAccess([root]), outside)[0].status, "error");
+  assert.equal(readBibliographySources(document, ["../../outside/refs.bib"])[0].status, "error", "two levels up stays outside");
+  // A wide or multi-root Host narrows the document rule but never widens it.
+  for (const http of [new RootAccess([base]), new RootAccess([root, outside])]) {
+    assert.equal(readBibliographySources(document, ["../refs.bib"], http)[0].status, "ok");
+    assert.equal(readBibliographySources(document, ["../../outside/refs.bib"], http)[0].status, "error");
+  }
+  assert.equal(readBibliographySources(document, ["../refs.bib"], new RootAccess([chapter]))[0].status, "error", "a narrower --root stays the limit");
+  assert.equal(readBibliographySources(document, ["../refs.bib"], new RootAccess([outside]))[0].status, "error", "the document itself must be inside --root");
+  // Only the CLI names an explicit common folder.
+  assert.equal(readBibliographySources(document, ["../../outside/refs.bib"], null, base)[0].status, "ok");
+  assert.equal(readBibliographySources(document, ["../refs.bib"], null, chapter)[0].status, "error");
   assert.equal(readBibliographySources(document, ["../refs.bib"], null, outside)[0].status, "error", "document must also be inside the boundary");
 });
 
 test("bibliography rejects junction escapes, replaced Roots, directories, invalid UTF-8 and absolute declarations", t => {
   const { root, chapter, outside, document } = fixture(t);
   fs.symlinkSync(outside, path.join(root, "linked"), process.platform === "win32" ? "junction" : "dir");
-  assert.equal(readBibliographySources(document, ["../linked/refs.bib"], null, root)[0].status, "error");
+  assert.equal(readBibliographySources(document, ["../linked/refs.bib"])[0].status, "error");
   fs.writeFileSync(path.join(chapter, "invalid.bib"), Buffer.from([0xff, 0xfe]));
   assert.deepEqual(readBibliographySources(document, ["invalid.bib"])[0], { source: "invalid.bib", status: "error", code: "bibliography-invalid" });
   fs.mkdirSync(path.join(chapter, "directory.bib"));
   assert.equal(readBibliographySources(document, ["directory.bib"])[0].status, "error");
-  assert.equal(readBibliographySources(document, [path.join(outside, "refs.bib")], null, root)[0].status, "error");
+  assert.equal(readBibliographySources(document, [path.join(outside, "refs.bib")])[0].status, "error");
   const pinned = new RootAccess([root]);
   fs.renameSync(root, root + "-old"); fs.mkdirSync(root);
   fs.mkdirSync(chapter); fs.writeFileSync(document, "replacement"); fs.writeFileSync(path.join(root, "refs.bib"), "replacement");
@@ -77,14 +83,14 @@ test("bibliography detects mutation and path replacement during the bounded desc
     if (!changed) { changed = true; fs.appendFileSync(target, "\n% external change\n"); }
     return count;
   });
-  assert.deepEqual(readBibliographySources(document, ["../refs.bib"], null, root)[0], { source: "../refs.bib", status: "error", code: "bibliography-changed" });
+  assert.deepEqual(readBibliographySources(document, ["../refs.bib"])[0], { source: "../refs.bib", status: "error", code: "bibliography-changed" });
   t.mock.restoreAll(); changed = false;
   t.mock.method(fs, "readSync", (...args: Parameters<typeof fs.readSync>) => {
     const count = Reflect.apply(originalRead, fs, args);
     if (!changed) { changed = true; fs.renameSync(target, target + ".old"); fs.copyFileSync(target + ".old", target); }
     return count;
   });
-  assert.deepEqual(readBibliographySources(document, ["../refs.bib"], null, root)[0], { source: "../refs.bib", status: "error", code: "bibliography-changed" });
+  assert.deepEqual(readBibliographySources(document, ["../refs.bib"])[0], { source: "../refs.bib", status: "error", code: "bibliography-changed" });
 });
 
 // The browser covers successful Save refresh. Guard failed/stale reads without undoing a Save.
@@ -93,10 +99,10 @@ test("bibliography refresh uses only the saved document revision and degrades fa
   const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
     const query = new URL(url, "http://localhost");
     assert.equal(query.pathname, "/api/bibliography");
-    assert.deepEqual([...query.searchParams], [["path", "paper.md"], ["revision", "saved-revision"], ["root", "allowed-folder"]]);
+    assert.deepEqual([...query.searchParams], [["path", "paper.md"], ["revision", "saved-revision"]], "the Sidebar sends no read boundary");
     return Response.json({ revision: "different-revision", sources: [{ source: "refs.bib", status: "ok", text: "stale" }] });
   });
-  assert.deepEqual(await requestBibliography("paper.md", "saved-revision", ["refs.bib"], "allowed-folder"), failed);
+  assert.deepEqual(await requestBibliography("paper.md", "saved-revision", ["refs.bib"]), failed);
   fetch.mock.mockImplementation(async () => { throw new Error("connection lost"); });
   assert.deepEqual(await requestBibliography("paper.md", "saved-revision", ["refs.bib"]), failed);
   const calls = fetch.mock.calls.length;
@@ -108,7 +114,7 @@ test("bibliography refresh uses only the saved document revision and degrades fa
     init.signal.throwIfAborted();
     throw new Error("Expected cancellation");
   });
-  const cancelled = requestBibliography("paper.md", "saved-revision", ["refs.bib"], undefined, controller.signal);
+  const cancelled = requestBibliography("paper.md", "saved-revision", ["refs.bib"], controller.signal);
   const reason = new Error("Comparison closed"); controller.abort(reason);
   await assert.rejects(cancelled, reason);
 });

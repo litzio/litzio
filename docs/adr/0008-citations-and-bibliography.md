@@ -1,6 +1,7 @@
 # ADR-0008: 인용·참고문헌 표현 방식 결정안
 
 - Status: Accepted
+- Amended by: [#2662 소유자 결정 (2026-12-18)](https://github.com/litzio/litzio/issues/2662) — 참고문헌 읽기 경계와 CLI 기본값을 상대 미디어와 같은 문서 기준으로.
 - Last verified: 2026-10-22 (단위 A·B의 구현 계약·검증은 [Citations](../design/citations-v1.md). 아래 2026-10-20 실험은 당시 근거로 보존).
 - Authority: 승인된 product and architectural decision. 단위 A·B·C는 [Citations](../design/citations-v1.md)에 구현되었으며 단위 D는 각각 별도 결정이다. [AGENTS.md](../../AGENTS.md), [ADR-0002](0002-document-persistence-semantic-ownership.md), [ADR-0006](0006-native-document-boundary.md)가 우선한다. 현재 지원은 [Native document support](../design/document-support-v1.md)를 따른다.
 - Decision date: 2026-10-20
@@ -53,6 +54,7 @@ bibliography:
 - **Vite·Desktop에 제안하는 bibliography 경계:** 문서를 열 때 선택한 폴더를 해당 문서의 의존 파일 읽기 범위로 명시적으로 전달한다. Host는 요청마다 그 폴더의 정규화·real path와 문서/대상의 포함 관계를 검사한다. 선택 폴더 없이 시작 인자로 연 문서 등은 문서 directory가 기본 경계다. 상위 공용 `.bib`를 쓰려면 사용자가 공통 상위 폴더를 열어야 한다. 폴더를 바꿔도 기존 탭의 읽기 경계는 조용히 확대하지 않으며, 재열기로 새 범위를 선택한다. 이 문서별 context 전달은 새 구현 사항이고, 현재 local Host 전체를 sandbox로 바꾼다는 주장은 아니다. Host는 stateless 요청 검사를 유지한다.
 - **HTTP:** 기존 고정 Root allowlist의 합집합이 의존 파일 접근 경계다. 선택된 sidebar folder가 하위 폴더여도 `../refs.bib`의 정규화 경로와 real path가 허용 Root 안이면 읽을 수 있다. Browser가 보낸 폴더 값으로 HTTP 권한을 확대하지 않는다. 문서와 대상 모두 기존 `RootAccess` 검사를 통과해야 하며, Root 교체·경계 밖 symlink/junction은 거부한다.
 - **Host Root가 없는 CLI:** 기본은 문서 directory다. 상위 공용 파일을 허용하려면 명시적인 `--bibliography-root <directory>` 같은 I/O 옵션으로 공통 상위 폴더를 지정한다(이름은 구현 계약에서 확정). 문서와 대상 모두 그 경계 안이어야 한다. cwd·Git root·상위 폴더를 자동 탐색해 권한을 추론하지 않는다. 옵션은 해당 실행의 check/inspect/편집 등 같은 리소스 분석에 일관되게 적용하고, Core semantic이나 문서 Frontmatter에 OS Root를 저장하지 않는다.
+- 위 Vite·Desktop·HTTP 경계와 CLI 기본값은 [2026-12-18 개정](#amendment-2026-12-18--참고문헌-읽기-경계-2662)이 대체한다.
 - 모든 경우 `..` 자체가 금지 사유는 아니다. 경로 정규화 후의 경계 이탈, symlink/junction real path 탈출, 금지된 절대·원격 경로를 거부한다. 기존 이미지의 문서 directory 제한은 그대로이며 bibliography 때문에 media 접근을 넓히지 않는다.
 - 공유 Host handler를 재사용할 새 읽기 경로가 필요하다. 기존 document endpoint가 `.bib`를 이미 읽는다고 가정하거나, media endpoint로 임의 텍스트를 우회 제공하지 않는다. Browser는 Host가 전달한 text/status를 받는다.
 - 한 번의 분석은 선언 순서대로 읽은 불변 source snapshot을 사용한다. 파일마다 읽기 결과·revision을 구분하고, 읽는 도중 변경이 감지되면 재시도 또는 명시적 실패를 반환한다. 여러 외부 writer 사이의 원자 snapshot은 보장하지 않는다.
@@ -354,3 +356,7 @@ citeproc 미채택·상위 상대 경로·세 role 수용을 포함한 위 결�
 3. **Host context·리소스 한도:** local Host의 문서별 읽기 폴더 전달과 재열기 UX, CLI 옵션명, 파일 수·바이트·항목 수 한도·오류 위치·읽는 중 변경 검출은 B 구현 계약에서 구체화한다. HTTP의 고정 Root 정책을 변경하지 않는다.
 4. **후속 의미 확장:** narrative 저자 자동 출력·locator/prefix/suffix/partial·스타일 선택은 별도 요구와 보존 근거가 필요하다. style 엔진은 라이선스와 함께 별도 결정한다.
 5. **실제 제품 검증:** Browser/Node 동일 출력, 접근성·큰 bibliography 성능, HTTP/Windows Desktop의 상위 파일 성공·Root 탈출 거부, Save → Reload·복사/붙여넣기는 미검증이다. 당시 A/B/C의 완료 조건이다. 현재 A·B 실행 결과와 미검증 플랫폼은 Citations 계약을 따른다.
+
+## Amendment 2026-12-18 — 참고문헌 읽기 경계 (#2662)
+
+결정 2의 Vite·Desktop 폴더 맥락, HTTP 고정 Root 합집합과 CLI 기본 문서 directory 대신, `.bib` 읽기는 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)와 같은 문서 기준을 쓴다. 저장 문서 폴더의 한 단계 위까지이며 볼륨·공유 최상단으로 올라가지 않고, 수동 HTTP Host의 `--root`와 운영자 허용 Root는 그 안의 추가 상한이다. 다른 허용 Root는 후보가 아니다. 열린 폴더는 경계가 아니므로 Editor는 폴더 맥락을 보내거나 탭·복구 기록에 남기지 않는다. CLI는 `--bibliography-root`를 생략하면 같은 기준을 쓰고, 지정하면 그 폴더가 경계다. 선언 형식·한도·읽는 중 변경 검출과 저장을 막지 않는 경고는 그대로다. 세부는 [Citations](../design/citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b)를 따른다.

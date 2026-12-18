@@ -209,8 +209,8 @@ requests, but a direct client can construct accepted headers. They do not authen
 
 Bibliography reads reuse the shared stateless Host and existing Root checks through the dedicated
 `/api/bibliography` endpoint. Only declarations of an admitted, revision-matched document are read;
-resource errors do not block Markdown Save. The local per-document folder context, HTTP fixed Root
-union, limits and snapshot policy are specified in [Citations v1](citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b).
+resource errors do not block Markdown Save. The document read rule shared with relative media,
+limits and snapshot policy are specified in [Citations v1](citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b).
 
 Enabled plugins run in Host-owned Node children. Code screens are served by the target Host; registration, trust, settings, secrets and reload follow [the plugin runtime contract](plugin-stage1-v1.md) and [screen code contract](plugin-screens-v1.md).
 
