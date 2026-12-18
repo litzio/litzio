@@ -31,7 +31,7 @@ test('plugin packages retain their consumers without full lifecycle or layout co
       assert.deepEqual(docs, { ...plugin, browser: false, http: false, desktop: false, windowsUnit: false }, `${eventName}: plugin docs`);
     }
     for (const file of files) {
-      const jobs = { ...plugin, desktop: eventName !== 'pull_request' };
+      const jobs = { ...plugin, desktop: eventName !== 'pull_request', windowsUnit: eventName !== 'pull_request' };
       assert.deepEqual(await executionPolicy(eventName, payload, { git: () => `${file}\0` }),
         { ...jobs, reused: false }, `${eventName}: ${file}`);
       for (const input of inputs) {
@@ -40,7 +40,7 @@ test('plugin packages retain their consumers without full lifecycle or layout co
         assert.deepEqual(selectJobs(eventName, [file, input]), union, `${eventName}: ${file} + ${input}`);
       }
     }
-    assert.deepEqual(selectJobs(eventName, files), { ...plugin, desktop: eventName !== 'pull_request' });
+    assert.deepEqual(selectJobs(eventName, files), { ...plugin, desktop: eventName !== 'pull_request', windowsUnit: eventName !== 'pull_request' });
   }
 });
 test('merge_group payloads apply the same path rules as PRs to the entire group diff', async () => {
@@ -74,7 +74,7 @@ test('merge_group payloads apply the same path rules as PRs to the entire group 
       return paths.join('\0') + '\0';
     };
     assert.deepEqual(await executionPolicy('merge_group', event, { git }), jobs);
-    assert.deepEqual(selectJobs('pull_request', paths), { ...selectJobs('merge_group', paths), desktop: false });
+    assert.deepEqual(selectJobs('pull_request', paths), { ...selectJobs('merge_group', paths), desktop: false, windowsUnit: false });
   }
   assert.deepEqual(await executionPolicy('merge_group', event, { git: () => { throw new Error('missing history'); } }), full);
   assert.deepEqual(await executionPolicy('merge_group', { merge_group: { base_sha: '--bad', head_sha: sha } }), full);
@@ -110,11 +110,11 @@ test('only audited policy tooling skips product jobs, with mixed changes taking 
       const { reused, ...jobs } = full;
       // smartquotes has its own narrower dependency rule.
       assert.deepEqual(selectJobs(eventName, [...policyPaths, file]),
-        { ...jobs, desktop: eventName !== 'pull_request', smartquotes: selectJobs(eventName, [file]).smartquotes }, file);
+        { ...jobs, desktop: eventName !== 'pull_request', windowsUnit: eventName !== 'pull_request', smartquotes: selectJobs(eventName, [file]).smartquotes }, file);
     }
     assert.equal(selectJobs(eventName, [...policyPaths, 'test/fixture.md']).quality, true,
       'test Markdown retains product quality');
-    assert.deepEqual(selectJobs(eventName, []), { ...selectJobs('push', policyPaths), desktop: eventName !== 'pull_request' });
+    assert.deepEqual(selectJobs(eventName, []), { ...selectJobs('push', policyPaths), desktop: eventName !== 'pull_request', windowsUnit: eventName !== 'pull_request' });
   }
   assert.deepEqual(selectJobs('push', policyPaths), selectJobs('workflow_dispatch', policyPaths));
 });
@@ -146,6 +146,12 @@ test('HTTP retains Linux package coverage and defers Windows coverage to the que
     assert.ok(jobs.http.steps.some(step => step.run === run && !step.if));
   }
   assert.ok(jobs.http.steps.some(step => step.run === 'pnpm browser:test ${{ matrix.scenarios }}' && !step.if));
+  const windows = jobs['http-windows'];
+  assert.deepEqual(windows.strategy.matrix.include.map(entry => entry.group).sort(), ['host', 'plugins']);
+  assert.ok(windows.steps.some(step => step.run === 'pnpm --filter @litzio/cli package' && !step.if));
+  assert.deepEqual(windows.steps.filter(step => step.run === 'pnpm --filter @litzio/cli test:packaged')
+    .map(step => step.if), ["matrix.group == 'host'"]);
+  assert.ok(windows.steps.some(step => step.run === 'pnpm browser:test ${{ matrix.scenarios }}' && !step.if));
   for (const os of ['ubuntu-latest', 'windows-latest']) {
     const groups = (os === 'ubuntu-latest' ? jobs.http : jobs['http-windows']).strategy.matrix.include.filter(entry => entry.os === os);
     assert.deepEqual(groups.flatMap(entry => entry.scenarios.split(' ')).sort(), [...HTTP_SCENARIOS].sort(),
@@ -165,7 +171,7 @@ test('Core changes select Editor browser consumers without broadening other jobs
   for (const event of ['pull_request', 'merge_group']) {
     for (const file of paths) {
       assert.deepEqual(selectJobs(event, [file]),
-        { ...jobs, desktop: event !== 'pull_request' }, `${event}: ${file}`);
+        { ...jobs, desktop: event !== 'pull_request', windowsUnit: event !== 'pull_request' }, `${event}: ${file}`);
     }
   }
 });
@@ -556,20 +562,21 @@ test('packaged regression changes select Windows HTTP on PRs without enabling De
   assert.match(ci.jobs['quality-and-browser'].steps[0].env.HTTP_WINDOWS_SELECTED,/prWindowsPackaged/);
 });
 
-// Windows units protect the same product consumers on PRs before queue admission.
-test('Windows units run before queue admission without enabling PR packaging', () => {
+test('Windows units cover product changes in the queue and main fallback only', () => {
   for (const paths of [undefined, [], ['packages/plugin-sdk/src/index.ts'],
     ['packages/core/src/write.ts'], ['packages/file-commit/src/index.ts'],
     ['packages/cli/src/cli.ts'], ['apps/editor/server/plugins/plugin-host.ts'],
     ['apps/editor/shared/assistant.ts'], ['apps/desktop/src/main.ts'],
     ['pnpm-lock.yaml'], ['unknown/new-input']]) {
     const pr = selectJobs('pull_request', paths);
-    assert.equal(pr.windowsUnit, true);
+    assert.equal(pr.windowsUnit, false);
+    assert.equal(selectJobs('push', paths).windowsUnit, true);
     assert.equal(pr.desktop, false);
     assert.equal(selectJobs('merge_group', paths).windowsUnit, true);
   }
   for (const paths of [['docs/test/README.md'], ['scripts/issues.mjs'],
     ['packages/plugin-sdk/README.md']]) {
+    assert.equal(selectJobs('merge_group', paths).windowsUnit, false);
     assert.equal(selectJobs('pull_request', paths).windowsUnit, false);
   }
   const { jobs } = workflow();
