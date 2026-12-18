@@ -3,9 +3,8 @@ import { i18n } from "../i18n.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../components/ui/dialog.tsx";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { browseInsideRoots } from "../shell/folder-requests.ts";
+import { browseHostFolder } from "../shell/folder-requests.ts";
 import { splitDocumentPath } from "../shell/document-path.ts";
-import { isScreenPath } from "../views/screen-path.ts";
 import { fileActionMatchDepth } from "../../shared/plugin-file-actions.ts";
 import { useRef, useState } from "react";
 import { getHostClient, sameHostAddress, type HostClient } from "../host-client.ts";
@@ -67,19 +66,17 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
         const saved = await memory({ ...source, reader: reader.operation }, "get");
         if (!current()) return;
         if (saved.definition && mode !== "change") return read(reader);
-        const candidate = saved.definition ?? saved.candidate;
-        const selected = candidate && isScreenPath(candidate, roots) ? candidate : undefined;
+        const selected = saved.definition ?? saved.candidate;
         const directory = selected ? splitDocumentPath(selected).directory : file.directory;
         const reason = saved.reason === "reader-changed" ? i18n.t("Reader changed") :
           saved.reason === "source-changed" ? i18n.t("Log changed") :
           saved.reason ? i18n.t("Definition changed or unavailable") : "";
         show(<FolderDialog open choose="file" selectOnly browseOnly extensions={[extension]}
           title={[i18n.t("Choose definition file"), file.name, reason].filter(Boolean).join(" · ")}
-          initialFile={selected} initialPath={isScreenPath(directory, roots, true) ? directory : roots[0] ?? ""}
-          recent={[]} allowedRoots={roots}
+          initialFile={selected} initialPath={directory} recent={[]}
           places={async () => roots.map(path => ({ kind: "root" as const, name: splitDocumentPath(path).name, path }))}
           browse={async path => {
-            const listing = await browseInsideRoots(roots, path, client);
+            const listing = await browseHostFolder(path, "all", client);
             return { ...listing, entries: listing.entries.filter(e => e.kind === "folder" ||
               fileActionMatchDepth({ extensions: [extension] }, e.path)) };
           }}
