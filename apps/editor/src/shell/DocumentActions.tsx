@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { operationText, type Operation } from "../operation.ts";
 import type { ReactNode, Ref } from "react";
-import { ArrowLeftRight, ArrowLeftToLine, Check, Circle, Copy, Ellipsis, ExternalLink, FileDiff, FilePenLine, LoaderCircle, Maximize, PanelRight, PanelRightOpen, RotateCcw, StretchHorizontal, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, ArrowLeftToLine, Check, Circle, Copy, Ellipsis, ExternalLink, FileDiff, FilePenLine, FolderOpen, LoaderCircle, Maximize, PanelRight, PanelRightOpen, RotateCcw, StretchHorizontal, TriangleAlert } from "lucide-react";
 import { ChoiceGroup } from "@/components/ui/choice-group.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
@@ -72,6 +72,7 @@ type DocumentActionsProps = PluginFileMenuProps & {
   reloadDisabled?: boolean;
   /** Copies the document's full path, for use in other tools. */
   onCopyPath?(): void;
+  onRevealFile?(path: string): void;
   fileActionsRef?: Ref<HTMLButtonElement>;
   /** Whether the outline panel is shown. */
   outline?: boolean;
@@ -93,7 +94,7 @@ type DocumentActionsProps = PluginFileMenuProps & {
 export function DocumentActions({
   documentPath, textMode, markdownText, hideViewControls, wide, onToggleWide, status, unsaved = false, draftNotice = "", view, viewDisabled, onViewChange, saveDisabled,
   onSave, onCompare, compareDisabled, normalizationPending, normalizationDetail, normalizedLineCount = 0,
-  onReload, reloadDisabled, onCopyPath, fileActionsRef, pluginActions, onOpenPluginFile, onFullscreen,
+  onReload, reloadDisabled, onCopyPath, onRevealFile, fileActionsRef, pluginActions, onOpenPluginFile, onFullscreen,
   outline, onToggleOutline, outlineToggleRef, compact = false, onOpenRight, onMove, openRightDisabled, moveDisabled, onManageHighlights, onMoveToWindow, onReturnToMain, windowMoveDisabled,
 }: DocumentActionsProps) {
   useTranslation();
@@ -181,6 +182,10 @@ export function DocumentActions({
                 <FileDiff aria-hidden="true" />{i18n.t("Changes before saving")}</DropdownMenuItem> : null}
               <DropdownMenuItem onClick={onReload} disabled={reloadDisabled}>
                 <RotateCcw aria-hidden="true" />{i18n.t("Reload")}</DropdownMenuItem>
+              {onRevealFile && documentPath ? (
+                <DropdownMenuItem onClick={() => onRevealFile(documentPath)} disabled={reloadDisabled}>
+                  <FolderOpen aria-hidden="true" />{i18n.t("Open in File Explorer")}</DropdownMenuItem>
+              ) : null}
               {onCopyPath ? (
                 <DropdownMenuItem onClick={onCopyPath} disabled={!documentPath || reloadDisabled}>
                   <Copy aria-hidden="true" />{i18n.t("Copy path")}</DropdownMenuItem>

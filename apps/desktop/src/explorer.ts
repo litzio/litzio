@@ -1,59 +1,76 @@
-import { realpathSync, statSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { RootAccess } from "../../editor/server/file-access.ts";
 import { assertUnicode } from "@litzio/file-commit";
+import { directoryIdentity } from "../../editor/server/file-access.ts";
+import type { FolderResponse } from "../../editor/shared/document-protocol.ts";
+import { fileIdentity, validFileStem } from "../../editor/shared/file-operations.ts";
+import { powershell } from "./windows-environment.ts";
 
-function localPath(value: unknown, kind: "folder" | "file"): string {
+type Kind = "folder" | "file";
+
+function localPath(value: unknown, kind: Kind): string {
   if (typeof value !== "string" || !value || value !== value.trim() || !path.isAbsolute(value) ||
-      /^[\\/]{2}/.test(value) || value.includes("\0") ||
-      (process.platform === "win32" && value.replace(/^[a-z]:/i, "").includes(":"))) {
+      /^[\\/]{2}/.test(value) || value.includes("\0") || value.split(path.sep).includes("..") ||
+      (process.platform === "win32" && (!/^[a-z]:[\\/]/i.test(value) ||
+        !value.slice(3).split(/[\\/]/).every(part => !part || validFileStem(part))))) {
     throw new Error(`Invalid local ${kind} path.`);
   }
   assertUnicode(value);
-  const real = realpathSync(value);
-  const invalidTarget = kind === "folder" ? "Not a local directory." : "Not a local regular file.";
-  if (/^[\\/]{2}/.test(real)) throw new Error(invalidTarget);
-  const stat = statSync(real);
-  if (kind === "folder" ? !stat.isDirectory() : !stat.isFile()) throw new Error(invalidTarget);
-  return real;
+  return path.resolve(value);
 }
 
-/** Only roots successfully listed by this Desktop Host can become opened roots. */
-export class ExplorerFolders {
-  private readonly listed = new Map<string, RootAccess | null>();
-  private opened: RootAccess[] = [];
+// Check mapped drives before touching any directory. Walk from the drive down so
+// even a junction pointing at a network location is refused before descent.
+async function checkWindowsPath(target: string, kind: Kind) {
+  const result = await powershell(String.raw`
+$ErrorActionPreference = 'Stop'
+$target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd()))
+$current = [IO.Path]::GetPathRoot($target)
+if ([IO.DriveInfo]::new($current).DriveType -notin 'Fixed','Removable','CDRom','Ram') { return }
+foreach ($part in $target.Substring($current.Length).Split('\')) {
+  if ($part) { $current = [IO.Path]::Combine($current, $part) }
+  $attrs = [IO.File]::GetAttributes($current)
+  if ($attrs -band [IO.FileAttributes]::ReparsePoint) { return }
+}
+if ($attrs -band [IO.FileAttributes]::Directory) { 'folder' } else { 'file' }
+`, Buffer.from(target).toString("base64"));
+  if (result !== kind) throw new Error("Expected a local Explorer target without redirection.");
+}
 
-  listedRoot(root: string): void {
-    // A successfully browsed UNC/unavailable root stays browseable but cannot launch the OS.
-    try {
-      localPath(root, "folder");
-      this.listed.set(root, new RootAccess([root]));
-    } catch { this.listed.set(root, null); }
+function inspect(target: string, kind: Kind) {
+  const drive = path.parse(target).root;
+  const chain = [drive];
+  for (const part of target.slice(drive.length).split(path.sep)) {
+    if (part) chain.push(path.join(chain.at(-1)!, part));
   }
-
-  setOpened(roots: unknown): void {
-    if (!Array.isArray(roots) || !roots.every(root => typeof root === "string" && this.listed.has(root))) {
-      throw new Error("Unknown opened folders.");
+  const stats = chain.map(item => {
+    const stat = lstatSync(item, { bigint: true });
+    if (!stat.ino || (item === target && kind === "file" ? !stat.isFile() : !stat.isDirectory())) {
+      throw new Error("Invalid Explorer target.");
     }
-    this.opened = roots.map(root => this.listed.get(root)!).filter((root): root is RootAccess => root !== null);
-  }
+    return stat;
+  });
+  const real = realpathSync.native(target);
+  if (path.relative(target, real) !== "" || /^[\\/]{2}/.test(real)) throw new Error("Redirected Explorer target.");
+  const root = kind === "file" ? path.dirname(real) : real;
+  const rootId = directoryIdentity(stats.at(kind === "file" ? -2 : -1)!);
+  return { real, root, rootId, identity: JSON.stringify(stats.map(fileIdentity)) };
+}
 
-  private target(value: unknown, kind: "folder" | "file"): string {
-    // Validate syntax before doing filesystem I/O, then enforce pinned lexical and real boundaries.
-    const real = localPath(value, kind);
-    const allowed = this.opened.some(root => {
-      try { root.resolve(value as string); root.resolve(real); return true; } catch { return false; }
-    });
-    if (!allowed) throw new Error(`${kind === "folder" ? "Folder" : "File"} is outside the opened folders.`);
-    return real;
+export async function revealInExplorer(value: unknown, kind: Kind,
+  list: (root: string) => Promise<FolderResponse>,
+  currentShell: () => { openPath(folder: string): Promise<string>; showItemInFolder(file: string): void }) {
+  const target = localPath(value, kind);
+  if (process.platform === "win32") await checkWindowsPath(target, kind);
+  const before = inspect(target, kind);
+  const listing = await list(before.root);
+  if (listing.root !== before.root || listing.path !== before.root || listing.rootId !== before.rootId) {
+    throw new Error("Unexpected Explorer folder.");
   }
-
-  showFile(value: unknown, showItem: (file: string) => void): void {
-    showItem(this.target(value, "file"));
-  }
-
-  async open(value: unknown, openPath: (folder: string) => Promise<string>): Promise<void> {
-    const error = await openPath(this.target(value, "folder"));
-    if (error) throw new Error(error);
-  }
+  const after = inspect(target, kind);
+  if (after.real !== before.real || after.identity !== before.identity) throw new Error("Explorer target changed.");
+  const shell = currentShell();
+  if (kind === "file") return shell.showItemInFolder(after.real);
+  const error = await shell.openPath(after.real);
+  if (error) throw new Error(error);
 }

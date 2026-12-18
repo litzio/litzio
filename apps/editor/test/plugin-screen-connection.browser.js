@@ -26,7 +26,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
           resolve(window.litzioDesktop.hostConnection());
         };
       }),
-      setTheme: async () => false, setWindowBackground: async () => {}, setOpenedFolders: async () => {},
+      setTheme: async () => false, setWindowBackground: async () => {},
       onUpdateState: () => () => {}, onRestartCheck: () => () => {}, reportPendingWork: () => {},
     };
   };

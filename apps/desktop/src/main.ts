@@ -24,7 +24,7 @@ import { daemonPort, daemonRpc, processStart, processStartAsync } from "../../ed
 import { repeatLog, shortenPaths } from "../../editor/server/daemon-log.ts";
 import { ResetGuard } from "../../editor/server/reset-guard.ts";
 import { inspectAppReset, localResetLocations, resetHostPaths } from "../../editor/server/app-reset.ts";
-import { ExplorerFolders } from "./explorer.ts";
+import { revealInExplorer } from "./explorer.ts";
 import { firstDocument } from "./first-document.ts";
 import { readPreferences, writePreferences, type Preferences } from "./preferences.ts";
 import { parseChannel, releaseNotesUrl, RELEASE_REPOSITORY, RESTART_CHECK_TIMEOUT_MS } from "./update-policy.ts";
@@ -89,7 +89,7 @@ let cliIntegration: CliIntegration | undefined;
 let daemon: DesktopDaemon;
 let initialConnection: Promise<void>;
 let first: ReturnType<typeof firstDocument>;
-const explorerFolders = new ExplorerFolders();
+let explorerRequest = 0;
 /** Set after the Editor agreed to restart for an update; the installer starts once the window closed. */
 let installing = false;
 let resetting = false;
@@ -402,7 +402,6 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
 }
 
 function registerIpc(): void {
-  let folderRequest = 0;
   const handle = (channel: string, run: (...args: unknown[]) => unknown, allowDetached = false) => {
     ipcMain.handle(channel, (event, ...args) => {
       if (!trusted(event, allowDetached)) throw new Error("Untrusted sender.");
@@ -410,26 +409,6 @@ function registerIpc(): void {
     });
   };
   handle("desktop:capture-plugin-screen", bounds => capturePluginScreen(window!, bounds));
-  handle("desktop:opened-folders", async roots => {
-    if (!Array.isArray(roots) || !roots.every(root => typeof root === "string")) throw new Error("Invalid folders.");
-    const request = ++folderRequest;
-    const verified: string[] = [];
-    let firstError: unknown;
-    for (const root of roots) {
-      try {
-        await daemonRpc(daemon.record, `/api/folder?${new URLSearchParams({ root })}`);
-      } catch (error) {
-        if (request !== folderRequest) return;
-        firstError ??= error;
-        continue;
-      }
-      if (request !== folderRequest) return;
-      explorerFolders.listedRoot(root);
-      verified.push(root);
-    }
-    explorerFolders.setOpened(verified);
-    if (roots.length && !verified.length) throw firstError;
-  });
   handle("desktop:startup", () => first);
   handle("desktop:reset-plan", () => resetPlan());
   handle("desktop:reset-app", (removeFolders, revision) => resetApp(removeFolders, revision));
@@ -471,8 +450,28 @@ function registerIpc(): void {
       (id, provider) => daemonRpc(daemon.record, "/api/assistant/conversations", { action: "provider-log", id, provider }),
       shell.showItemInFolder);
   });
-  handle("desktop:open-folder", folder => explorerFolders.open(folder, target => shell.openPath(target)));
-  handle("desktop:show-file", file => explorerFolders.showFile(file, target => shell.showItemInFolder(target)));
+  const explorer = (kind: "file" | "folder") => (event: IpcMainInvokeEvent, value: unknown) => {
+    if (!trusted(event)) throw new Error("Untrusted sender.");
+    const request = ++explorerRequest;
+    const connection = initialConnection;
+    const record = daemon.record;
+    const frame = event.senderFrame;
+    const current = () => {
+      if (!record?.instanceId || request !== explorerRequest || connection !== initialConnection || record !== daemon.record ||
+          explicitlyStopped || !window || window.isDestroyed() || frame !== event.sender.mainFrame || !trusted(event)) {
+        throw new Error("Stale Explorer request.");
+      }
+      return shell;
+    };
+    return revealInExplorer(value, kind, async root => {
+      await connection;
+      current();
+      const query = new URLSearchParams({ root, metadata: "0" });
+      return daemonRpc(record, `/api/folder?${query}`, undefined, { instanceId: record.instanceId });
+    }, current);
+  };
+  ipcMain.handle("desktop:open-folder", explorer("folder"));
+  ipcMain.handle("desktop:show-file", explorer("file"));
   handle("desktop:open-log-folder", async () => {
     const directory = path.join(app.getPath("userData"), "logs");
     mkdirSync(directory, { recursive: true });
@@ -697,9 +696,10 @@ function createWindow(): void {
     if (isMainFrame) failed(`renderer load failed (${code}): ${description}`);
   });
   created.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) pendingWindowWork = true;
+    if (isMainFrame && !isInPlace) { pendingWindowWork = true; explorerRequest++; }
   });
   created.webContents.on("render-process-gone", (_event, details) => {
+    explorerRequest++;
     pendingWindowWork = true;
     const reason = `renderer exited: ${details.reason} (${details.exitCode})`;
     log(reason);
