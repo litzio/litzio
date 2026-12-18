@@ -2,21 +2,18 @@ import {
   SCREEN_CAPTURE_BASE64_LIMIT, SCREEN_CAPTURE_EDGE, SCREEN_CHECK_LIMIT, SCREEN_MESSAGE_LIMIT,
   captureTooLarge, type ScreenCapture, type ScreenCheck, type ScreenReply,
 } from "../shared/screen-check.ts";
-import path from "node:path";
 import type { OpenFileReceipt } from "../shared/open-file.ts";
 
 // Background browser tabs can throttle the Explorer polling interval to one minute.
 const WINDOW_LEASE_MS = 90_000;
 const validWindowId = (value: unknown): value is string => typeof value === "string" && /^[0-9]+(?:-[0-9]+){3}$/.test(value) && value.length <= 43;
 
-type OpenRoot = { path: string; id: string };
 type WindowScope = {
-  roots: OpenRoot[];
   observedAt: number;
   visibleAt: number;
   fileObservedAt: number;
   fileVisibleAt: number;
-  pending: { receipt: OpenFileReceipt; expiresAt: number; root: OpenRoot }[];
+  pending: { receipt: OpenFileReceipt; expiresAt: number }[];
   check?: { request: ScreenCheck; delivered: boolean; expiresAt: number; finish(reply?: ScreenReply): void };
 };
 
@@ -50,10 +47,7 @@ export function createWindowRequests(now: () => number) {
     const time = now();
     for (const [id, window] of windows) {
       if (window.check && window.check.expiresAt <= time) window.check.finish();
-      if (time - window.fileObservedAt >= WINDOW_LEASE_MS) {
-        window.roots = [];
-        window.fileVisibleAt = -Infinity;
-      }
+      if (time - window.fileObservedAt >= WINDOW_LEASE_MS) window.fileVisibleAt = -Infinity;
       if (time - window.observedAt >= WINDOW_LEASE_MS) windows.delete(id);
       else window.pending = window.pending.filter(item => item.expiresAt > time);
     }
@@ -63,21 +57,18 @@ export function createWindowRequests(now: () => number) {
     if (!validWindowId(id)) throw new Error("Invalid open window scope.");
     prune();
     const time = now();
-    const window: WindowScope = windows.get(id) ?? { roots: [], pending: [], visibleAt: -Infinity, observedAt: time, fileObservedAt: -Infinity, fileVisibleAt: -Infinity };
+    const window: WindowScope = windows.get(id) ?? { pending: [], visibleAt: -Infinity, observedAt: time, fileObservedAt: -Infinity, fileVisibleAt: -Infinity };
     window.observedAt = time;
     if (take) window.visibleAt = time;
     windows.set(id, window);
     return window;
   }
 
-  function poll(id: unknown, roots: unknown, take: boolean): OpenFileReceipt[] {
-    if (!Array.isArray(roots) || !roots.every(root => root && typeof root.path === "string" &&
-      path.isAbsolute(root.path) && typeof root.id === "string" && /^[a-f0-9]{64}$/.test(root.id))) throw new Error("Invalid open window scope.");
+  /** A file-open poll registers the window as a receiver regardless of its opened folders. */
+  function poll(id: unknown, take: boolean): OpenFileReceipt[] {
     const window = observe(id, take);
-    window.roots = roots;
     window.fileObservedAt = now();
     if (take) window.fileVisibleAt = window.visibleAt;
-    window.pending = window.pending.filter(item => roots.some(root => root.path === item.root.path && root.id === item.root.id));
     return take ? window.pending.splice(0).map(item => item.receipt) : [];
   }
 
@@ -90,7 +81,7 @@ export function createWindowRequests(now: () => number) {
 
   function select(kind: "file" | "screen", submissionId: string | undefined, submissionWindow: (id: string) => string | undefined) {
     prune();
-    // A catalog poll by a folderless window must not divert a file open from the Explorer.
+    // A screen catalog poll alone does not register a file receiver.
     const eligible = (window: WindowScope) => kind === "screen" || now() - window.fileObservedAt < WINDOW_LEASE_MS;
     if (submissionId !== undefined) {
       const window = windows.get(submissionWindow(submissionId) ?? "");
