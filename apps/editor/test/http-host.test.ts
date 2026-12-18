@@ -596,6 +596,13 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
     { root: outside, path: path.join(outside, "document.md"), target: path.join(a, "outside.md"), targetRoot: a },
   ]) assert.equal((await send("/api/file-save-as", "POST", refused)).status, 403);
   assert.ok(!fs.existsSync(path.join(outside, "note.txt")) && !fs.existsSync(path.join(a, "outside.md")));
+  const linked = path.join(b, "linked.md"), destination = path.join(a, "linked.md");
+  const link = `[Outside](../${encodeURIComponent(path.basename(outside))}/document.md)\n`;
+  fs.writeFileSync(linked, link);
+  assert.equal((await send("/api/file", "PATCH", { ...moving, path: linked })).status, 400);
+  assert.equal((await send("/api/file-save-as", "POST", { root: b, path: linked, target: destination, targetRoot: a })).status, 400);
+  assert.equal(fs.readFileSync(linked, "utf8"), link);
+  assert.ok(!fs.existsSync(destination));
 });
 
 test("relative media and image choice use one parent independent of favorites within the document Host root", async t => {
@@ -1811,7 +1818,7 @@ test("a protected reverse proxy serves HTML, APIs and media; forwarded headers c
   }, body: JSON.stringify(saveBody(path.join(a, "document.md"))) })).status, 200);
   assert.equal(await rawStatus(url + "/api/document", { Host: "unapproved.example", "X-Forwarded-Host": new URL(external).host }), 403);
 });
-test("HTTP bibliography route reads only admitted declarations within fixed Roots and respects source revision", async t => {
+test("HTTP bibliography route reads admitted declarations by the document rule within fixed Roots and respects source revision", async t => {
   const { a, b, outside, send } = await fixture(t);
   fs.mkdirSync(path.join(a, "chapters"));
   const file = path.join(a, "chapters", "paper.md");
@@ -1830,14 +1837,14 @@ test("HTTP bibliography route reads only admitted declarations within fixed Root
   assert.equal((await send(`/api/bibliography?${query}`, "POST", {})).status, 405);
   assert.equal((await send(`/api/bibliography?${new URLSearchParams({ path: path.join(outside, "document.md"), revision: opened.revision })}`)).status, 403);
   assert.equal((await send(`/api/bibliography?${new URLSearchParams({ path: path.join(a, "refs.bib"), revision: opened.revision })}`)).status, 400);
-  // A second approved root is readable regardless of the supplied Sidebar context.
+  // Another approved root is not a bibliography candidate: the document rule stays inside its own Root.
   fs.writeFileSync(path.join(b, "refs.bib"), bib);
   fs.writeFileSync(file, `---\nlitzio: 1\nbibliography: [../../documents-B/refs.bib]\n---\n\n{cite}\`s\`\n`);
   const stale = await (await send(`/api/bibliography?${query}`)).json();
   assert.ok(stale.sources.every((s: { code: string }) => s.code === "bibliography-changed"));
   const refreshed = await (await send(documentQuery(file))).json();
   query.set("revision", refreshed.revision);
-  assert.equal((await (await send(`/api/bibliography?${query}`)).json()).sources[0].text, bib);
+  assert.deepEqual((await (await send(`/api/bibliography?${query}`)).json()).sources[0], { source: "../../documents-B/refs.bib", status: "error", code: "bibliography-unreadable" });
   assert.equal(fs.readFileSync(path.join(a, "refs.bib"), "utf8"), bib);
   assert.equal(fs.readFileSync(path.join(b, "refs.bib"), "utf8"), bib);
 });

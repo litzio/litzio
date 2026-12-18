@@ -31,10 +31,10 @@ const DOCUMENT_READ_TIMEOUT_MS = 15_000;
 export function createDocumentRequests(client: HostClient) {
   const reads = new Set<AbortController>();
   function cancelReads() { for (const controller of reads) controller.abort(); reads.clear(); }
-  function requestDocument(method: "PUT", filePath: string, bibliographyRoot?: string): Promise<DocumentFileResponse>;
-  function requestDocument(method: "GET", filePath?: string, bibliographyRoot?: string, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse>;
-  async function requestDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, externalSignal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
-    if (method === "PUT") return performDocument(method, filePath, bibliographyRoot);
+  function requestDocument(method: "PUT", filePath: string): Promise<DocumentFileResponse>;
+  function requestDocument(method: "GET", filePath?: string, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse>;
+  async function requestDocument(method: "GET" | "PUT", filePath?: string, externalSignal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
+    if (method === "PUT") return performDocument(method, filePath);
     const controller = new AbortController();
     reads.add(controller);
     const timer = setTimeout(() => controller.abort(new DOMException(i18n.t("The document is taking too long to read. The background service may be busy. Try again in a moment."), "TimeoutError")), DOCUMENT_READ_TIMEOUT_MS);
@@ -43,12 +43,12 @@ export function createDocumentRequests(client: HostClient) {
     try {
       signal.throwIfAborted();
       return await Promise.race([
-        performDocument(method, filePath, bibliographyRoot, signal),
+        performDocument(method, filePath, signal),
         new Promise<never>((_, reject) => { onAbort = () => reject(signal.reason); signal.addEventListener("abort", onAbort, { once: true }); }),
       ]);
     } finally { clearTimeout(timer); signal.removeEventListener("abort", onAbort); reads.delete(controller); }
   }
-  async function performDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
+  async function performDocument(method: "GET" | "PUT", filePath?: string, signal?: AbortSignal): Promise<DocumentResponse | DocumentStartResponse> {
     const body = method === "PUT" ? { path: filePath } : undefined;
     const query = method === "GET" && filePath ? `?path=${encodeURIComponent(filePath)}` : "";
     const response = await client.request(`/api/document${query}`, {
@@ -77,12 +77,11 @@ export function createDocumentRequests(client: HostClient) {
     if (payload.kind === "text") return { ...(payload.samples ? { samples: payload.samples } : {}), ...(payload.sampleProblem ? { sampleProblem: payload.sampleProblem } : {}), kind: "text", path: payload.path, source: payload.source, revision: payload.revision,
       ...(payload.issue?.code === "parser-loss" && typeof payload.issue.reason === "string" ? { issue: payload.issue } : {}) };
     const declarations = payload.bibliography?.declarations ?? [];
-    const sources = await requestBibliography(payload.path, payload.revision, declarations, bibliographyRoot, signal);
+    const sources = await requestBibliography(payload.path, payload.revision, declarations, signal);
     signal?.throwIfAborted();
     return {
       ...(payload.samples ? { samples: payload.samples } : {}),
       ...(payload.sampleProblem ? { sampleProblem: payload.sampleProblem } : {}),
-      bibliographyRoot,
       bibliography: { declarations, sources },
       kind: "native",
       path: payload.path,
@@ -94,12 +93,12 @@ export function createDocumentRequests(client: HostClient) {
     };
   }
 
-  /** Only the saved document's declarations can be read by the existing Host endpoint. */
-  async function requestBibliography(path: string, revision: string, declarations: string[], root?: string, signal?: AbortSignal) {
+  /** Only the saved document's declarations can be read by the existing Host endpoint.
+   * The Host derives the read boundary from the document itself, never from the Sidebar. */
+  async function requestBibliography(path: string, revision: string, declarations: string[], signal?: AbortSignal) {
     if (declarations.length) {
       try {
         const resourceQuery = new URLSearchParams({ path, revision });
-        if (root) resourceQuery.set("root", root);
         const resourceResponse = await client.request(`/api/bibliography?${resourceQuery}`, { signal });
         const resources = await resourceResponse.json();
         if (!resourceResponse.ok || resources.revision !== revision || !Array.isArray(resources.sources)) throw new Error();
@@ -175,11 +174,11 @@ export function createDocumentRequests(client: HostClient) {
   return { requestDocument, requestBibliography, requestSave, requestSource, validateFigure, cancelReads };
 }
 // Shell entry points begin a new local operation; sessions use the bound factory above.
-export function requestDocument(method: "PUT", filePath: string, bibliographyRoot?: string): Promise<DocumentFileResponse>;
-export function requestDocument(method: "GET", filePath?: string, bibliographyRoot?: string): Promise<DocumentResponse | DocumentStartResponse>;
-export function requestDocument(method: "GET" | "PUT", filePath?: string, bibliographyRoot?: string) {
+export function requestDocument(method: "PUT", filePath: string): Promise<DocumentFileResponse>;
+export function requestDocument(method: "GET", filePath?: string): Promise<DocumentResponse | DocumentStartResponse>;
+export function requestDocument(method: "GET" | "PUT", filePath?: string) {
   const requests = createDocumentRequests(getHostClient());
-  return method === "GET" ? requests.requestDocument(method, filePath, bibliographyRoot) : requests.requestDocument(method, filePath!, bibliographyRoot);
+  return method === "GET" ? requests.requestDocument(method, filePath) : requests.requestDocument(method, filePath!);
 }
 export const requestBibliography = (...args: Parameters<ReturnType<typeof createDocumentRequests>["requestBibliography"]>) => createDocumentRequests(getHostClient()).requestBibliography(...args);
 

@@ -599,7 +599,6 @@ function EditorApp() {
   useOpenRequests(detached ? undefined : windowId, (files, client) => {
     for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
   });
-  // Restore folder context before opening tabs, including their bibliography resources.
   const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current).map(owner => {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
     return { path, accept: (revision: string | null) => owner.observeRevision(revision, expected) };
@@ -957,7 +956,7 @@ function EditorApp() {
     sessions, setTabs, navigate, placeTab, rememberTabs, setRecoveryReview, refreshRecovery,
   });
   useHostTabRestore({
-    memory: tabMemory, folders, desktop, addInitial, detached,
+    memory: tabMemory, desktop, addInitial, detached,
     refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate,
     setError, operationRef, setOperation,
   });
@@ -1548,7 +1547,7 @@ function EditorApp() {
   async function submitSaveAs(form: SaveAsForm, directory: string, name: string): Promise<string> {
     const source = saveAsSource(form.id);
     const target = childPath(directory, name);
-    // The Host checks the destination; an opened folder only widens where references may point.
+    // This scopes creation. The Host checks references from each document location.
     const targetRoot = containingRoot(saveAsRoots, target) ?? directory;
     if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client) return i18n.t("Unavailable");
     if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");
@@ -1743,7 +1742,7 @@ function EditorApp() {
         openPdf(pdfRoot);
         return "";
       }
-      const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, folders.rootOf(requestedPath), request.controller.signal);
+      const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, request.controller.signal);
       if (!opens.isCurrent(request)) return null;
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
       guard?.check(next.path);
@@ -1859,8 +1858,7 @@ function EditorApp() {
       const client = explorer?.client ?? getHostClient();
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
-      const root = explorer?.root ?? folders.rootOf(path);
-      const file = await createDocumentRequests(client).requestDocument("PUT", path, root);
+      const file = await createDocumentRequests(client).requestDocument("PUT", path);
       if (!await focusDetachedDocument(client, file.path)) {
         acceptFile(file, client, navigation.focused);
         if (explorer) {

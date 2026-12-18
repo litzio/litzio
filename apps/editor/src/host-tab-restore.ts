@@ -7,7 +7,6 @@ import { createDocumentRequests } from "./document-session.ts";
 import { readOpenTabs, writeOpenTabs } from "./preferences.ts";
 import type { RecoveryRecord } from "./recovery-storage.ts";
 import type { createTabAdmission, Tab } from "./tab-admission.ts";
-import type { useFolderTrees } from "./shell/folder-tree.ts";
 import type { Operation } from "./operation.ts";
 import { findDetachedDocument } from "./shell/detached-documents.ts";
 
@@ -39,10 +38,9 @@ export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, ac
 }
 
 /** Restore local navigation; admission owns registration and rejects late results. */
-export function useHostTabRestore({ memory, folders, desktop, addInitial, detached,
+export function useHostTabRestore({ memory, desktop, addInitial, detached,
   refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate, setError, operationRef, setOperation }: {
   memory: ReturnType<typeof useTabNavigationMemory>;
-  folders: Pick<ReturnType<typeof useFolderTrees>, "restored" | "rootOf">;
   desktop: DesktopBridge | undefined;
   addInitial: ReturnType<typeof createTabAdmission>["addInitial"];
   detached: boolean;
@@ -58,9 +56,8 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial, detach
 }) {
   const { tabsRestored, setTabsRestored } = memory;
   useEffect(() => {
-    // Only remembered tabs need restored folder context. Without them, retain the existing
-    // usable start/default document while folder restoration continues independently.
-    if (detached || tabsRestored || !folders.restored && readOpenTabs()?.paths.length) return;
+    // Tabs do not wait for opened folders: each document's read boundary is its own.
+    if (detached || tabsRestored) return;
     let current = true;
     const client = getHostClient();
     const { requestDocument, cancelReads } = createDocumentRequests(client);
@@ -83,7 +80,7 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial, detach
         first = { start: true };
       }
       if (!current) return;
-      const next = path ? await requestDocument("GET", path, folders.rootOf(path)) : first;
+      const next = path ? await requestDocument("GET", path) : first;
       if (!current) return;
       const reopening = new Set(saved?.paths);
       if (!("start" in next)) reopening.add(next.path);
@@ -108,7 +105,7 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial, detach
           // Even malformed/unsupported recovery records retain their existing review flow.
           if (records.some(record => record.path === remembered)) continue;
           try {
-            const file = await requestDocument("GET", remembered, folders.rootOf(remembered));
+            const file = await requestDocument("GET", remembered);
             if (!current) return;
             if (!("start" in file) && !records.some(record => record.path === file.path) &&
                 !await findDetachedDocument(client.url("/"), file.path)) add(file);
@@ -131,6 +128,6 @@ export function useHostTabRestore({ memory, folders, desktop, addInitial, detach
       if (current) { operationRef.current = false; setOperation(""); setTabsRestored(true); }
     });
     return () => { current = false; cancelReads(); };
-  }, [folders.restored]);
+  }, []);
 
 }

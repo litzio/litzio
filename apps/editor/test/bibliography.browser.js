@@ -50,12 +50,11 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openPath(page, file);
   assert(await rows.count() === 9, 'One derived item per cited key, including unresolved keys');
-  assert(await rows.filter({ has: page.locator('[data-readiness="complete"]') }).count() === 0, 'Narrow chapter scope must not grant parent access');
-  assert((await displayed()).every(r => r.status === 'unverified'), 'Unavailable parent source must not fabricate missing-key warnings');
+  // The document rule (one folder above) applies without any opened folder.
+  await compare(originalSource, originalBib);
   await chooseFolder(root);
   await reloadDocument(page); await ready();
-  assert((await displayed()).every(r => r.status === 'unverified'), 'Changing Sidebar folder must not expand the existing tab boundary on Reload');
-  await capture('unverified', 1440);
+  await compare(originalSource, originalBib);
 
   await page.getByRole('button', { name: 'Close paper.md', exact: true }).click();
   // Opening the common parent absorbs the chapter section; reopen through its surviving tree.
@@ -196,11 +195,10 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await page.waitForTimeout(50);
   }
   assert(recorded, 'Applied bibliography edits must create a real recovery record within 5 seconds');
-  assert(recorded.snapshot.file.bibliographyRoot === root, 'Recovery must retain the original common folder context');
+  assert(!Object.hasOwn(recorded.snapshot.file, 'bibliographyRoot'), 'Recovery stores no folder context for the document rule');
   assert(!Object.hasOwn(recorded.snapshot.file.bibliography, 'sources') && !JSON.stringify(recorded).includes('Control Study'), 'Recovery must never persist raw bibliography sources or derived entries');
   page.on('dialog', dialog => dialog.accept());
   await page.reload(); await ready();
-  // Opening via the narrower chapter picker must not replace the stored recovery context.
   await page.getByTestId('recovery-prompt').waitFor();
   await page.getByRole('button', { name: 'Not now', exact: true }).click();
   await openPath(page, file);
@@ -210,8 +208,8 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   const recoveryVisual = page.getByTestId('recovery-prompt').getByTestId('visual-comparison');
   await recoveryVisual.locator('.visual-snapshot').nth(1).getByTestId('bibliography').waitFor({ state: 'attached' });
   for (const snapshot of await recoveryVisual.locator('.visual-snapshot').all()) {
-    assert((await snapshot.getByTestId('bibliography').innerText()).includes('Control Study'), 'Recovery comparison must load current .bib within the recorded common root');
-    assert(await snapshot.locator('[data-citation][data-readiness="complete"]').count() > 0, 'Recovery comparison must evaluate citations using the recorded Host resource context');
+    assert((await snapshot.getByTestId('bibliography').innerText()).includes('Control Study'), 'Recovery comparison must load current .bib by the document rule');
+    assert(await snapshot.locator('[data-citation][data-readiness="complete"]').count() > 0, 'Recovery comparison must evaluate citations by the document rule');
   }
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   assert(JSON.stringify(await records()) === recoveryBeforeCompare && bibliographyFixture.hash() === originalHash, 'Recovery comparison must preserve records and .bib bytes');
@@ -227,5 +225,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   assert((await editor.innerText()).includes('Bibliography recovery draft.'), 'Restored Save survives Reload');
   await compare(await readDocument(), originalBib);
   assert(bibliographyFixture.hash() === originalHash, 'Recovery, Save and Reload keep bibliography bytes unchanged');
+  await page.getByRole('tab', { name: 'other.md', exact: true }).click(); await ready();
+  assert(JSON.stringify(await displayed()) === otherDisplay, 'A remembered tab restores its sources by the document rule');
   return { sourceBoundary: true, nodeBrowserParity: true, snapshots: true, saveReload: true, bibHash: originalHash };
 }

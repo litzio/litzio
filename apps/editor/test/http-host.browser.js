@@ -206,7 +206,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
     await media.goto(`${origin}/document/unsafe.svg?path=${encodeURIComponent(fileA)}`);
     check(await media.evaluate(() => window.__litzioSVG) !== true, 'A directly opened SVG cannot execute with app authority');
   } finally { await media.close(); }
-  // A narrow sidebar does not narrow the server's fixed Root union for declared resources.
+  // Declared resources one folder above the document are read inside the fixed Root.
   const bibFile = join(a, 'fixture', 'bibliography.md');
   await openPath(page, bibFile);
   const refs = page.locator('[data-document-tab][data-active=true]').getByTestId('bibliography');

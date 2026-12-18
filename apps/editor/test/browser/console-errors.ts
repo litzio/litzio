@@ -97,7 +97,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status:400, pathname:"/api/file", minimum:2, description:"duplicate file name and dirty referenced image renames are refused" },
   ],
   "file-move": [
-    { status:400, pathname:"/api/file", minimum:2, maximum:2, description:"moves with unsaved edits and unsafe cross-tree image references are refused" },
+    { status:400, pathname:"/api/file", minimum:3, maximum:3, description:"unsaved edits, unreachable moved image and unreachable image in moved document" },
   ],
   "ui-language": [
     {status: 409, pathname: "/api/document", minimum: 1, description: "conflict guidance follows language changes while preserving edits"},
