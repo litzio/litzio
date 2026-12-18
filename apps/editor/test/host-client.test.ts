@@ -44,24 +44,24 @@ test("screen polls retain equal observations only within one client and deliver 
   assert.notEqual(replacement.notifications, updated.notifications);
 });
 
-test("screen document saves require opened folders and do not replay failures", async () => {
+test("screen saves use the explicit Host folder or default to the first favorite without replaying failures", async () => {
   const requests: unknown[] = [];
   const client = { assertCurrent() {}, async request(url: string, init: RequestInit) {
     requests.push({ url, body: JSON.parse(String(init.body)) });
     return Response.json({ error: "file already exists" }, { status: 400 });
   } } as any;
   const input = { name: "results.md", authoring: { inputs: [] } };
-  await assert.rejects(saveScreenDocument(client, [], input), /Open a folder/);
-  await assert.rejects(saveScreenDocument(client, ["D:/remote"], { ...input, folder: "C:/other" }), /Open a folder/);
-  await assert.rejects(saveScreenDocument(client, ["D:/remote"], { ...input, name: "../results.md" }), /filename/);
-  await assert.rejects(saveScreenDocument(client, ["D:/remote"], { ...input, folder: "D:/remote/../other" }), /Open a folder/);
-  await assert.rejects(saveScreenDocument(client, ["D:/remote"], { ...input, folder: "D:/remote-other" }), /Open a folder/);
-  assert.equal(requests.length, 0);
-  await assert.rejects(saveScreenDocument(client, ["D:/remote"], input), /already exists/);
-  assert.deepEqual(requests, [{ url: "/api/document", body: { path: "D:/remote/results.md", authoring: input.authoring } }]);
   const successful = {...client, async request(url: string, init: RequestInit) { return Response.json({path:JSON.parse(String(init.body)).path,revision:"created"}); }};
-  const created = await saveScreenDocument(successful, ["D:/remote"], {...input,folder:"D:/remote/output"});
-  assert.equal(created.path,"D:/remote/output/results.md");
+  const created = await saveScreenDocument(successful, ["D:/remote"], {...input,folder:"C:/other"});
+  assert.equal(created.path,"C:/other/results.md");
+  await assert.rejects(saveScreenDocument(client, [], input), /Choose a folder/);
+  await assert.rejects(saveScreenDocument(client, ["D:/remote"], { ...input, name: "../results.md" }), /filename/);
+  for (const folder of ["D:/remote/../other", "relative", ""]) {
+    await assert.rejects(saveScreenDocument(client, ["D:/remote"], { ...input, folder }), /Choose a folder/);
+  }
+  assert.equal(requests.length, 0);
+  await assert.rejects(saveScreenDocument(client, ["D:/remote", "D:/second"], input), /already exists/);
+  assert.deepEqual(requests, [{ url: "/api/document", body: { path: "D:/remote/results.md", authoring: input.authoring } }]);
 });
 
 // Real independent HTTP fixtures exercise the client boundary, not document semantics.
