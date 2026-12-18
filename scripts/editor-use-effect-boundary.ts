@@ -154,7 +154,7 @@ const allowance: Record<string, number> = {
   "views/screen-confirmation.tsx": 1,
   "views/screen-document-view-apply.ts": 2,
   "views/screen-document-view.tsx": 7,
-  "views/screen-path-picker.tsx": 2,
+  "views/screen-path-picker.tsx": 1,
   "views/view-screens.ts": 1,
   "workflows/WorkflowEditor.tsx": 2,
   "workflows/WorkflowRuns.tsx": 4,
