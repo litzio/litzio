@@ -79,10 +79,10 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   }
   // The Host tests exercise assistant submission routing. Use the actual Host queue and Explorer
   // poll here so the browser assertions cover the focus handoff, including a dirty editor.
-  await page.waitForResponse(response => response.url().startsWith(origin + '/api/folder-version?root=') &&
+  await page.waitForResponse(response => response.url().startsWith(origin + '/api/open-file?openWindow=') &&
     response.url().includes('&openTake=1') && response.ok());
   const queueOpen = async name => {
-    const response = await page.request.post(origin + '/api/open-file', { headers: { Origin: origin, Connection: 'close' }, data: { path: root + sep + name } });
+    const response = await page.request.post(origin + '/api/open-file', { headers: { Origin: origin, Connection: 'close' }, data: { path: name.includes(sep) ? name : root + sep + name } });
     const receipt = await response.json();
     expect(response.status(), receipt.error).toBe(202);
     expect(receipt.status).toBe('queued');
@@ -303,6 +303,15 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await page.keyboard.press('Escape');
   await expect(comparison).toBeHidden();
   await panel.getByRole('button', { name: 'Close assistant' }).click();
+  // #2662: a window without opened folders still receives requests, including a file outside the former folder.
+  await page.getByTestId('folder').first().getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Close folder', exact: true }).click();
+  await expect(page.getByTestId('folder')).toHaveCount(0);
+  await queueOpen(memoName);
+  await expect(activeDocument(page)).toContainText('두 시험 조건의 차이를 비교합니다.');
+  refuseOutside = false;
+  await queueOpen(assistantFixture.document);
+  await expect(activeDocument(page)).toContainText('Ordinary editable content.');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko');
   await page.getByTestId('theme').selectOption('dark');

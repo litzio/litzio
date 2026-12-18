@@ -850,7 +850,7 @@ Unsupported or missed watch events are covered by refreshing every 60 seconds wh
 on window focus/visibility return. Browser timings are adjustable together in `FOLDER_REFRESH`.
 
 Only automatic folder listings use low fetch priority. Version checks keep the default priority
-because they also carry screen signals and file open requests. Each window runs at most two
+because they also carry screen signals. File open requests use their own poll ([File open](http-host-v1.md#file-open-2327)). Each window runs at most two
 automatic listings at once across all roots. Expanding a folder, manual refresh and updates after
 file operations bypass this limit.
 

@@ -1,7 +1,6 @@
 import { getHostClient, hostConnection, type HostClient } from "../host-client.ts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
-import type { OpenFileIntent } from "../../shared/open-file.ts";
 import type { HostScreenSignal } from "../../shared/screen-signals.ts";
 import { screenSignalPoll } from "../views/screen-channel.ts";
 import { readCollapsedFolderSections, readOpenFolders, writeCollapsedFolderSections, writeOpenFolders } from "../preferences.ts";
@@ -204,8 +203,7 @@ type RevisionCheck = { path: string; client?: HostClient; accept(revision: strin
 
 /** Opened folders with their Host requests. `request` lists one level of a folder inside an opened one. */
 export function useFolderTrees(request: (root: string, path?: string, background?: boolean, client?: HostClient, signal?: AbortSignal) => Promise<FolderResponse>, onError: (message: string) => void,
-  revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false,
-  openWindow?: { id: string; receive(files: OpenFileIntent[], client: HostClient): void }, checkScreenSignals = false) {
+  revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false, checkScreenSignals = false) {
 
   const [trees, reduce] = useReducer(folderTreesReducer, []);
   const latest = useRef(trees);
@@ -213,8 +211,6 @@ export function useFolderTrees(request: (root: string, path?: string, background
   const revisionChecksRef = useRef(revisionChecks);
   revisionChecksRef.current = revisionChecks;
   const checkRevisions = useRef<() => void>(undefined);
-  const receiveOpenFiles = useRef(openWindow?.receive);
-  receiveOpenFiles.current = openWindow?.receive;
   // Async Open completions can share a render. Resolve their containment against every prior action.
   const dispatch = (input: FolderTreesAction) => {
     const action = input;
@@ -356,14 +352,14 @@ export function useFolderTrees(request: (root: string, path?: string, background
     };
     const check = async (immediate = false) => {
       const visible = document.visibilityState === "visible";
-      if (cancelled || !immediate && !visible && !openWindow && !checkScreenSignals) return;
+      if (cancelled || !immediate && !visible && !checkScreenSignals) return;
       if (checking) {
         requested ||= immediate;
         return;
       }
       checking = true;
       try {
-        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient, pollOpenFiles = false,
+        const observe = async (root: string | undefined, relevant: RevisionCheck[], client: HostClient,
           signalPoll?: ReturnType<typeof screenSignalPoll>): Promise<void> => {
           try {
             const query = new URLSearchParams();
@@ -371,31 +367,20 @@ export function useFolderTrees(request: (root: string, path?: string, background
             if (root) query.set("root", root);
             if (paths.length) query.set("paths", JSON.stringify(paths));
             if (signalPoll) query.set("screenSignals", JSON.stringify(signalPoll.polls));
-            if (pollOpenFiles && openWindow) {
-              const opened = latest.current.flatMap(tree => {
-                const id = tree.nodes.get(tree.root)?.rootId;
-                return id ? [{ path: tree.root, id }] : [];
-              });
-              query.set("openWindow", openWindow.id);
-              query.set("openRoots", JSON.stringify(opened));
-              if (visible) query.set("openTake", "1");
-            }
             const response = await client.request(`/api/folder-version?${query}`, { signal: controller.signal });
             if (!response.ok) {
               // A Host policy refusal covers the entire screen batch. Retry each distinct path once.
               if (!root && response.status === 403 && paths.length && !cancelled) {
                 const fallback = paths.length > 1 ? paths.map(path => observe(undefined, relevant.filter(check => check.path === path), client)) : [];
-                if (signalPoll) fallback.push(observe(undefined, [], client, false, signalPoll));
+                if (signalPoll) fallback.push(observe(undefined, [], client, signalPoll));
                 await Promise.all(fallback);
               }
               return;
             }
-            const { version, revisions, openFiles, screenSignals } = await response.json() as {
-              version?: string; revisions?: { path: string; revision: string | null }[]; openFiles?: OpenFileIntent[];
-              screenSignals?: HostScreenSignal[];
+            const { version, revisions, screenSignals } = await response.json() as {
+              version?: string; revisions?: { path: string; revision: string | null }[]; screenSignals?: HostScreenSignal[];
             };
-            if (cancelled || (root || pollOpenFiles) && client !== getHostClient()) return;
-            if (pollOpenFiles && openFiles?.length) receiveOpenFiles.current?.(openFiles, client);
+            if (cancelled || root && client !== getHostClient()) return;
             if (screenSignals?.length) signalPoll?.accept(screenSignals);
             if (root && !version) return;
             for (const check of relevant) {
@@ -413,15 +398,12 @@ export function useFolderTrees(request: (root: string, path?: string, background
         const screenClient = checkScreenSignals ? hostConnection.getScreenClient() : undefined;
         const signalPoll = screenClient && screenSignalPoll(screenClient);
         if (!visible && !immediate) {
-          await Promise.all([
-            openWindow && roots.length ? observe(undefined, [], client, true) : undefined,
-            screenClient && signalPoll ? observe(undefined, [], screenClient, false, signalPoll) : undefined,
-          ]);
+          if (screenClient && signalPoll) await observe(undefined, [], screenClient, signalPoll);
           return;
         }
         const checks = revisionChecksRef.current?.() ?? [];
-        const listings = roots.map((root, index) => observe(root,
-          checks.filter(check => !check.client && containingRoot(roots, check.path) === root), client, index === 0 && !!openWindow));
+        const listings = roots.map(root => observe(root,
+          checks.filter(check => !check.client && containingRoot(roots, check.path) === root), client));
         // Each screen uses its own verified connection, including with inherited folders only.
         const screensByClient = new Map<HostClient, RevisionCheck[]>();
         for (const check of checks) {
@@ -432,7 +414,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
         }
         if (screenClient && signalPoll && !screensByClient.has(screenClient)) screensByClient.set(screenClient, []);
         for (const [client, batch] of screensByClient) {
-          listings.push(observe(undefined, batch, client, false, client === screenClient ? signalPoll : undefined));
+          listings.push(observe(undefined, batch, client, client === screenClient ? signalPoll : undefined));
         }
         await Promise.all(listings);
       } finally {
@@ -456,7 +438,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [folderClient, serializedRoots, checkInheritedScreenFiles, checkScreenSignals, openWindow?.id]);
+  }, [folderClient, serializedRoots, checkInheritedScreenFiles, checkScreenSignals]);
 
   return {
     trees,
@@ -483,11 +465,6 @@ export function useFolderTrees(request: (root: string, path?: string, background
     close(root: string) {
       if (!restored) userChangedRoots.current.add(root);
       dispatch({ type: "closeRoot", root });
-      if (!latest.current.length && openWindow) {
-        // Clear the last advertised scope once. A window with no opened folders has no Explorer poll.
-        void getHostClient().request(`/api/folder-version?${new URLSearchParams({ openWindow: openWindow.id })}`)
-          .catch(() => { /* The previous scope will expire if the Host is unavailable. */ });
-      }
       rememberFolders();
       rememberSections();
     },

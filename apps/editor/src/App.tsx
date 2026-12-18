@@ -15,7 +15,7 @@ import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.
 import { useOpenSeries } from "./timeseries/useOpenSeries.tsx";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
-import type { OpenFileIntent } from "../shared/open-file.ts";
+import type { OpenFileDelivery } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
@@ -90,6 +90,7 @@ import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { useOpenRequests } from "./shell/open-requests.ts";
 import { hostFilePath, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
@@ -589,6 +590,10 @@ function EditorApp() {
   const queuedOpens = useRef(Promise.resolve());
   const openQueuedFileRef = useRef(openQueuedFile);
   openQueuedFileRef.current = openQueuedFile;
+  // The window receives `litzio open` requests with or without opened folders. Detached tabs do not.
+  useOpenRequests(detached ? undefined : windowId, (files, client) => {
+    for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
+  });
   // Restore folder context before opening tabs, including their bibliography resources.
   const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current).map(owner => {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
@@ -612,12 +617,7 @@ function EditorApp() {
       } }];
     }),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })),
-  !!detachedScreenFolders?.roots.length, detached ? undefined : {
-    id: windowId,
-    receive(files, client) {
-      for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
-    },
-  }, viewTabs.some(tab => !!tab.screen));
+  !!detachedScreenFolders?.roots.length, viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
@@ -2125,16 +2125,19 @@ function EditorApp() {
     }
   }
 
-  async function openQueuedFile(intent: OpenFileIntent, client: HostClient) {
+  // The Host checked the file when this window took the request; opened folders do not bound it.
+  async function openQueuedFile(file: OpenFileDelivery, client: HostClient) {
     if (client !== getHostClient()) return;
-    await openAbsoluteFileLink(intent.path, intent.path, client, false, entry => placeQueuedFileRef.current(entry, client, intent.beside));
+    try {
+      await placeQueuedFileRef.current({ name: splitDocumentPath(file.path).name, kind: file.kind, path: file.path }, client, file.beside);
+    } catch (cause) { setError(messageOf(cause)); }
   }
 
   const placeQueuedFileRef = useRef(placeQueuedFile);
   placeQueuedFileRef.current = placeQueuedFile;
   function placeQueuedFile(entry: FolderEntry, client: HostClient, beside: boolean) {
-    const root = folders.rootOf(entry.path);
-    if (!root || client !== getHostClient()) return;
+    if (client !== getHostClient()) return;
+    const root = folders.rootOf(entry.path) ?? splitDocumentPath(entry.path).directory;
     const { focus, editing, placement } = queuedPlacement(beside);
     if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.series?.path === entry.path || tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
     return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client, editing);

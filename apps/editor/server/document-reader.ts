@@ -144,6 +144,11 @@ function folderItem(folder: string, name: string, type: EntryKind, files: FileKi
   return kind && { name, kind, path: path.join(folder, name) };
 }
 
+/** A file's Explorer kind, classified by its name as in folder listings. */
+export function fileEntry(file: string): FolderEntry {
+  return folderItem(path.dirname(file), path.basename(file), "file", "all")!;
+}
+
 function addMetadata(item: FolderEntry, metadata: fs.Stats) {
   item.modifiedAt = metadata.mtime.toISOString();
   if (item.kind !== "folder") item.size = metadata.size;

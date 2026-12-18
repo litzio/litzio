@@ -16,7 +16,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - 그래프의 표시 이름은 화면 표시용이며 CLI와 조회에는 원래 신호 이름을 쓴다.
 - 시간에 따라 달라지는 신호를 그래프로 나란히 보고 두 커서 사이의 통계를 재는 읽기 전용 탭이다.
 - 탐색기에서 CSV를 연다. 플러그인의 기본 동작이 먼저 실행되거나 파일 정보가 뜨면 파일을 우클릭해 **시계열 뷰어**를 고른다. 다른 형식도 해당 플러그인 해석기를 켜면 같은 뷰어로 볼 수 있다. 해석기가 요구하면 정의 파일을 고른다.
-- 화면에서 시작한 대화라면 아래 CLI 절에 따라 `litzio open`으로 열린 폴더의 CSV를 열어 줄 수 있다. 탐색기의 기본 열기 순서를 따르며 `queued`는 요청이 접수됐다는 뜻이다.
+- 화면에서 시작한 대화라면 아래 CLI 절에 따라 `litzio open`으로 CSV를 열어 줄 수 있다. 탐색기의 기본 열기 순서를 따르며 `queued`는 요청이 접수됐다는 뜻이다.
 - 그래프 머리에서 신호를 빼려면 이름 옆의 ×를 누른다. 그림에 포인터를 올리면 모든 그래프에 같은 시각의 안내선이 나타나고 포인터 옆에 해당 그래프의 신호 값이 보인다.
 - CSV의 **읽기 설정**에서 머리 줄·구분자·시간 열을 고른다. 시간 열이 없으면 첫 표본을 1로 세는 행 번호를 축으로 쓴다. **프리셋**에 그래프 배치와 CSV 읽기 설정을 저장해 다른 파일에도 쓸 수 있다.
 - UTF-8 CSV를 쉼표·탭·세미콜론으로 나눈다. 겹치는 열 이름에는 `A (2)`처럼 번호가 붙는다. 신호의 빈 칸·NaN·무한대는 결측으로 둔다. 시간은 같은 값이 이어져도 되지만 거꾸로 가면 거절한다.
@@ -41,7 +41,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 삽입 방법과 무관하게 `litzio check <file> --format json`으로 문서와 그림 경로를 검사한다.
 
 ## CLI와 터미널 이어하기
-- 만든 결과물 경로가 열린 폴더 안이면 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다.
+- 만든 결과물을 보여 줄 때는 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다. 경로는 즐겨찾기 폴더 밖이어도 되며 HTML은 거절되므로 답변의 파일 링크로 안내한다.
   - PowerShell: `$env:LITZIO_ASSISTANT_SUBMISSION_ID = '현재_제출_ID'; try { litzio open '결과물_절대_경로' --host $env:LITZIO_HOST_ORIGIN } finally { Remove-Item Env:LITZIO_ASSISTANT_SUBMISSION_ID }`
   - POSIX: `LITZIO_ASSISTANT_SUBMISSION_ID='현재_제출_ID' litzio open '결과물_절대_경로' --host "$LITZIO_HOST_ORIGIN"`
 - Host 호출은 현재 비서를 소유한 listener가 전달한 `LITZIO_HOST_ORIGIN`을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`; POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 비어 있으면 대상 Host 주소가 없다고 보고하고 중단한다. 포트 탐색·기본값·다른 daemon 추측은 하지 않는다. 앱 밖 터미널에는 자동 전달되지 않으므로 의도한 주소를 직접 지정한다.
