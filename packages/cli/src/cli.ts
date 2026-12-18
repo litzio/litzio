@@ -129,10 +129,10 @@ const COMMANDS: CommandSpec[] = [
   { name: "app-reset", group: "Serve", summary: "Inspect or reset local app and Host data after closing every client",
     usage: `${brand.cliCommand} app-reset inspect|apply [--profile <directory>] [--updater-cache <directory>] [--remove-folders] [--confirm --revision <plan-sha>]`,
     details: ["inspect lists deleted and retained data. apply requires the reviewed revision and confirmation; live Desktop/Host/CLI writers refuse reset. External browser profiles and provider accounts remain untouched."] },
-  { name: "folder-trash", group: "Create and inspect", summary: "Move a child folder to OS Trash", usage: `${brand.cliCommand} folder-trash <path> --root <folder> [--host <origin>] [--check | --revision <sha256>] --json`, details: ["Only descendants of root are eligible. No permanent deletion. --check inspects file count and external image references without moving. Receipts distinguish refusal before mutation from uncertain OS results. Window drafts are not visible to CLI."] },
+  { name: "folder-trash", group: "Create and inspect", summary: "Move a child folder to OS Trash", usage: `${brand.cliCommand} folder-trash <path> --root <folder> [--host <origin>] [--check | --revision <sha256>] --json`, details: ["Only descendants of root are eligible. No permanent deletion. --check inspects file count and image references under the target’s parent without moving. Receipts distinguish refusal before mutation from uncertain OS results. Window drafts are not visible to CLI."] },
   { name: "duplicate", group: "Create and inspect", summary: "Copy a file beside itself", usage: `${brand.cliCommand} duplicate <path> --root <folder> [--host <origin>] --json`, details: ["Copies the saved bytes to \"<name> (사본).<ext>\", or the next free \"(사본 N)\", in the same folder. Never overwrites. Prints the new path, revision and identity. Window drafts are not visible to CLI."] },
   { name: "save-as", group: "Create and inspect", summary: "Save a file under a new name", usage: `${brand.cliCommand} save-as <path> <target> --root <folder> [--target-root <folder>] [--bytes] [--host <origin>] --json`, details: ["The target must be unused and keep the original extension. --target-root defaults to --root. When a Markdown copy changes folders, local references must stay within the destination Root. Text Markdown can only be copied to the same folder. Use --bytes for an opaque plugin file. Bibliography files are excluded. Prints the new path, revision and identity."] },
-  { name: "move", group: "Create and inspect", summary: "Move a file within a folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`, details: ["Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
+  { name: "move", group: "Create and inspect", summary: "Move a file to another folder", usage: `${brand.cliCommand} move <path> --to <folder> --root <folder> [--to-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`, details: ["The destination must be within --to-root (defaults to --root). Keeps the filename and refuses an existing destination. Prints the destination and documents whose references were updated or skipped. Window drafts are not visible to CLI."] },
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
   { name: "timeseries", readOnly: true, group: "Serve", summary: "Query CSV or plugin samples and manage Host presets and cache",
     usage: `${brand.cliCommand} timeseries <readers|definition|info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
@@ -1503,14 +1503,14 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const options = new Map<string, string | undefined>();
       for (let index = 0; index < tokens.length; index++) {
         const option = tokens[index];
-        if (!["--to", "--root", "--host", "--if-revision", "--json"].includes(option) || options.has(option)) throw new Error(commandHelp("move"));
+        if (!["--to", "--root", "--to-root", "--host", "--if-revision", "--json"].includes(option) || options.has(option)) throw new Error(commandHelp("move"));
         const value = option === "--json" ? undefined : tokens[++index];
         if (option !== "--json" && (!value || value.startsWith("--"))) throw new Error(commandHelp("move"));
         options.set(option, value);
       }
       const root = options.get("--root"), destinationFolder = options.get("--to");
       if (!target || target.startsWith("--") || !root || !destinationFolder || !options.has("--json")) throw new Error(commandHelp("move"));
-      const input: MoveFileRequest = { root, path: target, destinationFolder, expectedRevision: options.get("--if-revision") };
+      const input: MoveFileRequest = { root, path: target, destinationFolder, destinationRoot: options.get("--to-root"), expectedRevision: options.get("--if-revision") };
       const host = options.get("--host");
       if (!host) {
         process.stdout.write(JSON.stringify(await renameFile(input)) + "\n");

@@ -132,7 +132,8 @@ test("read-only CLI commands run without a reset lease while writers still refus
 });
 
 test("move CLI prints the Host response and refuses a conflicting destination", async t => {
-  const root = path.join(fixtures, "move-cli"), destinationFolder = path.join(root, "destination");
+  const root = path.join(fixtures, "move-cli"), destinationFolder = path.join(fixtures, "move-cli-destination");
+  mkdirSync(root, { recursive: true });
   mkdirSync(destinationFolder, { recursive: true });
   const source = path.join(root, "example.txt"), destination = path.join(destinationFolder, "example.txt");
   writeFileSync(source, "original");
@@ -140,7 +141,7 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   await listenForFetch(server);
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   const address = server.address() as { port: number };
-  const args = ["move", source, "--root", root, "--to", destinationFolder, "--host", `http://127.0.0.1:${address.port}`, "--json"];
+  const args = ["move", source, "--root", root, "--to-root", destinationFolder, "--to", destinationFolder, "--host", `http://127.0.0.1:${address.port}`, "--json"];
   let stdout = "";
   const originalWrite = process.stdout.write.bind(process.stdout);
   t.mock.method(process.stdout, "write", (text: string | Uint8Array) => {
@@ -157,6 +158,15 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   assert.match(JSON.parse(stdout).error, /already exists/);
   assert.equal(readFileSync(destination, "utf8"), "original");
   assert.equal(readFileSync(source, "utf8"), "new");
+  let stderr = "";
+  t.mock.method(process.stderr, "write", (text: string | Uint8Array) => { stderr += text; return true; });
+  assert.equal(await runCliAsync(["move", source, "--root", root, "--to", destinationFolder, "--json"]), 1);
+  assert.match(stderr, /outside the allowed folders/);
+  const child = path.join(root, "child");
+  mkdirSync(child);
+  stdout = "";
+  assert.equal(await runCliAsync(["move", source, "--root", root, "--to", child, "--json"]), 0);
+  assert.deepEqual(JSON.parse(stdout), { path: path.join(child, "example.txt"), updatedDocuments: [], skippedDocuments: [] });
 });
 
 test("open CLI forwards relative paths, placement and the active assistant submission to its Host", async t => {

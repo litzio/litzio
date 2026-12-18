@@ -1,6 +1,6 @@
 import type { HostClient } from "../host-client.ts";
 import type { FileAction } from "./FileActionDialog.tsx";
-import type { DuplicateFileResponse, FileOperationResponse, FolderTrashConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
+import type { DuplicateFileResponse, FileOperationResponse, DeletionConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
 import { i18n, type MessageKey } from "../i18n.ts";
 import { splitDocumentPath } from "./document-path.ts";
 
@@ -13,10 +13,11 @@ import { splitDocumentPath } from "./document-path.ts";
 
 export type FileActionRequest = {
   action: FileAction; root: string; path: string;
-  /** Folder Trash: the confirmed folder state and this window's tabs inside it. */
-  folder?: { confirmation?: FolderTrashConfirmation; openDocuments: string[]; cleanupPaths: string[] };
+  confirmation?: DeletionConfirmation;
+  /** Folder Trash checks this window's unsaved tabs and verifies cleanup candidates. */
+  folder?: { openDocuments: string[]; cleanupPaths: string[] };
   /** Rename or move: the new location and this window's dirty documents. */
-  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision"> & { name?: string; destinationFolder?: string };
+  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & { name?: string; destinationFolder?: string };
   /** Image rename from a Figure form: that form's own document. */
   figureDocument?: NonNullable<RenameFileRequest["figureDocument"]>;
 };
@@ -28,7 +29,7 @@ export type FileActionReply = { ok: boolean; status: number; result: FileActionR
 
 /** Sends one file action. A lost folder Trash or image rename reply leaves files uncertain, so it says so. */
 export async function requestFileAction(client: HostClient, request: FileActionRequest): Promise<FileActionReply> {
-  const { action, root, path, folder, rename, figureDocument } = request;
+  const { action, root, path, confirmation, folder, rename, figureDocument } = request;
   const interrupted = (cause: unknown): never => {
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
     if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
@@ -38,7 +39,7 @@ export async function requestFileAction(client: HostClient, request: FileActionR
   const response = await client.request(folder ? "/api/folder-trash" : `/api/file`, {
     method: folder ? "POST" : action === "delete" ? "DELETE" : "PATCH", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ root, path,
-      ...(folder ? { expectedIdentity: folder.confirmation?.identity, expectedRevision: folder.confirmation?.revision, openDocuments: folder.openDocuments, cleanupPaths: folder.cleanupPaths } : {}),
+      ...(folder ? { expectedIdentity: confirmation?.identity, expectedRevision: confirmation?.revision, openDocuments: folder.openDocuments, cleanupPaths: folder.cleanupPaths } : { confirmation }),
       ...(action === "rename" && rename ? rename : {}),
       ...(figureDocument ? { figureDocument } : {}) }),
   }).catch(interrupted);

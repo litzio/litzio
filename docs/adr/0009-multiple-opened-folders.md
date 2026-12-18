@@ -28,6 +28,14 @@ child-folder expansion and listings remain unremembered. The original decisions 
 - 폴더마다 기존 단일 폴더와 같은 섹션(이름, `+` New file, New folder, `⋯`의 Open folder…/Close folder)과 tree를 둔다. Close folder는 그 폴더만 목록에서 뺀다. 열린 문서 탭은 바뀌지 않는다.
 - 폴더 tree를 하나로 합치지 않는다. 중첩되거나 겹치는 폴더도 각각 별도 섹션으로 보여 준다. 같은 경로(Host가 정규화한 root)는 한 번만 연다.
 
+#### 2026-12-18 개정 · 탐색기 파일 작업과 폴더 휴지통 (#2662)
+
+§1·4에 따라 두 즐겨찾기 사이에서도 파일을 끌어 옮길 수 있다. Host는 [이동](../design/filesystem-host-boundary-v1.md#file-move-2201)의 출발과 목적 폴더를 각각 검사한다. 각 작업에서 지정한 경로와 실제 부모·대상 신원을 확인하며 수동 Host의 허용 Root는 양쪽 모두에 적용한다. 복제는 원본 옆에 만들고 탐색기에서 즐겨찾기 자체는 삭제할 수 없다.
+
+다른 트리로 옮길 때 Markdown을 해석하지 못하거나 목적지에서 그림 참조를 유지할 수 있는지 확인하지 못하면 원본을 그대로 둔다. 후속 안전 I에서 목적지 기준으로 상대 참조를 다시 써서 이 거절을 줄일 예정이다.
+
+[폴더 휴지통](../design/filesystem-host-boundary-v1.md#child-folder-trash-1401)의 이미지 참조 조사는 삭제할 폴더의 바로 위 폴더를 기준으로 한다. 확인창은 조사 범위와 불완전 여부를 알리고, 파일·폴더가 확인 뒤 바뀌었으면 삭제를 거절한다.
+
 ### 2. 열어 둔 폴더 경로만 브라우저 환경설정으로 기억한다
 
 - 폴더 경로 목록만 기존 최근 폴더처럼 브라우저 localStorage에 둔다. origin별이므로 Vite, Desktop, HTTP Host가 서로 공유하지 않는다. 펼친 상태와 listing은 저장하지 않는다.
