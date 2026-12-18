@@ -16,7 +16,7 @@ const policyFiles = new Set([
   '.github/ISSUE_TEMPLATE/config.yml',
 ]);
 const policyOnly = path => policyFiles.has(path) ||
-  path.startsWith('.agents/skills/') || path.startsWith('.claude/skills/');
+  path.startsWith('scripts/orchestration/');
 const inPackage = (path, name) => path.startsWith(`${name}/`);
 const pluginPackage = path => ['packages/plugin-sdk']
   .some(name => inPackage(path, name));

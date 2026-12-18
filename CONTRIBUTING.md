@@ -162,14 +162,14 @@ node --input-type=module -e "import {selectJobs} from './scripts/ci-execution-po
 - `.github/ISSUE_TEMPLATE/{bug,decision,enhancement,task,config}.yml`: GitHub 이슈 작성 화면이 소비하며, `config.yml` 외 네 폼은 `issues:forms --check`도 검사한다. 디렉터리 전체를 새 allowlist로 확장하지 않는다.
 - `scripts/check-docs.ts`, `scripts/check-docs.test.ts`: `docs:check`와 CI의 checker 회귀 검사가 소비한다.
 - `scripts/ci-execution-policy.mjs`, `scripts/ci-execution-policy.test.mjs`, `scripts/ci-quality-mode.mjs`, `scripts/ci-quality-mode.test.mjs`: changes·quality의 선택/whitespace 처리와 항상 실행하는 정책 회귀 검사가 소비한다.
-- `.agents/skills/**`, `.claude/skills/**`: agent의 지침·오케스트레이션 도구와 Claude 진입점이다. 제품 runtime과 빌드는 로드하지 않는다.
+- `scripts/orchestration/**`: PR 병합 확인·merge queue 감시·worktree 정리 도구와 테스트다. 제품 runtime과 빌드는 로드하지 않는다.
 
 CI 경로 규칙의 기준은 changes job이 호출하는 [ci-execution-policy.mjs](scripts/ci-execution-policy.mjs)이며, 다음 표는 요약이다. PR과 merge group은 같은 분류 함수를 사용한다. 여러 PR이 묶인 group도 전체 diff의 합집합으로 선택하고, 삭제와 rename 양쪽 경로를 포함한다. 혼합 변경은 각 경로가 선택하는 job의 합집합이며, **미분류 경로가 하나라도 있으면 전체 제품 실행**한다. `test/**`는 일괄 생략하지 않는다. smartquotes 의존성 검사는 아래 별도 조건을 따른다.
 
 | PR / merge group 변경 경로 요약 | quality 외 추가 검증 |
 | --- | --- |
 | `docs/**`, 루트·하위 `*.md`, `.github/ISSUE_TEMPLATE/**`만 변경 | 없음 (아래 패키지·공용 경로에 속하는 Markdown은 해당 경로 규칙 우선) |
-| 위 정책 도구 allowlist (이슈·문서·CI 정책 스크립트와 명시된 폼, `.agents/skills/**`, `.claude/skills/**`) | 없음 (전체 변경이 문서·정책 allowlist에 속하면 제품 quality도 생략) |
+| 위 정책 도구 allowlist (이슈·문서·CI 정책 스크립트와 명시된 폼, `scripts/orchestration/**`) | 없음 (전체 변경이 문서·정책 allowlist에 속하면 제품 quality도 생략) |
 | 각 패키지의 `package.json` | 소속 패키지 규칙 |
 | `packages/cli/**` | http, desktop (CLI bundles official AI; Desktop bundles the CLI) |
 | `apps/editor/**`, `packages/core/**`, `packages/file-commit/**` | browser, http, desktop |
@@ -179,7 +179,7 @@ CI 경로 규칙의 기준은 changes job이 호출하는 [ci-execution-policy.m
 | Editor의 업데이트 화면(`apps/editor/shared/desktop-bridge.ts`, `apps/editor/src/shell/SettingsDialog.tsx`, `apps/editor/src/shell/MessageArea.tsx`) | desktop + `test:update`·`test:uninstall` (Editor 파일은 Editor 규칙도 함께 적용) |
 | 공용 설정·도구 (`brand.ts`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/**`, 루트 `tsconfig*`, `.github/workflows/**`, allowlist 외 `scripts/**`) 또는 미분류 경로 | browser, http, desktop + `test:update`·`test:uninstall` |
 
-공식 AI는 Editor Host·UI/shared 계약에 속하며 기존 Editor 경로 규칙으로 검증한다. 현재 플러그인은 ADR-0022의 화면 코드 계약을 따른다. SDK는 Host와 같은 browser·http·desktop 검사를 유지한다. `vite-plugins`는 화면 코드 fixture를 활성화하고 화면 코드·HTTP/Vite fixture가 실행 구조를 보호한다. production HTTP의 `http-plugins`는 합성 화면 코드 fixture로 등록·신뢰·로컬 출처 업데이트·설정·secret·열린 문서 보존을 검증한다. 세 경로는 Desktop 설치 payload의 입력이므로 queue의 package·대표 제거도 유지한다. 설치 구성 파일인 `packages/cli/scripts/plugin-sdk.ts`, `apps/editor/server/plugins/artifact-digest.mjs`의 기존 전체 제거 분류는 바꾸지 않는다. `.agents/skills/**`는 제품 빌드·실행 입력이 아니므로 추가 제품 job을 선택하지 않는다. 다른 경로와 섞이면 기존 합집합 규칙을 적용하며 소속 패키지 규칙을 유지한다.
+공식 AI는 Editor Host·UI/shared 계약에 속하며 기존 Editor 경로 규칙으로 검증한다. 현재 플러그인은 ADR-0022의 화면 코드 계약을 따른다. SDK는 Host와 같은 browser·http·desktop 검사를 유지한다. `vite-plugins`는 화면 코드 fixture를 활성화하고 화면 코드·HTTP/Vite fixture가 실행 구조를 보호한다. production HTTP의 `http-plugins`는 합성 화면 코드 fixture로 등록·신뢰·로컬 출처 업데이트·설정·secret·열린 문서 보존을 검증한다. 세 경로는 Desktop 설치 payload의 입력이므로 queue의 package·대표 제거도 유지한다. 설치 구성 파일인 `packages/cli/scripts/plugin-sdk.ts`, `apps/editor/server/plugins/artifact-digest.mjs`의 기존 전체 제거 분류는 바꾸지 않는다. `scripts/orchestration/**`는 제품 빌드·실행 입력이 아니므로 추가 제품 job을 선택하지 않는다. 다른 경로와 섞이면 기존 합집합 규칙을 적용하며 소속 패키지 규칙을 유지한다.
 
 패키지 내부 Markdown은 fixture나 배포 입력일 수 있어 패키지 경로 규칙을 적용한다. 위 SDK 경로의 Markdown은 품질만 선택하는 예외다. browser는 Editor 8개 shard로 stable 시나리오를 정확히 한 번씩 실행한다. 실행 43428753339의 현재 시나리오 실측으로 균형을 맞춘 목록 순서의 순환 분배를 사용하며 각 shard의 배정은 CI 로그에 출력한다. http는 Linux 전체 묶음과 Windows host·plugins 두 묶음([CI의 HTTP 시나리오 목록](.github/workflows/ci.yml))에서 각각 CLI package·`test:packaged`·HTTP browser 회귀를 실행한다. Windows는 PR에서 `prWindowsPackaged`가 선택될 때, queue/전체 master에서는 항상 HTTP 선택을 따른다. 각 runner의 checkout·daemon·포트·fixture는 독립되며 HTTP crash recovery도 각 묶음에서 유지한다. desktop이 선택되면 clean package·release 자산 검증·`test:packaged`와 대표 제거(silent empty·user·foreign)는 항상 실행한다. Save/Reload·crash recovery·reset 보호는 유지한다. Beta 로컬 feed 설치·업데이트는 기존 `update`, 독립 Stable job은 기존 `fullLifecycle` 출력으로 선택한다. 전체 제거는 같은 보수적 설치 경로 분류를 사용하는 `fullRemoval`로 선택한다. 설치·업데이트 코드, 공유 빌드 입력, unknown 경로는 전체 제거를 실행하며, `update=false`인 빌드 입력 단독 변경도 전체 제거를 선택한다. 나머지 interactive·owner·helper·environment 조합은 일반 변경에서 생략한다. Published 0.0.4 Stable은 PR·merge queue에서 실행하지 않고 릴리스 전 검사에만 남긴다. release workflow와 직접 실행은 전체 제거가 기본이며, Published·Stable·Beta·전체 제거의 성공이 게시를 차단한다. 이 설치·업데이트 e2e는 Editor의 Settings·업데이트 알림·Desktop bridge를 직접 조작하므로 해당 파일도 `update` 대상이다. `App.tsx`의 재시작 거부 판단처럼 그 밖의 Editor 변경은 browser `desktop-updates`(mock bridge)와 Desktop packaged 회귀로 검증하고, 실제 설치·업데이트는 `update` 대상 변경 또는 전체 실행 fallback에서 확인하고, 제거는 위 범위를 따른다. Editor와 CLI는 Core/File commit을 공유하고, Desktop은 Editor 코드와 Host를 직접 사용하며 HTTP용 CLI package도 Editor를 빌드하므로 이 의존 경로를 함께 검증한다.
 
