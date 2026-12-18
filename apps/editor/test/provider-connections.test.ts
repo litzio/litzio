@@ -489,7 +489,10 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   assert.ok(rpc.some(message => message.method === "session/set_mode" && message.params.modeId === "plan"));
   await assert.rejects(conversations.send({ ...input, id: conversation.id, reasoningEffort: "low" }, settings), /new conversation/);
   await assert.rejects(conversations.send({ ...input, mode: "autopilot" }, settings), /mode/);
-  const full = await conversations.send(input, { ...settings, permissionMode: "full-access" });
+  const missing = path.join(root, "removed");
+  const full = await conversations.send({ ...input, folders: [missing, root] }, { ...settings, permissionMode: "full-access" });
+  assert.deepEqual(full.folders, [root]);
+  assert.deepEqual(full.skippedFolders, [missing]);
   const execution = { sessionId: full.id, toolCall: { toolCallId: "shell", kind: "execute" as const }, options: [{ optionId: "once", name: "Allow once", kind: "allow_once" as const }] };
   assert.deepEqual((await resolvePermission(connection, conversations, execution)), { outcome: { outcome: "selected", optionId: "once" } });
   assert.deepEqual((await resolvePermission(connection, conversations, { ...execution, toolCall: { toolCallId: "outside", kind: "edit", locations: [{ path: path.join(root, "..", "outside.txt") }] } })), { outcome: { outcome: "selected", optionId: "once" } });
@@ -498,6 +501,8 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   // cancel is a notification: wait for the existing RPC barrier before reading child-owned JSONL.
   await connection.copilot.call(async () => (await connection.copilot.connect()).unstable_setSessionModel({ sessionId: full.id, modelId: input.model }));
   const fullRpc = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const fullPrompt = fullRpc.find(message => message.method === "session/prompt" && message.params.sessionId === full.id);
+  assert.deepEqual(JSON.parse(fullPrompt.params.prompt[0].text.split("(JSON):\n")[1]).folders, [root]);
   const launch = fullRpc.filter(message => message.args).at(-1);
   assert.ok(!launch.args.includes("--deny-tool=shell"));
   assert.ok(!launch.args.includes("--disable-builtin-mcps"));
@@ -741,6 +746,10 @@ test("conversation streams summaries, steers and interrupts one Codex thread; on
     const full = { ...input, permissionMode: "full-access" as const, folders: [], references: [input.document.path, path.join(root, ".hidden"), input.document.path] };
     const attached = await resumed.send(full, settings);
     assert.deepEqual(attached.turns[0]!.items.find(item => item.kind === "user")!.references!.map(file => file.path), [input.document.path, path.join(root, ".hidden")]);
+    const missing = path.join(root, "missing");
+    await resumed.send({ ...full, id: attached.id, folders: [missing, cwd] }, settings);
+    assert.deepEqual(attached.folders, [cwd]);
+    assert.deepEqual(attached.skippedFolders, [missing]);
     await resumed.interrupt(attached.id);
     await assert.rejects(resumed.send({ ...full, references: [root] }, settings), /unavailable/);
     await assert.rejects(resumed.send({ ...full, references: [path.join(linked, "file.txt")] }, settings), /unavailable/);
@@ -755,6 +764,7 @@ test("conversation streams summaries, steers and interrupts one Codex thread; on
     await resumed.interrupt(eleven.id);
     const deleted = many[0]!; rmSync(deleted);
     await assert.rejects(resumed.send({ ...input, references: [deleted] }, settings));
+    await assert.rejects(resumed.send({ ...full, references: [deleted] }, settings), /ENOENT/);
     assert.equal(history.turns[0]!.status, "interrupted");
     await resumed.send({ ...input, id: conversation.id, message: "" }, { ...settings, permissionMode: "read-only" });
     const requests = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
@@ -1502,12 +1512,14 @@ test("skills use only assistant cwd, enabled catalog, explicit input and context
 test("Codex requirements disable full access; policy rejection retries once before execution and remembers reduced access", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-policy-"));
   const opened = path.join(root, "opened"); mkdirSync(opened);
+  const missing = path.join(root, "missing"), removed = path.join(root, "removed");
+  mkdirSync(removed);
   const connection = new ProviderConnections(root, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const original = connection.client.request.bind(connection.client);
   let discovery = true;
   const policies: string[] = [];
-  let uncertain = false;
+  let uncertain: string | undefined;
   t.mock.method(connection.client, "request", async (method: string, params?: any) => {
     if (method === "configRequirements/read") {
       if (!discovery) throw new Error("Method not found");
@@ -1517,8 +1529,11 @@ test("Codex requirements disable full access; policy rejection retries once befo
       policies.push(params.sandboxPolicy.type);
       const context = JSON.parse(params.input[1].text.split("(JSON):\n")[1]);
       assert.equal(context.permissionMode, params.sandboxPolicy.type === "dangerFullAccess" ? "full-access" : params.sandboxPolicy.type === "readOnly" ? "read-only" : "opened-folders");
-      assert.deepEqual(context.folders, context.permissionMode === "read-only" ? undefined : [opened]);
-      if (uncertain) throw new Error("Connection closed before response");
+      const drop = context.permissionMode === "full-access" && existsSync(removed);
+      assert.deepEqual(context.folders, context.permissionMode === "read-only" ? undefined : drop ? [opened, removed] : [opened]);
+      if (drop) rmSync(removed, { recursive: true });
+      if (context.permissionMode === "opened-folders") assert.deepEqual(params.sandboxPolicy.writableRoots, [opened]);
+      if (uncertain === params.sandboxPolicy.type) throw new Error("Connection closed before response");
     }
     if (method === "turn/start" && params.sandboxPolicy.type === "dangerFullAccess") throw new Error("invalid thread settings override: invalid value for sandbox_mode: DangerFullAccess is not in the allowed set [ReadOnly, WorkspaceWrite] (set by enterprise-managed requirements private-organization)");
     return original(method, params);
@@ -1532,7 +1547,12 @@ test("Codex requirements disable full access; policy rejection retries once befo
   const conversation = await conversations.send(input, settings);
   await conversations.interrupt(conversation.id);
   const before = conversation.turns.length;
-  const retry = await conversations.send({ ...input, id: conversation.id, permissionMode: "full-access" }, settings);
+  const stale = { ...input, folders: [opened, missing, removed], permissionMode: "full-access" as const };
+  await assert.rejects(conversations.send({ ...stale, permissionMode: "read-only" }, settings), /ENOENT/);
+  await assert.rejects(conversations.send(stale, settings, { workflowId: "report", workflowName: "Report", runId: "run", stepId: "draft" }), /ENOENT/);
+  const retry = await conversations.send({ ...stale, id: conversation.id }, settings);
+  assert.deepEqual(retry.folders, [opened]);
+  assert.deepEqual(retry.skippedFolders, [missing, removed]);
   assert.equal(retry.id, conversation.id);
   assert.equal(retry.turns.length, before + 1, "only the admitted retry creates a turn");
   assert.equal(retry.permissionMode, "opened-folders");
@@ -1552,6 +1572,7 @@ test("Codex requirements disable full access; policy rejection retries once befo
   assert.equal(restored.permissionMode, "opened-folders");
   assert.equal(restored.permissionFallback, true);
   await conversations.send({ ...input, id: restored.id }, { ...settings, permissionMode: "full-access" });
+  assert.equal(retry.skippedFolders, undefined);
   assert.equal(policies.at(-1), "workspaceWrite", "next turn does not repeat the rejection");
   await conversations.interrupt(restored.id);
   const changed = await conversations.send({ ...input, id: restored.id, permissionMode: "read-only" }, settings);
@@ -1563,12 +1584,21 @@ test("Codex requirements disable full access; policy rejection retries once befo
   assert.equal(reopened.permissionMode, "read-only");
   writeFileSync(outside, "outside reference");
   const beforeReferenceFallback = policies.length;
-  await assert.rejects(conversations.send({ ...input, id: restored.id, permissionMode: "full-access", references: [outside] }, settings), /outside/);
+  const external = { ...stale, id: restored.id, submissionId: "outside-attachment", references: [outside] };
+  const rejected = await conversations.submit(external, () => conversations.send(external, settings));
+  assert.match(rejected.submission.error!, /outside/);
+  assert.equal(rejected.submission.status, "rejected");
   assert.equal(policies.length, beforeReferenceFallback + 1, "a policy downgrade must reject outside attachments before restricted submission");
-  uncertain = true;
+  uncertain = "dangerFullAccess";
   const attempts = policies.length;
   await assert.rejects(conversations.send({ ...input, id: restored.id, permissionMode: "full-access" }, settings), /Connection closed before response/);
   assert.equal(policies.length, attempts + 1, "uncertain acceptance must never replay a request");
+  uncertain = "workspaceWrite";
+  const lost = { ...stale, id: restored.id, submissionId: "lost-fallback" };
+  const send = () => conversations.submit(lost, () => conversations.send(lost, settings));
+  assert.equal((await send()).submission.status, "unknown");
+  assert.equal((await send()).submission.status, "unknown");
+  assert.deepEqual(policies.slice(attempts + 1), ["dangerFullAccess", "workspaceWrite"], "never replay a dispatched fallback");
 
 });
 

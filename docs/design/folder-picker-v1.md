@@ -1,8 +1,8 @@
 # Folder picker v1
 
 - Status: Implemented
-- Last verified: 2026-12-12. Compared row selection, double-click and list Enter with the FolderDialog source.
-- Scope: Host folder, plugin path and Figure image selection in the shared FolderDialog.
+- Last verified: 2026-12-18. Browser check of Assistant file selection with no opened folders and a switch to Read-only.
+- Scope: Host folder, Assistant attachment, plugin path and Figure image selection in the shared FolderDialog.
 - Authority: [ADR-0009](../adr/0009-multiple-opened-folders.md), [Editor shell](editor-ux-shell-v1.md), [Host boundary](filesystem-host-boundary-v1.md).
 
 <a id="folder-presentation-522"></a>
@@ -17,6 +17,7 @@ Browser and Desktop use the same Dialog, Button and Input components, Lucide ico
 - Starting places come from the Host (Home, Documents, drives, or allowed roots). Recent folders appear only for callers supplying them. The containing starting place is marked. Successful folder opening alone updates the existing recent preference; browsing changes no sidebar or document.
 - Back/Forward keep dialog-local history. Up and breadcrumbs navigate within the Host/root boundary. Alt+Left/Right/Up are equivalent. Backspace in the list goes to the parent.
 - The [time series definition picker](timeseries-viewer-v1.md) starts with a matching candidate selected when available. It limits navigation to opened folders and hides path editing, including Ctrl+L.
+- The [Assistant](main-agent-v1.md) uses file mode. Full access starts in the active file's directory when available and offers Host places even with no opened folders. Opened folders and Read-only limit browsing to opened folders and disable Add file when none are open. Confirmation checks the listing again on the same Host. Picking a file leaves the sidebar unchanged.
 - In pickers with path editing, click the empty address area or press Ctrl+L to edit the path. Typed prefixes filter candidates; Up/Down and Tab/Right retain completion. Escape cancels address editing and returns to the list without closing the dialog. Enter navigates to a typed folder, or resolves a pasted file path to its containing folder and selects the file. Quoted paths are accepted. A folder path can still be opened directly once its listing resolves. Partial or nonexistent draft names have no footer target and disable confirmation; Enter still navigates and reports invalid paths in the list.
 - Initial focus is the list. Focus is drawn on the active row, independently of selection, rather than around the entire list. Its single-selection listbox uses aria-activedescendant, arrow keys, Home/End, type-ahead and Enter. Metadata does not introduce interactive cells, so a grid's two-dimensional keyboard model is unnecessary. Tab follows navigation, places, list and footer controls. Column buttons sort name/date/size with aria-sort; folders always precede files. Sorting is local to one opening.
 - New folder, where available, accepts a name in a row inside the list. While creation is pending, the current location and selection are held, and confirmation and dismissal are blocked. Only the opening that started creation applies the response. Success refreshes that location and selects the created folder without entering it. Escape first cancels naming. A rejected name stays in the input and its error attaches to that input. A failed Open or Select attaches to the confirmation button. Portable-name and overwrite rules remain in the Host contract.

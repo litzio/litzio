@@ -1,5 +1,5 @@
 import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
-import { checkedReferences } from "./assistant-references.ts";
+import { checkedFolders, checkedReferences } from "./assistant-references.ts";
 import { CONTEXT, QUESTION_ANSWER_CONTEXT, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
 import { conversationActivity } from "./assistant-conversation-display.ts";
 export { conversationForDisplay } from "./assistant-conversation-display.ts";
@@ -11,7 +11,6 @@ import { AssistantMcp, type HostToolCall, type HostToolResult } from "./assistan
 import { copilotLogRoot, sessionIdPattern, validateProviderLog } from "./provider-session-log.ts";
 import { pluginTools, executePluginTool, pluginOperationTools, executePluginOperationTool } from "./assistant-plugin-tools.ts";
 import type { PluginHost } from "./plugins/plugin-host.ts";
-import { statSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -477,13 +476,9 @@ export class AssistantConversations {
     if (!provider) throw new Error("Select an AI provider.");
     let settings = { ...defaults, provider,
       permissionMode: input.permissionMode ?? existing?.permissionMode ?? defaults.permissionMode };
-    const folders = [...new Set(input.folders.map(folder => {
-      if (typeof folder !== "string" || !path.isAbsolute(folder)) throw new Error("Invalid opened folder.");
-      const resolved = accessPath(folder, this.access);
-      if (!statSync(resolved).isDirectory()) throw new Error("Opened folder is unavailable.");
-      return resolved;
-    }))];
     const referenceMode = existing?.turns.some(turn => turn.status === "inProgress") ? existing.permissionMode : settings.permissionMode;
+    const skipped: string[] | undefined = referenceMode === "full-access" && !workflow && !existing?.workflow ? [] : undefined;
+    let folders = checkedFolders(input.folders, this.access, skipped);
     let references = checkedReferences(input.references ?? [], folders, this.access, referenceMode, this.attachments, input.id);
     if (input.document) {
       if (typeof input.document.path !== "string") throw new Error("Invalid document context.");
@@ -501,7 +496,7 @@ export class AssistantConversations {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
       if (providerEngine(settings.provider) === "acp") {
         if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
-        return await this.sendCopilot(input, settings, folders, references, conversation, attempt, workflow);
+        return await this.sendCopilot(input, settings, folders, references, conversation, attempt, workflow, skipped);
       }
       // The ACP path already prepares the environment in models() before creating or checking a session.
       this.connection.environment();
@@ -534,6 +529,8 @@ export class AssistantConversations {
         this.save(conversation);
       }
       const permissionMode = active ? conversation!.permissionMode : settings.permissionMode;
+      if (permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
+      else if (skipped) folders = checkedFolders(input.folders, this.access); // The active full-access turn ended during preparation.
       references = checkedReferences(input.references ?? [], folders, this.access, permissionMode, this.attachments, conversation.id);
       // Keep all injected text inside the envelope: Codex may flatten text inputs in history.
       const context = { permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,
@@ -541,25 +538,24 @@ export class AssistantConversations {
       const messages: object[] = [{ type: "text", text: input.message, text_elements: [] }, { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] }];
       messages.push(...skills.map(skill => ({ type: "skill", name: skill.name, path: skill.path })));
       messages.push(...references.filter(file => /\.(png|jpe?g|webp|gif)$/i.test(file.path)).map(file => ({ type: "localImage", path: file.path })));
-      this.dispatch(input, conversation);
       if (active) {
+        this.dispatch(input, conversation);
         onDispatch?.();
         await this.connection.client.request("turn/steer", { threadId: conversation.id, expectedTurnId: active.id, input: messages });
       } else {
         if (input.permissionMode !== undefined && input.permissionMode !== conversation.permissionMode) delete conversation.permissionFallback;
         conversation.model = input.model; conversation.reasoningEffort = input.reasoningEffort; conversation.permissionMode = settings.permissionMode;
         this.scopes.set(conversation.id, { folders: documentFolders(folders, settings.permissionMode, this.access), permissionMode: settings.permissionMode, access: this.access });
-        const writableRoots = [...folders];
-        if (settings.permissionMode === "opened-folders" && this.plugins) {
-          const directory = this.plugins.authoringPath();
-          if (directory) writableRoots.push(directory);
-        }
         // A writable OS temp folder keeps Windows PowerShell out of ConstrainedLanguage,
         // where Codex cannot switch shell output to UTF-8 (#2234).
         const start = () => {
           checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
+          const writableRoots = [...folders];
+          const directory = settings.permissionMode === "opened-folders" && this.plugins?.authoringPath();
+          if (directory) writableRoots.push(directory);
           context.permissionMode = settings.permissionMode;
           messages[1] = { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] };
+          this.dispatch(input, conversation!);
           onDispatch?.();
           return this.connection.client.request("turn/start", { threadId: conversation!.id, input: messages,
           cwd: this.connection.cwd, model: input.model, effort: input.reasoningEffort, summary: "auto", approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request",
@@ -573,15 +569,20 @@ export class AssistantConversations {
         catch (error) {
           // This explicit configuration rejection means the turn was not admitted.
           if (settings.permissionMode !== "full-access" || !fullAccessRejected((error as Error).message) || conversation.turns.length !== turnsBeforeStart || conversation.turns.some(turn => turn.status === "inProgress")) throw error;
+          // A failed fallback preflight is a rejection. Only the next RPC makes delivery uncertain again.
+          const submission = input.submissionId && this.submissions.get(input.submissionId);
+          if (submission) submission.dispatched = false;
           settings = { ...settings, permissionMode: "opened-folders" };
           conversation.permissionMode = "opened-folders";
           conversation.permissionFallback = true;
+          folders = checkedFolders(folders, this.access, skipped);
+          if (context.folders) context.folders = folders;
+          conversation.folders = folders;
           const scope = this.scopes.get(conversation.id);
           if (scope) {
             scope.permissionMode = "opened-folders";
             scope.folders = documentFolders(folders, "opened-folders", this.access);
           }
-          if (this.plugins) { const directory = this.plugins.authoringPath(); if (directory) writableRoots.push(directory); }
           this.save(conversation);
           result = await start();
         }
@@ -589,6 +590,7 @@ export class AssistantConversations {
         if (!conversation.turns.some(turn => turn.id === result.turn.id)) conversation.turns.push(turnFrom(result.turn));
         this.turnStarted(conversation, result.turn.id, attempt);
       }
+      conversation.skippedFolders = skipped?.length ? skipped : undefined;
       conversation.folders = folders; conversation.updatedAt = Date.now(); delete conversation.archivedAt;
       this.save(conversation);
       return conversation;
@@ -713,7 +715,7 @@ export class AssistantConversations {
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
-  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin) {
+  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider);
     if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
     // Read the Ollama address once: validation and launch use the address this send started with.
@@ -807,6 +809,7 @@ export class AssistantConversations {
         conversation.copilot = copilotOptions(session, !!acp.ollama);
         conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort;
       }
+      if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
       const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,
         folders: !input.document && settings.permissionMode !== "read-only" ? folders : undefined, references };
@@ -821,6 +824,7 @@ export class AssistantConversations {
       // From here the turn is recorded as running, so a failure no longer counts as unsent.
       attempt.onDispatch?.();
       conversation.turns.push(turn); conversation.model = input.model; conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? input.reasoningEffort;
+      conversation.skippedFolders = skipped?.length ? skipped : undefined;
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;
       this.scopes.set(id, { folders: documentFolders(folders, settings.permissionMode, this.access), access: this.access, permissionMode: settings.permissionMode, turnId: turn.id });
