@@ -203,7 +203,7 @@ type RevisionCheck = { path: string; client?: HostClient; accept(revision: strin
 
 /** Opened folders with their Host requests. `request` lists one level of a folder inside an opened one. */
 export function useFolderTrees(request: (root: string, path?: string, background?: boolean, client?: HostClient, signal?: AbortSignal) => Promise<FolderResponse>, onError: (message: string) => void,
-  revisionChecks?: () => RevisionCheck[], checkInheritedScreenFiles = false, checkScreenSignals = false) {
+  revisionChecks?: () => RevisionCheck[], hasScreens = false) {
 
   const [trees, reduce] = useReducer(folderTreesReducer, []);
   const latest = useRef(trees);
@@ -309,7 +309,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
   const folderClient = getHostClient();
 
   useEffect(() => {
-    if (!roots.length && !checkInheritedScreenFiles && !checkScreenSignals) return;
+    if (!roots.length && !hasScreens) return;
     let cancelled = false;
     const controller = new AbortController();
     const versions = new Map<string, string>();
@@ -352,7 +352,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
     };
     const check = async (immediate = false) => {
       const visible = document.visibilityState === "visible";
-      if (cancelled || !immediate && !visible && !checkScreenSignals) return;
+      if (cancelled || !immediate && !visible && !hasScreens) return;
       if (checking) {
         requested ||= immediate;
         return;
@@ -395,7 +395,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
           } catch { /* Failed checks leave the periodic/focus safety net active. */ }
         };
         const client = getHostClient();
-        const screenClient = checkScreenSignals ? hostConnection.getScreenClient() : undefined;
+        const screenClient = hasScreens ? hostConnection.getScreenClient() : undefined;
         const signalPoll = screenClient && screenSignalPoll(screenClient);
         if (!visible && !immediate) {
           if (screenClient && signalPoll) await observe(undefined, [], screenClient, signalPoll);
@@ -404,7 +404,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
         const checks = revisionChecksRef.current?.() ?? [];
         const listings = roots.map(root => observe(root,
           checks.filter(check => !check.client && containingRoot(roots, check.path) === root), client));
-        // Each screen uses its own verified connection, including with inherited folders only.
+        // Screen files and signals share the tab's verified connection even without a tree.
         const screensByClient = new Map<HostClient, RevisionCheck[]>();
         for (const check of checks) {
           if (!check.client) continue;
@@ -438,7 +438,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [folderClient, serializedRoots, checkInheritedScreenFiles, checkScreenSignals]);
+  }, [folderClient, serializedRoots, hasScreens]);
 
   return {
     trees,

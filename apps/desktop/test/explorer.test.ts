@@ -1,44 +1,95 @@
 import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { PassThrough } from "node:stream";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { ExplorerFolders } from "../src/explorer.ts";
-import { listFolder } from "../../editor/server/document-api.ts";
+import { revealInExplorer } from "../src/explorer.ts";
+import { listFolder } from "../../editor/server/document-reader.ts";
 
-test("Explorer only opens existing directories in currently opened, Host-listed roots", async () => {
-  const temp = mkdtempSync(path.join(os.tmpdir(), "litzio-explorer-"));
+test("Windows sends only the drive to PowerShell, keeping cloud placeholder attributes out of path checks",
+  { skip: process.platform !== "win32" }, async t => {
+    const file = realpathSync.native(new URL(import.meta.url));
+    const inputs: string[] = [];
+    let driveType = "Fixed";
+    t.mock.method(childProcess, "execFile", (_exe: string, _args: string[], _options: unknown, callback: Function) => {
+      const stdin = new PassThrough();
+      stdin.setEncoding("utf8");
+      let input = "";
+      stdin.on("data", chunk => { input += chunk; });
+      stdin.on("finish", () => { inputs.push(input); callback(null, driveType); });
+      return { stdin };
+    });
+    syncBuiltinESMExports();
+    try {
+      const shown: string[] = [];
+      const reveal = () => revealInExplorer(file, "file", async folder => listFolder(folder), () => ({
+        openPath: async () => assert.fail("file executed"),
+        showItemInFolder: item => { shown.push(item); },
+      }));
+      await reveal();
+      driveType = "Network";
+      await assert.rejects(reveal());
+      assert.deepEqual(inputs, [path.parse(file).root, path.parse(file).root]);
+      assert.deepEqual(shown, [file]);
+    } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+  });
+
+test("Explorer checks local kinds and rejects redirected and replaced targets before OS dispatch", async () => {
+  const temp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "litzio-explorer-")));
   try {
     const root = path.join(temp, "root");
     const child = path.join(root, "child");
-    const outside = path.join(temp, "outside");
-    mkdirSync(child, { recursive: true }); mkdirSync(outside);
-    const file = path.join(root, "run.exe"); writeFileSync(file, "not executable");
-    const folders = new ExplorerFolders();
-    const calls: string[] = [];
-    const open = async (folder: string) => { calls.push(folder); return ""; };
-    assert.throws(() => folders.setOpened([root]), /Unknown/);
-    const listing = listFolder(root, root);
-    folders.listedRoot(listing.root);
-    folders.listedRoot("//server/share");
-    folders.setOpened([root, "//server/share"]);
-    await folders.open(root, open); await folders.open(child, open);
-    assert.deepEqual(calls, [root, child]);
-    for (const target of [outside, path.join(root, "..", "outside"), file, path.join(root, "missing"),
-      "\\\\server\\share", "//server/share", "\\\\?\\C:\\Windows", null, {}, "relative", root + "\0", "\ud800"]) {
-      await assert.rejects(() => folders.open(target, open));
+    mkdirSync(child, { recursive: true });
+    const file = path.join(child, "run.exe"); writeFileSync(file, "not executable");
+    const opened: string[] = [], shown: string[] = [];
+    const shell = () => ({
+      openPath: async (folder: string) => { opened.push(folder); return ""; },
+      showItemInFolder: (item: string) => { shown.push(item); },
+    });
+    const list = async (folder: string) => listFolder(folder);
+    const open = (folder: unknown) => revealInExplorer(folder, "folder", list, shell);
+    await open(root); await open(child);
+    await revealInExplorer(file, "file", list, shell);
+    for (const target of [file, path.join(root, "missing"), root + path.sep + ".." + path.sep + "root",
+      "\\\\server\\share", "//server/share", "\\\\?\\C:\\Windows", null, {}, "relative", root + "\0", "\ud800",
+      ...(process.platform === "win32" ? [root.slice(2), root + ":stream", root + ".", "C:relative"] : [])]) {
+      await assert.rejects(open(target));
     }
-    const link = path.join(root, "escape");
-    symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
-    await assert.rejects(() => folders.open(link, open));
-    writeFileSync(path.join(outside, "escaped.txt"), "outside");
-    assert.throws(() => folders.showFile(path.join(link, "escaped.txt"), target => calls.push(target)), /outside/);
-    assert.equal(calls.length, 2, "rejected inputs never invoke the OS");
-    await assert.rejects(() => folders.open(child, async () => "OS refused"), /OS refused/);
-    folders.setOpened([]);
-    await assert.rejects(() => folders.open(root, open));
-    folders.setOpened([root]); rmSync(child, { recursive: true });
-    await assert.rejects(() => folders.open(child, open));
+    await assert.rejects(revealInExplorer(root, "file", list, shell));
+    const link = path.join(root, "alias");
+    symlinkSync(child, link, process.platform === "win32" ? "junction" : "dir");
+    await assert.rejects(open(link));
+    await assert.rejects(revealInExplorer(path.join(link, "run.exe"), "file", list, shell));
+    await assert.rejects(revealInExplorer(root, "folder", async () => listFolder(child), shell), /Unexpected/);
+    await assert.rejects(revealInExplorer(root, "folder", async () => ({ ...listFolder(root), rootId: "old" }), shell), /Unexpected/);
+    await assert.rejects(revealInExplorer(file, "file", async folder => {
+      const result = listFolder(folder);
+      renameSync(file, file + ".old"); writeFileSync(file, "replaced");
+      return result;
+    }, shell), /changed/);
+    await assert.rejects(revealInExplorer(child, "folder", async folder => {
+      const result = listFolder(folder);
+      renameSync(child, child + ".old"); mkdirSync(child);
+      return result;
+    }, shell), /changed/);
+    await assert.rejects(revealInExplorer(child, "folder", async folder => {
+      const result = listFolder(folder);
+      rmdirSync(child); writeFileSync(child, "now a file");
+      return result;
+    }, shell));
+    const late = path.join(root, "late.exe");
+    mkdirSync(late);
+    await assert.rejects(revealInExplorer(late, "folder", list, () => {
+      // Replace the verified directory at the last handoff to the OS adapter.
+      rmdirSync(late); writeFileSync(late, "not executable");
+      return shell();
+    }));
+    assert.deepEqual(opened, [root, child]);
+    assert.deepEqual(shown, [file]);
+    await assert.rejects(revealInExplorer(root, "folder", list, () => ({ ...shell(), openPath: async () => "OS refused" })), /OS refused/);
   } finally { removeTestDirectory(temp); }
 });
