@@ -636,19 +636,23 @@ function EditorApp() {
     const id = tree.nodes.get(tree.root)?.rootId;
     return id ? [{path:tree.root,id}] : [];
   });
-  // Resolve only already-opened Roots and recheck physical identity before the existing open path.
-  const openViewDocument = async (path: string, client: HostClient, signal: AbortSignal): Promise<import("@litzio/plugin-sdk").ScreenOpenDocumentResult> => {
-    const root = openedRoots.find(root => folderChain(root.path,path).length > 0);
-    const check = () => {
+  // Only detached Save As still requires the original Explorer root.
+  const openViewDocument = async (path: string, client: HostClient, signal: AbortSignal, source: "screen" | "saved-copy" = "saved-copy"): Promise<import("@litzio/plugin-sdk").ScreenOpenDocumentResult> => {
+    const root = source === "saved-copy" ? openedRoots.find(root => folderChain(root.path,path).length > 0) : undefined;
+    const check = (resolved?: string) => {
       signal.throwIfAborted(); client.assertCurrent();
-      if (!root || !foldersRef.current.trees.some(tree => tree.root === root.path && tree.nodes.get(tree.root)?.rootId === root.id)) throw new Error(i18n.t("Unavailable"));
+      if (root && !foldersRef.current.trees.some(tree => tree.root === root.path && tree.nodes.get(tree.root)?.rootId === root.id)) throw new Error(i18n.t("Unavailable"));
+      if (source === "screen" && resolved !== undefined && resolved.replaceAll("\\", "/") !== path.replaceAll("\\", "/")) throw new Error(i18n.t("Unavailable"));
     };
     try {
       check();
-      const response = await client.request(`/api/folder?root=${encodeURIComponent(root!.path)}`, {cache:"no-store", signal});
-      const listing = await response.json() as Partial<FolderResponse>;
-      check();
-      if (!response.ok || listing.rootId !== root!.id) throw new Error(i18n.t("Unavailable"));
+      if (source === "saved-copy") {
+        if (!root) throw new Error(i18n.t("Unavailable"));
+        const response = await client.request(`/api/folder?root=${encodeURIComponent(root.path)}`, {cache:"no-store", signal});
+        const listing = await response.json() as Partial<FolderResponse>;
+        check();
+        if (!response.ok || listing.rootId !== root.id) throw new Error(i18n.t("Unavailable"));
+      }
       const problem = await openFile(path,"",navigation.focused,client,{signal,check});
       signal.throwIfAborted();
       if (problem === null) throw new Error(i18n.t("Unavailable"));
@@ -1146,7 +1150,7 @@ function EditorApp() {
       async openDocument(token, child, scope, path, signal) {
         const client = screenSource(token, child, scope);
         if (!client) return { status: "refused", path, message: i18n.t("Unavailable") };
-        const result = await openViewDocument(path, client, signal);
+        const result = await openViewDocument(path, client, signal, "screen");
         if (result.status === "opened") window.focus();
         return result;
       },
@@ -1667,7 +1671,7 @@ function EditorApp() {
     openSettings("highlights", returnFocus);
   }
 
-  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
+  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(resolved?: string): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
     guard?.check();
     client.assertCurrent();
     const requestedPath = unquotePath(path);
@@ -1731,8 +1735,8 @@ function EditorApp() {
       }
       const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, folders.rootOf(requestedPath), request.controller.signal);
       if (!opens.isCurrent(request)) return null;
-      guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
+      guard?.check(next.path);
       if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) return "";
       if (!opens.isCurrent(request)) return null;
       guard?.check();
@@ -2742,7 +2746,7 @@ function EditorApp() {
                   onOpenDocument={(path, signal) => detachedToken
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
-                    : openViewDocument(path, tab.client, signal)}
+                    : openViewDocument(path, tab.client, signal, "screen")}
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
                   onUnsaved={(unsaved, lifetime, options) => reportScreenUnsaved(tab.id, unsaved, lifetime, options)}
                   onCurrentFile={path => setViewTabs(previous => previous.map(current =>

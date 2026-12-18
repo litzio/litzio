@@ -1587,6 +1587,7 @@ test("symlink/junction escapes and replaced roots cannot grant file or asset acc
   for (const [route, method, body] of [
     [documentQuery(escaped), "GET"], ["/api/document", "POST", { ...outsideBody, path: escaped }],
     ["/api/document", "PUT", { path: path.join(link, "new.md") }],
+    ["/api/document", "PUT", { path: path.join(link, "nested", "authored.md"), authoring: { inputs: [] } }],
     // A missing name behind the link must look the same as an existing one.
     [documentQuery(path.join(link, "missing.md")), "GET"], ["/api/document", "PUT", { path: path.join(link, "missing", "new.md") }],
     [`/api/folder-version?${new URLSearchParams({ root: link })}`, "GET"],
@@ -1595,6 +1596,7 @@ test("symlink/junction escapes and replaced roots cannot grant file or asset acc
     ["/api/folder", "POST", { parent: link, name: "new-folder" }],
     [`/document/image.png?${new URLSearchParams({ path: escaped })}`, "GET"],
   ] as [string, string, unknown?][]) assert.equal((await send(route, method, body)).status, 403, route);
+  assert.equal(fs.existsSync(path.join(outside, "nested")), false);
   const listing = await (await send(`/api/folder?${new URLSearchParams({ root: a })}`)).json();
   assert.ok(!listing.entries.some((entry: { name: string }) => entry.name === "escape"));
   fs.symlinkSync(b, path.join(a, "other"), process.platform === "win32" ? "junction" : "dir");
