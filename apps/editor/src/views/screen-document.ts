@@ -1,7 +1,6 @@
 import type { AuthoredDocumentRequest } from "@litzio/plugin-sdk";
 import type { DocumentCreationReceipt } from "../../shared/document-protocol.ts";
 import type { HostClient } from "../host-client.ts";
-import { isScreenPath } from "./screen-path.ts";
 
 export type ScreenDocumentInput = {
   name: string;
@@ -11,13 +10,19 @@ export type ScreenDocumentInput = {
   open?: boolean;
 };
 
-/** UI scope only; construction and exclusive publication belong to the common Host operation. */
+/** Accept explicit Host addresses, never a path relative to the daemon's working directory. */
+export function isScreenDocumentPath(path: unknown): path is string {
+  return typeof path === "string" && /^(?:\/|[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(path)
+    && !/[\x00-\x1f]/.test(path) && !path.split(/[\\/]/).some(part => part === "." || part === "..");
+}
+
+/** The Host checks the real destination and publishes exclusively, including missing subfolders. */
 export async function saveScreenDocument(client: HostClient, roots: string[], input: ScreenDocumentInput, signal?: AbortSignal): Promise<DocumentCreationReceipt> {
   signal?.throwIfAborted();
   client.assertCurrent();
   if (!input.authoring || typeof input.authoring !== "object") throw new Error("Document authoring input is required.");
-  const folder = input.folder ?? roots[0];
-  if (!folder || !isScreenPath(folder, roots, true)) throw new Error("Open a folder on this screen's Host before saving a document.");
+  const folder = input.folder === undefined ? roots[0] : input.folder;
+  if (!isScreenDocumentPath(folder)) throw new Error("Choose a folder on this Host to save the document.");
   if (typeof input.name !== "string" || !input.name.trim() || /[\\/:\x00-\x1f]/.test(input.name) || !input.name.endsWith(".md")) throw new Error("Use a .md filename without directory separators.");
   const response = await client.request("/api/document", {
     method: "PUT", headers: { "Content-Type": "application/json" }, signal,
