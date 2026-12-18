@@ -13,6 +13,15 @@ import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { getEditableDocument, parse, serialize } from "@litzio/core";
 import { loadDocumentFile } from "../server/document-api.ts";
 
+/** Image rename checks one folder above the image, so keep that folder inside the test's own directory. */
+function projectFolder(t: { after(fn: () => void): void }, prefix: string): string {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => removeTestDirectory(base));
+  const root = path.join(base, "project");
+  fs.mkdirSync(root);
+  return root;
+}
+
 test("folder trash protects unsaved documents opened through a directory junction alias", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-alias-"));
   t.after(() => removeTestDirectory(root));
@@ -146,8 +155,7 @@ test("folder trash and image rename find references in OneDrive items without fo
 });
 
 test("Figure-form rename verifies its checkpoint and reports live/saved paths without saving local properties", async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-figure-rename-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = projectFolder(t, "litzio-figure-rename-");
   const document = path.join(root, "a.md"), image = path.join(root, "old.svg");
   fs.writeFileSync(image, "<svg/>");
   fs.writeFileSync(document, nativeSource(":::{figure} old.svg\n:alt: Saved\n\nCaption\n:::\n"));
@@ -186,13 +194,81 @@ test("referenced image rename updates every admitted document and reports skippe
     assert.equal(figure.imageUrl, index ? "./new.svg" : "./nested/new.svg");
     assert.equal(figure.label, "fig"); assert.equal(figure.imageAlt, "Keep");
   }
-  assert.deepEqual(result.updatedDocuments, docs);
+  assert.deepEqual(result.updatedDocuments, [...docs].reverse(), "the image folder is checked before its parent");
   assert.deepEqual(result.skippedDocuments, ["foreign.md"]);
 });
 
+test("image rename checks the documents that can read the image, whichever opened folder holds it", async t => {
+  const top = projectFolder(t, "litzio-image-scope-");
+  const project = path.join(top, "P"), assets = path.join(project, "assets");
+  for (const folder of [path.join(assets, "sub"), path.join(project, "docs"), path.join(project, "team", "deep"), path.join(top, "other")]) fs.mkdirSync(folder, { recursive: true });
+  const image = path.join(assets, "chart.svg"); fs.writeFileSync(image, "<svg/>");
+  const figure = (url: string) => nativeSource(`:::{figure} ${url}\n\nCaption.\n:::\n`);
+  const write = (file: string, url: string) => { fs.writeFileSync(file, figure(url)); return file; };
+  const sibling = write(path.join(project, "docs", "report.md"), "../assets/chart.svg");
+  const parent = write(path.join(project, "README.md"), "./assets/chart.svg");
+  const same = write(path.join(assets, "a.md"), "./chart.svg");
+  const child = write(path.join(assets, "sub", "n.md"), "../chart.svg");
+  // Rule B never displays these, and the scope does not reach them.
+  const far = write(path.join(project, "team", "deep", "far.md"), "../../assets/chart.svg");
+  const cousin = write(path.join(top, "other", "far.md"), "../P/assets/chart.svg");
+  // Displayable, but above the image's parent: outside the reported scope.
+  const above = write(path.join(top, "above.md"), "./P/assets/chart.svg");
+  const untouched = [far, cousin, above].map(file => [file, fs.readFileSync(file, "utf8")] as const);
+  const expected = { updatedDocuments: [same, child, parent, sibling], skippedDocuments: [], referenceRoot: project, referencesComplete: true };
+  // The outermost opened folder and a removed opened folder (the image's own folder) give one result.
+  const checked = await renameFile({ root: top, path: image, name: "graph", checkOnly: true });
+  assert.deepEqual({ ...checked, documentRevisions: undefined }, { path: path.join(assets, "graph.svg"), checkOnly: true, ...expected, documentRevisions: undefined });
+  assert.deepEqual(await renameFile({ root: assets, path: image, name: "graph", checkOnly: true }), checked);
+  assert.equal(fs.existsSync(image), true, "a check changes nothing");
+  const confirmedDocuments = checked.updatedDocuments!.map((file, index) => ({ path: file, revision: checked.documentRevisions![index] }));
+  // A referring draft outside every opened folder still refuses the rename.
+  await assert.rejects(() => renameFile({ root: assets, path: image, name: "graph", openDocuments: [{ path: sibling }] }), (error: unknown) => {
+    assert.ok(error instanceof ReferencedImageError);
+    assert.deepEqual(error.references, [path.join("docs", "report.md")]);
+    return true;
+  });
+  await assert.rejects(() => renameFile({ root: assets, path: image, name: "graph", openDocuments: [{ path: above, source: figure("./P/assets/chart.svg") }] }), ReferencedImageError);
+  // A document added after the review is not written without another review.
+  const added = write(path.join(project, "docs", "added.md"), "../assets/chart.svg");
+  await assert.rejects(() => renameFile({ root: assets, path: image, name: "graph", confirmedDocuments }), /changed\. Review them/);
+  fs.unlinkSync(added);
+  // A failed replacement in a document outside the request root restores the earlier ones.
+  const rename = fs.renameSync;
+  t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
+    if (to === sibling) throw new Error("replacement failed");
+    return rename(from, to);
+  });
+  await assert.rejects(() => renameFile({ root: assets, path: image, name: "graph", confirmedDocuments }), /rolled back/);
+  t.mock.restoreAll();
+  assert.equal(fs.readFileSync(parent, "utf8"), figure("./assets/chart.svg"));
+  assert.equal(fs.existsSync(path.join(assets, "graph.svg")), false);
+  const result = await renameFile({ root: assets, path: image, name: "graph", confirmedDocuments });
+  assert.deepEqual(result, { path: path.join(assets, "graph.svg"), ...expected });
+  assert.match(fs.readFileSync(sibling, "utf8"), /\.\.\/assets\/graph\.svg/);
+  assert.match(fs.readFileSync(parent, "utf8"), /\.\/assets\/graph\.svg/);
+  assert.match(fs.readFileSync(child, "utf8"), /\.\.\/graph\.svg/);
+  for (const [file, source] of untouched) assert.equal(fs.readFileSync(file, "utf8"), source);
+});
+
+test("Figure-form rename uses the document's read rule, not the opened folder", async t => {
+  const project = projectFolder(t, "litzio-figure-scope-");
+  const docs = path.join(project, "docs"), assets = path.join(project, "assets");
+  fs.mkdirSync(docs); fs.mkdirSync(assets);
+  const image = path.join(assets, "chart.svg"), document = path.join(docs, "report.md");
+  fs.writeFileSync(image, "<svg/>");
+  const source = nativeSource(":::{figure} ../assets/chart.svg\n\nCaption.\n:::\n");
+  fs.writeFileSync(document, source);
+  const figureDocument = { path: document, revision: loadDocumentFile(document).revision, source, imageUrl: "../assets/chart.svg" };
+  // The document's own folder is the only opened folder the editor can send here.
+  const result = await renameFile({ root: docs, path: path.join(docs, "unused.svg"), name: "graph", figureDocument });
+  assert.equal(result.path, path.join(assets, "graph.svg"));
+  assert.deepEqual(result.figureDocument?.replacements, [{ from: "../assets/chart.svg", to: "./../assets/graph.svg" }]);
+  assert.deepEqual(result.updatedDocuments, [document]);
+});
+
 test("image rename detects references through differently cased file aliases by identity", async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-image-case-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = projectFolder(t, "litzio-image-case-");
   const image = path.join(root, "diagram.svg"), alias = path.join(root, "DIAGRAM.svg");
   fs.writeFileSync(image, "<svg/>");
   // Windows resolves this spelling directly. Case-sensitive systems exercise the same
@@ -318,8 +394,7 @@ for (const interruption of ["source replaced", "source written", "destination re
 }
 
 test("an image move plans references after its revision read, including a document saved meanwhile", async t => {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-image-move-race-")));
-  t.after(() => removeTestDirectory(root));
+  const root = projectFolder(t, "litzio-image-move-race-");
   const assets = path.join(root, "assets"), image = path.join(root, "diagram.svg"), document = path.join(root, "ref.md");
   fs.mkdirSync(assets);
   fs.writeFileSync(image, "<svg/>");
@@ -364,7 +439,7 @@ test("image move updates clean references, reports dirty ones, and refuses inval
   assert.equal(fs.readFileSync(clean, "utf8"), source);
   fs.unlinkSync(destination);
   const result = await renameFile({ ...move, openDocuments: [{ path: dirty }] });
-  assert.deepEqual(result, { path: destination, updatedDocuments: [clean], skippedDocuments: [path.relative(root, dirty)] });
+  assert.deepEqual(result, { path: destination, updatedDocuments: [clean], skippedDocuments: [path.relative(root, dirty)], referenceRoot: root, referencesComplete: true });
   assert.match(fs.readFileSync(clean, "utf8"), /\.\.\/assets\/diagram\.svg/);
   assert.equal(fs.readFileSync(dirty, "utf8"), source);
   assert.equal((await renameFile({ ...move, path: destination, destinationFolder: docs })).path, image);
@@ -557,8 +632,7 @@ test("image rename checks admitted Figure read models recursively plus applied u
 // Fault hooks receive canonical commit targets, including when TEMP is an 8.3 alias.
 for (const cleanupFailure of ["once", "rollback", "external", "twice"] as const) {
   test(`post-replacement cleanup failure (${cleanupFailure}) rolls back or reports the changed document`, async t => {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-rename-cleanup-")));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const root = projectFolder(t, "litzio-rename-cleanup-");
     const image = path.join(root, "old.svg"), destination = path.join(root, "new.svg");
     const a = path.join(root, "a.md"), b = path.join(root, "b.md");
     const original = nativeSource(":::{figure} ./old.svg\n\nCaption.\n:::\n");
@@ -602,8 +676,7 @@ for (const cleanupFailure of ["once", "rollback", "external", "twice"] as const)
 
 for (const failure of ["preflight", "publication", "document", "unlink", "rollback", "conflict", "case-only"] as const) {
   test(`image rename ${failure} failure preserves originals or reports incomplete rollback`, async t => {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "litzio-rename-failure-")));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const root = projectFolder(t, "litzio-rename-failure-");
     const name = failure === "case-only" ? "OLD" : "new";
     const image = path.join(root, "old.svg"), destination = path.join(root, name + ".svg");
     const a = path.join(root, "a.md"), b = path.join(root, "b.md");
@@ -645,7 +718,7 @@ for (const failure of ["preflight", "publication", "document", "unlink", "rollba
           assert.match(error.message, /Rollback incomplete/);
           assert.ok(error.message.includes(a) && error.message.includes(image) && error.message.includes(destination));
           assert.deepEqual(error.updatedDocuments, [a]);
-          assert.deepEqual(error.skippedDocuments, ["unreadable.md"]);
+          assert.deepEqual(error.skippedDocuments, [path.join("project", "unreadable.md")]);
         } else if (["document", "unlink", "conflict"].includes(failure)) assert.match(error.message, /rolled back/);
         return true;
       });

@@ -3,6 +3,7 @@ import test from "node:test";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { containsFolder, containingRoot, folderChain, folderTreeReducer, folderTreesReducer, knownFolders, treeKey, visibleTreeItems, type FolderTreeState } from "../src/shell/folder-tree.ts";
 import { sortExplorerEntries } from "../src/shell/explorer-sort.ts";
+import { inImageReferenceScope } from "../src/shell/image-reference-scope.ts";
 
 const ROOT = "/r";
 const folder = (path: string): FolderEntry => ({ name: path.split("/").pop()!, kind: "folder", path });
@@ -223,4 +224,16 @@ test("restoring nested roots in either order reduces them with the same open rul
     assert.deepEqual(trees.map(tree => tree.root), ["/r", "/s"]);
     assert.equal(trees[0].sectionExpanded, false);
   }
+});
+
+test("detached-window and draft checks use the image reference scope, whichever folder is opened", () => {
+  const image = "/top/P/assets/chart.png";
+  for (const document of ["/top/P/assets/a.md", "/top/P/assets/sub/n.md", "/top/P/README.md", "/top/P/docs/report.md"]) {
+    assert.equal(inImageReferenceScope(image, document), true, document);
+  }
+  for (const document of ["/top/P/team/deep/far.md", "/top/other/far.md", "/top/above.md", "/top/P/assets/sub/deeper/x.md"]) {
+    assert.equal(inImageReferenceScope(image, document), false, document);
+  }
+  assert.equal(inImageReferenceScope("C:\\Top\\P\\Assets\\chart.png", "c:\\top\\p\\docs\\report.md"), true, "Windows letter case");
+  assert.equal(inImageReferenceScope("/assets/chart.png", "/docs/report.md"), false, "no parent above a top-level folder");
 });

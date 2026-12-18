@@ -27,6 +27,10 @@ export type RenameFileRequest = FileOperationRequest & {
   openDocuments?: { path: string; source?: string }[];
   /** Figure form's own session: only its paths change; unsaved properties stay local. */
   figureDocument?: { path: string; revision: string; source: string; imageUrl: string; historicalSources?: string[] };
+  /** Plan only: report the documents the rename would change, then stop. */
+  checkOnly?: boolean;
+  /** The documents and revisions the user reviewed. Any other write list refuses the rename. */
+  confirmedDocuments?: { path: string; revision: string }[];
 };
 export type MoveFileRequest = Pick<FileOperationRequest, "root" | "path" | "expectedRevision"> & {
   destinationFolder: string;
@@ -41,6 +45,10 @@ export type SaveAsRequest = DuplicateFileRequest & { target: string; targetRoot?
 export type DuplicateFileResponse = { path: string; revision: string; identity: FileIdentity };
 export type MediaReplacement = { from: string; to: string };
 export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
+  /** Image rename/move: the folder above the image whose documents were checked, and whether the check finished. */
+  referenceRoot?: string; referencesComplete?: boolean;
+  /** checkOnly: nothing changed; `documentRevisions` pairs with `updatedDocuments`. */
+  checkOnly?: true; documentRevisions?: string[];
   highlightChoiceWarning?: true;
   figureDocument?: { revision: string; replacements: MediaReplacement[] } };
 

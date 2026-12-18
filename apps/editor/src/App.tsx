@@ -90,6 +90,8 @@ import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
+import { inImageReferenceScope } from "./shell/image-reference-scope.ts";
+import { ImageRenameReview, type ImageRenameReviewState } from "./shell/ImageRenameReview.tsx";
 import { hostFilePath, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
@@ -246,6 +248,7 @@ function EditorApp() {
   const [undoConfirmation, setUndoConfirmation] = useState<{ name: string; resolve(value: boolean): void }>();
   const undoFocus = useRef<HTMLElement | null>(null);
   const [figureRenamePending, setFigureRenamePending] = useState(false);
+  const [imageRenameReview, setImageRenameReview] = useState<ImageRenameReviewState>();
   const renameImageRef = useRef<ImageRenamer | undefined>(undefined);
   const renameImage = useCallback<ImageRenamer>((...args) => renameImageRef.current!(...args), []);
   const [tabs, setTabs] = useState<Tab[]>([]);
@@ -1332,8 +1335,10 @@ function EditorApp() {
       }
       if (action === "rename" && entry.kind === "image") {
         for (const current of openSessions()) {
-          if (current.kind !== "native" || current.openedPath === figure?.documentPath) continue;
-          if (folderChain(root, current.openedPath).length && current.editorRef.current?.hasUnsavedChanges()) {
+          if (current.kind !== "native" || current.openedPath === figure?.documentPath || !current.editorRef.current?.hasUnsavedChanges()) continue;
+          // Drafts outside the reference scope, whichever opened folder holds them, still let the Host check their saved copy.
+          if (!inImageReferenceScope(entry.path, current.openedPath)) openDocuments.push({ path: current.openedPath });
+          else {
             try {
               openDocuments.push({ path: current.openedPath,
                 ...(current.editorRef.current.hasDocumentChanges() ? { source: await current.appliedSource() } : {}) });
@@ -1352,16 +1357,35 @@ function EditorApp() {
       }
       if (action === "rename" && entry.kind === "image" && !destinationFolder &&
           [...detachedTabs.current.values()].some(item => item.moved && item.target.kind === "document" &&
-            folderChain(root, item.target.path).length > 0 && childPendingWork(item.child))) {
+            inImageReferenceScope(entry.path, item.target.path) && childPendingWork(item.child))) {
         const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
         throw refusal;
       }
+      const figureDocument = async () => figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
+        historicalSources: formSession.imageRenameSources(),
+        revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {};
+      let confirmedDocuments: { path: string; revision: string }[] | undefined;
+      if (action === "rename" && entry.kind === "image" && !destinationFolder) {
+        // Review the documents the rename would rewrite; the Host then writes exactly that list.
+        const check = await requestFileAction(client, { action, root, path: entry.path,
+          rename: { name, openDocuments, checkOnly: true }, ...await figureDocument() });
+        const refused = saveFirstRefusal(check.result, false, []) ?? fileActionFailure(check);
+        if (refused) throw refused;
+        const planned = check.result.updatedDocuments ?? [], revisions = check.result.documentRevisions ?? [];
+        confirmedDocuments = planned.map((path, index) => ({ path, revision: revisions[index] ?? "" }));
+        const others = planned.filter(path => path !== figure?.documentPath);
+        if (others.length || check.result.referencesComplete === false) {
+          const confirmed = await new Promise<boolean>(resolve => setImageRenameReview({ name: entry.name, documents: others,
+            folder: check.result.referenceRoot ?? "", complete: check.result.referencesComplete !== false, resolve,
+            returnFocus: globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null }));
+          setImageRenameReview(undefined);
+          if (!confirmed) return figure ? figure.imageUrl : entry.path;
+        }
+      }
       const reply = await requestFileAction(client, { action, root, path: entry.path, confirmation,
         ...(isFolder ? { folder: { openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
-        ...(figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
-          historicalSources: formSession.imageRenameSources(),
-          revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {}) });
+        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...(confirmedDocuments ? { confirmedDocuments } : {}), ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
+        ...await figureDocument() });
       const { result } = reply;
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
       const refusal = saveFirstRefusal(result, isFolder, unsavedScreenPaths);
@@ -2886,7 +2910,8 @@ function EditorApp() {
         returnFocus={newFileButton}
         onClose={() => { if (!switching) setNewDialog(false); }}
       />
-      <Dialog open={figureRenamePending}>
+      {imageRenameReview && <ImageRenameReview review={imageRenameReview} />}
+      <Dialog open={figureRenamePending && !imageRenameReview}>
         <DialogContent showCloseButton={false} finalFocus={false}>
           <DialogTitle>{i18n.t("Rename file")}</DialogTitle>
           <DialogDescription>{i18n.t("Wait for the current file operation to finish.")}</DialogDescription>

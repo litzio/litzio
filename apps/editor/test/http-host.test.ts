@@ -568,7 +568,9 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.deepEqual((await dirty.json()).references, ["document.md"]);
   const changed = await send("/api/file", "PATCH", request);
   assert.equal(changed.status, 200);
-  assert.deepEqual(await changed.json(), { path:path.join(a, "changed.png"), updatedDocuments:[file], skippedDocuments:["foreign.md"] });
+  assert.deepEqual(await changed.json(), { path:path.join(a, "changed.png"), updatedDocuments:[file], skippedDocuments:["foreign.md"],
+    // The parent folder is outside the allowlisted root, so the reference scope stays in the image folder.
+    referenceRoot:a, referencesComplete:true });
   assert.match(fs.readFileSync(file, "utf8"), /\.\/changed.png/);
   assert.equal(fs.readFileSync(path.join(b, "document.md"), "utf8"), source, "another allowed root is outside the chosen opened folder");
   const moving = { root: b, path: other, destinationRoot: a, destinationFolder: a };

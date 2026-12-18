@@ -410,7 +410,7 @@ export async function handleDocumentRequest(
           catch { /* The file operation reports invalid rename targets. */ }
         }
         const result = await inSaveOrderOf(request?.path, access, documents, () => renameFile(request as FileRelocationRequest, access));
-        if (previous && services?.highlights) {
+        if (previous && services?.highlights && !result.checkOnly) {
           try { await services.highlights.relocate(previous, canonicalFilePath(result.path)); }
           catch { result.highlightChoiceWarning = true; }
         }

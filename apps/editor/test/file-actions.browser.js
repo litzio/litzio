@@ -393,7 +393,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await context('diagram.svg','Rename…');
   await fileName.fill('updated');
   await fileName.press('Enter');
-  await expect(fileName).toHaveAccessibleDescription(/Save these documents before renaming the image: ref\.md/);
+  await expect(fileName).toHaveAccessibleDescription(/Save these documents before renaming the image: [^,]*[\\/]ref\.md$/);
   await fileName.press('Escape'); await row('ref.md').focus(); await row('ref.md').press('Enter');
   await expect(page.getByRole('textbox',{name:'Alt text',exact:true})).toHaveValue('Unapplied alt');
   await page.getByTestId('figure-alt').press('Escape');
@@ -410,6 +410,18 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     await context('diagram.svg','Rename…');
     await fileName.fill('updated');
     await fileName.press('Enter');
+    // #2662: the documents to rewrite are listed before any file changes.
+    const review = page.getByRole('dialog',{name:'Update image references?'});
+    await expect(review.getByTestId('image-rename-documents').getByRole('listitem')).toHaveText([/^file-actions[\\/]ref\.md$/, /^file-actions[\\/]second-ref\.md$/, /^file-actions[\\/]nested[\\/]ref\.md$/]);
+    await expect(review.getByRole('button',{name:'Cancel'})).toBeFocused();
+    if (screenshots) {
+      await page.screenshot({path:'tmp/image-rename-scope-2662/review-1440-en-light.png', mask:evidenceMask});
+      const theme = await page.locator('html').getAttribute('data-theme');
+      await setLanguage('ko'); await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.screenshot({path:'tmp/image-rename-scope-2662/review-1440-ko-dark.png', mask:evidenceMask});
+      await setLanguage('en'); await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+    }
+    await review.getByRole('button',{name:'Rename and update'}).click();
     await expect(fileName).toHaveCount(0);
     expect(await activeDocument(page).getByTestId('source-view').count()).toBe(0);
     // Direct state after the operation: no polling/reload may mask a stale open tab.

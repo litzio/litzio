@@ -16,8 +16,8 @@ export type FileActionRequest = {
   confirmation?: DeletionConfirmation;
   /** Folder Trash checks this window's unsaved tabs and verifies cleanup candidates. */
   folder?: { openDocuments: string[]; cleanupPaths: string[] };
-  /** Rename or move: the new location and this window's dirty documents. */
-  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & { name?: string; destinationFolder?: string };
+  /** Rename or move: the new location and this window's dirty documents. An image rename is checked, then confirmed. */
+  rename?: Pick<MoveFileRequest, "openDocuments" | "expectedRevision" | "destinationRoot"> & Pick<RenameFileRequest, "checkOnly" | "confirmedDocuments"> & { name?: string; destinationFolder?: string };
   /** Image rename from a Figure form: that form's own document. */
   figureDocument?: NonNullable<RenameFileRequest["figureDocument"]>;
 };
@@ -31,6 +31,7 @@ export type FileActionReply = { ok: boolean; status: number; result: FileActionR
 export async function requestFileAction(client: HostClient, request: FileActionRequest): Promise<FileActionReply> {
   const { action, root, path, confirmation, folder, rename, figureDocument } = request;
   const interrupted = (cause: unknown): never => {
+    if (rename?.checkOnly) throw cause;
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
     if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
     if (figureDocument) throw new Error(i18n.t("The image rename response was interrupted. Files may have changed. Keep your edits and check the files before Reloading."));

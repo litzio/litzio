@@ -580,16 +580,27 @@ decides Windows locator identity, case-only aliases (for example, a different sp
 `?path=`) are treated as separate paths. Another window's delayed first recovery write may then
 leave an old-path record. There is no data loss; the extra record can be discarded.
 
-Image rename performs a request-local recursive scan of regular `.md` files under the outermost
-opened folder containing the image, including hidden files; symlinks are skipped. It admits each
-readable native document through Core's existing read model and resolves Figure paths through
-`resolveMediaPath`, using the same URL-segment encoding as image requests. Matching compares
+Image rename and move check a request-local, bounded **image reference scope** (#2662). It is the
+[relative asset read rule](#relative-assets) in reverse: only documents that can display the image
+automatically. Those are the regular `.md` files directly in the image folder, in its parent, and
+in each folder directly below either one, including hidden files. Symlinks are skipped and
+nothing deeper is read. The parent is left out at a volume/share root or outside the Host's
+allowed Root, as the read rule does. The scope does not depend on opened folders or the request
+root, and the response reports it as `referenceRoot` (the parent, or else the image folder).
+Documents above it can still display the image through a deeper relative path; they are not
+checked and keep the old name. The image folder and its child folders are read first, and the
+check stops after 2,000 directory entries with `referencesComplete: false`.
+It admits each readable native document through Core's existing read model and resolves Figure
+paths with the same automatic read rule as image requests (`resolveDocumentMediaPath`). Matching compares
 filesystem `dev`/`ino` identity, so Windows case variants and hard-link aliases cannot evade the
 check; it never equates names by string lowercasing. Unreadable/non-native
 documents are skipped and reported. Applied unsaved sources from open sessions supplement the
 disk check. A dirty tab matching either the disk references or its applied snapshot refuses the
 whole rename with document names and save-first guidance. A draft alone also counts as dirty.
-Recursive scan is limited to this requested operation, not a persistent index or watcher.
+Dirty tabs count wherever they are opened from, including outside every opened folder; the Editor
+sends applied snapshots for tabs in the scope and saved-copy checks for the rest. Document names in
+refusals and `skippedDocuments` are relative to `referenceRoot`.
+The check is limited to this requested operation, not a persistent index or watcher.
 
 ### File move (#2201)
 
@@ -599,8 +610,8 @@ as rename. The filename stays the same. The source must be below `root`. The des
 `destinationRoot` (defaults to `root`) or a real directory below it. The Host validates
 each side independently against its request root and any operator roots, pinning both
 physical parents through publication, source removal and destination rollback.
-Moving between Explorer trees does not expand reference processing beyond the source
-root or bypass the media resolver. Cross-device hard links fail without removing the source.
+Moving between Explorer trees does not expand reference processing beyond the source image's
+reference scope or bypass the media resolver. Cross-device hard links fail without removing the source.
 A move to the current parent, a folder as source, linked directories
 and existing destination entries are refused. An optional SHA-256 revision is compared against
 source bytes before publication and removal.
@@ -617,7 +628,9 @@ Markdown relocation plan skips a reference check, including when the file cannot
 parsed. A document without relative references can move. Within one root the existing
 skipped-document receipt still applies.
 
-Moved images update matching native Figure references under the source root. A moved native
+Moved images update matching native Figure references in the source image's reference scope.
+A referring document that cannot display the destination under the read rule keeps its
+reference and is reported as skipped. A moved native
 document rebases its relative Figure sources and ordinary relative Markdown links against the
 new directory. Link titles, fragments and queries are preserved. The Host resolves paths and
 Core preserves the document semantics through canonical serialization. A moved document that
@@ -629,9 +642,11 @@ The Host refuses to move a native or text document named in `openDocuments` as d
 asks the editor to save first. The editor sends the source tab's last acknowledged revision.
 Moving an image still skips dirty referring documents.
 
-The move response is `{path, updatedDocuments, skippedDocuments}`. Updated paths are absolute.
-Skipped paths are relative to the source root and include dirty documents referring to a moved
-image, unreadable/non-native documents and invalid relative Figure sources. Skipped references
+The move response is `{path, updatedDocuments, skippedDocuments}`, plus `referenceRoot` and
+`referencesComplete` for an image. Updated paths are absolute. For an image, skipped paths are
+relative to `referenceRoot` and include dirty documents referring to it, unreadable/non-native
+documents and documents that cannot follow it. A moved document's own skipped entry is relative
+to the source root. Skipped references
 may require edits after the move. External changes are protected by revision checks on writes.
 
 `litzio move <path> --to <folder> --root <folder> [--to-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`
@@ -685,9 +700,8 @@ An interrupted Host request can have created the file.
 The Host passes the matched Figure source strings to Core's `updateMediaReferences` operation.
 It writes a `./`-prefixed document-relative path with `/` separators to the new image. Figure
 caption, label and alt text are preserved. Plain text, links and unsupported/remote image
-references are not rewritten. A hard-link alias whose new destination would escape the
-document's existing media boundary refuses the operation before writing; the media boundary
-is not broadened. Core canonical write and loss-prevention guards apply to every target.
+references are not rewritten. A hard-link alias whose new destination the document could not
+display under the read rule refuses the operation before writing; the read rule is not broadened. Core canonical write and loss-prevention guards apply to every target.
 
 The stateless request performs these steps:
 
@@ -696,7 +710,8 @@ The stateless request performs these steps:
 2. Publish the image's new name exclusively as a hard link, retaining the original name.
    Existing destinations and unsupported hard-link filesystems fail before any document write.
 3. Replace each document through shared `commitFile`: temporary sibling, revision recheck,
-   atomic per-file replacement. Root/symlink policy is rechecked before each commit.
+   atomic per-file replacement. Symlink policy below `referenceRoot` and the document's revision
+   are rechecked before each commit, and again before each rollback.
 4. Verify image ownership and unlink the original image name only after every document commit.
 
 On failure after publication, restore committed documents in reverse order through `commitFile`
@@ -738,8 +753,17 @@ implementing filesystem equivalence in the Editor. Invalid Unicode/type hints re
 publication; remote, missing or out-of-scope spellings do not match. The source is used only to
 identify live references, never to save unsaved properties.
 Only that initiating session is exempt from the dirty list; other referring dirty tabs still
-refuse and affected clean tabs reload. Without an opened folder the document directory is the
-scan root; otherwise the outermost opened folder containing the document is used.
+refuse and affected clean tabs reload. The form's image resolves through the document's read
+rule, and the document's read root is the operation root, whichever opened folder holds it.
+
+Before an image rename the Editor sends the same request with `checkOnly: true`. The Host plans
+without changing files and returns `{path, checkOnly, updatedDocuments, documentRevisions,
+skippedDocuments, referenceRoot, referencesComplete}`; save-first refusals apply as for the rename.
+When documents other than the Figure form's own would change, or the check did not finish, the
+Editor lists them in a confirmation with the scope folder and that documents elsewhere keep the old
+name. Cancel changes nothing. The rename then sends `confirmedDocuments` (path and revision of each
+planned document). The Host refuses before publication if its new plan writes any other list.
+Moves keep their receipt-only flow.
 
 Same-window dirty tabs other than the initiating Figure form refuse and clean affected tabs
 reload before the operation closes.

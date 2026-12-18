@@ -132,8 +132,9 @@ center shows updated and skipped documents when present.
 
 ### Referenced image rename (#504)
 
-Renaming an image updates its references in saved native documents under the selected opened
-folder through Core and the shared Host. For Sidebar rename, every dirty referring document tab in the requesting
+Renaming an image updates its references in saved native documents in the image's
+[reference scope](filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a) through Core
+and the shared Host, after the user confirms any other documents it rewrites. For Sidebar rename, every dirty referring document tab in the requesting
 Editor window blocks the operation, including inactive tabs and unapplied property drafts. The
 error below the filename names the documents and asks to save first. The image and documents remain on disk as they were.
 Applied snapshots supplement saved references, so adding a reference only in unsaved work also
