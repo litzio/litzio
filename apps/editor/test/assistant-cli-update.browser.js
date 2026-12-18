@@ -26,17 +26,20 @@ async (page, { expect, screenshots, brand }) => {
     if (request.method() === 'DELETE') copilotRun = { ...copilotRun, status: 'failed', cancelled: true, exitCode: null, finishedAt: Date.now(), deviceCode: undefined };
     else if (request.method() === 'POST') {
       const action = url.includes('provider-install') ? 'install' : url.includes('provider-login') ? 'login' : 'update';
-      copilotStarts.push(action + (body.deviceCode ? ':device-code' : ''));
+      copilotStarts.push(body.terminal ? 'terminal' : action);
+      if (body.terminal) return route.fulfill({ json: { provider: 'copilot', terminalOpened: true } });
       copilotRun = action === 'install' ? { provider: 'copilot', action, status: 'running', startedAt: Date.now(), output: 'Found GitHub Copilot CLI [GitHub.Copilot] Version 1.0.124\nDownloading https://github.com/github/copilot-cli/releases/download/v1.0.124/copilot-win32-x64.zip\n' }
-        : { provider: 'copilot', action, status: 'running', startedAt: Date.now(), loginMethod: body.deviceCode ? 'device-code' : 'browser',
+        : { provider: 'copilot', action, status: 'running', startedAt: Date.now(),
           output: '',
-          ...(body.deviceCode ? { deviceCode: { url: 'https://github.com/login/device', code: 'ABCD-1234' } } : {}) };
+          deviceCode: { url: 'https://github.com/login/device', code: 'ABCD-1234' } };
     }
     // As the Host does: only the sign-in's own read carries the device code.
+    if (request.method() === 'POST' && copilotRun.action === 'login') return route.fulfill({ json: { ...copilotRun, deviceCode: undefined } });
     return route.fulfill({ json: url.includes('provider-login') ? copilotRun : { ...copilotRun, deviceCode: undefined } });
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
+  await page.evaluate(() => { window.opened = []; window.open = url => { window.opened.push(url); return null; }; });
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).first().click();
@@ -144,7 +147,7 @@ async (page, { expect, screenshots, brand }) => {
   await install.click();
   await expect(install).toHaveText('설치 중…');
   const installed = reads;
-  copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: false, account: null, error: 'Authentication required', versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
+  copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: false, account: null, terminalLogin: true, error: 'Authentication required', versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
   copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), output: copilotRun.output + 'Successfully installed\n' };
   await expect(result).toContainText('Copilot CLI를 설치했습니다.');
   // Found without restarting: the screen re-reads diagnostics, which now ask for a sign-in.
@@ -156,12 +159,12 @@ async (page, { expect, screenshots, brand }) => {
   await setup('login-required-1440-light-ko');
 
   await login.click();
-  await page.getByRole('menuitem', { name: '브라우저로 로그인', exact: true }).click();
   const waiting = page.getByTestId('assistant-cli-login-waiting');
-  await expect(waiting).toContainText('브라우저 승인 대기 중');
+  await expect(waiting).toContainText('장치 코드 입력 대기 중');
   await expect(login).toHaveCount(0);
   await expect(page.getByTestId('assistant-cli-update-output')).toHaveCount(0);
-  await setup('browser-waiting-1440-light-ko');
+  await expect(page.getByTestId('assistant-cli-device-code')).toBeVisible();
+  expect(await page.evaluate(() => window.opened)).toEqual(['https://github.com/login/device']);
   // A person ends the wait; nothing is reported as a failure.
   const notices = await result.count();
   await page.getByTestId('assistant-cli-login-cancel').click();
@@ -169,24 +172,42 @@ async (page, { expect, screenshots, brand }) => {
   await expect(result).toHaveCount(notices);
 
   await login.click();
-  await page.getByRole('menuitem', { name: '장치 코드로 로그인', exact: true }).click();
   await expect(waiting).toContainText('장치 코드 입력 대기 중');
   const code = page.getByTestId('assistant-cli-device-code');
   await expect(code).toContainText('ABCD-1234');
   await expect(code.getByRole('button', { name: '주소 열기', exact: true })).toBeVisible();
   await expect(code.getByRole('button', { name: '코드 복사', exact: true })).toBeVisible();
-  await setup('device-code-1440-light-ko');
-  if (screenshots) {
-    await page.setViewportSize({ width: 640, height: 900 });
-    expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await setup('device-code-640-light-ko');
-    await page.setViewportSize({ width: 1440, height: 1000 });
-  }
+  const captureLogin = async state => {
+    if (!screenshots) return;
+    for (const [width, height, theme] of [[1920, 1080, 'light'], [640, 900, 'dark'], [640, 900, 'light'], [1440, 1000, 'dark'], [1440, 1000, 'light']]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
+      expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await setup(state + '-' + width + '-' + theme + '-ko');
+    }
+  };
+  await captureLogin('device-code');
+  await code.getByRole('button', { name: '주소 열기' }).click();
+  copilotRun = { ...copilotRun, status: 'failed', exitCode: 1, finishedAt: Date.now(), deviceCode: undefined };
+  await expect(page.getByTestId('settings-dialog')).toContainText('로그인하지 못했습니다.');
+  expect(await page.evaluate(() => window.opened)).toEqual(Array(3).fill('https://github.com/login/device'));
+  await captureLogin('login-failed');
+  await page.getByRole('button', { name: '터미널에서 로그인' }).click();
+  await expect(page.getByText('터미널에서 로그인을 마친 뒤 다시 진단하세요.')).toBeVisible();
+  const signedOut = copilot;
+  copilot = { ...copilot, connected: true, account: undefined, error: undefined };
+  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await expect(login).toHaveCount(0);
+  copilot = { ...signedOut, terminalLogin: undefined };
+  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await expect(page.getByTestId('settings-dialog')).toContainText('copilot login');
+  await login.click();
+  await expect(code).toContainText('ABCD-1234');
   copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: true, versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
   copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), deviceCode: undefined };
   await expect(result).toContainText('GitHub Copilot에 로그인했습니다.');
   await expect(code).toHaveCount(0);
   await expect(login).toHaveCount(0);
   await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
-  expect(copilotStarts).toEqual(['install', 'install', 'login', 'login:device-code']);
+  expect(copilotStarts).toEqual(['install', 'install', 'login', 'login', 'terminal', 'login']);
 }

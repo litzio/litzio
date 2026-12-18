@@ -4,9 +4,7 @@ import { Status } from "./components/ui/status.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "./components/ui/dropdown-menu.tsx";
 import { CopyButton } from "./components/CopyButton.tsx";
-import { ChevronDown } from "lucide-react";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
 import { ASSISTANT, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
@@ -37,16 +35,21 @@ export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagn
 export function useCliUpdate(provider: ProviderCli, request: Request, finished: () => void) {
   const [update, setUpdate] = useState<ProviderUpdate>();
   const [problem, setProblem] = useState("");
-  const start = useRef<(action: ProviderCliAction, deviceCode?: boolean) => Promise<void>>(async () => {});
+  const start = useRef<(action: ProviderCliAction) => Promise<void>>(async () => {});
   const cancel = useRef<() => Promise<void>>(async () => {}), onFinished = useRef(finished);
   onFinished.current = finished;
   useEffect(() => {
     let alive = true, timer: ReturnType<typeof setTimeout> | undefined, running = false, route: string = ASSISTANT.providerUpdateRoute;
+    let opening: number | undefined;
     setUpdate(undefined); setProblem("");
     const show = (value: ProviderUpdate) => {
       if (!alive) return;
       // The Host re-read diagnostics before it reported the result.
       if (running && value.status !== "running") onFinished.current();
+      if (opening !== undefined && value.startedAt === opening && value.status === "running" && value.deviceCode) {
+        opening = undefined;
+        openExternalLink(value.deviceCode.url);
+      }
       running = value.status === "running"; setUpdate(value);
       // Only the sign-in's own read carries its device code.
       route = running && value.action === "login" ? ASSISTANT.providerLoginRoute : ASSISTANT.providerUpdateRoute;
@@ -56,39 +59,41 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
     const fail = (error: Error) => { if (alive) setProblem(error.message); };
     const follow = () => request<ProviderUpdate>(`${route}?provider=${provider}`).then(show, fail);
     void follow();
-    start.current = async (action, deviceCode) => {
+    start.current = async action => {
       setProblem("");
-      await request<ProviderUpdate>(ROUTES[action], "POST", { provider, ...(deviceCode ? { deviceCode } : {}) }).then(show, fail);
+      await request<ProviderUpdate>(ROUTES[action], "POST", { provider }).then(value => {
+        if (action === "login") opening = value.startedAt;
+        show(value);
+      }, fail);
     };
-    cancel.current = async () => { await request<ProviderUpdate>(ASSISTANT.providerLoginRoute, "DELETE", { provider }).then(show, fail); };
+    cancel.current = async () => { opening = undefined; await request<ProviderUpdate>(ASSISTANT.providerLoginRoute, "DELETE", { provider }).then(show, fail); };
     return () => { alive = false; clearTimeout(timer); };
   }, [provider]);
-  return { update, problem, start: (action: ProviderCliAction = "update", deviceCode?: boolean) => void start.current(action, deviceCode), cancel: () => void cancel.current() };
+  return { update, problem, start: (action: ProviderCliAction = "update") => void start.current(action), cancel: () => void cancel.current() };
 }
 
 /**
  * The CLI line's next step: [Install] while the Host can install the missing CLI, [Sign in] while the Copilot CLI asks
  * for a sign-in, otherwise [Update]. A run in progress shows its own state whatever the diagnostics say.
  */
-export function CliActionButton({ provider, diagnostics, run, start, cancel }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
-  start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void }) {
+export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
+  start(action: ProviderCliAction): void; cancel(): void; terminal(): void; terminalOpened: boolean }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
   // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
   if (running === "login") return <span className="agent-cli-run" data-testid="assistant-cli-login-waiting">
-    <Status variant="plain" tone="progress" label={i18n.t(run?.loginMethod === "device-code" ? "Waiting for the device code" : "Waiting for browser approval")} />
+    <Status variant="plain" tone="progress" label={i18n.t("Waiting for the device code")} />
     <Button variant="ghost" size="sm" data-testid="assistant-cli-login-cancel" onClick={cancel}>{i18n.t("Cancel")}</Button>
   </span>;
   if (running === "install" || !running && diagnostics?.installable) return <Tooltip><TooltipTrigger render={<span />}>
     <Button variant="outline" size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
   </TooltipTrigger><TooltipContent>{i18n.t("Runs {{command}} on the Host.", { command: INSTALL_COMMAND })}</TooltipContent></Tooltip>;
-  if (!running && provider === "copilot" && diagnostics?.account === null) return <DropdownMenu><Tooltip><TooltipTrigger render={<span />}>
-    <DropdownMenuTrigger render={<Button variant="outline" size="sm" data-testid="assistant-cli-login" />}>{i18n.t("Sign in")}<ChevronDown aria-hidden="true" /></DropdownMenuTrigger>
-  </TooltipTrigger><TooltipContent>{i18n.t("Runs copilot login on the Host. The Copilot CLI keeps the sign-in itself.")}</TooltipContent></Tooltip>
-    <DropdownMenuContent align="start">
-      <DropdownMenuItem onClick={() => start("login")}>{i18n.t("Sign in with the browser")}</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => start("login", true)}>{i18n.t("Sign in with a device code")}</DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>;
+  if (!running && provider === "copilot" && diagnostics?.account === null) return <>
+    <Button variant="outline" size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
+    {terminalOpened ? <span className="type-helper">{i18n.t("After signing in in the terminal, run diagnostics again.")}</span>
+      : run?.action === "login" && run.status === "failed" && !run.cancelled ? <Status variant="plain" tone="error" label={i18n.t("Could not sign in.")} /> : null}
+    {diagnostics.terminalLogin ? <Button variant="outline" size="sm" onClick={terminal}>{i18n.t("Sign in in a terminal")}</Button>
+      : <span className="agent-cli-device-code"><code>copilot login</code><CopyButton text="copilot login" label={i18n.t("Copy command")} iconOnly /></span>}
+  </>;
   return <CliUpdateButton provider={provider} diagnostics={diagnostics} running={!!running} start={() => start("update")} />;
 }
 

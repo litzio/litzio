@@ -104,6 +104,7 @@ export type AssistantDiagnostics = {
     spendControlReached?: boolean;
   }[];
   mcp?: { name: string; status: string; authStatus: string }[];
+  terminalLogin?: true;
 } & ProviderVersion;
 /** Installed CLI against its latest public release; a failed or late check is "unknown", never "current". */
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
@@ -120,8 +121,8 @@ export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction
   output: string; outputTruncated?: boolean;
   /** A turn was in progress: the running connection is kept and replaced at the next idle send. */
   deferred?: boolean;
-  /** Sign-in: the browser flow or the device code flow, and the device flow's address and one-time code once printed. */
-  loginMethod?: "browser" | "device-code"; deviceCode?: { url: string; code: string };
+  /** Address and one-time code only while signing in. */
+  deviceCode?: { url: string; code: string };
   /** A person ended the sign-in. */
   cancelled?: boolean };
 /** Display-only subset of provider diagnostics; owned and cached by the target Host. */

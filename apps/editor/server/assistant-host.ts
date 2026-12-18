@@ -121,9 +121,9 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     /** The Copilot CLI's installation with winget; it shares the executable's one run with updates and sign-in. */
     startProviderInstall: (args?: { provider?: string }) => startCli(cli(args), { action: "install" }),
     /** `copilot login` on the Host; the CLI keeps the token in its own store and Litzio never reads it. */
-    startProviderLogin: (args?: { provider?: string; deviceCode?: unknown }) => {
-      if (args?.deviceCode !== undefined && typeof args.deviceCode !== "boolean") throw new Error("Provider login deviceCode: expected true or false.");
-      return startCli(cli(args), { action: "login", deviceCode: args?.deviceCode === true });
+    startProviderLogin: (args?: { provider?: string; terminal?: unknown }) => {
+      if (args?.terminal !== undefined && typeof args.terminal !== "boolean") throw new Error("Provider login terminal: expected true or false.");
+      return args?.terminal ? providerConnection().updates.openLoginTerminal(cli(args)) : startCli(cli(args), { action: "login" });
     },
     /** The sign-in's own read: only here, and only while it runs, does the run carry the device code. */
     assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),
