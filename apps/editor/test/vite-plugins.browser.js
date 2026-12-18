@@ -81,7 +81,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
 
   const sidebar = page.getByTestId("sidebar");
   const startCircuit = workspace.getByRole("button", { name: "New circuit…" });
-  const folderPicker = page.getByRole("dialog", { name: "Open folder", exact: true });
+  const folderPicker = page.getByRole("dialog", { name: "Choose folder", exact: true });
   const circuitDialog = page.getByRole("dialog", { name: "New circuit", exact: true });
   const circuitName = circuitDialog.getByRole("textbox", { name: "New file name" });
   const destination = circuitDialog.getByRole("combobox", { name: "Location" });
@@ -91,17 +91,20 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(sidebar.getByTestId("folder")).toHaveCount(0);
   await startCircuit.focus();
   await page.keyboard.press("Enter");
-  await expect(folderPicker).toBeVisible();
+  await expect(circuitName).toBeFocused();
+  await expect(destination).toHaveValue("");
+  await expect(circuitDialog.getByRole("button", { name: "Create" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(picked).toHaveText("null");
   await expect(startCircuit).toBeFocused();
   const retryCircuit = workspace.getByRole("button", { name: "Choose circuit twice" });
   await retryCircuit.click();
+  await circuitDialog.getByRole("button", { name: "Choose…" }).click();
   await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
   await folderPicker.getByTestId("folder-path").fill(circuitFolder + separator);
   await expect(folderPicker.getByTestId("folder-open")).toBeEnabled();
   await folderPicker.getByTestId("folder-open").click();
-  await expect(circuitName).toBeFocused();
+  await expect(circuitDialog.getByRole("button", { name: "Choose…" })).toBeFocused();
   await expect(circuitName).toHaveValue("circuit");
   await expect(destination).toHaveValue(circuitFolder);
   await circuitName.fill("retry-circuit");
@@ -113,6 +116,10 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(circuitDialog).toBeHidden();
   await expect(picked).toHaveText("null");
   await expect(retryCircuit).toBeFocused();
+  await expect(sidebar.getByTestId("folder")).toHaveCount(0);
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(circuitFolder + separator);
+  await page.getByTestId("folder-open").click();
   await expect(sidebar.getByTestId("folder")).toHaveCount(1);
   await startCircuit.click();
   await expect(destination).toHaveValue(circuitFolder);
@@ -156,16 +163,30 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(picked).toHaveText("null");
 
   if (screenshots) {
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    const preference = (key, value) => page.evaluate(({key, value}) => {
+      localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", {key, storageArea: localStorage}));
+    }, {key:brand.storagePrefix + "." + key, value});
+    for (const [width, theme, language] of [[1440, "light", "en"], [1440, "dark", "ko"], [640, "dark", "ko"]]) {
+      await preference("uiLanguage", language);
+      await preference("theme", theme);
+      await page.setViewportSize({ width, height: 900 });
+      const capture = async (kind, dialog) => {
+        await expect(dialog.getByTestId("new-file-name")).toBeFocused();
+        await dialog.screenshot({ path: `tmp/new-file-picker-2098/${kind}-${width}-${theme}.png`, animations:"disabled" });
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      };
       await startCircuit.click();
-      await expect(circuitName).toBeFocused();
-      await page.screenshot({ path: `tmp/new-file-picker-2098/window-1440-${theme}.png` });
-      await circuitDialog.screenshot({ path: `tmp/new-file-picker-2098/plugin-1440-${theme}.png` });
-      await page.keyboard.press("Escape");
-      await expect(circuitDialog).toBeHidden();
+      await capture("plugin", circuitDialog);
+      await page.keyboard.press("Control+Slash");
+      await page.getByRole("combobox").filter({visible:true}).fill("> New document");
+      await page.getByRole("option", { name: language === "ko" ? "새 문서…" : "New document…", exact:true }).click();
+      await capture("document", page.getByRole("dialog").filter({has:page.getByTestId("new-file-name")}));
     }
-    await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await preference("uiLanguage", "en");
+    await preference("theme", "light");
   }
   const examples = circuitFolder + separator + "examples";
   await sidebar.locator(`[role="treeitem"][data-path=${JSON.stringify(examples)}]`).click();

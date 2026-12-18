@@ -471,7 +471,7 @@ New Document v1은 Workspace를 만들지 않고 특정 file path를 Host에 전
 - 기존 파일 overwrite 금지
 - 생성 성공 후 해당 파일을 current document로 open
 
-`createDocumentFile`이 Core의 canonical empty Markdown을 UTF-8로 exclusive create한다. Editor는 [탐색기](folder-picker-v1.md#new-document-in-a-sidebar-folder)에서 고른 폴더 또는 [새 문서 대화창](editor-ux-shell-v1.md#new-document-entry-553)에 표시된 폴더를 대상으로 지정한다. Host API는 여전히 임의의 기존 parent directory 아래 경로를 받으며 위 정책으로 검사한다. 제품 Host나 installer의 결정은 포함하지 않는다.
+`createDocumentFile`이 Core의 canonical empty Markdown을 UTF-8로 exclusive create한다. Editor는 [탐색기](folder-picker-v1.md#new-document-in-a-sidebar-folder)에서 고른 폴더 또는 [새 문서 대화창](editor-ux-shell-v1.md#new-document-entry-553)에 표시된 폴더를 대상으로 지정한다. 즐겨찾기는 기본 위치를 제안한다. 다른 위치도 Host가 허용하는 기존 부모 폴더라면 지정할 수 있다. 플러그인 화면의 [새 파일](plugin-screens-v1.md#새-파일-위치와-이름-2098)은 `/api/file-target`으로 부모 경로·이름·충돌을 확인한다. 이 조회는 파일을 만들거나 예약하지 않는다. 조회와 실제 생성에는 Host의 경로 정책을 적용한다. 제품 Host나 installer의 결정은 포함하지 않는다.
 
 ## Child-folder Trash (#1401)
 

@@ -621,11 +621,9 @@ Current document settings examples:
 The approved explorer layout puts only **Explorer / 탐색기** in the header; the Activity bar owns collapse and expand.
 Each opened folder shows **New document… / 새 문서…** and its More actions
 menu (New folder…, Open folder…, Refresh, Close folder, in that order). There is no additional New document row while
-a folder is open. Empty Explorer retains Open folder… and New document…; the latter first
-chooses a folder, then opens the existing filename form. Start and command-center entries
-use the same New document… name. Folder selection and creation semantics are unchanged.
-Cancel returns to the invoking button; if opening the first folder removed that empty-state
-button, the Activity bar Explorer item receives focus. Menu-originated dialogs return to that
+a folder is open. Empty Explorer retains Open folder… and New document…. Start and
+command-center entries use the same [New document form](#new-document-entry-553).
+Cancel returns to the invoking button or, if unavailable, the Activity bar Explorer item. Menu-originated dialogs return to that
 folder's More actions trigger. Each opened root has the same chevron, folder icon and name,
 regular typography, 28px row and spacing as child folders, at visual depth zero, without extra
 heading or inter-section gaps. Root actions remain visible without hover. The full opened-root header uses the same
@@ -746,15 +744,14 @@ same actions; opened folders collect their creation actions in the folder headin
 with Korean and English document/file aliases, available without an open document and disabled
 during pending work or a close confirmation.
 
-With no opened folder, New document opens the existing FolderDialog, including New folder.
-Successful Open adds the Host-normalized folder to the Sidebar and recent/opened preferences,
-then, after the picker closes, opens the existing filename form in that exact folder. Cancelling
-the picker opens nothing. Cancelling the filename leaves the selected folder open and creates
-no document. Both cancellations return focus to the invoking control, or the Sidebar toggle if opening the first folder removed that control. A failed location stays
-in the picker; a failed creation stays in the filename form.
+The form suggests the current document's folder when it is inside a favorite, otherwise
+the first favorite. **Choose… / 선택…** opens the [Host folder picker](folder-picker-v1.md#behavior)
+at the selected location or, with no suggestion, at Host places. The picker includes
+New folder. Selecting a location leaves Explorer and recent folders unchanged. Cancelling
+the picker keeps the form and name. Creation requires a location and name. Errors leave
+the form open for correction. Cancelling the form returns focus to its invoking control.
 
-With opened folders, the common entry defaults to the current document's containing folder in
-its opened tree, or the first opened folder if none contains that document. The form is titled **New document / 새 문서** and explains
+The form is titled **New document / 새 문서** and explains
 the `.md` suffix once. All entries reuse Host/Core creation and the existing tab/focus protections;
 no temporary untitled document, autosave, new semantic operation or CLI command is introduced.
 

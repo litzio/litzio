@@ -37,8 +37,13 @@ child-folder expansion and listings remain unremembered. The original decisions 
 ### 3. 문서의 폴더 맥락은 그 문서를 담은 가장 바깥쪽의 열린 폴더다
 
 - 참고문헌 읽기 경계(Vite/Desktop의 local folder context)와 TopBar 위치 표시는 문서를 담은 열린 폴더 중 가장 바깥쪽 것을 기준으로 한다. 사용자가 상위 폴더의 자료(예: `../refs.bib`)를 쓰려고 그 폴더를 열었다면, 함께 열린 하위 폴더가 그 맥락을 좁히지 않는다. 어느 열린 폴더에도 없는 문서는 전과 같이 문서 자신의 폴더를 쓴다.
-- New의 기본 위치는 누른 폴더 섹션 안에서 정한다. 열린 문서의 폴더가 그 섹션 안이면 그 폴더, 아니면 섹션 폴더다.
 - 탭이 열릴 때 정한 참고문헌 맥락은 기존 계약대로 탭이 닫힐 때까지 유지한다. 폴더를 더 열거나 닫아도 바뀌지 않는다.
+
+#### 2026-12-18 개정 · 새 문서와 플러그인 새 파일의 위치 (#2662)
+
+탐색기 폴더 행에서 만들면 그 폴더에 만든다. 공통 새 문서 양식은 현재 문서가 즐겨찾기 안에 있으면 그 문서의 폴더를, 그 밖에는 첫 즐겨찾기를 제안한다. 플러그인 화면의 `newFile`은 보이는 문서를 기준으로 같은 규칙을 쓰며, 명시한 `initialPath`가 우선한다. `scope:"host"`는 즐겨찾기 제안을 생략한다.
+
+두 양식 모두 제안이 없어도 ‘선택…’으로 Host가 허용한 위치를 고른다. 선택은 즐겨찾기나 최근 폴더를 바꾸지 않는다. 경로 확인은 파일을 예약하지 않으며 실제 생성은 배타적이다. 수동 Host의 `--root`와 운영자의 `allowedRoots`는 계속 적용한다.
 
 #### 2026-12-18 개정 · PDF와 시계열 보기 탭 (#2662)
 
@@ -134,9 +139,8 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
   or cancellation returns focus to that menu trigger. Long names ellipsize;
   full path/name remain available. Preserve section/tree roles, keyboard navigation and #425
   collapse memory; only the visual indentation of children gains the root step.
-- Empty Files retains Open folder… and New document…; New first chooses a folder through the
-  existing picker. Start-screen and command-center entries remain. This supersedes only #385's
-  entry placement; folder access, add/relist, persistence and creation semantics are unchanged.
+- Empty Files retains Open folder… and New document…. New uses the same location and name
+  form as the start screen and command center, following §3.
 - This is interface composition, with no new Core operation or CLI command. The current
   [shell contract](../design/editor-ux-shell-v1.md#sidebar-and-native-title-bar-582--605) defines
   focus return and the related #605 native title-bar integration.
