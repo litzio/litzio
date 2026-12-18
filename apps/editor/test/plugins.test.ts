@@ -896,7 +896,7 @@ test("Codex plugin tools share Host reads, enforce turn permission and restore m
       assert.equal(denied.success, false, args.action);
       assert.equal(denied.activity.outcome, "failure");
       assert.match(denied.error, new RegExp(args.action));
-      assert.match(denied.error, /Opened folders.*Full access/);
+      assert.match(denied.error, /Favorite folders only or Full access; workflow: Specified folders only or Full access/);
     }
     const redacted = await invoke("fixture.lookup.read", { mode: "success" }, restricted.id);
     assert.deepEqual(redacted.result, ["output-only-marker", "[secret]"]);

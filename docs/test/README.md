@@ -465,7 +465,7 @@ are separate from CI. The [historical real-call proof](../design/assets/assistan
 pnpm install --frozen-lockfile
 pnpm --filter @litzio/cli build # CLI와 production Editor/HTTP Host 함께 빌드
 pnpm exec tsx scripts/assistant-acceptance/run.mjs --smoke # gpt-6-luna low, 1회
-pnpm exec tsx scripts/assistant-acceptance/run.mjs --opened-only # 열린 폴더만, 13회
+pnpm exec tsx scripts/assistant-acceptance/run.mjs --opened-only # 즐겨찾기 폴더만, 13회
 pnpm exec tsx scripts/assistant-acceptance/run.mjs         # gpt-6.1-terra high, 13과제 각 1회
 ```
 
@@ -483,8 +483,8 @@ pnpm exec tsx scripts/assistant-acceptance/run.mjs         # gpt-6.1-terra high,
 Host·공급자는 finally에서 종료한다. 비정상 강제 종료 시 출력 PID의 자식 프로세스만 확인해 정리한다.
 
 각 과제는 최대 10분 관찰하며 승인 요청에는 답하지 않고 승인 대기로 기록·중단한다.
-열린 폴더에서 미완수이고 권한·샌드박스 원인으로 분류된 과제만 새 자료·대화의 전체 접근으로 1회 비교한다.
-전체 실행은 최대 26회(열린 폴더 13회와 비교 최대 13회), smoke는 1회다. 반복 실행도 실제 호출 예산에 포함하므로 한 작업에서 총 30턴을 넘기지 않는다.
+즐겨찾기 폴더만에서 미완수이고 권한·샌드박스 원인으로 분류된 과제만 새 자료·대화의 전체 접근으로 1회 비교한다.
+전체 실행은 최대 26회(즐겨찾기 폴더만 13회와 비교 최대 13회), smoke는 1회다. 반복 실행도 실제 호출 예산에 포함하므로 한 작업에서 총 30턴을 넘기지 않는다.
 사용량·모델 용량 오류에서는 측정을 중단한다. 다른 공급자로 바꾸지 않는다.
 
 호출 수는 대화 스냅샷의 고유 tool 항목을 Host·공급자 편집·셸로 센다. 변경 항목 수는 `fileChanges`가 있는 항목 수이며

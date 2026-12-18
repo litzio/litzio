@@ -26,26 +26,28 @@ import type { EditableDocument } from "@litzio/core";
 /** As long as the window's other short notices. */
 const REFUSAL_NOTICE_MS = 5000;
 
-/** The saved file through the existing document reader, inside the screen's opened folders. */
-async function readDocumentFile(scope: { client: HostClient; roots: readonly string[] } | undefined, path: string, signal: AbortSignal): Promise<DocumentFileResponse> {
-  if (!scope) throw new Error("DocumentView requires a plugin screen's Host and opened folders.");
-  assertDocumentViewPath(path, scope.roots);
+/** The saved file through the existing document reader of the screen's Host. */
+async function readDocumentFile(scope: { client: HostClient } | undefined, path: string, signal: AbortSignal): Promise<DocumentFileResponse> {
+  if (!scope) throw new Error("DocumentView requires a plugin screen's Host.");
+  assertDocumentViewPath(path);
   scope.client.assertCurrent();
   const result = await createDocumentRequests(scope.client).requestDocument("GET", path, undefined, signal);
   signal.throwIfAborted(); scope.client.assertCurrent();
   if (!("kind" in result) || result.kind !== "native") throw new Error(i18n.t("This input file is not supported."));
-  assertDocumentViewPath(result.path, scope.roots);
+  assertDocumentViewPath(result.path);
   return result;
 }
 
-/** App-owned binding, never a plugin-supplied Host or root override. */
-export const DocumentViewScope = createContext<{ client: HostClient; roots: readonly string[] } | undefined>(undefined);
+/** App-owned binding, never a plugin-supplied Host. The opened folders do not bound the view:
+ * the Host checks every read and Save, so taking a folder out keeps the view and its edits. */
+export const DocumentViewScope = createContext<{ client: HostClient } | undefined>(undefined);
 
-function assertDocumentViewPath(path: string, roots: readonly string[]) {
-  const normalized = path.replaceAll("\\", "/");
-  if (!normalized || normalized.split("/").some(part => part === "." || part === "..") ||
-    !roots.some(root => normalized.startsWith(root.replaceAll("\\", "/").replace(/\/$/, "") + "/"))) {
-    throw new Error(i18n.t("Choose a document inside this screen's opened folders."));
+/** A Host absolute path without dot segments; the Host resolves it and enforces its roots. */
+function assertDocumentViewPath(path: string) {
+  // A lone leading backslash names no drive; the Host would add its own current drive.
+  const normalized = typeof path === "string" && !/^\\(?!\\)/.test(path) ? path.replaceAll("\\", "/") : "";
+  if (!/^(?:[A-Za-z]:)?\//.test(normalized) || normalized.split("/").some(part => part === "." || part === "..")) {
+    throw new Error(i18n.t("Choose a document by its absolute Host path."));
   }
 }
 
@@ -87,18 +89,13 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
   const differs = shown.path !== wanted.path || shown.reloadKey !== wanted.reloadKey || shown.edit !== wanted.edit;
   const holding = differs && !!sessionRef.current?.pending();
   const { path, reloadKey, edit } = differs && !holding ? wanted : shown;
-  let scopeProblem = "";
-  try {
-    if (!scope) throw new Error("DocumentView requires a plugin screen's Host and opened folders.");
-    assertDocumentViewPath(path, scope.roots);
-  } catch (error) { scopeProblem = String((error as Error).message); }
   const [snapshot, setSnapshot] = useState<{ request: object; file: DocumentFileResponse }>();
   const [problem, setProblem] = useState("");
   const [positions, setPositions] = useState<ReadingPosition>();
   const viewport = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const notify = useRef(onStateChange); notify.current = onStateChange;
-  const request = useMemo(() => ({}), [path, reloadKey, edit, discarded, scope?.client, scopeProblem]);
+  const request = useMemo(() => ({}), [path, reloadKey, edit, discarded, scope?.client]);
   const file = snapshot?.request === request ? snapshot.file : undefined;
   // One editor per read: a change written by screen code continues the read without recreating it,
   // so the editor keeps the document it opened with and the view takes the written file.
@@ -120,16 +117,16 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
     editor: () => editorRef.current,
     requestSave: body => {
       const current = scopeRef.current;
-      if (!current) throw new Error("DocumentView requires a plugin screen's Host and opened folders.");
+      if (!current) throw new Error("DocumentView requires a plugin screen's Host.");
       current.client.assertCurrent();
-      assertDocumentViewPath(body.path, current.roots);
+      assertDocumentViewPath(body.path);
       return createDocumentRequests(current.client).requestSave(body);
     },
     requestSource: (body, signal) => {
       const current = scopeRef.current;
-      if (!current) throw new Error("DocumentView requires a plugin screen's Host and opened folders.");
+      if (!current) throw new Error("DocumentView requires a plugin screen's Host.");
       current.client.assertCurrent();
-      assertDocumentViewPath(body.path, current.roots);
+      assertDocumentViewPath(body.path);
       return createDocumentRequests(current.client).requestSource(body, signal);
     },
     onChange: editChanged,

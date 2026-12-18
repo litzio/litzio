@@ -306,9 +306,9 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   const folderPath = file('').slice(0,-1);
   // Opening a folder makes the app list it once more after its first version check.
   // Wait for that request, so the count below holds only requests made by searching.
-  const forFolder = (message, endpoint) => {
+  const forFolder = (message, endpoint, root = folderPath) => {
     const [path, query = ''] = message.url().split('?');
-    return path.endsWith(endpoint) && query.split('&').some(part => decodeURIComponent(part) === 'root=' + folderPath);
+    return path.endsWith(endpoint) && query.split('&').some(part => decodeURIComponent(part.replaceAll('+', ' ')) === 'root=' + root);
   };
   let versionChecked = false;
   const noteVersion = response => { versionChecked ||= forFolder(response, '/api/folder-version'); };
@@ -911,7 +911,12 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     // The folder observer can refresh on its own while the 50 keyboard steps run.
     // Measure requests caused by search and resume the observer before opening a result.
     await page.clock.setSystemTime(new Date('2026-10-24T01:00:00Z'));
+    // Advancing one minute also fires Explorer's fallback refresh for both open roots.
+    // Those requests can reach Playwright after pauseAt returns, even with versions mocked.
+    const refreshes = [folderPath, secondFolder].map(root =>
+      page.waitForResponse(response => forFolder(response, '/api/folder', root)));
     await page.clock.pauseAt(new Date('2026-10-24T01:01:00Z'));
+    await Promise.all(refreshes);
     searchRequests.length = 0;
     page.on('request', countSearchRequests);
     await page.keyboard.press('Control+Slash');
