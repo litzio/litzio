@@ -24,7 +24,7 @@ test("CLI and shared reset operation require reviewed confirmation and restore f
   fs.mkdirSync(locations.host.plugins, { recursive: true });
   fs.writeFileSync(path.join(locations.host.plugins, "user.md"), "test plugin");
   const settings = createAssistantSettings(locations.host.settingsFile("assistant"));
-  const baseline = settings.settings(); settings.configure({ ...baseline, model: "custom-model" });
+  const baseline = settings.settings(); settings.configure({ ...baseline, provider: "codex", model: "custom-model", reasoningEffort: "low" });
   const plan = inspectAppReset(locations);
   assert.equal(await appResetCli(["inspect", ...flags]), 0);
   assert.equal(await appResetCli(["apply", ...flags, "--revision", plan.revision]), 1);
