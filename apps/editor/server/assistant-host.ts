@@ -160,7 +160,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (args.action === "send") plugins?.begin();
       if (closed) throw new Error("The Assistant Host is closing.");
       const currentSettings = settings();
-      if (args.action === "file-change-compare" || args.action === "file-change-undo") return history().fileChange(args.id, args.turnId, args.path, args.action === "file-change-undo", args.folders ?? []);
+      if (args.action === "file-change-compare" || args.action === "file-change-undo") return history().fileChange(args.id, args.turnId, args.path, args.action === "file-change-undo");
       if (args.action === "resume") return history().resume(args.id, currentSettings);
       if (args.action === "send") {
         const existing = args.id ? history().current(args.id) : undefined;

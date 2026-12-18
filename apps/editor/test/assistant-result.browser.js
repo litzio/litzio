@@ -43,15 +43,20 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   conversation.turns[0].items.unshift(editItem, { ...editItem, id: 'edit-references', text: '참조 문서 수정', fileChanges: sameNames });
   let comparisonFailure;
   await page.route('**/api/assistant/conversations*', route => {
-    if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'file-change-compare' && sameNames.includes(route.request().postDataJSON().path)) {
+    const body = route.request().method() === 'POST' ? route.request().postDataJSON() : {};
+    if (body.action === 'file-change-compare' || body.action === 'file-change-undo') {
+      expect([...paths, ...sameNames]).toContain(body.path);
+      expect(body).toEqual({ action: body.action, id: conversation.id, turnId: conversation.turns[0].id, path: body.path });
+    }
+    if (body.action === 'file-change-compare' && sameNames.includes(body.path)) {
       if (comparisonFailure) { comparisonFailure = false; return route.fulfill({ status: 503, json: { error: 'Comparison temporarily unavailable.' } }); }
       return route.fulfill({ json: { before: 'a\n'.repeat(5000), after: 'b\n'.repeat(5001), sourceOnly: true, changed: false, missing: false } });
     }
-    if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'file-change-compare') return route.fulfill({ json: route.request().postDataJSON().path === paths[1] ? { before: files[1].source.replace('Beta.', 'Before assistant edit.'), after: files[1].source, sourceOnly: false, changed: false, missing: false } : { before: 'Before assistant edit.\n', after: 'After assistant edit.\n', sourceOnly: true, changed: false, missing: false } });
-    if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'file-change-undo') { editUndos++; return route.fulfill({ json: { path: route.request().postDataJSON().path } }); }
-    if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'resume') resumes++;
-    if (route.request().method() === 'POST' && route.request().postDataJSON().action === 'send') {
-      const submissionId = route.request().postDataJSON().submissionId;
+    if (body.action === 'file-change-compare') return route.fulfill({ json: body.path === paths[1] ? { before: files[1].source.replace('Beta.', 'Before assistant edit.'), after: files[1].source, sourceOnly: false, changed: false, missing: false } : { before: 'Before assistant edit.\n', after: 'After assistant edit.\n', sourceOnly: true, changed: false, missing: false } });
+    if (body.action === 'file-change-undo') { editUndos++; return route.fulfill({ json: { path: body.path } }); }
+    if (body.action === 'resume') resumes++;
+    if (body.action === 'send') {
+      const submissionId = body.submissionId;
       conversation.turns[0].items.unshift({ id: 'user', kind: 'user', text: '문서 두 개를 만들어 주세요', submissionId });
       return route.fulfill({ json: { submission: { id: submissionId, status: 'accepted' }, conversation } });
     }

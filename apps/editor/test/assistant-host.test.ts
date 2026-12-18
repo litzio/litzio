@@ -13,7 +13,7 @@ import { turnFrom } from "../server/assistant-provider-items.ts";
 import { assistantToolValue } from "../server/assistant-tool-results.ts";
 import { ProviderConnections } from "../server/provider-connections.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
-import { rootIdentity } from "../server/file-access.ts";
+import { canonicalFilePath, RootAccess, rootIdentity } from "../server/file-access.ts";
 import { createOpenFileOperation } from "../server/open-file.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { runCliAsync } from "../../../packages/cli/src/cli.ts";
@@ -1227,10 +1227,9 @@ test("structured creation reuse Core batches and report image readiness separate
 
 test("provider edits retain turn-before content and refuse later or out-of-scope writes", async t => {
   const { AssistantConversations } = await import("../server/assistant-conversations.ts");
-  const { RootAccess, canonicalFilePath } = await import("../server/file-access.ts");
   let close: (() => Promise<void>) | undefined;
   t.after(() => close?.());
-  const root = testDirectory(t, "litzio-1565-changes-");
+  const root = canonicalFilePath(testDirectory(t, "litzio-1565-changes-"));
   const folder = path.join(root, "opened");
   const { mkdirSync } = await import("node:fs"); mkdirSync(folder);
   const file = path.join(folder, "sample.txt"), outside = path.join(root,"outside.txt");
@@ -1252,9 +1251,8 @@ test("provider edits retain turn-before content and refuse later or out-of-scope
   assert.ok(turn.items.some(item=>item.fileChanges?.includes(canonical)));
   assert.equal(turn.items.findLast(item=>item.fileChanges?.length)?.fileChanges?.[0],canonical,"Codex rows use the canonical tab path, including provider case/slash aliases");
   assert.deepEqual(history.fileChange(conversation.id,turn.id,file),{before:"before\n",after:"final\n",sourceOnly:true,changed:false,missing:false});
-  assert.throws(()=>history.fileChange(conversation.id,turn.id,outside),/outside the allowed folders/);
+  assert.throws(()=>history.fileChange(conversation.id,turn.id,outside),/unavailable/);
   assert.throws(()=>history.fileChange(conversation.id,turn.id,unsafe),/unavailable/);
-  assert.throws(()=>history.fileChange(conversation.id,turn.id,file,false,[]),/root/);
   writeFileSync(file,"human edit\n");
   assert.throws(()=>history.fileChange(conversation.id,turn.id,file,true),/refused/);
   assert.equal(readFileSync(file,"utf8"),"human edit\n");
@@ -1270,9 +1268,92 @@ test("provider edits retain turn-before content and refuse later or out-of-scope
 });
 
 
+test("provider edits use the turn scope for capture and the Host session for review", async t => {
+  t.after(() => session?.host.close());
+  const root = testDirectory(t, "litzio-change-review-");
+  const allowed = path.join(root, "allowed"), opened = path.join(allowed, "opened");
+  mkdirSync(opened, { recursive: true });
+  const file = path.join(allowed, "edit.txt"), denied = path.join(root, "denied.txt");
+  const start = () => {
+    const agent = new ProviderConnections(path.join(root, "assistant"),
+      { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] },
+      { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url))] });
+    const host = createAssistantHost(new RootAccess([allowed]), path.join(root, "settings.json"), { agent });
+    return { agent, host };
+  };
+  let session = start();
+  const request = (args: object) => session.host.invoke("assistantConversation", args);
+  async function edit(provider: "codex" | "copilot", folders: string[], permissionMode = "full-access", target = file) {
+    writeFileSync(target, "before\n");
+    const codex = provider === "codex";
+    const { id } = await request({ action: "send", provider, permissionMode, folders,
+      model: codex ? "gpt-6.1-sol" : "copilot-model", reasoningEffort: codex ? "medium" : "low",
+      message: codex ? "edit" : "EDIT FIXTURE " + JSON.stringify(target) });
+    if (codex) {
+      await session.agent.client.request("fixture/edit", { threadId: id, path: target, after: "after\n", diff: "@@ -1 +1 @@\n-before\n+after\n" });
+      await session.agent.client.request("fixture/finish", { threadId: id });
+    }
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const { turns } = await session.host.invoke("assistantConversations", { id });
+      const turn = turns[0];
+      if (turn.status !== "inProgress") {
+        assert.equal(turn.status, "completed");
+        assert.equal(readFileSync(target, "utf8"), codex ? "after\n" : "ACP after\n");
+        const path = canonicalFilePath(target);
+        const files = turn.items.flatMap((item: { fileChanges?: string[] }) => item.fileChanges ?? []);
+        assert.deepEqual(files, permissionMode === "full-access" && target === file ? [path] : []);
+        return { id, turnId: turn.id, path };
+      }
+      if (Date.now() >= deadline) throw Error("Fixture edit did not finish");
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  }
+  for (const provider of ["codex", "copilot"] as const) {
+    for (const [name, folders] of [["no folders", []], ["outside", [opened]], ["removed", [allowed]]] as const) {
+      await t.test(provider + " " + name, async () => {
+        const change = await edit(provider, [...folders]);
+        const comparison = await request({ action: "file-change-compare", ...change });
+        assert.equal(comparison.before, "before\n");
+        assert.equal(comparison.after, readFileSync(file, "utf8"));
+        await request({ action: "file-change-undo", ...change });
+        assert.equal(readFileSync(file, "utf8"), "before\n");
+        await assert.rejects(request({ action: "file-change-undo", ...change }), /unavailable/);
+      });
+    }
+  }
+  for (const change of [
+    await edit("copilot", [opened], "read-only"),
+    await edit("codex", [], "opened-folders"),
+    await edit("codex", [], "full-access", denied),
+  ]) {
+    await assert.rejects(request({ action: "file-change-compare", ...change, folders: [root] }), /unavailable/);
+    await assert.rejects(request({ action: "file-change-undo", ...change, folders: [root] }), /unavailable/);
+  }
+  const change = await edit("codex", []);
+  const undo = { action: "file-change-undo", ...change };
+  await assert.rejects(request({ ...undo, turnId: "another" }), /unavailable/);
+  const other = path.join(allowed, "other.txt");
+  writeFileSync(other, "after\n");
+  await assert.rejects(request({ ...undo, path: other }), /unavailable/);
+  assert.equal(readFileSync(other, "utf8"), "after\n");
+  const { renameSync } = await import("node:fs");
+  renameSync(allowed, path.join(root, "original"));
+  mkdirSync(allowed);
+  writeFileSync(file, "after\n");
+  await assert.rejects(request(undo), /allowed folder changed/);
+  assert.equal(readFileSync(file, "utf8"), "after\n");
+  await session.host.close();
+  session = start();
+  await request({ action: "resume", id: change.id });
+  await assert.rejects(request({ action: "file-change-compare", ...change }), /unavailable/);
+  await assert.rejects(request(undo), /unavailable/);
+  assert.equal(readFileSync(file, "utf8"), "after\n");
+});
+
 test("Codex rejects a repeated-block diff when its declared block changed before completion", async t => {
   const { AssistantFileChanges } = await import("../server/assistant-file-changes.ts");
-  const root = testDirectory(t, "litzio-1565-hunk-position-");
+  const root = canonicalFilePath(testDirectory(t, "litzio-1565-hunk-position-"));
   const file = path.join(root, "repeated.txt");
   const original = "1\n2\n3\nA\n4\n5\n6\nseparator\n1\n2\n3\nB\n4\n5\n6\n";
   const assistantResult = original.replace("A\n", "B\n");
@@ -1280,31 +1361,30 @@ test("Codex rejects a repeated-block diff when its declared block changed before
   writeFileSync(file, laterEdit);
   const changes = new AssistantFileChanges(null);
   const diff = "@@ -1,7 +1,7 @@\n 1\n 2\n 3\n-A\n+B\n 4\n 5\n 6\n";
-  assert.equal(changes.codex("turn", { path: file, kind: { type: "update", move_path: null }, diff }, [root]), false);
-  assert.throws(() => changes.compare("turn", file, [root]), /unavailable/);
-  assert.throws(() => changes.undo("turn", file, [root]), /unavailable/);
+  assert.equal(changes.codex("turn", { path: file, kind: { type: "update", move_path: null }, diff }, new RootAccess([root])), false);
+  assert.throws(() => changes.compare("turn", file), /unavailable/);
+  assert.throws(() => changes.undo("turn", file), /unavailable/);
   assert.equal(readFileSync(file, "utf8"), laterEdit, "neither the later first-block edit nor the untouched second block may change");
 });
 
 
 test("Codex refuses a deletion without new-side context after another deletion", async t => {
   const { AssistantFileChanges } = await import("../server/assistant-file-changes.ts");
-  const root = testDirectory(t, "litzio-1570-strict-diff-");
+  const root = canonicalFilePath(testDirectory(t, "litzio-1570-strict-diff-"));
   const file = path.join(root, "deleted.txt");
   writeFileSync(file, "A\n");
   const changes = new AssistantFileChanges(null);
-  assert.equal(changes.codex("turn", { path: file, kind: { type: "update" }, diff: "@@ -3,1 +2,0 @@\n-C\n" }, [root]), false);
-  assert.throws(() => changes.compare("turn", file, [root]), /unavailable/);
-  assert.throws(() => changes.undo("turn", file, [root]), /unavailable/);
+  assert.equal(changes.codex("turn", { path: file, kind: { type: "update" }, diff: "@@ -3,1 +2,0 @@\n-C\n" }, new RootAccess([root])), false);
+  assert.throws(() => changes.compare("turn", file), /unavailable/);
+  assert.throws(() => changes.undo("turn", file), /unavailable/);
   assert.equal(readFileSync(file, "utf8"), "A\n");
 });
 
 
 test("Codex declared-span restoration preserves exact text and rejects malformed hunks", async t => {
   const { AssistantFileChanges } = await import("../server/assistant-file-changes.ts");
-  const { canonicalFilePath } = await import("../server/file-access.ts");
   const { createTwoFilesPatch } = await import("diff");
-  const root = testDirectory(t, "litzio-1570-strict-diff-");
+  const root = canonicalFilePath(testDirectory(t, "litzio-1570-strict-diff-"));
   const file = path.join(root, "text.txt");
   const cases = [
     ["one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n", "ONE\nextra\ntwo\nthree\nfour\nfive\nsix\nseven\nEIGHT\n"],
@@ -1318,9 +1398,9 @@ test("Codex declared-span restoration preserves exact text and rejects malformed
     writeFileSync(file, after!);
     const changes = new AssistantFileChanges(null);
     const diff = createTwoFilesPatch("before", "after", before!, after!, undefined, undefined, { context: 1 });
-    assert.equal(changes.codex("turn", { path: file, kind: { type: "update" }, diff }, [root]), canonicalFilePath(file), diff);
-    assert.equal(changes.compare("turn", file, [root]).before, before);
-    changes.undo("turn", file, [root]);
+    assert.equal(changes.codex("turn", { path: file, kind: { type: "update" }, diff }, new RootAccess([root])), canonicalFilePath(file), diff);
+    assert.equal(changes.compare("turn", file).before, before);
+    changes.undo("turn", file);
     assert.deepEqual(readFileSync(file), Buffer.from(before!));
   }
   const hunk = "@@ -1 +1 @@\n-old\n+new\n";
@@ -1334,8 +1414,8 @@ test("Codex declared-span restoration preserves exact text and rejects malformed
   ]) {
     writeFileSync(file, "new\nnew\n");
     const changes = new AssistantFileChanges(null);
-    assert.equal(changes.codex("turn", { path: file, kind: { type: "update" }, diff }, [root]), false, diff);
-    assert.throws(() => changes.undo("turn", file, [root]), /unavailable/);
+    assert.equal(changes.codex("turn", { path: file, kind: { type: "update" }, diff }, new RootAccess([root])), false, diff);
+    assert.throws(() => changes.undo("turn", file), /unavailable/);
     assert.equal(readFileSync(file, "utf8"), "new\nnew\n");
   }
 });

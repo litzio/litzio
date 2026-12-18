@@ -1,7 +1,7 @@
 # ADR-0009: 사이드바에 여러 폴더 열기
 
 - Status: Accepted
-- Last verified: 2026-10-25 (#425 owner persistence decision: Editor tests/typecheck/build, folder-memory/navigation/command-center/document-tabs/editor-shell/quiet-document; [restoration evidence](../reviews/editor-ux-shell-history-2026-11.md#section-persistence-decision-and-verification-2026-10-25)).
+- Last verified: 2026-12-18 — 시험용 Codex·Copilot ACP 편집으로 열린 폴더와 비서 변경 기록·사후 검토의 관계를 확인했다.
 - Authority: product and architectural decision under [AGENTS.md](../../AGENTS.md). Related: [#235](https://github.com/litzio/litzio/issues/235), [ADR-0005](0005-http-host.md) (#186).
 - Decision date: 2026-10-23
 
@@ -173,3 +173,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 - This changes Editor navigation state only. No Workspace, Core semantic operation, CLI surface
   or Host normalization change. Sidebar renaming belongs to #703. Current behavior and evidence
   are in [the shell contract](../design/editor-ux-shell-v1.md#non-overlapping-opened-folders-702).
+
+## Amendment 2026-12-18 — 비서 변경의 사후 검토 (#2662)
+
+§3–4의 열린 폴더 목록은 비서가 바꾼 파일을 사용자가 비교하거나 되돌릴 때의 접근 경계가 아니다. 변경을 기록할 때는 해당 턴의 제한 범위를 지키며 전체 접근에서는 Host의 파일 정책을 따른다. 사후 검토는 같은 Host 세션에서 대화·턴별로 기록한 파일에 한하며, 폴더를 목록에서 빼도 Host의 고정 Root와 [되돌리기 조건](../design/main-agent-v1.md#생성과-되돌리기)을 다시 확인한다.
