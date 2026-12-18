@@ -1182,7 +1182,7 @@ const rawStatus = (url: string, headers: Record<string, string>) => new Promise<
 });
 
 test("HTML preview serves only its directory and never dispatches Host APIs", async t => {
-  const { a, url, send } = await fixture(t);
+  const { a, outside, url, send } = await fixture(t);
   const folder = path.join(a, "report");
   fs.mkdirSync(folder);
   const entry = path.join(folder, "Report.htm");
@@ -1194,6 +1194,15 @@ test("HTML preview serves only its directory and never dispatches Host APIs", as
   fs.mkdirSync(nested);
   fs.writeFileSync(path.join(nested, "inside.css"), "body { color: navy; }");
   fs.symlinkSync(nested, path.join(folder, "linked"), process.platform === "win32" ? "junction" : "dir");
+  // The tab's fixed root keeps hidden-name and link checks above the served folder; Host Roots still apply (#2662).
+  const hidden = path.join(a, ".hidden");
+  fs.mkdirSync(hidden);
+  fs.writeFileSync(path.join(hidden, "page.html"), "hidden");
+  fs.writeFileSync(path.join(nested, "page.html"), "linked");
+  fs.writeFileSync(path.join(outside, "page.html"), "outside");
+  for (const [root, entry] of [[a, path.join(hidden, "page.html")], [a, path.join(folder, "linked", "page.html")], [outside, path.join(outside, "page.html")]]) {
+    assert.equal((await send("/api/html-preview", "POST", { root, path: entry })).status, 400, entry);
+  }
   const register = await send("/api/html-preview", "POST", { root: a, path: entry });
   assert.equal(register.status, 201);
   const preview = await register.json() as { id: string; url: string };

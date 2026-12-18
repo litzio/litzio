@@ -25,7 +25,6 @@ type MainWindow = {
   openDocument(token: string, child: Window, scope: string | undefined, path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   openSavedCopy(token: string, child: Window, host: string, path: string): Promise<string | null>;
   openSavedScreenCopy(token: string, child: Window, scope: string | undefined, actionId: string, path: string): boolean;
-  openFolder(token: string, child: Window, scope: string | undefined, signal: AbortSignal): Promise<string | null>;
 };
 type ChildWindow = {
   pendingWork(): string | null;
