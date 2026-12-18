@@ -110,7 +110,7 @@
 
 ## 권한 모드
 
-저장된 값이 없으면 전체 접근이 기본값이다. 가운데 단계 `opened-folders`의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’(Favorite folders only), [업무 흐름](workflows-v1.md)에서 ‘지정 폴더만’(Specified folders only)이다. 그 턴의 폴더(대화는 탐색기에 연 즐겨찾기 폴더, 흐름은 단계의 `folders`)에만 쓰기를 기본 허용하며 읽기 범위는 읽기 전용과 같다. 사용자가 다음 턴의 권한을 고르고, Codex 실행 중 추가 메시지는 해당 턴의 권한을 유지한다.
+저장된 값이 없으면 전체 접근이 기본값이다. 가운데 단계 `opened-folders`의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’(Favorite folders only), [업무 흐름](workflows-v1.md)에서 ‘지정 폴더만’(Specified folders only)이다. 그 턴의 폴더(대화는 탐색기에 연 즐겨찾기 폴더, 흐름은 단계의 `folders`)에만 쓰기를 기본 허용하며 읽기 범위는 읽기 전용과 같다. 대화 [1440px 전](assets/assistant-scope-labels-2662/before-chat-help-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-chat-help-1440-light-ko.png)([선택 메뉴](assets/assistant-scope-labels-2662/after-chat-menu-1440-dark-ko.png)), 설정 [전](assets/assistant-scope-labels-2662/before-settings-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-settings-1440-light-ko.png), 업무 흐름 [전](assets/assistant-scope-labels-2662/before-workflow-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-workflow-1440-light-ko.png). 사용자가 다음 턴의 권한을 고르고, Codex 실행 중 추가 메시지는 해당 턴의 권한을 유지한다.
 아래는 현재 매핑이며, 공급자의 승인·조직 정책까지 동일한 격리라고 뜻하지 않는다.
 
 | 권한 | Codex | Copilot·Ollama | 전용 Host 도구 |
