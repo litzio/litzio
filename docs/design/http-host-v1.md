@@ -341,7 +341,7 @@ pnpm browser:test http-host
 
 The package test installs the archive offline outside the checkout and runs existing CLI commands plus daemon run using Node alone. HTTP tests exercise both roots, outside sentinels, links/root replacement, request boundaries, body limits and an access-controlled test reverse proxy covering HTML, API and media. The production browser scenario verifies two-root navigation, actual Save → Reload, New file/folder, image persistence, draft/dirty protection, 409 preservation and SVG script blocking. It is separate from Vite scenarios because startup differs. `--screenshots` adds wide/narrow captures for manual layout review, not a substitute for assertions.
 
-Windows/Linux CI runs package and production browser checks; Windows splits host (`http-host http-plugins`) and plugins (`plugin-screen-code`) onto independent runners with separate checkout, daemon, port and fixtures, each retaining archive and crash recovery checks; Linux keeps the full group; the two Windows Desktop unit partitions (foundation and editor, together the full `pnpm test`) run the filesystem/HTTP suite, and Linux's quality job runs it with all Editor tests. The path policy always selects Desktop when HTTP is selected; the HTTP job retains archive and production browser checks without repeating unit/integration tests. CI does not upload the generated `.tgz`. Optional `tmp/http-host-capture/` screen evidence belongs to manual `--screenshots` runs. CI retains failed jobs' `tmp/browser-results/` diagnostics for 7 days in artifacts named by OS and group. Existing Vite browser and Windows packaged Desktop regressions remain required. This does not establish arbitrary NAS compatibility, measured startup speed improvements, public Internet hardening or OS-native clipboard/IME correctness.
+PR CI and full main fallback run the selected HTTP package and production browser checks on Windows and Linux. Windows splits host (`http-host http-plugins`) and plugins (see the [CI matrix](../../.github/workflows/ci.yml)) onto independent runners with separate checkout, daemon, port and fixtures. Both build the package and check crash recovery. Only host runs the Windows archive test. Linux keeps the full group. The two Windows Desktop unit partitions (foundation and editor, together the full `pnpm test`) run the filesystem/HTTP suite in the merge queue and full main fallback. Linux unit jobs cover it on PRs as well. PRs select Desktop packaging whenever HTTP is selected. HTTP jobs do not repeat unit/integration tests. CI does not upload the generated `.tgz`. Optional `tmp/http-host-capture/` screen evidence belongs to manual `--screenshots` runs. CI retains failed jobs' `tmp/browser-results/` diagnostics for 7 days in artifacts named by OS and group. Existing Vite browser and Windows packaged Desktop regressions remain required. This does not establish arbitrary NAS compatibility, measured startup speed improvements, public Internet hardening or OS-native clipboard/IME correctness.
 
 `pnpm browser:test http-host` also runs `http-recovery.spec.ts` against its own production CLI daemon.
 It kills its launched browser PID, waits for it and the Windows children captured through CDP to exit,
@@ -466,8 +466,8 @@ were not found on the default Host's direct paths: it serves plain HTTP/1 withou
 The existing packaged CLI verification (`apps/desktop/test/packaged/cli-check.ts`) reads
 `process.versions.node` from the actual packaged executable using `ELECTRON_RUN_AS_NODE`
 and checks the security floor independently of generated CLI engines. It is already called by
-Desktop packaged/update checks; Windows packaging and update regressions run in merge queue
-and release CI, while PR CI runs the selected Linux checks. Historical runtime evidence is unchanged.
+Desktop packaged/update checks. Windows packaging runs on selected PRs, full main fallback
+and releases. Install/update regressions run only in the release workflow.
 
 ### Windows outbound TLS trust
 
@@ -498,7 +498,7 @@ Electron 45.3.0 / Node 24.22.2 / Chromium 156.0.8078.96을 실제 packaged main�
 업데이트 probe는 임시 로컬 GitHub 형태 feed와 실제 빌드 installer를 사용해 production preload→IPC→
 electron-updater 6.8.9→Electron net의 확인·다운로드·체크섬 및 이벤트 전달을 검증했다.
 로컬 사본의 feed 설정은 finally에서 복원했고 설치·재시작·공개 서비스·서명 수락은 수행하지 않았다.
-실제 install/update lifecycle은 격리된 Windows merge-queue/release CI에 남는다.
+실제 install/update lifecycle은 격리된 Windows 릴리스 검증에 남는다.
 기존 electron-builder 26.15.3으로 Windows x64 NSIS 패키징과 자산 검증이 통과해 builder 갱신은 하지 않았다.
 
 로컬 45.3.0 packaged 전체 실행은 13건 중 11건 통과했다. 두 실패 중 하나는 Chromium 156에서

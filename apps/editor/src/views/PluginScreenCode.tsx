@@ -5,12 +5,12 @@ import { screenUI as ui } from "./screen-ui.ts";
 import { i18n } from "../i18n.ts";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import type { HostClient } from "../host-client.ts";
-import { saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
+import { isScreenDocumentPath, saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
 import { DocumentViewScope } from "./screen-document-view.tsx";
 import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
 import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
-import { hostFilePath, isScreenPath } from "./screen-path.ts";
+import { hostFilePath } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
 import type { ScreenChannel, ScreenFileRevision, ScreenLanguage, ScreenOpenScreen, ScreenSetCurrentFile, ScreenSetUnsaved } from "@litzio/plugin-sdk";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
@@ -67,6 +67,7 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
 }) {
   const language = React.useSyncExternalStore(subscribeScreenLanguage, screenLanguage, screenLanguage);
   const lifetime = React.useRef<AbortController | null>(null);
+  const latestOpen = React.useRef(onOpen); latestOpen.current = onOpen;
   const latestOpenScreen = React.useRef(onOpenScreen); latestOpenScreen.current = onOpenScreen;
   const latestCurrentFile = React.useRef(onCurrentFile); latestCurrentFile.current = onCurrentFile;
   const latestUnsaved = React.useRef(onUnsaved); latestUnsaved.current = onUnsaved;
@@ -145,14 +146,14 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
     const signal = lifetime.current?.signal;
     try {
       signal?.throwIfAborted(); client.assertCurrent();
-      if (!/\.md$/i.test(path) || !isScreenPath(path, latestRoots.current)) return {status:"refused",path,message:"Choose a .md document inside this screen's opened folders."};
-      if (!onOpen || !signal) return {status:"refused",path,message:"Document opening is unavailable."};
-      return await onOpen(path, signal);
+      if (!isScreenDocumentPath(path) || !/\.md$/i.test(path)) return {status:"refused",path,message:"Choose a .md document on this Host."};
+      if (!latestOpen.current || !signal) return {status:"refused",path,message:"Document opening is unavailable."};
+      return await latestOpen.current(path, signal);
     } catch (cause) {
       signal?.throwIfAborted();
       return {status:"refused",path,message:String((cause as Error).message ?? cause)};
     }
-  }, [client, onOpen]);
+  }, [client]);
   const saveDocument = React.useCallback(async (input: ScreenDocumentInput) => {
     const signal = lifetime.current?.signal;
     const receipt = await saveScreenDocument(client, latestRoots.current, input, signal);

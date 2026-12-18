@@ -639,19 +639,23 @@ function EditorApp() {
     const id = tree.nodes.get(tree.root)?.rootId;
     return id ? [{path:tree.root,id}] : [];
   });
-  // Resolve only already-opened Roots and recheck physical identity before the existing open path.
-  const openViewDocument = async (path: string, client: HostClient, signal: AbortSignal): Promise<import("@litzio/plugin-sdk").ScreenOpenDocumentResult> => {
-    const root = openedRoots.find(root => folderChain(root.path,path).length > 0);
-    const check = () => {
+  // Only detached Save As still requires the original Explorer root.
+  const openViewDocument = async (path: string, client: HostClient, signal: AbortSignal, source: "screen" | "saved-copy" = "saved-copy"): Promise<import("@litzio/plugin-sdk").ScreenOpenDocumentResult> => {
+    const root = source === "saved-copy" ? openedRoots.find(root => folderChain(root.path,path).length > 0) : undefined;
+    const check = (resolved?: string) => {
       signal.throwIfAborted(); client.assertCurrent();
-      if (!root || !foldersRef.current.trees.some(tree => tree.root === root.path && tree.nodes.get(tree.root)?.rootId === root.id)) throw new Error(i18n.t("Unavailable"));
+      if (root && !foldersRef.current.trees.some(tree => tree.root === root.path && tree.nodes.get(tree.root)?.rootId === root.id)) throw new Error(i18n.t("Unavailable"));
+      if (source === "screen" && resolved !== undefined && resolved.replaceAll("\\", "/") !== path.replaceAll("\\", "/")) throw new Error(i18n.t("Unavailable"));
     };
     try {
       check();
-      const response = await client.request(`/api/folder?root=${encodeURIComponent(root!.path)}`, {cache:"no-store", signal});
-      const listing = await response.json() as Partial<FolderResponse>;
-      check();
-      if (!response.ok || listing.rootId !== root!.id) throw new Error(i18n.t("Unavailable"));
+      if (source === "saved-copy") {
+        if (!root) throw new Error(i18n.t("Unavailable"));
+        const response = await client.request(`/api/folder?root=${encodeURIComponent(root.path)}`, {cache:"no-store", signal});
+        const listing = await response.json() as Partial<FolderResponse>;
+        check();
+        if (!response.ok || listing.rootId !== root.id) throw new Error(i18n.t("Unavailable"));
+      }
       const problem = await openFile(path,"",navigation.focused,client,{signal,check});
       signal.throwIfAborted();
       if (problem === null) throw new Error(i18n.t("Unavailable"));
@@ -1149,7 +1153,7 @@ function EditorApp() {
       async openDocument(token, child, scope, path, signal) {
         const client = screenSource(token, child, scope);
         if (!client) return { status: "refused", path, message: i18n.t("Unavailable") };
-        const result = await openViewDocument(path, client, signal);
+        const result = await openViewDocument(path, client, signal, "screen");
         if (result.status === "opened") window.focus();
         return result;
       },
@@ -1670,15 +1674,14 @@ function EditorApp() {
     openSettings("highlights", returnFocus);
   }
 
-  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
+  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(resolved?: string): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
     guard?.check();
     client.assertCurrent();
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
     if (focusDetached(requestedPath, !position?.preserveFocus)) return "";
     if (reopening && /\.csv$/i.test(requestedPath)) {
-      const root = folders.rootOf(requestedPath);
-      if (!root) return i18n.t("Open the CSV folder before reopening the tab.");
+      const root = folders.rootOf(requestedPath) ?? splitDocumentPath(requestedPath).directory;
       await openSeries(requestedPath, root, client, { group, ...position });
       focusAfterClose.current = true;
       return "";
@@ -1695,7 +1698,7 @@ function EditorApp() {
       return "";
     }
     const pdf = /\.pdf$/i.test(requestedPath);
-    const pdfRoot = pdf ? openedFolderPaths.find(root => folderChain(root, requestedPath).length > 0) : undefined;
+    const pdfRoot = pdf ? splitDocumentPath(requestedPath).directory : undefined;
     const openPdf = (root: string) => {
       const id = viewTabs.find(tab => tab.pdf === requestedPath)?.id ?? `pdf-${++nextId.current}`;
       setViewTabs(previous => previous.some(tab => tab.id === id) ? previous : [...previous, { id, client, root, pdf: requestedPath, label: splitDocumentPath(requestedPath).name }]);
@@ -1703,7 +1706,7 @@ function EditorApp() {
     };
     if (pdf) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
-      if (!pdfRoot) return i18n.t(reopening ? "Open the PDF’s folder before reopening it." : "The created file is outside the opened folders.");
+      if (!pdfRoot) return i18n.t("The PDF is missing or unavailable: {{path}}", { path: requestedPath });
       if (!reopening) { openPdf(pdfRoot); return ""; }
     } else if (!isEditorFile(requestedPath)) return i18n.t("Only Markdown (.md) and text files ({{extensions}}) can be opened.", { extensions: PLAIN_TEXT_EXTENSIONS.join(", ") });
     if (operationRef.current || fileOperationPending || sessions.current.get(navigation.groups.find(item => item.id === group)?.active ?? "")?.busyRef.current || continuation) return i18n.t("Wait for the current operation to finish.");
@@ -1735,8 +1738,8 @@ function EditorApp() {
       }
       const next = await createDocumentRequests(client).requestDocument("GET", requestedPath, folders.rootOf(requestedPath), request.controller.signal);
       if (!opens.isCurrent(request)) return null;
-      guard?.check();
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
+      guard?.check(next.path);
       if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) return "";
       if (!opens.isCurrent(request)) return null;
       guard?.check();
@@ -1814,8 +1817,7 @@ function EditorApp() {
     setError("");
     try {
       if (tab.kind === "file" && tab.series && !/\.csv$/i.test(tab.path)) {
-        const root = folders.rootOf(tab.path);
-        if (!root) return setError(i18n.t("Open the log folder first."));
+        const root = folders.rootOf(tab.path) ?? splitDocumentPath(tab.path).directory;
         await openSeries(tab.path, root, getHostClient(), undefined, () => setError(i18n.t("Check the reader and input files.")));
       } else if (tab.kind === "file") {
         const message = await openFile(tab.path, "", navigation.focused, getHostClient(), undefined, true);
@@ -2747,7 +2749,7 @@ function EditorApp() {
                   onOpenDocument={(path, signal) => detachedToken
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
-                    : openViewDocument(path, tab.client, signal)}
+                    : openViewDocument(path, tab.client, signal, "screen")}
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
                   onUnsaved={(unsaved, lifetime, options) => reportScreenUnsaved(tab.id, unsaved, lifetime, options)}
                   onCurrentFile={path => setViewTabs(previous => previous.map(current =>

@@ -720,6 +720,15 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
   assert.equal(explicit.conversation?.provider, "codex");
   await connection.client.request("fixture/finish", { threadId: explicit.conversation!.id });
   const settings = await assistant.invoke("configure", { provider: "codex", permissionMode: "read-only", model: "gpt-6.1-sol", reasoningEffort: "medium" });
+  // A step naming another provider uses that provider's first model and its default effort, not the default provider's model.
+  let sent: { model?: string; reasoningEffort?: string } | undefined;
+  const models = t.mock.method(connection, "models", async (_provider: string, options?: { settings?: { model?: string; reasoningEffort?: string }; prepare?: unknown }) => {
+    if (options?.prepare) { sent ??= options.settings; throw new Error("Fixture stops before Copilot starts."); }
+    return { provider: "copilot" as const, updatedAt: Date.now(), models: [{ id: "auto", model: "auto", displayName: "Auto", description: "Fixture", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "high", description: "Fixture" }] }] };
+  });
+  await assistant.submitWorkflow({ ...step, provider: "copilot" }, origin, "other-provider").catch(() => undefined);
+  models.mock.restore();
+  assert.deepEqual({ model: sent?.model, reasoningEffort: sent?.reasoningEffort }, { model: "auto", reasoningEffort: "high" });
   let prepareCount = 0;
   const plugins: WorkflowPlugins = {
     declaration: async () => ({ ...shortDeclaration, outputSchema: object({ path: text }) }),
