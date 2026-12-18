@@ -264,7 +264,7 @@ export const en = {
   "Size": "Size",
 
   "Document preview": "Document preview",
-  "Choose a document inside this screen's opened folders.": "Choose a document inside this screen's opened folders.",
+  "Choose a document by its absolute Host path.": "Choose a document by its absolute Host path.",
   "The target revision differs from this saved snapshot. Read again before navigating.": "The target revision differs from this saved snapshot. Read again before navigating.",
   "The target is not a supported block or table cell in this snapshot.": "The target is not a supported block or table cell in this snapshot.",
   "Loading document…": "Loading document…",
@@ -2145,7 +2145,7 @@ export const ko: Record<keyof typeof en, string> = {
   "Size": "크기",
 
   "Document preview": "문서 미리 보기",
-  "Choose a document inside this screen's opened folders.": "이 화면에서 열린 폴더 안의 문서를 선택하세요.",
+  "Choose a document by its absolute Host path.": "Host의 절대 경로로 문서를 지정하세요.",
   "The target revision differs from this saved snapshot. Read again before navigating.": "대상이 가리키는 저장본과 현재 문서가 다릅니다. 다시 읽은 뒤 위치를 지정하세요.",
   "The target is not a supported block or table cell in this snapshot.": "이 저장본에서 지원하는 블록 또는 표 셀 위치가 아닙니다.",
   "Loading document…": "문서를 읽는 중…",

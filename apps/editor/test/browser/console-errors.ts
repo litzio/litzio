@@ -57,7 +57,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 503, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a temporary comparison failure offers retry" }],
   "external-change": [{ status: 409, pathname: "/api/document", minimum: 1, description: "a real external write refuses Save and offers comparison and confirmed Reload" }],
   "document-view-editing": [
-    { status: 409, pathname: "/api/document", minimum: 1, maximum: 1, description: "a content-editing view keeps its edits when another program changed the file" },
+    { status: 409, pathname: "/api/document", minimum: 2, maximum: 2, description: "a content-editing view keeps its edits when another program changed the file, also after its folder is closed" },
     { status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "full verification rejected a candidate and the next Save receives the same diagnostic" },
   ],
   "text-mode": [
@@ -74,7 +74,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "plugin-screen-code": [
       {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision scenario waits for the injected policy refusal"},
     {status:400,pathname:"/api/folder-trash",minimum:1,maximum:1,description:"a folder containing a dirty screen file is refused"},
-    {status:403,pathname:"/api/document",minimum:1,maximum:1,description:"opening refusal remains separate from a successful document creation"},
+    {status:403,pathname:"/api/document",minimum:2,maximum:2,description:"opening refusal remains separate from a successful document creation, and a document view path outside the Host roots shows the Host refusal"},
     {status:403,pathname:"/api/folder-browse",minimum:2,maximum:2,description:"the Host refuses typed and initial folders outside its roots"},
     {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},
     {status:503,pathname:"/api/folder-browse",minimum:1,description:"the active picker listing shows the read failure in the dialog"},
