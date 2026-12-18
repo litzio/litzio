@@ -115,7 +115,7 @@ export function WorkflowAssistantFields({ client, step, path, issue, options, on
     <WorkflowField label={i18n.t("Permission mode")} path={path + ".permission"} error={issue(path + ".permission")}>
       {control => <SelectControl {...control} value={step.permission} options={[
         { value: "read-only", label: i18n.t("Read-only") },
-        { value: "opened-folders", label: i18n.t("Opened folders") },
+        { value: "opened-folders", label: i18n.t("Specified folders only") },
         { value: "full-access", label: i18n.t("Full access") },
       ]} onValueChange={permission => onChange({ ...step, permission: permission as WorkflowAssistantStep["permission"] })} />}
     </WorkflowField>

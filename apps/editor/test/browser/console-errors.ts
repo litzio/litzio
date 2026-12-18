@@ -10,6 +10,8 @@ type ExpectedConsoleErrorRule = {
   /** At most this many messages match; more are unexpected. */
   maximum?: number;
   queryPath?: string;
+  /** The request's JSON `paths` query lists this path, as a batched Host check does. */
+  pathsInclude?: string;
   description: string;
 };
 
@@ -34,7 +36,9 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
   "plugin-file-actions": [{ status: 404, pathname: "/api/file-preview", minimum: 1, maximum: 1,
     queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "file-actions", "Preview.pdf"),
-    description: "a missing PDF is refused before its tab is recreated" }],
+    description: "a missing PDF is refused before its tab is recreated" },
+    { status: 403, pathname: "/api/folder-version", minimum: 1, pathsInclude: path.join(REPOSITORY_ROOT, "package.json"),
+      description: "the Host refuses to observe a screen file outside its --root" }],
   "http-plugins": [{ status: 400, pathname: "/api/plugins", minimum: 5, maximum: 5, description: "Rejected enable after artifact change, child exit or secret store failure, list-wide update check and reinstall" }],
   "workflows": [{ status: 400, pathname: "/api/workflows", minimum: 2, maximum: 2, description: "Enable refuses duplicate folders and registration refuses a blank approval title" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
@@ -57,7 +61,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 503, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a temporary comparison failure offers retry" }],
   "external-change": [{ status: 409, pathname: "/api/document", minimum: 1, description: "a real external write refuses Save and offers comparison and confirmed Reload" }],
   "document-view-editing": [
-    { status: 409, pathname: "/api/document", minimum: 1, maximum: 1, description: "a content-editing view keeps its edits when another program changed the file" },
+    { status: 409, pathname: "/api/document", minimum: 2, maximum: 2, description: "a content-editing view keeps its edits when another program changed the file, also after its folder is closed" },
     { status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "full verification rejected a candidate and the next Save receives the same diagnostic" },
   ],
   "text-mode": [
@@ -74,7 +78,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "plugin-screen-code": [
       {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision scenario waits for the injected policy refusal"},
     {status:400,pathname:"/api/folder-trash",minimum:1,maximum:1,description:"a folder containing a dirty screen file is refused"},
-    {status:403,pathname:"/api/document",minimum:1,maximum:1,description:"opening refusal remains separate from a successful document creation"},
+    {status:403,pathname:"/api/document",minimum:2,maximum:2,description:"opening refusal remains separate from a successful document creation, and a document view path outside the Host roots shows the Host refusal"},
     {status:403,pathname:"/api/folder-browse",minimum:2,maximum:2,description:"the Host refuses typed and initial folders outside its roots"},
     {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},
     {status:503,pathname:"/api/folder-browse",minimum:1,description:"the active picker listing shows the read failure in the dialog"},
@@ -187,7 +191,7 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
       // A malformed or non-HTTP console location cannot match an expected response.
     }
     const ruleIndex = rules.findIndex((rule) => rule.text ? !message.startsWith("Uncaught page error:") && message.includes(rule.text) : (rule.networkError ? message.includes(rule.networkError) : status === rule.status) && url?.pathname === rule.pathname &&
-      (!rule.queryPath || rule.queryPath === url.searchParams.get("path")));
+      (!rule.queryPath || rule.queryPath === url.searchParams.get("path")) && (!rule.pathsInclude || queryPaths(url).includes(rule.pathsInclude)));
     if (ruleIndex < 0 || matched[ruleIndex] >= (rules[ruleIndex].maximum ?? Infinity)) {
       unexpected.push(message);
     } else {
@@ -200,4 +204,11 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
   const expected = rules.flatMap((rule, index) =>
     matched[index] > 0 ? [`${rule.status ?? rule.networkError} ${rule.pathname} × ${matched[index]} (${rule.description})`] : []);
   return {expected, unexpected, missing};
+}
+
+function queryPaths(url: URL): unknown[] {
+  try {
+    const paths: unknown = JSON.parse(url.searchParams.get("paths") ?? "[]");
+    return Array.isArray(paths) ? paths : [];
+  } catch { return []; }
 }

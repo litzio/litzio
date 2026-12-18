@@ -90,7 +90,7 @@ import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
-import { isScreenPath, screenPathSpelling } from "./views/screen-path.ts";
+import { hostFilePath, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -320,11 +320,8 @@ function EditorApp() {
       return check.finish({ code: "screen_unavailable", error: "The requested screen revision is no longer available." });
     }
     const file = request.file;
-    if (file !== undefined && !isScreenPath(file, openedFolderPaths)) {
-      return check.finish({ code: "window_refused", error: "Choose a file inside this window's opened folders." });
-    }
     const fileOpen = file === undefined ? undefined : { request: ++nextScreenOpen.current,
-      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths) };
+      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: file };
     const { placement } = queuedPlacement(false);
     if (operationRef.current || fileOperationPending || continuation ||
         !openScreen(screen, { fileOpen, placement, check })) {
@@ -440,10 +437,12 @@ function EditorApp() {
     const screen = screens.find(screen => screen.plugin === plugin && screen.id === id);
     if (!screen || source === undefined) return false;
     const file = options?.file;
-    if (file !== undefined && !isScreenPath(file, openedFolderPaths)) return false;
-    const fileTarget = file === undefined ? undefined : {
-      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths),
-    };
+    const filePath = file === undefined ? undefined : hostFilePath(file);
+    if (file !== undefined && !filePath) return false;
+    const openFiles = [...viewTabs.flatMap(tab => tab.screen?.plugin === plugin && tab.screen?.id === id ? [tab.fileTarget?.path] : []),
+      ...[...detachedTabs.current.values()].flatMap(({ target, child }) =>
+        target.kind === "screen" && !child.closed && target.plugin === plugin && target.screenId === id ? [target.file?.path] : [])];
+    const fileTarget = filePath === undefined ? undefined : { actionId: SCREEN_OPEN_WITHOUT_ACTION, path: openTabSpelling(filePath, openFiles) };
     const target = screenTarget(screen, fileTarget);
     const key = screenTargetKey(target);
     const existingTab = findScreenTab(viewTabs, target);
@@ -618,6 +617,7 @@ function EditorApp() {
     ...viewTabs.flatMap(({ id, html }) => html ? [{ path: html, accept: (revision: string | null) => htmlViewers.current.get(id)?.observe(revision) }] : []),
     ...viewTabs.flatMap(tab => {
       const path = tab.currentFile;
+      // The Host applies its file policy to each path; a refused path is never observed.
       if (!path || tab.client !== hostConnection.getScreenClient()) return [];
       return [{ path, client: tab.client, accept: (revision: string | null) => {
         if (tab.currentFileRevision?.revision === revision || hostConnection.getScreenClient() !== tab.client) return;
@@ -2771,7 +2771,8 @@ function EditorApp() {
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
                   onUnsaved={(unsaved, lifetime, options) => reportScreenUnsaved(tab.id, unsaved, lifetime, options)}
                   onCurrentFile={path => setViewTabs(previous => previous.map(current =>
-                    current.id === tab.id && current.client === tab.client ? withScreenCurrentFile(current, path ?? undefined) : current))} /> : null}
+                    current.id === tab.id && current.client === tab.client
+                      ? withScreenCurrentFile(current, path === null ? undefined : openTabSpelling(path, [current.currentFile, current.fileTarget?.path])) : current))} /> : null}
 
             </div>;
           })}

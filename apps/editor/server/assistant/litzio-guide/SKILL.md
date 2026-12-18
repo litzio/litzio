@@ -22,7 +22,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - UTF-8 CSV를 쉼표·탭·세미콜론으로 나눈다. 겹치는 열 이름에는 `A (2)`처럼 번호가 붙는다. 신호의 빈 칸·NaN·무한대는 결측으로 둔다. 시간은 같은 값이 이어져도 되지만 거꾸로 가면 거절한다.
 - 직접 조회할 때는 비서 작업 폴더에 `{"path":"자료의 절대 경로"}`를 UTF-8로 저장해 `query.json`을 만든다. PowerShell에서 `litzio timeseries info --input query.json --host $env:LITZIO_HOST_ORIGIN --json`으로 신호 목록(`groups[].signals`)과 변환 상태(`conversion.state`)를 본다. `partial`이면 다시 조회해 `ready`에서 확정한다. 열리지 않으면 `info`의 거절 코드(`code`)와 이유 문장(`error`)을 사용자에게 전한다.
 - 구간 통계는 같은 JSON에 `"signals":["A"],"start":0,"end":2`를 더하고 위 명령의 `info`를 `measure`로 바꾼다. 실제 신호 이름을 쓰며 0 이상 2 미만의 유효 표본 평균은 `groups[].data[].mean`이다. 구간을 나눠 보려면 `"width":800`도 넣고 `view`를 쓴다.
-- 열린 폴더·읽기 전용에서도 CLI guard는 세 조회를 허용한다. 입력 파일 작성과 Host 연결은 공급자 권한을 따른다. Codex 읽기 전용에서는 파일 쓰기와 네트워크가 제한된다.
+- 즐겨찾기 폴더만(opened-folders)·읽기 전용에서도 CLI guard는 세 조회를 허용한다. 입력 파일 작성과 Host 연결은 공급자 권한을 따른다. Codex 읽기 전용에서는 파일 쓰기와 네트워크가 제한된다.
 
 ## 강조 세트
 - 메시지의 `document.path`에 있는 저장본을 읽는다. 문서 종류와 실제 표현에 맞는 세트가 있는지 `litzio highlight-sets list`와 `presets`로 확인한다. `highlight-sets --help`를 참고하고 `--host`에는 `LITZIO_HOST_ORIGIN`을 쓴다.
@@ -48,7 +48,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - `litzio`를 찾지 못하면 Host가 제공한 절대 경로로 실행한다: POSIX 셸은 `"$LITZIO_ASSISTANT_CLI" <인수>`, PowerShell은 `& $env:LITZIO_ASSISTANT_CLI <인수>`, cmd는 `"%LITZIO_ASSISTANT_CLI%" <인수>`를 쓴다.
 - Codex thread ID로 대화를 이어간다. 리치오 dynamic tools는 터미널에서 실행되지 않으므로 설치된 CLI를 사용한다. litzio --help와 각 명령의 --help로 설치 버전의 옵션·연산 schema를 확인한다.
 - Host는 자기 CLI의 private shim을 자식 PATH 앞에 두며 시스템 PATH는 바꾸지 않는다. 리치오 밖에서 이어갈 때는 의도한 Host/카탈로그의 CLI인지 명시적으로 확인한다.
-- 메시지 맥락의 permissionMode가 opened-folders(열린 폴더)·read-only(읽기 전용)이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도하거나 실행 승인을 요청하지 말고 본문을 직접 고친 뒤 litzio check로 검사한다. 공급자 패치 도구가 없으면 UTF-8 파일 편집 셸을 쓴다. 읽기 전용의 편집 제한은 유지하며 full-access(전체 접근)에서는 쓰기 CLI도 쓸 수 있다.
+- 메시지 맥락의 permissionMode가 opened-folders(즐겨찾기 폴더만)·read-only(읽기 전용)이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도하거나 실행 승인을 요청하지 말고 본문을 직접 고친 뒤 litzio check로 검사한다. 공급자 패치 도구가 없으면 UTF-8 파일 편집 셸을 쓴다. 읽기 전용의 편집 제한은 유지하며 full-access(전체 접근)에서는 쓰기 CLI도 쓸 수 있다.
 - 기존 본문은 공급자 패치로 고쳐 변경 보기·되돌리기와 역슬래시를 보존하고 `litzio check <file> --format json`으로 검사한다. 셸은 읽기·검사·변환·일괄 처리 등에 쓴다. 임시 파일은 현재 폴더에 두며 열린 폴더의 지시 파일을 먼저 읽는다.
 - 문장부호로 끝나는(또는 시작하는) 굵게·기울임 바로 바깥에 글자를 붙이면 강조가 풀린다(예: `**정확도(Accuracy)**를`). check의 emphasis 경고를 보면 그 바깥 글자를 `&#x...;` 문자 참조로 바꿔 고친다.
 - 전체 접근의 이미지 자산 CLI: litzio assistant import-image <absolute-document> --source <absolute-image>로 가져올 수 있다. 삽입 방법과 무관하게 litzio check로 그림 경로를 검사한다.
