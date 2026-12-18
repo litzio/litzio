@@ -106,6 +106,13 @@ CLI: `litzio update-enumerator <file> --path <index> --enumerator "A.3"`; an emp
 clears it. Existing revision, dry-run and atomic file replacement rules apply. `inspect`
 reports authored enumerators and computed numbers/display text; both `inspect` and `check`
 include `numbering` with the complete Core report in JSON and mode/warnings in text.
+For `check` (including edit previews), Core additionally suggests `{numref}` or `{eq}`
+for a literal 표, 그림, 식, Table or Figure followed by a positive integer matching an
+automatic target of that kind in this document. Spacing is optional and case is ignored.
+The scan uses prose text leaves including list items, excluding code, math, link destinations
+and reference nodes. Parenthesized numbers such as 식 (1) are outside this rule.
+These suggestions do not appear in `inspect` or the Editor.
+
 `apply-batch` accepts the same command. Its existing contract serializes and reparses each
 step, with one final file replacement; an unsavable intermediate step therefore refuses
 the batch without writing. This PR preserves that contract rather than changing batch paths.

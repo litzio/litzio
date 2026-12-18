@@ -296,6 +296,10 @@ Numbering consistency diagnostics use a separate warning family: `numbering-miss
 `numbering-duplicate`. They carry kind and snapshot path, never throw, and never gate writing.
 They are not `WriteIssueCode` values. See [fixed numbering](heading-numbering-v1.md#fixed-numbers-720).
 
+CLI `check` and edit previews also include `manual-reference` warnings in
+`numbering.diagnostics`. Each gives the prose block path, target kind and a message
+with the matched text and suggested role. These hints affect neither saving nor exit status.
+
 CLI `check --format json` passes Core `WriteIssue.code` through the existing `error` object,
 including non-native serialization refusals; its JSON envelope and exit status are unchanged.
 No new command or semantic operation is introduced. Editor collection guards tag the same code

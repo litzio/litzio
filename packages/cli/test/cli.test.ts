@@ -722,6 +722,23 @@ const FROM = "The converter regulates voltage.";
 const TO = "The converter regulates voltage and current.";
 const INSERTED = "Added by CLI.";
 
+test("check suggests manual table references without changing inspect or writeability", () => {
+  const file = path.join(fixtures, "manual-reference.md");
+  const source = nativeSource("| A |\n| --- |\n| B |\n\n표1을 참고하세요.\n");
+  writeFileSync(file, source);
+  const checked = run(["check", file, "--format", "json"]);
+  assert.equal(checked.status, 0, checked.stderr);
+  const report = JSON.parse(checked.stdout);
+  assert.equal(report.writeability.writable, true);
+  assert.deepEqual(report.numbering.diagnostics, [{
+    code: "manual-reference", severity: "warning", kind: "table", path: [2],
+    message: "표1 → 대상 라벨을 사용해 {numref} 상호 참조로 바꿀 수 있습니다.",
+  }]);
+  assert.match(run(["check", file]).stdout, /warning: manual-reference table \(block 2\) 표1.*\{numref\}/);
+  assert.deepEqual(JSON.parse(run(["inspect", file, "--format", "json"]).stdout).numbering.diagnostics, []);
+  assert.equal(readFileSync(file, "utf8"), source);
+});
+
 test("fixed-number CLI edits share revision/dry-run/batch writes and expose nonblocking Core warnings", () => {
   const file = path.join(fixtures, "fixed-numbers.md");
   const operations = path.join(fixtures, "fixed-numbers.json");
