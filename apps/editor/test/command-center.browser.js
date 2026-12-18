@@ -280,8 +280,8 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   for (const query of ['new document', '새 문서']) {
     const returnTarget = await page.evaluateHandle(() => document.activeElement);
     await run('New document…', query);
-    await page.getByRole('listbox').waitFor();
-    check(await page.getByTestId('new-file-name').count() === 0, 'New skipped location choice without an opened folder');
+    await page.getByTestId('new-file-name').waitFor();
+    check(await page.getByTestId('new-file-directory').inputValue() === '', 'New needs an explicit location without favorites');
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({state:'detached'});
     check(await page.evaluate(target => target === document.activeElement, returnTarget), 'New command did not return focus after location cancellation');

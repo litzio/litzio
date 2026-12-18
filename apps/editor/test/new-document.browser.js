@@ -1,6 +1,6 @@
 // Real scratch file: New -> immediate typing -> undo/empty Save -> writing -> Save/Reload.
 // pnpm browser:test new-document
-async (page, { expect } = {}) => {
+async (page, { expect, openFolderPicker } = {}) => {
   await page.unrouteAll();
   const origin = page.url().split('/').slice(0, 3).join('/');
   const loaded = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
@@ -33,7 +33,7 @@ async (page, { expect } = {}) => {
   await ready();
   const startNew = page.getByTestId('document-start').getByRole('button', {name:'New document…', exact:true});
   await startNew.click();
-  await page.getByRole('listbox').waitFor();
+  await expect(page.getByTestId('new-file-directory')).toHaveValue('');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({state:'detached'});
   check(await startNew.evaluate(node => node === document.activeElement), 'Cancelled location did not return to New document');
@@ -41,34 +41,34 @@ async (page, { expect } = {}) => {
     'Cancelled location opened a folder or document');
   const filesNew = page.getByTestId('sidebar').getByRole('button', {name:'New document…',exact:true});
   await filesNew.click();
-  await page.getByRole('listbox').waitFor();
+  await expect(page.getByTestId('new-file-directory')).toHaveValue('');
   await page.getByRole('dialog').getByRole('button', {name:'Cancel',exact:true}).click();
   await page.getByRole('dialog').waitFor({state:'detached'});
   check(await filesNew.evaluate(node => node === document.activeElement), 'Explorer New lost focus after cancelling location');
   await filesNew.click();
-  await page.getByRole('dialog').getByRole('button', {name:'Edit path',exact:true}).click();
-  await page.getByTestId('folder-path').fill(folder.split(sep).slice(0,-1).join(sep) + sep);
-  const picker = page.getByRole('dialog');
+  const form = page.getByRole('dialog', {name:'New document',exact:true});
+  const name = form.getByTestId('new-file-name');
+  await name.fill('new-document');
+  await expect(form.getByRole('button', {name:'Create',exact:true})).toBeDisabled();
+  const choose = form.getByRole('button', {name:'Choose…',exact:true});
+  await choose.click();
+  const picker = page.getByRole('dialog', {name:'Choose folder',exact:true});
+  await picker.getByRole('listbox').waitFor();
+  await page.keyboard.press('Escape');
+  await expect(choose).toBeFocused();
+  await choose.click();
+  await picker.getByRole('button', {name:'Edit path',exact:true}).click();
+  await picker.getByTestId('folder-path').fill(folder.split(sep).slice(0,-1).join(sep) + sep);
   await picker.getByRole('button', {name:'New folder', exact:true}).click();
   await page.getByTestId('new-folder-name').fill('entry-location');
   await page.getByTestId('new-folder-name').press('Enter');
   await picker.getByRole('option', {name:'entry-location',exact:true}).and(page.locator('[aria-selected=true]')).waitFor();
   await page.getByTestId('folder-open').click();
-  await page.getByRole('dialog', {name:'New document',exact:true}).waitFor();
-  check(await page.getByTestId('new-file-directory').inputValue() === folder &&
-    await page.getByTestId('folder').getAttribute('data-root') === folder, 'Chosen folder was not the New destination/sidebar root');
-  check(await page.getByTestId('new-file-name').evaluate(node => node === document.activeElement), 'Folder-to-New handoff lost filename focus');
-  await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({state:'detached'});
-  check(await page.getByRole('button', {name:'Collapse Explorer', exact:true}).evaluate(node => node === document.activeElement),
-    'When first-folder selection removes the empty-state New entry, Cancel must return to the visible Sidebar toggle');
-  // The folder action now uses the opened folder without asking for a location again.
-  await page.getByTestId('sidebar').getByRole('button', {name:'New document…',exact:true}).click();
-  const inlineName = page.getByTestId('sidebar').getByRole('textbox', {name:'New document name', exact:true});
-  await expect(inlineName).toBeFocused();
-  await inlineName.fill('new-document');
-  await inlineName.press('Enter');
-  await inlineName.waitFor({state:'detached'});
+  await expect(form.getByTestId('new-file-directory')).toHaveValue(folder);
+  await expect(name).toHaveValue('new-document');
+  await name.press('Enter');
+  await form.waitFor({state:'detached'});
+  await expect(page.getByTestId('folder')).toHaveCount(0);
   await ready();
   check(await page.getByTestId('current-file').getAttribute('title') === file, 'New did not open the created file');
   check(await focused(), 'New must focus the first paragraph without an editor click');
@@ -90,6 +90,13 @@ async (page, { expect } = {}) => {
   await page.getByRole('button', {name:'Source', exact:true}).click();
   check((await page.locator('.source-view-text').innerText()).trim() === '', 'The hint leaked into Source');
   await page.getByRole('button', {name:'Edit', exact:true}).click();
+
+  // Only an explicit Open should add the location to Explorer.
+  await openFolderPicker(page);
+  await page.getByTestId('folder-path').fill(folder + sep);
+  await page.getByTestId('folder-open').click();
+  await expect(page.getByTestId('folder')).toHaveAttribute('data-root', folder);
+  const inlineName = page.getByTestId('sidebar').getByRole('textbox', {name:'New document name', exact:true});
 
   // Width/alignment and Wide preferences are covered by layout-rules. Here the empty surface
   // must still fill the viewport and remain distinguishable, including in the narrow layout.

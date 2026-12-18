@@ -9,27 +9,21 @@ import { NewDialog, type NewDestination } from "../shell/NewDialog.tsx";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { i18n } from "../i18n.ts";
 import { isScreenDocumentPath } from "./screen-document.ts";
-import { isScreenPath } from "./screen-path.ts";
 
-type Choice = { id: number; input: ScreenPickPathInput; roots: string[]; controller: AbortController; returnFocus: HTMLElement | null;
-  isCurrent(): boolean; finish(path: string | null, error?: unknown): void };
+type Choice = { id: number; input: ScreenPickPathInput; controller: AbortController; returnFocus: HTMLElement | null;
+  finish(path: string | null, error?: unknown): void };
 
 export type ScreenNewFileLocation = {
   destinations: NewDestination[];
   directory?: string;
-  openFolder?(returnFocus: HTMLElement | null, signal: AbortSignal): Promise<string | null>;
+  onCreateFolder?(parent: string, name: string): Promise<string>;
 };
 
 export function useScreenPathPicker(client: HostClient, roots: string[], lifetime: React.RefObject<AbortController | null>, location?: ScreenNewFileLocation) {
   const [choice, setChoice] = useState<Choice>();
   const nextId = useRef(0);
   const pending = useRef<Choice | undefined>(undefined);
-  const openingFolder = useRef(false);
-  const rootsKey = JSON.stringify(roots);
-  const latest = useRef({ roots, rootsKey, location }); latest.current = { roots, rootsKey, location };
-  useEffect(() => {
-    if (pending.current && !pending.current.isCurrent()) pending.current.finish(null, new DOMException("Screen folders changed.", "AbortError"));
-  }, [rootsKey]);
+  const latest = useRef({ roots, location }); latest.current = { roots, location };
   useEffect(() => () => pending.current?.finish(null, new DOMException("Screen closed.", "AbortError")), []);
   const pickPath = useCallback(async <Kind extends ScreenPickPathInput["kind"]>(
     request: ScreenPickPathInput & { kind: Kind },
@@ -37,48 +31,33 @@ export function useScreenPathPicker(client: HostClient, roots: string[], lifetim
     const input: ScreenPickPathInput = request;
     const signal = lifetime.current?.signal;
     signal?.throwIfAborted(); client.assertCurrent();
-    let scope = latest.current;
+    const scope = latest.current;
     // JavaScript screens can pass combinations excluded by the SDK types.
     const requestedScope: unknown = input.scope;
     const host = requestedScope === "host";
     if (requestedScope !== undefined && requestedScope !== "opened" && !host) throw new Error("Choose opened or host scope.");
-    if (host && input.kind === "newFile") throw new Error("newFile requires opened scope.");
-    if (input.kind !== "newFile" && input.initialPath !== undefined) {
+    if (input.initialPath !== undefined) {
       if (typeof input.initialPath !== "string") throw new Error("Use a string for initialPath.");
-      if (!host && !isScreenDocumentPath(input.initialPath)) throw new Error("Use an absolute Host folder path for initialPath.");
+      if ((!host || input.kind === "newFile") && !isScreenDocumentPath(input.initialPath)) throw new Error("Use an absolute Host folder path for initialPath.");
     }
     if (!["pdf", "folder", "document", "file", "newFile"].includes(input.kind)) throw new Error("Choose pdf, folder, document, file or newFile.");
     if (input.kind === "file" && input.extensions !== undefined && (!Array.isArray(input.extensions) || input.extensions.some(extension => typeof extension !== "string" || !/^\.[^/\\]+$/.test(extension)))) throw new Error("Use dotted file extensions, such as .csv.");
-    if (pending.current || openingFolder.current) throw new Error(i18n.t("Wait for the current operation to finish."));
+    if (pending.current) throw new Error(i18n.t("Wait for the current operation to finish."));
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let initialPath = input.initialPath ?? (host ? "" : scope.roots[0] ?? "");
+    const suggested = input.kind === "newFile" ? scope.location?.directory : undefined;
+    const initialPath = input.initialPath ?? (host ? "" : suggested ?? scope.roots[0] ?? "");
     if (input.kind === "newFile") {
       if (typeof input.extension !== "string" || !/^\.[a-z0-9_-]+$/i.test(input.extension) || /^\.md$/i.test(input.extension)) {
         throw new Error("Use one dotted extension for a plugin file, such as .litzsim. For .md use saveDocument.");
       }
       if (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim() || /[\r\n]/.test(input.title))) throw new Error("Use a single-line title.");
       if (input.defaultName !== undefined && typeof input.defaultName !== "string") throw new Error("Use a string for defaultName.");
-      const { location } = scope;
-      initialPath = input.initialPath ?? location?.directory ?? scope.roots[0];
-      if (!scope.roots.length && location?.openFolder && signal) {
-        openingFolder.current = true;
-        try {
-          const folder = await location.openFolder(returnFocus, signal);
-          signal.throwIfAborted(); client.assertCurrent();
-          if (!folder) return null;
-          initialPath = folder;
-          scope = latest.current;
-        } finally { openingFolder.current = false; }
-      }
     }
-    if (input.kind === "newFile" && (!initialPath || !isScreenPath(initialPath, scope.roots, true))) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
     const kind: Kind = request.kind;
-    const folderKey = kind === "newFile" ? scope.rootsKey : undefined;
     return new Promise((resolve, reject) => {
       const controller = new AbortController();
       const abort = () => next.finish(null, new DOMException("Screen closed or reloaded.", "AbortError"));
-      const next: Choice = { id: ++nextId.current, input: { ...input, initialPath }, roots: folderKey === undefined ? [] : [...scope.roots], controller, returnFocus,
-        isCurrent: () => folderKey === undefined || latest.current.rootsKey === folderKey,
+      const next: Choice = { id: ++nextId.current, input: { ...input, initialPath }, controller, returnFocus,
         finish(path, error) {
           if (pending.current !== next) return;
           pending.current = undefined; controller.abort(); signal?.removeEventListener("abort", abort); setChoice(undefined);
@@ -88,29 +67,30 @@ export function useScreenPathPicker(client: HostClient, roots: string[], lifetim
     });
   }, [client, lifetime]);
   const dialog = !choice ? null : choice.input.kind === "newFile"
-    ? <ScreenNewFileDialog key={choice.id} choice={choice} input={choice.input} client={client} destinations={location?.destinations ?? []} />
+    ? <ScreenNewFileDialog key={choice.id} choice={choice} input={choice.input} client={client} location={location} />
     : <ScreenPathDialog choice={choice} input={choice.input} client={client} />;
   return { pickPath, dialog };
 }
 
-function ScreenNewFileDialog({ choice, input, client, destinations }: { choice: Choice; input: Extract<ScreenPickPathInput, {kind: "newFile"}>; client: HostClient; destinations: NewDestination[] }) {
+function ScreenNewFileDialog({ choice, input, client, location }: { choice: Choice; input: Extract<ScreenPickPathInput, {kind: "newFile"}>; client: HostClient; location?: ScreenNewFileLocation }) {
   const [open, setOpen] = useState(true);
   const closing = useRef(false);
   const picked = useRef<string | null>(null);
   const directory = input.initialPath!;
-  const options = destinations.some(option => option.path === directory) ? destinations : [...destinations, { path: directory, label: directory }];
   const { signal } = choice.controller;
-  return <NewDialog newFile={input} open={open} busy={false} destinations={options} directory={directory}
+  const browse = useCallback((path: string) => browseHostFolder(path, undefined, client, signal), [client, signal]);
+  const places = useCallback(() => folderPlaces(client, signal), [client, signal]);
+  return <HostClientContext.Provider value={client}><NewDialog newFile={input} open={open} busy={false} destinations={location?.destinations ?? []} directory={directory}
+    chooseFolder={{ browse, places, onCreateFolder: location?.onCreateFolder }}
     finalFocus={() => choice.returnFocus?.isConnected ? choice.returnFocus : true}
     onCreate={async (folder, name) => {
       try {
-        if (!isScreenPath(folder, choice.roots, true)) throw new Error(i18n.t("Choose a path inside this screen's opened folders."));
         const response = await client.request("/api/file-target?" + new URLSearchParams({directory: folder, name}), { signal });
         const reply = await response.json();
         signal.throwIfAborted(); client.assertCurrent();
-        if (!choice.isCurrent() || closing.current) return "";
+        if (closing.current) return "";
         if (!response.ok) throw new Error(reply.error ?? String(response.status));
-        if (typeof reply.exists !== "boolean" || !isScreenPath(reply.path, choice.roots)) throw new Error(i18n.t("Unavailable"));
+        if (typeof reply.exists !== "boolean" || !isScreenDocumentPath(reply.path)) throw new Error(i18n.t("Unavailable"));
         if (reply.exists) return i18n.t("A file or folder with this name already exists.");
         picked.current = reply.path;
         return "";
@@ -121,13 +101,12 @@ function ScreenNewFileDialog({ choice, input, client, destinations }: { choice: 
     onClose={() => { closing.current = true; setOpen(false); }}
     onClosed={() => {
       try {
-        if (!choice.isCurrent()) throw new DOMException("Screen folders changed.", "AbortError");
         if (picked.current !== null) client.assertCurrent();
         choice.finish(picked.current);
       } catch (error) {
         choice.finish(null, error);
       }
-    }} />;
+    }} /></HostClientContext.Provider>;
 }
 
 function ScreenPathDialog({ choice, input, client }: { choice: Choice; input: Exclude<ScreenPickPathInput, {kind: "newFile"}>; client: HostClient }) {

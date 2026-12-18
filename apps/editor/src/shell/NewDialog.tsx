@@ -27,16 +27,22 @@ type NewDialogProps = {
   newFile?: { extension: string; defaultName?: string; title?: string; submitLabel?: string };
   open: boolean;
   busy: boolean;
-  /** Host-resolved folders the item can be created in, in tree order. */
+  /** Suggested locations, in tree order. */
   destinations: NewDestination[];
   /** The destination selected when the dialog opens. */
   directory: string;
   fixedDirectory?: boolean;
   /**
-   * Save as: Choose… picks any Host folder without adding it to the Explorer, and the
+   * Choose… picks any Host folder without adding it to the Explorer, and the
    * selected location stays listed when it leaves `destinations`, so the shown and used folder match.
    */
-  chooseFolder?: { browse(path: string): Promise<PickerListing>; places(): Promise<FolderPlace[]>; restricted?: boolean; allowedRoots?: string[] };
+  chooseFolder?: {
+    browse(path: string): Promise<PickerListing>;
+    places(): Promise<FolderPlace[]>;
+    restricted?: boolean;
+    allowedRoots?: string[];
+    onCreateFolder?(parent: string, name: string): Promise<string>;
+  };
   /** Resolves to an error message, or "" once the item is created (and a document open). */
   onCreate(directory: string, name: string): Promise<string>;
   /** Successful creation hands focus to the new document after the modal closes. */
@@ -71,7 +77,8 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
       created.current = false;
       setName(defaultName);
       setDestination(directory);
-      setKept(destinations.find(option => option.path === directory));
+      setKept(destinations.find(option => option.path === directory)
+        ?? (directory ? { path: directory, label: directory } : undefined));
       setError("");
     }
   }, [open, directory, defaultName]);
@@ -88,7 +95,7 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
           className="grid gap-3"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (disabled) return;
+            if (disabled || !destination) return;
             if (invalidName) {
               setError({ key: TEXT.invalid });
               return;
@@ -125,8 +132,9 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
                   setKept(options.find(option => option.path === event.target.value));
                   setError("");
                 }}
-                disabled={disabled || fixedDirectory}
+                disabled={disabled || fixedDirectory || !options.length}
               >
+                {!destination && <option value="" disabled>{i18n.t("Choose folder")}</option>}
                 {options.filter(option => !fixedDirectory || option.path === directory)
                   .map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
               </select>
@@ -158,10 +166,11 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
           <FieldError id={errorId} side="top">{error}</FieldError>
           <DialogFooter>
             <Button type="button" size="sm" variant="outline" onClick={onClose}>{i18n.t("Cancel")}</Button>
-            <Button type="submit" size="sm" disabled={disabled || !trimmed}>{newFile?.submitLabel ?? i18n.t("Create")}</Button>
+            <Button type="submit" size="sm" disabled={disabled || !trimmed || !destination}>{newFile?.submitLabel ?? i18n.t("Create")}</Button>
           </DialogFooter>
         </form>
         {chooseFolder ? <FolderDialog open={choosing} title={i18n.t("Choose folder")} selectOnly initialPath={destination} recent={[]}
+          onCreateFolder={chooseFolder.onCreateFolder}
           restricted={chooseFolder.restricted} allowedRoots={chooseFolder.allowedRoots} browse={chooseFolder.browse} places={chooseFolder.places}
           returnFocus={chooseButton} preserveOutsideFocus onClose={() => setChoosing(false)}
           onOpen={async folder => {

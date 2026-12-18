@@ -21,11 +21,14 @@ export type ScreenChannel = Readonly<{
  * With SDK 0.61+, "opened" (default) starts at the first favorite or Host places,
  * "host" starts at Host places, and initialPath overrides either. Both browse the
  * same Host roots and stay open when favorites change.
+ * With SDK 0.62+, newFile also supports "host" and Host-wide locations.
+ * Its default prefers the visible document folder within favorites, then
+ * the first favorite. Without a suggestion, choose a folder in the form.
  */
 export type ScreenPickPathInput =
   | { kind: "pdf" | "folder" | "document"; scope?: "opened" | "host"; initialPath?: string }
   | { kind: "file"; scope?: "opened" | "host"; initialPath?: string; extensions?: string[] }
-  | { kind: "newFile"; scope?: "opened"; extension: string; defaultName?: string; initialPath?: string; title?: string };
+  | { kind: "newFile"; scope?: "opened" | "host"; extension: string; defaultName?: string; initialPath?: string; title?: string };
 export type ScreenPickedPath<Kind extends ScreenPickPathInput["kind"] = ScreenPickPathInput["kind"]> = { path: string; kind: Kind };
 export type ScreenOpenDocumentResult =
   | { status: "opened"; path: string }
