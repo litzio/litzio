@@ -40,6 +40,10 @@ child-folder expansion and listings remain unremembered. The original decisions 
 - New의 기본 위치는 누른 폴더 섹션 안에서 정한다. 열린 문서의 폴더가 그 섹션 안이면 그 폴더, 아니면 섹션 폴더다.
 - 탭이 열릴 때 정한 참고문헌 맥락은 기존 계약대로 탭이 닫힐 때까지 유지한다. 폴더를 더 열거나 닫아도 바뀌지 않는다.
 
+#### 2026-12-18 개정 · PDF와 시계열 보기 탭 (#2662)
+
+PDF 열기와 PDF·CSV·로그의 닫은 탭 다시 열기는 즐겨찾기 등록 여부와 무관하다. PDF는 파일의 부모 폴더를 미리보기 요청 범위로 쓴다. 로그와 정의 파일은 Host가 각각 접근을 검사한다. 정의 파일 선택 창에서 즐겨찾기는 이동할 위치를 제안하며, 후보와 확인은 [ADR-0028 2절](0028-timeseries-open-paths.md#2-같은-로그는-정의-파일을-재사용하고-새-로그는-확인을-받는다)을 따른다.
+
 ### 4. Workspace 파일이나 project 개념은 만들지 않는다
 
 - 폴더 목록을 plain-text 파일이나 `.litzio/` 설정으로 저장하지 않는다. Host endpoint, Host 상태, Core 의미, Markdown은 바뀌지 않는다.

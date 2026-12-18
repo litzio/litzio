@@ -748,7 +748,7 @@ Existing folder responses include an opaque rootId computed from the chosen dire
 
 ## PDF byte preview (#1337)
 
-`GET/HEAD /api/file-preview?root=…&path=…` also serves `application/pdf`. The existing opened/allowed Root, realpath, no-symlink and bounded descriptor-read checks apply unchanged. PDF bytes are limited to 25 MiB (images remain 10 MiB), including files that grow during reading. This limits the full-buffer allocation on both Host and client; it is not a limit on decompressed PDF complexity. The Host checks the PDF signature; pdf.js diagnoses malformed structure and passwords in the client. Responses remain no-store/nosniff/sandboxed. No write path is added. Local and remote Hosts use the same HostClient request; the worker and font assets always come from the app origin.
+`GET/HEAD /api/file-preview?root=…&path=…` also serves `application/pdf`. The PDF tab supplies the file’s parent directory as the request root even outside favorites. The Host enforces its allowed Roots, realpath containment, no symlinks below the request root and bounded descriptor reads. PDF bytes are limited to 25 MiB (images remain 10 MiB), including files that grow during reading. This limits the full-buffer allocation on both Host and client; it is not a limit on decompressed PDF complexity. The Host checks the PDF signature; pdf.js diagnoses malformed structure and passwords in the client. Responses remain no-store/nosniff/sandboxed. No write path is added. Local and remote Hosts use the same HostClient request; the worker and font assets always come from the app origin.
 
 ## Assistant image import (#1554)
 
