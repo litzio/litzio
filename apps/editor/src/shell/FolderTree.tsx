@@ -141,7 +141,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   const toggleName = i18n.t(tree.sectionExpanded ? "Collapse folder {{name}}" : "Expand folder {{name}}", { name: folderName });
   const locale = i18n.language;
   // Only date sorting needs stats. Tie each answer to the exact listing it describes.
-  const [dated, setDated] = useState(() => new Map<FolderResponse, FolderResponse>());
+  const [dated, setDated] = useState(() => new Map<string, { source: FolderResponse; listing: FolderResponse }>());
   useEffect(() => {
     if (sort !== "modifiedAt") {
       if (dated.size) setDated(new Map());
@@ -150,26 +150,33 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
     const controller = new AbortController();
     const client = getHostClient();
     const nodes = [...tree.nodes.values()];
-    const next = new Map<FolderResponse, FolderResponse>();
+    const next = new Map<string, { source: FolderResponse; listing: FolderResponse }>();
     for (const node of nodes) {
-      const cached = dated.get(node);
-      if (cached) next.set(node, cached);
+      const cached = dated.get(node.path);
+      if (cached && cached.source.rootId === node.rootId && node.entries.length) next.set(node.path, cached);
     }
     if (next.size !== dated.size) setDated(new Map(next));
     for (const node of nodes) {
-      if (next.has(node) || !node.entries.length) continue;
+      if (next.get(node.path)?.source === node || !node.entries.length) continue;
       void requestFolder(node.root, node.path, true, client, controller.signal, true).then(reply => {
         if (controller.signal.aborted || client !== getHostClient() || reply.rootId !== node.rootId) return;
-        next.set(node, { ...node, entries: withMetadata(node.entries, reply.entries) });
+        next.set(node.path, { source: node, listing: { ...node, entries: withMetadata(node.entries, reply.entries) } });
         setDated(new Map(next));
-      }, () => { /* Keep names when optional dates are unavailable. */ });
+      }, () => {
+        if (!controller.signal.aborted && next.delete(node.path)) setDated(new Map(next));
+      });
     }
     return () => controller.abort();
   }, [tree.nodes, sort]);
   const items = useMemo(() => {
     if (sort !== "modifiedAt") return visibleTreeItems(tree, sort, locale);
     const nodes = new Map(tree.nodes);
-    for (const [path, node] of nodes) nodes.set(path, dated.get(node) ?? node);
+    for (const [path, node] of nodes) {
+      const cached = dated.get(path);
+      if (!cached || cached.source.rootId !== node.rootId) continue;
+      // While refreshing, keep dates only for matching rows in the new listing.
+      nodes.set(path, cached.source === node ? cached.listing : { ...node, entries: withMetadata(node.entries, cached.listing.entries) });
+    }
     return visibleTreeItems({ ...tree, nodes }, sort, locale);
   }, [tree, sort, locale, dated]);
   const rows = useRef(new Map<string, HTMLLIElement>());

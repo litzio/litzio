@@ -696,6 +696,51 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   }
   result.opensDocument = await row('index.md').getAttribute('aria-current') === 'page';
 
+  // Keep the previous date order while a save refreshes the names before the dates.
+  const chooseSort = async name => {
+    await item('More actions').click();
+    await page.getByRole('menuitemradio', {name, exact:true}).click();
+  };
+  let saving = false;
+  const sidebarDates = Promise.withResolvers();
+  const isSidebarDates = url => url.startsWith(`${origin}/api/folder?`) && queryPath(url) === folder && !url.includes('metadata=0');
+  const refreshDates = async route => {
+    if (!isSidebarDates(route.request().url())) return route.fallback();
+    const response = await route.fetch({headers:{...route.request().headers(), Connection:'close'}});
+    const listing = await response.json();
+    if (saving) await sidebarDates.promise;
+    for (const entry of listing.entries) {
+      entry.modifiedAt = entry.name === (saving ? 'index.md' : 'notes.md') ? '2026-01-02' : '2026-01-01';
+    }
+    await route.fulfill({response,json:listing});
+  };
+  await page.route('**/api/folder?*', refreshDates);
+  try {
+    await chooseSort('Date modified');
+    const byDate = [...hostItems.slice(0,-2), 'notes.md', 'index.md'];
+    await expect.poll(items).toEqual(byDate);
+    await page.locator('[data-document-tab][data-active=true] .document-editor > .paragraph').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Saved.');
+    saving = true;
+    const refreshing = page.waitForRequest(request => isSidebarDates(request.url()));
+    await page.keyboard.press('Control+s');
+    await refreshing;
+    await expect(page.getByTestId('status')).toHaveAttribute('data-operation', 'saved');
+    const pendingOrder = await items();
+    sidebarDates.resolve();
+    await expect.poll(items).toEqual(hostItems);
+    expect(pendingOrder).toEqual(byDate);
+    await chooseSort('Name');
+  } finally {
+    sidebarDates.resolve();
+    await page.unroute('**/api/folder?*', refreshDates);
+  }
+  // Restore the ready tab used by the remaining navigation checks.
+  await page.getByRole('button', {name:'File actions', exact:true}).click();
+  await page.getByRole('menuitem', {name:'Reload', exact:true}).click();
+  await ready();
+
   await resizeViewport({width:1280,height:720});
   await resizeViewport({width:640,height:900});
   await expect(explorerToggle).toHaveAttribute('aria-expanded','false');

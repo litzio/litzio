@@ -424,7 +424,8 @@ Each opened folder's More actions menu offers **Sort all folders by** / **모든
 **Name** is the default and uses natural name order. **Type** groups files by
 extension in alphabetical order, ignoring extension case and placing files
 without an extension last. **Date modified** puts the most recent files first
-and files without a date last. Files within an extension group or sharing a date
+and files without a date last. While refreshed dates are pending, rows with the
+same path and kind keep their previous dates. Files within an extension group or sharing a date
 use name order. In every mode, folders appear first in name order. The app
 remembers one choice for all Explorer folders across reloads. Sorting preserves
 the current selection, subfolder expansion, and scroll position.
