@@ -167,6 +167,13 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   stdout = "";
   assert.equal(await runCliAsync(["move", source, "--root", root, "--to", child, "--json"]), 0);
   assert.deepEqual(JSON.parse(stdout), { path: path.join(child, "example.txt"), updatedDocuments: [], skippedDocuments: [] });
+  const guide = path.join(root, "guide.md"), moved = path.join(destinationFolder, "guide.md");
+  writeFileSync(guide, nativeSource(":::{figure} art.svg\n\nCaption.\n:::\n"));
+  writeFileSync(path.join(root, "art.svg"), "<svg/>");
+  stdout = "";
+  assert.equal(await runCliAsync(["move", guide, ...args.slice(2)]), 0);
+  assert.deepEqual(JSON.parse(stdout), { path: moved, updatedDocuments: [moved], skippedDocuments: [] });
+  assert.match(readFileSync(moved, "utf8"), /\.\.\/move-cli\/art\.svg/);
 });
 
 test("open CLI forwards relative paths, placement and the active assistant submission to its Host", async t => {
@@ -246,7 +253,7 @@ test("duplicate CLI prints the Host receipt and refuses a path outside the root"
   mkdirSync(folder);
   writeFileSync(doc, "[Drawing](drawing.pdf#page)\n");
   const target = path.join(folder, "copy.md");
-  assert.equal(await runCliAsync(["save-as", doc, target, "--root", root, "--host", `http://127.0.0.1:${address.port}`, "--json"]), 0);
+  assert.equal(await runCliAsync(["save-as", doc, target, "--root", root, "--target-root", folder, "--host", `http://127.0.0.1:${address.port}`, "--json"]), 0);
   const result = JSON.parse(stdout);
   assert.equal(result.path, target);
   const markdown = readFileSync(target, "utf8");

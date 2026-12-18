@@ -111,15 +111,29 @@ async (page, { activeDocument, brand, expect, fileActionsRoot, openFolderPicker,
     expect(attempts).toBe(1);
   } finally { await page.unroute('**/api/file', interrupted); }
   await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
+  if (!(await row('그림.svg').isVisible())) await row('원본').click();
+  const imageMove = page.waitForResponse(response => response.url().endsWith('/api/file') && response.request().method() === 'PATCH');
+  await drag(header, undefined, row('그림.svg'));
+  expect((await imageMove).status()).toBe(400);
+  await expect(error).toContainText(screenshots ? '그림이나 파일 링크를 유지할 수 없습니다' : 'Cannot preserve image or link references');
+  if (screenshots) await page.screenshot({ path: 'tmp/file-move-evidence/after-1440-ko-dark.png' });
+  await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
   const unsafe = page.waitForResponse(response => response.url().endsWith('/api/file') && response.request().method() === 'PATCH');
-  await drag(header);
+  await drag(row('하위'));
   expect((await unsafe).status()).toBe(400);
-  await expect(error).toContainText(screenshots ? '같은 폴더 트리 안에서 옮기거나' : 'Move within the same folder tree');
+  await expect(error).toContainText(screenshots ? '다른 폴더를 선택하거나 참조 경로를 확인하세요' : 'Choose another folder or check the references');
   await waitForActivePath(page, moved);
   await expect(tab).toHaveAttribute('id', tabId);
   await expect.poll(() => figure.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   if (screenshots) await page.screenshot({ path: 'tmp/file-move-evidence/cross-refusal-1440-ko-dark.png' });
   await page.getByRole('button', { name: screenshots ? '오류 닫기' : 'Dismiss error', exact: true }).click();
+  // At the tree heading the same image is within one parent of the destination.
+  await drag(header);
+  const guide = [other, '안내.md'].join(separator);
+  await waitForActivePath(page, guide);
+  await expect(tab).toHaveAttribute('id', tabId);
+  expect((await (await read(guide)).json()).source).toContain('../이동 시험/원본/그림.svg');
+  await expect.poll(() => figure.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   const text = row('참고.txt');
   await text.click();
   await waitForActivePath(page, [root, '대상', '참고.txt'].join(separator));

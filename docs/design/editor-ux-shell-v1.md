@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 트리 간 파일 이동·거절과 폴더 삭제 확인은 `file-move`·`file-actions`로 검증했다. 실제 Windows 탐색기 실행과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 트리 간 파일 이동·거절, 사본의 그림 표시와 폴더 삭제 확인은 `file-move`·`save-as`·`file-actions`로 검증했다. 실제 Windows 탐색기 실행과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -186,9 +186,9 @@ The location list offers the source folder and the opened folders as suggestions
 **Choose…** opens the shared [folder picker](folder-picker-v1.md) to pick another Host folder
 without adding it to Explorer. The Host checks the chosen destination against its own path
 policy. Closing a folder while the form is open does not cancel it, and the selected
-location stays listed so the shown folder is the one used. The form reports name conflicts and refuses locations where
-relative references would leave the destination Root: the opened folder containing the
-destination, or the destination folder itself.
+location stays listed so the shown folder is the one used. The form reports name conflicts
+and asks for another location or a check of the references if a relative image or file
+link cannot keep its target. The Host checks both document locations independently of favorites.
 For Markdown opened in text mode, the form shows the source folder as a fixed location.
 The copy opens and receives focus in a new tab in
 the source group, or in the main window if the source is detached, whether or not an
@@ -538,8 +538,9 @@ The name input’s error names unsaved referring tabs and asks the user to save 
 
 Drag a file onto a folder row or heading in any Explorer tree on this Host.
 Dropping on empty Explorer space moves it to its own tree's root.
-If the Host cannot verify image references for a Markdown move across trees,
-the notification suggests moving within the same tree or fixing the references first. A valid target
+When moving a document or a referenced image would break a relative reference,
+the [notification](assets/relocation-2662/after-1440-ko-dark.png) suggests choosing
+another folder or checking the references. A valid target
 uses the same interaction-color highlight as the document drop area. The shared native
 drag session still opens eligible files when dropped in the document area. The move
 refreshes both parents and reveals the destination in the Explorer. Open PDF, HTML and time series
