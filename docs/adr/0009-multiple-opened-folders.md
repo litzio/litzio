@@ -210,3 +210,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 ## Amendment 2026-12-18 — 비서 가운데 권한의 이름과 기본 위치 (#2662)
 
 §3–4의 열린 폴더는 즐겨찾기이며 비서의 가운데 권한 단계에서만 쓰기 허용 범위로 남는다. 이 단계의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’, 업무 흐름에서 ‘지정 폴더만’이고 내부 값 `opened-folders`와 흐름의 `folders`는 그대로다. 그 턴에 보낸 폴더에만 쓰기를 기본 허용하며 읽기 범위는 읽기 전용과 같다. 흐름은 단계에 적은 `folders`만 쓰고 현재 창의 즐겨찾기를 더하지 않는다. 새 문서의 기본 위치는 활성 문서가 있으면 그 맥락을 따르고, 없을 때만 즐겨찾기 폴더를 순서대로 후보로 보낸다([권한 모드](../design/main-agent-v1.md#권한-모드)).
+
+## Amendment 2026-12-18 — Desktop의 파일 위치 표시와 폴더 열기 (#2662)
+
+§4에 따라 Desktop 주 창에서 ‘파일 탐색기에서 열기’를 선택하면 즐겨찾기 밖의 문서 탭에서도 파일 위치를 표시할 수 있다. [Desktop](../design/desktop-distribution-v1.md#open-folders-in-file-explorer-487)은 요청마다 송신 창과 로컬 대상의 종류·실체를 확인한다. 네트워크 위치, 재지정된 경로, 확인 중 교체된 대상과 오래된 응답을 거절한다. 폴더는 열고 일반 파일은 위치만 표시한다. 수동 HTTP Host의 `--root`와 운영자의 `allowedRoots`는 그대로 적용한다.

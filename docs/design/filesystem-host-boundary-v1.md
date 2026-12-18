@@ -1,7 +1,7 @@
 # Filesystem Host Boundary v1
 
 - Status: Implemented
-- Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았다.
 - Authority: shared file Host boundary for Vite, [ADR-0004 Desktop](../adr/0004-desktop-host-distribution.md) and [ADR-0005 HTTP](../adr/0005-http-host.md). [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md) owns persistence semantics.
 - Date: 2026-09-23
 - Scope: 실제 filesystem에 접근하는 주체와 Browser Editor, Host, Core 사이의 책임 경계.
@@ -34,13 +34,13 @@ No retained document/session state or new persistence service is introduced.
 
 ## Desktop folder Explorer action (#487)
 
-Desktop alone offers the folder More actions command described in the
-[Desktop contract](desktop-distribution-v1.md#open-folders-in-file-explorer-487).
-Successful root listings through the shared handler register local roots for this action;
-shared HTTP/Vite endpoints gain no OS-launch operation. The main process keeps the current
-opened subset, checks directory type and reuses `RootAccess` to refuse lexical/real-path escape
-and replaced roots before invoking the OS. UNC/device paths are not eligible. This is a Desktop
-OS action, with no document write, Core semantic operation or CLI parity command.
+Desktop uses the [Explorer commands](desktop-distribution-v1.md#open-folders-in-file-explorer-487)
+for folders, file rows and document tabs. Main checks the local target against an
+instance-bound daemon listing of the directory or containing folder, independently
+of favorites. It refuses network locations, redirected paths, replacements and stale
+replies. Only directories can be opened. Files are selected without execution.
+The shared HTTP/Vite endpoints expose no OS action. Document writes, Core semantics,
+CLI commands and Host Root restrictions are unchanged.
 
 ## Purpose
 

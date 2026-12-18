@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-17 — #2625의 일반 텍스트 파일 열기·저장·크기 거절과 탐색기 아이콘을 `text-mode` 대상 검사로 확인했다. 다른 Shell 계약 전체의 실행 재검증은 포함하지 않는다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -445,10 +445,13 @@ Each child-folder row also offers More actions with this command. It uses the sh
 button and action menu components; activating it does not expand/collapse the folder.
 Vite and HTTP omit the Explorer command but retain the child-folder menu for other actions.
 Folder right-click menus remain outside the body-menu scope of #223. Failure shows the existing localized error surface.
-Closing a folder synchronizes Desktop's active roots without closing its documents.
+Closing a folder leaves its documents open. In the primary Desktop window the
+active Markdown or text tab's **File actions** menu offers the same command before
+**Copy path**. It selects the file even when its folder is absent from favorites.
+See the [light](assets/reveal-tab-2662/after-light.png) and [dark](assets/reveal-tab-2662/after-dark.png) menus.
 
 Browser verification uses a stand-in Desktop bridge and checks root, child and file paths, browser absence,
-close synchronization and failure notification; it does not execute Explorer. A 1440px menu
+selection from a tab after closing its folder and failure notification; it does not execute Explorer. A 1440px menu
 capture is retained in the [menu screenshot](../reviews/assets/reveal-folder-487-1440.png).
 Windows folder opening, file selection and deleted-target failures require manual acceptance. See the [Desktop boundary](desktop-distribution-v1.md#open-folders-in-file-explorer-487).
 

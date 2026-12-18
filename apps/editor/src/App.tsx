@@ -628,9 +628,10 @@ function EditorApp() {
       catch { /* The child can navigate away independently. */ }
     }
   };
-  useEffect(() => {
-    if (!detached && desktop?.setOpenedFolders) void desktop.setOpenedFolders(openedFolderPaths).catch(cause => setError(messageOf(cause)));
-  }, [JSON.stringify(openedFolderPaths)]);
+  const revealFile = !detached && desktop?.showFileInExplorer ? async (path: string) => {
+    try { await desktop.showFileInExplorer(path); }
+    catch { setError({ key: "Could not show the file in File Explorer. Check that it still exists and is accessible." }); }
+  } : undefined;
 
   const openedRoots: {path:string;id:string}[] = folders.trees.flatMap(tree => {
     const id = tree.nodes.get(tree.root)?.rootId;
@@ -2562,22 +2563,11 @@ function EditorApp() {
         onPreviewFile={(entry, root, returnFocus) => setFileOpenDialog({ kind: "preview", entry, root, returnFocus })}
         onOpenRight={path => { if (canSplit) { if (sidebarOverlay) closeSidebar(); void openFolderDocument(path, rightGroup).then(opened => { if (opened) setCommandFileFocus(path); }); } }}
         openRightDisabled={!canSplit || busy || Boolean(continuation)}
-        onRevealFolder={desktop?.openFolderInExplorer ? path => {
-          void (async () => {
-            try {
-              await desktop.setOpenedFolders(openedFolderPaths);
-              await desktop.openFolderInExplorer(path);
-            } catch { setError({ key: "Could not open the folder in File Explorer. Check that it still exists and is accessible." }); }
-          })();
+        onRevealFolder={desktop?.openFolderInExplorer ? async path => {
+          try { await desktop.openFolderInExplorer(path); }
+          catch { setError({ key: "Could not open the folder in File Explorer. Check that it still exists and is accessible." }); }
         } : undefined}
-        onRevealFile={desktop?.showFileInExplorer ? path => {
-          void (async () => {
-            try {
-              await desktop.setOpenedFolders(openedFolderPaths);
-              await desktop.showFileInExplorer(path);
-            } catch { setError({ key: "Could not show the file in File Explorer. Check that it still exists and is accessible." }); }
-          })();
-        } : undefined}
+        onRevealFile={revealFile}
         onRefreshFolder={folders.refreshRoot}
         onCloseFolder={root => { if (fileOpenDialog?.root === root) setFileOpenDialog(undefined); folders.close(root); }}
       />
@@ -2647,6 +2637,7 @@ function EditorApp() {
               normalizationDetail={owner?.kind === "native" ? owner.normalizationDetail : undefined}
               onReload={() => void owner?.reload()}
               reloadDisabled={!owner || groupBusy}
+              onRevealFile={revealFile}
               onCopyPath={() => void copyPath(owner?.openedPath)}
               fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}
               onOpenRight={detached ? undefined : () => { if (group.active) moveTab(group.active, true); }}
