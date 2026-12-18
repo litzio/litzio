@@ -12,6 +12,16 @@ import { machineNodes } from "../src/document-output.ts";
 
 const numbers = (document: MystDocument) => targetNumbers(getEditableDocument(document).blocks.map(blockTargets));
 
+test("manual references require matching automatic targets and ordinary prose", async () => {
+  const { checkNumbering } = await import("../src/index.ts");
+  const source = ":::{figure} ./a.png\n:name: fig\n:::\n\n$$\nx=1\n$$\n\n" +
+    "**그림1**과 Figure 1, 식 1. 표 1, 그림 2, 형식 1.\n\n" +
+    "`그림 1` $식 1$ {numref}`fig` [link](<Figure 1>)\n\n```\nFigure 1\n```\n";
+  const { diagnostics } = checkNumbering(getEditableDocument(parse(source)).blocks);
+  assert.deepEqual(diagnostics.map(d => [d.kind, d.path]), [["figure", [2]], ["figure", [2]], ["equation", [2]]]);
+  assert.match(diagnostics[2].message!, /식 1.*\{eq\}/);
+});
+
 test("standalone images and MyST Figures share the figure counter and retain number references", () => {
   const source = "![Alt](./plain.png)\n\n:::{figure} ./named.png\n:name: named\n\nCaption.\n:::\n\n" +
     ":::{figure} ./second.png\n:::\n\n:::{figure} ./unnumbered.png\n:enumerated: false\n:::\n\nSee {numref}\x60named\x60.\n";

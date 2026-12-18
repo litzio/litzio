@@ -66,7 +66,7 @@ export { planEndnoteLifecycle } from "./numbering.ts";
 export type { FootnoteDefinition } from "./operations.ts";
 export { planFootnotePaste, footnoteDefinitionsMarkdown, endnoteRemovalEmptiesParagraph } from "./operations.ts";
 export { sectionBoundaries, sectionMarker, sectionRange, type SectionMarker } from "./section.ts";
-export { planNumberingChange, blockTargets, NUMBERED_KINDS, targetNumbers, numberingReport, type NumberingDiagnostic, type NumberedKind, type NumberedTargets } from "./numbering.ts";
+export { planNumberingChange, blockTargets, NUMBERED_KINDS, targetNumbers, numberingReport, checkNumbering, type NumberingDiagnostic, type NumberedKind, type NumberedTargets } from "./numbering.ts";
 export { endnoteOrder, footnoteNumbers, nextFootnoteLabel, type EndnoteNumbering, orphanedEndnotes, headingNumbers, sectionReferenceText, defaultHeadingNumbering, type EndnoteBlock, type HeadingNumbering } from "./numbering.ts";
 export { firstReferenceNumbers } from "./numbering.ts";
 export { DOCUMENT_STATUSES, type DocumentStatus } from "./status.ts";

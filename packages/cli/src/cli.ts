@@ -27,6 +27,7 @@ import {
   blockTargets,
   targetNumbers,
   numberingReport,
+  checkNumbering,
   serialize,
   endnotesInPlace,
   citationReport,
@@ -1061,7 +1062,7 @@ function checkDocument(document: Document, file: string, format: OutputFormat, p
   const unresolved = unresolvedReferences(document);
   // Publish readiness, apart from writeability: a pending Figure is saved, not finished.
   const blocks = getEditableDocument(document).blocks;
-  const numbering = numberingReport(blocks);
+  const numbering = checkNumbering(blocks);
   const pendingFigures = blocks.flatMap(block =>
     block.block === "figure" && block.contentKind === "none" ? [{ path: block.path, label: block.label }] : []);
   const missingImageFigures = blocks.flatMap(block => {
@@ -1250,7 +1251,7 @@ function inspectFileJson(file: string, bibliographyRoot?: string): string {
 
 function formatNumbering(report: ReturnType<typeof numberingReport>): string {
   return [`numbering: ${report.mode}`, ...report.diagnostics.map(diagnostic =>
-    `warning: ${diagnostic.code} ${diagnostic.kind} (block ${diagnostic.path[0]})${diagnostic.enumerator !== undefined ? ` enumerator=${quote(diagnostic.enumerator)}` : ""}`)].join("\n") + "\n";
+    `warning: ${diagnostic.code} ${diagnostic.kind} (block ${diagnostic.path[0]})${diagnostic.enumerator !== undefined ? ` enumerator=${quote(diagnostic.enumerator)}` : ""}${diagnostic.message ? ` ${diagnostic.message}` : ""}`)].join("\n") + "\n";
 }
 
 function resourceReport(document: Document, file: string, root?: string): CitationReport {

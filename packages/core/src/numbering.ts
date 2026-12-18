@@ -6,6 +6,10 @@
  * rule is the one Core's read model, the CLI and the Editor share. It has no MyST dependency.
  */
 
+import type { EditableBlock } from "./editable.ts";
+import type { InlineContent } from "./inline.ts";
+import type { ListContent } from "./list.ts";
+
 export type NumberedKind = "equation" | "figure" | "table";
 
 /** Input: a target count or authored fixed string. Output: the first displayed number. */
@@ -81,7 +85,8 @@ export function targetNumbers(blocks: NumberedTargets[]): NumberedTargets[] {
 }
 
 export type NumberingDiagnostic = {
-  code: "numbering-missing" | "numbering-duplicate";
+  code: "numbering-missing" | "numbering-duplicate" | "manual-reference";
+  message?: string;
   severity: "warning";
   kind: NumberedKind;
   path: readonly number[];
@@ -111,6 +116,38 @@ export function numberingReport(blocks: readonly { block: string; path: readonly
     }
   }
   return { mode, targets, diagnostics };
+}
+
+/** Check-only suggestions. Read prose leaves, never flattened reference displays or literal sources. */
+export function checkNumbering(blocks: readonly EditableBlock[]) {
+  const report = numberingReport(blocks);
+  const automatic = new Set(report.targets.filter(t => t.enumerator === undefined).map(t => `${t.kind}:${t.number}`));
+  if (!automatic.size) return report;
+
+  function scan(content: InlineContent[], path: readonly number[]) {
+    for (const item of content) {
+      if ("children" in item) scan(item.children, path);
+      if (item.kind !== "text") continue;
+      for (const [mention, name, number] of item.text.matchAll(/(?<![\p{L}\p{N}_])(표|그림|식|table|figure)[ \t]*([1-9]\d*)(?![\dA-Za-z_]|[.-]\d)/giu)) {
+        const kind = name === "식" ? "equation" : /^(표|table)$/i.test(name) ? "table" : "figure";
+        if (!automatic.has(`${kind}:${number}`)) continue;
+        const role = kind === "equation" ? "{eq}" : "{numref}";
+        report.diagnostics.push({ code: "manual-reference", severity: "warning", kind, path,
+          message: `${mention} → 대상 라벨을 사용해 ${role} 상호 참조로 바꿀 수 있습니다.` });
+      }
+    }
+  }
+  function scanList(list: ListContent, path: readonly number[]) {
+    for (const item of list.items) {
+      scan(item.content, path);
+      if (item.list) scanList(item.list, path);
+    }
+  }
+  for (const block of blocks) {
+    if ("content" in block) scan(block.content, block.path);
+    if (block.block === "list") scanList(block, block.path);
+  }
+  return report;
 }
 
 /** A simultaneous conversion plan based on the applied document's current display numbers.
