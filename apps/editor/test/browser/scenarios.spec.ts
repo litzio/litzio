@@ -214,7 +214,7 @@ for (const name of scenarios) {
     if (name === "http-plugins") test.setTimeout(180_000);
     if (name === "desktop-updates") await verifyBuiltAppearance(page);
     const source = readFileSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`), "utf8");
-    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { sdkVersion: string; githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[] }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; closeSettingsDialog: typeof closeSettingsDialog; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
+    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { sdkVersion: string; githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[]; outsideRoot: string }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; closeSettingsDialog: typeof closeSettingsDialog; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
     const bibliographyPath = path.join(REPOSITORY_ROOT, "tmp", name === "http-host" ? "http-host-a" : "bibliography", "refs.bib");
     const initialBibliography = ["bibliography", "http-host"].includes(name) ? readFileSync(bibliographyPath, "utf8") : "";
     const bibliographyFixture = {
@@ -244,6 +244,8 @@ for (const name of scenarios) {
     const otherPluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-b", "fixture");
     const otherJobInput = path.join(REPOSITORY_ROOT, "tmp", "other-root-request.json");
     const fileActionFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "file-actions");
+    // An existing file outside the HTTP Host's --root folders.
+    const fileActionOutsideRoot = path.join(REPOSITORY_ROOT, "package.json");
     const fileActionPlugins = [
       { id: "fixture.convert", name: "Document tools", label: "Convert document", extensions: [".docx", ".eml", ".pdf", ".md", ".excalidraw.svg"] },
       { id: "fixture.mail", name: "Mail tools", label: "Inspect message", extensions: [".eml", ".svg"] },
@@ -370,7 +372,7 @@ for (const name of scenarios) {
           return <><ui.Button onClick={() => setCount(value => value + 1)}>Count: {count}</ui.Button>
             <ui.Button onClick={() => choose(${JSON.stringify(path.join(fileActionFolder, "Preview.pdf").replaceAll("\\", "/"))})}>Work on preview</ui.Button>
             <ui.Button onClick={() => choose("Preview.pdf")}>Work on relative path</ui.Button>
-            <ui.Button onClick={() => choose(${JSON.stringify(path.join(REPOSITORY_ROOT, "package.json"))})}>Work outside the Host root</ui.Button>
+            <ui.Button onClick={() => choose(${JSON.stringify(fileActionOutsideRoot)})}>Work outside the Host root</ui.Button>
             <p data-testid="current-file-refusal">{refusal}</p>
             <output title={fileOpen?.path} data-request={fileOpen?.request} data-action={fileOpen?.actionId}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
         }`);
@@ -619,7 +621,7 @@ export async function activate(context){
         other: otherCatalogPlugins.map(plugin => ({ ...plugin, directory: path.join(catalogAccess, plugin.id) })),
       },
       // An outside edit of a content-editing fixture (#1976), as another program would write it.
-      fileActions: { folder: fileActionFolder, plugins: fileActionPlugins },
+      fileActions: { folder: fileActionFolder, plugins: fileActionPlugins, outsideRoot: fileActionOutsideRoot },
       writeContentEditDocument(name: string, source: string) {
         if (name.includes("/") || name.includes("\\")) throw new Error("Content edit fixture names are file names");
         writeFileSync(path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "content-edit", name), source);

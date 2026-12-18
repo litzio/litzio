@@ -16,27 +16,36 @@ export function screenPathSpelling(path: string, roots: readonly string[]): stri
 }
 
 /**
- * A file path a plugin screen hands to Litzio, spelled with its Host form's one separator, or `undefined` when it is
- * not an absolute Host file path (drive, UNC or POSIX) without `.`/`..` segments. This checks the form only; the Host
- * applies its file policy (`--root`, allowed roots, a link's real destination) when the file is read or sent as context.
+ * A file path a plugin screen hands to Litzio, or `undefined` when it is not an absolute Host file path. A drive or UNC
+ * path accepts both separators and is spelled with `\`; a path starting with `/` splits on `/` only, keeping a `\`
+ * as part of a name (a POSIX Host allows it). Either refuses `.`/`..` segments under both separators, since a path whose
+ * meaning depends on the Host's separator cannot be spelled without possibly naming another file. This checks the form
+ * only; the Host applies its file policy (`--root`, allowed roots, a link's real destination) when the file is read or
+ * sent as context.
  */
 export function hostFilePath(path: unknown): string | undefined {
   if (typeof path !== "string" || /[\u0000-\u001f]/.test(path)) return undefined;
   const drive = /^[A-Za-z]:[\\/]/.test(path), unc = /^[\\/]{2}[^\\/]/.test(path);
   if (!drive && !unc && !path.startsWith("/")) return undefined;
-  const parts = path.split(/[\\/]+/).filter(Boolean);
-  if (parts.some(part => part === "." || part === "..") || parts.length < (unc ? 3 : drive ? 2 : 1)) return undefined;
+  if (path.split(/[\\/]/).some(part => part === "." || part === "..")) return undefined;
+  const parts = path.split(drive || unc ? /[\\/]+/ : /\/+/).filter(Boolean);
+  if (parts.length < (unc ? 3 : drive ? 2 : 1)) return undefined;
   if (!drive && !unc) return "/" + parts.join("/");
   if (parts.some((part, index) => part.includes(":") && !(drive && index === 0) || part === "?")) return undefined;
   return (unc ? "\\\\" : "") + parts.join("\\");
 }
 
 /**
- * `path` spelled as an open tab's file when the two differ only by case in a drive or UNC path, which a Windows Host
- * treats as the same file, so the file is not opened in a second tab and keeps its Explorer rename tracking.
+ * `path` spelled as an open tab's file when the two differ only by ASCII letter case in a drive or UNC path, which a
+ * Windows Host treats as the same file, so the file is not opened in a second tab and keeps its Explorer rename
+ * tracking. Other characters must match exactly: Windows can keep `k` and KELVIN SIGN (U+212A) as distinct names.
  */
 export function openTabSpelling(path: string, open: readonly (string | undefined)[]): string {
   if (!/^(?:[A-Za-z]:|\\\\)/.test(path)) return path;
-  const key = path.toLowerCase();
-  return open.find(other => other !== undefined && other.toLowerCase() === key) ?? path;
+  const key = asciiLower(path);
+  return open.find(other => other !== undefined && asciiLower(other) === key) ?? path;
+}
+
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]/g, letter => letter.toLowerCase());
 }

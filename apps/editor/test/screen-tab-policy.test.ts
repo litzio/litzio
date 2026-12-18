@@ -66,8 +66,10 @@ test("a screen's file path keeps one Host spelling and refuses anything but an a
   assert.equal(hostFilePath("C:\\pfc\\\\runs\\buck.circuit\\"), "C:\\pfc\\runs\\buck.circuit");
   assert.equal(hostFilePath("//lab/share/pfc/buck.circuit"), "\\\\lab\\share\\pfc\\buck.circuit");
   assert.equal(hostFilePath("/home/lab//pfc/buck.circuit/"), "/home/lab/pfc/buck.circuit");
+  // A POSIX Host allows "\\" in a name: "run\\new" is one folder, not run/new.
+  assert.equal(hostFilePath("/lab/run\\new/trace.csv"), "/lab/run\\new/trace.csv");
   for (const value of ["buck.circuit", "pfc/buck.circuit", "C:buck.circuit", "C:\\", "/", "\\\\lab\\share",
-    "C:\\pfc\\..\\buck.circuit", "/home/./buck.circuit", "\\\\?\\C:\\buck.circuit", "\\\\.\\pipe\\buck",
+    "C:\\pfc\\..\\buck.circuit", "/home/./buck.circuit", "/lab/..\\trace.csv", "/lab/run\\.\\trace.csv", "\\\\?\\C:\\buck.circuit", "\\\\.\\pipe\\buck",
     "C:\\pfc\\buck.circuit:stream", "/home/buck\u0000.circuit", "/home/buck\n.circuit", "", 7, null]) {
     assert.equal(hostFilePath(value), undefined, JSON.stringify(value));
   }
@@ -79,4 +81,8 @@ test("a drive or UNC path differing only by case takes an open tab's spelling, a
   assert.equal(openTabSpelling("\\\\lab\\share\\llc.CIRCUIT", open), "\\\\Lab\\Share\\LLC.circuit");
   assert.equal(openTabSpelling("C:\\PFC\\Boost.circuit", open), "C:\\PFC\\Boost.circuit");
   assert.equal(openTabSpelling("/home/lab/buck.circuit", open), "/home/lab/buck.circuit");
+  // Only ASCII letters fold: NTFS keeps "k.csv" and KELVIN SIGN "\u212A.csv" as two files.
+  assert.equal(openTabSpelling("C:\\lab\\\u212A.csv", ["C:\\lab\\k.csv"]), "C:\\lab\\\u212A.csv");
+  assert.equal(openTabSpelling("C:\\lab\\k.csv", ["C:\\lab\\\u212A.csv"]), "C:\\lab\\k.csv");
+  assert.equal(openTabSpelling("C:\\lab\\K.csv", ["C:\\lab\\k.csv"]), "C:\\lab\\k.csv");
 });
