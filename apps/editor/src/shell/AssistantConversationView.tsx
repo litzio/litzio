@@ -331,6 +331,10 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
   const panel = container;
+  // Reaching the bottom removes the jump, also while it has focus; the composer is its next Tab stop.
+  const jumpFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (button) return () => { if (button.contains(button.ownerDocument.activeElement)) input.current?.focus({ preventScroll: true }); };
+  }, [input]);
   const submissionActions = (value: AssistantLocalSubmission) => {
     const status = value.receipt.status;
     if (status === "accepted") return null;
@@ -411,7 +415,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     </div>
     {open && !historyOpen && conversation && <TranscriptOutline key={conversation.id} turns={conversation.turns}
       transcript={transcript} content={transcriptContent} readPosition={readPosition} />}
-    {!historyOpen && away ? <Button className="assistant-jump" variant="outline" size="sm" onClick={jumpToBottom}><ArrowDown />{i18n.t(unread ? "New content · Jump to bottom" : "Jump to bottom")}</Button> : null}
+    {!historyOpen && away ? <Button ref={jumpFocus} className="assistant-jump" variant="outline" size="sm" onClick={jumpToBottom}><ArrowDown />{i18n.t(unread ? "New content · Jump to bottom" : "Jump to bottom")}</Button> : null}
     </div>
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {percent !== null && percent >= 80 ? <p className="assistant-warning type-helper">{i18n.t("Context is nearly full. Start a new conversation soon.")}</p> : null}

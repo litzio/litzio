@@ -16,7 +16,12 @@ export type ScreenChannel = Readonly<{
   post(message: JsonValue): void;
   subscribe(handler: (message: JsonValue) => void): () => void;
 }>;
-/** Screen interactions; no Host identity, window state or renderer types. */
+/**
+ * For existing files and folders, scope (SDK 0.59+) chooses a starting location.
+ * With SDK 0.61+, "opened" (default) starts at the first favorite or Host places,
+ * "host" starts at Host places, and initialPath overrides either. Both browse the
+ * same Host roots and stay open when favorites change.
+ */
 export type ScreenPickPathInput =
   | { kind: "pdf" | "folder" | "document"; scope?: "opened" | "host"; initialPath?: string }
   | { kind: "file"; scope?: "opened" | "host"; initialPath?: string; extensions?: string[] }

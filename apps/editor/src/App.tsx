@@ -1158,19 +1158,19 @@ function EditorApp() {
         const item = detachedTabs.current.get(token);
         const client = getHostClient();
         if (item?.child !== child || !item.moved || item.target.kind !== "document" || closingPrimary.current ||
-            client.url("/") !== host || !folders.rootOf(path)) return i18n.t("Unavailable");
-        const result = await openViewDocument(path, client, new AbortController().signal);
-        if (result.status === "opened") {
+            client.url("/") !== host) return i18n.t("Unavailable");
+        const problem = await openFile(path, "", navigation.focused, client, undefined, false, undefined, true).catch(messageOf);
+        if (problem === "") {
           folders.reveal(path);
           requestAnimationFrame(() => savedTabElement(path)?.focus({ preventScroll: true }));
           window.focus();
         }
-        return result.status === "opened" ? "" : result.message;
+        return problem;
       },
       openSavedScreenCopy(token, child, scope, actionId, path) {
         const client = screenSource(token, child, scope);
         const source = detachedTabs.current.get(token)?.target;
-        if (!client || client !== hostConnection.getScreenClient() || source?.kind !== "screen" || !folders.rootOf(path)) return false;
+        if (!client || client !== hostConnection.getScreenClient() || source?.kind !== "screen") return false;
         const action = viewFileActions(screens, path).find(entry =>
           entry.screen.plugin === source.plugin && entry.screen.id === source.screenId && entry.action.id === actionId);
         if (!action || !openPluginFile(action, path)) return false;
@@ -1479,6 +1479,11 @@ function EditorApp() {
   };
   const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const saveAsLocations = detachedScreenFolders?.destinations ?? newLocations;
+  const saveAsChooserClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
+  const saveAsChooser = useMemo(() => saveAsChooserClient && {
+    browse: (path: string) => browseHostFolder(path, undefined, saveAsChooserClient), places: () => folderPlaces(saveAsChooserClient),
+    restricted: allowedRoots !== undefined, allowedRoots,
+  }, [saveAsChooserClient, allowedRoots]);
   const documentHasDrafts = (id: string) => {
     const owner = sessions.current.get(id);
     return Boolean(owner?.documentDirty || owner?.draftActive || owner?.editorRef.current?.hasUnsavedChanges());
@@ -1506,13 +1511,13 @@ function EditorApp() {
   function saveAsAction(id: string) {
     const source = saveAsSource(id);
     if (!source) return;
-    const root = containingRoot(saveAsRoots, source.path);
-    const disabledReason = documentHasDrafts(id) ? i18n.t("Save your changes before using Save as.")
-      : !root ? i18n.t("Open the file’s folder before using Save as.") : undefined;
+    // Opened folders only suggest locations; a file outside them uses its own folder.
+    const root = containingRoot(saveAsRoots, source.path) ?? splitDocumentPath(source.path).directory;
+    const disabledReason = documentHasDrafts(id) ? i18n.t("Save your changes before using Save as.") : undefined;
     return { id: "save-as", label: i18n.t("Save as…"), group: "file", icon: <Copy aria-hidden="true" />,
       disabled: Boolean(disabledReason), disabledReason,
       hint: source.pluginFile ? i18n.t("Creates a copy from the saved contents and opens it in a new tab.") : undefined,
-      run: () => { if (root && !disabledReason) void startSaveAs(source, root); },
+      run: () => { if (!disabledReason) void startSaveAs(source, root); },
     };
   }
 
@@ -1542,9 +1547,9 @@ function EditorApp() {
   async function submitSaveAs(form: SaveAsForm, directory: string, name: string): Promise<string> {
     const source = saveAsSource(form.id);
     const target = childPath(directory, name);
-    const targetRoot = containingRoot(saveAsRoots, target);
-    if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client ||
-        !saveAsRoots.includes(form.root) || !targetRoot) return i18n.t("Unavailable");
+    // The Host checks the destination; an opened folder only widens where references may point.
+    const targetRoot = containingRoot(saveAsRoots, target) ?? directory;
+    if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client) return i18n.t("Unavailable");
     if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");
     const pluginFile = source.pluginFile;
     if (pluginFile && !matchesFileAction(pluginFile.action, target)) return i18n.t("The file extension must stay the same.");
@@ -2906,6 +2911,7 @@ function EditorApp() {
         ] : []}
         directory={saveAsForm?.directory ?? ""}
         fixedDirectory={saveAsForm?.sameFolderOnly}
+        chooseFolder={saveAsChooser}
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}
