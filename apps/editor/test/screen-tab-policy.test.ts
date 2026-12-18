@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HostClient } from "../src/host-client.ts";
 import { retainFileOpens, screenCheckRefusal } from "../src/shell/screen-tab-policy.ts";
+import { hostFilePath } from "../src/views/screen-path.ts";
 import type { ViewScreen } from "../src/views/view-api.ts";
 import { SCREEN_OPEN_WITHOUT_ACTION, type ViewTab } from "../src/views/view-page.ts";
 
@@ -57,4 +58,17 @@ test("a screen check is refused once its tab closes or moves to another connecti
   assert.equal(screenCheckRefusal(checking, [tab()]), undefined);
   assert.deepEqual(screenCheckRefusal(checking, [tab("open", { id: "other" })]), refusal);
   assert.deepEqual(screenCheckRefusal(checking, [tab("open", { client: otherClient })]), refusal);
+});
+
+test("a screen's file path keeps one Host spelling and refuses anything but an absolute file path", () => {
+  // The tab key and the Host's observation compare these strings; the Host itself applies its file policy.
+  assert.equal(hostFilePath("C:/pfc/runs\\buck.circuit"), "C:\\pfc\\runs\\buck.circuit");
+  assert.equal(hostFilePath("C:\\pfc\\\\runs\\buck.circuit\\"), "C:\\pfc\\runs\\buck.circuit");
+  assert.equal(hostFilePath("//lab/share/pfc/buck.circuit"), "\\\\lab\\share\\pfc\\buck.circuit");
+  assert.equal(hostFilePath("/home/lab//pfc/buck.circuit/"), "/home/lab/pfc/buck.circuit");
+  for (const value of ["buck.circuit", "pfc/buck.circuit", "C:buck.circuit", "C:\\", "/", "\\\\lab\\share",
+    "C:\\pfc\\..\\buck.circuit", "/home/./buck.circuit", "\\\\?\\C:\\buck.circuit", "\\\\.\\pipe\\buck",
+    "C:\\pfc\\buck.circuit:stream", "/home/buck\u0000.circuit", "/home/buck\n.circuit", "", 7, null]) {
+    assert.equal(hostFilePath(value), undefined, JSON.stringify(value));
+  }
 });

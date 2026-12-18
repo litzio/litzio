@@ -10,7 +10,7 @@ import { DocumentViewScope } from "./screen-document-view.tsx";
 import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
 import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
-import { isScreenPath, screenPathSpelling } from "./screen-path.ts";
+import { hostFilePath, isScreenPath } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
 import type { ScreenChannel, ScreenFileRevision, ScreenLanguage, ScreenOpenScreen, ScreenSetCurrentFile, ScreenSetUnsaved } from "@litzio/plugin-sdk";
 type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: string, input?: unknown): Promise<unknown>;
@@ -99,8 +99,12 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
         openScreen: (id, options) => !controller.signal.aborted && latestOpenScreen.current(id, options),
         setCurrentFile: path => {
           if (controller.signal.aborted) return;
-          if (path !== null && !isScreenPath(path, latestRoots.current)) throw new Error("Choose a file inside this screen's opened folders.");
-          latestCurrentFile.current?.(path === null ? null : screenPathSpelling(path, latestRoots.current));
+          if (path === null) { latestCurrentFile.current?.(null); return; }
+          const file = hostFilePath(path);
+          if (!file) throw new Error("Use an absolute file path on this screen's Host.");
+          // Like a late call from an unmounted screen, a call through a replaced Host's client is ignored.
+          try { client.assertCurrent(); } catch { return; }
+          latestCurrentFile.current?.(file);
         },
         setUnsaved: (unsaved, options) => {
           if (!controller.signal.aborted) latestUnsaved.current?.(unsaved, controller.signal, options);

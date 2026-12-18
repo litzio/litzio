@@ -352,7 +352,14 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await renameFile("Proposal-2236.DOCX", "Proposal");
   await expect(viewed).toHaveText("Proposal.DOCX");
   await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
-  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Choose a file inside this screen's opened folders.");
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Use an absolute file path on this screen's Host.");
+  // #2662: an absolute path is accepted, but the Host refuses to observe a file outside its --root, so it is never read.
+  const refused = page.waitForResponse(response => new URL(response.url()).pathname === "/api/folder-version" && response.status() === 403);
+  await workspace.getByRole("button", { name: "Work outside the Host root", exact: true }).click();
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("");
+  await refused;
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
   await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
   await expect(viewed).toHaveText("Preview.pdf");
   expect(await sendViewed()).toEqual({ path: pdfPath });
@@ -361,18 +368,19 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await csv.click();
   await expect(tab("Sample.csv")).toHaveAttribute("aria-selected", "true");
   await expect(viewed).toHaveText("Sample.csv");
-  expect(await sendViewed()).toEqual({ path: await csv.getAttribute("data-path") });
+  const csvPath = await csv.getAttribute("data-path");
+  expect(await sendViewed()).toEqual({ path: csvPath });
   await screenTab("Proposal.DOCX").click();
-  // A closed folder's file is neither shown nor sent; reopening the folder brings the tab's file back.
+  // #2662: opened folders are favorites, so closing the folder keeps the files the Host still allows.
   const folderSection = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
   await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
   await action("Close folder").click();
   await folderSection.waitFor({ state: "hidden" });
-  await expect(viewed).toHaveText("No file opened");
-  expect(await sendViewed()).toBeUndefined();
+  await expect(viewed).toHaveText("Preview.pdf");
+  expect(await sendViewed()).toEqual({ path: pdfPath });
   await tab("Sample.csv").click();
-  await expect(viewed).toHaveText("No file opened");
-  expect(await sendViewed()).toBeUndefined();
+  await expect(viewed).toHaveText("Sample.csv");
+  expect(await sendViewed()).toEqual({ path: csvPath });
   await screenTab("Proposal.DOCX").click();
   await openFolderPicker(page);
   await page.getByTestId("folder-path").fill(folder);

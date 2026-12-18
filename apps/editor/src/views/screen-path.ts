@@ -14,3 +14,19 @@ export function screenPathSpelling(path: string, roots: readonly string[]): stri
   const separator = roots.find(root => isScreenPath(path, [root]))?.includes("\\") ? "\\" : "/";
   return path.replace(/[\\/]+$/, "").replace(/[\\/]/g, separator);
 }
+
+/**
+ * A file path a plugin screen hands to Litzio, spelled with its Host form's one separator, or `undefined` when it is
+ * not an absolute Host file path (drive, UNC or POSIX) without `.`/`..` segments. This checks the form only; the Host
+ * applies its file policy (`--root`, allowed roots, a link's real destination) when the file is read or sent as context.
+ */
+export function hostFilePath(path: unknown): string | undefined {
+  if (typeof path !== "string" || /[\u0000-\u001f]/.test(path)) return undefined;
+  const drive = /^[A-Za-z]:[\\/]/.test(path), unc = /^[\\/]{2}[^\\/]/.test(path);
+  if (!drive && !unc && !path.startsWith("/")) return undefined;
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  if (parts.some(part => part === "." || part === "..") || parts.length < (unc ? 3 : drive ? 2 : 1)) return undefined;
+  if (!drive && !unc) return "/" + parts.join("/");
+  if (parts.some((part, index) => part.includes(":") && !(drive && index === 0) || part === "?")) return undefined;
+  return (unc ? "\\\\" : "") + parts.join("\\");
+}

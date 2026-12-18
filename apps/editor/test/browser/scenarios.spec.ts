@@ -370,6 +370,7 @@ for (const name of scenarios) {
           return <><ui.Button onClick={() => setCount(value => value + 1)}>Count: {count}</ui.Button>
             <ui.Button onClick={() => choose(${JSON.stringify(path.join(fileActionFolder, "Preview.pdf").replaceAll("\\", "/"))})}>Work on preview</ui.Button>
             <ui.Button onClick={() => choose("Preview.pdf")}>Work on relative path</ui.Button>
+            <ui.Button onClick={() => choose(${JSON.stringify(path.join(REPOSITORY_ROOT, "package.json"))})}>Work outside the Host root</ui.Button>
             <p data-testid="current-file-refusal">{refusal}</p>
             <output title={fileOpen?.path} data-request={fileOpen?.request} data-action={fileOpen?.actionId}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
         }`);

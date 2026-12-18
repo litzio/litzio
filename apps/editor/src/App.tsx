@@ -90,7 +90,7 @@ import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
-import { isScreenPath, screenPathSpelling } from "./views/screen-path.ts";
+import { hostFilePath, isScreenPath, screenPathSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -440,10 +440,9 @@ function EditorApp() {
     const screen = screens.find(screen => screen.plugin === plugin && screen.id === id);
     if (!screen || source === undefined) return false;
     const file = options?.file;
-    if (file !== undefined && !isScreenPath(file, openedFolderPaths)) return false;
-    const fileTarget = file === undefined ? undefined : {
-      actionId: SCREEN_OPEN_WITHOUT_ACTION, path: screenPathSpelling(file, openedFolderPaths),
-    };
+    const filePath = file === undefined ? undefined : hostFilePath(file);
+    if (file !== undefined && !filePath) return false;
+    const fileTarget = filePath === undefined ? undefined : { actionId: SCREEN_OPEN_WITHOUT_ACTION, path: filePath };
     const target = screenTarget(screen, fileTarget);
     const key = screenTargetKey(target);
     const existingTab = findScreenTab(viewTabs, target);
@@ -602,7 +601,8 @@ function EditorApp() {
     ...viewTabs.flatMap(({ id, html }) => html ? [{ path: html, accept: (revision: string | null) => htmlViewers.current.get(id)?.observe(revision) }] : []),
     ...viewTabs.flatMap(tab => {
       const path = tab.currentFile;
-      if (!path || tab.client !== hostConnection.getScreenClient() || !isScreenPath(path, screenRoots)) return [];
+      // The Host applies its file policy to each path; a refused path is never observed.
+      if (!path || tab.client !== hostConnection.getScreenClient()) return [];
       return [{ path, client: tab.client, accept: (revision: string | null) => {
         if (tab.currentFileRevision?.revision === revision || hostConnection.getScreenClient() !== tab.client) return;
         // The tab can be closed, replaced or retargeted while this request is in flight.
@@ -620,6 +620,10 @@ function EditorApp() {
   }, viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
+  // A screen's file reaches the Assistant once its Host has observed it, so a new one is checked before the next poll.
+  const unobservedScreenFiles = JSON.stringify(viewTabs.flatMap(tab =>
+    tab.currentFile && tab.currentFileRevision?.path !== tab.currentFile ? [tab.currentFile] : []));
+  useEffect(() => { if (unobservedScreenFiles !== "[]") folders.checkRevisions(); }, [unobservedScreenFiles]);
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
   const onAssistantTurnFinished = () => {
     folders.checkRevisions();
@@ -2732,7 +2736,7 @@ function EditorApp() {
                 <ViewWorkspace windowScreens={screenCatalog?.client === tab.client ? screenCatalog : undefined} check={checking?.tab === tab.id && checking.client === tab.client ? checking.check : undefined}
                   onReveal={revealDocument} visible={visible} client={tab.client} roots={screenRoots} key={`${tab.id}:local`} id={tab.id} root={tab.root} owner={tab.screen.plugin} screen={tab.screen} fileOpen={tab.fileOpen} notificationOpen={tab.notificationOpen}
                   onInitialDisplay={finishOpeningScreen}
-                  currentFileRevision={tab.currentFileRevision && isScreenPath(tab.currentFileRevision.path, screenRoots) ? tab.currentFileRevision : undefined}
+                  currentFileRevision={tab.currentFileRevision}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}
                   newFileLocation={{
                     destinations: detachedScreenFolders?.destinations ?? newLocations,
