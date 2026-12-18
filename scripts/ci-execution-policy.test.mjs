@@ -140,7 +140,11 @@ test('HTTP covers both platforms with Desktop packaging on PRs and main fallback
   assert.equal(command.if, undefined);
   const partitions = unit.strategy.matrix.group.map(group => command.run.replace('${{ matrix.group }}', group));
   assert.equal(root.scripts.test, partitions.join(' && '));
-  const commands = partitions.flatMap(run => root.scripts[run.slice('pnpm '.length)].split(' && '));
+  const commands = partitions.flatMap(run => {
+    const script = run.slice('pnpm test:'.length);
+    assert.equal(root.scripts[`test:${script}`], `node scripts/run-unit-tests.mjs ${script}`);
+    return root.scripts[script].split(' && ');
+  });
   assert.equal(new Set(commands).size, commands.length, 'no repeated unit owner');
   for (const owner of ['plugin-sdk', 'core', 'file-commit', 'cli', 'editor', 'desktop']) {
     assert.ok(commands.includes(`pnpm --filter @litzio/${owner} test`), owner);
