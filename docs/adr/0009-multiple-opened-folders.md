@@ -44,6 +44,10 @@ child-folder expansion and listings remain unremembered. The original decisions 
 
 PDF 열기와 PDF·CSV·로그의 닫은 탭 다시 열기는 즐겨찾기 등록 여부와 무관하다. PDF는 파일의 부모 폴더를 미리보기 요청 범위로 쓴다. 로그와 정의 파일은 Host가 각각 접근을 검사한다. 정의 파일 선택 창에서 즐겨찾기는 이동할 위치를 제안하며, 후보와 확인은 [ADR-0028 2절](0028-timeseries-open-paths.md#2-같은-로그는-정의-파일을-재사용하고-새-로그는-확인을-받는다)을 따른다.
 
+#### 2026-12-18 개정 · 1·3절의 플러그인 화면 경로 선택 (#2662)
+
+기존 파일·폴더를 고를 때 열린 폴더는 즐겨찾기다. 기본값과 `scope:"opened"`는 첫 즐겨찾기에서 시작하며, 즐겨찾기가 없거나 `scope:"host"`이면 Host 시작 위치를 보여 준다. 명시한 시작 폴더가 우선한다. 탐색과 확정은 고정된 Host의 허용 범위를 따른다. 즐겨찾기 추가·제거·상위 폴더 흡수는 진행 중인 선택에 영향을 주지 않으며 선택한 위치를 자동 등록하지 않는다.
+
 ### 4. Workspace 파일이나 project 개념은 만들지 않는다
 
 - 폴더 목록을 plain-text 파일이나 `.litzio/` 설정으로 저장하지 않는다. Host endpoint, Host 상태, Core 의미, Markdown은 바뀌지 않는다.
