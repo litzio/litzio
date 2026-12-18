@@ -151,7 +151,14 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   await expect(reportFrame).not.toHaveAttribute("src", renewed);
   // Simulate a delivered file without writing to a drive root or accessing a real share.
   await page.route("**/api/html-preview", route => route.request().method() === "POST" ? route.abort() : route.continue());
-  for (const path of ["C:\\root-report.html", "\\\\server\\share\\root-report.html", "/root-report.html"]) {
+  const rootFiles = ["C:\\root-report.html", "\\\\server\\share\\root-report.html", "/root-report.html"];
+  for (const [index, path] of rootFiles.entries()) {
+    // Switching tasks clears the previous error so the same cause can be announced again.
+    if (index > 0) {
+      const next = index === 1 ? page.getByRole("tab", { name: "wiring.html", exact: true }) : reportTab;
+      await next.click();
+      await expect(next).toHaveAttribute("aria-selected", "true");
+    }
     await page.route("**/api/open-file?*openTake=1", route => route.fulfill({ json: {
       openFiles: [{ path, kind: "file", beside: false }],
     } }), { times: 1 });
