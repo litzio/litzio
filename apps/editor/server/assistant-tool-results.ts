@@ -41,7 +41,7 @@ export function assistantToolValue(value: any, call: HostToolCall): any {
   if (errorKind === "conflict" && call.tool === "create_document") recovery = {action:"reread",tool:"read_document",arguments:{path:args.path},instruction:"To edit this file, use a permitted provider patch or litzio apply-batch in full-access. Choose an unused path only if the user requested a new document."};
   if (errorKind === "forbidden") recovery = {action:"request_permission", instruction:call.tool === "invoke_plugin_operation"
     ? "Inspect manage_plugins list: use a declared assistant:true read or health operation. Private/write operations require their dedicated authorized workflow; broader turn permission cannot enable them. For service auth/permission errors ask the user to configure credentials or service access."
-    : "Ask the user for Favorite folders only or Full access and an allowed target folder if required. never change permissions yourself."};
+    : "Use a location allowed for this turn. If the target is fixed, ask the user to add its folder (conversation: favorite folders; workflow: the step's folders) or choose a broader permission (conversation: Favorite folders only or Full access; workflow: Specified folders only or Full access), then run a new request. never change permissions yourself."};
   if (errorKind === "unavailable") recovery = {action:"recheck", tool:call.tool.includes("plugin") ? "manage_plugins" : "list_documents",
     ...(call.tool.includes("plugin") ? {arguments:{action:"list"}}
       : ["read_document", "create_document", "import_document_image"].includes(call.tool) && typeof args.path === "string" && path.isAbsolute(args.path)

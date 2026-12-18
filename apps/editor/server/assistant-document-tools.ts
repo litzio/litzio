@@ -104,7 +104,7 @@ export function documentFolders(folders: string[], permissionMode: string, acces
   const limited = new RootAccess(folders), resolve = limited.resolve.bind(limited);
   limited.resolve = (value, create = false) => {
     try { return resolve(value, create); }
-    catch (error) { if (error instanceof FileAccessError) throw Object.assign(new Error("Path is outside this turn's folders. Ask the user to choose Full access or open the containing folder in the explorer, then retry."), { errorKind: "forbidden" }); throw error; }
+    catch (error) { if (error instanceof FileAccessError) throw Object.assign(new Error("Path is outside the locations allowed for this turn. Use an allowed location, or ask the user to add the containing folder (conversation: favorite folders; workflow: the step's folders) or choose Full access, then run a new request."), { errorKind: "forbidden" }); throw error; }
   };
   return limited;
 }
