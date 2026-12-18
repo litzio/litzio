@@ -193,8 +193,10 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     const selected = input.provider ?? defaults.provider;
     if (!selected) throw new Error("Specify a provider in the assistant step or set a default AI provider.");
     checkHistory();
-    let model = input.model ?? defaults.model, effort = input.effort ?? defaults.reasoningEffort;
-    if (!defaults.provider && (!model || input.effort === undefined)) {
+    // The default model and effort belong to the default provider; another provider starts from its own catalog.
+    const ownDefaults = selected === defaults.provider;
+    let model = input.model ?? (ownDefaults ? defaults.model : ""), effort = input.effort ?? (ownDefaults ? defaults.reasoningEffort : "");
+    if (!ownDefaults && (!model || input.effort === undefined)) {
       const catalog = await providerConnection().models(selected, { settings: defaults });
       const choice = model ? catalog.models.find(item => item.model === model) : catalog.models[0];
       if (!choice) throw new Error("Choose an available model for the assistant step.");

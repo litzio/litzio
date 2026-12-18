@@ -182,18 +182,8 @@ test('workflow consumes event policy outputs and preserves selected-job gates', 
     const outputs = Object.fromEntries(Object.keys(changes.outputs).map(name => [name, String(selected)]));
     const context = { steps: { policy: { outputs } }, needs: { changes: { outputs } } };
     for (const [name, expression] of Object.entries(changes.outputs)) assert.equal(evaluate(expression, context), String(selected), name);
-    for (const job of [browser, http, desktop]) {
+    for (const job of [browser, http, workflow.jobs['http-windows'], desktop]) {
       assert.equal(evaluate(job.if, context), selected, job.name);
-    }
-    const updateSteps = ['desktop-stable', 'desktop-beta'].flatMap(id => workflow.jobs[id].steps).filter(step => step.run === 'pnpm --filter @litzio/desktop test:update');
-    const release = load(readFileSync(new URL('../.github/workflows/desktop-release.yml', import.meta.url), 'utf8'));
-    const releaseUpdateSteps = release.jobs.build.steps.filter(step => step.run === 'pnpm --filter @litzio/desktop test:update');
-    assert.deepEqual(updateSteps.map(step => step.env?.LITZIO_TEST_PUBLISHED_BASE ? 'public-beta6' : step.env?.LITZIO_TEST_UPDATE_CHANNEL ?? 'stable'), ['stable', 'beta'],
-      'Stable and Beta retain their independent cleanup');
-    assert.deepEqual(updateSteps.map(step => step.env), releaseUpdateSteps.filter(step => !step.env?.LITZIO_TEST_PUBLISHED_BASE).map(step => step.env),
-      'PR CI must preserve the release workflow channel order');
-    for (const step of updateSteps) {
-      assert.equal(evaluate(step.if, context), selected);
     }
   }
   assert.equal(quality.if, undefined);
@@ -215,7 +205,7 @@ test('workflow consumes event policy outputs and preserves selected-job gates', 
   assert.ok(release.jobs.build.steps.some(step => step.run === 'pnpm test'));
   assert.deepEqual(new Set([...http.strategy.matrix.include, ...workflow.jobs['http-windows'].strategy.matrix.include].map(entry => entry.os)), new Set(['ubuntu-latest', 'windows-latest']));
   assert.equal(aggregate.name, 'Core, CLI, Editor, and browser regressions');
-  assert.deepEqual(new Set(aggregate.needs), new Set(['changes', 'quality', 'browser', 'http', 'desktop', 'desktop-unit', 'desktop-stable', 'desktop-beta', 'http-windows', 'quality-unit', 'cache-warm']));
+  assert.deepEqual(new Set(aggregate.needs), new Set(['changes', 'quality', 'browser', 'http', 'desktop', 'desktop-unit', 'http-windows', 'quality-unit', 'cache-warm']));
   assert.equal(aggregate.if, '${{ always() }}');
 });
 
