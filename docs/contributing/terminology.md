@@ -13,7 +13,7 @@
 | 추론 강도 | 추론 강도 | Reasoning effort | `reasoningEffort` 유지 | 추론 강도; 지원 값·고정 여부는 공급자별 |
 | 실행 프로세스 | 진단에서 Codex app-server / Copilot CLI | Codex app-server / Copilot CLI | `CodexAppServer`, `CopilotAcp` 유지; 공용 연결 소유자 `ProviderConnections` | 공급자 런타임 / 공급자 연결; ACP는 프로토콜 |
 | 비서 도구 | 비서 도구 | Assistant tools | `create_document`, `read_document` 등 유지; 설명 상수 `ASSISTANT_INSTRUCTIONS` | 비서 도구(Host 공용 작업 호출); 외부/native 도구와 구분 |
-| 권한 모드 | 권한 모드: 읽기 전용 / 열린 폴더 / 전체 접근 | Permission mode: Read-only / Opened folders / Full access | `permissionMode`; enum 값 유지 | 권한 모드. 쓰기 범위는 파일 쓰기 경계만 지칭 |
+| 권한 모드 | 권한 모드: 읽기 전용 / 즐겨찾기 폴더만(업무 흐름: 지정 폴더만) / 전체 접근 | Permission mode: Read-only / Favorite folders only (workflows: Specified folders only) / Full access | `permissionMode`; enum 값 `opened-folders`·흐름 `folders` 유지 | 권한 모드. 쓰기 범위는 파일 쓰기 경계만 지칭 |
 | 스킬 | 스킬 / Codex 스킬 | Skills / Codex skills | `skills`, `SKILL.md` 유지 | 스킬: 절차·안내, 도구와 구별 |
 | 서비스 프로세스 | 진단에서 백그라운드 서비스 | Background service | `daemon`, `litzio daemon ...` 유지 | daemon: 화면과 독립된 서비스 수명 |
 | 작업 제공 경계 | 진단에서 Host | Host | `Host`, `hostClient` 유지 | Host: 공용 작업·HTTP 제공 경계; daemon과 동의어 아님 |
@@ -30,7 +30,7 @@
 
 ## 권한 모드
 
-동작과 공급자별 매핑은 [비서 계약의 권한 모드](../design/main-agent-v1.md#권한-모드)를 따른다. 읽기 전용·열린 폴더·전체 접근은 사용자가 고르는 실행 권한이다. 제한 권한에서도 셸은 공급자 승인 경로로 사용할 수 있다. Copilot의 승인 중개는 Codex의 OS sandbox와 같은 격리를 뜻하지 않는다. 문서 전용 Host 도구는 별도의 파일 범위를 검사한다.
+동작과 공급자별 매핑은 [비서 계약의 권한 모드](../design/main-agent-v1.md#권한-모드)를 따른다. 읽기 전용·즐겨찾기 폴더만·전체 접근은 사용자가 고르는 실행 권한이다. 즐겨찾기 폴더만은 쓰기 기본 범위만 좁히며 읽기 범위는 읽기 전용과 같다. 제한 권한에서도 셸은 공급자 승인 경로로 사용할 수 있다. Copilot의 승인 중개는 Codex의 OS sandbox와 같은 격리를 뜻하지 않는다. 문서 전용 Host 도구는 별도의 파일 범위를 검사한다.
 
 현재 소스·계약의 옛 공개 이름과 화면 locales의 옛 표시 용어는 `pnpm boundaries:check`에서 검사한다. 화면 문구는 번역 값만 검사하며 외부 이름·과거 문서는 검사 범위 밖이다.
 
