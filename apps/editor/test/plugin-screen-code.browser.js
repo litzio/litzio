@@ -178,7 +178,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'newFile',scope:'host',extension:'.csv'}))},'Invalid new file'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'folder',initialPath:path}))},'Pick initial'),
         React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',extensions:['.csv']}))},'Pick filtered'),
-        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',initialPath:path}))},'Pick file initial'),
+        React.createElement(ui.Button,{onClick:()=>run(pickPath({kind:'file',scope:'opened',initialPath:path}))},'Pick file initial'),
         React.createElement(ui.Button,{onClick:()=>run(openDocument({path}))},'Open existing'),
         React.createElement(ui.Button,{onClick:()=>run(firstSave.current({name:'screen-child.md',folder:path || undefined,authoring:{title:'Child result',inputs:[{key:'child',blocks:[{kind:'paragraph',text:'Created in a selected subfolder.'}]}]},open:true}))},'Save child')),
       React.createElement('details',null,React.createElement('summary',null,'Details'),React.createElement('output',null,result)));}}`;
@@ -501,9 +501,9 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   }
   if (!screenshots) {
     watchFiles = true;
-    const checkScreen = async (capture = false) => {
+    const checkScreen = async (capture = false, file) => {
       const result = await page.request.post(probeOrigin + '/api/plugin-screens', {
-        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code', ...(capture ? {capture} : {})},
+        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code', file, ...(capture ? {capture} : {})},
       });
       const reply = await result.json();
       expect(reply).toMatchObject({plugin:'fixture.code',screen:'main',settled:true,
@@ -641,13 +641,26 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         {kind:'invoke',operation:'update-view',message:expect.stringMatching(/^Invalid operation input/)},
       ]));
       expect(JSON.stringify(again)).not.toContain('not in report');
-      expect(pluginFixture.installMeasurementScreen(`export default function Screen(){throw new Error('Fixture screen failure after install')}`).receipt.outcome).toBe('success');
+      expect(pluginFixture.installMeasurementScreen(`export default function Screen({React,fileOpen}) {
+        if (fileOpen) return React.createElement('output',{'aria-label':'Checked file'},fileOpen.path);
+        throw new Error('Fixture screen failure after install');
+      }`).receipt.outcome).toBe('success');
       const changed = await checkScreen(true);
       expect(changed.capture.unavailable).toBe('not_desktop');
       expect(changed.revision).not.toBe(first.revision);
       expect(changed.errors).toEqual([{kind:'render',message:'Fixture screen failure after install'}]);
       await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
       await page.getByRole('button',{name:'Close a.md',exact:true}).click();
+      await page.locator('.sidebar').getByRole('button',{name:'More actions',exact:true}).first().click();
+      await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
+      await expect(page.locator('.sidebar-folder-header')).toHaveCount(0);
+      const targeted = await checkScreen(false, pluginFixture.measurementPath);
+      expect(targeted.errors).toEqual([]);
+      expect(targeted.capture).toBeUndefined();
+      const checkedFile = page.getByLabel('Checked file',{exact:true});
+      await expect(checkedFile).toBeVisible();
+      await expect(checkedFile).toHaveText(pluginFixture.measurementPath);
+      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
     } finally {
       finishSave();
       resumeObservation();
@@ -1712,10 +1725,14 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
   await workspace.getByRole('button',{name:'Pick file',exact:true}).click();
   await expect(dialog).toHaveAccessibleName('Choose file');
+  await expect(dialog.getByRole('option',{name:'README',exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Up',exact:true}).click();
+  const fixtureFolder = dialog.getByRole('option',{name:'fixture',exact:true});
+  await expect(fixtureFolder).toBeVisible();
   await expect(dialog.getByRole('button',{name:'Up',exact:true})).toBeDisabled();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
   const missingPath = inRoot('fixture','missing-picker-folder')+'/';
-  const missingListing = /\/api\/folder\?.*missing-picker-folder%2F$/;
+  const missingListing = /\/api\/folder-browse\?.*missing-picker-folder%2F&metadata=0&files=all$/;
   let releaseMissing;
   const heldMissing = new Promise(resolve => { releaseMissing = resolve; });
   await page.route(missingListing, async route => {
@@ -1748,13 +1765,16 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(dialog.getByRole('option',{name:'measurements.CSV',exact:true})).toBeVisible();
   await expect(dialog.getByRole('option',{name:'a.md',exact:true})).toHaveCount(0);
   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
-  await field.fill(root+'/../');await workspace.getByRole('button',{name:'Pick file initial',exact:true}).click();
-  await expect(output).toContainText('inside this screen');await expect(dialog).toHaveCount(0);
-  await workspace.getByRole('button',{name:'Pick file',exact:true}).click();
+  await field.fill(root);await workspace.getByRole('button',{name:'Pick file initial',exact:true}).click();
+  await expect(fixtureFolder).toBeVisible();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
   await dialog.getByTestId('folder-path').fill(root+'/../');
-  await expect(dialog.getByRole('alert')).toContainText('inside this screen');
-  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
+  await expect(dialog.getByRole('alert')).toContainText('outside the allowed folders');
+  await expect(dialog.getByTestId('folder-open')).toBeDisabled();
+  await dialog.getByTestId('folder-path').fill(root+'/');
+  await fixtureFolder.dblclick();
+  await measurements.dblclick();
+  await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
   await page.route('**/api/folder-browse?*',route=>route.fulfill({status:503,json:{error:'Fixture selection read failed'}}),{times:1});
   await workspace.getByRole('button',{name:'Pick folder',exact:true}).click();
   await expect(dialog.getByRole('alert')).toHaveText('Fixture selection read failed');
@@ -1775,7 +1795,12 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   await expect(output).toContainText('"status":"opened"');
   await field.fill(root+'/../outside.md');await workspace.getByRole('button',{name:'Open existing',exact:true}).click();await expect(output).toContainText('"status":"refused"');
-  await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();await expect(output).toContainText('inside this screen');await expect(dialog).toHaveCount(0);
+  await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();
+  await expect(output).toContainText('absolute Host folder path');await expect(dialog).toHaveCount(0);
+  await field.fill(root.slice(0, Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\'))));
+  await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toContainText('outside the allowed folders');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
   await field.fill(childFolder);
   await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();await expect(dialog).toHaveAccessibleName('Choose folder');
   await expect(dialog.getByTestId('folder-open')).toBeEnabled();
@@ -1811,7 +1836,12 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await field.fill('');
   await workspace.getByRole('button',{name:'Save child',exact:true}).click();
   await expect(output).toContainText('Choose a folder');
-  await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();await expect(output).toContainText('inside this screen');
+  await workspace.getByRole('button',{name:'Pick file',exact:true}).click();
+  await dialog.locator('.folder-picker-place').first().click();
+  await fixtureFolder.dblclick();
+  await measurements.dblclick();
+  await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
+  await expect(page.getByTestId('sidebar').getByTestId('folder')).toHaveCount(0);
   await workspace.getByRole('button',{name:'Invalid scope'}).click();
   await expect(output).toHaveText('Error: Choose opened or host scope.');
   await workspace.getByRole('button',{name:'Invalid new file'}).click();

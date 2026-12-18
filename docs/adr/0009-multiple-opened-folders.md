@@ -44,11 +44,16 @@ child-folder expansion and listings remain unremembered. The original decisions 
 
 PDF 열기와 PDF·CSV·로그의 닫은 탭 다시 열기는 즐겨찾기 등록 여부와 무관하다. PDF는 파일의 부모 폴더를 미리보기 요청 범위로 쓴다. 로그와 정의 파일은 Host가 각각 접근을 검사한다. 정의 파일 선택 창에서 즐겨찾기는 이동할 위치를 제안하며, 후보와 확인은 [ADR-0028 2절](0028-timeseries-open-paths.md#2-같은-로그는-정의-파일을-재사용하고-새-로그는-확인을-받는다)을 따른다.
 
+#### 2026-12-18 개정 · 1·3절의 플러그인 화면 경로 선택 (#2662)
+
+기존 파일·폴더를 고를 때 열린 폴더는 즐겨찾기다. 기본값과 `scope:"opened"`는 첫 즐겨찾기에서 시작하며, 즐겨찾기가 없거나 `scope:"host"`이면 Host 시작 위치를 보여 준다. 명시한 시작 폴더가 우선한다. 탐색과 확정은 고정된 Host의 허용 범위를 따른다. 즐겨찾기 추가·제거·상위 폴더 흡수는 진행 중인 선택에 영향을 주지 않으며 선택한 위치를 자동 등록하지 않는다.
+
 ### 4. Workspace 파일이나 project 개념은 만들지 않는다
 
 - 폴더 목록을 plain-text 파일이나 `.litzio/` 설정으로 저장하지 않는다. Host endpoint, Host 상태, Core 의미, Markdown은 바뀌지 않는다.
 - CLI parity 대상이 아니다. 사이드바 폴더 목록은 interface 탐색 상태이며 문서 의미 operation이 아니다. headless에서는 파일 경로를 직접 지정한다.
 - HTTP Root는 계속 접근 경계다. 열어 둔 폴더 각각은 허용 Root나 그 하위여야 하며 Root를 합치거나 넓히지 않는다.
+- 2026-12-18 개정(#2662) — `plugins check-screen --file`의 접근 범위는 Host가 정한다. 창의 열린 폴더는 즐겨찾기이므로 목록이 비어 있어도 Host가 확인한 파일을 화면에 전달한다.
 
 ### 3·4절 개정 (2026-12-18) — 플러그인 화면의 명시적 문서 경로
 
@@ -193,3 +198,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 ## Amendment 2026-12-18 — 플러그인 화면의 파일과 비서 맥락 (#2662)
 
 §3–4의 열린 폴더 목록은 플러그인 화면이 `setCurrentFile`·`openScreen(file)`로 정하는 파일과 비서에게 보내는 보기 탭 파일의 범위가 아니다. 화면이 준 경로는 Host 절대 경로 형식과 화면의 고정 client로 받고, 파일을 관찰하거나 비서 맥락으로 보낼 때 Host가 파일 정책(수동 Host의 `--root`·운영자 허용 Root, 링크의 실제 목적지)을 확인한다. 비서에게는 활성 탭에서 Host가 확인한 파일만 보내며 본문 전달과 쓰기 허용은 바꾸지 않는다. 세부는 [화면이 다루는 파일](../design/plugin-screens-v1.md#화면이-다루는-파일-2236)을 따른다.
+
+## Amendment 2026-12-18 — 다른 이름으로 저장의 위치 (#2662)
+
+§3의 열린 폴더는 다른 이름으로 저장의 위치 후보다. 다른 Host 폴더는 폴더 선택기로 고르며 탐색기에 추가하지 않는다. 원본이나 대상이 열린 폴더 안에 있지 않아도 저장할 수 있으며, 대상은 Host의 경로 정책(고정 Root 포함)으로 확인한다. 저장한 사본은 열린 폴더 소속과 관계없이 원본 그룹이나 주 창에서 연다. 텍스트 Markdown의 같은 폴더 제한, 기존 파일을 덮어쓰지 않는 생성과 상대 참조가 대상 Root(대상을 담은 열린 폴더, 없으면 대상 폴더)를 벗어나는 저장의 거절은 [Save as 계약](../design/filesystem-host-boundary-v1.md#save-as-775)을 따른다.

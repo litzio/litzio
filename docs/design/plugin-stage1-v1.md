@@ -61,8 +61,9 @@
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| 즐겨찾기에서 Host 전체 허용 범위 탐색 | 0.61.0 | 기존 파일·폴더의 기본값과 `opened`로 즐겨찾기 밖을 선택하거나 즐겨찾기 변경 중에도 선택을 유지해야 하면 `--min-sdk 0.61.0` 이상으로 게시한다. |
 | 작업 막대 배지 | 0.60.0 | 선택 `PluginContext.setBadge`와 `PluginBadge`. 필수로 쓰면 `--min-sdk 0.60.0` 이상으로 게시한다. |
-| 화면 경로 선택 범위 | 0.59.0 | `pickPath`의 `scope?: "opened" \| "host"`. 기본은 열린 폴더이며 Host 범위는 기존 파일·폴더에만 쓴다. [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다. |
+| 화면 경로 선택 시작 위치 | 0.59.0 | `pickPath`의 `scope?: "opened" \| "host"`. 기본은 `opened`이며 Host 시작 위치를 지정하는 `host`는 기존 파일·폴더에만 쓴다. [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다. |
 | 화면 상태색·현재 항목·입력 | 0.58.0 | `ui.Status`의 tinted, `ui.ItemList.currentId`, `ui.Checkbox`와 `ui.Textarea`. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
 | 화면 항목 목록 | 0.11.0 | `ui.ItemList`와 타입. [공용 정보 부품](plugin-screens-v1.md#공용-정보-부품)을 따른다. |
 | 화면 머리 구역의 뒤로 가기 | 0.12.0 | `ui.ScreenLayout`의 `back`과 타입 `ScreenLayoutBack`. [머리 구역](plugin-screens-v1.md#머리-구역과-작업-흐름)을 따른다. |
@@ -437,7 +438,7 @@ HTTP·CLI JSON·비서 도구는 기존 `{errorKind,error,receipt}`를 유지하
 
 CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-screen`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. `screen`은 작업 하나를 불러오는 최소 예제이고 `chart`는 측정값을 그래프와 표로 보여 준다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. scope:folder 작업은 아직 지원하지 않는다. 비서용 제작 안내는 플러그인 기능이 있는 Host가 비서 작업 폴더에 두는 스킬 `.agents/skills/litzio-authoring/SKILL.md`이며(내용은 Host 배포물에 포함된 안내 하나에서 만든다), 메시지마다 붙이지 않고 플러그인을 만들거나 고치기 전에 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
 
-`litzio plugins check-screen <plugin> [--screen <screen>] [--file <path>] [--capture <path.png>] --host <origin> --json`은 [Host 작업 `plugins.check-screen` v1](http-host-v1.md#plugin-screen-check-2546)으로 사용자 창에서 [화면을 확인](plugin-screens-v1.md#화면-확인-2546)한다. 화면 ID 기본값은 `main`이다. 확인한 revision, 준비 상태와 오류를 반환한다. `--capture`를 주면 CLI가 PNG를 저장하고 경로·크기·테마 또는 저장하지 못한 이유를 함께 반환한다.
+`litzio plugins check-screen <plugin> [--screen <screen>] [--file <path>] [--capture <path.png>] --host <origin> --json`은 [Host 작업 `plugins.check-screen` v1](http-host-v1.md#plugin-screen-check-2546)으로 사용자 창에서 [화면을 확인](plugin-screens-v1.md#화면-확인-2546)한다. 화면 ID 기본값은 `main`이다. `--file`에는 열린 폴더와 관계없이 대상 Host에서 접근할 수 있는 기존 파일의 절대 경로를 준다. 확인한 revision, 준비 상태와 오류를 반환한다. `--capture`를 주면 CLI가 PNG를 저장하고 경로·크기·테마 또는 저장하지 못한 이유를 함께 반환한다.
 
 loopback(127.* 또는 ::1) HTTP Host는 listen 완료 후 해당 listener의 정규화된 origin을 비서 child의 `LITZIO_HOST_ORIGIN`으로 전달한다. 비서는 이를 `--host`에 명시한다. CLI의 필수 주소 검증·실패 시 재실행 금지는 유지한다. origin이 없는 환경에서는 부모의 값을 상속하지 않으며 주소가 없다고 보고하고 중단한다. 연결 수명은 [비서 계약](main-agent-v1.md)을 따른다.
 
