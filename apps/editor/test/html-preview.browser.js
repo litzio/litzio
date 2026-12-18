@@ -7,6 +7,8 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   const appUrl = page.url();
   const appOrigin = appUrl.split("/").slice(0, 3).join("/");
   const reportTab = page.getByRole("tab", { name: "converter-report.html", exact: true });
+  // Preview renewal timers start with the tab, so the clock can stand in for an expired scope later.
+  await page.clock.install();
   await page.getByRole("treeitem", { name: "converter-report.html", exact: true }).click();
   await expect(report.getByRole("heading", { name: "Converter validation", exact: true })).toBeVisible();
   const boundary = await report.locator("body").evaluate((_body, appOrigin) => {
@@ -93,4 +95,53 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
     await page.getByRole("tab", { name: "wiring.html", exact: true }).click();
     await page.screenshot({ path: "tmp/2115-html-preview/browser-relative-assets.png" });
   }
+  // Favorites do not own an open HTML tab (#2662): absorbing or removing its folder keeps the tab and its scope.
+  await reportTab.click();
+  const reportFrame = page.locator('iframe[title="converter-report.html"]');
+  const scoped = await reportFrame.getAttribute("src");
+  const separator = htmlPreviewFixture.folder.includes("\\") ? "\\" : "/";
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(htmlPreviewFixture.folder.slice(0, htmlPreviewFixture.folder.lastIndexOf(separator)));
+  await page.getByTestId("folder-open").click();
+  const parentSection = page.getByTestId("folder").filter({ has: page.getByRole("treeitem", { name: "html-preview", exact: true }) });
+  await expect(page.getByTestId("folder")).toHaveCount(1);
+  await expect(parentSection).toHaveCount(1);
+  await expect(reportFrame).toHaveAttribute("src", scoped);
+  await parentSection.getByRole("button", { name: "More actions", exact: true }).first().click();
+  await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
+  await expect(page.getByTestId("folder")).toHaveCount(0);
+  await expect(reportFrame).toHaveAttribute("src", scoped);
+  await expect(report.getByRole("heading", { name: "Updated converter validation" })).toBeVisible();
+  expect(await report.locator("body").evaluate(async () => (await fetch("./data.json")).status)).toBe(200);
+  // Outside every favorite, the entry file is checked when the window becomes active again.
+  htmlPreviewFixture.change("Validation after removal");
+  await expect.poll(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    return report.getByRole("heading", { name: "Validation after removal" }).isVisible();
+  }).toBe(true);
+  await page.getByRole("button", { name: "File actions", exact: true }).press("Enter");
+  await page.getByRole("menuitem", { name: "Reload", exact: true }).click();
+  await expect(report.getByRole("heading", { name: "Validation after removal" })).toBeVisible();
+  await page.getByRole("button", { name: "File actions", exact: true }).press("Enter");
+  const removedPopup = page.context().waitForEvent("page");
+  await page.getByRole("menuitem", { name: "Open in browser", exact: true }).click();
+  const removedExternal = await removedPopup;
+  try { await expect(removedExternal.getByRole("heading", { name: "Validation after removal" })).toBeVisible(); }
+  finally { await removedExternal.close(); }
+  // An expired scope is reopened for the same file by the next renewal.
+  await page.evaluate(id => fetch("/api/html-preview", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }),
+    scoped.split("//")[1].split(".")[0]);
+  await page.clock.fastForward(5 * 60_000);
+  await expect(reportFrame).not.toHaveAttribute("src", scoped);
+  await expect(report.getByRole("heading", { name: "Validation after removal" })).toBeVisible();
+  const renewed = await reportFrame.getAttribute("src");
+  await page.getByRole("button", { name: "Close converter-report.html", exact: true }).click();
+  await expect(reportFrame).toHaveCount(0);
+  const released = await page.context().newPage();
+  try {
+    const response = released.waitForEvent("response", response => response.url() === renewed);
+    await released.goto(renewed).catch(() => { /* An empty 404 becomes a browser error page. */ });
+    expect((await response).status()).toBe(404);
+  }
+  finally { await released.close(); }
 }
