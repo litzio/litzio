@@ -16,7 +16,7 @@ const revision = "a".repeat(64), path = "/example/report.md";
 export function DocumentViewExample() {
   const {t} = useTranslation();
   const stateLabels = {loading:t("Loading…"),ready:t("Ready"),error:t("Error"),"stale-target":t("The saved document has changed."),"target-not-found":t("Target not found. Check the target address or identifier.")};
-  const [reads, setReads] = useState(0), [extraFolder, setExtraFolder] = useState(false);
+  const [reads, setReads] = useState(0);
   // Content editing: Saves are acknowledged with a fresh synthetic revision and never stored;
   // reading again returns the original snapshot.
   const [editing, setEditing] = useState(false), [edit, setEdit] = useState<ScreenDocumentEditState>();
@@ -41,14 +41,13 @@ export function DocumentViewExample() {
     if (item && list.current) list.current.scrollTop = item.offsetTop;
   };
   const [state, setState] = useState<ScreenDocumentViewState>();
-  return <DocumentViewScope.Provider value={{ client, roots: extraFolder ? ["/example", "/unrelated"] : ["/example"] }}>
+  return <DocumentViewScope.Provider value={{ client }}>
     <div className="task-surface gallery-document-view"><ScreenFrame title="Document view">
     <ui.ScreenLayout fillHeight={fillHeight} actions={<ui.Button aria-pressed={fillHeight} onClick={() => setFillHeight(value => !value)}>Fill available height</ui.Button>} description="Synthetic saved snapshot. The application renderer owns text, tables, equations and references.">
       <ui.Toolbar><ui.Button variant="outline" onClick={() => setScale(value => value === 1 ? 0.5 : 1)}>Scale {scale}</ui.Button><ui.Button variant="outline" onClick={() => setStale(value => !value)}>Toggle stale target</ui.Button>
         <ui.Button variant="outline" onClick={() => setReload(value => value + 1)}>Read again</ui.Button>
         <ui.Button variant="outline" onClick={() => { setFollowing(undefined); setColumn(value => 11-value); }}>Select other cell</ui.Button>
         <ui.Button variant="outline" onClick={() => setNarrow(value => !value)}>Toggle preview width</ui.Button>
-        <ui.Button variant="outline" aria-pressed={extraFolder} onClick={() => setExtraFolder(value => !value)}>Toggle unrelated folder</ui.Button>
         <ui.Button variant="outline" aria-pressed={editing} onClick={() => setEditing(value => !value)}>Edit content</ui.Button>
         {editing && edit ? <ui.Status variant="plain" tone={edit.state === "clean" ? "ok" : edit.state === "saving" ? "progress" : edit.state === "unsaved" ? "neutral" : "warning"} label={{ clean: "Saved", unsaved: "Unsaved changes", saving: "Saving", failed: "Not saved", conflict: "Changed elsewhere" }[edit.state]} /> : null}
         <span aria-label="Document reads">{reads}</span><ui.Status variant="plain" tone={state?.state === "ready" ? "ok" : state?.state === "loading" ? "progress" : "warning"} label={state ? stateLabels[state.state] : t("Ready")} /></ui.Toolbar>
@@ -134,7 +133,7 @@ export function LinkedDocumentViewExample() {
     return [item, { ...item, id: "2-detail", label: korean ? "원본 구역 2 상세" : "Source section 2 detail",
       boxes: [{ ...box, top: top + 2 * branchPitch }] }];
   }), [sample, korean, inset, inlineInset, pitch, width, height, branches, branchPitch]);
-  return <DocumentViewScope.Provider value={{ client: sample.client, roots: ["/example"] }}>
+  return <DocumentViewScope.Provider value={{ client: sample.client }}>
     <div className="task-surface gallery-document-view" data-visible-block-reports={visibleBlockReports}><ScreenFrame title={korean ? "문서 블록 대조" : "Linked document view"}>
     <ui.ScreenLayout fillHeight={fillHeight} actions={<ui.Button aria-pressed={fillHeight} onClick={() => setFillHeight(value => !value)}>
       {korean ? "남은 높이 채우기" : "Fill available height"}

@@ -1046,6 +1046,6 @@ function fullAccessRejected(message: string): boolean {
 }
 function permissionError(message: string): string {
   return fullAccessRejected(message)
-    ? "Your organization does not allow Full access. Choose Opened folders or Read-only and send again."
+    ? "Your organization does not allow Full access. Choose Favorite folders only or Read-only and send again."
     : message;
 }

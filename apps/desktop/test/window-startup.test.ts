@@ -17,7 +17,8 @@ import * as detachedWindows from "../src/detached-windows.ts";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 import * as daemonLog from "../../editor/server/daemon-log.ts";
 import { loginSettings } from "../src/login-settings.ts";
-import { ExplorerFolders } from "../src/explorer.ts";
+import { listFolder } from "../../editor/server/document-reader.ts";
+import { revealInExplorer } from "../src/explorer.ts";
 import { INSTALLATION_CLOSE_MESSAGE } from "../src/installation-lifecycle.ts";
 import { brand } from "../../../brand.ts";
 
@@ -184,13 +185,19 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       async check() { daemonCalls.push("check"); if (this.checkError) throw new Error(this.checkError); } async stopExplicitly() { daemonCalls.push("stop"); }
     } },
     "../../editor/server/daemon-log.ts": daemonLog,
-    "../../editor/server/daemon-state.ts": { daemonPort, async daemonRpc(record: { instanceId: string }, route: string) {
-      if (route.startsWith("/api/folder?")) return options.listFolder?.(new URL(route, "http://localhost").searchParams.get("root")!);
+    "../../editor/server/daemon-state.ts": { daemonPort, async daemonRpc(record: { instanceId: string }, route: string, _body?: unknown, headers?: { instanceId?: string }) {
+      if (route.startsWith("/api/folder?")) {
+        assert.equal(headers?.instanceId, record.instanceId);
+        const root = new URL(route, "http://localhost").searchParams.get("root")!;
+        const result = listFolder(root);
+        await options.listFolder?.(root);
+        return result;
+      }
       if (route === "/daemon/plugin-source-folder") return { directory: pluginSourceFolder, instanceId: options.pluginFolderInstance ?? record.instanceId };
       return { same: true };
     }, processStart: () => "fixture-parent", processStartAsync: async () => "fixture-parent" },
     "./login-settings.ts": { loginSettings },
-    "./explorer.ts": { ExplorerFolders },
+    "./explorer.ts": { revealInExplorer },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
     "./first-document.ts": { firstDocument() {} },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", seenUpdate: null, backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
@@ -652,71 +659,53 @@ test("only the primary window's own main frame can request a plugin screen captu
   assert.deepEqual(await h.invoke(channel, [bounds]), { target: h.window, bounds });
 });
 
-test("Explorer IPC rejects untrusted senders and invalid roots/paths through main's real wiring", async () => {
+test("Explorer IPC accepts a document without favorites only from the primary main frame", async () => {
   const h = await start();
-  for (const channel of ["desktop:opened-folders", "desktop:open-folder", "desktop:show-file"]) {
-    assert.throws(() => h.invoke(channel, [null], false), /Untrusted sender/);
-  }
-  await assert.rejects(async () => h.invoke("desktop:opened-folders", [[null]]), /Invalid folders/);
-  await assert.rejects(async () => h.invoke("desktop:open-folder", [null]), /Invalid local folder path/);
-
-  const file = realpathSync(main);
+  const popup = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!;
+  const file = realpathSync.native(main);
   const root = path.dirname(file);
+  for (const channel of ["desktop:open-folder", "desktop:show-file"]) {
+    assert.throws(() => h.invoke(channel, [file], false), /Untrusted sender/);
+    assert.throws(() => h.invoke(channel, [file], true, popup.child), /Untrusted sender/);
+  }
+  await assert.rejects(async () => h.invoke("desktop:open-folder", [null]), /Invalid local folder path/);
   const show = async (value: unknown) => h.invoke("desktop:show-file", [value]);
-  await assert.rejects(show(file), /outside/);
-  await h.invoke("desktop:opened-folders", [[root]]);
-  for (const invalid of [null, "relative", "//server/share/file", root, realpathSync(new URL(import.meta.url)), file + ":stream"]) {
+  for (const invalid of [null, "relative", "//server/share/file", root, file + ":stream"]) {
     await assert.rejects(show(invalid));
   }
   await show(file);
   assert.deepEqual(h.shown, [file]);
   assert.deepEqual(h.opened, []);
-  await h.invoke("desktop:opened-folders", [[]]);
-  await assert.rejects(show(file), /outside/);
 });
 
-test("Explorer replaces previous grants with only successful listings and can recover after disconnection", async () => {
-  const root = path.dirname(realpathSync(main));
-  const other = path.dirname(realpathSync(new URL(import.meta.url)));
-  const failed = new Set<string>();
+test("Explorer never dispatches a stale listing after a newer request, navigation or daemon change", async () => {
+  const file = realpathSync.native(main);
+  const root = path.dirname(file);
+  let begin!: () => void, finish!: () => void;
+  const started = new Promise<void>(resolve => { begin = resolve; });
+  const release = new Promise<void>(resolve => { finish = resolve; });
+  let first = true;
   const h = await start({ async listFolder(folder) {
-    if (failed.has(folder)) throw new Error("Listing failed");
+    assert.equal(folder, root);
+    if (first) { first = false; begin(); await release; }
   } });
-  const sync = async () => h.invoke("desktop:opened-folders", [[root, other]]);
-  const open = async (folder: string) => h.invoke("desktop:open-folder", [folder]);
+  const pending = Promise.resolve(h.invoke("desktop:show-file", [file]));
+  await started;
+  await h.invoke("desktop:open-folder", [root]);
+  finish();
+  await assert.rejects(pending, /Stale/);
+  assert.deepEqual(h.opened, [root]);
+  assert.deepEqual(h.shown, []);
 
-  await sync();
-  await open(root);
-  failed.add(root);
-  await sync();
-  await assert.rejects(open(root), /outside/);
-  await open(other);
-
-  failed.add(other);
-  await assert.rejects(sync(), /Listing failed/);
-  await assert.rejects(open(other), /outside/);
-  failed.clear();
-  await sync();
-  await open(other);
-});
-
-test("a superseded Explorer sync stops listing and cannot replace newer grants", async () => {
-  const root = path.dirname(realpathSync(main));
-  const other = path.dirname(realpathSync(new URL(import.meta.url)));
-  const calls: string[] = [];
-  let release!: () => void;
-  const pending = new Promise<void>(resolve => { release = resolve; });
-  const h = await start({ async listFolder(folder) {
-    calls.push(folder);
-    if (folder === root) await pending;
-  } });
-  const first = h.invoke("desktop:opened-folders", [[root, other]]);
-  await h.invoke("desktop:opened-folders", [[other]]);
-  release();
-  await first;
-  assert.deepEqual(calls, [root, other]);
-  await h.invoke("desktop:open-folder", [other]);
-  await assert.rejects(async () => h.invoke("desktop:open-folder", [root]), /outside/);
+  for (const change of ["navigate", "reconnect", "refuse"]) {
+    const other = await start({ async listFolder() {
+      if (change === "refuse") throw new Error("Listing failed");
+      if (change === "navigate") other.window.webContents.emit("did-start-navigation", {}, DESKTOP_ENTRY, false, true);
+      else other.daemons[0].record = { ...other.daemons[0].record, instanceId: "new" };
+    } });
+    await assert.rejects(async () => other.invoke("desktop:show-file", [file]), change === "refuse" ? /Listing failed/ : /Stale/);
+    assert.deepEqual(other.shown, []);
+  }
 });
 
 test("log folder IPC creates and opens only main's fixed directory and reports failure", async () => {

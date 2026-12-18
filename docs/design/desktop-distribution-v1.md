@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-14 — 공개 Stable/Beta와 업데이트 harness의 출발본·목표본을 대조했다. 실제 GitHub 설치·업데이트는 미실행·미검증이다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았다.
 - Log-folder access: 2026-10-29 (#712; [Host-only diagnostics](#log-folder-and-process-diagnostics-712)).
 - Authority: [ADR-0004](../adr/0004-desktop-host-distribution.md); document semantics and Save remain owned by [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md), [Filesystem Host](filesystem-host-boundary-v1.md) and [Editing session](editing-session-save-v1.md).
 - Scope: Windows x64 per-user Electron/NSIS app, Stable/Beta updates and local/CI packaging. Publication requires an owner-authorized release and manual workflow dispatch from main; no separate environment approval is required after validation succeeds.
@@ -108,7 +108,7 @@ cases run on selected PRs and full main fallback. Native tray visuals, actual El
 logout acceptance are not established by unit ports; no packaged Desktop, Edge or fresh profile
 is launched locally.
 
-The existing single Desktop instance, native exit protection, folder picker and Explorer integration remain. Folder selection has no Root-registration step. Before granting Explorer capability, main asks the connected daemon to validate the supplied opened-root listing and pins it through existing `RootAccess`. IPC accepts the exact bundled `litzio://app` origin in the primary window's main frame and in detached windows' main frames for their permitted methods. Browser links leave through the system browser. The bridge exposes startup file/sample paths. For [plugin screen checks](plugin-screens-v1.md#화면-확인-2546), only the trusted primary main frame may request a capture of its own tab body. Main validates a finite, positive-area rectangle inside the content bounds, converts CSS pixels to device-independent coordinates using page zoom, and lets Electron apply display scaling. The PNG is reduced proportionally to at most 2,000 pixels on its longer side. Document writes use the Host.
+The existing single Desktop instance, native exit protection, folder picker and Explorer integration remain. Folder selection has no Root-registration step. Main validates each [Explorer target](#open-folders-in-file-explorer-487) independently of favorites. IPC accepts the exact bundled `litzio://app` origin in the primary window's main frame and in detached windows' main frames for their permitted methods. Browser links leave through the system browser. The bridge exposes startup file/sample paths. For [plugin screen checks](plugin-screens-v1.md#화면-확인-2546), only the trusted primary main frame may request a capture of its own tab body. Main validates a finite, positive-area rectangle inside the content bounds, converts CSS pixels to device-independent coordinates using page zoom, and lets Electron apply display scaling. The PNG is reduced proportionally to at most 2,000 pixels on its longer side. Document writes use the Host.
 
 ### Detached document windows (#2221)
 
@@ -202,20 +202,23 @@ would be needed to restore that specific coverage without redistributing a withd
 ## Open folders in File Explorer (#487)
 
 The Desktop preload exposes `openFolderInExplorer` for roots and child folders and
-`showFileInExplorer` for file rows. Both commands use **Open in File Explorer** /
-**파일 탐색기에서 열기**. Vite and HTTP omit these commands. Before either call, the
-renderer synchronizes its currently opened roots with `setOpenedFolders`.
+`showFileInExplorer` for file rows and the active Markdown or text document in a group.
+Both use **Open in File Explorer** / **파일 탐색기에서 열기** in the primary window.
+Vite and HTTP omit these commands.
 
-Main's trusted top-frame IPC wrapper protects all three calls. Main verifies shared
-daemon root listings individually. Each sync replaces the active set with eligible
-local roots verified in that sync. If every listing fails, main clears the set
-and reports the first error. A newer sync supersedes the previous one, which
-stops after its in-flight listing and cannot publish its results. Closing a section removes
-its root from the active set. Pinned `RootAccess` checks root identity and requires
-both the requested and canonical paths to be inside the same opened root. Missing
-targets, UNC/device paths, alternate data streams and escaping links are refused.
+Main accepts only the primary window's bundled main frame. Each request requires
+an absolute local path. Windows rejects UNC/device paths and alternate data streams.
+PowerShell checks only the drive type. Main uses Node to reject junctions and symbolic
+links before descending and refuses a real path that differs from the requested path.
+A Cloud Files placeholder such as a OneDrive folder can carry the reparse attribute
+and still resolve to the same local path. Main checks the type and physical
+identity of the target and its ancestors before and after the connected
+daemon lists the directory (the parent for a file). The requested directory and its
+physical ID must match the reply. A newer request, navigation, renderer loss or
+connection change invalidates pending work. No favorite membership is required.
 
-Main passes an existing local directory's canonical path to `shell.openPath`.
+Main rechecks directory type and identity immediately before passing the canonical
+path to `shell.openPath`. The OS consumes the path separately from this check.
 For a regular file it passes the canonical path to `shell.showItemInFolder` to
 select the file in its containing folder without executing it. Rejected calls
 and folder-open error strings produce localized, target-specific Editor notices.

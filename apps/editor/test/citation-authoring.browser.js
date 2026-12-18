@@ -200,21 +200,26 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
   const codeCenter = page.getByRole('dialog', { name: 'Command center', exact: true });
   const codeBox = await code.boundingBox();
   assert(codeBox, 'The focus regression code block is visible');
-  let clickAtCenter = true;
   for (const holdCheck of [false, true]) {
-    const clickAges = [];
-    let clickedCaret;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      await editor.evaluate(element => {
-        const probe = window.codeFocusProbe = { events: new AbortController() };
-        element.addEventListener('pointerdown', () => { probe.clicked = performance.now(); }, { signal: probe.events.signal });
-        element.addEventListener('keydown', event => {
-          if ((event.ctrlKey || event.metaKey) && event.key === '/') probe.openClickAge = performance.now() - probe.clicked;
-        }, { signal: probe.events.signal });
-      });
-      // Separate consecutive clicks so ProseMirror does not interpret a retry as a multi-click.
-      await code.click(clickAtCenter ? undefined : { position: { x: codeBox.width / 2 + 16, y: codeBox.height / 2 } });
-      clickAtCenter = !clickAtCenter;
+    await editor.evaluate(element => {
+      const probe = window.codeFocusProbe = { events: new AbortController(), now: Date.now };
+      // #542 exercises ProseMirror's recent-click branch, not runner speed. Only freeze
+      // Date.now from the real pointerdown through focus return. Timers and frames stay live.
+      element.addEventListener('pointerdown', () => {
+        probe.clicked = performance.now();
+        const time = Date.now();
+        Date.now = () => time;
+      }, { once: true, signal: probe.events.signal });
+      element.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key === '/') {
+          probe.openClickAge = performance.now() - probe.clicked;
+          probe.shortcutAge = Date.now() - element.editor.view.input.lastClick.time;
+        }
+      }, { signal: probe.events.signal });
+    });
+    try {
+      // Separate the two real clicks so ProseMirror does not treat them as a double-click.
+      await code.click(holdCheck ? { position: { x: codeBox.width / 2 + 16, y: codeBox.height / 2 } } : undefined);
       const alignedCaret = await page.waitForFunction(() => {
         const e = document.querySelector('[data-document-tab][data-active=true] .document-editor').editor;
         const native = getSelection();
@@ -224,80 +229,68 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
       });
       // The readiness probe already captured the caret. Read its value after dispatching the shortcut.
       await page.keyboard.press('ControlOrMeta+/');
-      const { position } = await alignedCaret.jsonValue();
+      const { position: clickedCaret } = await alignedCaret.jsonValue();
       await alignedCaret.dispose();
       await codeCenter.getByRole('combobox').waitFor();
-      const age = await page.evaluate(() => window.codeFocusProbe.openClickAge);
-      assert(Number.isFinite(age), 'Code focus regression did not record the click and shortcut');
-      clickAges.push(age);
-      if (age < 300) {
-        clickedCaret = position;
-        break;
-      }
-
-      // An out-of-window shortcut cannot exercise this regression.
-      await page.evaluate(() => window.codeFocusProbe.events.abort());
-      await page.keyboard.press('Escape');
-      await codeCenter.waitFor({ state: 'detached' });
-      await waitForEditorFocus(page);
-    }
-    assert(clickedCaret !== undefined,
-      'Code focus regression missed the upstream 300ms click window on all attempts (held check: ' +
-      holdCheck + ', pointerdown -> Ctrl+/ ms: ' + clickAges.join(', ') + ')');
-    await editor.evaluate(element => {
-      const view = element.editor.view, probe = window.codeFocusProbe;
-      const snapshot = () => {
-        const native = getSelection(), selection = view.state.selection;
-        return { from: selection.from, to: selection.to, parent: selection.$from.parent.type.name,
-          native: native.isCollapsed && view.dom.contains(native.anchorNode)
-            ? view.posAtDOM(native.anchorNode, native.anchorOffset) : null };
-      };
-      let focusEvent;
-      // ProseMirror registered its non-capture listener when creating this view.
-      // Capture precedes it; our later non-capture listener follows it at the same target.
-      view.dom.addEventListener('focus', event => {
-        focusEvent = event;
-        probe.beforeFocus = snapshot();
-      }, { capture: true, once: true, signal: probe.events.signal });
-      view.dom.addEventListener('focus', event => {
-        probe.sameFocusEvent = event === focusEvent;
-        probe.afterFocus = snapshot();
-      }, { once: true, signal: probe.events.signal });
-    });
-    if (holdCheck) await page.evaluate(() => {
-      const schedule = window.setTimeout;
-      window.codeFocusProbe.restore = () => { window.setTimeout = schedule; };
-      window.setTimeout = (callback, ms, ...args) => {
-        if (ms === 20 && String(callback).includes('selectionToDOM')) {
-          window.codeFocusProbe.check = callback;
-          return 0;
-        }
-        return schedule(callback, ms, ...args);
-      };
-    });
-    try {
+      await editor.evaluate(element => {
+        const view = element.editor.view, probe = window.codeFocusProbe;
+        const snapshot = () => {
+          const native = getSelection(), selection = view.state.selection;
+          return { from: selection.from, to: selection.to, parent: selection.$from.parent.type.name,
+            native: native.isCollapsed && view.dom.contains(native.anchorNode)
+              ? view.posAtDOM(native.anchorNode, native.anchorOffset) : null };
+        };
+        let focusEvent;
+        // ProseMirror registered its non-capture listener when creating this view.
+        // Capture precedes it; our later non-capture listener follows it at the same target.
+        view.dom.addEventListener('focus', event => {
+          focusEvent = event;
+          probe.focusAge = Date.now() - view.input.lastClick.time;
+          probe.beforeFocus = snapshot();
+        }, { capture: true, once: true, signal: probe.events.signal });
+        view.dom.addEventListener('focus', event => {
+          probe.sameFocusEvent = event === focusEvent;
+          probe.afterFocus = snapshot();
+        }, { once: true, signal: probe.events.signal });
+      });
+      if (holdCheck) await page.evaluate(() => {
+        const schedule = window.setTimeout;
+        window.codeFocusProbe.restore = () => { window.setTimeout = schedule; };
+        window.setTimeout = (callback, ms, ...args) => {
+          if (ms === 20 && String(callback).includes('selectionToDOM')) {
+            window.codeFocusProbe.check = callback;
+            return 0;
+          }
+          return schedule(callback, ms, ...args);
+        };
+      });
       await page.keyboard.press('Escape');
       await codeCenter.waitFor({ state: 'detached' });
       await waitForEditorFocus(page);
       const returned = await editor.evaluate((element, clickedCaret) => {
         const e = element.editor, native = getSelection();
         const probe = window.codeFocusProbe;
-        return { openClickAge: probe.openClickAge, clickedCaret,
+        Date.now = probe.now;
+        return { openClickAge: probe.openClickAge, shortcutAge: probe.shortcutAge, focusAge: probe.focusAge, clickedCaret,
           beforeFocus: probe.beforeFocus, afterFocus: probe.afterFocus, sameFocusEvent: probe.sameFocusEvent,
           retained: e.state.selection.from === clickedCaret && native.isCollapsed &&
             e.view.dom.contains(native.anchorNode) && e.view.posAtDOM(native.anchorNode, native.anchorOffset) === clickedCaret,
           checkHeld: typeof window.codeFocusProbe.check === 'function' };
       }, clickedCaret);
+      assert(Number.isFinite(returned.openClickAge) && returned.shortcutAge >= 0 && returned.shortcutAge < 300 &&
+        returned.focusAge >= 0 && returned.focusAge < 300,
+        'The real click must still be recent at shortcut and focus return: ' + JSON.stringify(returned));
       await page.keyboard.type(' /');
       const typed = await editor.evaluate(element => ({
         parent: element.editor.state.selection.$from.parent.type.name,
         text: element.editor.state.selection.$from.parent.textContent,
       }));
       const menus = await page.getByRole('menu', { name: 'Insert block', exact: true }).count();
-      codeFocusCases.push({ holdCheck, clickAges, ...returned, ...typed, menus });
+      codeFocusCases.push({ holdCheck, ...returned, ...typed, menus });
     } finally {
       await page.evaluate(() => {
         const probe = window.codeFocusProbe;
+        Date.now = probe.now;
         probe.events.abort();
         probe.restore?.();
         probe.check?.();

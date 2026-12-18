@@ -73,6 +73,8 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
   let context: BrowserContext | undefined;
   const processes: number[] = [];
   const launch = async (startupPath?: string) => {
+    // crash() releases the context only after both close and the owned process exit checks.
+    expect(context).toBeUndefined();
     context = await chromium.launchPersistentContext(profile, {
       ...(process.platform === "win32" ? { channel: "chrome" } : {}), headless: true, reducedMotion: info.project.use.reducedMotion,
     });
@@ -93,7 +95,7 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
       const bridge = window as unknown as { testStopDaemon(): Promise<boolean>; testReconnectDaemon(): Promise<void>; testCheckDaemon(): Promise<void> };
       window.litzioDesktop = {
         reportPendingWork: () => {},
-        startup: async () => ({}), setTheme: async () => false, setWindowBackground: async () => {}, setOpenedFolders: async () => {},
+        startup: async () => ({}), setTheme: async () => false, setWindowBackground: async () => {},
         info: async () => ({ version: "test", channel: "stable", updatesSupported: false, update: { phase: "idle" }, seenUpdate: null }),
         onUpdateState: () => () => {}, onRestartCheck: () => () => {},
         stopDaemon: () => bridge.testStopDaemon(), hostConnection: async () => ({url:location.origin, productVersion:"test", desktopVersion:"test"}), reconnectDaemon: async () => { await bridge.testReconnectDaemon(); return {url:location.origin, productVersion:"test", desktopVersion:"test"}; }, checkDaemon: () => bridge.testCheckDaemon(),
@@ -103,7 +105,8 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
     const pid = processInfo.find(p => p.type === "browser")!.id;
     expect(pid).toBeGreaterThan(0);
-    expect(processes).not.toContain(pid);
+    // Require a new PID on each restart. Windows can recycle the first PID on the third launch.
+    expect(pid).not.toBe(processes.at(-1));
     processes.push(pid);
     await cdp.detach();
     const page = await context.newPage();

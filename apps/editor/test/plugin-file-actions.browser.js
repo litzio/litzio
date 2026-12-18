@@ -352,7 +352,16 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await renameFile("Proposal-2236.DOCX", "Proposal");
   await expect(viewed).toHaveText("Proposal.DOCX");
   await workspace.getByRole("button", { name: "Work on relative path", exact: true }).click();
-  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Choose a file inside this screen's opened folders.");
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("Use an absolute file path on this screen's Host.");
+  // #2662: an absolute path is accepted, but the Host refuses to observe a file outside its --root, so it is never read.
+  const outside = pluginFixture.fileActions.outsideRoot;
+  const refused = page.waitForResponse(response => response.status() === 403 && response.url().includes("/api/folder-version?") &&
+    decodeURIComponent(response.url().replaceAll("+", " ")).includes(JSON.stringify(outside)));
+  await workspace.getByRole("button", { name: "Work outside the Host root", exact: true }).click();
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("");
+  await refused;
+  await expect(viewed).toHaveText("No file opened");
+  expect(await sendViewed()).toBeUndefined();
   await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
   await expect(viewed).toHaveText("Preview.pdf");
   expect(await sendViewed()).toEqual({ path: pdfPath });
@@ -361,23 +370,39 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await csv.click();
   await expect(tab("Sample.csv")).toHaveAttribute("aria-selected", "true");
   await expect(viewed).toHaveText("Sample.csv");
-  expect(await sendViewed()).toEqual({ path: await csv.getAttribute("data-path") });
+  const csvPath = await csv.getAttribute("data-path");
+  expect(await sendViewed()).toEqual({ path: csvPath });
   await screenTab("Proposal.DOCX").click();
-  // A closed folder's file is neither shown nor sent; reopening the folder brings the tab's file back.
+  // #2662: opened folders are favorites, so closing the folder keeps the files the Host still allows.
   const folderSection = page.locator(`[data-testid="folder"][data-root=${JSON.stringify(folder)}]`);
-  await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
-  await action("Close folder").click();
-  await folderSection.waitFor({ state: "hidden" });
+  const closeFolder = async () => {
+    await folderSection.getByRole("button", { name: "More actions", exact: true }).click();
+    await action("Close folder").click();
+    await folderSection.waitFor({ state: "hidden" });
+  };
+  const restoreFolder = async () => {
+    await openFolderPicker(page);
+    await page.getByTestId("folder-path").fill(folder);
+    await page.getByTestId("folder-open").click();
+    // The tree can render while the closing picker still blocks Ctrl+/.
+    await expect(page.getByTestId("folder-open")).toHaveCount(0);
+    await expect(pdf).toBeVisible();
+  };
+  await closeFolder();
+  await expect(viewed).toHaveText("Preview.pdf");
+  expect(await sendViewed()).toEqual({ path: pdfPath });
+  // With no opened folder at all, the screen can still choose a file the Host allows.
+  await expect(page.locator('[data-testid="folder"]')).toHaveCount(0);
+  await workspace.getByRole("button", { name: "Work outside the Host root", exact: true }).click();
   await expect(viewed).toHaveText("No file opened");
-  expect(await sendViewed()).toBeUndefined();
+  await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("");
+  await expect(viewed).toHaveText("Preview.pdf");
   await tab("Sample.csv").click();
-  await expect(viewed).toHaveText("No file opened");
-  expect(await sendViewed()).toBeUndefined();
+  await expect(viewed).toHaveText("Sample.csv");
+  expect(await sendViewed()).toEqual({ path: csvPath });
   await screenTab("Proposal.DOCX").click();
-  await openFolderPicker(page);
-  await page.getByTestId("folder-path").fill(folder);
-  await page.getByTestId("folder-open").click();
-  await expect(pdf).toBeVisible();
+  await restoreFolder();
   await expect(viewed).toHaveText("Preview.pdf");
   await tab("Sample.csv").click();
   await expect(viewed).toHaveText("Sample.csv");
@@ -414,8 +439,26 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await page.keyboard.press("Escape");
   await expect(choices).toHaveCount(0);
   await expect(message).toBeFocused();
+  const messagePath = await message.getAttribute("data-path");
+  // A modal blocks pointer input to Explorer. Deliver the independent folder action directly.
+  const removeBehindDialog = async dialog => {
+    await expect(dialog).toBeVisible();
+    await folderSection.locator("[data-folder-menu]").dispatchEvent("click");
+    await page.getByRole("menuitem", { name: "Close folder", includeHidden: true }).dispatchEvent("click");
+    await expect(folderSection).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  };
+  await plainSvg.click();
+  await removeBehindDialog(chooser("Plain.svg"));
+  await expect(chooser("Plain.svg").getByRole("img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chooser("Plain.svg")).toHaveCount(0);
+  await restoreFolder();
   await message.press("Space");
+  await removeBehindDialog(choices);
+  const checked = page.waitForResponse(response => response.url().includes("/api/folder?") && response.ok());
   await choices.getByRole("button", { name: "Message viewer · Inspect message", exact: true }).click();
+  await checked;
   await expect(output).toHaveText("Message.eml");
   await expect(screenTab("Message viewer · Message.eml")).toHaveAttribute("aria-selected", "true");
 
@@ -423,9 +466,22 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await closeTab("Preview.pdf");
   await closeTab("Message viewer · Message.eml", true);
 
-  await (await reopenCommand()).click();
-  await expect(output).toHaveAttribute("title", await message.getAttribute("data-path"));
+  await restoreFolder();
+  const pending = Promise.withResolvers();
+  const parentListing = /\/api\/folder\?(?!.*background=)/;
+  await page.route(parentListing, async route => {
+    await pending.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    const listing = page.waitForRequest(parentListing);
+    await (await reopenCommand()).click();
+    await listing;
+    await closeFolder();
+  } finally { pending.resolve(); }
+  await expect(output).toHaveAttribute("title", messagePath);
   await expect(screenTab("Message viewer · Message.eml")).toHaveAttribute("aria-selected", "true");
+  await restoreFolder();
   await (await reopenCommand()).click();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".pdf-viewer .textLayer").first().getByText("Selectable PDF text", { exact: true })).toBeVisible();

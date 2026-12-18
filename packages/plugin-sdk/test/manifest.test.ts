@@ -245,6 +245,8 @@ test('SDK advertises the feedback parts and uses public error messages in screen
   assert.ok('Textarea' in sdk.SCREEN_UI);
   assert.match(sdk.SCREEN_UI.Status, /tinted/);
   assert.match(sdk.SCREEN_UI.ItemList, /currentId/);
+  // The view takes any path its Host allows; the opened folders are not its scope (#2662).
+  assert.match(sdk.SCREEN_UI.DocumentView, /^path:string absolute path the screen's fixed Host allows/);
   assert.ok('FieldError' in sdk.SCREEN_UI);
   assert.ok('InPlaceStatus' in sdk.SCREEN_UI);
   assert.ok('Notifications' in sdk.SCREEN_UI);

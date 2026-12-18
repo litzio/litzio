@@ -510,9 +510,9 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   }
   if (!screenshots) {
     watchFiles = true;
-    const checkScreen = async (capture = false) => {
+    const checkScreen = async (capture = false, file) => {
       const result = await page.request.post(probeOrigin + '/api/plugin-screens', {
-        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code', ...(capture ? {capture} : {})},
+        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code', file, ...(capture ? {capture} : {})},
       });
       const reply = await result.json();
       expect(reply).toMatchObject({plugin:'fixture.code',screen:'main',settled:true,
@@ -603,6 +603,17 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(hiddenRange).toHaveText('Default');
       await expect(activeRange).toHaveText('Default');
       await expect(ranges(child)).toHaveText('Default');
+      const folder = page.getByTestId('folder');
+      const rootPath = await folder.getAttribute('data-root');
+      await folder.locator('[data-folder-menu]').click();
+      await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
+      await expect(folder).toHaveCount(0);
+      // No tree in either window. A refused path must not suppress revisions or signals.
+      await page.route('**/api/folder-version?**', refuseReview);
+      const outside = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,29\n');
+      await page.waitForResponse(response => response.url().includes('screenSignals=') && response.status() === 403);
+      await expect(visibleStatus(child)).toHaveAttribute('data-revision',outside);
+      await expect(status(page).filter({visible:false})).toHaveAttribute('data-revision',outside);
       expect(pluginFixture.updateMeasurementView(32).receipt.outcome).toBe('success');
       await expect(hiddenRange).toHaveText('32');
       await expect(activeRange).toHaveText('32');
@@ -610,9 +621,27 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await expect(hiddenRange).toHaveAttribute('data-signals','1');
       await expect(activeRange).toHaveAttribute('data-signals','1');
       await expect(ranges(child)).toHaveAttribute('data-signals','1');
+      await page.unroute('**/api/folder-version?**', refuseReview);
+      // Hold a real revision response until its tab is gone. The next poll must drop that path.
+      const stale = Promise.withResolvers();
+      const poll = /\/api\/folder-version\?.*measurements\.CSV/;
+      await page.route(poll, async route => {
+        pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,31\n');
+        const response = await route.fetch();
+        stale.resolve({route,response});
+      }, {times:1});
+      const {route,response} = await stale.promise;
       await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
-      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
+      const following = page.waitForRequest(request => request.url().includes('screenSignals='));
+      await route.fulfill({response});
+      expect((await following).url()).not.toContain('measurements.CSV');
+      await expect(status(page)).toHaveCount(1);
+      const next = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
+      await expect(visibleStatus(child)).toHaveAttribute('data-revision',next);
       await expect(visibleStatus(child)).toHaveText('Changed');
+      await openFolderPicker(page);
+      await page.getByTestId('folder-path').fill(rootPath);
+      await page.getByTestId('folder-open').click();
       await row('measurements.CSV').click({button:'right'});
       await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
       const name = page.getByTestId('sidebar').getByRole('textbox',{name:'File name',exact:true});
@@ -650,13 +679,26 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         {kind:'invoke',operation:'update-view',message:expect.stringMatching(/^Invalid operation input/)},
       ]));
       expect(JSON.stringify(again)).not.toContain('not in report');
-      expect(pluginFixture.installMeasurementScreen(`export default function Screen(){throw new Error('Fixture screen failure after install')}`).receipt.outcome).toBe('success');
+      expect(pluginFixture.installMeasurementScreen(`export default function Screen({React,fileOpen}) {
+        if (fileOpen) return React.createElement('output',{'aria-label':'Checked file'},fileOpen.path);
+        throw new Error('Fixture screen failure after install');
+      }`).receipt.outcome).toBe('success');
       const changed = await checkScreen(true);
       expect(changed.capture.unavailable).toBe('not_desktop');
       expect(changed.revision).not.toBe(first.revision);
       expect(changed.errors).toEqual([{kind:'render',message:'Fixture screen failure after install'}]);
       await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
       await page.getByRole('button',{name:'Close a.md',exact:true}).click();
+      await page.locator('.sidebar').getByRole('button',{name:'More actions',exact:true}).first().click();
+      await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
+      await expect(page.locator('.sidebar-folder-header')).toHaveCount(0);
+      const targeted = await checkScreen(false, pluginFixture.measurementPath);
+      expect(targeted.errors).toEqual([]);
+      expect(targeted.capture).toBeUndefined();
+      const checkedFile = page.getByLabel('Checked file',{exact:true});
+      await expect(checkedFile).toBeVisible();
+      await expect(checkedFile).toHaveText(pluginFixture.measurementPath);
+      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
     } finally {
       finishSave();
       resumeObservation();
@@ -1689,8 +1731,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await workspace.getByRole('button',{name:'Missing document',exact:true}).click();
   await expect(workspace.locator('output')).toHaveText('Failed');
   await expect(workspace.locator('.screen-document-view [role="alert"]')).toBeVisible();
+  // The opened folders do not bound the view; the Host's roots still refuse the path (#2662).
   await workspace.getByRole('button',{name:'Outside folder',exact:true}).click();
-  await expect(workspace.locator('.screen-document-view')).toContainText("inside this screen's opened folders");
+  await expect(workspace.locator('output')).toHaveText('Failed');
+  await expect(workspace.locator('.screen-document-view')).toContainText('outside the allowed folders');
   await expect(preview).toHaveCount(0);
   documentMode=false;revision++;
   await expect(workspace.getByRole('button',{name:'Load measurements',exact:true})).toBeVisible();

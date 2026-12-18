@@ -896,7 +896,7 @@ test("Codex plugin tools share Host reads, enforce turn permission and restore m
       assert.equal(denied.success, false, args.action);
       assert.equal(denied.activity.outcome, "failure");
       assert.match(denied.error, new RegExp(args.action));
-      assert.match(denied.error, /Opened folders.*Full access/);
+      assert.match(denied.error, /Favorite folders only or Full access; workflow: Specified folders only or Full access/);
     }
     const redacted = await invoke("fixture.lookup.read", { mode: "success" }, restricted.id);
     assert.deepEqual(redacted.result, ["output-only-marker", "[secret]"]);
@@ -2686,13 +2686,27 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
       windows.pollScreen(b, true);
       assert.equal(windows.select("file", undefined, scope.submissionWindow)?.visibleAt, 0);
       assert.equal(await failureCode(check("unknown")), "no_window");
-      const terminal = check();
+      const allowed = testDirectory(t, "litzio-check-screen-");
+      const file = path.join(allowed, "input.csv");
+      writeFileSync(file, "value\n1");
+      const link = path.join(allowed, "link");
+      symlinkSync(directory, link, process.platform === "win32" ? "junction" : "dir");
+      const restricted = { ...scope, access: new RootAccess([allowed]) };
+      const checkFile = (file: string) => executeViewOperation({ action: "check-screen", plugin: first.plugin, file }, restricted);
+      for (const denied of [manifestPath, path.join(link, "litzio-plugin.json"), "input.csv"]) {
+        const refused = checkFile(denied);
+        assert.equal(windows.pollScreen(b, true), undefined);
+        assert.equal(await failureCode(refused), "invalid_request");
+      }
+      const terminal = checkFile(file);
       assert.equal(await failureCode(check()), "window_busy");
       assert.equal(windows.pollScreen(a, true), undefined);
       assert.equal(windows.pollScreen(b, false), undefined);
       const request = windows.pollScreen(b, true)!;
       assert.equal(windows.pollScreen(b, true), undefined);
       assert.equal(request.revision, first.codeRevision);
+      assert.equal(request.file, file);
+      assert.equal(request.capture, undefined);
       const answer = { windowId: b, id: request.id, revision: first.codeRevision, reply: { settled: true, errors: [] } };
       assert.equal(windows.respond({ ...answer, windowId: a }), false);
       assert.equal(windows.respond({ ...answer, id: "unknown" }), false);
@@ -2749,6 +2763,9 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
     assert.equal(detail?.codeRevision, main?.codeRevision);
     assert.match(host.viewScreens()[1]!.code!, /Additional detail/);
     await host.invoke("disable", { id: "fixture.screen" }); assert.deepEqual(host.viewScreens(), []);
+    const disabled = await executeViewOperation({ action: "check-screen", plugin: first.plugin, file: manifestPath },
+      { access: LOCAL_FILE_ACCESS, plugins: host });
+    assert.ok("code" in disabled && disabled.code === "screen_unavailable");
     fs.unlinkSync(path.join(directory, "screen.bundle.js"));
     writeFileSync(path.join(directory, "screen.jsx"), 'export default function Screen(){return <div>}');
     const validation: any = await host.invoke("validate", { directory });

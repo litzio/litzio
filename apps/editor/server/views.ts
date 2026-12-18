@@ -1,7 +1,9 @@
 import type { createWindowRequests } from "./window-requests.ts";
 import { randomUUID } from "node:crypto";
 import type { PluginHost } from "./plugins/plugin-host.ts";
-import type { FileAccess } from "./file-access.ts";
+import { statSync } from "node:fs";
+import path from "node:path";
+import { accessPath, type FileAccess } from "./file-access.ts";
 import { matchesFileAction } from "../shared/plugin-file-actions.ts";
 type ViewScope = {
   access: FileAccess;
@@ -29,7 +31,16 @@ async function checkScreen(input: Record<string, unknown>, scope: ViewScope) {
   if (!revision) return refuse("screen_unavailable", "The plugin or screen is missing, disabled or not ready.");
   const window = scope.windows?.select("screen", submissionId, id => scope.submissionWindow?.(id));
   if (!window || !scope.windows) return refuse("no_window", "No target Litzio window is available.");
-  const waiting = scope.windows.checkScreen(window, { id, plugin, screen, revision, file, ...(capture ? { capture } : {}) });
+  let target: string | undefined;
+  if (file !== undefined) {
+    const invalidFile = () => refuse("invalid_request", "Expected an accessible absolute file path on this Host.");
+    if (!path.isAbsolute(file) || file.split(/[\\/]/).some(part => part === "." || part === "..")) return invalidFile();
+    try {
+      target = accessPath(path.resolve(file), scope.access);
+      if (!statSync(target).isFile()) return invalidFile();
+    } catch { return invalidFile(); }
+  }
+  const waiting = scope.windows.checkScreen(window, { id, plugin, screen, revision, file: target, ...(capture ? { capture } : {}) });
   if (!waiting) return refuse("window_busy", "This window is already checking a screen.");
   const reply = await waiting;
   if (!reply && scope.isClosing?.()) return closing();
