@@ -59,7 +59,7 @@ Settings → About에서 버전·업데이트를 확인합니다. 업데이트 �
 
 ## 할 수 있는 일과 현재 제한
 
-아래는 현재 master의 기능 개요입니다. 공개 설치본의 기능은 해당 Release를 확인하세요.
+아래는 현재 main의 기능 개요입니다. 공개 설치본의 기능은 해당 Release를 확인하세요.
 
 - **시각적 편집:** 제목·문단·중첩 목록·코드·인용문·admonition과 inline formatting, 연속 편집·Undo/Redo·블록/섹션 이동.
 - **기술문서 저작:** 표·그림·수식, caption·label·상호참조·번호, 미주·인용과 BibTeX 참고문헌.

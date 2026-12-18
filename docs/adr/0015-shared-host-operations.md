@@ -60,7 +60,7 @@ CLI와 비서 도구의 생성 영수증은 파일의 path/revision/identity를 
 
 ## Historical evidence
 
-조사 원본은 아래 고정 커밋 링크로 보존한다. master의 유지 문서로 복사하지 않으며, 당시 조사·추정은 현재 요구사항이 아니다. 승인된 범위의 authority는 이 ADR과 #1132 소유자 승인이다.
+조사 원본은 아래 고정 커밋 링크로 보존한다. main의 유지 문서로 복사하지 않으며, 당시 조사·추정은 현재 요구사항이 아니다. 승인된 범위의 authority는 이 ADR과 #1132 소유자 승인이다.
 
 - [Sol 조사 — f753d563](https://github.com/litzio/litzio/blob/f753d563036ef277e0e27393ac23f38b8b5f3eac/docs/reviews/interface-inventory-1132-2026-11-04.md)
 - [Astra 조사 — 4f9607ee](https://github.com/litzio/litzio/blob/4f9607eec4497efc74ae615e86a4651fa4358263/docs/reviews/interface-inventory-1132-astra-2026-11-04.md)

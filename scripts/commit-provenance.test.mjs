@@ -19,7 +19,7 @@ function repo(t) {
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   }
-  git('init', '--initial-branch=master');
+  git('init', '--initial-branch=main');
   git('config', 'user.name', 'Provenance test');
   git('config', 'user.email', 'provenance@example.invalid');
   git('config', 'core.hooksPath', path.join(root, '.githooks').replaceAll('\\', '/'));
@@ -88,13 +88,13 @@ function commitObject(git, message, parents = []) {
   return git('commit-tree', tree, ...parents.flatMap(sha => ['-p', sha]), '-m', message);
 }
 
-test('PR event range excludes inherited master history and the checked-out synthetic merge', t => {
+test('PR event range excludes inherited main history and the checked-out synthetic merge', t => {
   const { cwd, git } = repo(t);
   const inherited = commitObject(git, `Old history\n\n${broken}`);
   const head = commitObject(git, `PR valid\n\n${valid}`, [inherited]);
-  const base = commitObject(git, `Master advanced\n\n${broken}`, [inherited]);
+  const base = commitObject(git, `Main advanced\n\n${broken}`, [inherited]);
   const synthetic = commitObject(git, `Synthetic merge\n\n${broken}`, [base, head]);
-  git('update-ref', 'refs/heads/master', base);
+  git('update-ref', 'refs/heads/main', base);
   git('checkout', '--detach', synthetic);
   assert.deepEqual(validatePullRequestEvent(event(base, head), cwd), [head]);
   assert.deepEqual(validatePullRequestEvent(event(base, base), cwd), []);
@@ -108,14 +108,14 @@ test('PR range rejects malformed commits even when a later head has valid proven
   assert.throws(() => validatePullRequestEvent(event(base, head), cwd), error => error.message.includes(bad));
 });
 
-test('PR range validates authored merges including merges that import master', t => {
+test('PR range validates authored merges including merges that import main', t => {
   const { cwd, git } = repo(t);
   const common = commitObject(git, 'Common base');
-  const base = commitObject(git, `Master history\n\n${broken}`, [common]);
+  const base = commitObject(git, `Main history\n\n${broken}`, [common]);
   const feature = commitObject(git, `Feature\n\n${valid}`, [common]);
-  const badMerge = commitObject(git, `Merge master\n\n${broken}`, [feature, base]);
+  const badMerge = commitObject(git, `Merge main\n\n${broken}`, [feature, base]);
   assert.throws(() => validatePullRequestEvent(event(base, badMerge), cwd), error => error.message.includes(badMerge));
-  const goodMerge = commitObject(git, `Merge master\n\n${valid}`, [feature, base]);
+  const goodMerge = commitObject(git, `Merge main\n\n${valid}`, [feature, base]);
   assert.deepEqual(new Set(validatePullRequestEvent(event(base, goodMerge), cwd)), new Set([feature, goodMerge]));
 });
 

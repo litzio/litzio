@@ -28,10 +28,10 @@ export function checkRemoteTag(cwd: string, tag: string, commit: string): void {
 
 export function resolveRelease(cwd: string, tag: string, mode: string, trusted: string) {
   releaseMode(mode, tag);
-  if (!/^[a-f0-9]{40}$/.test(trusted) || git(cwd, ["rev-parse", "HEAD"]) !== trusted) throw new Error("Controller must run from the trusted master dispatch commit");
+  if (!/^[a-f0-9]{40}$/.test(trusted) || git(cwd, ["rev-parse", "HEAD"]) !== trusted) throw new Error("Controller must run from the trusted main dispatch commit");
   const commit = git(cwd, ["rev-parse", "--verify", `refs/tags/${tag}^{commit}`]);
   const ancestry = spawnSync("git", ["merge-base", "--is-ancestor", commit, trusted], { cwd, windowsHide: true });
-  if (ancestry.status !== 0) throw new Error("Release tag is not in the trusted master history");
+  if (ancestry.status !== 0) throw new Error("Release tag is not in the trusted main history");
   const manifest = JSON.parse(git(cwd, ["show", `${commit}:apps/desktop/package.json`])) as { version?: string };
   if (manifest.version !== tag.slice(1)) throw new Error("Tag and Desktop package version differ");
   checkRemoteTag(cwd, tag, commit);

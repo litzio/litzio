@@ -231,24 +231,24 @@ const response = runs => async (url, options) => {
   assert.equal(options.headers.Authorization, 'Bearer test-token');
   return { ok: true, json: async () => ({ workflow_runs: runs }) };
 };
-test('only a successful same-SHA merge_group run in this workflow permits master push reuse', async () => {
+test('only a successful same-SHA merge_group run in this workflow permits main push reuse', async () => {
   assert.deepEqual(await successfulQueueRun({ ...apiInputs, fetchRuns: response([successful]) }), successful);
-  const result = await executionPolicy('push', { ref: 'refs/heads/master' }, { ...apiInputs, fetchRuns: response([successful]) });
+  const result = await executionPolicy('push', { ref: 'refs/heads/main' }, { ...apiInputs, fetchRuns: response([successful]) });
   assert.deepEqual(result, { quality: false, browser: false, http: false, desktop: false, windowsUnit: false, update: false, fullLifecycle: false, fullRemoval: false, fullLayout: false, smartquotes: false, prWindowsPackaged: false, reused: true });
   for (const candidate of [null, { ...successful, event: 'pull_request' }, { ...successful, head_sha: base },
     { ...successful, conclusion: 'failure' }, { ...successful, conclusion: 'cancelled' },
     { ...successful, status: 'in_progress' }, { ...successful, html_url: undefined }]) {
-    assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/master' }, {
+    assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/main' }, {
       ...apiInputs, fetchRuns: response(candidate ? [candidate] : []),
     }), full);
   }
   for (const fetchRuns of [async () => { throw new Error('API unavailable'); },
     async () => ({ ok: false, status: 403 }), async () => ({ ok: true, json: async () => ({}) })]) {
-    assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/master' }, { ...apiInputs, fetchRuns }), full);
+    assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/main' }, { ...apiInputs, fetchRuns }), full);
   }
-  assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/master' }), full, 'missing token fails safe');
+  assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/main' }), full, 'missing token fails safe');
   assert.deepEqual(await executionPolicy('push', { ref: 'refs/heads/other' }, {
-    ...apiInputs, fetchRuns: () => assert.fail('non-master push must not reuse queue CI'),
+    ...apiInputs, fetchRuns: () => assert.fail('non-main push must not reuse queue CI'),
   }), full);
 });
 test('smartquotes runs for dependency, patch and parser configuration changes, outside default Core tests', () => {
@@ -268,7 +268,7 @@ test('smartquotes runs for dependency, patch and parser configuration changes, o
   assert.equal(scripts['test:smartquotes'], 'tsx --test test/smartquotes-patch.test.ts');
 });
 const workflow = () => load(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-test('cache-only master runs preserve pnpm OS stores and the exact Linux browser cache path and key', () => {
+test('cache-only main runs preserve pnpm OS stores and the exact Linux browser cache path and key', () => {
   const { jobs } = workflow();
   const warm = jobs['cache-warm'];
   assert.equal(warm.if, "needs.changes.outputs.reused == 'true'");
