@@ -1,7 +1,7 @@
 # Native document support v1
 
 - Status: Implemented
-- Last verified: 2026-12-17 — #2625: 일반 텍스트 확장자와 2 MiB 상한의 열기·저장·거절을 Host 단위 시험과 `text-mode` 브라우저 시나리오로 확인했다. 다른 절은 재검증하지 않았다.
+- Last verified: 2026-12-18 — #2662의 사본·이동 참조와 텍스트 Markdown 사본 제한을 Core 링크 및 Host 파일 작업 시험으로 확인했다. 다른 절은 재검증하지 않았다.
 - Scope: Core, CLI and shared Editor Hosts; [ADR-0006](../adr/0006-native-document-boundary.md) and [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md).
 
 ## Text files in the Editor (#817)
@@ -235,8 +235,9 @@ already express these states. Migration and stored-data compatibility are out of
 and ordinary file links while preserving their original destination spelling.
 Absolute addresses, URL schemes and anchor-only links keep their destinations.
 Link query strings, fragments, titles and text are kept. The Host supplies the
-relative prefix and validates the resulting paths within the destination Root
-before canonical serialization and exclusive creation. Text Markdown supports
+relative prefix and checks that both paths resolve to the same target within Host
+access and each document's media limits for images, before canonical serialization
+and exclusive creation. Text Markdown supports
 [same-folder byte copies](filesystem-host-boundary-v1.md#save-as-775).
 
 - Label rename (#216): `update-label --update-references true` calls Core `updateLabel` with `{ updateReferences: true }` for an existing Equation/Figure/Table/section label. It atomically updates only references previously resolved to that target, preserving display content and refusing conflicts or meaning changes; omission/`false` keeps references untouched. Single edits and `apply-batch` share this option. [Section references](section-references-v1.md#opt-in-label-rename-with-references-216) defines resolution, implicit heading IDs and refusals. The implemented [Editor entry point](section-references-v1.md#editor) uses this Core opt-in for non-empty label renames. Native admission is unchanged.

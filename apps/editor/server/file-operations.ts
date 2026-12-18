@@ -6,14 +6,14 @@ import { parse, rebaseDocumentReferences, serialize, updateMediaReferences } fro
 import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
 import { accessPath, actualFolderMembership, canonicalFilePath, directoryIdentity, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
-import { documentReadRoot, mediaBoundary, resolveDocumentMediaPath, resolveMediaPath } from "./document-path.ts";
+import { documentReadRoot, resolveDocumentMediaPath, resolveMediaPath } from "./document-path.ts";
 import { entryKind, type EntryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
 import { isEditorFile } from "../shared/text-files.ts";
 import type { DeletionConfirmation, FolderTrashRequest, FolderTrashResult, SaveAsRequest, SaveAsSuggestion } from "../shared/file-operations.ts";
 import { TrashPreservedError } from "./os-trash.ts";
-import { documentRelocation, relativeReference } from "./document-relocation.ts";
+import { checkReference, documentRelocation, referenceError, referenceTarget, relativeReference } from "./document-relocation.ts";
 import { createDocumentSourceFile } from "./document-create.ts";
 
 export class ReferencedImageError extends Error {
@@ -304,19 +304,9 @@ export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LO
     catch { throw new Error("This document can only be saved in the same folder because its image and link paths cannot be rewritten."); }
 
     const prefix = path.relative(directory, path.dirname(file)).split(path.sep).join("/");
-    const boundary = mediaBoundary(target, access, targetRoot, true);
     const rebased = rebaseDocumentReferences(document, prefix, (relative, kind, original) => {
-      const refusal = () => new Error("Cannot save here because the document would contain references outside the destination folder.");
-      if (path.isAbsolute(prefix)) throw refusal();
-      try {
-        const decoded = kind === "image" ? relative : decodeURIComponent(relative);
-        if (kind === "link") {
-          const from = decodeURIComponent(original);
-          if (/^[\\/]|\0/.test(from) || process.platform === "win32" && /[\\:]/.test(from)) throw refusal();
-        }
-        const linked = path.resolve(directory, decoded);
-        if (!inside(targetRoot, linked) || !boundary.containsReal(linked, true)) throw refusal();
-      } catch { throw refusal(); }
+      if (path.isAbsolute(prefix)) throw referenceError();
+      checkReference(referenceTarget(original, kind, file, access), relative, kind, target, access);
     });
     const markdown = serialize(rebased);
     assertOwner(request, owner, access);
@@ -382,7 +372,7 @@ function imageReferences(file: string, destination: string, openDocuments: Renam
   const name = (target: string) => path.relative(scope.base, target);
   const matches = (documentPath: string, source: string) => {
     try {
-      const referenced = fs.statSync(documentMedia(source, documentPath, access), { bigint: true });
+      const referenced = fs.statSync(referenceTarget(source, "image", documentPath, access), { bigint: true });
       return referenced.dev === image.dev && referenced.ino === image.ino;
     } catch { return false; } // Remote, missing and out-of-scope media are not this image.
   };
@@ -417,25 +407,17 @@ function imageReferences(file: string, destination: string, openDocuments: Renam
   }
   if (dirty.size && !moving) throw new ReferencedImageError([...dirty.values()]);
   skipped.push(...dirty.values());
-  const changes = documents.filter(({ target }) => !dirty.has(target)).flatMap(({ loaded, sources }) => {
+  const changes = documents.filter(({ target }) => !dirty.has(target)).map(({ loaded, sources }) => {
     // A hard-link alias may be reachable where the newly named image is not. Preserve the
-    // automatic read boundary: a rename refuses the whole plan rather than write a broken URL,
-    // and a move reports the document it cannot follow.
-    let replacements: { from: string; to: string }[];
-    try {
-      replacements = [...sources].map(from => {
-        const to = relativeReference(moving ? from : "./", loaded.path, destination);
-        documentMedia(to, loaded.path, access);
-        return { from, to };
-      });
-    } catch (error) {
-      if (!moving) throw error;
-      skipped.push(name(loaded.path));
-      return [];
-    }
+    // automatic read boundary: refuse the whole plan rather than write a broken URL.
+    const replacements = [...sources].map(from => {
+      const to = relativeReference(moving ? from : "./", loaded.path, destination);
+      checkReference(destination, to, "image", loaded.path, access);
+      return { from, to };
+    });
     const markdown = serialize(updateMediaReferences(parse(loaded.source), replacements));
     preflightFileCommit(loaded.path, markdown, loaded.revision);
-    return [{ path: loaded.path, source: loaded.source, revision: loaded.revision, markdown }];
+    return { path: loaded.path, source: loaded.source, revision: loaded.revision, markdown };
   });
   const replacements = figureDocument ? [...new Set([...inspect(figureDocument.path, readModel(figureDocument.source).document),
     ...inspect(figureDocument.path, loadDocumentFile(figureDocument.path, access).document),
@@ -554,10 +536,10 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
     const reviewed = (items: { path: string; revision: string }[]) => JSON.stringify(items.map(item => [item.path, item.revision]).sort());
     if (reviewed(confirmed) !== reviewed(plan.changes)) throw new Error("Documents that reference this image changed. Review them and try again.");
   }
-  const doc = moving && kind === ".md" ? documentRelocation(root, file, destination, access) : undefined;
+  const doc = moving && kind === ".md" ? documentRelocation(file, destination, access) : undefined;
   if (doc?.skipped) {
     if (canonicalFilePath(root) !== canonicalFilePath(destinationRoot)) {
-      throw new Error("Image references may not be preserved at the destination. Move within the same folder tree or fix the references first.");
+      throw referenceError();
     }
     plan.skipped.push(path.relative(root, destination));
   }

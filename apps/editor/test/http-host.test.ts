@@ -598,6 +598,13 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
     { root: outside, path: path.join(outside, "document.md"), target: path.join(a, "outside.md"), targetRoot: a },
   ]) assert.equal((await send("/api/file-save-as", "POST", refused)).status, 403);
   assert.ok(!fs.existsSync(path.join(outside, "note.txt")) && !fs.existsSync(path.join(a, "outside.md")));
+  const linked = path.join(b, "linked.md"), destination = path.join(a, "linked.md");
+  const link = `[Outside](../${encodeURIComponent(path.basename(outside))}/document.md)\n`;
+  fs.writeFileSync(linked, link);
+  assert.equal((await send("/api/file", "PATCH", { ...moving, path: linked })).status, 400);
+  assert.equal((await send("/api/file-save-as", "POST", { root: b, path: linked, target: destination, targetRoot: a })).status, 400);
+  assert.equal(fs.readFileSync(linked, "utf8"), link);
+  assert.ok(!fs.existsSync(destination));
 });
 
 test("relative media and image choice use one parent independent of favorites within the document Host root", async t => {
