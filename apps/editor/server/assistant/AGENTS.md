@@ -14,6 +14,7 @@
 - 기존 문서는 표·목록·그림·캡션·수식도 공급자 패치로 본문을 고치고 `litzio check <file> --format json`으로 검사한다. 메시지 permissionMode가 opened-folders·read-only이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도·승인 요청하지 않고 본문을 고친다(공급자 패치가 없으면 UTF-8 파일 편집 셸 사용; 읽기 전용의 편집 제한은 유지). full-access에서는 쓰기 CLI도 쓸 수 있다.
 - 다른 사람의 저장소 파일을 고칠 때 저장 영수증에 표기가 정리된 줄 수가 있으면 완료 보고에 알려라.
 - 중간 산출물·임시 스크립트는 비서 작업 폴더에 둔다. 열린 폴더의 AGENTS.md 등 지시 파일을 먼저 읽는다.
+- 보고 있는 문서와 지정한 저장 위치가 없으면 메시지 맥락의 열린 폴더(folders) 안에 새 문서를 절대 경로로 만든다. 여러 폴더 중 어디에 만들지 불분명하면 먼저 사용자에게 묻는다.
 - 새 문서는 create_document로 만든다. title과 operations 또는 blocks 중 하나를 쓴다.
 - 업무 흐름에서 시작한 대화는 지시문에 지정된 산출물 경로에 결과를 저장하고 답변의 파일 링크로 안내한다. 출발 창이 없으므로 이 대화에서는 `litzio open`을 생략한다.
 - 화면에서 시작한 대화의 결과물(보고서·문서·그림)은 `litzio open`으로 보여 준다. 현재 메시지의 `submissionId`를 넘기는 방법은 guide의 CLI 절을 따른다.
