@@ -862,9 +862,8 @@ It stores no content, selection, cursor, undo, session snapshot, Host state or f
 navigation, not a Core semantic operation; no CLI parity command is needed. Vite, Desktop and HTTP
 origins do not share preferences. Disabled/malformed preference storage does not block navigation.
 
-Nonempty remembered tab lists wait for opened folders to finish their existing restoration, so tab
-opens use their outermost containing folder for bibliography context. Without remembered tabs, the
-existing start/default document remains usable while folders restore independently. Tab restoration keeps the existing loading/operation guard until every
+Tab restoration does not wait for opened folders, which restore independently; each document's
+bibliography uses the [document read rule](citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b). Tab restoration keeps the existing loading/operation guard until every
 remembered path has been attempted sequentially, then publishes one final tab list. Open/New,
 Close and switching cannot compete with pending restoration responses. Cancelled startup sends no
 further requests after the current request settles. The Host still validates every read; moved,
@@ -1078,9 +1077,9 @@ fallback. The independent plaintext copy and Restore/Delete/Not now remain avail
 A comparison captures the current connection client at mount; dry-run, semantic comparison
 and image URLs use that same client and recorded document path. Unknown or
 unavailable Hosts fail rather than using local files. Native records carry the
-original `bibliographyRoot` and declarations but no `.bib` bytes. Comparison uses the
-existing Read bibliography request with the current disk revision and recorded
-resource boundary, and passes the same returned context to both Read editors.
+declarations but no `.bib` bytes. Comparison uses the existing Read bibliography
+request with the current disk revision, read by the document rule, and passes the
+same returned context to both Read editors.
 Unavailable or changed resources remain unverified under the existing citation
 policy. Historical images and `.bib` contents are not preserved or reconstructed.
 
@@ -1094,7 +1093,7 @@ comparison are reused unchanged.
 The existing recovery browser scenario verifies Visual/Source, 1440/640 pair layout,
 input/paste/Undo/Ctrl+S rejection, document/disk/record/session invariance and editor
 destruction. Existing revision, Core-refusal, missing-file and source-worker budget
-checks remain. Bibliography covers the recorded common root and current dependency
+checks remain. Bibliography covers the document read rule and current dependency
 context. Captures are manual only:
 `pnpm browser:test recovery --screenshots`,
 `tmp/296/visual-{1440,640}-{light,dark}.png`.

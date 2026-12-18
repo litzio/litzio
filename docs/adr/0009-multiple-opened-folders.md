@@ -245,3 +245,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 §3의 [다른 이름으로 저장](../design/filesystem-host-boundary-v1.md#save-as-775)과 §1의 [파일 이동](../design/filesystem-host-boundary-v1.md#file-move-2201)에서 상대 참조의 기준은 출발·도착 문서의 위치다. 즐겨찾기는 참조 범위를 정하지 않는다. 파일 링크는 Host 허용 범위 안에서, 그림은 각 문서의 상대 미디어 읽기 범위 안에서 같은 대상을 가리키도록 다시 쓴다. 이동 문서의 자기 링크는 새 경로를 따른다.
 
 기존 참조를 새 위치에서 유지할 수 없으면 쓰기 전에 거절한다. 출발 문서나 원래 그림 경로를 해석하지 못한 경우 같은 트리 이동은 누락을 보고하며 다른 트리 이동은 거절한다. 일반 텍스트로 여는 Markdown의 사본은 같은 폴더에만 만든다.
+
+## Amendment 2026-12-18 — 참고문헌 읽기 경계 (#2662)
+
+§3의 가장 바깥쪽 열린 폴더는 참고문헌 읽기 경계가 아니며, 탭이 열릴 때 그 맥락을 정해 닫힐 때까지 유지하던 규칙도 없앤다. `.bib`는 [상대 미디어](../design/filesystem-host-boundary-v1.md#relative-assets)와 같은 문서 기준(저장 문서 폴더의 한 단계 위까지, Host 허용 Root 안)으로 읽는다. 즐겨찾기를 바꾸거나 다시 읽기·탭 복원·복구 비교를 해도 같은 문서는 같은 결과를 낸다. 탭 복원은 폴더 복원을 기다리지 않는다. TopBar 위치 표시는 그대로 열린 폴더를 쓴다. 세부는 [Citations](../design/citations-v1.md#bibliography-snapshots-and-limited-formatting-unit-b)를 따른다.

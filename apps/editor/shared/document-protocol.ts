@@ -184,8 +184,6 @@ export type SampleAvailability = { samples?: SampleDocuments; sampleProblem?: "u
 export type DocumentFileResponse = SampleAvailability & {
 
   kind?: "native";
-  /** Per-open dependency context; changing the Sidebar never changes this value. */
-  bibliographyRoot?: string;
   bibliography?: { declarations: string[]; sources?: BibliographySource[] };
   path: string;
   source: string;

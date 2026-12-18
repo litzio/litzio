@@ -11,7 +11,7 @@ import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 
 async function compare(record: RecoveryRecord, signal: AbortSignal, client: HostClient): Promise<Comparison> {
   let save: SaveRequest | undefined;
-  let bibliography: DocumentFileResponse["bibliography"], bibliographyRoot: string | undefined;
+  let bibliography: DocumentFileResponse["bibliography"];
   let fallback = "";
   try {
     const snapshot = prepareRecovery(record);
@@ -21,7 +21,6 @@ async function compare(record: RecoveryRecord, signal: AbortSignal, client: Host
         changed: Boolean(result.disk && result.disk.revision !== snapshot.file.revision), missing: result.disk === null };
     }
     bibliography = snapshot.file.bibliography;
-    bibliographyRoot = snapshot.file.bibliographyRoot;
     save = recoverySaveRequest(snapshot);
   } catch (error) { fallback = error instanceof Error ? error.message : String(error); }
   const result = await requestRecoveryPreview(client, record.path, save, signal);
@@ -38,9 +37,9 @@ async function compare(record: RecoveryRecord, signal: AbortSignal, client: Host
     after = record.recoveryText;
   }
   if (!fallback && result.disk && bibliography?.declarations.length) {
-    // Recovery stores declarations, never .bib bytes. Reuse the Read dependency boundary.
+    // Recovery stores declarations, never .bib bytes. The Host reads them by the document rule.
     bibliography = { ...bibliography, sources: await createDocumentRequests(client).requestBibliography(
-      record.path, result.disk.revision, bibliography.declarations, bibliographyRoot, signal) };
+      record.path, result.disk.revision, bibliography.declarations, signal) };
   }
   const acknowledged = record.snapshot?.file?.revision;
   return { before, after, fallback, bibliography, changed: Boolean(result.disk && acknowledged && result.disk.revision !== acknowledged), missing: result.disk === null };

@@ -65,7 +65,6 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
     setPendingRevision(undefined);
   }
   const [bibliography, setBibliography] = useState(initial.bibliography);
-  const [bibliographyRoot] = useState(initial.bibliographyRoot);
   const [initialBase] = useState<SaveRequest["base"]>(() => ({
     source: initial.source, ...(restored?.savedEdits ? { savedEdits: structuredClone(restored.savedEdits) } : {}),
   }));
@@ -228,7 +227,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
     busyRef.current = true;
     setStatus(requestedPath ? "opening" : "loading");
     try {
-      const next = await requestDocument("GET", requestedPath, bibliographyRoot);
+      const next = await requestDocument("GET", requestedPath);
       if (!current()) return null;
       setReloadDialog(false);
       if ("start" in next) throw new Error("The Host did not return a document.");
@@ -288,7 +287,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
       setNormalizedLineCount(result.normalizedLineCount ?? 0);
       if (payload.bibliography !== undefined && JSON.stringify(payload.bibliography) !== JSON.stringify(bibliography?.declarations ?? [])) {
         const declarations = payload.bibliography;
-        const sources = await requestBibliography(openedPath, result.revision, declarations, bibliographyRoot);
+        const sources = await requestBibliography(openedPath, result.revision, declarations);
         if (!isCurrent()) return false;
         setBibliography({ declarations, sources });
       }
@@ -399,7 +398,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   function buildSnapshot(mode?: "recovery"): DocumentSessionSnapshot {
     if (!isCurrent() || !editorRef.current) throw new Error("Editor is not ready");
     return {
-      file: { kind: "native", bibliographyRoot, ...(bibliography ? { bibliography: { declarations: bibliography.declarations } } : {}), path: openedPathRef.current, document, source: sessionBase.current.source, revision: sourceRevision.current, normalizationPending, endnotesInPlace: sessionBase.current.savedEdits !== undefined || !endnotesMove },
+      file: { kind: "native", ...(bibliography ? { bibliography: { declarations: bibliography.declarations } } : {}), path: openedPathRef.current, document, source: sessionBase.current.source, revision: sourceRevision.current, normalizationPending, endnotesInPlace: sessionBase.current.savedEdits !== undefined || !endnotesMove },
       editor: editorRef.current.getSnapshot(mode),
       ...(sessionBase.current.savedEdits ? { savedEdits: sessionBase.current.savedEdits } : {}),
     };
