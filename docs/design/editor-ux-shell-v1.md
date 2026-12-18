@@ -77,8 +77,7 @@ native pre-save comparison.
 The display uses the patched markdown-it 13.0.2 with tables, disabled task-list
 checkboxes, footnotes and dollar math rendered by existing KaTeX (`trust: false`).
 Raw HTML is disabled (`html: false`); HTML is displayed as escaped text rather than
-accepted into the DOM. Relative images use the existing Host media route and its
-Root checks; HTTP(S) images can display. Other image schemes are refused. External
+accepted into the DOM. Relative images follow the same [document-relative Host checks](filesystem-host-boundary-v1.md#relative-assets) as Figures in both main and detached windows. HTTP(S) images can display. Other image schemes are refused. External
 HTTP(S) links use the existing external opening path; relative document links do
 not navigate. Footnote links navigate only inside the reading surface. Mermaid
 stays a code block. Rejected MyST directives may appear as ordinary text or code
@@ -1268,8 +1267,7 @@ has focus. Moving the caret outside the link, selecting a range, editing or comp
 closes it. Links retain ordinary StarterKit rendering and editing: no extra Tab stop,
 anchor-element focus or Enter/Tab interception. Click placement, double-click word
 selection, drag selection, Korean composition, link authoring and Undo stay unchanged.
-Destinations use the existing Figure Host resolver and document locator, including
-its access boundary. Missing or undecodable images show **Image not found /
+Previews use the [Figure media boundary](filesystem-host-boundary-v1.md#relative-assets) for the saved document in either window, independent of favorites. Missing or undecodable images show **Image not found /
 이미지를 찾을 수 없음**. Absolute paths, fragments, http(s) destinations and other
 schemes have no preview; hover/focus never requests a remote image. Click behavior
 remains the [ordinary-link contract](#open-ordinary-links-725).

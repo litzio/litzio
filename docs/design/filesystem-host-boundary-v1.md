@@ -144,7 +144,7 @@ Vite·Desktop·HTTP의 공유 Host는 사용자 경로·이름의 단독 UTF-16 
 
 고정 Editor build의 정적 자산 경로도 decode 후 같은 검사를 거치며, 잘못된 경로는 기존 404 응답을 유지한다.
 
-요청 query는 원시 request target에서 key/value별로 엄격하게 percent-decode한다. Form 규칙의 `+`는 공백으로, `%2B`는 리터럴 `+`로 해석하며 한 번만 decode한다. 잘못된 percent escape·UTF-8은 U+FFFD로 바꾸지 않고 파일 접근 전에 HTTP 400 `{ error }`로 거부한다. 문서·폴더 목록/browse·media의 문서 locator·asset 업로드는 같은 query helper를 사용한다. 정상 percent-encoded 한글·리터럴 U+FFFD는 허용한다. Media 상대 경로는 기존 엄격한 `decodeURIComponent`와 문서 directory 경계를 유지한다. URL의 `..` 정규화로 사라진 segment는 실제 파일 대상이 아니며, 정규화 후에도 문서 directory 경계를 벗어날 수 없다.
+요청 query는 원시 request target에서 key/value별로 엄격하게 percent-decode한다. Form 규칙의 `+`는 공백으로, `%2B`는 리터럴 `+`로 해석하며 한 번만 decode한다. 잘못된 percent escape·UTF-8은 U+FFFD로 바꾸지 않고 파일 접근 전에 HTTP 400 `{ error }`로 거부한다. 문서·폴더 목록/browse·media의 문서 locator·asset 업로드는 같은 query helper를 사용한다. 정상 percent-encoded 한글·리터럴 U+FFFD는 허용한다. Media 상대 경로는 `decodeURIComponent`로 엄격하게 해석하고 정규화한 뒤에도 [상대 media 경계](#relative-assets)를 검사한다.
 
 ### Browser Editor owns
 
@@ -182,15 +182,17 @@ Markdown의 `image.svg`, `assets/image.svg`, `./image.svg` 같은 상대 media�
 
 정상 경로는 segment별 URL encoding으로 `/` 구분자를 유지한다. leading `./`를 제외한 literal `.`·`..` segment가 있으면 전체 경로를 인코딩하여 browser가 `/document/` 밖으로 정규화하지 못하게 한다. 단독 `.`·`..`는 요청에만 trailing slash를 붙여 `.%2F`·`..%2F`로 전달한다. Host의 기존 single decode와 `resolveMediaPath`가 원래와 같은 위치로 resolve하거나 거부한다. `%2e` 같은 입력 문자는 추가 인코딩되어 기존 encoded-traversal 검사에 도달한다. Vite·HTTP·Desktop은 같은 handler를 사용하며 읽기 요청은 저장 문자열을 바꾸지 않는다. Encoded slash를 막는 proxy는 dot-segment 요청을 Host 전에 거부할 수 있으나 정상 이미지 경로에는 encoded slash가 생기지 않는다.
 
-상대 media의 경계는 문서를 포함하는 검증된 열린 폴더다. 문서를 단독으로 열면 문서 디렉터리가 경계다. 위치는 항상 문서 디렉터리를 기준으로 해석하므로, 열린 폴더 안을 향하는 `../assets/x.png`도 사용할 수 있다. Editor는 요청마다 현재 열린 폴더를 보내며 Host는 선택 폴더와 문서의 실제 위치가 HTTP의 허용 Root에도 포함되는지 검증한다. 다시 연 문서에도 같은 규칙을 적용한다.
+Host는 저장 문서의 디렉터리를 기준으로 상대 media를 해석하고 한 단계 위 디렉터리와 그 하위에서 읽는다. 예를 들어 `project/docs/guide.md`의 `../assets/x.png`는 즐겨찾기를 추가하거나 빼도 같은 `project/assets/x.png`를 가리킨다. Editor는 문서 경로만 보내고 열린 폴더를 경계로 전달하지 않는다. 복구·다시 열기와 다른 이름으로 저장 뒤에도 해당 문서 경로를 쓴다.
+
+상위 디렉터리가 볼륨·공유 최상단이거나 문서가 속한 Host 허용 Root 밖이면 문서 디렉터리까지만 허용한다. 디렉터리 링크로 논리 경로의 부모와 실제 부모가 다를 때도 같다. 정규화한 경로와 링크를 따라간 실제 위치 모두 경계 안에 있어야 한다. 다른 허용 Root로의 이탈, 절대·드라이브 상대 경로와 중복 인코딩을 이용한 우회를 거부한다.
 
 ### Asset Host Contract v1 (#59)
 
 - Browser의 clipboard/drop 이미지 바이트를 local Host가 검증하고 열린 Markdown 문서의 `assets/<name>.<ext>`에 저장한다. 응답 경로는 `./assets/<name>.<ext>`이며 이름은 아래 #652 규칙으로 Host가 정한다. `<ext>`는 MIME이 정한다: PNG `png`, JPEG `jpg`, GIF `gif`, WebP `webp`. 문서와 `assets/`를 함께 이동하면 경로가 유지된다.
 - PNG, JPEG, GIF, WebP를 지원한다. MIME과 그 형식의 완성된 container를 확인한다: PNG는 signature·IHDR·IEND까지의 chunk envelope, JPEG는 SOI·frame header·scan 뒤의 EOI(EOI 뒤 camera 부가 data는 유지), GIF는 header·block·trailer, WebP는 file 길이와 맞는 RIFF chunk와 image data. 내용이 MIME과 다르거나 잘린 파일, 빈 파일과 과도한 크기를 거부한다. 형식 목록과 크기 상한의 코드 기준은 `apps/editor/shared/asset-policy.ts`다. 이미지를 decode·변환·최적화하지 않는다. SVG는 script를 담을 수 있는 active content라 sanitizer 없이 저장하지 않는다. 원격 다운로드도 포함하지 않는다. 문서에 이미 있는 상대 media는 확장자에 맞는 `Content-Type`과 `nosniff`로 제공한다.
-- `POST /api/asset?path=<document locator>&root=<optional opened folder>`는 지원 형식의 MIME을 `Content-Type`으로 한 binary body를 받는다. 응답은 상대 `path`와 opaque `rollbackToken`이다. 저장 protocol과 binary upload를 합치지 않는다.
+- `POST /api/asset?path=<document locator>`는 지원 형식의 MIME을 `Content-Type`으로 한 binary body를 받는다. 응답은 상대 `path`와 opaque `rollbackToken`이다. 저장 protocol과 binary upload를 합치지 않는다.
 - 이미지 선택 POST와 rollback DELETE의 JSON body는 공통 strict UTF-8 decoder를 사용한다. 잘못된 UTF-8은 파일 복사·삭제 전에 HTTP 400으로 거부하고 문서·기존 asset 바이트를 보존한다. 이미지 binary body는 text로 decode하지 않는다. 이 경계는 Vite·Desktop·HTTP Host가 공유한다.
-- Host는 상대 media에 공통 폴더 경계를 사용한다. 경계 밖 symlink·junction과 절대 경로·인코딩 우회를 거부한다. 업로드 위치는 문서 옆 실제 `assets/`이며 이 디렉터리 자체의 symlink도 거부한다. 완성된 temporary sibling을 exclusive hard link로 공개한 뒤 temp를 제거하여 partial 파일과 기존 파일 overwrite를 막는다. 이 filesystem 동작을 지원하지 않으면 실패를 표시한다.
+- Host는 표시와 이미지 선택에 같은 상대 media 경계를 사용한다. 경계 밖 symlink·junction과 절대 경로·인코딩 우회를 거부한다. 업로드 위치는 문서 옆 실제 `assets/`이며 이 디렉터리 자체의 symlink도 거부한다. 완성된 temporary sibling을 exclusive hard link로 공개한 뒤 temp를 제거하여 partial 파일과 기존 파일 overwrite를 막는다. 이 filesystem 동작을 지원하지 않으면 실패를 표시한다.
 - Host write 실패는 Editor를 변경하지 않는다. 성공한 경로로 기존 Figure insert 경로를 사용하며, 삽입이 거부되거나 요청 중 Editor가 사라지면 `DELETE /api/asset`로 rollback한다. 서명된 receipt는 생성 inode와 업로드 바이트에 묶는다. 삭제 전에 임시 이름으로 옮겨 같은 fd에서 identity/content를 검증하고, 다른 파일로 바뀌었으면 overwrite 없이 원위치로 복구한다. rollback/복구 실패는 남은 경로와 함께 명시한다. temp cleanup도 directory/file identity를 확인하며, 외부 directory 교체로 소유권을 확인할 수 없으면 삭제를 거부하고 잔여 temp 경로를 오류로 표시한다. Host는 session이나 asset 목록을 저장하지 않으며 receipt 서명 key는 각 Host 프로세스 수명에 한정한다.
 - 내부 Litzio rich clipboard는 기존 typed paste를 우선한다. 그 외 파일을 포함한 paste/drop은 한 번에 지원 형식 이미지 하나를 처리하고 함께 제공된 text/HTML은 삽입하지 않는다. 업로드 중 engine transaction mapping으로 삽입 위치를 유지하며, Figure 삽입은 독립 Undo 한 번으로 취소된다.
 - 정상 삽입 뒤 Undo, Figure 삭제, 미저장 종료로 남는 orphan asset은 자동 정리하지 않는다. 응답을 받기 전에 연결이 끊기거나 Host가 재시작되어 receipt가 무효화된 경우에도 자동 복구/GC는 없다. Markdown Save, Core canonical guard와 opening-snapshot session 계약은 그대로 유지한다.
@@ -239,8 +241,8 @@ Figure의 Choose…가 [folder picker](folder-picker-v1.md#choosing-an-image)에
 
 - `GET /api/folder-browse?path=<folder>&files=image`는 Markdown 대신 `kind: "image"` 항목(`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`)을 넣는다. 그 밖의 필터·정렬·crumbs·root 제한은 Folder picker v1과 같다.
 - `POST /api/asset`에 `Content-Type: application/json`의 `{ documentPath, source }`를 보내면 `source` 이미지를 그 문서에 연결한다. 응답은 상대 `path`이며, 복사했을 때만 `rollbackToken`이 붙는다. `source`는 모든 Host 파일 요청처럼 HTTP root 정책을 거친다.
-- `source`가 lexical path와 real path 모두 문서 directory 안이면 아무것도 쓰지 않고 `./`로 시작하는 `/` 구분 상대 경로를 돌려준다. 원래 파일 이름과 위치, SVG가 그대로 유지된다. Editor가 요청하는 대로 segment를 URL-encode한 경로를 위 상대 media resolution이 받아들여야 한다. `100%.png`는 그대로 연결하고, `%2e`나 backslash가 든 이름처럼 media route가 제공할 수 없는 이름은 아래처럼 복사한다.
-- 그 밖의 이미지, 문서 directory 안에서 밖을 가리키는 link를 포함해 Host가 읽어 Asset Host Contract v1과 같은 `createImageAsset` 검증·공개·receipt로 `assets/`에 복사한다. MIME은 확장자로 정하고 내용이 그 형식이 아니면 거부한다. SVG는 복사하지 않는다. 문서가 Core 네이티브 검증에 실패하거나 파일 쓰기 권한이 없으면 복사도 거부한다.
+- 직접 선택한 `source`를 [상대 media](#relative-assets)로 해석해 같은 실제 파일을 읽을 수 있으면 아무것도 쓰지 않고 `./`로 시작하는 `/` 구분 상대 경로를 돌려준다. 한 단계 위의 `./../assets/diagram.svg`처럼 원래 파일 이름과 위치, SVG가 그대로 유지된다. Editor가 요청하는 대로 segment를 URL-encode한 경로를 위 상대 media resolution이 받아들여야 한다. `100%.png`는 그대로 연결하고, `%2e`나 backslash가 든 이름처럼 media route가 제공할 수 없는 이름은 아래처럼 복사한다.
+- 상대 경로로 제공할 수 없는 이미지는 사용자가 직접 고른 원본만 Host가 읽어 Asset Host Contract v1과 같은 `createImageAsset` 검증·공개·receipt로 `assets/`에 복사한다. MIME은 확장자로 정하고 내용이 그 형식이 아니면 거부한다. SVG는 복사하지 않는다. 문서가 Core 네이티브 검증에 실패하거나 파일 쓰기 권한이 없으면 복사도 거부한다.
 - Editor는 form을 Cancel하거나 다른 이미지를 다시 고르거나, Apply 없이 Figure view가 사라지면(Reload, 문서 닫기, Figure 삭제) 그 form이 만든 복사본을 같은 receipt로 rollback한다. Apply는 dispatch 전에 복사본을 문서로 넘기고, 결과 문서가 그 경로를 쓰지 않을 때만 rollback한다. rollback 실패는 남은 경로와 함께 표시한다. Apply한 복사본의 이후 orphan 처리는 위 정책과 같다.
 
 ### File commit v1
@@ -424,7 +426,7 @@ Both `/api/folder` and `/api/folder-browse` entries may include `modifiedAt` (IS
 - `apps/editor/shared/document-protocol.ts`가 Browser와 Host의 저장 요청·응답과 새 문서 생성 receipt, 문서 비교 결과 타입을 공유한다. 이 파일은 Core 공개 타입을 사용하는 데이터 계약이며, 파일 접근·검증·저장 실행은 포함하지 않는다.
 - adapter는 Core의 parse, semantic save operation, validation 및 serialization을 호출하고, 파일 I/O 자체는 adapter가 수행한다.
 - 문서 revision을 확인하여 외부 변경 후 stale save를 거부하는 현재 conflict 동작도 이 경계 안의 host/editor adapter 동작이다.
-- 상대 media는 문서 디렉터리를 기준으로 해석하며, `root`가 지정되면 검증된 열린 폴더를 경계로 사용한다. `root` 없이 요청하면 문서 디렉터리가 경계다.
+- 상대 media는 [문서 기준 읽기 범위](#relative-assets)와 Host 허용 Root를 함께 검사한다.
 - `/api/folder`가 Folder listing v1(GET, `listFolder`)과 Folder creation v1(POST, `createFolder`)을 구현한다.
 - `/api/folder-browse`와 `/api/folder-places`가 경로 선택용 목록과 시작점을 제공한다(`browseFolder`, `folderPlaces`).
 - `/api/asset`의 JSON POST가 Image choice v1(`chooseImageAsset`)을 구현한다.
