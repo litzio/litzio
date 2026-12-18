@@ -847,6 +847,18 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   progressAnswer.text += 'Further material.\n\n'.repeat(35);
   await expect(panel.getByRole('group', { name: 'Assistant response' })).toContainText('Further material.');
   await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
+  // Scrolling to the bottom removes a focused jump; the keyboard position moves to the composer, not the page (#2674).
+  await page.mouse.move(transcriptBox.x + 8, transcriptBox.y + transcriptBox.height / 2);
+  await page.mouse.wheel(0, -100);
+  const plainJump = panel.getByRole('button', { name: 'Jump to bottom', exact: true });
+  await expect(plainJump).toBeVisible();
+  await panel.getByRole('textbox').click();
+  await page.keyboard.press('Shift+Tab');
+  await expect(plainJump).toBeFocused();
+  await page.mouse.move(transcriptBox.x + 8, transcriptBox.y + transcriptBox.height / 2);
+  await page.mouse.wheel(0, 4000);
+  await expect(plainJump).toHaveCount(0);
+  await expect(panel.getByRole('textbox')).toBeFocused();
   progressTurn.items = progressItems;
   await expect(panel.getByText('The unsaved paragraph adds a clear qualification.', { exact: false })).toBeVisible();
   await panel.getByRole('button', { name: 'Close assistant', exact: true }).click();
