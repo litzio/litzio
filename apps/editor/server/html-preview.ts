@@ -63,12 +63,14 @@ export function createHtmlPreviews(access: FileAccess, enabled: boolean) {
           if (typeof root !== "string" || typeof requested !== "string" || !isHtmlPreviewFile(requested)) throw new Error();
           const opened = path.resolve(accessPath(root, access));
           const entry = path.resolve(accessPath(requested, access));
+          const directory = path.dirname(entry);
+          if (path.dirname(directory) === directory) return reply(res, 400, { error: "Move the HTML file into a folder, then open it again." });
           const stat = inspect(opened, entry, access);
           if (stat.size > MAX_BYTES) return reply(res, 413, { error: "HTML file is too large." });
           for (const id of scopes.keys()) current(id);
           if (scopes.size >= 128) return reply(res, 429, { error: "Too many HTML previews." });
           const id = randomBytes(16).toString("hex");
-          scopes.set(id, { root: opened, directory: path.dirname(entry), entry, expires: Date.now() + IDLE_MS });
+          scopes.set(id, { root: opened, directory, entry, expires: Date.now() + IDLE_MS });
           return reply(res, 201, { id, url: `http://${id}.localhost:${port}/${encodeURIComponent(path.basename(entry))}`, revision: htmlPreviewRevision(stat) });
         }
         if (req.method === "DELETE") {

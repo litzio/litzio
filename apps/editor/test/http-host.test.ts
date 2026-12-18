@@ -1220,6 +1220,20 @@ test("linked files use the exact Explorer entry and recheck replaced parents wit
   assert.deepEqual(await (await lookup(target)).json(), {});
 });
 
+test("HTML preview refuses a filesystem root before looking up the entry", async t => {
+  const { a, send } = await fixture(t, undefined, true);
+  const root = path.parse(a).root;
+  const entry = path.join(root, "root-report.html");
+  // Give a synthetic root entry real file metadata without writing to the volume root.
+  const { lstatSync, realpathSync } = fs;
+  t.mock.method(fs, "lstatSync", (file: fs.PathLike, options?: fs.StatSyncOptions) =>
+    lstatSync(file === entry ? path.join(a, "document.md") : file, options));
+  t.mock.method(fs, "realpathSync", (file: fs.PathLike) => file === entry ? entry : realpathSync(file));
+  const response = await send("/api/html-preview", "POST", { root, path: entry });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Move the HTML file into a folder, then open it again." });
+});
+
 test("HTML preview serves only its directory and never dispatches Host APIs", async t => {
   const { a, outside, url, send } = await fixture(t);
   const folder = path.join(a, "report");

@@ -1691,10 +1691,15 @@ function EditorApp() {
     }
     if (isHtmlPreviewFile(requestedPath)) {
       if (busy || continuation) return i18n.t("Wait for the current operation to finish.");
-      const root = folders.rootOf(openedFolderSpelling(requestedPath, folders.roots)) ?? splitDocumentPath(requestedPath).directory;
+      const { directory, name } = splitDocumentPath(requestedPath);
+      // The Host also checks the resolved parent before issuing a preview scope.
+      if (/^(?:\/|[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+[\\/])$/i.test(directory)) {
+        return i18n.t("Move the HTML file into a folder, then open it again.");
+      }
+      const root = folders.rootOf(openedFolderSpelling(requestedPath, folders.roots)) ?? directory;
       const id = viewTabs.find(tab => tab.html === requestedPath)?.id ?? `html-${++nextId.current}`;
       setViewTabs(previous => previous.some(tab => tab.id === id) ? previous
-        : [...previous, { id, client, root, html: requestedPath, label: splitDocumentPath(requestedPath).name }]);
+        : [...previous, { id, client, root, html: requestedPath, label: name }]);
       placeTab(id, group, position);
       if (reopening) focusAfterClose.current = true;
       return "";

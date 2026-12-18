@@ -19,7 +19,7 @@ export async function requestLinkedFile(path: string, client: HostClient): Promi
   const response = await client.request("/api/linked-file?" + new URLSearchParams({ path }));
   const { entry, error } = await response.json() as { entry?: FolderEntry; error?: string };
   client.assertCurrent();
-  if (response.status === 403 && isHtmlPreviewFile(path)) throw new UiError({ key: "Open the HTML file’s folder to preview it." });
+  if (response.status === 403 && isHtmlPreviewFile(path)) throw new UiError({ key: "The Host does not allow access to this HTML file’s location." });
   if (!response.ok) throw new Error(error ?? `request failed (${response.status})`);
   return entry?.path === path && entry.kind !== "folder" ? entry : undefined;
 }
