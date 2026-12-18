@@ -56,7 +56,7 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await expect(dialog.getByTestId('ollama-url')).toHaveCount(0);
   const ollamaRow = rows[2].locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
   await expect(ollamaRow).toContainText('사용 가능');
-  await expect(dialog.getByLabel('기본 AI 공급자', { exact: true }).locator('option')).toHaveText(['Codex', 'GitHub Copilot', 'Ollama']);
+  await expect(dialog.getByLabel('기본 AI 공급자', { exact: true }).locator('option')).toHaveText(['미지정', 'Codex', 'GitHub Copilot', 'Ollama']);
   await capture('settings-1440-light-ko');
 
   // Diagnostics: address, connection with the installed model count, how it runs, and the Copilot CLI that runs it.

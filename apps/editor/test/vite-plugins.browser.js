@@ -51,6 +51,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   const assistant = page.getByTestId("assistant-panel");
   const message = assistant.getByRole("textbox", { name: "Message assistant" });
   const stop = assistant.getByRole("button", { name: "Stop response", exact: true });
+  await assistant.getByRole("button", { name: "AI provider settings", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Codex", exact: true }).click();
   await message.fill("Install fixture from: " + pluginFixture.directory);
   await assistant.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(stop).toBeVisible();
