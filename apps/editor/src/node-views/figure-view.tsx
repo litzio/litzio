@@ -1,4 +1,4 @@
-import { MediaRootContext, useHostClient } from "../host-context.tsx";
+import { useHostClient } from "../host-context.tsx";
 import { getHostClient } from "../host-client.ts";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -89,7 +89,7 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
   const [choosing, setChoosing] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const applied = figureAttrs(node);
-  const src = resolveFigureSource(applied.imageUrl, documentPath, client, useContext(MediaRootContext));
+  const src = resolveFigureSource(applied.imageUrl, documentPath, client);
   const [failedSource, setFailedSource] = useState<string>();
   const imageFailed = !!src && failedSource === src;
   const label = String(node.attrs.label ?? "");
@@ -602,9 +602,9 @@ function MermaidFigureView({ node, editor, selected, getPos, view, onDraftChange
   </NodeViewWrapper>;
 }
 
-export function resolveFigureSource(imageUrl: string, documentPath?: string | (() => string), client = getHostClient(), root?: string): string {
+export function resolveFigureSource(imageUrl: string, documentPath?: string | (() => string), client = getHostClient()): string {
   const locator = typeof documentPath === "function" ? documentPath() : documentPath;
   const encodedPath = figureMediaPath(imageUrl);
   if (encodedPath === undefined) return imageUrl;
-  return client.url(mediaRequestPath(encodedPath, locator, root));
+  return client.url(mediaRequestPath(encodedPath, locator));
 }

@@ -368,7 +368,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
           <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>{i18n.t("Cancel")}</Button>
           <Button size="sm" data-testid="folder-open" aria-describedby={error ? openErrorId : undefined} title={targetPath} disabled={!ready} onClick={() => image && chosen?.kind === "folder" ? go(chosen.path) : void submit()}><span>{pending && pendingLabel ? pendingLabel : image ? chosen?.kind === "folder" ? i18n.t("Open") : i18n.t("Select") : selectOnly ? target ? i18n.t("Select “{{name}}”", { name: target }) : i18n.t("Select") : target ? i18n.t("Open “{{name}}”", { name: target }) : i18n.t("Open")}</span></Button>
           <FieldError id={openErrorId} side="top">{error}</FieldError>
-          {choose === "image" ? <p className="folder-picker-copy-note">{i18n.t("Images outside the document's folder are copied into its assets folder.")}</p> : null}
+          {choose === "image" ? <p className="folder-picker-copy-note">{i18n.t("Images that can’t be linked are copied to assets/. SVG files can only be linked.")}</p> : null}
         </div>
       </DialogContent>
     </Dialog>

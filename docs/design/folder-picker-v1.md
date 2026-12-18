@@ -30,7 +30,7 @@ Browser and Desktop use the same Dialog, Button and Input components, Lucide ico
 
 ## Choosing an image
 
-Figure image choice reuses the identical layout and lists the existing supported image types. Only the selected image is previewed, through `/api/file-preview`; no thumbnails or new endpoint are added. The preview is on the right, retaining list height and intrinsic image proportions. Failed/late previews do not block selection or replace a newer selection. The short footer note about copying external images to assets remains because it changes the result of confirmation. Host linking/copying rules follow [image choice](filesystem-host-boundary-v1.md#image-choice-v1-208).
+Figure image choice reuses the identical layout and lists the existing supported image types. Only the selected image is previewed, through `/api/file-preview`; no thumbnails or new endpoint are added. The preview is on the right, retaining list height and intrinsic image proportions. Failed/late previews do not block selection or replace a newer selection. The footer explains that supported images which cannot be linked by relative path are copied to `assets/`. SVG can only be linked. Host linking/copying rules follow [image choice](filesystem-host-boundary-v1.md#image-choice-v1-208).
 
 ## Visual reference
 

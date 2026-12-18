@@ -252,7 +252,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "README", create: () => "Synthetic source" },
     { name: "reading.pdf", create: syntheticPdf },
     { name: "bibliography.md", create: () => fixture("bibliography.md").create() },
-    { name: "a.md", create: () => nativeSource("# HTTP A\n\nAlpha.\n\nSee [the bibliography](./bibliography.md).\n") },
+    { name: "a.md", create: () => nativeSource("# HTTP A\n\nAlpha.\n\nSee [the bibliography](./bibliography.md) and [shared image](../file-actions/Plain.svg).\n") },
     { name: "figure-reference.md", create: () => nativeSource("# Saved figure\n\n:::{figure} ./x.png\n:alt: Saved image\n:::\n") },
     { name: "x.png", create: () => Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=", "base64") },
     document("diagram.svg"),
@@ -269,7 +269,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "README", create: () => "Synthetic source" },
     { name: "Sample.csv", create: () => "Time,Signal\n0,2\n1,5\n2,4\n3,7\n4,3\n" },
     { name: "Outline.md", create: () => nativeSource("# Project outline\n\nA sample document with a [linked proposal](Proposal.DOCX).\n") },
-  ], scenarios: ["plugin-file-actions"] },
+  ], scenarios: ["plugin-file-actions", "http-host"] },
   // Content editing in a plugin document view (#1976), inside the HTTP Host's first root.
   "http-host-a/content-edit": { files: [
     { name: "content.md", create: () => nativeSource("# Content editing\n\nTeh first paragraph has a typo.\n\nSecond paragraph stays.\n\n" +

@@ -39,7 +39,7 @@ import { requestQuery } from "./request-query.ts";
 import { executeFolderTrash, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
 import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
-import { resolveDocumentPath, resolveEditorPath, resolveMediaPath } from "./document-path.ts";
+import { resolveDocumentMediaPath, resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
 export { resolveDocumentPath, resolveMediaPath } from "./document-path.ts";
 import {
   readModel,
@@ -465,7 +465,7 @@ export async function handleDocumentRequest(
   }
   if (url.startsWith("/document/")) {
     if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
-    await serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD", query.get("root") ?? undefined);
+    await serveMedia(url.slice("/document/".length), res, query.get("path") ?? undefined, access, req.method === "HEAD");
     return;
   }
   if (url === "/api/bibliography") {
@@ -822,10 +822,10 @@ async function isDirectory(candidate: string): Promise<boolean> {
   }
 }
 
-async function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false, root?: string): Promise<void> {
+async function serveMedia(assetPath: string, res: ServerResponse, documentPath?: string, access: FileAccess = LOCAL_FILE_ACCESS, head = false): Promise<void> {
   let file: string;
   try {
-    file = resolveMediaPath(assetPath, documentPath, access, root);
+    file = resolveDocumentMediaPath(assetPath, documentPath, access);
   } catch (error) {
     res.statusCode = fileErrorStatus(error);
     res.end();
