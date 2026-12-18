@@ -73,6 +73,8 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
   let context: BrowserContext | undefined;
   const processes: number[] = [];
   const launch = async (startupPath?: string) => {
+    // crash() releases the context only after both close and the owned process exit checks.
+    expect(context).toBeUndefined();
     context = await chromium.launchPersistentContext(profile, {
       ...(process.platform === "win32" ? { channel: "chrome" } : {}), headless: true, reducedMotion: info.project.use.reducedMotion,
     });
@@ -103,7 +105,8 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
     const pid = processInfo.find(p => p.type === "browser")!.id;
     expect(pid).toBeGreaterThan(0);
-    expect(processes).not.toContain(pid);
+    // Require a new PID on each restart. Windows can recycle the first PID on the third launch.
+    expect(pid).not.toBe(processes.at(-1));
     processes.push(pid);
     await cdp.detach();
     const page = await context.newPage();
