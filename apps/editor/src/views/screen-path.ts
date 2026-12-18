@@ -30,3 +30,13 @@ export function hostFilePath(path: unknown): string | undefined {
   if (parts.some((part, index) => part.includes(":") && !(drive && index === 0) || part === "?")) return undefined;
   return (unc ? "\\\\" : "") + parts.join("\\");
 }
+
+/**
+ * `path` spelled as an open tab's file when the two differ only by case in a drive or UNC path, which a Windows Host
+ * treats as the same file, so the file is not opened in a second tab and keeps its Explorer rename tracking.
+ */
+export function openTabSpelling(path: string, open: readonly (string | undefined)[]): string {
+  if (!/^(?:[A-Za-z]:|\\\\)/.test(path)) return path;
+  const key = path.toLowerCase();
+  return open.find(other => other !== undefined && other.toLowerCase() === key) ?? path;
+}

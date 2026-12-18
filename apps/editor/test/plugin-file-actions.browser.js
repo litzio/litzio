@@ -378,6 +378,13 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await folderSection.waitFor({ state: "hidden" });
   await expect(viewed).toHaveText("Preview.pdf");
   expect(await sendViewed()).toEqual({ path: pdfPath });
+  // With no opened folder at all, the screen can still choose a file the Host allows.
+  await expect(page.locator('[data-testid="folder"]')).toHaveCount(0);
+  await workspace.getByRole("button", { name: "Work outside the Host root", exact: true }).click();
+  await expect(viewed).toHaveText("No file opened");
+  await workspace.getByRole("button", { name: "Work on preview", exact: true }).click();
+  await expect(workspace.getByTestId("current-file-refusal")).toHaveText("");
+  await expect(viewed).toHaveText("Preview.pdf");
   await tab("Sample.csv").click();
   await expect(viewed).toHaveText("Sample.csv");
   expect(await sendViewed()).toEqual({ path: csvPath });

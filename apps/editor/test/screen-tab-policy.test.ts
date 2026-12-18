@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HostClient } from "../src/host-client.ts";
 import { retainFileOpens, screenCheckRefusal } from "../src/shell/screen-tab-policy.ts";
-import { hostFilePath } from "../src/views/screen-path.ts";
+import { hostFilePath, openTabSpelling } from "../src/views/screen-path.ts";
 import type { ViewScreen } from "../src/views/view-api.ts";
 import { SCREEN_OPEN_WITHOUT_ACTION, type ViewTab } from "../src/views/view-page.ts";
 
@@ -71,4 +71,12 @@ test("a screen's file path keeps one Host spelling and refuses anything but an a
     "C:\\pfc\\buck.circuit:stream", "/home/buck\u0000.circuit", "/home/buck\n.circuit", "", 7, null]) {
     assert.equal(hostFilePath(value), undefined, JSON.stringify(value));
   }
+});
+
+test("a drive or UNC path differing only by case takes an open tab's spelling, and a POSIX path never does", () => {
+  const open = ["C:\\PFC\\Buck.circuit", undefined, "\\\\Lab\\Share\\LLC.circuit", "/home/lab/Buck.circuit"];
+  assert.equal(openTabSpelling("c:\\pfc\\BUCK.circuit", open), "C:\\PFC\\Buck.circuit");
+  assert.equal(openTabSpelling("\\\\lab\\share\\llc.CIRCUIT", open), "\\\\Lab\\Share\\LLC.circuit");
+  assert.equal(openTabSpelling("C:\\PFC\\Boost.circuit", open), "C:\\PFC\\Boost.circuit");
+  assert.equal(openTabSpelling("/home/lab/buck.circuit", open), "/home/lab/buck.circuit");
 });
