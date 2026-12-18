@@ -4,14 +4,14 @@ import { createHash } from "node:crypto";
 import { assertUnicode, commitFile, createFileFromPath, decodeUtf8, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
 import { parse, rebaseDocumentReferences, serialize, updateMediaReferences } from "@litzio/core";
 import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
-import { accessPath, actualFolderMembership, canonicalFilePath, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
+import { accessPath, actualFolderMembership, canonicalFilePath, directoryIdentity, FileAccessError, inside, LOCAL_FILE_ACCESS, RootAccess, type FileAccess } from "./file-access.ts";
 import { loadDocumentFile, MEDIA_TYPES } from "./document-reader.ts";
 import { mediaBoundary, resolveMediaPath } from "./document-path.ts";
 import { entryKind, type EntryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
 import { figureMediaPath } from "../shared/figure-media-path.ts";
 import { isEditorFile } from "../shared/text-files.ts";
-import type { FolderTrashRequest, FolderTrashResult, SaveAsRequest, SaveAsSuggestion } from "../shared/file-operations.ts";
+import type { DeletionConfirmation, FolderTrashRequest, FolderTrashResult, SaveAsRequest, SaveAsSuggestion } from "../shared/file-operations.ts";
 import { TrashPreservedError } from "./os-trash.ts";
 import { documentRelocation, relativeReference } from "./document-relocation.ts";
 import { createDocumentSourceFile } from "./document-create.ts";
@@ -27,7 +27,7 @@ function folderState(folder: string, access: FileAccess, limit: number, deadline
   let fileCount = 0, visited = 0, complete = true;
   const stamp = (target: string, stat: fs.BigIntStats) => [path.relative(folder, target), stat.mode.toString(), ...Object.values(fileIdentity(stat)), stat.size.toString(), stat.mtimeNs.toString(), stat.ctimeNs.toString()];
   const root = fs.lstatSync(folder, { bigint: true });
-  records.push(stamp(folder, root));
+  records.push([parentStamp(folder)], stamp(folder, root));
   scan: while (pending.length) {
     const current = pending.pop()!;
     let directory: fs.Dir | undefined;
@@ -53,6 +53,12 @@ function folderState(folder: string, access: FileAccess, limit: number, deadline
 
 export class ImageRenameError extends Error {
   constructor(message: string, readonly updatedDocuments: string[], readonly skippedDocuments: string[]) { super(message); }
+}
+
+/** Bind the name to its physical parent, including across a confirmation round trip. */
+function parentStamp(file: string) {
+  const parent = path.dirname(file);
+  return [canonicalFilePath(parent), directoryIdentity(fs.statSync(parent, { bigint: true })), path.basename(file)];
 }
 
 /** No retained roots or sessions: every request validates its chosen folder and file anew. */
@@ -83,7 +89,7 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
   const access = options.access ?? LOCAL_FILE_ACCESS;
   try {
     if (!options.remove) throw new Error("The Host trash is unavailable.");
-    const { root, file, owner } = scope(request, access, true);
+    const { file, owner } = scope(request, access, true);
     const identity = fileIdentity(owner);
     if (request.checkOnly !== undefined && typeof request.checkOnly !== "boolean") throw new Error("Invalid deletion check.");
     if (request.expectedIdentity !== undefined && Object.entries(identity).some(([key, value]) => request.expectedIdentity?.[key as keyof FileIdentity] !== value)) throw new Error("The folder changed. Review it and try again.");
@@ -95,7 +101,8 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
       const limit = options.entryLimit ?? 2000, deadline = Date.now() + 250;
       let visited = 0, documents = 0, referencesComplete = true;
       const references: string[] = [];
-      const inspectionAccess = new RootAccess([root]);
+      const referenceRoot = path.dirname(file);
+      const inspectionAccess = new RootAccess([referenceRoot]);
       const walk = (start: string, inspect: (target: string, kind: EntryKind) => boolean | void): boolean => {
         const pending = [start];
         while (pending.length) {
@@ -123,7 +130,7 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
       };
       const state = folderState(file, access, limit, deadline);
       const realFolder = fs.realpathSync(file);
-      referencesComplete = walk(root, (target, kind) => {
+      referencesComplete = walk(referenceRoot, (target, kind) => {
         if (inside(file, target)) return false;
         if (kind !== "file" || path.extname(target).toLowerCase() !== ".md") return;
         if (++documents > 200 || fs.statSync(target).size > 1024 * 1024) { referencesComplete = false; return; }
@@ -131,12 +138,12 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
           const loaded = loadDocumentFile(target, access);
           if (loaded.document.blocks.some(block => {
             if (block.block !== "figure" || !block.imageUrl) return false;
-            try { const media = figureMediaPath(block.imageUrl); return !!media && inside(realFolder, fs.realpathSync(resolveMediaPath(media, target, access, root))); }
+            try { const media = figureMediaPath(block.imageUrl); return !!media && inside(realFolder, fs.realpathSync(resolveMediaPath(media, target, access, referenceRoot))); }
             catch { return false; }
-          })) references.push(path.relative(root, target));
+          })) references.push(path.relative(referenceRoot, target));
         } catch { referencesComplete = false; }
       }) && referencesComplete;
-      return { path: file, identity, ...state, references, referencesComplete, receipt: { ...receipt, outcome: "success" } };
+      return { path: file, identity, ...state, referenceRoot, references, referencesComplete, receipt: { ...receipt, outcome: "success" } };
     }
     const current = scope(request, access, true);
     if (Object.entries(identity).some(([key, value]) => fileIdentity(current.owner)[key as keyof FileIdentity] !== value)) throw new Error("The folder changed. Review it and try again.");
@@ -173,10 +180,30 @@ async function readOwnedFile(request: FileOperationRequest, owner: fs.BigIntStat
   return bytes;
 }
 
+/** Confirmation is tied to this entry and its metadata, without reading an unbounded file. */
+function deletionSnapshot(file: string, owner: fs.BigIntStats): DeletionConfirmation {
+  const identity = fileIdentity(owner);
+  const revision = createHash("sha256").update(JSON.stringify([
+    parentStamp(file), identity, String(owner.size), String(owner.mtimeNs), String(owner.ctimeNs),
+  ])).digest("hex");
+  return { identity, revision };
+}
+
+export function inspectFileDeletion(request: FileOperationRequest, access: FileAccess) {
+  const { file, owner } = scope(request, access);
+  return deletionSnapshot(file, owner);
+}
+
 /** The same validated file deletion for permanent development deletion and OS trash adapters. */
-export async function deleteFile(request: FileOperationRequest, access: FileAccess = LOCAL_FILE_ACCESS, remove: (file: string) => void | Promise<void> = fs.unlinkSync): Promise<{ path: string }> {
-  if (Object.keys(request).some(key => key !== "root" && key !== "path")) throw new Error("File deletion accepts only root and path.");
-  const { owner } = scope(request, access);
+export async function deleteFile(request: FileOperationRequest & { confirmation?: DeletionConfirmation }, access: FileAccess = LOCAL_FILE_ACCESS, remove: (file: string) => void | Promise<void> = fs.unlinkSync): Promise<{ path: string }> {
+  if (Object.keys(request).some(key => key !== "root" && key !== "path" && key !== "confirmation")) throw new Error("File deletion accepts only root and path plus an optional confirmation.");
+  const { file, owner } = scope(request, access);
+  if (request.confirmation !== undefined) {
+    const { identity, revision } = deletionSnapshot(file, owner);
+    if (request.confirmation?.revision !== revision || Object.entries(identity).some(([key, value]) => request.confirmation?.identity?.[key as keyof FileIdentity] !== value)) {
+      throw new Error("The file changed. Close this dialog and confirm again.");
+    }
+  }
   const target = assertOwner(request, owner, access);
   await remove(target);
   return { path: target };
@@ -210,12 +237,19 @@ async function copySavedFile(file: string, destination: string, beforePublish: (
  * its folder. Publication is exclusive; a name taken in the meantime moves on to the next number.
  */
 export async function duplicateFile(request: DuplicateFileRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<DuplicateFileResponse> {
-  const { file, owner } = scope(request, access);
+  const { root, file, owner } = scope(request, access);
+  const parent = pinFolder(root, path.dirname(file), access);
   let collisions = 0;
   for (const name of freeCopyNames(file, path.extname(file))) {
     const destination = path.join(path.dirname(file), name);
     try {
-      return await copySavedFile(file, destination, () => { assertOwner(request, owner, access); }, access);
+      return await copySavedFile(file, destination, realTarget => {
+        parent.check();
+        // The staging path may retain a Windows short name or alternate casing.
+        if (canonicalFilePath(path.dirname(realTarget)) !== parent.real) throw new FileAccessError();
+        const current = fs.lstatSync(assertOwner(request, owner, access), { bigint: true });
+        if (current.size !== owner.size || current.mtimeNs !== owner.mtimeNs || current.ctimeNs !== owner.ctimeNs) throw new FileChangedError(file);
+      }, access);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       if (++collisions >= DUPLICATE_COLLISIONS) throw new Error("A file with this name already exists.");
@@ -367,11 +401,22 @@ function sameDocument(first: string, second: string): boolean {
   catch { return false; }
 }
 
-function moveFolder(root: string, folder: string, access: FileAccess): string {
+/** Keep each end pinned separately. A new directory at the same path is not the chosen parent. */
+function pinFolder(root: string, folder: string, access: FileAccess) {
   const directory = path.resolve(accessPath(folder, access));
-  new RootAccess([root]).resolve(directory);
-  if (path.relative(root, directory) === "") return root;
-  return scope({ root, path: directory }, access, true).file;
+  const boundary = new RootAccess([root]);
+  const checkScope = () => {
+    boundary.resolve(accessPath(directory, access));
+    if (path.relative(root, directory)) scope({ root, path: directory }, access, true);
+    else if (fs.lstatSync(directory).isSymbolicLink()) throw new FileAccessError("Symlinks cannot be changed.");
+  };
+  checkScope();
+  const parent = new RootAccess([directory]);
+  const real = canonicalFilePath(directory);
+  return { directory, real, check() {
+    checkScope();
+    parent.resolve(directory);
+  } };
 }
 
 export async function renameFile(request: FileRelocationRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<FileOperationResponse> {
@@ -402,10 +447,17 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   const extension = path.extname(file);
   const kind = extension.toLowerCase();
   let destination: string;
+  const sourceParent = moving ? pinFolder(root, path.dirname(file), access) : undefined;
+  let destinationRoot = root;
+  let targetParent: ReturnType<typeof pinFolder> | undefined;
   if (moving) {
     if (typeof folder !== "string" || !folder.trim()) throw new Error("Choose a destination folder.");
-    const directory = moveFolder(root, folder, access);
-    destination = path.join(directory, path.basename(file));
+    if ("destinationRoot" in request && request.destinationRoot !== undefined) {
+      if (typeof request.destinationRoot !== "string" || !request.destinationRoot.trim()) throw new FileAccessError();
+      destinationRoot = path.resolve(accessPath(request.destinationRoot, access));
+    }
+    targetParent = pinFolder(destinationRoot, folder, access);
+    destination = path.join(targetParent.directory, path.basename(file));
     if (path.relative(file, destination) === "") throw new Error("The file is already in this folder.");
     if (fs.lstatSync(destination, { throwIfNoEntry: false })) throw new Error("A file with this name already exists.");
   } else {
@@ -442,10 +494,17 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   await assertSource(expectedRevision);
   const plan = MEDIA_TYPES[kind] ? imageReferences(root, file, destination, request.openDocuments, access, figureDocument, moving) : { changes: [], skipped: [], replacements: [] };
   const doc = moving && kind === ".md" ? documentRelocation(root, file, destination, access) : undefined;
-  if (doc && doc.skipped) plan.skipped.push(path.relative(root, destination));
+  if (doc?.skipped) {
+    if (canonicalFilePath(root) !== canonicalFilePath(destinationRoot)) {
+      throw new Error("Image references may not be preserved at the destination. Move within the same folder tree or fix the references first.");
+    }
+    plan.skipped.push(path.relative(root, destination));
+  }
   // Hard-link publication is exclusive on Windows and POSIX, unlike rename which can overwrite.
   // A failed publication leaves the original intact. Unsupported filesystems report the error.
-  if (typeof folder === "string") moveFolder(root, folder, access);
+  const published = { root: destinationRoot, path: destination };
+  sourceParent?.check();
+  targetParent?.check();
   assertOwner(request, owner, access);
   // A case-only spelling resolves to this inode without being a distinct directory entry.
   // Enumerate exact spellings: Windows realpath preserves the caller's case. Existing hard
@@ -477,17 +536,20 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
       rollbackCandidates.push(change);
       pending = undefined;
     }
-    assertOwner({ root, path: destination }, owner, access);
+    targetParent?.check();
+    assertOwner(published, owner, access);
     if (doc && doc.change) {
       commitFile(destination, doc.change.markdown, doc.change.revision);
-      updatedDestinationOwner = scope({ root, path: destination }, access).owner;
-      const written = await readOwnedFile({ root, path: destination }, updatedDestinationOwner, access);
+      updatedDestinationOwner = scope(published, access).owner;
+      const written = await readOwnedFile(published, updatedDestinationOwner, access);
       if (!written.equals(Buffer.from(doc.change.markdown, "utf8"))) throw new FileChangedError(destination);
     }
     if (!caseOnly) {
       const source = await assertSource(expectedRevision, doc?.change?.revision);
       // Another request may have removed or replaced the new name during the reads.
-      assertOwner({ root, path: destination }, updatedDestinationOwner ?? owner, access);
+      sourceParent?.check();
+      targetParent?.check();
+      assertOwner(published, updatedDestinationOwner ?? owner, access);
       fs.unlinkSync(source);
     }
   } catch (error) {
@@ -514,8 +576,11 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
       try {
         if (caseOnly) fs.renameSync(assertOwner({ root, path: destination }, owner, access), file);
         else {
-          const published = { root, path: destination };
-          if (updatedDestinationOwner && doc?.change && !(await readOwnedFile(published, updatedDestinationOwner, access)).equals(Buffer.from(doc.change.markdown, "utf8"))) throw new FileChangedError(destination);
+          if (updatedDestinationOwner && doc?.change) {
+            targetParent?.check();
+            if (!(await readOwnedFile(published, updatedDestinationOwner, access)).equals(Buffer.from(doc.change.markdown, "utf8"))) throw new FileChangedError(destination);
+          }
+          targetParent?.check();
           fs.unlinkSync(assertOwner(published, updatedDestinationOwner ?? owner, access));
         }
       } catch (cause) { failures.push(`${destination}: ${String(cause)}`); }

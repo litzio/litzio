@@ -98,7 +98,7 @@ pnpm cli inspect apps/editor/samples/ko/converter-control.md --format json
 pnpm cli assistant settings
 ```
 
-열린 폴더 안에서 파일을 옮길 때는 `litzio move <파일> --to <대상 폴더> --root <열린 폴더> --json`을 사용합니다. 특정 Host에서 실행하려면 `--host <origin>`을 추가합니다. [이동 작업과 결과](docs/design/filesystem-host-boundary-v1.md#file-move-2201)
+파일을 옮길 때는 `litzio move <파일> --to <대상 폴더> --root <출발 루트> --json`을 사용합니다. 출발 루트 밖으로 옮길 때는 `--to-root <대상 루트>`를 추가합니다. 특정 Host에서 실행하려면 `--host <origin>`을 추가합니다. [이동 작업과 결과](docs/design/filesystem-host-boundary-v1.md#file-move-2201)
 
 `litzio open <파일> [--beside] [--host <origin>]`은 열린 폴더에 있는 파일을 리치오 창에 표시하도록 요청합니다. `--beside`는 옆 그룹을 요청하며 CLI는 Host가 발급한 접수 영수증을 출력합니다. [파일 열기 계약](docs/design/http-host-v1.md#file-open-2327)
 

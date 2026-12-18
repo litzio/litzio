@@ -54,6 +54,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await page.getByRole('menuitem', {name:'Delete folder…',exact:true}).click();
   await expect(dialog).toContainText('Files: 2');
   await expect(dialog).toContainText('trash-reference.md');
+  await expect(dialog).toContainText('Only saved documents under the parent folder');
   await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
   await cancel();
   await context('trash-target','Delete folder…');

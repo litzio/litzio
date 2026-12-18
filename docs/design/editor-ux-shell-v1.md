@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 트리 간 파일 이동·거절과 폴더 삭제 확인은 `file-move`·`file-actions`로 검증했다. 실제 Windows 탐색기 실행과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -464,9 +464,11 @@ OS Trash is required. No permanent folder deletion or assistant tool is provided
 
 The shared DangerConfirmation names the folder and counts all contained files (including
 hidden files). Cancel has initial focus. Bounded inspection can show “at least N” and an
-incomplete count. Native documents under the chosen Root but outside the target that reference
-its images are named as a warning, without blocking. Unreadable/non-native documents and
+incomplete count. The dialog states that the Host checks saved documents under the target's immediate
+parent. It names native documents outside the target that reference its images.
+This warning does not block the move. Documents beyond that parent are outside the check. Unreadable/non-native documents and
 inspection limits produce an explicit incomplete-reference warning.
+[Folder confirmation in Korean, dark theme, 1440px](assets/explorer-targets-2662/after-trash-1440-ko-dark.png).
 
 Unsaved document tabs and file-action screen tabs in this window protect their files from folder deletion.
 The dialog names the affected files. It asks users to save documents or to save or discard
@@ -507,7 +509,8 @@ non-native Markdown files are named in a notice. [Host checking and rollback](fi
 include saved and applied unsaved work; [session behavior](editing-session-save-v1.md#referenced-image-rename-504)
 defines the same-window boundary and other-window Save conflicts.
 
-Deletion names the file and distinguishes permanent deletion in Vite from OS Trash on
+Deletion pins the file and parent at confirmation time. A changed target requires fresh confirmation.
+The dialog names the file and distinguishes permanent deletion in Vite from OS Trash on
 the HTTP daemon and Desktop. A dirty document or file-action screen for the file adds a warning
 about unsaved changes and uses Delete and discard changes. Cancel has initial focus. The shared danger confirmation blocks
 dismissal while pending and keeps failures visible. Success closes the deleted file's tabs,
@@ -533,8 +536,10 @@ The name input’s error names unsaved referring tabs and asks the user to save 
 
 ### Explorer file move (#2201)
 
-Drag a file onto a folder row within its opened folder tree, or onto an opened folder
-heading or the Explorer's empty area to move it to its own opened root. A valid target
+Drag a file onto a folder row or heading in any Explorer tree on this Host.
+Dropping on empty Explorer space moves it to its own tree's root.
+If the Host cannot verify image references for a Markdown move across trees,
+the notification suggests moving within the same tree or fixing the references first. A valid target
 uses the same interaction-color highlight as the document drop area. The shared native
 drag session still opens eligible files when dropped in the document area. The move
 refreshes both parents and reveals the destination in the Explorer. Open PDF, HTML and time series
@@ -849,7 +854,7 @@ Unsupported or missed watch events are covered by refreshing every 60 seconds wh
 on window focus/visibility return. Browser timings are adjustable together in `FOLDER_REFRESH`.
 
 Only automatic folder listings use low fetch priority. Version checks keep the default priority
-because they also carry screen signals and file open requests. Each window runs at most two
+because they also carry screen signals. File open requests use their own poll ([File open](http-host-v1.md#file-open-2327)). Each window runs at most two
 automatic listings at once across all roots. Expanding a folder, manual refresh and updates after
 file operations bypass this limit.
 

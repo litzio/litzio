@@ -2681,7 +2681,7 @@ test("screen code is active-only, reloads local JSX, reports compiler failures a
         return result.code;
       };
       assert.equal(await failureCode(check()), "no_window");
-      windows.poll(a, [], true);
+      windows.poll(a, true);
       now++;
       windows.pollScreen(b, true);
       assert.equal(windows.select("file", undefined, scope.submissionWindow)?.visibleAt, 0);

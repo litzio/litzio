@@ -79,10 +79,10 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   }
   // The Host tests exercise assistant submission routing. Use the actual Host queue and Explorer
   // poll here so the browser assertions cover the focus handoff, including a dirty editor.
-  await page.waitForResponse(response => response.url().startsWith(origin + '/api/folder-version?root=') &&
+  await page.waitForResponse(response => response.url().startsWith(origin + '/api/open-file?openWindow=') &&
     response.url().includes('&openTake=1') && response.ok());
   const queueOpen = async name => {
-    const response = await page.request.post(origin + '/api/open-file', { headers: { Origin: origin, Connection: 'close' }, data: { path: root + sep + name } });
+    const response = await page.request.post(origin + '/api/open-file', { headers: { Origin: origin, Connection: 'close' }, data: { path: name.includes(sep) ? name : root + sep + name } });
     const receipt = await response.json();
     expect(response.status(), receipt.error).toBe(202);
     expect(receipt.status).toBe('queued');
@@ -161,6 +161,11 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
     await openWithPanelFocus();
     await openWhileEditing(1440);
   }
+  // An HTML result inside a favorite opens in the isolated preview tab, as before.
+  await panel.getByRole('textbox').focus();
+  await queueOpen('sheet.html');
+  await expect(page.frameLocator('iframe[title="sheet.html"]').getByRole('heading', { name: 'Test HTML', exact: true })).toBeVisible();
+  await closeResult('sheet.html');
   const reportLink = panel.getByRole('link', { name: '보고서 열기', exact: true });
   await reportLink.click();
   await expect(activeDocument(page)).toContainText('Beta.');
@@ -303,6 +308,21 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await page.keyboard.press('Escape');
   await expect(comparison).toBeHidden();
   await panel.getByRole('button', { name: 'Close assistant' }).click();
+  // #2662: a window without opened folders still receives requests, including a file outside the former folder.
+  await page.getByTestId('folder').first().getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Close folder', exact: true }).click();
+  await expect(page.getByTestId('folder')).toHaveCount(0);
+  await queueOpen(memoName);
+  await expect(activeDocument(page)).toContainText('두 시험 조건의 차이를 비교합니다.');
+  refuseOutside = false;
+  await queueOpen(assistantFixture.document);
+  await expect(activeDocument(page)).toContainText('Ordinary editable content.');
+  // The HTML preview still needs the file's favorite. The window reports it instead of opening the page.
+  await queueOpen(root + sep + 'sheet.html');
+  const htmlNotice = page.locator('.notification-auto').getByText('Open the HTML file’s folder to preview it.', { exact: true });
+  await expect(htmlNotice).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'sheet.html', exact: true })).toHaveCount(0);
+  await page.locator('.notification-auto').getByRole('button', { name: 'Dismiss error', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('ko');
   await page.getByTestId('theme').selectOption('dark');

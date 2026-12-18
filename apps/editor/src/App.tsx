@@ -15,7 +15,7 @@ import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.
 import { useOpenSeries } from "./timeseries/useOpenSeries.tsx";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
-import type { OpenFileIntent } from "../shared/open-file.ts";
+import type { OpenFileDelivery } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
@@ -35,7 +35,7 @@ import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.t
 import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
-import type { FolderTrashConfirmation } from "../shared/file-operations.ts";
+import type { DeletionConfirmation } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
@@ -90,7 +90,8 @@ import type { ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
 import { ActivityBar, moveActivityFocus, type ActivityItem } from "./shell/ActivityBar.tsx";
 import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTrees } from "./shell/folder-tree.ts";
-import { hostFilePath, openTabSpelling } from "./views/screen-path.ts";
+import { useOpenRequests } from "./shell/open-requests.ts";
+import { hostFilePath, openedFolderSpelling, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
 import { defaultFilePluginActions, FileOpenDialogs, opensFileTab, type FileOpenDialog } from "./shell/FileOpenDialogs.tsx";
@@ -594,6 +595,10 @@ function EditorApp() {
   const queuedOpens = useRef(Promise.resolve());
   const openQueuedFileRef = useRef(openQueuedFile);
   openQueuedFileRef.current = openQueuedFile;
+  // The window receives `litzio open` requests with or without opened folders. Detached tabs do not.
+  useOpenRequests(detached ? undefined : windowId, (files, client) => {
+    for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
+  });
   const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current).map(owner => {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
     return { path, accept: (revision: string | null) => owner.observeRevision(revision, expected) };
@@ -619,12 +624,7 @@ function EditorApp() {
       } }];
     }),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })),
-  detached ? undefined : {
-    id: windowId,
-    receive(files, client) {
-      for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
-    },
-  }, viewTabs.some(tab => !!tab.screen));
+  viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
@@ -925,8 +925,8 @@ function EditorApp() {
       const tree = folders.trees.find(tree => tree.root === root);
       if (tree) return tree.nodes.get(folder)?.entries.some(item => item.name === entry.name) ? "collision" : "allowed";
     },
-    moveFile: (entry, root, folder) => {
-      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder)
+    moveFile: (entry, root, folder, destinationRoot) => {
+      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder, destinationRoot)
         .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
     },
   });
@@ -1261,7 +1261,7 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
-  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, folderConfirmation?: FolderTrashConfirmation, destinationFolder?: string) => {
+  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, confirmation?: DeletionConfirmation, destinationFolder?: string, destinationRoot?: string) => {
     if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
     const isFolder = entry.kind === "folder";
     if ([...detachedTabs.current.values()].some(item => {
@@ -1311,7 +1311,7 @@ function EditorApp() {
       client.assertCurrent();
       affectedSessions.forEach(session => session.client.assertCurrent());
       if (figure && !formSession) throw new Error("Editor is not ready");
-      const root = figure || destinationFolder ? chosenRoot : folders.rootOf(entry.path) ?? chosenRoot;
+      const root = chosenRoot;
       const openDocuments = [];
       let folderRecovery: FolderRecoverySnapshot | undefined;
       let cleanupPaths: string[] = [], protectedPaths: string[] = [];
@@ -1355,9 +1355,9 @@ function EditorApp() {
         const refusal = new UiError({ key: "Save the document in the other window or return it to the main window before renaming the image." });
         throw refusal;
       }
-      const reply = await requestFileAction(client, { action, root, path: entry.path,
-        ...(isFolder ? { folder: { confirmation: folderConfirmation, openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
+      const reply = await requestFileAction(client, { action, root, path: entry.path, confirmation,
+        ...(isFolder ? { folder: { openDocuments: protectedPaths, cleanupPaths } } : {}),
+        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
         ...(figure && formSession ? { figureDocument: { path: figure.documentPath, imageUrl: figure.imageUrl,
           historicalSources: formSession.imageRenameSources(),
           revision: formSession.imageRenameRevision(), source: await formSession.appliedSource() } } : {}) });
@@ -1416,7 +1416,7 @@ function EditorApp() {
               fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
           }
           if (viewerPath(tab) !== entry.path) return current;
-          const moved = { ...current, root, label: splitDocumentPath(path).name };
+          const moved = { ...current, root: destinationRoot ?? root, label: splitDocumentPath(path).name };
           if (tab.series) return { ...moved, series: { ...tab.series, path } };
           return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
         }));
@@ -1468,7 +1468,7 @@ function EditorApp() {
     operationRef.current = true; setFileOperationPending(true);
     try {
       client.assertCurrent();
-      const path = await requestFileDuplicate(client, folders.rootOf(entry.path) ?? chosenRoot, entry.path);
+      const path = await requestFileDuplicate(client, chosenRoot, entry.path);
       folders.reveal(path);
       return path;
     } catch (cause) {
@@ -2091,16 +2091,21 @@ function EditorApp() {
     }
   }
 
-  async function openQueuedFile(intent: OpenFileIntent, client: HostClient) {
+  // The Host checked the file when this window took the request; opened folders do not bound it. The Host sends the
+  // canonical path, so spell it under a favorite opened with another letter case to keep that folder's context.
+  async function openQueuedFile(file: OpenFileDelivery, client: HostClient) {
     if (client !== getHostClient()) return;
-    await openAbsoluteFileLink(intent.path, intent.path, client, false, entry => placeQueuedFileRef.current(entry, client, intent.beside));
+    const path = openedFolderSpelling(file.path, folders.roots);
+    try {
+      await placeQueuedFileRef.current({ name: splitDocumentPath(path).name, kind: file.kind, path }, client, file.beside);
+    } catch (cause) { setError(messageOf(cause)); }
   }
 
   const placeQueuedFileRef = useRef(placeQueuedFile);
   placeQueuedFileRef.current = placeQueuedFile;
   function placeQueuedFile(entry: FolderEntry, client: HostClient, beside: boolean) {
-    const root = folders.rootOf(entry.path);
-    if (!root || client !== getHostClient()) return;
+    if (client !== getHostClient()) return;
+    const root = folders.rootOf(entry.path) ?? splitDocumentPath(entry.path).directory;
     const { focus, editing, placement } = queuedPlacement(beside);
     if (editing && (session?.openedPath === entry.path || viewTabs.some(tab => tab.id === activeId && (tab.series?.path === entry.path || tab.html === entry.path || tab.pdf === entry.path || tab.screen && tab.fileTarget?.path === entry.path)))) return;
     return openDefaultFileRef.current(entry, root, focus instanceof HTMLElement ? focus : null, placement, client, editing);

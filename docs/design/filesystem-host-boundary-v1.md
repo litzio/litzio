@@ -1,7 +1,7 @@
 # Filesystem Host Boundary v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았다.
+- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 탐색기 작업의 경로·교체·휴지통 사전 검사는 Host와 CLI 대상 시험으로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았고, 실제 OS 휴지통과 Desktop 패키지는 재검증하지 않았다.
 - Authority: shared file Host boundary for Vite, [ADR-0004 Desktop](../adr/0004-desktop-host-distribution.md) and [ADR-0005 HTTP](../adr/0005-http-host.md). [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md) owns persistence semantics.
 - Date: 2026-09-23
 - Scope: 실제 filesystem에 접근하는 주체와 Browser Editor, Host, Core 사이의 책임 경계.
@@ -493,18 +493,21 @@ Both lexical and real-path scope use the existing file-operation checks, includi
 identity, symlink/junction ancestry refusal, regular directory type and strict descendant
 requirement. The operator allowlist applies in HTTP. No opened-folder registry is retained.
 
-`checkOnly` returns `{path, identity, revision?, fileCount, countComplete, references,
+`checkOnly` returns `{path, identity, revision?, fileCount, countComplete, referenceRoot, references,
 referencesComplete, receipt}`. Inspection never follows descendant links, includes hidden
 entries in counts, and bounds each count/reference scan to 2,000 entries with a shared 250ms work deadline per request; one
 in-progress filesystem read/Core parse can finish beyond that deadline. Reference inspection
-loads at most 200 native Markdown documents of at most 1 MiB each beneath the chosen Root,
-using the existing Core read model, Figure media decoding and Host media resolver. It warns
+loads at most 200 native Markdown documents of at most 1 MiB each beneath the target's immediate
+parent (`referenceRoot`), excluding the target subtree. Reference names are relative
+to this parent, independent of the Explorer tree. The check uses the existing Core
+read model, Figure media decoding and Host media resolver. It warns
 about references from outside the target. Unreadable/non-native documents, oversized files or
 an exhausted limit make the reference check incomplete, never “no references”. Reference
 warnings do not block execution; complete folder-state verification below is required.
 Counts and references are a snapshot, not a filesystem lock.
 
-A complete metadata manifest supplies the confirmation revision: relative names, item kinds,
+The confirmation revision binds the target name and its parent's real path and identity
+to a complete metadata manifest of relative names, item kinds,
 file identities, sizes and nanosecond modification/change timestamps, including hidden files,
 subfolders and link metadata without following links. Execution requires that revision and
 recomputes the complete manifest immediately before calling the adapter. Editing (even at the
@@ -541,7 +544,13 @@ parent refresh reflect filesystem changes without writing opened-folder memory.
 
 ## File deletion and rename (#505 / #504 PR A)
 
-`DELETE /api/file` accepts `{root, path}`; `PATCH /api/file` additionally accepts a filename
+Before confirming deletion the Explorer calls `GET /api/file-delete-check?root=…&path=…`.
+It receives `{identity, revision}` for the validated regular file. The metadata revision
+binds the name, physical parent path and identity, file identity, size and nanosecond
+modification and change times. `DELETE /api/file` accepts `{root, path, confirmation?}`
+and checks any supplied confirmation again before deletion. The Explorer always supplies it.
+
+`PATCH /api/file` accepts `root`, `path`, a filename
 stem `name` and optional `{path, source?}[]` `openDocuments` containing dirty tabs in the
 requesting Editor window. `source` contains applied unsaved content when present; a path-only
 entry covers property drafts against the saved document's references.
@@ -560,7 +569,7 @@ distinct existing entries (including hard links to the same inode) remain confli
 Ownership checks bound accidental replacement; as with existing file commit, validation/use
 steps are separate and do not sandbox a hostile concurrent filesystem administrator.
 
-`DELETE /api/file` accepts `root` and `path`. Explorer Vite deletion is permanent, after the Editor names the file and confirms. HTTP daemon deletion uses the OS trash adapter (Windows recycle bin, Linux freedesktop home trash). Windows failures can be partial; no preservation guarantee is inferred from an OS exception. Desktop uses the same daemon adapter; failure never falls back to permanent deletion.
+Explorer Vite deletion is permanent, after the Editor names the file and confirms. HTTP daemon deletion uses the OS trash adapter (Windows recycle bin, Linux freedesktop home trash). Windows failures can be partial; no preservation guarantee is inferred from an OS exception. Desktop uses the same daemon adapter; failure never falls back to permanent deletion.
 Successful operations return `{path, updatedDocuments?, skippedDocuments?}` and the Editor
 refreshes already-loaded parent listings. Updated document locators are absolute; skipped
 unreadable/non-native `.md` names are relative to the requested root and shown in a notice.
@@ -584,10 +593,15 @@ Recursive scan is limited to this requested operation, not a persistent index or
 
 ### File move (#2201)
 
-`PATCH /api/file` accepts `{root, path, destinationFolder, expectedRevision?, openDocuments?}`
+`PATCH /api/file` accepts `{root, path, destinationFolder, destinationRoot?, expectedRevision?, openDocuments?}`
 for a move. The Host uses the same file identity, scope, exclusive publication and rollback
-as rename. The filename stays the same. The destination must be the opened root itself or
-a real directory below it. A move to the current parent, a folder as source, linked directories
+as rename. The filename stays the same. The source must be below `root`. The destination must be
+`destinationRoot` (defaults to `root`) or a real directory below it. The Host validates
+each side independently against its request root and any operator roots, pinning both
+physical parents through publication, source removal and destination rollback.
+Moving between Explorer trees does not expand reference processing beyond the source
+root or bypass the media resolver. Cross-device hard links fail without removing the source.
+A move to the current parent, a folder as source, linked directories
 and existing destination entries are refused. An optional SHA-256 revision is compared against
 source bytes before publication and removal.
 
@@ -598,7 +612,12 @@ changed, and it rechecks the new name before removing the source. A save that la
 last read therefore keeps the source and rolls the move back. Through the Host, a rename, move
 or Save as takes its turn with Open and Save of the same source file.
 
-Moved images update matching native Figure references under the opened root. A moved native
+For different source and destination roots, the Host refuses before publication if the
+Markdown relocation plan skips a reference check, including when the file cannot be
+parsed. A document without relative references can move. Within one root the existing
+skipped-document receipt still applies.
+
+Moved images update matching native Figure references under the source root. A moved native
 document rebases its relative Figure sources and ordinary relative Markdown links against the
 new directory. Link titles, fragments and queries are preserved. The Host resolves paths and
 Core preserves the document semantics through canonical serialization. A moved document that
@@ -611,12 +630,12 @@ asks the editor to save first. The editor sends the source tab's last acknowledg
 Moving an image still skips dirty referring documents.
 
 The move response is `{path, updatedDocuments, skippedDocuments}`. Updated paths are absolute.
-Skipped paths are relative to the opened root and include dirty documents referring to a moved
+Skipped paths are relative to the source root and include dirty documents referring to a moved
 image, unreadable/non-native documents and invalid relative Figure sources. Skipped references
 may require edits after the move. External changes are protected by revision checks on writes.
 
-`litzio move <path> --to <folder> --root <folder> [--host <origin>] [--if-revision <sha256>] --json`
-invokes the same operation. Without `--host`, the CLI uses the local filesystem. Editor drafts
+`litzio move <path> --to <folder> --root <folder> [--to-root <folder>] [--host <origin>] [--if-revision <sha256>] --json`
+invokes the same operation. `--to-root` specifies `destinationRoot`. Without `--host`, the CLI uses the local filesystem. Editor drafts
 are available only to the requesting window.
 
 ### File duplicate (#2237)
@@ -625,8 +644,8 @@ are available only to the requesting window.
 checks as rename. The Host copies the file's bytes unchanged, without parsing or serializing a
 document, to `<stem> (사본)<extension>` in the same folder. When that entry exists it uses
 `(사본 2)`, `(사본 3)` and so on. The copy is staged in a temporary sibling and published with the
-exclusive hard-link protocol of `createFileFromPath`; the source identity and scope are checked
-again before publication. A name taken between the check and publication moves on to the next
+exclusive hard-link protocol of `createFileFromPath`; the source identity, size, modification and change times,
+scope and physical parent are checked again before publication. A name taken between the check and publication moves on to the next
 number, at most five times. Existing files are never replaced.
 
 The response is the creation receipt `{path, revision, identity}`: the absolute new path, the

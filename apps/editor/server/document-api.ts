@@ -36,7 +36,7 @@ import { assertUnicode, commitFile, decodeUtf8, FileChangedError } from "@litzio
 import { accessPath, canonicalFilePath, FileAccessError, fileErrorMessage, fileErrorStatus, inside, LOCAL_FILE_ACCESS, type FileAccess } from "./file-access.ts";
 import { readRequestBody, RequestBodyError } from "./request-body.ts";
 import { requestQuery } from "./request-query.ts";
-import { executeFolderTrash, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
+import { executeFolderTrash, inspectFileDeletion, deleteFile, duplicateFile, renameFile, saveFileAs, suggestSaveAs, ReferencedImageError, ImageRenameError } from "./file-operations.ts";
 import { osTrashAvailable, trashFile } from "./os-trash.ts";
 import type { FileOperationRequest, FileRelocationRequest } from "../shared/file-operations.ts";
 import { resolveDocumentMediaPath, resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
@@ -392,6 +392,12 @@ export async function handleDocumentRequest(
     ]);
     sendJson(res, 200, { fileDeletion: canTrash ? "trash" : "permanent", pluginSdkVersion: SDK_VERSION, identity }); return;
   }
+  if (url === "/api/file-delete-check") {
+    if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
+    try { sendJson(res, 200, inspectFileDeletion({ root: query.get("root") ?? "", path: query.get("path") ?? "" }, access)); }
+    catch (error) { failure(error); }
+    return;
+  }
   if (url === "/api/file") {
     if (req.method !== "DELETE" && req.method !== "PATCH") { res.statusCode = 405; res.end(); return; }
     try {
@@ -565,6 +571,12 @@ export async function handleDocumentRequest(
     return;
   }
   if (url === OPEN_FILE_ROUTE && services?.openFile) {
+    if (req.method === "GET") {
+      res.setHeader("Cache-Control", "no-store");
+      try { sendJson(res, 200, { openFiles: services.openFile.poll(query.get("openWindow"), query.get("openTake") === "1") }); }
+      catch (error) { failure(error); }
+      return;
+    }
     if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
     try {
       const input: unknown = JSON.parse(decodeUtf8(await readRequestBody(req, bodyLimit)));
@@ -574,12 +586,8 @@ export async function handleDocumentRequest(
   }
   if (url === "/api/folder-version") {
     if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
-    const window = query.get("openWindow");
     const signalPoll = query.get("screenSignals");
-    if (window || signalPoll !== null) res.setHeader("Cache-Control", "no-store");
-    const openFiles = () => window && services?.openFile
-      ? { openFiles: services.openFile.poll(window, JSON.parse(query.get("openRoots") ?? "[]"), query.get("openTake") === "1") }
-      : {};
+    if (signalPoll !== null) res.setHeader("Cache-Control", "no-store");
     try {
       const paths: unknown = query.has("paths") ? JSON.parse(query.get("paths")!) : [];
       if (!Array.isArray(paths) || paths.some(path => typeof path !== "string" || !path.trim())) throw new Error("paths must be an array of file paths");
@@ -591,7 +599,7 @@ export async function handleDocumentRequest(
       const root = query.get("root");
       let changes;
       try {
-        changes = { ...(root || !paths.length && !window && signalPoll === null ? folderVersion(root ?? undefined, access) : {}),
+        changes = { ...(root || !paths.length && signalPoll === null ? folderVersion(root ?? undefined, access) : {}),
           ...(paths.length ? { revisions: await documentRevisions(paths, access) } : {}) };
       } catch (error) {
         if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
@@ -599,7 +607,7 @@ export async function handleDocumentRequest(
       }
       if (res.destroyed) return;
       const screenSignals = signalPoll === null ? {} : { screenSignals: services?.plugins?.host?.readScreenSignals(polls) ?? [] };
-      sendJson(res, 200, { ...changes, ...openFiles(), ...screenSignals });
+      sendJson(res, 200, { ...changes, ...screenSignals });
     }
     catch (error) {
       failure(error);

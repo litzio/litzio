@@ -46,6 +46,17 @@ export function openTabSpelling(path: string, open: readonly (string | undefined
   return open.find(other => other !== undefined && asciiLower(other) === key) ?? path;
 }
 
+/**
+ * A Host-resolved `path` spelled under the outermost opened folder whose path is its prefix up to ASCII letter case,
+ * as [openTabSpelling] compares, so the file keeps the context of a folder opened with a different spelling.
+ */
+export function openedFolderSpelling(path: string, roots: readonly string[]): string {
+  const root = roots.map(root => root.replace(/[\\/]$/, ""))
+    .filter(root => /[\\/]/.test(path.charAt(root.length)) && openTabSpelling(path.slice(0, root.length), [root]) === root)
+    .sort((a, b) => a.length - b.length)[0];
+  return root === undefined ? path : root + path.slice(root.length);
+}
+
 function asciiLower(value: string): string {
   return value.replace(/[A-Z]/g, letter => letter.toLowerCase());
 }
