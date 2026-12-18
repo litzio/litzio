@@ -71,12 +71,11 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
       created.current = false;
       setName(defaultName);
       setDestination(directory);
-      setKept(undefined);
+      setKept(destinations.find(option => option.path === directory));
       setError("");
     }
   }, [open, directory, defaultName]);
-  const selected = destinations.find(option => option.path === destination);
-  useEffect(() => { if (chooseFolder && selected) setKept(selected); }, [chooseFolder, selected]);
+  const selected = destinations.some(option => option.path === destination);
   const options = chooseFolder && kept?.path === destination && !selected ? [...destinations, kept] : destinations;
 
   return (
@@ -123,6 +122,7 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
                 value={fixedDirectory ? directory : destination}
                 onChange={(event) => {
                   setDestination(event.target.value);
+                  setKept(options.find(option => option.path === event.target.value));
                   setError("");
                 }}
                 disabled={disabled || fixedDirectory}
