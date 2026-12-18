@@ -839,7 +839,7 @@ test("Host paths refuse unpaired surrogates without creating or reading replacem
   }
 });
 
-test("a chosen folder lists all regular files without an admission hint, and stays inside", () => {
+test("a chosen folder lists all regular files without an admission hint, and stays inside", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "litzio-folder-"));
   const chosen = path.join(dir, "docs");
   const outside = path.join(dir, "outside");
@@ -862,7 +862,7 @@ test("a chosen folder lists all regular files without an admission hint, and sta
     assert.ok(top.entries.every(entry => !Object.hasOwn(entry, "native")));
 
     // Choosing a folder can browse outside the eventual sidebar root, with Host-owned crumbs.
-    const browsed = browseFolder(chosen);
+    const browsed = await browseFolder(chosen);
     for (const listing of [top, browsed]) {
       for (const entry of listing.entries) {
         const metadata = fs.statSync(entry.path);
@@ -877,13 +877,13 @@ test("a chosen folder lists all regular files without an admission hint, and sta
     for (let index = 1; index < browsed.crumbs.length; index++) {
       assert.equal(path.dirname(browsed.crumbs[index]!.path), browsed.crumbs[index - 1]!.path);
     }
-    assert.ok(browseFolder(dir).entries.some(entry => entry.path === outside));
-    assert.throws(() => browseFolder(""), /folder path is required/);
+    assert.ok((await browseFolder(dir)).entries.some(entry => entry.path === outside));
+    await assert.rejects(browseFolder(""), /folder path is required/);
     // Choosing an image lists images where the folder picker lists Markdown files.
     for (const file of ["photo.JPG", "diagram.svg", ".hidden.png"]) writeFileSync(path.join(chosen, file), nativeSource("x\n"));
-    assert.deepEqual(browseFolder(chosen).entries.map(entry => `${entry.kind}:${entry.name}`),
+    assert.deepEqual((await browseFolder(chosen)).entries.map(entry => `${entry.kind}:${entry.name}`),
       ["folder:guides", "document:a9.md", "document:a10.md", "document:b.md", "document:notes.txt", "document:UPPER.MD"]);
-    assert.deepEqual(browseFolder(chosen, undefined, "image").entries.map(entry => `${entry.kind}:${entry.name}`),
+    assert.deepEqual((await browseFolder(chosen, undefined, "image")).entries.map(entry => `${entry.kind}:${entry.name}`),
       ["folder:guides", "image:diagram.svg", "image:photo.JPG"]);
     for (const name of ["a2.PNG", "a11", "자료.txt"]) writeFileSync(path.join(chosen, name), "names only");
     const files = listFolder(chosen).entries.filter(entry => entry.kind !== "folder");
@@ -899,7 +899,7 @@ test("a chosen folder lists all regular files without an admission hint, and sta
     assert.equal(files.find(entry => entry.name === "a2.PNG")?.kind, "image");
     assert.equal(files.find(entry => entry.name === "a11")?.kind, "file");
 
-    const places = folderPlaces().places;
+    const places = (await folderPlaces()).places;
     assert.ok(places.some(place => place.kind === "home" && fs.statSync(place.path).isDirectory()));
     assert.ok(places.some(place => place.kind === "drive" && path.dirname(place.path) === place.path));
 
@@ -918,7 +918,7 @@ test("a chosen folder lists all regular files without an admission hint, and sta
   }
 });
 
-test("folder listings keep OneDrive items that directory reads report as links, but never real links", t => {
+test("folder listings keep OneDrive items that directory reads report as links, but never real links", async t => {
   const dir = testDirectory(t, "litzio-cloud-folder-");
   const outside = path.join(dir, "outside"), chosen = path.join(dir, "chosen");
   for (const folder of [outside, chosen, path.join(chosen, "cloud")]) mkdirSync(folder);
@@ -926,15 +926,41 @@ test("folder listings keep OneDrive items that directory reads report as links, 
   fs.symlinkSync(outside, path.join(chosen, "linked"), process.platform === "win32" ? "junction" : "dir");
   reportAsCloudEntries(t, "cloud", "cloud.md", "gone.md");
   const lstat = fs.lstatSync, inspected: string[] = [];
-  t.mock.method(fs, "lstatSync", ((target: fs.PathLike, options?: fs.StatSyncOptions) => {
+  const syncProbe = t.mock.method(fs, "lstatSync", ((target: fs.PathLike, options?: fs.StatSyncOptions) => {
     if (path.dirname(String(target)) === chosen) inspected.push(path.basename(String(target)));
     if (path.basename(String(target)) === "gone.md") throw Object.assign(new Error("gone"), { code: "ENOENT" });
     return lstat(target, options);
   }) as typeof fs.lstatSync);
-  for (const list of [listFolder, browseFolder]) {
-    inspected.length = 0;
-    assert.deepEqual(list(chosen).entries.map(entry => `${entry.kind}:${entry.name}`), ["folder:cloud", "document:cloud.md", "document:local.md"]);
-    assert.deepEqual(inspected.sort(), ["cloud", "cloud.md", "gone.md", "linked"], "ordinary entries need no extra lstat");
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const asyncStat = fs.promises.lstat;
+  const probe = t.mock.method(fs.promises, "lstat", (async (target: fs.PathLike, options?: fs.StatOptions) => {
+    if (path.dirname(String(target)) === chosen) inspected.push(path.basename(String(target)));
+    if (path.basename(String(target)) === "gone.md") throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    if (path.basename(String(target)) === "local.md") {
+      started.resolve();
+      await resume.promise;
+    }
+    return asyncStat(target, options);
+  }) as typeof fs.promises.lstat);
+  syncBuiltinESMExports();
+  try {
+    for (const list of [listFolder, (folder: string) => browseFolder(folder, undefined, "document", false)]) {
+      inspected.length = 0;
+      assert.deepEqual((await list(chosen)).entries.map(entry => `${entry.kind}:${entry.name}`), ["folder:cloud", "document:cloud.md", "document:local.md"]);
+      assert.deepEqual(inspected.sort(), ["cloud", "cloud.md", "gone.md", "linked"], "ordinary entries need no extra lstat");
+    }
+    const full = browseFolder(chosen);
+    await started.promise;
+    const names = await browseFolder(chosen, undefined, "document", false);
+    assert.ok(names.entries.some(entry => entry.name === "local.md" && entry.modifiedAt === undefined));
+    resume.resolve();
+    assert.ok((await full).entries.find(entry => entry.name === "local.md")?.modifiedAt);
+  } finally {
+    resume.resolve();
+    syncProbe.mock.restore();
+    probe.mock.restore();
+    syncBuiltinESMExports();
   }
 });
 

@@ -1,3 +1,4 @@
+import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { useNotifications } from "./components/ui/notification-center.tsx";
 import { GITHUB_LOGIN_HINT, GITHUB_RATE_LIMIT, GITHUB_RETRY_AFTER, GITHUB_RETRY_LATER } from "../shared/github-source-error.ts";
 import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
@@ -59,8 +60,8 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();
   // FolderDialog initializes its draft when the Host changes, not on list refresh.
-  const browse = useCallback(async (path: string) => { const r = await client.request(`/api/folder-browse?path=${encodeURIComponent(path)}`); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v; }, [client]);
-  const places = useCallback(async () => { const r = await client.request("/api/folder-places"); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v.places; }, [client]);
+  const browse = useCallback((path: string) => browseHostFolder(path, undefined, client), [client]);
+  const places = useCallback(() => folderPlaces(client), [client]);
   const current = plugins.find(p => p.id === selected);
   const sourceFor = (plugin: Plugin) => {
     const id = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;

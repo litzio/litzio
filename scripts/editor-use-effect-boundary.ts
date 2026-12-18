@@ -115,7 +115,9 @@ const allowance: Record<string, number> = {
   "shell/DesktopDaemon.tsx": 4,
   "shell/DocumentPanel.tsx": 1,
   "shell/FileActionDialog.tsx": 1,
-  "shell/FolderDialog.tsx": 5,
+  "shell/FolderDialog.tsx": 4,
+  // 수정 날짜 정렬 중 목록이 교체되면 이전 Host 조회를 취소하고 새 목록의 날짜를 동기화한다.
+  "shell/FolderTree.tsx": 1,
   "shell/HtmlViewer.tsx": 1,
   "shell/MessageArea.tsx": 1,
   "shell/NewDialog.tsx": 1,

@@ -79,13 +79,13 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   const option = name => dialog.getByRole('option', {name, exact:true});
   const editPath = async () => { if (!await field.isVisible()) await dialog.getByRole('button', {name:'Edit path',exact:true}).click(); };
   const enterFolder = async path => { await editPath(); await field.fill(path + sep); };
-  const requestedFolder = url => decodeURIComponent((url.split('?path=')[1] ?? '').replace(/\+/g, ' '));
   // The `path` query parameter of a Host request (the scenario runs without the URL global).
   const queryPath = url => {
     const part = (url.split('?')[1] ?? '').split('&').find(item => item.startsWith('path='));
     return part === undefined ? null : decodeURIComponent(part.slice('path='.length).replace(/\+/g, ' '));
   };
 
+  const requestedFolder = url => queryPath(url) ?? "";
   const sidebar = page.getByTestId('sidebar');
   const bar = page.getByTestId('activity-bar');
   const openFolder = sidebar.getByRole('button', {name:'Open folder…', exact:true});
@@ -332,7 +332,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     return {date:Math.abs(textBox(headers[1]).left-date.left),size:Math.abs(textBox(headers[2]).right-size.right)};
   });
   assert(alignment.date <= 1 && alignment.size <= 1, 'Metadata headings and values share their column edges');
-  assert(/\d{1,2}:\d{2}/.test(await dialog.locator('.folder-picker-date').first().innerText()), 'Wide metadata includes hours and minutes');
+  await expect(dialog.locator('.folder-picker-date').first(), 'Wide metadata includes hours and minutes').toHaveText(/\d{1,2}:\d{2}/);
   await option('guides').click();
   await expect(option('guides')).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.locator('.folder-picker-target')).toContainText('guides');
@@ -695,6 +695,51 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     });
   }
   result.opensDocument = await row('index.md').getAttribute('aria-current') === 'page';
+
+  // Keep the previous date order while a save refreshes the names before the dates.
+  const chooseSort = async name => {
+    await item('More actions').click();
+    await page.getByRole('menuitemradio', {name, exact:true}).click();
+  };
+  let saving = false;
+  const sidebarDates = Promise.withResolvers();
+  const isSidebarDates = url => url.startsWith(`${origin}/api/folder?`) && queryPath(url) === folder && !url.includes('metadata=0');
+  const refreshDates = async route => {
+    if (!isSidebarDates(route.request().url())) return route.fallback();
+    const response = await route.fetch({headers:{...route.request().headers(), Connection:'close'}});
+    const listing = await response.json();
+    if (saving) await sidebarDates.promise;
+    for (const entry of listing.entries) {
+      entry.modifiedAt = entry.name === (saving ? 'index.md' : 'notes.md') ? '2026-01-02' : '2026-01-01';
+    }
+    await route.fulfill({response,json:listing});
+  };
+  await page.route('**/api/folder?*', refreshDates);
+  try {
+    await chooseSort('Date modified');
+    const byDate = [...hostItems.slice(0,-2), 'notes.md', 'index.md'];
+    await expect.poll(items).toEqual(byDate);
+    await page.locator('[data-document-tab][data-active=true] .document-editor > .paragraph').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Saved.');
+    saving = true;
+    const refreshing = page.waitForRequest(request => isSidebarDates(request.url()));
+    await page.keyboard.press('Control+s');
+    await refreshing;
+    await expect(page.getByTestId('status')).toHaveAttribute('data-operation', 'saved');
+    const pendingOrder = await items();
+    sidebarDates.resolve();
+    await expect.poll(items).toEqual(hostItems);
+    expect(pendingOrder).toEqual(byDate);
+    await chooseSort('Name');
+  } finally {
+    sidebarDates.resolve();
+    await page.unroute('**/api/folder?*', refreshDates);
+  }
+  // Restore the ready tab used by the remaining navigation checks.
+  await page.getByRole('button', {name:'File actions', exact:true}).click();
+  await page.getByRole('menuitem', {name:'Reload', exact:true}).click();
+  await ready();
 
   await resizeViewport({width:1280,height:720});
   await resizeViewport({width:640,height:900});
@@ -1341,12 +1386,30 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   result.folderNamesReadable = true;
   // Presentation stress uses only read-only browse fixtures; no folder/document is opened.
   const longName = '한글 English 프로젝트 문서와 설계 자료를 모아둔 아주 긴 폴더 이름 '.repeat(3).trim();
-  const browseEntries = Array.from({length:30}, (_, index) => ({name:`${index} ${longName}`, path:folder + sep + index, kind:'folder'}));
-  await page.route('**/api/folder-browse?*', route => route.fulfill({json:{path:folder, crumbs:[{name:'folder-navigation', path:folder}], entries:browseEntries}}));
+  const browseEntries = Array.from({length:130}, (_, index) => ({name:`${index} ${longName}`, path:folder + sep + index, kind:'folder'}));
+  await resizeViewport({width:1440, height:900});
+  let releaseDates;
+  const dates = new Promise(resolve => { releaseDates = resolve; });
+  let holdDates = true;
+  await page.route('**/api/folder-browse?*', async route => {
+    let entries = browseEntries;
+    if (holdDates && !route.request().url().includes('metadata=0')) {
+      await dates;
+      entries = browseEntries.map((entry, index) => ({...entry, modifiedAt:new Date(2026, 0, 1, 0, 130 - index).toISOString()}));
+    }
+    await route.fulfill({json:{path:folder, crumbs:[{name:'folder-navigation', path:folder}], entries}});
+  });
   await page.route('**/api/folder-places', route => route.fulfill({json:{places:[{name:longName, path:folder, kind:'root'}]}}));
   await openFolderPicker(page);
   await field.fill(folder + sep);
   await option(browseEntries[0].name).waitFor();
+  // The first row is usable before stats finish. Date sorting must apply when they arrive.
+  await dialog.getByRole('button', {name:/^Date modified/}).click();
+  await expect(dialog.getByRole('option').first()).toHaveAccessibleName(browseEntries[0].name);
+  releaseDates();
+  await expect(dialog.getByRole('option').first()).toHaveAccessibleName(browseEntries.at(-1).name);
+  holdDates = false;
+  await dialog.getByRole('button', {name:/^Name/}).click();
   await dialog.getByTitle(folder, {exact:true}).first().waitFor();
   for (const width of [1440, 640]) {
     await resizeViewport({width, height:667});

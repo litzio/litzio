@@ -1,10 +1,11 @@
+import { setImmediate } from "node:timers/promises";
 import fs, { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { writeIssueOf } from "@litzio/core";
 import { decodeUtf8, prepareFileCreation, textRevision } from "@litzio/file-commit";
-import { accessPath, inside, LOCAL_FILE_ACCESS, rootIdentity, type FileAccess } from "./file-access.ts";
+import { accessPath, inside, LOCAL_FILE_ACCESS, rootIdentity, directoryIdentity, type FileAccess } from "./file-access.ts";
 import { resolveDocumentPath, resolveEditorPath } from "./document-path.ts";
-import { entryKind } from "./entry-kind.ts";
+import { entryKind, entryKindAsync, type EntryKind } from "./entry-kind.ts";
 import { readModel } from "./document-replay.ts";
 import type { DocumentSaveCache } from "./document-save-cache.ts";
 import type { DocumentFileResponse, EditorFileResponse, FolderBrowseResponse, FolderCrumb, FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
@@ -74,23 +75,51 @@ export function checkFileTarget(directory: string, requestedName: string, access
  * hidden entries and symlinks are left out, and a requested folder must stay inside the chosen
  * one, symlinks resolved. Markdown admission is decided on Open. Nothing is remembered between requests.
  */
-export function listFolder(requestedRoot: string | undefined, requestedPath?: string, access: FileAccess = LOCAL_FILE_ACCESS): FolderResponse {
+function folderPaths(requestedRoot: string | undefined, requestedPath: string | undefined, access: FileAccess) {
   if (!requestedRoot?.trim()) throw new Error("folder path is required");
   const root = path.resolve(accessPath(requestedRoot.trim(), access));
   const folder = path.resolve(accessPath(requestedPath?.trim() || root, access));
   if (!inside(root, folder)) throw new Error("folder is outside the chosen folder");
-  return readFolder(folder, "all", () => {
+  return { root, folder };
+}
+
+function treeLocation(root: string, folder: string, rootId: string) {
+  return { rootId, root, path: folder, ...(path.relative(root, folder) === "" ? {} : { parent: path.dirname(folder) }) };
+}
+
+// Synchronous document tools use this entry point. HTTP listings use listFolderAsync.
+export function listFolder(requestedRoot: string | undefined, requestedPath?: string, access: FileAccess = LOCAL_FILE_ACCESS): FolderResponse {
+  const { root, folder } = folderPaths(requestedRoot, requestedPath, access);
+  try {
+    if (!statSync(folder).isDirectory()) throw new Error("folder path must point to a directory");
     if (!inside(fs.realpathSync(root), fs.realpathSync(folder))) throw new Error("folder symlink escapes the chosen folder");
-    return { rootId: rootIdentity(root, access), root, path: folder, ...(path.relative(root, folder) === "" ? {} : { parent: path.dirname(folder) }) };
+    const location = treeLocation(root, folder, rootIdentity(root, access));
+    const entries: FolderEntry[] = [];
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name.startsWith(".")) continue;
+      const item = folderItem(folder, entry.name, entryKind(folder, entry), "all");
+      if (!item) continue;
+      try { addMetadata(item, statSync(item.path)); } catch { /* optional */ }
+      entries.push(item);
+    }
+    return { ...location, entries: entries.sort(compareEntries) };
+  } catch (error) { return folderError(error); }
+}
+
+export async function listFolderAsync(requestedRoot: string | undefined, requestedPath: string | undefined, access: FileAccess, metadata: boolean, signal: AbortSignal): Promise<FolderResponse> {
+  const { root, folder } = folderPaths(requestedRoot, requestedPath, access);
+  return readFolder(folder, "all", metadata, signal, async () => {
+    if (!inside(await fs.promises.realpath(root), await fs.promises.realpath(folder))) throw new Error("folder symlink escapes the chosen folder");
+    return treeLocation(root, folder, directoryIdentity(await fs.promises.stat(root, { bigint: true })));
   });
 }
 
 /** One folder with Host-bounded crumbs and filtered entries, never file contents. */
-export function browseFolder(requestedPath: string | undefined, access: FileAccess = LOCAL_FILE_ACCESS, files: FileKind | "all" = "document"): FolderBrowseResponse {
+export async function browseFolder(requestedPath: string | undefined, access: FileAccess = LOCAL_FILE_ACCESS, files: FileKind | "all" = "document", metadata = true, signal?: AbortSignal): Promise<FolderBrowseResponse> {
   if (!requestedPath?.trim()) throw new Error("folder path is required");
   const folder = path.resolve(accessPath(requestedPath.trim(), access));
   const boundary = access?.boundary(folder);
-  return readFolder(folder, files, () => {
+  return readFolder(folder, files, metadata, signal, () => {
     const crumbs: FolderCrumb[] = [];
     for (let current = folder; ; current = path.dirname(current)) {
       const root = boundary ? path.relative(boundary, current) === "" : path.dirname(current) === current;
@@ -108,33 +137,53 @@ const fileKinds: Record<FileKind, (name: string) => boolean> = {
   pdf: name => path.extname(name).toLowerCase() === ".pdf",
 };
 
-/** Reads one level after `check` accepts the folder; filesystem failures become plain messages. */
-function readFolder<T>(folder: string, files: FileKind | "all", check: () => T): T & { entries: FolderEntry[] } {
+function folderItem(folder: string, name: string, type: EntryKind, files: FileKind | "all"): FolderEntry | undefined {
+  const kind = type !== "file" ? type : files === "all"
+    ? fileKinds.document(name) ? "document" : fileKinds.image(name) ? "image" : "file"
+    : fileKinds[files](name) ? files === "pdf" ? "file" : files : undefined;
+  return kind && { name, kind, path: path.join(folder, name) };
+}
+
+function addMetadata(item: FolderEntry, metadata: fs.Stats) {
+  item.modifiedAt = metadata.mtime.toISOString();
+  if (item.kind !== "folder") item.size = metadata.size;
+}
+
+function compareEntries(a: FolderEntry, b: FolderEntry) {
+  return a.kind === "folder" && b.kind !== "folder" ? -1 : b.kind === "folder" && a.kind !== "folder" ? 1 : entryOrder.compare(a.name, b.name);
+}
+
+async function readFolder<T>(folder: string, files: FileKind | "all", metadata: boolean, signal: AbortSignal | undefined, check: () => T | Promise<T>): Promise<T & { entries: FolderEntry[] }> {
   try {
-    if (!statSync(folder).isDirectory()) throw new Error("folder path must point to a directory");
-    const result = check();
-    const entries = fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry): FolderEntry[] => {
-      if (entry.name.startsWith(".")) return [];
-      const type = entryKind(folder, entry);
-      const kind = type !== "file" ? type : files === "all"
-        ? fileKinds.document(entry.name) ? "document" : fileKinds.image(entry.name) ? "image" : "file"
-        : fileKinds[files](entry.name) ? files === "pdf" ? "file" : files : undefined;
-      if (!kind) return [];
-      const item: FolderEntry = { name: entry.name, kind, path: path.join(folder, entry.name) };
-      try {
-        const metadata = statSync(item.path);
-        item.modifiedAt = metadata.mtime.toISOString();
-        if (kind !== "folder") item.size = metadata.size;
-      } catch { /* Optional metadata must not fail the listing. */ }
-      return [item];
-    });
-    entries.sort((a, b) => (a.kind === "folder" && b.kind !== "folder" ? -1 : b.kind === "folder" && a.kind !== "folder" ? 1 : entryOrder.compare(a.name, b.name)));
-    return { ...result, entries };
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") throw new Error("folder does not exist");
-    if (code === "ENOTDIR") throw new Error("folder path must point to a directory");
-    if (code === "EACCES" || code === "EPERM") throw new Error("folder cannot be read: permission denied");
-    throw error;
-  }
+    if (!(await fs.promises.stat(folder)).isDirectory()) throw new Error("folder path must point to a directory");
+    const result = await check();
+    const entries: FolderEntry[] = [];
+    const pending = (await fs.promises.readdir(folder, { withFileTypes: true })).values();
+    // Bound outstanding stats so navigation and other Host work can share the fs pool.
+    async function collect() {
+      let count = 0;
+      for (const entry of pending) {
+        signal?.throwIfAborted();
+        if (!metadata && ++count % 128 === 0) await setImmediate();
+        if (entry.name.startsWith(".")) continue;
+        const type = await entryKindAsync(folder, entry).catch(() => undefined);
+        const item = folderItem(folder, entry.name, type, files);
+        if (!item) continue;
+        if (metadata) {
+          try { addMetadata(item, await fs.promises.lstat(item.path)); } catch { /* optional */ }
+        }
+        entries.push(item);
+      }
+    }
+    await Promise.all(Array.from({ length: 8 }, collect));
+    return { ...result, entries: entries.sort(compareEntries) };
+  } catch (error) { return folderError(error); }
+}
+
+function folderError(error: unknown): never {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === "ENOENT") throw new Error("folder does not exist");
+  if (code === "ENOTDIR") throw new Error("folder path must point to a directory");
+  if (code === "EACCES" || code === "EPERM") throw new Error("folder cannot be read: permission denied");
+  throw error;
 }

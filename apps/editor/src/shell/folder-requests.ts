@@ -1,19 +1,30 @@
 import { type HostClient, getHostClient } from "../host-client.ts";
-import type { DocumentErrorResponse, FolderBrowseResponse, FolderCreateRequest, FolderCreateResponse, FolderPlace, FolderPlacesResponse, FolderResponse } from "../../shared/document-protocol.ts";
+import type { DocumentErrorResponse, FolderBrowseResponse, FolderEntry, FolderCreateRequest, FolderCreateResponse, FolderPlace, FolderPlacesResponse, FolderResponse } from "../../shared/document-protocol.ts";
 import { isScreenPath } from "../views/screen-path.ts";
 import { splitDocumentPath } from "./document-path.ts";
 
 /** Asks the Host for one level of a folder inside the folder the user chose. */
-export async function requestFolder(root: string, path?: string, background = false, client: HostClient = getHostClient(), signal?: AbortSignal): Promise<FolderResponse> {
-  const query = new URLSearchParams({ root, ...(path ? { path } : {}), ...(background ? { background: "1" } : {}) });
+export async function requestFolder(root: string, path?: string, background = false, client: HostClient = getHostClient(), signal?: AbortSignal, metadata = false): Promise<FolderResponse> {
+  const query = new URLSearchParams({ root, ...(!metadata ? { metadata: "0" } : {}), ...(path ? { path } : {}), ...(background ? { background: "1" } : {}) });
   const response = await client.request(`/api/folder?${query}`, { signal, priority: background ? "low" : "auto" });
   const payload = (await response.json()) as Partial<FolderResponse> & Partial<DocumentErrorResponse>;
   if (!response.ok || !Array.isArray(payload.entries)) throw new Error(payload.error ?? `request failed (${response.status})`);
   return payload as FolderResponse;
 }
 
+export type PickerListing = FolderBrowseResponse & { loadMetadata?: (signal: AbortSignal) => Promise<FolderEntry[]> };
+
+/** Merge only metadata for the original rows. Changes to membership require a new listing. */
+export function withMetadata(entries: FolderEntry[], details: FolderEntry[]): FolderEntry[] {
+  const byPath = new Map(details.map(entry => [entry.path, entry]));
+  return entries.map(entry => {
+    const match = byPath.get(entry.path);
+    return match?.kind === entry.kind ? { ...entry, modifiedAt: match.modifiedAt, size: match.size } : entry;
+  });
+}
+
 /** Browses one level inside opened folders only, with crumbs that stop at the containing root. */
-export async function browseInsideRoots(roots: readonly string[], path: string, client: HostClient = getHostClient(), signal?: AbortSignal): Promise<FolderBrowseResponse> {
+export async function browseInsideRoots(roots: readonly string[], path: string, client: HostClient = getHostClient(), signal?: AbortSignal): Promise<PickerListing> {
   const root = roots.find(root => isScreenPath(path, [root], true));
   if (!root) throw new Error("Path is outside the allowed folders.");
   const reply = await requestFolder(root, path, false, client, signal);
@@ -27,15 +38,20 @@ export async function browseInsideRoots(roots: readonly string[], path: string, 
     if (parent === current) break;
     current = parent;
   }
-  return { path: reply.path, crumbs, entries: reply.entries.filter(entry => isScreenPath(entry.path, [root])) };
+  return { path: reply.path, crumbs, loadMetadata: async cancel => (await requestFolder(root, path, true, client, signal ? AbortSignal.any([signal, cancel]) : cancel, true)).entries, entries: reply.entries.filter(entry => isScreenPath(entry.path, [root])) };
 }
 
 /** Asks the Host for one level of a Host folder with optional file filtering. */
-export async function browseHostFolder(path: string, files?: "image" | "pdf" | "all", client = getHostClient(), signal?: AbortSignal): Promise<FolderBrowseResponse> {
-  const response = await client.request(`/api/folder-browse?${new URLSearchParams({ path, ...(files ? { files } : {}) })}`, { signal });
-  const payload = (await response.json()) as Partial<FolderBrowseResponse> & Partial<DocumentErrorResponse>;
-  if (!response.ok || !Array.isArray(payload.entries) || !Array.isArray(payload.crumbs)) throw new Error(payload.error ?? `request failed (${response.status})`);
-  return payload as FolderBrowseResponse;
+export async function browseHostFolder(path: string, files?: "image" | "pdf" | "all", client = getHostClient(), signal?: AbortSignal): Promise<PickerListing> {
+  const listing = await read(false);
+  return { ...listing, loadMetadata: async cancel => (await read(true, signal ? AbortSignal.any([signal, cancel]) : cancel)).entries };
+
+  async function read(metadata: boolean, requestSignal = signal) {
+    const response = await client.request(`/api/folder-browse?${new URLSearchParams({ path, ...(!metadata ? { metadata: "0" } : {}), ...(files ? { files } : {}) })}`, { signal: requestSignal });
+    const payload = (await response.json()) as Partial<FolderBrowseResponse> & Partial<DocumentErrorResponse>;
+    if (!response.ok || !Array.isArray(payload.entries) || !Array.isArray(payload.crumbs)) throw new Error(payload.error ?? `request failed (${response.status})`);
+    return payload as FolderBrowseResponse;
+  }
 }
 
 /** Asks the Host to create one folder inside an existing one. */
