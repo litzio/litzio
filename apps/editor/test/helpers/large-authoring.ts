@@ -61,13 +61,18 @@ export function largeAuthoringRequest(paragraphs = PARAGRAPHS) {
 // With the authoring thread the measured maximum is a few hundred ms (request
 // parsing and image writes stay on the main thread), against ~10 s of blocking
 // without it, so 3 s separates the two states with wide margin on slower CI machines.
+// The limit is on the Host's answer. This client times each round trip, and while this
+// process itself does not run (a paused runner, or this client starved or collecting
+// garbage) the clock keeps counting although the Host may have answered. That pause,
+// seen here as a short timer arriving late, is not charged to the Host. A Host that
+// blocks its main thread still exceeds the limit: this client stays idle meanwhile.
 export const HEALTH_LIMIT_MS = 3000;
-const PROBE_INTERVAL_MS = 250;
+const PROBE_INTERVAL_MS = 250, PAUSE_TICK_MS = 20, PAUSE_MIN_MS = 100;
 
 /** Saves through `PUT /api/document` while a client in this process probes health and a small read every 250 ms. */
 export async function measureAuthoringSave(url: string, protocol: string, target: string, small: string, request: ReturnType<typeof largeAuthoringRequest>) {
   const body = JSON.stringify({ path: target, ...request });
-  const health: number[] = [], pending: Promise<unknown>[] = [], failures: string[] = [];
+  const health: { started: number; finished: number }[] = [], pauses: [number, number][] = [], pending: Promise<unknown>[] = [], failures: string[] = [];
   const record = (label: string) => (error: Error & { cause?: { code?: string } }) => { failures.push(`${label}: ${error.cause?.code ?? error.message}`); };
   // Only a read issued after the save request counts: it must overlap the computation.
   let issued = false, saved = false, smallReadBeforeSave = false;
@@ -75,28 +80,46 @@ export async function measureAuthoringSave(url: string, protocol: string, target
     const started = performance.now(), duringSave = issued;
     pending.push(fetch(`${url}/daemon/health`, { headers: { "x-litzio-protocol": protocol } }).then(async response => {
       assert.equal(response.status, 200); await response.arrayBuffer();
-      health.push(performance.now() - started);
+      health.push({ started, finished: performance.now() });
     }).catch(record("health")));
     pending.push(fetch(`${url}/api/document?path=${encodeURIComponent(small)}`).then(async response => {
       assert.equal(response.status, 200); await response.arrayBuffer();
       if (duringSave && !saved) smallReadBeforeSave = true;
     }).catch(record("small read")));
   };
+  // Ordinary timer jitter stays below PAUSE_MIN_MS; a later tick means this process did not run.
+  let tick = performance.now();
+  const pauseTimer = setInterval(() => {
+    const now = performance.now();
+    if (now - tick >= PAUSE_MIN_MS) pauses.push([tick + PAUSE_TICK_MS, now]);
+    tick = now;
+  }, PAUSE_TICK_MS);
   const timer = setInterval(probe, PROBE_INTERVAL_MS);
-  probe();
-  const saving = fetch(`${url}/api/document`, { method: "PUT", headers: { "Content-Type": "application/json", Origin: url }, body });
-  issued = true;
-  const response = await saving;
-  const receipt = await response.json() as { path: string; source: string; revision: string; identity: unknown; inputs: unknown };
-  saved = true;
-  clearInterval(timer);
-  await Promise.all(pending);
-  const sorted = [...health].sort((a, b) => a - b), maximum = sorted.at(-1) ?? Infinity;
-  const summary = `${health.length} health probes, median ${Math.round(sorted[sorted.length >> 1] ?? NaN)} ms, max ${Math.round(maximum)} ms, failed ${failures.length}`;
+  let response: Response, receipt: { path: string; source: string; revision: string; identity: unknown; inputs: unknown }, saveStarted: number, saveTook: number;
+  try {
+    probe();
+    saveStarted = performance.now();
+    const saving = fetch(`${url}/api/document`, { method: "PUT", headers: { "Content-Type": "application/json", Origin: url }, body });
+    issued = true;
+    response = await saving;
+    receipt = await response.json() as typeof receipt;
+    saveTook = performance.now() - saveStarted;
+    saved = true;
+    clearInterval(timer);
+    await Promise.all(pending);
+  } finally { clearInterval(timer); clearInterval(pauseTimer); }
+  const paused = (from: number, to: number) => pauses.reduce((sum, [start, end]) => sum + Math.max(0, Math.min(to, end) - Math.max(from, start)), 0);
+  const answers = health.map(({ started, finished }) => {
+    const pause = paused(started, finished);
+    return { host: finished - started - pause, roundTrip: finished - started, pause, issued: started - saveStarted };
+  }).sort((a, b) => a.host - b.host);
+  const worst = answers.at(-1), maximum = worst?.host ?? Infinity;
+  const detail = worst ? ` (round trip ${Math.round(worst.roundTrip)} ms, this client paused ${Math.round(worst.pause)} ms, issued ${Math.round(worst.issued)} ms after the save request, which took ${Math.round(saveTook)} ms)` : "";
+  const summary = `${health.length} health probes, median ${Math.round(answers[answers.length >> 1]?.host ?? NaN)} ms, max ${Math.round(maximum)} ms${detail}, failed ${failures.length}`;
   const check = () => {
     assert.equal(response.status, 201, JSON.stringify(receipt));
     assert.deepEqual(failures, [], "probes failed while saving");
-    assert.ok(maximum <= HEALTH_LIMIT_MS, `health max ${Math.round(maximum)} ms exceeds ${HEALTH_LIMIT_MS} ms`);
+    assert.ok(maximum <= HEALTH_LIMIT_MS, `health max ${Math.round(maximum)} ms exceeds ${HEALTH_LIMIT_MS} ms${detail}`);
     assert.ok(smallReadBeforeSave, "a small document read issued during the large save must succeed before it completes");
   };
   return { receipt, maximum, summary, check };
