@@ -69,6 +69,7 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     await host.exited; stopped = true;
   })();
   const nativeStopFinished = Promise.withResolvers<{ error?: unknown }>();
+  const nativeReconnectFinished = Promise.withResolvers<{ error?: unknown }>();
   const file = path.join(REPOSITORY_ROOT, "tmp/http-host-a/fixture/a.md");
   let context: BrowserContext | undefined;
   const processes: number[] = [];
@@ -85,7 +86,10 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
       try { await stop(); nativeStopFinished.resolve({}); return true; }
       catch (error) { nativeStopFinished.resolve({ error }); throw error; }
     });
-    await context.exposeFunction("testReconnectDaemon", async () => { host = await start(); stopped = false; closing = undefined; });
+    await context.exposeFunction("testReconnectDaemon", async () => {
+      try { host = await start(); stopped = false; closing = undefined; nativeReconnectFinished.resolve({}); }
+      catch (error) { nativeReconnectFinished.resolve({ error }); throw error; }
+    });
     await context.exposeFunction("testCheckDaemon", async () => {
       const response = await fetch(origin + "/daemon/health", { headers: { "X-Litzio-Protocol": DAEMON_PROTOCOL }, signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error("Disconnected");
@@ -242,6 +246,9 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     await expect(page.getByTestId("daemon-disconnected")).toBeVisible();
     expect(stopped).toBe(true); expect(host.child.exitCode).toBe(0);
     await page.getByRole("button", { name: "Reconnect", exact: true }).click();
+    // The notice stays while the stand-in starts a new daemon process; the product sets no
+    // deadline for that. Await the native reconnect, then its acknowledgement in the window.
+    expect((await nativeReconnectFinished.promise).error).toBeUndefined();
     await expect(page.getByTestId("daemon-disconnected")).toHaveCount(0);
     expect(host.child.exitCode).toBe(null);
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
