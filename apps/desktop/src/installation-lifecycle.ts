@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { daemonDirectory, readDaemonRecord, reclaimStaleDaemon, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonDirectory, readDaemonRecord, reclaimStaleDaemon, systemRootEnvironment, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 
 /** Private WM_APP intent, followed by ordinary WM_CLOSE (also works with pre-tray builds). */
 export const INSTALLATION_CLOSE_MESSAGE = 0x8148;
@@ -53,7 +53,7 @@ export function installationPort(executable: string): InstallationPort {
     ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $inputText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())); ${script}`],
     // PowerShell cannot even initialize with a damaged SystemRoot. Keep the OS query tied
     // to its Windows executable; do not repair the parent/optional CLI cleanup environment.
-    { input: Buffer.from(input, "utf8").toString("base64"), encoding: "utf8", windowsHide: true, env: { ...process.env, SystemRoot: windows } });
+    { input: Buffer.from(input, "utf8").toString("base64"), encoding: "utf8", windowsHide: true, env: systemRootEnvironment(windows) });
   const target = realpathSync.native(executable).toLowerCase();
   const samePath = (file: string) => {
     try { return realpathSync.native(file).toLowerCase() === target; }

@@ -44,13 +44,16 @@ test("malformed and interrupted exclusive ownership is never silently reclaimed"
 test("mandatory reset identity remains available with a damaged optional-cleanup environment", { skip: process.platform !== "win32" }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-reset-guard-environment-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const previous = process.env.SystemRoot;
-  process.env.SystemRoot = "C:\\missing-reset-environment";
+  const key = Object.keys(process.env).find(name => name.toLowerCase() === "systemroot");
+  const previous = key && process.env[key];
+  // Another spelling than the child's SystemRoot, as Git Bash passes it (#2704).
+  if (key) delete process.env[key];
+  process.env.SYSTEMROOT = "C:\\missing-reset-environment";
   try {
     const done = new ResetGuard(root, undefined, null).actor("desktop");
     assert.equal(process.env.SystemRoot, "C:\\missing-reset-environment");
     done(); assert.deepEqual(fs.readdirSync(root), []);
-  } finally { if (previous === undefined) delete process.env.SystemRoot; else process.env.SystemRoot = previous; }
+  } finally { delete process.env.SYSTEMROOT; if (key) process.env[key] = previous; }
 });
 
 test("a writer that exits without releasing keeps reset blocked only while its process lives", { skip: process.platform !== "win32" }, async t => {
