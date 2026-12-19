@@ -114,6 +114,9 @@ const exceptions: Record<string, string[]> = {
   ],
   // 로컬 쓰기 검증 집계와 저장 revision 읽기
   "document-local-verification.ts": ['readFileSync(this.file, "utf8")'],
+  // Host가 동기로 바꿔 쓰는 Markdown·2 MiB 이하 파일의 revision 읽기. 여러 차례에 걸쳐
+  // 열어 두면 Windows가 같은 프로세스의 저장·이름 변경 rename을 거절하므로 한 번에 읽음
+  "document-revisions.ts": ['fs.readFileSync(target)'],
   // 문서 원문 전체 읽기, 크기 제한 없음
   "document-reader.ts": [
     'readFileSync(filePath)',
