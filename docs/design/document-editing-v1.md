@@ -1,7 +1,7 @@
 # Continuous document editing v1
 
 - Status: Implemented
-- Last verified: 2026-12-12. Compared checklist item state with the Tiptap task item schema in `editor-schema.tsx`.
+- Last verified: 2026-12-19. Ran the focus and pointer caret cases with the pinned `prosemirror-view` 1.44.4 with and without its patch (`focus-caret`, `citation-authoring`, `equation-node-selection-typing`, `document-title`).
 - Scope: Supported continuous editing and Core-backed persistence; [ADR-0001](../adr/0001-single-document-editor-architecture.md).
 
 검증 이력은 [별도 기록](../reviews/document-editing-history-2026-11.md)에 보존한다.
@@ -362,15 +362,17 @@ A changed document recomputes numbering; source semantics and canonical output a
   retained engine selection before the DOM observer can read Chromium's document-start caret
   (#542). A recent click before opening a dialog must not disable this restoration. It adds
   no content/history event and applies only at focus, without blocking later native caret
-  movement. The pinned `prosemirror-view` patch owns this ordering; remove this addition when
-  upstream passes both real-click and held-check `citation-authoring` cases without it.
+  movement. Clicking an Equation after focus was elsewhere keeps its NodeSelection
+  (`equation-node-selection-typing`). The pinned `prosemirror-view` patch owns this ordering;
+  remove this addition when upstream passes both real-click and held-check `citation-authoring`
+  cases and that Equation case without it.
 - A post-focus selection check must also preserve a later pointer or touch destination (#489).
   A body click made from another field (such as the metadata title) must keep its caret and
   typing even when the check runs before the native `selectionchange` is read.
-  `prosemirror-view` 1.42.9 provides this without the patch: its delayed check restores the old
-  caret only while the DOM caret is still where focus left it. `document-title` forces that
-  order for a pointer click (unpatched 1.42.4 fails it; 1.42.9 passes with and without the
-  patch). Touch is not exercised separately.
+  `prosemirror-view` 1.42.9 and later provide this without the patch: the delayed check restores
+  the old caret only while the DOM caret is still where focus left it. `document-title` forces
+  that order for a pointer click (unpatched 1.42.4 fails it; 1.42.9 and the pinned 1.44.4 pass
+  with and without the patch). Touch is not exercised separately.
 
 Core `insertParagraph` accepts InlineContent directly (CLI `insert-block --content`)
 so rich content is never staged as flattened text. Core `insertTable` accepts optional
@@ -783,7 +785,7 @@ at `compositionstart` or routing through gapcursor's `beforeinput` produced
 `ㅎ한글`: Chromium restarted its composing range after the first update. These
 approaches were discarded. The #314 adapter prepared the caret at the initial
 IME keydown, before that range existed; #714's input-ignore policy now supersedes
-that placement. In pinned `prosemirror-view` 1.42.9, `input.ts` invokes custom DOM
+that placement. In pinned `prosemirror-view` 1.44.4, `input.ts` invokes custom DOM
 handlers before its own keydown handler skips key code 229, while `domchange.ts`
 can invoke `handleTextInput` during composition. Tiptap is pinned at 3.34.0.
 
