@@ -45,11 +45,11 @@ test("start-up skips malformed paths before I/O and accepts valid Unicode names"
 test("same-version restarts preserve sample edits and identity; new versions use a new folder", () => sampleFixture(({dir,copy,source,warning,warnings}) => {
   const first = firstDocument([], dir, dir, warning);
   assert.ok(first.samples);
-  const identity = fs.statSync(copy).ino;
+  const identity = fs.statSync(copy, { bigint: true }).ino;
   fs.writeFileSync(first.samples.en, "user edits");
   fs.writeFileSync(path.join(copy, "personal.md"), "personal");
   assert.deepEqual(firstDocument([], dir, dir, warning), first);
-  assert.equal(fs.statSync(copy).ino, identity);
+  assert.equal(fs.statSync(copy, { bigint: true }).ino, identity);
   assert.equal(fs.readFileSync(first.samples.en, "utf8"), "user edits");
   const next = firstDocument([], dir, dir, warning, "0.2.0");
   assert.ok(next.samples);

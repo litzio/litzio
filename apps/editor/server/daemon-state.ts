@@ -75,6 +75,13 @@ export function rotateDaemonLog(log: string): void {
 const windowsDirectory = () => process.env.WINDIR ?? "C:\\Windows";
 /** PATH may put a same-named GNU tool first (Git for Windows, MSYS2, Cygwin). */
 const system32 = (file: string) => path.join(windowsDirectory(), "System32", file);
+/** Child environment with SystemRoot set once. Names are case-insensitive on Windows and
+ *  Git Bash passes SYSTEMROOT, so a second spelling could reach the child instead. */
+export function systemRootEnvironment(windows: string): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === "systemroot") delete env[key];
+  return { ...env, SystemRoot: windows };
+}
 
 function daemonUser(): string {
   if (process.platform !== "win32") return `uid:${os.userInfo().uid}`;
@@ -145,7 +152,7 @@ function processStartCommand(pid: number) {
       }
     `;
     return { file: path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"),
-      args: ["-NoProfile", "-NonInteractive", "-Command", lookup], env: { ...process.env, SystemRoot: windows } };
+      args: ["-NoProfile", "-NonInteractive", "-Command", lookup], env: systemRootEnvironment(windows) };
   }
   return { file: "ps", args: ["-p", String(pid), "-o", "lstart="], env: process.env };
 }

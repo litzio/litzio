@@ -1,7 +1,5 @@
 async (page, { expect, pluginFixture, screenshots, brand }) => {
   if (!screenshots) {
-    const session = await page.context().newCDPSession(page);
-    await session.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("UTC");
     // Earlier scenarios can move the persistent context's clock.
     await page.clock.setSystemTime(Date.now());

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
-import { daemonDirectory, daemonPort, processStartAsync, readDaemonLock, readDaemonRecord, reclaimStaleDaemon, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonDirectory, daemonPort, processStartAsync, readDaemonLock, readDaemonRecord, reclaimStaleDaemon, systemRootEnvironment, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 import { sameInstance } from "../../editor/server/daemon-protocol.ts";
 
 export async function verifyDaemonOwner(channel: DaemonChannel, target: DaemonRecord) {
@@ -48,7 +48,7 @@ export async function terminateDaemon(channel: DaemonChannel, target: DaemonReco
     const windows = process.env.WINDIR ?? "C:\\Windows";
     await promisify(execFile)(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"),
       ["-NoProfile", "-NonInteractive", "-Command", terminate], { windowsHide: true, timeout: 10_000,
-        env: { ...process.env, SystemRoot: windows, LITZIO_TERMINATION_TARGET: JSON.stringify(target) } });
+        env: { ...systemRootEnvironment(windows), LITZIO_TERMINATION_TARGET: JSON.stringify(target) } });
     reclaimStaleDaemon(daemonDirectory(channel), target);
     log(action + " confirmed");
   } catch (error) {
