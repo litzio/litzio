@@ -6,7 +6,7 @@ import { useTableWrap, setTableWrap } from "./table-wrap.ts";
 import { DocumentSettings, type DocumentSettingsHandle } from "./shell/DocumentSettings.tsx";
 import { useDocumentReading, type ReadingCallbacks } from "./document-reading.ts";
 import { NumberingNotice, editorNumberingReport, changeEditorNumbering } from "./numbering-properties.tsx";
-import { documentScrollContainer } from "./document-scroll.ts";
+import { documentScrollContainer, PointerSelection, pointerSelectionInsideViewport } from "./document-scroll.ts";
 import type { OverlayAnchor } from "./ui/use-overlay-bounds.ts";
 import { bindLinkCursor, fragmentTarget, handleFileLinkKeyDown, handleLinkActivation, handleLinkClick, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
 import type { EditorView } from "@tiptap/pm/view";
@@ -136,11 +136,13 @@ export type DocumentEditorHandle = {
 
 
 /** ProseMirror's scroll room around the caret, except below it: writing keeps the caret above the
- * paper's end space (`--layout-document-end-space`), which also leaves that room after the last line. */
-function caretRoom(paper: RefObject<HTMLElement | null>, side: number) {
+ * paper's end space (`--layout-document-end-space`), which also leaves that room after the last line.
+ * A pointer selection away from the viewport edges keeps the same small room as the other sides, so
+ * a press or a drag inside the viewport does not move the document under the pointer. */
+function caretRoom(paper: RefObject<HTMLElement | null>, side: number, pointer: RefObject<boolean>) {
   return {
     top: side, right: side, left: side,
-    get bottom() { return paper.current ? parseFloat(getComputedStyle(paper.current).paddingBottom) : side; },
+    get bottom() { return paper.current && !pointer.current ? parseFloat(getComputedStyle(paper.current).paddingBottom) : side; },
   };
 }
 
@@ -241,6 +243,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   const revealed = useRef<{ index: number; scrollTop: number } | null>(null);
   const scheduleOutline = useRef(() => {});
   const host = useRef<HTMLElement>(null);
+  const pointerScroll = useRef(false);
   const [blockMenu, setBlockMenu] = useState<BlockMenu | null>(null);
   const insertBlockMenu = useCallback((index: number, top: number) => setBlockMenu({ kind: "insert", index, top }), []);
   const openBlockMenu = useCallback((index: number, top: number) => setBlockMenu({ kind: "block", index, top }), []);
@@ -316,6 +319,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         // editable:false stops native input. Explicit keymaps, commands and async form
         // completions also dispatch transactions, so reject every content change here.
         ReadOnlyBoundary,
+        PointerSelection,
         Placeholder.configure({ placeholder: () => i18n.t("Start writing, or type / to add a block.") }),
         // Tab from a text selection enters its formatting toolbar, after table and list Tab keys.
         Extension.create({
@@ -417,8 +421,10 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
           click: (view, event) => !comparison && handleLinkActivation(view, event, href => followFragment(view, href), followFileRef.current),
         },
         handleKeyDown: (_view, event) => linkKey.current(event) || slashKeys.current(event),
-        scrollThreshold: caretRoom(host, 0),
-        scrollMargin: caretRoom(host, 5),
+        // Read synchronously right before the engine measures scrollThreshold and scrollMargin.
+        handleScrollToSelection: view => { pointerScroll.current = pointerSelectionInsideViewport(view); return false; },
+        scrollThreshold: caretRoom(host, 0, pointerScroll),
+        scrollMargin: caretRoom(host, 5, pointerScroll),
         attributes: {
           class: "document-editor",
           spellcheck: "false",

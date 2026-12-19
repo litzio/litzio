@@ -373,6 +373,10 @@ A changed document recomputes numbering; source semantics and canonical output a
   the old caret only while the DOM caret is still where focus left it. `document-title` forces
   that order for a pointer click (unpatched 1.42.4 fails it; 1.42.9 and the pinned 1.44.4 pass
   with and without the patch). Touch is not exercised separately.
+- A typed or keyboard caret scrolls to keep the writing end space below it. A pointer selection
+  keeps only a small room instead, so a press (also between the clicks of a double click) or a
+  drag inside the viewport does not move the document; a drag held within 20px of the document
+  viewport's top or bottom edge, or past it, scrolls like a typed caret (#1856, `document-scroll`).
 
 Core `insertParagraph` accepts InlineContent directly (CLI `insert-block --content`)
 so rich content is never staged as flattened text. Core `insertTable` accepts optional

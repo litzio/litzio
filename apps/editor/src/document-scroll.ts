@@ -1,3 +1,44 @@
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+
+const pointerSelection = new PluginKey<boolean>("pointerSelection");
+const pointerDrag = new WeakMap<EditorView, { y: number; held: boolean }>();
+const POINTER_EDGE = 20;
+
+/** Remembers whether the current selection came from the pointer (prosemirror-view marks the
+ * selections it places for a press or drag with the "pointer" meta), also across transactions
+ * appended to that one, and where the pointer last moved and whether a button was held then. */
+export const PointerSelection = Extension.create({
+  name: "pointerSelection",
+  addProseMirrorPlugins: () => [new Plugin<boolean>({
+    key: pointerSelection,
+    state: {
+      init: () => false,
+      apply: (tr, previous) => tr.getMeta("pointer") === true || previous && tr.getMeta("appendedTransaction") !== undefined,
+    },
+    view(view) {
+      const move = (event: Event) => {
+        const { clientY, buttons } = event as MouseEvent;
+        pointerDrag.set(view, { y: clientY, held: buttons !== 0 });
+      };
+      view.root.addEventListener("mousemove", move);
+      return { destroy: () => view.root.removeEventListener("mousemove", move) };
+    },
+  })],
+});
+
+/** A pointer selection other than a drag at or past the document viewport's top or bottom edge.
+ * Its scroll keeps only a small room, so a press (even one near an edge, between the clicks of a
+ * double click) or a drag inside the viewport does not move the document; a drag at an edge
+ * scrolls like a typed caret. */
+export function pointerSelectionInsideViewport(view: EditorView): boolean {
+  if (pointerSelection.getState(view.state) !== true) return false;
+  const pointer = pointerDrag.get(view);
+  const viewport = documentScrollContainer(view.dom)?.getBoundingClientRect();
+  return !pointer?.held || !viewport || pointer.y > viewport.top + POINTER_EDGE && pointer.y < viewport.bottom - POINTER_EDGE;
+}
+
 /** The owning tab's viewport. Callers without a document use the focused surface. */
 export function documentScrollContainer(from: Element | null = document.querySelector('.document-scroll[data-active="true"]')): HTMLElement | null {
   return from?.closest<HTMLElement>(".document-scroll") ?? null;
