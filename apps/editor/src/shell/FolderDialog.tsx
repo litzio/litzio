@@ -158,6 +158,8 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   }, [open, initialPath, initialFile, places]);
 
   // The listing follows the folder part of the path; a slower earlier answer never replaces it.
+  // A caller may build the same allowed roots again on each render. That is not another listing.
+  const allowedKey = JSON.stringify(allowedRoots);
   useEffect(() => {
     if (!open || !directory) {
       setListing({ directory: "" });
@@ -181,7 +183,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
       (cause: unknown) => { if (!signal.aborted) setListing({ directory, error: cause instanceof Error ? cause.message : String(cause) }); },
     );
     return () => controller.abort();
-  }, [open, directory, browse, restricted, allowedRoots, refresh]);
+  }, [open, directory, browse, restricted, allowedKey, refresh]);
 
   useLayoutEffect(() => {
     if (activeIndex < 0 || !list.current) return;

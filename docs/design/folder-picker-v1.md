@@ -1,7 +1,7 @@
 # Folder picker v1
 
 - Status: Implemented
-- Last verified: 2026-12-18. Browser check of Assistant file selection with no opened folders and a switch to Read-only.
+- Last verified: 2026-12-19. Browser check that the Assistant file picker keeps its listing and selection when the window regains focus.
 - Scope: Host folder, Assistant attachment, plugin path, new document, Save as location and Figure image selection in the shared FolderDialog.
 - Authority: [ADR-0009](../adr/0009-multiple-opened-folders.md), [Editor shell](editor-ux-shell-v1.md), [Host boundary](filesystem-host-boundary-v1.md).
 
@@ -13,7 +13,7 @@
 Browser and Desktop use the same Dialog, Button and Input components, Lucide icons and product tokens. There is no OS picker. The dialog has a title, navigation bar, a left starting-place/recent-folder column, a central scrollable list, and a selected-name/action footer. The list takes the available height. Width and height are bounded by the viewport, including the minimum supported 640px width. Dates and times follow the existing conversation-list locale format; the column is hidden at narrow widths. There is no resize handle.
 
 - Click selects a row without navigating. Double-click or list Enter enters a folder, or confirms an eligible file. Folder mode confirms the selected folder, or the current location when no row is selected. The Open label names that target. File mode requires a selection; confirmation on a folder navigates there. Ineligible files are omitted. The footer shows the selected name and allowed file types. File/image confirmation is Select; output-folder confirmation is Select “name”, while folder opening remains Open “name”.
-- The picker requests names, paths and kinds first (`metadata=0`), then fills dates and sizes for matching paths and kinds from a second listing. A late response cannot change the current directory or its membership. The current sort applies as values arrive. Large lists render a window of rows with their positions in the full list. Keyboard navigation uses the full sorted list.
+- The picker requests names, paths and kinds first (`metadata=0`), then fills dates and sizes for matching paths and kinds from a second listing. A late response cannot change the current directory or its membership. The listing and selection stay while the window redraws with the same allowed roots, such as an Explorer refresh. The current sort applies as values arrive. Large lists render a window of rows with their positions in the full list. Keyboard navigation uses the full sorted list.
 - Starting places come from the Host (Home, Documents, drives, or allowed roots). Recent folders appear only for callers supplying them. The containing starting place is marked. Successful folder opening alone updates the existing recent preference; browsing changes no sidebar or document.
 - For [plugin screens](plugin-screens-v1.md#파일폴더-선택과-문서-열기), existing files and folders use Host places and the Host navigation boundary. An explicit starting folder takes precedence. Otherwise the default and `opened` start at the first favorite if available. With no favorite or with `host`, start at the places list. Changing favorites leaves the current picker open.
 - Back/Forward keep dialog-local history. Up and breadcrumbs navigate within the Host/root boundary. Alt+Left/Right/Up are equivalent. Backspace in the list goes to the parent.

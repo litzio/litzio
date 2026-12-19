@@ -400,7 +400,27 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await panel.getByRole('button', { name: 'Add file', exact: true }).click();
   const filePicker = page.getByRole('dialog', { name: 'Add file', exact: true });
   await expect(filePicker.locator('.folder-picker-place')).toHaveCount(1);
-  await filePicker.getByRole('option', { name: 'document.md', exact: true }).click();
+  const pickedFile = filePicker.getByRole('option', { name: 'document.md', exact: true });
+  await pickedFile.click();
+  await expect(pickedFile).toHaveAttribute('aria-selected', 'true');
+  // Returning to the window refreshes the Explorer and redraws the app with the same folders.
+  // The open picker must keep its rows: reading the listing again empties the list under the
+  // pointer and disables Select until the answer arrives. A headless page gets no window
+  // activation of its own, so dispatch the event that returning to the window delivers.
+  const pickedRow = await pickedFile.elementHandle();
+  const pickerReads = [];
+  const folderRead = message => message.url().split('?')[0].endsWith('/api/folder');
+  const explorerRead = message => folderRead(message) && /[?&]background=1(?:&|$)/.test(message.url());
+  const notePickerRead = request => { if (folderRead(request) && !explorerRead(request)) pickerReads.push(request.url()); };
+  page.on('request', notePickerRead);
+  const explorerRefresh = page.waitForResponse(explorerRead);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await (await explorerRefresh).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  page.off('request', notePickerRead);
+  expect(await pickedRow.evaluate(row => row.isConnected), 'Redrawing the app replaced the rows of the open file picker').toBe(true);
+  expect(pickerReads, 'Redrawing the app read the open file picker again').toEqual([]);
+  await pickedRow.dispose();
   await filePicker.getByTestId('folder-open').click();
   await expect(filePicker).toHaveCount(0);
   await expect(draftChips).toHaveText(['document.md']);
