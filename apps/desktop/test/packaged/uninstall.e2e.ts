@@ -9,6 +9,7 @@ import { _electron as electron } from "@playwright/test";
 import { cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
 import { CliIntegration } from "../../src/cli-integration.ts";
 import { windowsEnvironment } from "../../src/windows-environment.ts";
+import { systemRootEnvironment } from "../../../editor/server/daemon-state.ts";
 import { brand } from "../../../../brand.ts";
 import { removalScenarios } from "./uninstall-scenarios.ts";
 import { installedUninstallCommand } from "./installed-app.ts";
@@ -69,8 +70,8 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       const args = [...(silent ? ["/S"] : []), "/currentuser", `_?=${install}`];
       const temporary = path.join(work, `${label}-temporary`);
       mkdirSync(temporary, { recursive: true });
-      const env = { ...process.env, TEMP: temporary, TMP: temporary,
-        ...(fault === "environment" ? { SystemRoot: path.join(work, "missing-windows") } : {}) };
+      // The damaged value replaces every spelling of the name, so a parent's SYSTEMROOT cannot hide it.
+      const env = { ...(fault === "environment" ? systemRootEnvironment(path.join(work, "missing-windows")) : process.env), TEMP: temporary, TMP: temporary };
       let live: Awaited<ReturnType<typeof electron.launch>> | undefined;
       let liveProcess: ChildProcess | undefined;
       let owned: ReturnType<typeof desktopRecord> | undefined;
