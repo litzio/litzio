@@ -22,8 +22,14 @@ export const PointerSelection = Extension.create({
         const { clientY, buttons } = event as MouseEvent;
         pointerDrag.set(view, { y: clientY, held: buttons !== 0 });
       };
+      // A release ends the drag even when the pointer does not move again before the next press.
+      const release = (event: Event) => { pointerDrag.set(view, { y: (event as MouseEvent).clientY, held: false }); };
       view.root.addEventListener("mousemove", move);
-      return { destroy: () => view.root.removeEventListener("mousemove", move) };
+      view.root.addEventListener("mouseup", release);
+      return { destroy: () => {
+        view.root.removeEventListener("mousemove", move);
+        view.root.removeEventListener("mouseup", release);
+      } };
     },
   })],
 });
