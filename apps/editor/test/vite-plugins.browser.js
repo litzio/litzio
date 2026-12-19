@@ -1,4 +1,8 @@
 async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
+  // The window starts observing its screens every 2 s when it loads. An interval registered
+  // before the clock keeps running on real time, so the paused read counts below would race it.
+  await page.clock.install();
+  await page.reload();
   const settingsEntry = page.getByRole("button", { name: "Settings", exact: true });
   const settingsModal = page.getByTestId("settings-dialog");
   await settingsEntry.click();
@@ -63,7 +67,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(installedPlugin).toBeVisible();
   await closeSettingsDialog(page);
   await expect(stop).toBeVisible(); // The fake provider leaves the turn running.
-  await page.clock.install();
   await installedScreen.click();
   const workspace = page.getByTestId("view-workspace");
   await workspace.getByRole("button", { name: "Count: 0", exact: true }).click();
