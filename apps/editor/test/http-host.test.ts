@@ -1,5 +1,7 @@
 import { documentRevisions } from "../server/document-revisions.ts";
 import { LOCAL_FILE_ACCESS } from "../server/file-access.ts";
+import { PLAIN_TEXT_MAX_BYTES } from "../shared/text-files.ts";
+import { commitFile, textRevision } from "@litzio/file-commit";
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { SDK_VERSION } from "@litzio/plugin-sdk";
 import { hostIdentity } from "../server/host-identity.ts";
@@ -385,17 +387,36 @@ test("an IPv4-mapped listener leaves assistant CLI origin absent instead of gran
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 
 test("concurrent revision polls share a read but a recent write requires a fresh read next time", async t => {
-  const file = path.join(testDirectory(t, "revision-"), "recent.txt");
-  fs.writeFileSync(file, "recent");
+  // Larger files than any text the Host replaces are streamed, such as a plugin's waveform file.
+  const file = path.join(testDirectory(t, "revision-"), "recent.wave");
+  const recent = "r".repeat(PLAIN_TEXT_MAX_BYTES + 1);
+  fs.writeFileSync(file, recent);
   const stamp = fs.statSync(file).mtimeMs;
   t.mock.method(Date, "now", () => Math.floor(stamp));
   const stream = t.mock.method(fs, "createReadStream");
   const poll = () => documentRevisions([file], LOCAL_FILE_ACCESS);
-  const expected = [{ path: file, revision: documentRevision("recent") }];
+  const expected = [{ path: file, revision: documentRevision(recent) }];
   assert.deepEqual(await Promise.all([poll(), poll()]), [expected, expected]);
   assert.equal(stream.mock.callCount(), 1);
   assert.deepEqual(await poll(), expected);
   assert.equal(stream.mock.callCount(), 2);
+});
+
+test("a revision poll in progress never keeps a document from being replaced by a Host write", async t => {
+  // Windows refuses to rename over a file that this process still reads, and a Host write
+  // replaces documents synchronously. A Save or image rename can arrive between poll steps.
+  const file = path.join(testDirectory(t, "revision-"), "fresh.md");
+  let text = "Turn 0.\n";
+  fs.writeFileSync(file, text);
+  const poll = documentRevisions([file], LOCAL_FILE_ACCESS);
+  for (let turn = 1; turn <= 8; turn++) {
+    await new Promise(resolve => setImmediate(resolve));
+    const next = `Turn ${turn}.\n`;
+    commitFile(file, next, textRevision(text));
+    text = next;
+  }
+  assert.deepEqual(await poll, [{ path: file, revision: documentRevision("Turn 0.\n") }]);
+  assert.equal(fs.readFileSync(file, "utf8"), "Turn 8.\n");
 });
 
 test("revision checks batch opened documents without parsing or writing and retain Root protection", async t => {
