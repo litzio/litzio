@@ -4,7 +4,8 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 
-const [stateFile, command, ...rest] = process.argv.slice(2);
+const [encodedStateFile, command, ...rest] = process.argv.slice(2);
+const stateFile = Buffer.from(encodedStateFile, "base64url").toString();
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
 if (command === "--version") process.stdout.write(`codex-cli ${state.version}\n`);
 else if (command === "--help") process.stdout.write(`Usage: cli [OPTIONS]\n\nCommands:\n  exec    Run\n${state.help === false ? "" : "  update  Update to the latest version\n"}`);

@@ -391,7 +391,7 @@ test("two HTTP settings clients save in the order the Host accepts their changes
 test("provider CLI update is one Host run shared by HTTP and the explicit-Host CLI and keeps a running turn", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-provider-update-")), log = path.join(root, "rpc.jsonl");
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "hang", next: "0.151.0" });
-  const agent = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url)), log] });
+  const agent = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: cli.args(fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url)), log) });
   useReleaseSource(agent, { latest: async () => "0.151.0", timeoutMs: 1500 });
   const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent });
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });

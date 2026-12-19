@@ -318,7 +318,7 @@ test("a Copilot CLI update runs once and each connection that uses it relaunches
   const root = mkdtempSync(path.join(tmpdir(), "acp-pair-update-")), log = path.join(root, "acp.jsonl");
   const ollama = await fakeOllama(["local-a:4b"]);
   const cli = fakeProviderCli(root, { version: "1.0.114", update: "ok", next: "1.0.115" });
-  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
+  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: cli.args(fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log) });
   connection.ollamaUrl = () => ollama.url;
   const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({} as any));
   t.after(async () => { await conversations.close(); await connection.close(); await ollama.stop(); removeTestDirectory(root); });
@@ -1031,7 +1031,7 @@ test("installed CLI launcher paths with spaces support version diagnostics and r
   const bin = path.join(root, process.platform === "win32" ? "codex.cmd" : "codex");
   const launcher = (version: string) => {
     writeFileSync(bin, process.platform === "win32"
-      ? `@echo off\r\nif "%~1"=="--version" (\r\necho codex-cli ${version}\r\nexit /b 0\r\n)\r\n"${process.execPath}" "${fakeServer}" "${log}"\r\n`
+      ? `@echo off\r\nif "%~1"=="--version" (\r\necho codex-cli ${version}\r\nexit /b 0\r\n)\r\n"${process.execPath}" "${fakeServer}" "%~dp0rpc.jsonl"\r\n`
       : `#!/bin/sh\nif [ "$1" = "--version" ]; then echo codex-cli ${version}; exit 0; fi\nexec "${process.execPath}" "${fakeServer}" "${log}"\n`);
     if (process.platform !== "win32") chmodSync(bin, 0o755);
   };
@@ -1048,7 +1048,7 @@ test("installed CLI launcher paths with spaces support version diagnostics and r
 test("provider CLI update runs the executable's own update once at a time, reports its result and relaunches only an idle connection", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "provider-cli-update-")), log = path.join(root, "rpc.jsonl");
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "hang", next: "0.151.0" });
-  const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: [fakeServer, log] });
+  const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: cli.args(fakeServer, log) });
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
   let releases = 0, release: () => Promise<string> = async () => "0.151.0";
   useReleaseSource(connection, { latest: () => { releases++; return release(); }, timeoutMs: 1500 });
@@ -1205,7 +1205,7 @@ test("Copilot diagnostics report a needed sign-in when the CLI refuses a session
 test("a send already on its way to the provider defers the relaunch after an update", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "provider-cli-pending-")), log = path.join(root, "rpc.jsonl");
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "slow", next: "0.151.0" });
-  const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: [fakeServer, log, "delay-turn-start"] });
+  const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: cli.args(fakeServer, log, "delay-turn-start") });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
   t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
   useReleaseSource(connection, { latest: async () => "0.151.0" });
@@ -1222,7 +1222,7 @@ test("a send already on its way to the provider defers the relaunch after an upd
 test("a Copilot send already on its way defers the relaunch after an update", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-cli-pending-")), log = path.join(root, "acp.jsonl");
   const cli = fakeProviderCli(root, { version: "1.0.114", update: "ok", next: "1.0.115" });
-  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-hold-new-session"] });
+  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: cli.bin, args: cli.args(fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-hold-new-session") });
   const conversations = new AssistantConversations(connection, new RootAccess([root]));
   t.after(async () => { await conversations.close(); await connection.close(); removeTestDirectory(root); });
   useReleaseSource(connection, { latest: async () => "1.0.115" });
