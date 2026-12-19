@@ -86,6 +86,9 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await cancel();
   await page.keyboard.press('Control+s');
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toBeVisible();
+  // The tab turns clean when the editor accepts the save; opening waits until its follow-up work
+  // ends, which the status shows as Saved.
+  await page.locator('[data-testid="status"][data-operation="saved"]').waitFor({state:'attached'});
   if (screenshots) {
     await setLanguage('ko');
     for (const width of [1440,640]) {

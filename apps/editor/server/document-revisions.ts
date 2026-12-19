@@ -1,5 +1,7 @@
 import fs from "node:fs";
+import path from "node:path";
 import { createHash } from "node:crypto";
+import { PLAIN_TEXT_MAX_BYTES } from "../shared/text-files.ts";
 import { accessPath, FileAccessError, type FileAccess } from "./file-access.ts";
 import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { htmlPreviewRevision } from "./html-preview.ts";
@@ -15,7 +17,11 @@ async function hashFile(target: string, key: string, before: fs.BigIntStats) {
   // A write in the same coarse timestamp tick could otherwise poison later polls.
   const cutoff = BigInt(Date.now() - 2000) * 1_000_000n;
   const hash = createHash("sha256");
-  for await (const chunk of fs.createReadStream(target)) hash.update(chunk);
+  // Host writes replace documents and text files synchronously. Windows refuses that rename
+  // while this process holds the file open across turns, so read files of that kind at once.
+  // Only larger files, such as a plugin's waveform file, are streamed between other requests.
+  if (path.extname(target).toLowerCase() === ".md" || before.size <= BigInt(PLAIN_TEXT_MAX_BYTES)) hash.update(fs.readFileSync(target));
+  else for await (const chunk of fs.createReadStream(target)) hash.update(chunk);
   const revision = hash.digest("hex");
   if (before.ino && before.mtimeNs < cutoff && before.ctimeNs < cutoff &&
       identity(target, fs.statSync(target, { bigint: true })) === key) {
