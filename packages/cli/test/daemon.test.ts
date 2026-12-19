@@ -16,7 +16,7 @@ import { build } from "esbuild";
 import { createServer } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import { CliDiagnostics } from "../../../test/helpers/cli-diagnostics.ts";
-import { discoverDaemonForStart, prepareDaemonStart, acquireDaemonLock, processStart, prepareDaemonDirectory, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
+import { discoverDaemonForStart, prepareDaemonStart, acquireDaemonLock, processStart, prepareDaemonDirectory, reclaimStaleDaemon, daemonPort, readDaemonRecord, stopDaemon, systemRootEnvironment, type DaemonRecord } from "../../../apps/editor/server/daemon-state.ts";
 
 test("daemon CLI keeps one local instance, rejects occupied ports and warns for unrestricted remote mode", async t => {
   const userA = "sid:S-1-5-21-111-222-333-1001", userB = "sid:S-1-5-21-111-222-333-1002";
@@ -478,7 +478,7 @@ test("exclusive lock never reclaims a PID or releases another generation", () =>
     const recordedStart = process.platform === "win32"
       ? execFileSync(path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command",
         `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${process.pid}' -ErrorAction Stop).CreationDate.ToUniversalTime().Ticks`],
-        { encoding: "utf8", windowsHide: true, env: { ...process.env, SystemRoot: windows } }).trim()
+        { encoding: "utf8", windowsHide: true, env: systemRootEnvironment(windows) }).trim()
       : processStart(process.pid);
     assert.ok(recordedStart);
     fs.writeFileSync(file, JSON.stringify({ ...identity, processStartedAt: recordedStart }));

@@ -16,7 +16,9 @@ export type FakeCliState = { version: string; help?: boolean; update?: "ok" | "s
 export function fakeProviderCli(root: string, state: FakeCliState) {
   const file = path.join(root, "cli-state.json"), bin = path.join(root, process.platform === "win32" ? "provider.cmd" : "provider");
   writeFileSync(file, JSON.stringify(state));
-  writeFileSync(bin, process.platform === "win32" ? `@"${process.execPath}" "${dispatcher}" "${file}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${dispatcher}" "${file}" "$@"\n`);
+  // cmd reads a .cmd in its own code page, so the state file's path stays ASCII there.
+  const encoded = Buffer.from(file).toString("base64url");
+  writeFileSync(bin, process.platform === "win32" ? `@"${process.execPath}" "${dispatcher}" ${encoded} %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${dispatcher}" ${encoded} "$@"\n`);
   if (process.platform !== "win32") chmodSync(bin, 0o755);
   let lastState = state;
   const read = () => {
@@ -27,6 +29,8 @@ export function fakeProviderCli(root: string, state: FakeCliState) {
   };
   return {
     bin,
+    /** Fixture arguments for `bin`. cmd gets a .cmd launcher's arguments as written, so paths are quoted here; the product's own have no spaces. */
+    args: (...args: string[]) => process.platform === "win32" ? args.map(arg => `"${arg}"`) : args,
     read,
     write: (next: Partial<FakeCliState>) => {
       const updated = { ...read(), ...next };
