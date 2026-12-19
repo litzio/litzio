@@ -22,9 +22,17 @@ function useShortTemp() {
   process.env.TMP = process.env.TEMP = short;
 }
 
+/** Windows PowerShell's Add-Type cannot compile under a TEMP outside the ANSI code page (#2708). */
+function ansiHasHangul() {
+  try {
+    return /\sACP\s+REG_SZ\s+949\s*$/m.test(execFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe'),
+      ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'ACP'], { encoding: 'latin1', stdio: ['ignore', 'pipe', 'ignore'] }));
+  } catch { return false; }
+}
+
 /** A space and Hangul stand for a user folder named that way; they sit under the 8.3 alias when there is one. */
 function useNamedTemp() {
-  const directory = mkdtempSync(path.join(tmpdir(), '리치오 시험 '));
+  const directory = mkdtempSync(path.join(tmpdir(), ansiHasHangul() ? '리치오 시험 ' : 'litzio unit '));
   directories.push(directory);
   process.env.TMP = process.env.TEMP = directory;
 }
@@ -34,7 +42,7 @@ try {
     try { useShortTemp(); }
     catch { console.warn('Windows 8.3 temporary directory unavailable. Using the original test environment.'); }
     try { useNamedTemp(); }
-    catch { console.warn('Windows temporary directory with a space and Hangul unavailable. Continuing without it.'); }
+    catch { console.warn('Windows temporary directory with a space unavailable. Continuing without it.'); }
   }
   const result = spawnSync(process.env.npm_execpath, ['run', ...process.argv.slice(2)], { stdio: 'inherit' });
   if (result.error) throw result.error;
