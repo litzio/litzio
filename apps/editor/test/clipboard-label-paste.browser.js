@@ -132,6 +132,9 @@ async (page, { showNotifications, openPath, reloadDocument }) => {
     const before = await state();
     await page.mouse.move(from.x + 10, from.y + from.height / 2); await page.mouse.down();
     if (copy) await page.keyboard.down('Control');
+    // Start with a small movement, as a hand does: prosemirror-view selects a range instead of
+    // dragging the selection when the first movement after the press already exceeds 8px.
+    await page.mouse.move(from.x + 10, from.y + from.height / 2 + 4);
     await page.mouse.move(to.x + 3, to.y + to.height / 2, {steps: 20}); await page.mouse.up();
     if (copy) await page.keyboard.up('Control');
     const drops = await page.evaluate(() => window.__tableDrops);

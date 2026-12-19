@@ -203,17 +203,19 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
   for (const holdCheck of [false, true]) {
     await editor.evaluate(element => {
       const probe = window.codeFocusProbe = { events: new AbortController(), now: Date.now };
-      // #542 exercises ProseMirror's recent-click branch, not runner speed. Only freeze
-      // Date.now from the real pointerdown through focus return. Timers and frames stay live.
+      // #542 exercises ProseMirror's time windows around the click and focus (the start-of-document
+      // check after focus), not runner speed. Only freeze Date.now from the real pointerdown through
+      // focus return. Timers and frames stay live. prosemirror-view 1.44 keeps no click time of its
+      // own, so the ages below are measured from the frozen pointerdown time.
       element.addEventListener('pointerdown', () => {
         probe.clicked = performance.now();
-        const time = Date.now();
+        const time = probe.clickTime = Date.now();
         Date.now = () => time;
       }, { once: true, signal: probe.events.signal });
       element.addEventListener('keydown', event => {
         if ((event.ctrlKey || event.metaKey) && event.key === '/') {
           probe.openClickAge = performance.now() - probe.clicked;
-          probe.shortcutAge = Date.now() - element.editor.view.input.lastClick.time;
+          probe.shortcutAge = Date.now() - probe.clickTime;
         }
       }, { signal: probe.events.signal });
     });
@@ -245,7 +247,7 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
         // Capture precedes it; our later non-capture listener follows it at the same target.
         view.dom.addEventListener('focus', event => {
           focusEvent = event;
-          probe.focusAge = Date.now() - view.input.lastClick.time;
+          probe.focusAge = Date.now() - probe.clickTime;
           probe.beforeFocus = snapshot();
         }, { capture: true, once: true, signal: probe.events.signal });
         view.dom.addEventListener('focus', event => {
@@ -257,7 +259,7 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
         const schedule = window.setTimeout;
         window.codeFocusProbe.restore = () => { window.setTimeout = schedule; };
         window.setTimeout = (callback, ms, ...args) => {
-          if (ms === 20 && String(callback).includes('selectionToDOM')) {
+          if (ms === 20 && String(callback).includes('domSel.sync')) {
             window.codeFocusProbe.check = callback;
             return 0;
           }
@@ -306,7 +308,7 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
   assert(codeFocusCases.every(c => c.afterFocus?.native === c.clickedCaret &&
     c.afterFocus.parent === 'codeBlock' && c.afterFocus.from === c.clickedCaret && c.afterFocus.to === c.clickedCaret),
     'The same focus event must synchronously restore native/engine code-caret agreement: ' + JSON.stringify(codeFocusCases));
-  // prosemirror-view 1.42.9 schedules the post-focus check only while focus leaves the native and
+  // Since 1.42.9, prosemirror-view schedules the post-focus check only while focus leaves the native and
   // engine selections apart. The agreement asserted above means none is scheduled here; the held
   // case still holds any check that is (checkHeld in the results) until typing has been read.
   assert(codeFocusCases.every(c => c.retained && c.parent === 'codeBlock' && c.text === 'Code. /' && c.menus === 0),
