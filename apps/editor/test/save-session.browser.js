@@ -51,8 +51,11 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
     !(await read(file)).source.includes('Alpha.\\\n'));
   check('trailingBreakRetainedInSession', await paragraph().innerHTML() === withTrailingBreak);
   // #1127: moving off the blank tail lets Save reflect Core cleanup in the live editor.
-  await paragraph().click();
-  await paragraphCaret(false);
+  // Click the blank tail line itself: the paragraph's vertical center is in the gap between its two
+  // lines, where prosemirror-view picks the nearer line from the whole-pixel pointer position.
+  const tail = await paragraph().boundingBox();
+  await paragraph().click({ position: { x: tail.width / 2, y: tail.height * 3 / 4 } });
+  await paragraphCaret(true);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Home');
   await page.waitForFunction(() => document.querySelector('[data-document-tab][data-active=true] .document-editor').editor.state.selection.$from.parentOffset === 0);
