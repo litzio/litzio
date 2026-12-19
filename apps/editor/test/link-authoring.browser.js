@@ -252,14 +252,17 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await page.mouse.up();
   await page.keyboard.up('Control');
   await assertOpens(2);
-  await editor.locator('.ProseMirror').dispatchEvent('compositionstart', {data:'한'});
+  // A real IME marks the keys it receives while composing, and prosemirror-view ends a composition
+  // at a key that is not. Hold Control before the synthetic composition starts, so the hover and the
+  // press carry it without a key.
   await page.keyboard.down('Control');
+  await editor.locator('.ProseMirror').dispatchEvent('compositionstart', {data:'한'});
   await existingLink.hover();
   await expect(existingLink).toHaveCSS('cursor', 'text');
-  await page.keyboard.up('Control');
   await existingLink.click({modifiers:['Control']});
   await assertOpens(2);
   await editor.locator('.ProseMirror').dispatchEvent('compositionend', {data:'한'});
+  await page.keyboard.up('Control');
   // A fragment uses the same click gesture but opens inside this document.
   await editor.locator('a[href="#eq-a"]').click({modifiers:['Control']});
   await expect(editor.getByTestId('link-target-outline')).toBeVisible();
