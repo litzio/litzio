@@ -1128,13 +1128,16 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
     return updates.state("copilot");
   };
 
-  assert.deepEqual(await updates.version("copilot", null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
+  for (const cli of ["copilot", "codex"] as const) assert.deepEqual(await updates.version(cli, null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
   assert.equal((await new ProviderUpdates(() => null, { platform: "linux" }).version("copilot", null)).installable, undefined);
   assert.throws(() => new ProviderUpdates(() => null, { platform: "linux" }).start("copilot", async () => false, { action: "install" }), /not supported on this Host/);
-  assert.throws(() => updates.start("codex", async () => false, { action: "install" }), /only the copilot CLI/);
   // Without winget the run fails with the reason; the screen offers the command to copy.
   assert.deepEqual((({ status, action, error }) => [status, action, error])(await run({ action: "install" })), ["failed", "install", "winget was not found on the Host."]);
   installer = winget.bin;
+  // Each executable installs its own winget package.
+  updates.start("codex", async () => false, { action: "install" });
+  while (updates.state("codex").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(winget.read().args?.slice(0, 4), ["install", "--id", "OpenAI.Codex", "--exact"]);
   const failed = await run({ action: "install" });
   assert.deepEqual([failed.status, failed.exitCode, existsSync(installed)], ["failed", 1, false]);
   assert.match(failed.output, /Installer failed/);
@@ -1166,6 +1169,47 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
   while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
   const signedIn = updates.state("copilot", true);
   assert.deepEqual([signedIn.status, signedIn.deviceCode, signedIn.output, copilot.read().args, reread], ["succeeded", undefined, "", ["login", "--device-code"], 5]);
+});
+
+test("Codex signs in over its running app-server: the address stays on the sign-in's own reads, a person can end it, and nothing relaunches", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "provider-codex-login-")), log = path.join(root, "rpc.jsonl");
+  const agent = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log, "logged-out"] });
+  t.after(async () => { await agent.close(); removeTestDirectory(root); });
+  const requests = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line));
+  const signedOut = await agent.diagnostics("codex");
+  assert.deepEqual([signedOut.connected, signedOut.account, signedOut.terminalLogin], [true, null, process.platform === "win32" ? true : undefined]);
+  let reread = 0;
+  const waitFor = async (field: "loginUrl" | "deviceCode") => { while (!agent.updates.state("codex", true)[field] && agent.updates.state("codex").status === "running") await new Promise(resolve => setTimeout(resolve, 20)); };
+
+  // The browser sign-in: Codex names the address, the person signs in there, and the app-server reports the end.
+  agent.updateCli("codex", () => { reread++; }, { action: "login" });
+  await waitFor("loginUrl");
+  assert.equal(agent.updates.state("codex", true).loginUrl, "https://auth.openai.com/oauth/authorize?state=fixture");
+  assert.deepEqual([agent.updates.state("codex").status, agent.updates.state("codex").loginUrl], ["running", undefined], "an update check does not carry the address");
+  assert.throws(() => agent.updateCli("codex", () => {}), /busy: its login is already running/);
+  await agent.client.request("fixture/login", { success: false });
+  const failed = await settled(agent, "codex");
+  assert.deepEqual([failed.status, failed.error, failed.cancelled, failed.loginUrl], ["failed", "Login server error: access denied", undefined, undefined]);
+
+  // The device code instead: a person ends the wait, Codex is told to stop, and nothing is reported as a failure.
+  agent.updateCli("codex", () => { reread++; }, { action: "login", deviceCode: true });
+  await waitFor("deviceCode");
+  assert.deepEqual(agent.updates.state("codex", true).deviceCode, { url: "https://auth.openai.com/codex/device", code: "ABCD-12345" });
+  const receipt = await agent.updates.cancel("codex");
+  assert.deepEqual([receipt.cancelled, receipt.deviceCode], [true, undefined]);
+  const cancelled = await settled(agent, "codex");
+  assert.deepEqual([cancelled.status, cancelled.cancelled, cancelled.error], ["failed", true, undefined]);
+  const starts = requests().filter(item => item.method === "account/login/start");
+  assert.deepEqual(starts.map(item => item.params), [{ type: "chatgpt" }, { type: "chatgptDeviceCode" }]);
+  assert.equal(requests().filter(item => item.method === "account/login/cancel").length, 1);
+
+  agent.updateCli("codex", () => { reread++; }, { action: "login" });
+  await waitFor("loginUrl");
+  await agent.client.request("fixture/login", { success: true });
+  assert.deepEqual([(await settled(agent, "codex")).status, reread], ["succeeded", 3]);
+  // The app-server that signed in already holds the account: the same process answers the next read.
+  assert.equal((await agent.diagnostics("codex")).account?.type, "chatgpt");
+  assert.equal(requests().filter(item => item.pid).length, 1);
 });
 
 test("diagnostic results precede probe exit, but another probe and Host shutdown wait for it", async t => {
