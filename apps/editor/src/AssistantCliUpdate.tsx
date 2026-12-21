@@ -7,12 +7,12 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { CopyButton } from "./components/CopyButton.tsx";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
-import { ASSISTANT, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
+import { ASSISTANT, PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
 type Request = <T>(route: string, method?: string, body?: unknown) => Promise<T>;
 const POLL_MS = 1000;
 /** The command a person runs themselves when the Host cannot install the CLI. */
-const INSTALL_COMMAND = "winget install --id GitHub.Copilot";
+const installCommand = (provider: ProviderCli) => `winget install --id ${PROVIDER_WINGET_PACKAGES[provider]}`;
 const ROUTES: Record<ProviderCliAction, string> = { update: ASSISTANT.providerUpdateRoute, install: ASSISTANT.providerInstallRoute, login: ASSISTANT.providerLoginRoute };
 
 /** Latest-release status beside the installed version; the Host owns the comparison. */
@@ -29,13 +29,13 @@ export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagn
 }
 
 /**
- * Follows the executable's one run on the target Host (its update, installation or the Copilot sign-in) and starts one;
- * the run continues while this screen is closed.
+ * Follows the executable's one run on the target Host (its update, installation or the provider's sign-in) and starts
+ * one; the run continues while this screen is closed. `deviceCode` asks Codex for its device code instead of the browser.
  */
 export function useCliUpdate(provider: ProviderCli, request: Request, finished: () => void) {
   const [update, setUpdate] = useState<ProviderUpdate>();
   const [problem, setProblem] = useState("");
-  const start = useRef<(action: ProviderCliAction) => Promise<void>>(async () => {});
+  const start = useRef<(action: ProviderCliAction, deviceCode?: boolean) => Promise<void>>(async () => {});
   const cancel = useRef<() => Promise<void>>(async () => {}), onFinished = useRef(finished);
   onFinished.current = finished;
   useEffect(() => {
@@ -46,12 +46,14 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
       if (!alive) return;
       // The Host re-read diagnostics before it reported the result.
       if (running && value.status !== "running") onFinished.current();
-      if (opening !== undefined && value.startedAt === opening && value.status === "running" && value.deviceCode) {
+      // The screen that started the sign-in opens its address once: the device page, or Codex's browser sign-in.
+      const address = value.deviceCode?.url ?? value.loginUrl;
+      if (opening !== undefined && value.startedAt === opening && value.status === "running" && address) {
         opening = undefined;
-        openExternalLink(value.deviceCode.url);
+        openExternalLink(address);
       }
       running = value.status === "running"; setUpdate(value);
-      // Only the sign-in's own read carries its device code.
+      // Only the sign-in's own read carries its address and device code.
       route = running && value.action === "login" ? ASSISTANT.providerLoginRoute : ASSISTANT.providerUpdateRoute;
       clearTimeout(timer);
       if (running) timer = setTimeout(() => void follow(), POLL_MS);
@@ -59,9 +61,9 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
     const fail = (error: Error) => { if (alive) setProblem(error.message); };
     const follow = () => request<ProviderUpdate>(`${route}?provider=${provider}`).then(show, fail);
     void follow();
-    start.current = async action => {
+    start.current = async (action, deviceCode) => {
       setProblem("");
-      await request<ProviderUpdate>(ROUTES[action], "POST", { provider }).then(value => {
+      await request<ProviderUpdate>(ROUTES[action], "POST", { provider, ...(deviceCode ? { deviceCode: true } : {}) }).then(value => {
         if (action === "login") opening = value.startedAt;
         show(value);
       }, fail);
@@ -69,31 +71,43 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
     cancel.current = async () => { opening = undefined; await request<ProviderUpdate>(ASSISTANT.providerLoginRoute, "DELETE", { provider }).then(show, fail); };
     return () => { alive = false; clearTimeout(timer); };
   }, [provider]);
-  return { update, problem, start: (action: ProviderCliAction = "update") => void start.current(action), cancel: () => void cancel.current() };
+  return { update, problem, start: (action: ProviderCliAction = "update", deviceCode?: boolean) => void start.current(action, deviceCode), cancel: () => void cancel.current() };
 }
 
 /**
- * The CLI line's next step: [Install] while the Host can install the missing CLI, [Sign in] while the Copilot CLI asks
- * for a sign-in, otherwise [Update]. A run in progress shows its own state whatever the diagnostics say.
+ * The CLI line's next step: [Install] while the Host can install the missing CLI, [Sign in] while the provider asks for
+ * a sign-in, otherwise [Update]. A run in progress shows its own state whatever the diagnostics say. Codex signs in with
+ * the browser and offers its device code beside it; the terminal is its alternative once the sign-in here has failed.
+ * Copilot has the one device flow and always offers the terminal.
  */
 export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
-  start(action: ProviderCliAction): void; cancel(): void; terminal(): void; terminalOpened: boolean }) {
+  start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void; terminal(): void; terminalOpened: boolean }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
   // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
-  if (running === "login") return <span className="agent-cli-run" data-testid="assistant-cli-login-waiting">
-    <Status variant="plain" tone="progress" label={i18n.t("Waiting for the device code")} />
-    <Button variant="ghost" size="sm" data-testid="assistant-cli-login-cancel" onClick={cancel}>{i18n.t("Cancel")}</Button>
-  </span>;
+  if (running === "login") {
+    const address = run?.loginUrl;
+    return <span className="agent-cli-run" data-testid="assistant-cli-login-waiting">
+      <Status variant="plain" tone="progress" label={i18n.t(provider === "copilot" || run?.deviceCode ? "Waiting for the device code" : address ? "Waiting for the browser sign-in" : "Checking…")} />
+      {address ? <Button variant="outline" size="sm" data-testid="assistant-cli-login-open" onClick={() => openExternalLink(address)}>{i18n.t("Open address")}</Button> : null}
+      <Button variant="ghost" size="sm" data-testid="assistant-cli-login-cancel" onClick={cancel}>{i18n.t("Cancel")}</Button>
+    </span>;
+  }
   if (running === "install" || !running && diagnostics?.installable) return <Tooltip><TooltipTrigger render={<span />}>
     <Button variant="outline" size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
-  </TooltipTrigger><TooltipContent>{i18n.t("Runs {{command}} on the Host.", { command: INSTALL_COMMAND })}</TooltipContent></Tooltip>;
-  if (!running && provider === "copilot" && diagnostics?.account === null) return <>
-    <Button variant="outline" size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
-    {terminalOpened ? <span className="type-helper">{i18n.t("After signing in in the terminal, run diagnostics again.")}</span>
-      : run?.action === "login" && run.status === "failed" && !run.cancelled ? <Status variant="plain" tone="error" label={i18n.t("Could not sign in.")} /> : null}
-    {diagnostics.terminalLogin ? <Button variant="outline" size="sm" onClick={terminal}>{i18n.t("Sign in in a terminal")}</Button>
-      : <span className="agent-cli-device-code"><code>copilot login</code><CopyButton text="copilot login" label={i18n.t("Copy command")} iconOnly /></span>}
-  </>;
+  </TooltipTrigger><TooltipContent>{i18n.t("Runs {{command}} on the Host.", { command: installCommand(provider) })}</TooltipContent></Tooltip>;
+  if (!running && diagnostics?.account === null) {
+    const failed = run?.action === "login" && run.status === "failed" && !run.cancelled, command = `${provider} login`;
+    return <>
+      <Button variant="outline" size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
+      {provider === "codex" ? <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" data-testid="assistant-cli-login-device" onClick={() => start("login", true)} />}>{i18n.t("Sign in with a device code")}</TooltipTrigger>
+        <TooltipContent>{i18n.t("For when the browser sign-in does not work: enter a one-time code on the sign-in page.")}</TooltipContent></Tooltip> : null}
+      {terminalOpened ? <span className="type-helper">{i18n.t("After signing in in the terminal, run diagnostics again.")}</span>
+        : failed ? <Status variant="plain" tone="error" label={i18n.t("Could not sign in.")} /> : null}
+      {provider === "codex" && !failed && !terminalOpened ? null
+        : diagnostics.terminalLogin ? <Button variant="outline" size="sm" data-testid="assistant-cli-login-terminal" onClick={terminal}>{i18n.t("Sign in in a terminal")}</Button>
+        : <span className="agent-cli-device-code"><code>{command}</code><CopyButton text={command} label={i18n.t("Copy command")} iconOnly /></span>}
+    </>;
+  }
   return <CliUpdateButton provider={provider} diagnostics={diagnostics} running={!!running} start={() => start("update")} />;
 }
 
@@ -123,13 +137,14 @@ const RESULTS = {
   install: { succeeded: "Installed the Copilot CLI.", failed: "Could not install.", exit: "Could not install (exit code {{code}}).", timedOut: "It did not finish within the time limit." },
   login: { succeeded: "Signed in to GitHub Copilot.", failed: "Could not sign in.", exit: "Could not sign in (exit code {{code}}).", timedOut: "It did not finish within the time limit." },
 } as const;
+const CODEX_SUCCEEDED = { update: RESULTS.update.succeeded, install: "Installed the Codex CLI.", login: "Signed in to Codex." } as const;
 
 /** Result and output of the last run in this daemon session; a cancelled sign-in reports nothing. Without output, only the result and the manual install. */
 export function CliUpdateResult({ update, problem, output: showOutput = true }: { update?: ProviderUpdate; problem: string; output?: boolean }) {
   const finished = update?.status === "succeeded" || update?.status === "failed";
   const texts = RESULTS[update?.action ?? "update"];
   const failure = update?.timedOut ? i18n.t(texts.timedOut) : update?.error ? i18n.t(update.error as never) : "";
-  const result = !finished || update.cancelled ? "" : update.status === "succeeded" ? i18n.t(texts.succeeded)
+  const result = !finished || update.cancelled ? "" : update.status === "succeeded" ? i18n.t(update.provider === "codex" ? CODEX_SUCCEEDED[update.action ?? "update"] : texts.succeeded)
     : (update.exitCode == null ? i18n.t(texts.failed) : i18n.t(texts.exit, { code: update.exitCode })) + (failure ? ` ${failure}` : "");
   const message = problem || result;
   const occurrence = problem ? "request" : update?.startedAt ?? update?.finishedAt ?? "result";
@@ -138,7 +153,7 @@ export function CliUpdateResult({ update, problem, output: showOutput = true }: 
   if (problem || update?.status === "idle") return null;
   // Without a Host install, the person runs the command themselves.
   const manual = update?.action === "install" && update.status === "failed" ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-device-code">
-    <code>{INSTALL_COMMAND}</code><CopyButton text={INSTALL_COMMAND} label={i18n.t("Copy command")} iconOnly />
+    <code>{installCommand(update.provider)}</code><CopyButton text={installCommand(update.provider)} label={i18n.t("Copy command")} iconOnly />
   </span></Row> : null;
   if (!update?.output || !showOutput) return manual;
   const output = <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre>;

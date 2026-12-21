@@ -90,7 +90,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   };
   const startCli = (selected: ProviderCli, request: ProviderCliRequest) =>
     providerConnection().updateCli(selected, () => {
-      for (const value of AI_PROVIDERS) if (providerCli(value) === selected && (request.action !== "login" || value === "copilot")) {
+      // A sign-in concerns the account's own provider; Ollama runs the Copilot CLI without one.
+      for (const value of AI_PROVIDERS) if (request.action === "login" ? value === selected : providerCli(value) === selected) {
         readModels.forget(value);
         readDiagnostics.invalidate(value);
       }
@@ -119,14 +120,17 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     /** A provider CLI's own update on this Host; the run outlives the screen and is one per executable. */
     assistantProviderUpdate: (args?: { provider?: string }) => providerConnection().updates.state(cli(args)),
     startProviderUpdate: (args?: { provider?: string }) => startCli(cli(args), { action: "update" }),
-    /** The Copilot CLI's installation with winget; it shares the executable's one run with updates and sign-in. */
+    /** A provider CLI's installation with winget; it shares the executable's one run with updates and sign-in. */
     startProviderInstall: (args?: { provider?: string }) => startCli(cli(args), { action: "install" }),
-    /** `copilot login` on the Host; the CLI keeps the token in its own store and Litzio never reads it. */
-    startProviderLogin: (args?: { provider?: string; terminal?: unknown }) => {
-      if (args?.terminal !== undefined && typeof args.terminal !== "boolean") throw new Error("Provider login terminal: expected true or false.");
-      return args?.terminal ? providerConnection().updates.openLoginTerminal(cli(args)) : startCli(cli(args), { action: "login" });
+    /**
+     * The provider's own sign-in on the Host: `copilot login`, or Codex over its app-server (`deviceCode` instead of
+     * the browser). The CLI keeps the token in its own store and Litzio never reads it.
+     */
+    startProviderLogin: (args?: { provider?: string; terminal?: unknown; deviceCode?: unknown }) => {
+      for (const option of ["terminal", "deviceCode"] as const) if (args?.[option] !== undefined && typeof args[option] !== "boolean") throw new Error(`Provider login ${option}: expected true or false.`);
+      return args?.terminal ? providerConnection().updates.openLoginTerminal(cli(args)) : startCli(cli(args), { action: "login", ...(args?.deviceCode ? { deviceCode: true } : {}) });
     },
-    /** The sign-in's own read: only here, and only while it runs, does the run carry the device code. */
+    /** The sign-in's own read: only here, and only while it runs, does the run carry the address and device code. */
     assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),
     cancelProviderLogin: (args?: { provider?: string }) => providerConnection().updates.cancel(cli(args)),
     assistantConversations: (args: any) => {
