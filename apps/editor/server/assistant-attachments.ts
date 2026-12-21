@@ -5,7 +5,7 @@ import { validateImage } from "./image-validation.ts";
 import { ASSET_TYPES } from "../shared/asset-policy.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { AssistantFileReference } from "../shared/assistant.ts";
-import { AssistantConversationIndex, attachmentFileName, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
+import { AssistantConversationIndex, attachmentFileName, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 
 export type AttachmentRecord = { file: string; digest: string; identity: string; owner?: string };
 type Record = AttachmentRecord;
@@ -20,18 +20,15 @@ export class AssistantAttachments {
     this.directory = path.join(cwd, "attachments");
     fs.mkdirSync(this.directory, { recursive: true });
     this.assertDirectory();
-    this.records = this.checkedEntries(initial.entries)?.flatMap(entry => entry.attachments ?? []) ?? [];
+    this.records = initial.entries?.flatMap(entry => entry.attachments ?? []) ?? [];
+    // Diagnosis only: the record of an unusable attachment stays in the index, and a file no index records is never adopted or deleted.
+    const lost = this.records.flatMap(record => { const problem = this.problem(record); return problem ? [`${problem}:${path.basename(record.file)}`] : []; });
+    if (lost.length) this.log(`assistant attachments unavailable count=${lost.length} files=${lost.slice(0, 20).join(",")}`);
+    const kept = initial.entries ? 0 : fs.readdirSync(this.directory).filter(name => attachmentFileName.test(name)).length;
+    if (kept) this.log(`assistant attachments kept without index count=${kept}`);
   }
-  readIndex() {
-    return this.checkedEntries(this.index.read());
-  }
-  private checkedEntries(entries: ConversationIndexEntry[] | undefined) {
-    if (entries === undefined && fs.readdirSync(this.directory).some(name =>
-      attachmentFileName.test(name) && !this.records.some(record => record.file === path.join(this.directory, name)))) {
-      throw new ConversationIndexUnavailable();
-    }
-    return entries;
-  }
+  private log(message: string) { this.index.log?.report("assistant attachments", message); }
+  readIndex() { return this.index.read(); }
   private assertDirectory() {
     for (let current = this.directory; ; current = path.dirname(current)) {
       if (fs.lstatSync(current).isSymbolicLink()) throw new Error("Attachment directory is unavailable.");
@@ -46,17 +43,38 @@ export class AssistantAttachments {
     if (attachments.length) entry.attachments = attachments; else delete entry.attachments;
     this.index.write(entries);
   }
+  /** Why a recorded file is not the attachment the Host issued, without reading it; `bytes` also checks the digest. */
+  private problem(record: Record) {
+    if (path.dirname(record.file) !== this.directory) return "path";
+    try {
+      for (let current = record.file; ; current = path.dirname(current)) {
+        if (fs.lstatSync(current).isSymbolicLink()) return "link";
+        if (path.dirname(current) === current) break;
+      }
+      const stat = fs.statSync(record.file, { bigint: true });
+      return stat.isFile() && identity(stat) === record.identity ? undefined : "identity";
+    } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable"; }
+  }
+  /** Only these bytes are read as an attachment or sent to a provider. */
   private bytes(record: Record) {
-    if (path.dirname(record.file) !== this.directory) throw new Error("Attachment is unavailable.");
-    for (let current = record.file; ; current = path.dirname(current)) {
-      if (fs.lstatSync(current).isSymbolicLink()) throw new Error("Attachment is unavailable.");
-      if (path.dirname(current) === current) break;
+    let problem: string | undefined = this.problem(record), bytes: Buffer | undefined;
+    if (!problem) {
+      try { bytes = fs.readFileSync(record.file); } catch { problem = "unreadable"; }
+      if (bytes && createHash("sha256").update(bytes).digest("hex") !== record.digest) problem = "digest";
     }
-    const stat = fs.statSync(record.file, { bigint: true });
-    if (!stat.isFile() || identity(stat) !== record.identity) throw new Error("Attachment is unavailable.");
-    const bytes = fs.readFileSync(record.file);
-    if (createHash("sha256").update(bytes).digest("hex") !== record.digest) throw new Error("Attachment is unavailable.");
+    if (!bytes || problem) {
+      this.log(`assistant attachment unavailable reason=${problem} file=${path.basename(record.file)}`);
+      throw new Error("Attachment is unavailable.");
+    }
     return bytes;
+  }
+  private usable(record: Record) {
+    try { this.bytes(record); return true; } catch { return false; }
+  }
+  /** Display only: a recorded attachment whose file is gone or is no longer the recorded one. */
+  unavailable(file: string) {
+    const record = this.records.find(record => record.file === file);
+    return !!record && !!this.problem(record);
   }
   upload(args: { mime: string; data: string; id?: string }) {
     if (!args || Object.keys(args).some(key => !["action", "mime", "data", "id"].includes(key)) || typeof args.data !== "string") throw new Error("Invalid image upload.");
@@ -95,33 +113,20 @@ export class AssistantAttachments {
     if (!entries) return;
     const entry = entries.find(entry => entry.id === owner);
     if (!entry?.attachments?.length) return;
-    this.checkOwnership(entry.attachments);
-    this.prune(entry.attachments);
+    // A file that is no longer the recorded attachment stays on disk; only its record goes with the conversation.
+    this.prune(entry.attachments.filter(record => this.usable(record)));
+    const files = new Set(entry.attachments.map(record => record.file));
+    this.records = this.records.filter(record => !files.has(record.file));
     delete entry.attachments;
     this.index.write(entries);
   }
   discardDrafts() {
     if (!this.records.some(record => !record.owner)) return;
-    let drafts: Record[];
-    try {
-      const ownedFiles = new Set(this.checkedIndexedAttachments(this.readIndex()).map(record => record.file));
-      // Only a draft tracked by this Host is eligible for automatic deletion.
-      drafts = this.records.filter(record => !record.owner && !ownedFiles.has(record.file));
-      this.checkOwnership(drafts);
-    } catch { return; }
-    this.prune(drafts);
-  }
-  private checkedIndexedAttachments(entries: ConversationIndexEntry[] = []) {
-    const records = entries.flatMap(entry => entry.attachments ?? []);
-    this.checkOwnership(records);
-    return records;
-  }
-  private checkOwnership(records: Record[]) {
-    try {
-      for (const record of records) this.bytes(record);
-    } catch {
-      throw new ConversationIndexUnavailable();
-    }
+    let ownedFiles: Set<string>;
+    try { ownedFiles = new Set((this.readIndex() ?? []).flatMap(entry => entry.attachments ?? []).map(record => record.file)); }
+    catch { return; }
+    // Only a draft tracked by this Host, and still the file it wrote, is eligible for automatic deletion.
+    this.prune(this.records.filter(record => !record.owner && !ownedFiles.has(record.file) && this.usable(record)));
   }
   private prune(records: Record[]) {
     const files = new Set(records.map(record => record.file));

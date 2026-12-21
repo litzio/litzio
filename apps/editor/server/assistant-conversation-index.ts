@@ -4,6 +4,8 @@ import path from "node:path";
 import { isAiProvider, type AssistantConversationInfo, type AssistantConversation, type AssistantQuestionRecord } from "../shared/assistant.ts";
 import type { AttachmentRecord } from "./assistant-attachments.ts";
 import { conversationProvider, providerEngine } from "./provider-engine.ts";
+import { token } from "./provider-daemon-log.ts";
+import type { repeatLog } from "./daemon-log.ts";
 
 export type ConversationIndexEntry = AssistantConversationInfo & { attachments?: AttachmentRecord[]; copilotCliReasoningEffort?: string;
   /** Ollama conversations: the model its process served, used to reopen it. */
@@ -11,61 +13,94 @@ export type ConversationIndexEntry = AssistantConversationInfo & { attachments?:
 
 export const attachmentFileName = /^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$/;
 
+/** What the user can do about an index the Host refuses to read; the Host log has the cause. */
+const UNAVAILABLE = {
+  damaged: "The Assistant conversation history file (conversations.json) is damaged. Restore it from a backup, or move it out of the Assistant working folder to start without it. Attachment files are kept.",
+  busy: "Another program is using the Assistant conversation history file (conversations.json). Try again in a moment.",
+  unreadable: "The Assistant conversation history file (conversations.json) could not be read. Check the file in the Assistant working folder, then try again.",
+  newer: "The Assistant conversation history file (conversations.json) has records from a newer version of the app. Update the app to open it.",
+};
+
 export class ConversationIndexUnavailable extends Error {
-  constructor() {
-    super("Assistant conversation index is unavailable. Restore conversations.json from a backup in the Assistant working folder, keep the attachments folder, and restart the Host.");
-  }
+  constructor(problem: keyof typeof UNAVAILABLE) { super(UNAVAILABLE[problem]); }
 }
+
+/** Codes Windows and POSIX report while another program holds or guards the file. */
+const BUSY = new Set(["EBUSY", "EPERM", "EACCES"]);
+const LOG_GROUP = "conversation index";
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function validIndex(value: unknown, directory: string): value is ConversationIndexEntry[] {
-  if (!Array.isArray(value)) return false;
+/** The first item that fails validation, named for the Host log. An attachment's folder is not checked here: a record of another folder is only an unusable attachment. */
+function invalidItem(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return "entries";
   const ids = new Set<string>(), files = new Set<string>();
   for (const entry of value as unknown[]) {
-    if (!object(entry) || typeof entry.id !== "string" || !entry.id || ids.has(entry.id) ||
-      typeof entry.title !== "string" || !Array.isArray(entry.folders) || !entry.folders.every(folder => typeof folder === "string") ||
-      !Number.isFinite(entry.createdAt) || !Number.isFinite(entry.updatedAt) ||
-      (entry.archivedAt !== undefined && !Number.isFinite(entry.archivedAt)) ||
-      (entry.provider !== undefined && !isAiProvider(entry.provider)) ||
-      (entry.questions !== undefined && (!Array.isArray(entry.questions) || !entry.questions.every(record =>
-        object(record) && typeof record.itemId === "string" && typeof record.text === "string" && object(record.question))))) return false;
+    if (!object(entry)) return "entry";
+    if (typeof entry.id !== "string" || !entry.id || ids.has(entry.id)) return "id";
+    if (typeof entry.title !== "string") return "title";
+    if (!Array.isArray(entry.folders) || !entry.folders.every(folder => typeof folder === "string")) return "folders";
+    if (!Number.isFinite(entry.createdAt)) return "createdAt";
+    if (!Number.isFinite(entry.updatedAt)) return "updatedAt";
+    if (entry.archivedAt !== undefined && !Number.isFinite(entry.archivedAt)) return "archivedAt";
+    if (entry.provider !== undefined && !isAiProvider(entry.provider)) return "provider";
+    if (entry.questions !== undefined && (!Array.isArray(entry.questions) || !entry.questions.every(record =>
+      object(record) && typeof record.itemId === "string" && typeof record.text === "string" && object(record.question)))) return "questions";
     ids.add(entry.id);
     if (entry.attachments === undefined) continue;
-    if (!Array.isArray(entry.attachments)) return false;
+    if (!Array.isArray(entry.attachments)) return "attachments";
     for (const record of entry.attachments as unknown[]) {
       if (!object(record) || record.owner !== entry.id || typeof record.file !== "string" ||
-        path.join(directory, path.basename(record.file)) !== record.file || !attachmentFileName.test(path.basename(record.file)) ||
+        !attachmentFileName.test(path.basename(record.file)) ||
         typeof record.digest !== "string" || !/^[a-f0-9]{64}$/.test(record.digest) ||
-        typeof record.identity !== "string" || !/^\d+:\d+:-?\d+$/.test(record.identity) || files.has(record.file)) return false;
+        typeof record.identity !== "string" || !/^\d+:\d+:-?\d+$/.test(record.identity) || files.has(record.file)) return "attachments";
       files.add(record.file);
     }
   }
-  return true;
 }
 
 /** Owns metadata file I/O; live conversations and attachment lifetimes stay with their existing owners. */
 export class AssistantConversationIndex {
-  private seen = false;
+  /** The text of the last successful read or write. It rewrites the file when the file disappears while the Host runs. */
+  private last?: string;
   /** Share the first read with attachment initialization without retaining the entries. */
-  static open(cwd: string) {
-    const index = new AssistantConversationIndex(cwd);
+  static open(cwd: string, log?: Pick<ReturnType<typeof repeatLog>, "report" | "end">) {
+    const index = new AssistantConversationIndex(cwd, log);
     return { index, entries: index.read() };
   }
-  constructor(private readonly cwd: string) {}
+  /** `log`: the daemon log. The cause of a refusal is a code or the failed item and the file name, never contents or a folder. */
+  constructor(private readonly cwd: string, readonly log?: Pick<ReturnType<typeof repeatLog>, "report" | "end">) {}
   private get file() { return path.join(this.cwd, "conversations.json"); }
+  private unavailable(problem: ConstructorParameters<typeof ConversationIndexUnavailable>[0], cause: string) {
+    // A panel that keeps asking repeats the same cause; the log folds it.
+    this.log?.report(LOG_GROUP, `assistant conversation index unavailable ${cause} file=conversations.json`);
+    return new ConversationIndexUnavailable(problem);
+  }
+  private failed(error: unknown, stage: string) {
+    const code = String((error as NodeJS.ErrnoException).code ?? "unknown");
+    return this.unavailable(BUSY.has(code) ? "busy" : "unreadable", `reason=${stage} code=${token(code)}`);
+  }
   read(): ConversationIndexEntry[] | undefined {
-    let entries: unknown;
-    try { entries = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(this.file))); }
+    let bytes: Buffer;
+    try { bytes = readFileSync(this.file); }
     catch (error) {
-      if (!this.seen && (error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-      throw new ConversationIndexUnavailable();
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw this.failed(error, "read");
+      if (this.last === undefined) return undefined;
+      // Removed while the Host runs: the Host's last known history replaces it.
+      try { this.writeText(this.last); } catch (error) { throw this.failed(error, "rewrite"); }
+      this.log?.report(LOG_GROUP, "assistant conversation index rewritten reason=missing file=conversations.json");
+      return JSON.parse(this.last);
     }
-    if (!validIndex(entries, path.join(this.cwd, "attachments"))) throw new ConversationIndexUnavailable();
-    this.seen = true;
-    return entries;
+    let text: string, entries: unknown;
+    try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); entries = JSON.parse(text); }
+    catch { throw this.unavailable("damaged", "reason=parse"); }
+    const invalid = invalidItem(entries);
+    if (invalid) throw this.unavailable(invalid === "provider" ? "newer" : "damaged", `reason=invalid item=${invalid}`);
+    this.last = text;
+    this.log?.end(LOG_GROUP);
+    return entries as ConversationIndexEntry[];
   }
   save(conversation: AssistantConversation, attachments: AttachmentRecord[]) {
     const { id, folders, createdAt, updatedAt, provider, permissionMode, permissionFallback, archivedAt, workflow } = conversation;
@@ -89,9 +124,10 @@ export class AssistantConversationIndex {
     return entry;
   }
   remove(id: string) { this.write((this.read() ?? []).filter(entry => entry.id !== id)); }
-  write(entries: ConversationIndexEntry[]) {
+  write(entries: ConversationIndexEntry[]) { this.writeText(JSON.stringify(entries) + "\n"); }
+  private writeText(text: string) {
     const temporary = `${this.file}.${randomUUID()}.tmp`;
-    try { writeFileSync(temporary, JSON.stringify(entries) + "\n", { flag: "wx" }); renameSync(temporary, this.file); this.seen = true; }
+    try { writeFileSync(temporary, text, { flag: "wx" }); renameSync(temporary, this.file); this.last = text; }
     finally { if (existsSync(temporary)) unlinkSync(temporary); }
   }
 }

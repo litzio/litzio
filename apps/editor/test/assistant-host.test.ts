@@ -2,12 +2,14 @@ import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-d
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { AssistantConversationIndex } from "../server/assistant-conversation-index.ts";
+import { ko } from "../src/locales.ts";
 import { createAssistantHost } from "../server/assistant-host.ts";
 import { turnFrom } from "../server/assistant-provider-items.ts";
 import { assistantToolValue } from "../server/assistant-tool-results.ts";
@@ -85,13 +87,23 @@ test("assistant history orders both providers by last send and retains explicit 
   assert.equal(reads.mock.callCount(), 3);
 });
 
-test("unavailable conversation indexes preserve attachments and leave settings HTTP available", async t => {
-  const states = ["empty", "truncated", "invalid entry", "missing", "unreadable", "invalid attachment", "wrong owner"] as const;
-  for (const state of states) {
+test("unreadable conversation indexes are refused with their cause, preserve attachments and leave settings HTTP available", async t => {
+  const states = {
+    empty: [/conversations\.json\) is damaged/, "reason=parse"],
+    truncated: [/conversations\.json\) is damaged/, "reason=parse"],
+    "invalid entry": [/conversations\.json\) is damaged/, "reason=invalid item=entry"],
+    "invalid attachment": [/conversations\.json\) is damaged/, "reason=invalid item=attachments"],
+    "wrong owner": [/conversations\.json\) is damaged/, "reason=invalid item=attachments"],
+    "newer provider": [/newer version/, "reason=invalid item=provider"],
+    unreadable: [/could not be read/, "reason=read code=EISDIR"],
+    locked: [/Another program is using/, "reason=read code=EBUSY"],
+  } as const;
+  for (const [state, [message, cause]] of Object.entries(states)) {
     await t.test(state, async t => {
       const root = mkdtempSync(path.join(tmpdir(), "litzio-conversation-index-"));
       const agent = new ProviderConnections(path.join(root, "assistant"));
-      const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
+      const lines: string[] = [];
+      const host = createAssistantHost(null, path.join(root, "ai.json"), { agent, log: line => lines.push(line) });
       const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
       t.after(async () => {
         server.closeAllConnections();
@@ -106,72 +118,155 @@ test("unavailable conversation indexes preserve attachments and leave settings H
       const entry = { id: "saved", title: "Report", folders: [], createdAt: 1, updatedAt: 1 };
       const record = { file: image, digest: "a".repeat(64), identity: "1:2:3", owner: entry.id };
       const contentsByState: Partial<Record<typeof state, string>> = {
-        empty: "", truncated: "{", "invalid entry": "[null]",
+        empty: "", truncated: "{", "invalid entry": "[null]", locked: JSON.stringify([entry]),
         "invalid attachment": JSON.stringify([{ ...entry, attachments: [{ ...record, file: 42 }] }]),
         "wrong owner": JSON.stringify([{ ...entry, attachments: [{ ...record, owner: "other" }] }]),
+        "newer provider": JSON.stringify([{ ...entry, provider: "a-later-provider" }]),
       };
       const contents = contentsByState[state];
       if (contents !== undefined) writeFileSync(index, contents);
       if (state === "unreadable") mkdirSync(index);
+      // Another program holding the file: only this read fails, with the code Windows reports for a lock.
+      const read = fs.readFileSync;
+      const lock = state === "locked" ? t.mock.method(fs, "readFileSync", ((file: fs.PathOrFileDescriptor, ...rest: [any]) => {
+        if (file === index) throw Object.assign(new Error(`EBUSY: resource busy or locked, open '${index}'`), { code: "EBUSY" });
+        return read(file, ...rest);
+      }) as typeof fs.readFileSync) : undefined;
+      if (lock) syncBuiltinESMExports();
       await listenForFetch(server);
       const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
       const settings = await fetch(`${origin}/api/assistant/settings`);
       assert.equal(settings.status, 200, await settings.text());
       assert.equal(readFileSync(image, "utf8"), "saved attachment");
-      const history = await fetch(`${origin}/api/assistant/conversations`);
+      let history = await fetch(`${origin}/api/assistant/conversations`);
+      const text = await history.text();
+      if (lock) { lock.mock.restore(); syncBuiltinESMExports(); }
       assert.equal(readFileSync(image, "utf8"), "saved attachment");
       assert.equal(history.status, 400);
-      assert.match(await history.text(), /Restore conversations\.json/);
+      assert.match(text, message);
+      assert.equal(text.includes(root), false, "the message has no local path");
+      assert.ok(Object.hasOwn(ko, JSON.parse(text).error), "the screen translates the message by its exact text");
+      assert.deepEqual(lines, [`assistant conversation index unavailable ${cause} file=conversations.json`]);
       if (contents !== undefined) assert.equal(readFileSync(index, "utf8"), contents);
-      if (state === "missing") assert.equal(existsSync(index), false);
+      if (state !== "locked") return;
+      // The next request reads the file again, so a released lock needs no restart.
+      history = await fetch(`${origin}/api/assistant/conversations`);
+      assert.deepEqual(await history.json(), [entry]);
     });
   }
 });
 
-test("conversation deletion checks ownership of only the targeted attachments before deleting", async t => {
-  const root = testDirectory(t, "litzio-delete-attachments-");
-  const agent = new ProviderConnections(path.join(root, "assistant"));
-  const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
-  const directory = path.join(agent.cwd, "attachments");
-  mkdirSync(directory, { recursive: true });
-  const imagePath = (digit: number) => path.join(directory, `clipboard-00000000-0000-4000-8000-00000000000${digit}.png`);
-  const id = "saved";
-  const writeAttachment = (digit: number, owner: string) => {
-    const file = imagePath(digit);
-    const bytes = Buffer.from(`saved image ${digit}`);
-    writeFileSync(file, bytes);
-    const stat = statSync(file, { bigint: true });
-    return { file, owner,
-      identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`, digest: createHash("sha256").update(bytes).digest("hex") };
+test("a lost or changed attachment is left out without blocking history or deletion", async t => {
+  for (const state of ["deleted", "replaced", "recorded in another folder"] as const) {
+    await t.test(state, async t => {
+      const root = testDirectory(t, "litzio-delete-attachments-");
+      const agent = new ProviderConnections(path.join(root, "assistant"));
+      const lines: string[] = [];
+      const host = createAssistantHost(null, path.join(root, "ai.json"), { agent, log: line => lines.push(line) });
+      const directory = path.join(agent.cwd, "attachments");
+      mkdirSync(directory, { recursive: true });
+      const imagePath = (digit: number) => path.join(directory, `clipboard-00000000-0000-4000-8000-00000000000${digit}.png`);
+      const writeAttachment = (digit: number, owner: string) => {
+        const file = imagePath(digit);
+        const bytes = Buffer.from(`saved image ${digit}`);
+        writeFileSync(file, bytes);
+        const stat = statSync(file, { bigint: true });
+        return { file, owner,
+          identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`, digest: createHash("sha256").update(bytes).digest("hex") };
+      };
+      const id = "saved";
+      const kept = writeAttachment(1, id), lost = writeAttachment(2, id);
+      if (state === "deleted") rmSync(lost.file);
+      // A program that rewrites the file leaves the same bytes under another file identity.
+      if (state === "replaced") { writeFileSync(`${lost.file}.new`, "saved image 2"); renameSync(`${lost.file}.new`, lost.file); }
+      // A working folder restored or moved elsewhere: the index still records the old absolute path.
+      if (state === "recorded in another folder") lost.file = path.join(root, "earlier", "attachments", path.basename(lost.file));
+      const entry = { id, title: "Report", folders: [], createdAt: 1, updatedAt: 2, attachments: [kept, lost] };
+      const other = { id: "other", title: "Outline", folders: [], createdAt: 1, updatedAt: 1, attachments: [writeAttachment(4, "other")] };
+      const index = path.join(agent.cwd, "conversations.json");
+      const contents = JSON.stringify([entry, other]);
+      writeFileSync(index, contents);
+      try {
+        assert.deepEqual((await host.invoke("assistantConversations")).map((info: any) => info.id), [id, other.id]);
+        assert.equal(readFileSync(index, "utf8"), contents, "the record of an unusable attachment stays in the index");
+        const reason = { deleted: "missing", replaced: "identity", "recorded in another folder": "path" }[state];
+        assert.deepEqual(lines, [`assistant attachments unavailable count=1 files=${reason}:${path.basename(lost.file)}`]);
+        const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
+        assert.deepEqual(await host.invoke("assistantConversation", { action: "delete", id }), { id, outcome: "deleted" });
+        assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [other]);
+        assert.deepEqual([1, 2, 4].map(digit => existsSync(imagePath(digit)) ? readFileSync(imagePath(digit), "utf8") : undefined),
+          [undefined, state === "deleted" ? undefined : "saved image 2", "saved image 4"], "only a file that is still the recorded attachment is deleted");
+        await host.close();
+        assert.equal(existsSync(draft.path), false, "this Host's own draft is still cleaned up");
+        assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [other]);
+        assert.equal(lines.join("\n").includes(root), false, "log lines have no local path");
+      } finally { await host.close(); }
+    });
+  }
+});
+
+test("a pasted image replaced after it was sent shows as unavailable while its conversation keeps working", async t => {
+  const root = testDirectory(t, "litzio-attachment-replaced-");
+  const agent = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });
+  const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent });
+  const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=";
+  const send = (body: object) => host.invoke("assistantConversation", { action: "send", provider: "codex", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium", ...body });
+  const shown = async (id: string) => (await host.invoke("assistantConversations", { id })).turns[0].items[0].references;
+  const finish = async (id: string) => {
+    await agent.client.request("fixture/finish", { threadId: id });
+    for (let n = 0; n < 100 && (await host.invoke("assistantConversations", { id })).turns.some((turn: any) => turn.status === "inProgress"); n++) await new Promise(resolve => setTimeout(resolve, 10));
   };
-  const attachments = [writeAttachment(1, id), writeAttachment(2, id)];
-  const entry = { id, title: "Report", folders: [], createdAt: 1, updatedAt: 1, attachments };
-  const index = path.join(agent.cwd, "conversations.json");
-  const contents = JSON.stringify([{ ...entry, attachments: [attachments[0], { ...attachments[1], file: imagePath(3) }] }]);
-  writeFileSync(index, contents);
   try {
-    assert.equal((await host.invoke("assistantConversations"))[0].id, id);
-    const result = await host.invoke("assistantConversation", { action: "delete", id }).catch(error => error);
-    assert.deepEqual({
-      outcome: result.outcome,
-      index: readFileSync(index, "utf8"),
-      images: [1, 2].map(digit => existsSync(imagePath(digit)) ? readFileSync(imagePath(digit), "utf8") : undefined),
-    }, { outcome: undefined, index: contents, images: ["saved image 1", "saved image 2"] });
-    assert.match(result.message, /Restore conversations\.json/);
+    const image = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png", data });
+    const { id } = await send({ message: "Read the image", references: [image.path] });
+    await finish(id);
+    assert.deepEqual(await shown(id), [{ ...image, unavailable: false }]);
+    // Same bytes, another file: the Host issued the earlier one.
+    writeFileSync(`${image.path}.new`, Buffer.from(data, "base64")); renameSync(`${image.path}.new`, image.path);
+    assert.deepEqual(await shown(id), [{ ...image, unavailable: true }]);
+    await assert.rejects(send({ id, message: "Read it again", references: [image.path] }), /Attachment is unavailable/);
+    const continued = await send({ id, message: "Continue" });
+    assert.deepEqual(continued.turns.map((turn: any) => turn.items[0].references?.map((file: any) => file.unavailable)), [[true], []]);
+    await finish(id);
+    assert.deepEqual(await host.invoke("assistantConversation", { action: "delete", id }), { id, outcome: "deleted" });
+    assert.equal(existsSync(image.path), true, "the replaced file is not deleted as the attachment");
+  } finally { await host.close(); }
+});
 
-    const other = { ...entry, id: "other", attachments: [writeAttachment(4, "other")] };
-    writeFileSync(index, JSON.stringify([entry, other]));
-    rmSync(imagePath(2));
-    assert.deepEqual(await host.invoke("assistantConversation", { action: "delete", id: other.id }), { id: other.id, outcome: "deleted" });
-    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [entry]);
-    assert.equal(readFileSync(imagePath(1), "utf8"), "saved image 1");
-    assert.equal(existsSync(imagePath(4)), false);
-
-    const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
-      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
+test("a missing conversation index starts empty beside leftover attachments, and is rewritten if it disappears later", async t => {
+  const root = testDirectory(t, "litzio-conversation-index-missing-");
+  const cwd = path.join(root, "assistant"), index = path.join(cwd, "conversations.json");
+  const leftover = path.join(cwd, "attachments", "clipboard-00000000-0000-4000-8000-000000000001.png");
+  mkdirSync(path.dirname(leftover), { recursive: true });
+  writeFileSync(leftover, "saved attachment");
+  const lines: string[] = [];
+  const start = () => createAssistantHost(null, path.join(root, "ai.json"), { agent: new ProviderConnections(cwd), log: line => lines.push(line) });
+  let host = start();
+  try {
+    assert.deepEqual(await host.invoke("assistantConversations"), []);
+    assert.equal(existsSync(index), false);
+    assert.deepEqual(lines, ["assistant attachments kept without index count=1"]);
     await host.close();
-    assert.equal(existsSync(draft.path), true, "draft cleanup also preserves files while an indexed attachment is unverified");
-    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), [entry]);
+    assert.equal(readFileSync(leftover, "utf8"), "saved attachment", "a file no index records is neither adopted nor deleted");
+
+    const entries = [
+      { id: "current", title: "Experiment", provider: "copilot", folders: [], createdAt: 1, updatedAt: 3 },
+      { id: "older", title: "Report", provider: "codex", folders: [], createdAt: 1, updatedAt: 2 },
+    ];
+    writeFileSync(index, JSON.stringify(entries));
+    host = start();
+    assert.deepEqual(await host.invoke("assistantConversations"), entries);
+    lines.length = 0;
+    rmSync(index);
+    assert.deepEqual(await host.invoke("assistantConversations"), entries);
+    assert.deepEqual(JSON.parse(readFileSync(index, "utf8")), entries);
+    assert.deepEqual(lines, ["assistant conversation index rewritten reason=missing file=conversations.json"]);
+    // The rewritten index is the file later changes build on, including a second disappearance.
+    assert.equal((await host.invoke("assistantConversation", { action: "rename", id: "older", title: "Summary" })).title, "Summary");
+    rmSync(index);
+    assert.deepEqual((await host.invoke("assistantConversations")).map((info: any) => info.title), ["Experiment", "Summary"]);
+    assert.equal(readFileSync(leftover, "utf8"), "saved attachment");
   } finally { await host.close(); }
 });
 
@@ -621,7 +716,7 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   assert.equal(settings.status, 200, await settings.text());
   const damagedHistory = await fetch(`${origin}/api/assistant/conversations?id=${c.id}`);
   assert.equal(damagedHistory.status, 400);
-  assert.match(await damagedHistory.text(), /Restore conversations\.json/);
+  assert.match(await damagedHistory.text(), /conversations\.json\) is damaged/);
   assert.equal(readFileSync(index, "utf8"), "{");
 });
 

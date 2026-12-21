@@ -80,12 +80,13 @@ export function displayToolResult(result:NonNullable<AssistantConversationItem["
   });
   return {...result,contentItems:[...receipts.map(value=>({type:"inputText",text:JSON.stringify(value)})),{type:"inputText",text:JSON.stringify({omitted:true,bytes,summary:"Tool result retained in provider history; omitted from display."})}]};
 }
-export function conversationForDisplay(conversation:AssistantConversation):AssistantConversation {
+/** `lost`: whether the Host can no longer verify a file as the attachment it issued. */
+export function conversationForDisplay(conversation:AssistantConversation,lost?:(file:string)=>boolean):AssistantConversation {
   let changed=false;
   const turns=conversation.turns.map(turn=>({...turn,items:turn.items.map(item=>{
     if(item.references?.length) {
       changed=true;
-      item={...item,references:item.references.map(file=>({...file,unavailable:!existsSync(file.path)}))};
+      item={...item,references:item.references.map(file=>({...file,unavailable:!existsSync(file.path)||!!lost?.(file.path)}))};
     }
     if(!item.toolResult)return item;
     const result=displayToolResult(item.toolResult);if(result===item.toolResult)return item;
