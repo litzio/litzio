@@ -220,8 +220,11 @@ async (page, { expect, brand, closeSettingsDialog }) => {
   signedOut = true;
   await select(first.title);
   await expect(input).toHaveValue('첫 대화 초안');
-  await expect(panel.getByText('대화를 시작하려면 GitHub Copilot에 로그인하세요.')).toBeVisible();
-  await expect(panel.getByRole('alert')).toHaveCount(1);
+  const setupLine = panel.getByTestId('assistant-provider-setup');
+  await expect(setupLine).toContainText('로그인 필요');
+  await expect(setupLine.locator('[aria-description]')).toHaveAccessibleDescription('대화를 시작하려면 GitHub Copilot에 로그인하세요.');
+  await expect(setupLine.getByTestId('assistant-cli-login')).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
   await expect(panel).not.toContainText('Authentication required.');
   await page.evaluate(prefix => localStorage.removeItem(prefix + '.assistantConversation.v2'), brand.storagePrefix);
 }

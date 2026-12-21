@@ -7,7 +7,7 @@ import { PanelResize } from "./PanelResize.tsx";
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, X, AppWindow, PanelRightOpen } from "lucide-react";
-import type { AssistantConversation, AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
+import type { AiProvider, AssistantConversation, AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu.tsx";
@@ -32,8 +32,8 @@ type Props = {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   onViewing(viewing: ViewedConversation | undefined): void;
   roster: { slot: HTMLDivElement; visible: boolean; onDismiss?(): void; onOpen(control: HTMLButtonElement): void } | null;
-  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(): void; settingsDisabled?: boolean;
-  providerReadRevision: number; onProviderRecheck(): void;
+  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(provider?: AiProvider): void; settingsDisabled?: boolean;
+  onSettingsSaved(): void; providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
   /** What the panel shows, for the window's Assistant status; `history` while the history list covers the transcript. */
   onShown(shown: { view: ShownConversation; history: boolean } | undefined): void;
@@ -63,7 +63,7 @@ type Props = {
  * A concrete shell surface; it does not introduce a plugin contribution API. The panel owns its frame (header, width,
  * context line), the conversation history list and the roster, and which conversation its one view shows.
  */
-export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -78,7 +78,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const moreControl = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const view = useAssistantConversationView({ client, request, list, open, inTab: tabs.has, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation, onViewing,
-    submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
+    submissions, setSubmissions, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
     onSettings, settingsDisabled, windowId, documentPath, folders, container: panel, historyControl });
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;
   // One place per conversation: the panel leaves the conversation a tab takes, in the same update.

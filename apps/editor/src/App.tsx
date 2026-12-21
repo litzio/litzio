@@ -51,7 +51,7 @@ import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
 import { AssistantPanel, rememberAssistantWidth } from "./shell/AssistantPanel.tsx";
 import { AssistantConversationTab, conversationTabItems } from "./shell/AssistantConversationTab.tsx";
 import { tabConversation, useAssistantReadTab } from "./shell/conversation-tabs.ts";
-import type { AssistantConversationInfo } from "../shared/assistant.ts";
+import type { AiProvider, AssistantConversationInfo } from "../shared/assistant.ts";
 import { NotificationProvider, NotificationSource, ShellNotificationCenter } from "./components/ui/notification-center.tsx";
 import { UiError } from "./ui-message.ts";
 import { useMessageState, type PlainMessageKey } from "./ui-message.ts";
@@ -225,6 +225,7 @@ function EditorApp() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
+  const [assistantSettingsProvider, setAssistantSettingsProvider] = useState<AiProvider>();
   const [browseOfficialPlugins, setBrowseOfficialPlugins] = useState(false);
   const shortcutsReturnFocus = useRef<HTMLElement | null>(null);
   const [commandFileFocus, setCommandFileFocus] = useState<string | null>(null);
@@ -1708,12 +1709,14 @@ function EditorApp() {
         screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
   }, [continuation, screenUnsaved]);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
-  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; officialPlugins?: boolean }): void {
+  /** `assistantProvider` opens Assistant settings on that provider's diagnostics, without checking the other providers. */
+  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; officialPlugins?: boolean; assistantProvider?: AiProvider }): void {
     if (operationRef.current || settingsDisabled) return;
     if (!settingsOpen) settingsReturnFocus.current = returnFocus;
     setSettingsCategory(category);
     setHighlightUpdate(options?.highlightUpdate ?? false);
     setBrowseOfficialPlugins(options?.officialPlugins ?? false);
+    setAssistantSettingsProvider(options?.assistantProvider);
     setSettingsOpen(true);
     desktopRuntime?.viewUpdates(category === "about");
     if (category === "appearance" || category === "about") void refreshRecovery();
@@ -2511,7 +2514,7 @@ function EditorApp() {
         return true;
       } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
     },
-    onSettings: () => openSettings("assistant", globalThis.document.activeElement as HTMLElement),
+    onSettings: (provider?: AiProvider) => openSettings("assistant", globalThis.document.activeElement as HTMLElement, { assistantProvider: provider }),
   };
 
   return (<>
@@ -2790,14 +2793,18 @@ function EditorApp() {
             outlineToggle.current?.focus();
           }}
         />
-      <SettingsDialog open={settingsOpen} onClose={() => { setSettingsOpen(false); desktopRuntime?.viewUpdates(false); }}
+      <SettingsDialog open={settingsOpen} onClose={() => {
+          setSettingsOpen(false); desktopRuntime?.viewUpdates(false);
+          // An install or sign-in finished in Assistant settings: each Assistant view checks its own provider again.
+          if (settingsCategory === "assistant") assistant.recheckProviders();
+        }}
         finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
-        onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision}
+        onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision} assistantProvider={assistantSettingsProvider}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
         category={settingsCategory}
         browseOfficialPlugins={browseOfficialPlugins}
         highlightUpdate={highlightUpdate}
-        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setBrowseOfficialPlugins(false); desktopRuntime?.viewUpdates(category === "about"); }}
+        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setBrowseOfficialPlugins(false); setAssistantSettingsProvider(undefined); desktopRuntime?.viewUpdates(category === "about"); }}
         recoveryCount={recoveryRecords.length}
         recoveryProblem={recoveryProblem}
         onClearRecovery={() => deleteRecovery()}

@@ -40,6 +40,9 @@
 .assistant-provider-status > p { margin: 0 0 var(--space-2); }
 /* The action is not destructive; keep its label out of the error tone. */
 .assistant-provider-status > button { color: var(--id-color-text); }
+/* A chosen provider's setup line: its name, state and next step on their own row below the choices. */
+.assistant-controls > .assistant-provider-status[data-tone="info"] { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: 0; }
+.assistant-provider-status[data-tone="info"] > .shared-row { flex-basis: 100%; }
 /* The Sidebar's Assistant view: its header and the list take Explorer's places; the list scrolls by itself. */
 .assistant-roster-slot,
 .assistant-roster { display: flex; flex: 1; flex-direction: column; min-height: 0; }

@@ -34,17 +34,19 @@ function createRequest(client: ReturnType<typeof useHostClient>) { return async 
  const value = await response.json(); if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`); return value;
 }; }
 
-export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved(): void; providerReadRevision: number }) {
+/** `provider` opens on that provider's diagnostics and checks only it until the person goes back to the overview. */
+export function AssistantSettings({ onSaved, providerReadRevision, provider: target }: { onSaved(): void; providerReadRevision: number; provider?: AiProvider }) {
     const request = createRequest(useHostClient());
     const [settings, setSettings] = useState<AssistantSettings>();
     const [storedSettings, setStoredSettings] = useState<AssistantSettings>();
-    const [inspecting, setInspecting] = useState<AiProvider>("codex");
+    const [inspecting, setInspecting] = useState<AiProvider>(target ?? "codex");
+    const [overview, setOverview] = useState(!target);
     const [catalogs, setCatalogs] = useState<Partial<Record<AiProvider, AiModels>>>({});
     const models = catalogs[inspecting];
     const setModels = (value: AiModels) => setCatalogs(current => (current[value.provider]?.updatedAt ?? 0) > value.updatedAt
       ? current : { ...current, [value.provider]: value });
     const [environment, setEnvironment] = useState<AssistantEnvironment>();
-    const [view, setView] = useState<"settings" | "diagnostics">("settings");
+    const [view, setView] = useState<"settings" | "diagnostics">(target ? "diagnostics" : "settings");
     const [dialog, setDialog] = useState(false), [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false), [loading, setLoading] = useState(false);
     const [selectingProvider, setSelectingProvider] = useState(false);
@@ -97,7 +99,12 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
         if (!alive.current) return;
         save({ ...latest.current!, provider, model: first.model, reasoningEffort: first.defaultReasoningEffort });
         setModels(catalog); setInspecting(provider);
-      } catch { if (alive.current) setProblem(t("Could not save Assistant settings.")); }
+      } catch {
+        // A provider without a model list is not ready: its diagnostics show the next step; the default stays.
+        if (!alive.current) return;
+        setInspecting(provider); setView("diagnostics");
+        void loadDiagnostics(provider, false).catch(report);
+      }
       finally { if (alive.current) setSelectingProvider(false); }
     };
     const [ollamaDraft, setOllamaDraft] = useState<string>();
@@ -132,16 +139,17 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       void get<AssistantSettings>(ASSISTANT.settingsRoute).then(next => {
         if (!alive.current) return;
         next = { ...next, responseLanguage: next.responseLanguage ?? (navigator.language.startsWith("ko") ? "ko" : navigator.language.startsWith("ja") ? "ja" : "en") };
-        latest.current = next; setSettings(next); setStoredSettings(next); if (next.provider) setInspecting(next.provider); setOllamaDraft(next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
+        latest.current = next; setSettings(next); setStoredSettings(next); if (next.provider && !target) setInspecting(next.provider); setOllamaDraft(next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
       }).catch(report);
       return () => { alive.current = false; };
     }, []);
     const savedProvider = storedSettings?.provider;
     useEffect(() => {
       if (savedProvider === undefined) return;
+      if (!overview) { void loadDiagnostics(target!).catch(report); return; }
       if (savedProvider) void loadModels(savedProvider).catch(report);
       for (const provider of AI_PROVIDERS) void loadDiagnostics(provider).catch(report);
-    }, [savedProvider, providerReadRevision]);
+    }, [savedProvider, providerReadRevision, overview]);
     // One run per executable: the Copilot CLI's run shows in the Copilot list row and in the Copilot and Ollama diagnostics.
     const [terminalOpened, setTerminalOpened] = useState<ProviderCli>();
     const closeTerminalNote = (cli: ProviderCli) => setTerminalOpened(current => current === cli ? undefined : current);
@@ -199,7 +207,7 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
     </TooltipTrigger><TooltipContent>{t("Set Ollama's context length to 64k or more.")}</TooltipContent></Tooltip>;
     return <section className="agent-settings" aria-label={t("Assistant")}>
       {view === "diagnostics" ? <>
-        <div><Button variant="ghost" onClick={() => setView("settings")}>← {t("Assistant")}</Button></div>
+        <div><Button variant="ghost" onClick={() => { setView("settings"); setOverview(true); }}>← {t("Assistant")}</Button></div>
         <div className="agent-heading"><h3 className="settings-heading">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
         <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
         <div className="agent-diagnostics">
@@ -219,12 +227,13 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
 
       </> : <>
         <Section title={t("Providers")}>
-        {AI_PROVIDERS.map(provider => <Row key={provider} label={<Button variant="ghost" className="agent-provider-open justify-start" onClick={event => { focus.current = event.currentTarget; setInspecting(provider); void loadModels(provider).catch(report); setSearch(""); setDialog(true); }} aria-label={t(modelsTitle(provider))}>
+        {AI_PROVIDERS.map(provider => <Row key={provider} label={<Tooltip disabled={provider !== "copilot"}><TooltipTrigger render={<Button variant="ghost" className="agent-provider-open justify-start" onClick={event => { focus.current = event.currentTarget; setInspecting(provider); void loadModels(provider).catch(report); setSearch(""); setDialog(true); }} aria-label={t(modelsTitle(provider))} />}>
             <span aria-hidden="true">›</span><span className="type-item-name">{providerLabel(provider)}</span>
-          </Button>}>
+          </TooltipTrigger><TooltipContent>{t("You can finish installing and signing in inside the app.")}</TooltipContent></Tooltip>}>
           <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>
             <Status variant="plain" tone={status(provider) === t("Checking…") ? "progress" : status(provider) === t("Available") ? "ok" : status(provider) === t("Unavailable") ? "error" : "warning"} label={status(provider)} />
           </TooltipTrigger><TooltipContent>{provider === "ollama" && connections.ollama?.error ? <p>{unavailableReason(connections.ollama)}</p> : null}{t("Last checked")}: {date(connections[provider]?.checkedAt)}</TooltipContent></Tooltip>
+          {settings?.provider === "" && status(provider) === t("Available") ? <Button variant="outline" size="sm" disabled={selectingProvider} onClick={() => void selectProvider(provider)}>{t("Use as default")}</Button> : null}
           {provider !== "ollama" && firstStep(provider) ? <CliActionButton terminal={terminal(provider)} terminalOpened={terminalOpened === provider} provider={provider} diagnostics={connections[provider]} run={cliRuns[provider].update} start={cliRuns[provider].start} cancel={cliRuns[provider].cancel} /> : null}
           <Button variant="ghost" onClick={() => { setInspecting(provider); void loadDiagnostics(provider).catch(report); setView("diagnostics"); }}>{t("Diagnostics")}</Button>
         </Row>)}

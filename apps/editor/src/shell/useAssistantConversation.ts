@@ -28,7 +28,8 @@ const agentMode = (catalog: AiModels | undefined) => catalog?.copilot?.modes.fin
  * The one place that decides which provider, model, reasoning effort, mode and permission a conversation uses.
  * A new conversation takes the settings defaults. A resumed conversation keeps its own values and uses settings only
  * for a missing permission mode. Choosing another provider for a new conversation keeps the settings model and effort
- * on the settings provider, takes the first listed model elsewhere, and leaves the permission mode as chosen.
+ * on the settings provider, takes the first listed model elsewhere, and leaves the permission mode as chosen. A provider
+ * chosen before its list arrives has no model elsewhere until the list comes.
  */
 const choicesFrom = {
   settings: (settings: AssistantSettings, catalog: AiModels | undefined): Choices => ({
@@ -36,9 +37,10 @@ const choicesFrom = {
   conversation: (conversation: AssistantConversation, settings: AssistantSettings): Choices => ({
     provider: conversation.provider ?? "codex", permissionMode: conversation.permissionMode ?? settings.permissionMode,
     model: conversation.model, effort: conversation.reasoningEffort, mode: conversation.copilot?.currentMode ?? "" }),
-  provider: (selected: AiProvider, catalog: AiModels, settings: AssistantSettings | undefined): Omit<Choices, "permissionMode"> => {
-    const first = catalog.models.find(model => selected === settings?.provider && model.model === settings.model) ?? catalog.models[0];
-    return { provider: selected, model: first?.model ?? "", effort: selected === settings?.provider ? settings.reasoningEffort : first?.defaultReasoningEffort ?? "", mode: agentMode(catalog) };
+  provider: (selected: AiProvider, catalog: AiModels | undefined, settings: AssistantSettings | undefined): Omit<Choices, "permissionMode"> => {
+    const saved = selected === settings?.provider;
+    const first = catalog?.models.find(model => saved && model.model === settings.model) ?? catalog?.models[0];
+    return { provider: selected, model: first?.model ?? (saved && !catalog ? settings.model : ""), effort: saved ? settings.reasoningEffort : first?.defaultReasoningEffort ?? "", mode: agentMode(catalog) };
   },
 };
 
@@ -170,10 +172,14 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       setSettings(value);
       if (last && !openInTab.current?.(last) && !current.current && !restoring.current) {
         resume({ id: last }, value, true);
-      } else if (!current.current && !restoring.current && (!settings || refreshingSettings ||
-          settings.provider !== value.provider || settings.model !== value.model || settings.reasoningEffort !== value.reasoningEffort ||
-          settings.permissionMode !== value.permissionMode)) {
-        apply(choicesFrom.settings(value, catalog()));
+      } else if (!current.current && !restoring.current) {
+        // A saved setting changes only the defaults that changed and that this draft still follows; a choice made here stays.
+        const { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode, permissionMode: nextPermission } = choicesFrom.settings(value, catalog());
+        const modelChanged = settings?.provider !== value.provider || settings.model !== value.model || settings.reasoningEffort !== value.reasoningEffort;
+        apply({
+          ...(!settings || modelChanged && provider === settings.provider && model === settings.model && effort === settings.reasoningEffort ? { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode } : {}),
+          ...(!settings || settings.permissionMode !== value.permissionMode && permissionMode === settings.permissionMode ? { permissionMode: nextPermission } : {}),
+        });
       }
       setReady(true);
     }).catch(error => { if (alive) { setSetup(error.message); setReady(false); } });
@@ -355,9 +361,20 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const leaveConversation = () => { selectTarget(); setResumeProblem(undefined); current.current = undefined; setConversation(undefined); leaveSubmissionScope(); remember(); };
   /** Settings defaults for a new conversation, with the agent mode of `catalog`. */
   const applyDefaults = (catalog: AiModels | undefined) => { if (settings) apply(choicesFrom.settings(settings, catalog)); else apply({ mode: agentMode(catalog) }); };
-  const switchProvider = (selected: AiProvider, catalog: AiModels) => apply(choicesFrom.provider(selected, catalog, settings));
-  /** A new conversation keeps a chosen mode and otherwise takes the provider's agent mode once its list arrives. */
-  const catalogArrived = (value: AiModels) => { if (!current.current) setMode(previous => previous || agentMode(value)); };
+  const switchProvider = (selected: AiProvider) => apply(choicesFrom.provider(selected, undefined, settings));
+  const latest = useRef({ provider, model, settings }); latest.current = { provider, model, settings };
+  /** A new conversation keeps a chosen mode and otherwise takes the provider's agent mode once its list arrives; a
+   * provider chosen without a model takes its first one. */
+  const catalogArrived = (value: AiModels) => {
+    if (current.current) return;
+    setMode(previous => previous || agentMode(value));
+    const chosen = latest.current;
+    if (chosen.provider !== value.provider || chosen.model) return;
+    const { model: first, effort: firstEffort } = choicesFrom.provider(value.provider, value, chosen.settings);
+    if (!first) return;
+    latest.current = { ...chosen, model: first };
+    setModel(first); setEffort(firstEffort);
+  };
   return { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem: () => { if (!target) setResumeProblem(undefined); }, conversation, setConversation, current,
     provider, permissionMode, model, effort, mode, setPermissionMode, setModel, setEffort, setMode,
     active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider, catalogArrived,

@@ -56,6 +56,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
         result.ollama = { url: connection.ollamaUrl(), models: unavailable === "no-models" ? 0 : null, unavailable };
       }
     }
+    // As full diagnostics do: Windows can open a console for the provider's own login when the in-app sign-in does not work.
+    if (result.account === null && process.platform === "win32") result.terminalLogin = true;
     return result;
   };
   const recheckProvider = (selected: AiProvider) => {

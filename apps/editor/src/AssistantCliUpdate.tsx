@@ -79,9 +79,10 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
  * a sign-in, otherwise [Update]. A run in progress shows its own state whatever the diagnostics say. Codex signs in with
  * the browser and offers its device code beside it; the terminal is its alternative once the sign-in here has failed.
  * Copilot has the one device flow and always offers the terminal.
+ * `offerUpdate={false}` (the Assistant panel's setup line) shows only a first-use step or the run, never [Update].
  */
-export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
-  start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void; terminal(): void; terminalOpened: boolean }) {
+export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened, offerUpdate = true }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
+  start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void; terminal(): void; terminalOpened: boolean; offerUpdate?: boolean }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
   // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
   if (running === "login") {
@@ -108,7 +109,7 @@ export function CliActionButton({ provider, diagnostics, run, start, cancel, ter
         : <span className="agent-cli-device-code"><code>{command}</code><CopyButton text={command} label={i18n.t("Copy command")} iconOnly /></span>}
     </>;
   }
-  return <CliUpdateButton provider={provider} diagnostics={diagnostics} running={!!running} start={() => start("update")} />;
+  return offerUpdate || running ? <CliUpdateButton provider={provider} diagnostics={diagnostics} running={!!running} start={() => start("update")} /> : null;
 }
 
 /** The device flow's address and one-time code while the sign-in waits for them. */

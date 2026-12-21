@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, brand }) => {
+async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   // #1904: provider CLI release status and the Host-run update in Assistant diagnostics. Synthetic Host values only.
   // #2415: the Copilot CLI line's next step: install it, sign in, then the usual update.
   // #2714: the Codex line's same steps: install it, sign in with the browser or its device code, the terminal after a failure.
@@ -16,6 +16,9 @@ async (page, { expect, screenshots, brand }) => {
   await page.route('**/api/assistant/diagnostics*', route => {
     if (!route.request().url().includes('cache=prefer')) reads++;
     if (route.request().url().includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, ...copilot } });
+    // The panel's readiness, as the Host answers it: no path, version or install state; a sign-in carries the terminal option.
+    if (route.request().url().includes('summary=readiness')) return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, path: null, version: null,
+      connected: codex.connected, error: codex.error, ...(codex.connected ? { account: codex.account } : {}), ...(codex.account === null && codex.terminalLogin ? { terminalLogin: true } : {}) } });
     return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, mcp: [], rateLimits: [], ...codex, ...version } });
   });
   // Update, installation and sign-in share the executable's one run; each route reads it.
@@ -322,4 +325,27 @@ async (page, { expect, screenshots, brand }) => {
   await expect(login).toHaveCount(0);
   await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
   expect(codexStarts).toEqual(['update', 'update', 'install', 'install', 'login', 'device', 'terminal']);
+
+  // #2713: the panel line takes the same Codex steps: install, then sign in, then the terminal once that failed.
+  codex = { path: null, connected: false, error: 'Codex CLI is unavailable on the Host.' };
+  version = { version: null, versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
+  update = { provider: 'codex', status: 'idle', output: '' };
+  await closeSettingsDialog(page);
+  await page.getByRole('button', { name: /^비서(?: — |$)/ }).first().click();
+  const line = page.getByTestId('assistant-panel').getByTestId('assistant-provider-setup');
+  await expect(line).toContainText('설치 필요');
+  await line.getByTestId('assistant-cli-install').click();
+  await expect(line.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  codex = { path: 'C:\\Example\\bin\\codex.exe', connected: true, account: null, terminalLogin: true };
+  version = { version: 'codex-cli 0.179.0', versionStatus: 'current', latestVersion: '0.179.0', latestCheckedAt: 1793590000000 };
+  update = { ...update, status: 'succeeded', exitCode: 0, finishedAt: Date.now() };
+  await expect(line).toContainText('로그인 필요');
+  await expect(line.getByRole('button')).toHaveText(['로그인', '장치 코드로 로그인', '진단']);
+  await line.getByTestId('assistant-cli-login').click();
+  await expect(line.getByTestId('assistant-cli-login-waiting')).toContainText('브라우저 로그인 대기 중');
+  update = { ...update, status: 'failed', error: 'Login was not completed', finishedAt: Date.now() };
+  await expect(line.getByTestId('assistant-cli-login-terminal')).toHaveText('터미널에서 로그인');
+  await line.getByTestId('assistant-cli-login-terminal').click();
+  await expect(line).toContainText('터미널에서 로그인을 마친 뒤 다시 진단하세요.');
+  expect(codexStarts.slice(-3)).toEqual(['install', 'login', 'terminal']);
 }

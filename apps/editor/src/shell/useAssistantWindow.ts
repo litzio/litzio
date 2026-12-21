@@ -78,8 +78,8 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   };
   const documentPath = (activeView ? checkedViewFile(activeView) : session?.openedPath) ?? "";
   const shared = {
-    client, request, list, submissions, setSubmissions, settingsRevision, providerReadRevision: providerRevision,
-    onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
+    client, request, list, submissions, setSubmissions, settingsRevision, onSettingsSaved: () => setSettingsRevision(value => value + 1),
+    providerReadRevision: providerRevision, onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   };
   const panel = {
@@ -126,7 +126,9 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     entry => openConversation(entry, notificationButton())) : [];
   return { list, status, panel, notifications, openConversation, addToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
-    providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1) };
+    providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1),
+    /** Each view checks its own provider again, as after Assistant settings closed. */
+    recheckProviders: () => setProviderRevision(value => value + 1) };
 }
 
 /**
