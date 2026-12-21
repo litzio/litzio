@@ -9,6 +9,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - 시작 화면이나 파일 사이드바에서 문서·폴더를 열고 파일을 선택하면 탭이 열린다. 읽기·편집·원문 모드를 사용하며 편집 후 저장한다. 아직 적용하지 않은 속성 초안은 별개다.
 - 설정에서 외관·언어·문서 환경·비서를 조정한다. 비서 설정은 공급자(Codex·GitHub Copilot·Ollama)·모델·추론 강도·기본 언어·권한 모드를 고른다. Ollama는 Host의 Ollama 모델을 Copilot CLI로 실행하며 Ollama 주소는 Ollama 진단에서 고친다. 기본 언어는 대화 없이 시작하는 작업에 사용된다.
 - Copilot CLI 추론 강도 변경은 새 대화가 필요하다. ACP thought-level과 Agent/Plan은 다음 메시지에 적용된다. Full access는 sandbox를 해제하고 도구·경로·네트워크 접근을 자동 승인한다. 진단은 연결·계정 상태, 공통 환경은 작업 폴더·지시문·로컬 스킬을 보여 준다.
+- 공급자 CLI가 없거나 로그인이 필요하면 비서 설정의 Codex·GitHub Copilot 줄에서 [설치]·[로그인]을 쓴다. Codex는 브라우저의 ChatGPT 로그인이 기본이고 [장치 코드로 로그인]이 대안이며, GitHub Copilot은 장치 코드로 로그인한다. 명령은 `litzio assistant provider-install <codex|copilot> --host <origin>`(Windows Host, winget)과 `litzio assistant provider-login <codex|copilot> [--device-code|--terminal] --host <origin>`이다. 로그인 정보는 각 CLI가 보관하며 리치오는 읽지 않는다.
 - Codex dynamic tools와 Copilot·Ollama HTTP MCP는 같은 Host 도구를 제공한다. 실제 제공된 도구를 사용한다. 앱의 탭·폴더 열기/닫기·표시 설정은 사용자가 직접 조작한다.
 - 새 문서는 답변의 파일 링크로 연다. 기존 문서 편집은 변경 행에서 되돌릴 수 있다.
 

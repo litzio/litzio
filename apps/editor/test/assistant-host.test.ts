@@ -508,6 +508,52 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
   assert.deepEqual([last.action, last.status, last.cancelled], ["login", "failed", true]);
 });
 
+test("Codex sign-in is the same Host run over HTTP and the explicit-Host CLI, and its end re-reads the account", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "litzio-codex-login-"));
+  const agent = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url)), "", "logged-out"] });
+  const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent });
+  const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });
+  await listenForFetch(server);
+  const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await host.close(); removeTestDirectory(root); });
+  const request = (route: string, method: string, body?: unknown) => fetch(`${origin}${route}`, { method, headers: { "Content-Type": "application/json", Connection: "close" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  assert.equal((await (await request("/api/assistant/diagnostics?provider=codex", "GET")).json() as any).account, null);
+  const invalid = await request("/api/assistant/provider-login", "POST", { provider: "codex", deviceCode: "yes" });
+  assert.equal(invalid.status, 400); assert.match((await invalid.json() as any).error, /deviceCode: expected true or false/);
+  const output: string[] = [], errors: string[] = [];
+  const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
+  const stderr = t.mock.method(process.stderr, "write", ((value: string) => { errors.push(value); return true; }) as typeof process.stderr.write);
+  const printed = async (text: string) => {
+    for (const deadline = Date.now() + 10_000; !errors.join("").includes(text);) {
+      if (Date.now() > deadline) throw new Error(`The CLI did not print ${text}.`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  };
+  try {
+    // The device code goes to the person running the command; ending the sign-in is not a failure.
+    const device = runCliAsync(["assistant", "provider-login", "codex", "--device-code", "--host", origin]);
+    await printed("open https://auth.openai.com/codex/device and enter the code ABCD-12345");
+    assert.equal((await (await request("/api/assistant/provider-login", "DELETE", { provider: "codex" })).json() as any).cancelled, true);
+    assert.equal(await device, 0);
+    const ended = JSON.parse(output.pop()!);
+    assert.deepEqual([ended.login.status, ended.login.cancelled, ended.loginRequired], ["failed", true, true]);
+
+    const login = runCliAsync(["assistant", "provider-login", "codex", "--host", origin]);
+    await printed("browser on the Host's computer: https://auth.openai.com/oauth/authorize?state=fixture");
+    await agent.client.request("fixture/login", { success: false });
+    assert.equal(await login, 1);
+    const receipt = output.pop()!, failed = JSON.parse(receipt);
+    assert.deepEqual([failed.login.status, failed.login.error, failed.loginRequired], ["failed", "Login server error: access denied", true]);
+    assert.doesNotMatch(receipt, /oauth\/authorize/);
+  } finally { stdout.mock.restore(); stderr.mock.restore(); }
+  // A finished sign-in discards the signed-out result: a screen that starts from the last result (`cache=prefer`) reads the account.
+  assert.equal((await request("/api/assistant/provider-login", "POST", { provider: "codex" })).status, 200);
+  while (!(await (await request("/api/assistant/provider-login?provider=codex", "GET")).json() as any).loginUrl) await new Promise(resolve => setTimeout(resolve, 20));
+  await agent.client.request("fixture/login", { success: true });
+  while ((await (await request("/api/assistant/provider-login?provider=codex", "GET")).json() as any).status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal((await (await request("/api/assistant/diagnostics?provider=codex&cache=prefer", "GET")).json() as any).account?.type, "chatgpt");
+});
+
 test("question metadata and answers use the same HTTP and explicit-Host CLI conversation operations", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-question-http-"));
   const agent = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });

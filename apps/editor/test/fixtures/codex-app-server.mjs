@@ -23,6 +23,9 @@ const notify = (method, params) => send({ method, params });
 const model = (name, efforts) => ({ id: name, model: name, displayName: name, description: "한국어 모델", defaultReasoningEffort: efforts[0], supportedReasoningEfforts: efforts.map(reasoningEffort => ({ reasoningEffort, description: reasoningEffort })) });
 const toolPending = new Map();
 let usageOverride;
+// Sign-in as the real app-server answers it: the response names the sign-in, its end arrives as a notification, and a
+// cancelled sign-in also ends (unsuccessfully).
+let signedIn = mode !== "logged-out", loginId;
 const receive = line => {
   const message = JSON.parse(line); record(message);
   const { id, method, params } = message;
@@ -87,6 +90,24 @@ const receive = line => {
   }
   if (usageOverride && method === "account/read") { send({ id, result: { account: usageOverride.account } }); return; }
   if (usageOverride && method === "account/rateLimits/read") { send({ id, result: usageOverride.limits }); return; }
+  if (method === "account/login/start") {
+    loginId = randomUUID();
+    send({ id, result: params.type === "chatgptDeviceCode" ? { type: params.type, loginId, verificationUrl: "https://auth.openai.com/codex/device", userCode: "ABCD-12345" }
+      : { type: params.type, loginId, authUrl: "https://auth.openai.com/oauth/authorize?state=fixture" } });
+    return;
+  }
+  if (method === "account/login/cancel") {
+    const known = params.loginId === loginId; loginId = undefined;
+    send({ id, result: { status: known ? "canceled" : "notFound" } });
+    if (known) notify("account/login/completed", { loginId: params.loginId, success: false, error: "Login server error: Login was not completed" });
+    return;
+  }
+  // The person finished in the browser, or the sign-in failed there.
+  if (method === "fixture/login") {
+    if (params.success) signedIn = true;
+    notify("account/login/completed", { loginId, success: params.success, error: params.success ? null : "Login server error: access denied" });
+    loginId = undefined; send({ id, result: {} }); return;
+  }
   if (method === "hang") return;
   if (method === "exit") process.exit(3);
   if (method === "malformed") { process.stdout.write("not json\n"); return; }
@@ -167,7 +188,7 @@ const receive = line => {
     initialize:{ userAgent: "fixture" },
     "model/list": mode === "install-screen" ? { data: [model("gpt-6-luna", ["low"])], nextCursor: null }
       : params?.cursor ? { data: [model("next-model", ["low"])], nextCursor: null } : { data: [model("gpt-6.1-sol", ["medium", "high"]), model("chosen-model", ["xhigh"])], nextCursor: "page-2" },
-    "account/read": { account: mode === "logged-out" ? null : { type: "chatgpt", email: "fixture@example.invalid", planType: "plus" } },
+    "account/read": { account: !signedIn ? null : { type: "chatgpt", email: "fixture@example.invalid", planType: "plus" } },
     "account/rateLimits/read": { rateLimits: { primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: null }, rateLimitsByLimitId: null },
     "mcpServerStatus/list": { data: [{ name: "fixture", runtimeStatus: null, authStatus: "notLoggedIn" }], nextCursor: null },
   };

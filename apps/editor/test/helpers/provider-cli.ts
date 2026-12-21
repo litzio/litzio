@@ -42,7 +42,7 @@ export function fakeProviderCli(root: string, state: FakeCliState) {
 
 /** Replace the public release source; tests never reach GitHub. */
 export function useReleaseSource(connection: ProviderConnections, options: ConstructorParameters<typeof ProviderUpdates>[1]) {
-  Object.assign(connection, { updates: new ProviderUpdates(provider => provider === "copilot" ? connection.copilot.executable : connection.client.executable, options) });
+  Object.assign(connection, { updates: new ProviderUpdates(provider => provider === "copilot" ? connection.copilot.executable : connection.client.executable, { signIn: connection.signIns, ...options }) });
 }
 
 export async function settled(connection: ProviderConnections, provider: ProviderCli) {

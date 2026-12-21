@@ -1,11 +1,13 @@
 async (page, { expect, screenshots, brand }) => {
   // #1904: provider CLI release status and the Host-run update in Assistant diagnostics. Synthetic Host values only.
   // #2415: the Copilot CLI line's next step: install it, sign in, then the usual update.
+  // #2714: the Codex line's same steps: install it, sign in with the browser or its device code, the terminal after a failure.
   await page.evaluate(prefix => { localStorage.setItem(prefix + '.uiLanguage', 'ko'); localStorage.setItem(prefix + '.theme', 'light'); }, brand.storagePrefix);
   const settings = { provider: 'codex', model: 'gpt-6-luna', reasoningEffort: 'low', permissionMode: 'full-access', responseLanguage: 'ko', ollamaUrl: 'http://localhost:11434' };
   const model = { id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', description: '', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: '' }] };
   let version = { version: 'codex-cli 0.171.0', versionStatus: 'available', latestVersion: '0.172.0', latestCheckedAt: 1793590000000 }, reads = 0;
-  let update = { provider: 'codex', status: 'idle', output: '' }, started = 0;
+  let update = { provider: 'codex', status: 'idle', output: '' }, started = 0, codexStarts = [];
+  let codex = { path: 'C:\\Example\\bin\\codex.exe', connected: true, account: { type: 'apiKey' } };
   let copilot = { path: null, version: null, connected: false, error: 'Copilot CLI is unavailable on the Host.', versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
   let copilotRun = { provider: 'copilot', status: 'idle', output: '' }, copilotStarts = [];
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
@@ -14,14 +16,24 @@ async (page, { expect, screenshots, brand }) => {
   await page.route('**/api/assistant/diagnostics*', route => {
     if (!route.request().url().includes('cache=prefer')) reads++;
     if (route.request().url().includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, ...copilot } });
-    return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, path: 'C:\\Example\\bin\\codex.exe', connected: true, account: { type: 'apiKey' }, mcp: [], rateLimits: [], ...version } });
+    return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, mcp: [], rateLimits: [], ...codex, ...version } });
   });
   // Update, installation and sign-in share the executable's one run; each route reads it.
   await page.route('**/api/assistant/provider-*', route => {
     const request = route.request(), url = request.url(), body = request.method() === 'GET' ? undefined : request.postDataJSON();
     if (!url.includes('provider=copilot') && body?.provider !== 'copilot') {
-      if (request.method() === 'POST') { started++; update = { provider: 'codex', status: 'running', startedAt: 1, output: 'Updating Codex…\n==> Resolved version: 0.172.0\n' }; }
-      return route.fulfill({ json: update });
+      if (request.method() === 'DELETE') update = { ...update, status: 'failed', cancelled: true, finishedAt: Date.now() };
+      else if (request.method() === 'POST') {
+        const action = url.includes('provider-install') ? 'install' : url.includes('provider-login') ? 'login' : 'update';
+        codexStarts.push(body.terminal ? 'terminal' : body.deviceCode ? 'device' : action);
+        if (body.terminal) return route.fulfill({ json: { provider: 'codex', terminalOpened: true } });
+        if (action === 'update') { started++; update = { provider: 'codex', status: 'running', startedAt: 1, output: 'Updating Codex…\n==> Resolved version: 0.172.0\n' }; }
+        else if (action === 'install') update = { provider: 'codex', action, status: 'running', startedAt: Date.now(), output: 'Found Codex CLI [OpenAI.Codex] Version 0.179.0\n' };
+        else update = { provider: 'codex', action, status: 'running', startedAt: Date.now(), output: '',
+          ...(body.deviceCode ? { deviceCode: { url: 'https://auth.openai.com/codex/device', code: 'ABCD-12345' } } : { loginUrl: 'https://auth.openai.com/oauth/authorize?state=example' }) };
+      }
+      // As the Host does: only the sign-in's own read carries the address and the device code.
+      return route.fulfill({ json: request.method() === 'GET' && url.includes('provider-login') ? update : { ...update, deviceCode: undefined, loginUrl: undefined } });
     }
     if (request.method() === 'DELETE') copilotRun = { ...copilotRun, status: 'failed', cancelled: true, exitCode: null, finishedAt: Date.now(), deviceCode: undefined };
     else if (request.method() === 'POST') {
@@ -210,4 +222,104 @@ async (page, { expect, screenshots, brand }) => {
   await expect(login).toHaveCount(0);
   await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
   expect(copilotStarts).toEqual(['install', 'install', 'login', 'login', 'terminal', 'login']);
+
+  // #2714 Codex: missing → [Install] → [Sign in] in the browser or with its device code → the terminal once that failed.
+  // Capture only: light and dark at 1440; the rows with the most actions also at the minimum width and the owner's main width.
+  const codexShot = async (name, sizes = [[1440, 1000]]) => {
+    if (!screenshots) return;
+    for (const [width, height] of sizes) for (const theme of width === 1920 ? ['light'] : ['light', 'dark']) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
+      expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await page.mouse.move(0, height - 1);
+      await page.getByTestId('settings-dialog').screenshot({ path: `tmp/2714/${name}-${width}-${theme}-ko.png` });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
+  };
+  const everyWidth = [[1920, 1080], [640, 900], [1440, 1000]];
+  const dialog = page.getByTestId('settings-dialog'), notice = text => result.filter({ hasText: text });
+  const signedIn = codex;
+  codex = { path: null, connected: false, error: 'Codex CLI is unavailable on the Host.' };
+  version = { version: null, versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
+  update = { provider: 'codex', status: 'idle', output: '' };
+  await page.evaluate(() => { window.opened = []; });
+  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await dialog.getByRole('button', { name: '진단', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await expect(install).toHaveText('설치');
+  await expect(page.getByTestId('assistant-cli-update')).toHaveCount(0);
+  await page.mouse.move(0, 999);
+  await install.hover();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id OpenAI.Codex');
+  // Capture only: the earlier Codex update result is still listed here; the picture shows the missing CLI alone.
+  if (screenshots) await page.locator('li', { has: notice('업데이트하지 못했습니다(종료 코드 1).') }).getByRole('button', { name: '알림 닫기', exact: true }).click();
+  await codexShot('diagnostics-missing');
+  // The provider list offers the same first step on the Codex row.
+  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await expect(install).toHaveText('설치');
+  // The list shows the Copilot result above again; once read, the Codex steps start from an empty notification list.
+  const bell = dialog.getByRole('button', { name: '알림', exact: true });
+  if (await bell.getAttribute('aria-expanded') === 'false') await bell.click();
+  await page.locator('li', { has: notice('GitHub Copilot에 로그인했습니다.') }).getByRole('button', { name: '알림 닫기', exact: true }).click();
+  await expect(result).toHaveCount(0);
+  await codexShot('list-missing');
+  await install.click();
+  await expect(install).toHaveText('설치 중…');
+  update = { ...update, status: 'failed', exitCode: null, error: 'winget was not found on the Host.', finishedAt: Date.now() };
+  await expect(notice('설치하지 못했습니다. Host에서 winget을 찾지 못했습니다.')).toHaveCount(1);
+  await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id OpenAI.Codex');
+  await codexShot('list-install-failed');
+  await install.click();
+  await expect(install).toHaveText('설치 중…');
+  // Found without restarting: the re-read diagnostics ask for a sign-in.
+  codex = { path: 'C:\\Example\\bin\\codex.exe', connected: true, account: null, terminalLogin: true };
+  version = { version: 'codex-cli 0.179.0', versionStatus: 'current', latestVersion: '0.179.0', latestCheckedAt: 1793590000000 };
+  update = { ...update, status: 'succeeded', exitCode: 0, finishedAt: Date.now() };
+  await expect(notice('Codex CLI를 설치했습니다.')).toHaveCount(1);
+  const device = page.getByTestId('assistant-cli-login-device'), terminalLogin = page.getByTestId('assistant-cli-login-terminal');
+  await expect(login).toHaveText('로그인');
+  await expect(device).toHaveText('장치 코드로 로그인');
+  // The terminal is the alternative only once the sign-in here has failed.
+  await expect(terminalLogin).toHaveCount(0);
+  await codexShot('list-login-required');
+
+  // The browser sign-in: this screen opens Codex's address once and can open it again; a person can end the wait.
+  await login.click();
+  await expect(waiting).toContainText('브라우저 로그인 대기 중');
+  await expect(page.getByTestId('assistant-cli-device-code')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.opened)).toEqual(['https://auth.openai.com/oauth/authorize?state=example']);
+  await codexShot('list-browser-waiting', everyWidth);
+  await page.getByTestId('assistant-cli-login-open').click();
+  expect(await page.evaluate(() => window.opened)).toEqual(Array(2).fill('https://auth.openai.com/oauth/authorize?state=example'));
+  await page.getByTestId('assistant-cli-login-cancel').click();
+  await expect(login).toHaveText('로그인');
+  await expect(dialog).not.toContainText('로그인하지 못했습니다.');
+  await expect(terminalLogin).toHaveCount(0);
+
+  // The device code instead; when it fails, the terminal takes over.
+  await device.click();
+  await expect(waiting).toContainText('장치 코드 입력 대기 중');
+  await expect(code).toContainText('ABCD-12345');
+  await expect.poll(() => page.evaluate(() => window.opened.at(-1))).toBe('https://auth.openai.com/codex/device');
+  await codexShot('list-device-code');
+  update = { ...update, status: 'failed', error: 'Login was not completed', finishedAt: Date.now(), deviceCode: undefined };
+  await expect(notice('로그인하지 못했습니다. Login was not completed')).toHaveCount(1);
+  await expect(dialog.getByText('로그인하지 못했습니다.', { exact: true })).toBeVisible();
+  await expect(terminalLogin).toHaveText('터미널에서 로그인');
+  await codexShot('list-login-failed', everyWidth);
+  await terminalLogin.click();
+  await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
+  await expect(page.getByText('터미널에서 로그인을 마친 뒤 다시 진단하세요.')).toBeVisible();
+  await codexShot('diagnostics-terminal', everyWidth);
+  // A Host that cannot open a console offers the command to copy.
+  codex = { ...codex, terminalLogin: undefined };
+  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await expect(dialog.locator('code', { hasText: /^codex login$/ })).toBeVisible();
+  codex = signedIn;
+  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await expect(login).toHaveCount(0);
+  await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
+  expect(codexStarts).toEqual(['update', 'update', 'install', 'install', 'login', 'device', 'terminal']);
 }

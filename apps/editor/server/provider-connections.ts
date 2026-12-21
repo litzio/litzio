@@ -5,7 +5,8 @@ import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
 import { DEFAULT_OLLAMA_URL, type AssistantSettings, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
 import { CodexAppServer } from "./codex-app-server.ts";
-import { ProviderUpdates, type ProviderCliRequest } from "./provider-updates.ts";
+import { codexSignIn } from "./codex-login.ts";
+import { ProviderUpdates, type ProviderCliRequest, type ProviderSignIn } from "./provider-updates.ts";
 import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
@@ -43,6 +44,8 @@ export class ProviderConnections {
   /** Host owner: the daemon log. Process lines fold repeats; turn lines are written once each. */
   log: (message: string) => void = () => {};
   readonly processLog = repeatLog(message => this.log(message));
+  /** Sign-ins a connection runs itself instead of a CLI process: Codex's, over the app-server its conversations use. */
+  readonly signIns: Partial<Record<ProviderCli, ProviderSignIn>> = { codex: options => { this.environment(); return codexSignIn(this.client, options); } };
   readonly updates: ProviderUpdates;
   /** Providers whose CLI was updated and whose connection has not launched it yet. */
   private updated = new Set<AiProvider>();
@@ -56,7 +59,7 @@ export class ProviderConnections {
       if (method === "account/updated" || method === "account/rateLimits/updated") this.invalidateUsage();
     });
     this.client.on("disconnected", () => this.invalidateUsage());
-    this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.executable : this.client.executable);
+    this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.executable : this.client.executable, { signIn: this.signIns });
   }
   /** The ACP connection a provider's conversations use. */
   acp(provider: AiProvider): CopilotAcp {
@@ -64,16 +67,19 @@ export class ProviderConnections {
     return provider === "ollama" ? this.ollama : this.copilot;
   }
   /**
-   * Runs an executable's own update, its installation or the Copilot sign-in on this Host, once for every connection
+   * Runs an executable's own update, its installation or the provider's sign-in on this Host, once for every connection
    * that uses it. `reread` re-reads diagnostics once each connection's relaunch decision is made.
    */
   updateCli(cli: ProviderCli, reread: () => void, request: ProviderCliRequest = { action: "update" }) {
     return this.updates.start(cli, async succeeded => {
-      // A sign-in concerns the GitHub account connection only; Ollama runs without one.
-      const providers = request.action === "login" ? ["copilot" as const] : AI_PROVIDERS.filter(provider => providerCli(provider) === cli);
-      if (succeeded) for (const provider of providers) this.updated.add(provider);
+      // A sign-in concerns the account's own connection only; Ollama runs without one.
+      const providers = request.action === "login" ? [cli] : AI_PROVIDERS.filter(provider => providerCli(provider) === cli);
+      // Codex signed in over its running app-server, which already holds the account: nothing to launch again.
+      const relaunch = succeeded && !(cli === "codex" && request.action === "login");
+      if (cli === "codex" && request.action === "login") this.invalidateUsage();
+      if (relaunch) for (const provider of providers) this.updated.add(provider);
       // Each connection relaunches when it alone is idle; a busy one defers only itself.
-      const relaunched = succeeded ? await Promise.all(providers.map(provider => this.relaunchUpdated(provider))) : [];
+      const relaunched = relaunch ? await Promise.all(providers.map(provider => this.relaunchUpdated(provider))) : [];
       reread();
       return relaunched.includes(false);
     }, request);
@@ -243,6 +249,8 @@ export class ProviderConnections {
       this.accountUsage(true), Promise.allSettled([this.mcp()]).then(([result]) => result),
     ]);
     Object.assign(result, usage, await version);
+    // No account is signed in: Windows can open a console for `codex login` when the in-app sign-in does not work.
+    if (usage.account === null && process.platform === "win32") result.terminalLogin = true;
     if (mcp.status === "fulfilled") result.mcp = mcp.value; else result.mcpError = mcp.reason.message;
     return result;
   }

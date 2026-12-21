@@ -112,10 +112,12 @@ export type AssistantDiagnostics = {
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
   /** Why the CLI's own update command cannot run on this Host. */
   updateUnavailable?: "missing" | "unsupported";
-  /** The CLI is missing and the Host can install it (the Copilot CLI with winget on Windows). */
+  /** The CLI is missing and the Host can install it (with winget on Windows). */
   installable?: true };
-/** What a provider CLI run does: the executable's own update, its installation, or the Copilot sign-in. */
+/** What a provider CLI run does: the executable's own update, its installation, or the provider's sign-in. */
 export type ProviderCliAction = "update" | "install" | "login";
+/** The winget package the Host installs for each executable; the screen shows the same command to run by hand. */
+export const PROVIDER_WINGET_PACKAGES: Record<ProviderCli, string> = { codex: "OpenAI.Codex", copilot: "GitHub.Copilot" };
 /** Daemon-memory state of a provider CLI run; one run per executable at a time, whatever its action. */
 export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction; status: "idle" | "running" | "succeeded" | "failed";
   startedAt?: number; finishedAt?: number; exitCode?: number | null; timedOut?: boolean; error?: string;
@@ -125,6 +127,8 @@ export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction
   deferred?: boolean;
   /** Address and one-time code only while signing in. */
   deviceCode?: { url: string; code: string };
+  /** Codex's browser sign-in: the address to open on the Host's computer, only while signing in. */
+  loginUrl?: string;
   /** A person ended the sign-in. */
   cancelled?: boolean };
 /** Display-only subset of provider diagnostics; owned and cached by the target Host. */

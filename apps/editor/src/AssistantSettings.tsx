@@ -6,8 +6,8 @@ import { AssistantAccount, AssistantRateLimits } from "./AssistantAccountUsage.t
 import { CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, useCliUpdate } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { observeAssistantProvider } from "./assistant-api.ts";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AI_PROVIDERS, ASSISTANT, DEFAULT_OLLAMA_URL, checkedOllamaUrl, providerCli, providerEngine, type AssistantSettings, type AiModels, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider } from "../shared/assistant.ts";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { AI_PROVIDERS, ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, providerCli, providerEngine, type AssistantSettings, type AiModels, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider, type ProviderCli } from "../shared/assistant.ts";
 import { providerLabel } from "./shell/AssistantHistory.tsx";
 import { unavailableReason } from "./shell/useAssistantProviderOptions.ts";
 import "./assistant-settings.css";
@@ -143,23 +143,27 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
       for (const provider of AI_PROVIDERS) void loadDiagnostics(provider).catch(report);
     }, [savedProvider, providerReadRevision]);
     // One run per executable: the Copilot CLI's run shows in the Copilot list row and in the Copilot and Ollama diagnostics.
-    const [terminalOpened, setTerminalOpened] = useState(false);
-    const terminal = () => {
-      void request(ASSISTANT.providerLoginRoute, "POST", { provider: "copilot", terminal: true }).then(() => {
-        setTerminalOpened(true);
-        setInspecting("copilot");
+    const [terminalOpened, setTerminalOpened] = useState<ProviderCli>();
+    const closeTerminalNote = (cli: ProviderCli) => setTerminalOpened(current => current === cli ? undefined : current);
+    const terminal = (cli: ProviderCli) => () => {
+      void request(ASSISTANT.providerLoginRoute, "POST", { provider: cli, terminal: true }).then(() => {
+        setTerminalOpened(cli);
+        setInspecting(cli);
         setView("diagnostics");
       }, report);
     };
     const copilotRun = useCliUpdate("copilot", request, () => {
-      setTerminalOpened(false);
+      closeTerminalNote("copilot");
       void loadDiagnostics("copilot", false).catch(report);
       if (inspecting === "ollama") void loadDiagnostics("ollama", false).catch(report);
     });
-    const codexRun = useCliUpdate("codex", request, () => void loadDiagnostics("codex", false).catch(report));
-    const cliUpdate = providerCli(inspecting) === "copilot" ? copilotRun : codexRun;
+    const codexRun = useCliUpdate("codex", request, () => { closeTerminalNote("codex"); void loadDiagnostics("codex", false).catch(report); });
+    const cliRuns = { codex: codexRun, copilot: copilotRun };
+    const cliUpdate = cliRuns[providerCli(inspecting)];
     // The list row offers only a first-use step (install, sign-in) or the run in progress; updates stay in diagnostics.
-    const copilotStep = copilotRun.update?.status === "running" || !!connections.copilot?.installable || connections.copilot?.account === null;
+    const firstStep = (cli: ProviderCli) => cliRuns[cli].update?.status === "running" || !!connections[cli]?.installable || connections[cli]?.account === null;
+    // The list reports the Codex line's own steps; a Codex update's result stays in the diagnostics it ran from.
+    const listResult = (cli: ProviderCli) => cli === "codex" && (cliRuns.codex.update?.action ?? "update") === "update" ? undefined : cliRuns[cli].update;
     useNotifications(problem ? [{ id: `assistant-settings:${problem}`, message: problem, severity: "error" }] : []);
     const copilot = inspecting === "copilot", ollama = inspecting === "ollama";
     const ollamaModelCount = diagnostics?.ollama?.models ?? 0;
@@ -196,13 +200,13 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
     return <section className="agent-settings" aria-label={t("Assistant")}>
       {view === "diagnostics" ? <>
         <div><Button variant="ghost" onClick={() => setView("settings")}>← {t("Assistant")}</Button></div>
-        <div className="agent-heading"><h3 className="settings-heading">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={t(ollama ? "Start Ollama on the Host and pull a model, then run diagnostics again." : copilot ? "Sign in with Copilot CLI on the Host. Connection does not verify model access or quota." : "To sign in, run codex login in a terminal, then run diagnostics again.")} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
+        <div className="agent-heading"><h3 className="settings-heading">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
         <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
         <div className="agent-diagnostics">
           {ollama ? <>{ollamaAddress}
             {row(t("Connection"), ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics ? "Unavailable" : "Checking…")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliActionButton terminal={terminal} terminalOpened={terminalOpened} provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /></>)}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? t("Unavailable")} reason={ollamaCliError} /><CliVersionStatus diagnostics={diagnostics} /><CliActionButton terminal={terminal(providerCli(inspecting))} terminalOpened={terminalOpened === providerCli(inspecting)} provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /></>)}
           {row(t("Location"), <code>{diagnostics?.path ?? "—"}</code>)}
           <CliDeviceCode run={cliUpdate.update} />
           <CliUpdateResult update={cliUpdate.update} problem={cliUpdate.problem} />
@@ -221,11 +225,10 @@ export function AssistantSettings({ onSaved, providerReadRevision }: { onSaved()
           <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>
             <Status variant="plain" tone={status(provider) === t("Checking…") ? "progress" : status(provider) === t("Available") ? "ok" : status(provider) === t("Unavailable") ? "error" : "warning"} label={status(provider)} />
           </TooltipTrigger><TooltipContent>{provider === "ollama" && connections.ollama?.error ? <p>{unavailableReason(connections.ollama)}</p> : null}{t("Last checked")}: {date(connections[provider]?.checkedAt)}</TooltipContent></Tooltip>
-          {provider === "copilot" && copilotStep ? <CliActionButton terminal={terminal} terminalOpened={terminalOpened} provider="copilot" diagnostics={connections.copilot} run={copilotRun.update} start={copilotRun.start} cancel={copilotRun.cancel} /> : null}
+          {provider !== "ollama" && firstStep(provider) ? <CliActionButton terminal={terminal(provider)} terminalOpened={terminalOpened === provider} provider={provider} diagnostics={connections[provider]} run={cliRuns[provider].update} start={cliRuns[provider].start} cancel={cliRuns[provider].cancel} /> : null}
           <Button variant="ghost" onClick={() => { setInspecting(provider); void loadDiagnostics(provider).catch(report); setView("diagnostics"); }}>{t("Diagnostics")}</Button>
         </Row>)}
-        <CliDeviceCode run={copilotRun.update} />
-        <CliUpdateResult update={copilotRun.update} problem={copilotRun.problem} output={false} />
+        {PROVIDER_CLIS.map(cli => <Fragment key={cli}><CliDeviceCode run={cliRuns[cli].update} /><CliUpdateResult update={listResult(cli)} problem={cliRuns[cli].problem} output={false} /></Fragment>)}
         </Section>
         <Section title={t("Defaults")} description={t("Changes apply to the next task.")}>
         <SettingsSelect label={t("Default provider")} value={settings?.provider ?? ""} disabled={!settings || selectingProvider}
