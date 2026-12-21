@@ -24,11 +24,24 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
     }
     return route.fulfill({ json: settings });
   });
-  await page.route('**/api/assistant/models*', async route => { refreshes++; const copilot = route.request().url().includes('provider=copilot') || !route.request().url().includes('provider=') && settings.provider === 'copilot'; return route.fulfill({ json: { provider: copilot ? 'copilot' : 'codex', ...(copilot ? { copilot: copilotOptions } : { fullAccessAllowed: false }), models: copilot ? copilotModels : models, updatedAt: 1793590000000 } }); });
+  // #2713: an uninstalled GitHub Copilot until the panel installs it; every provider read is recorded.
+  let copilotMissing = false, copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  const providerReads = [];
+  const missingCopilot = route => copilotMissing && route.request().url().includes('provider=copilot');
+  await page.route('**/api/assistant/provider-*', route => {
+    if (route.request().method() === 'POST') copilotRun = { provider: 'copilot', action: 'install', status: 'running', startedAt: Date.now(), output: '' };
+    return route.fulfill({ json: copilotRun });
+  });
+  await page.route('**/api/assistant/models*', async route => { refreshes++; providerReads.push(route.request().url());
+    if (missingCopilot(route)) return route.fulfill({ status: 503, json: { error: 'GitHub Copilot is unavailable on the Host.' } });
+    const copilot = route.request().url().includes('provider=copilot') || !route.request().url().includes('provider=') && settings.provider === 'copilot'; return route.fulfill({ json: { provider: copilot ? 'copilot' : 'codex', ...(copilot ? { copilot: copilotOptions } : { fullAccessAllowed: false }), models: copilot ? copilotModels : models, updatedAt: 1793590000000 } }); });
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:\\Users\\example\\AppData\\Roaming\\litzio\\assistant', instructions: 'C:\\Users\\example\\AppData\\Roaming\\litzio\\assistant\\AGENTS.md', skills: [] } }));
   let diagnosticGate;
   await page.route('**/api/assistant/diagnostics*', async route => {
     await diagnosticGate;
+    providerReads.push(route.request().url());
+    if (missingCopilot(route)) return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, path: null, version: null, connected: false, error: 'GitHub Copilot is unavailable on the Host.',
+      ...(route.request().url().includes('summary=readiness') ? {} : { versionStatus: 'unknown', updateUnavailable: 'missing', installable: true }) } });
     return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, path: 'C:\\Codex\\codex.exe', version: 'codex-cli 0.166.0', connected: true,
       account: { type: 'chatgpt', email: 'example@example.invalid', planType: 'plus' }, rateLimits: [{ name: 'Codex', windows: [{ usedPercent: 28, windowDurationMins: 300, resetsAt: 1793600000 }, { usedPercent: 12, windowDurationMins: 10080, resetsAt: 1794000000 }] }], mcp: [{ name: 'docs', status: 'connected', authStatus: 'oAuth' }] } });
   });
@@ -206,6 +219,19 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   expect([settings.model, settings.reasoningEffort]).toEqual(['', '']);
   await expect(page.getByLabel('모델', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('추론 강도', { exact: true })).toHaveCount(0);
+  // #2713: an available provider can become the default from its row; a provider that cannot list models opens its diagnostics.
+  const providerRow = name => page.getByRole('button', { name, exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
+  await expect(providerRow('Codex 모델').getByRole('button', { name: '기본으로 사용' })).toBeVisible();
+  await page.getByRole('button', { name: 'Copilot 모델', exact: true }).hover();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('앱 안에서 설치와 로그인을 마칠 수 있습니다.');
+  copilotMissing = true;
+  await defaultProvider.selectOption('copilot');
+  await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
+  await expect(page.getByTestId('assistant-cli-install')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(settings.provider).toBe('');
+  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await expect(defaultProvider).toHaveValue('');
   await closeSettingsDialog(page);
   const beforeOpen = refreshes;
   await assistantToggle.click();
@@ -215,12 +241,49 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeDisabled();
   await expect(page.locator('.assistant-provider-status')).toHaveCount(0);
   expect(refreshes).toBe(beforeOpen);
+  // #2713: the panel keeps a provider that is not ready, shows its next step and reads no other provider.
+  const panel = page.getByTestId('assistant-panel'), setupLine = panel.locator('.assistant-provider-status');
+  const providerChoice = panel.getByRole('button', { name: 'AI 공급자 설정' });
   await choose.click();
-  await page.getByRole('menuitem', { name: 'GitHub Copilot' }).click();
+  await page.getByRole('menuitem', { name: 'Codex' }).click();
   await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
   await page.getByRole('button', { name: '새 대화', exact: true }).click();
   await expect(choose).toBeVisible();
   expect(settings.provider).toBe('');
+  const readsBeforeChoice = providerReads.length;
+  await choose.click();
+  await page.getByRole('menuitem', { name: 'GitHub Copilot' }).click();
+  await expect(providerChoice).toHaveText('GitHub Copilot');
+  await expect(setupLine).toContainText('GitHub Copilot');
+  await expect(setupLine).toContainText('설치 필요');
+  await expect(setupLine.getByTestId('assistant-cli-install')).toBeVisible();
+  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveCount(0);
+  if (screenshots) await page.screenshot({ path: 'tmp/2713/install-1440-dark-ko.png' });
+  // Its diagnostics open directly, without the Settings check of every provider.
+  await setupLine.getByRole('button', { name: '진단', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
+  await closeSettingsDialog(page);
+  expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
+  await setupLine.getByTestId('assistant-cli-install').click();
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  copilotMissing = false;
+  copilotRun = { ...copilotRun, status: 'succeeded', finishedAt: Date.now(), exitCode: 0 };
+  // Ready again: only that provider is read again, the draft stays and nothing is sent.
+  await expect(setupLine).toContainText('준비 완료');
+  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveText('Auto');
+  await expect(page.locator('.assistant-panel textarea')).toHaveValue('질문');
+  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
+  expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
+  if (screenshots) await page.screenshot({ path: 'tmp/2713/ready-1440-dark-ko.png' });
+  expect(settings.provider).toBe('');
+  await setupLine.getByRole('button', { name: '기본으로 사용' }).click();
+  await expect.poll(() => settings.provider).toBe('copilot');
+  expect(settings.model).toBe('auto');
+  await expect(setupLine).toHaveCount(0);
+  await expect(page.locator('.assistant-panel textarea')).toHaveValue('질문');
+  await page.getByRole('button', { name: '새 대화', exact: true }).click();
+  await expect(providerChoice).toHaveText('GitHub Copilot');
   await page.evaluate(prefix => {
     localStorage.removeItem(prefix + '.uiLanguage');
     localStorage.removeItem(prefix + '.theme');

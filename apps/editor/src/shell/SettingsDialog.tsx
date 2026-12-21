@@ -17,6 +17,7 @@ import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/s
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
+import type { AiProvider } from "../../shared/assistant.ts";
 import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { NotificationProvider, SettingsNotifications, useNotifications } from "../components/ui/notification-center.tsx";
@@ -155,6 +156,8 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
 type SettingsDialogProps = {
   onAssistantSaved(): void;
   assistantProviderRevision: number;
+  /** Assistant settings open on this provider's diagnostics. */
+  assistantProvider?: AiProvider;
   theme: ThemePreference;
   themeProblem: boolean;
   onThemeChange(theme: ThemePreference): void;
@@ -194,7 +197,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
 }
 
 /** Shared local recovery settings; About and update controls require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -279,7 +282,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           </header>
           {category === "plugins" ? <PluginSettings desktop={desktop} browseOfficialPlugins={browseOfficialPlugins} /> : null}
           {category === "highlights" ? <HighlightSetSettings /> : null}
-          {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} /> : null}
+          {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} provider={assistantProvider} /> : null}
           {category === "appearance" ? <>
             <SettingsSelect label={i18n.t("Theme")} testId="theme"
               error={themeProblem ? i18n.t("Theme could not be saved. This choice applies until you close this page.") : undefined}

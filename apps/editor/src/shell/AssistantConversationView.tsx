@@ -31,6 +31,7 @@ import { TranscriptOutline } from "./TranscriptOutline.tsx";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
+import { AssistantProviderReady, AssistantProviderSetup } from "./AssistantProviderSetup.tsx";
 import type { useAssistantConversationList, ViewedConversation, AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
 type AssistantConversationViewState = ReturnType<typeof useAssistantConversationView>;
@@ -41,7 +42,7 @@ type AssistantConversationViewState = ReturnType<typeof useAssistantConversation
  * calls this hook, renders `AssistantConversationView` and decides which conversation it shows through the returned
  * actions; the action lock and error are shared with that surface's own actions.
  */
-export function useAssistantConversationView({ client, request, list, open, conversationId, initialMessage, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
+export function useAssistantConversationView({ client, request, list, open, conversationId, initialMessage, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, folders, container, historyControl }: {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   /** The place shows this view. A hidden view keeps observing admitted work. */
   open: boolean;
@@ -57,13 +58,16 @@ export function useAssistantConversationView({ client, request, list, open, conv
   navigating?: boolean;
   onViewing(viewing: ViewedConversation | undefined): void;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number;
+  /** The view saved the Assistant settings defaults. */
+  onSettingsSaved(): void;
   providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
   onUndoChange(path: string, undo: () => Promise<unknown>): Promise<boolean>;
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string };
   onReferenceConsumed(request: { path: string }): void;
-  onSettings(): void; settingsDisabled?: boolean;
+  /** Opens Assistant settings, on `provider`'s diagnostics when given. */
+  onSettings(provider?: AiProvider): void; settingsDisabled?: boolean;
   windowId: string; documentPath: string; folders: string[];
   /** Where the view's popups and errors render. */
   container: RefObject<HTMLElement | null>;
@@ -93,7 +97,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     folders, windowId, documentPath, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
-  const { models, setModels, providerProblem, modelProblem, clearProviderProblem } = useAssistantProviderOptions({
+  const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, providerReady, dismissReady } = useAssistantProviderOptions({
     request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   if (!open && choicesOpen !== null) setChoicesOpen(null);
@@ -202,7 +206,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     if (busy.current || pendingImageUploads.current || !canSend || active && acp) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
-    draft.clear(); closeHistory(); input.current?.focus();
+    draft.clear(); closeHistory(); dismissReady(); input.current?.focus();
     jumpToBottom();
     if (target) {
       // Waiting for a particular conversation does not lock navigation to other conversations.
@@ -259,6 +263,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   };
   const startConversation = (movingToTab = false) => {
     // Opening a tab leaves the unsent draft in the panel, just as for a fully opened conversation.
+    dismissReady();
     draft.switchDraft(owner, !!target?.promise && !movingToTab);
     leaveConversation();
     applyDefaults(provider === settings?.provider ? models : undefined);
@@ -291,12 +296,23 @@ export function useAssistantConversationView({ client, request, list, open, conv
     if (!fromOutsidePanel || current.current?.id !== entry.id) resume(entry, settings, false, fromOutsidePanel ? undefined : closeHistory);
     input.current?.focus();
   };
+  /** Without a default provider, the provider that just became ready can become the default with this view's model. */
+  const offerDefault = providerReady && settings?.provider === "" && !conversation && !target && !!provider;
+  const useAsDefault = () => run(async isCurrent => {
+    if (!settings || !provider) return;
+    const response = await client.request(ASSISTANT.settingsRoute, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...settings, provider, model, reasoningEffort: effort }) });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "Could not save Assistant settings.");
+    if (!isCurrent()) return;
+    dismissReady(); onSettingsSaved();
+  }, providerControl.current);
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
   const submitAnswer = (question: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement | null) => run(async () => { await answer(conversation!.id, question, answers); }, control);
   const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
   return {
     // For the place: what it shows and the actions it starts through this view.
     ready, setup, target, owner, canSend, modelProblem, awaitingReceipt, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
+    providerStatus, providerProblem, offerDefault, useAsDefault, onProviderRecheck,
     newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
     comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled,
     // For `AssistantConversationView`.
@@ -311,12 +327,12 @@ export function useAssistantConversationView({ client, request, list, open, conv
 
 /** The last action's error beside the control that started it. */
 export function AssistantActionError({ view, portalContainer }: { view: AssistantConversationViewState; portalContainer: HTMLElement | null | undefined }) {
-  const { errorAnchor, errorNotice, problemId, resumeProblem, settingsDisabled, onSettings } = view;
+  const { errorAnchor, errorNotice, problemId, resumeProblem, settingsDisabled, onSettings, target } = view;
   return errorAnchor && errorNotice ? <FieldError
       id={problemId} anchor={errorAnchor} portalContainer={portalContainer}>
       <div className="grid justify-items-start gap-2">
         <span>{i18n.t(errorNotice, { defaultValue: errorNotice })}</span>
-        {resumeProblem?.providerUnavailable ? <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button> : null}
+        {resumeProblem?.providerUnavailable ? <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={() => onSettings(target?.provider)}>{i18n.t("Open Assistant settings")}</Button> : null}
       </div>
     </FieldError> : null;
 }
@@ -328,7 +344,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
     send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
-    choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled,
+    choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, offerDefault, useAsDefault, onProviderRecheck,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
   const panel = container;
   // Reaching the bottom removes the jump, also while it has focus; the composer is its next Tab stop.
@@ -430,19 +446,17 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           disabled={!!conversation || active || pending || !ready} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={provider}
           options={AI_PROVIDERS.map(value => ({ value, label: providerLabel(value) }))}
           onSelect={selection => {
+            // The choice holds whether or not the provider is ready; its model list and readiness follow.
             const selected = selection as AiProvider;
-            void run(async isCurrent => {
-              const catalog = await request<AiModels>(`${ASSISTANT.modelsRoute}?provider=${selected}&cache=prefer`);
-              if (!isCurrent()) return;
-              leaveSubmissionScope(); switchProvider(selected, catalog); setModels(catalog);
-              draft.closeMention(); closeHistory();
-            }, providerControl.current);
+            if (selected === provider) return;
+            leaveSubmissionScope(); switchProvider(selected);
+            draft.closeMention(); closeHistory();
           }} />
 
-        {providerNotice ? <InPlaceStatus tone="error" className="assistant-provider-status">
-          <p>{i18n.t(providerNotice, { defaultValue: providerNotice })}</p>
-          <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={onSettings}>{i18n.t("Open Assistant settings")}</Button>
-        </InPlaceStatus> : provider ? <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || awaitingReceipt || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
+        {setup ? <InPlaceStatus tone="error" className="assistant-provider-status">
+          <p>{i18n.t(setup, { defaultValue: setup })}</p>
+          <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={() => onSettings()}>{i18n.t("Open Assistant settings")}</Button>
+        </InPlaceStatus> : providerNotice ? null : provider ? <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || awaitingReceipt || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
           onSelect={selection => { const value = models!.models.find(model => model.model === selection)!; setModel(value.model); if (provider === "ollama" ? !value.supportedReasoningEfforts.some(option => option.reasoningEffort === effort) : !conversation || provider === "codex") setEffort(value.defaultReasoningEffort); }} /> : null}
 
         {!!provider && (provider === "ollama" ? !!efforts?.length : copilot?.reasoningEfforts?.length !== 0) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || awaitingReceipt || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
@@ -454,6 +468,9 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
 
         {acp && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending || awaitingReceipt} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
         {open && ready && !!provider && !models && !modelProblem && !providerNotice ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
+        {!setup && providerProblem && provider ? <AssistantProviderSetup key={provider} client={client} provider={provider} status={providerStatus} reason={providerProblem}
+          onSettings={onSettings} settingsDisabled={settingsDisabled} onRecheck={onProviderRecheck} /> : null}
+        {offerDefault && !providerNotice && provider ? <AssistantProviderReady provider={provider} disabled={pending || !model} onUseDefault={() => void useAsDefault()} /> : null}
         </>}
       </div>
       <div className="assistant-footer">

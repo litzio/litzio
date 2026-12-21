@@ -45,7 +45,8 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "workflows": [{ status: 400, pathname: "/api/workflows", minimum: 2, maximum: 2, description: "Enable refuses duplicate folders and registration refuses a blank approval title" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
   "assistant": [{ status: 503, pathname: "/api/assistant/diagnostics", minimum: 1, description: "usage tooltip failure remains local and does not block chat" }, { status: 503, pathname: "/api/assistant/conversations", minimum: 1, description: "lost submission response leaves acceptance uncertain" }, { status: 503, pathname: "/api/assistant/skills", minimum: 1, description: "skill catalog failure is shown in the candidate list" }, { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" }],
-  "assistant-settings": [{ status: 503, pathname: "/api/assistant/settings", minimum: 1, description: "automatic save failure is localized and a later change can save" }],
+  "assistant-settings": [{ status: 503, pathname: "/api/assistant/settings", minimum: 1, description: "automatic save failure is localized and a later change can save" },
+    { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "an uninstalled provider opens its diagnostics in settings and its setup line in the panel" }],
   "assistant-ready": [
     { status: 404, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "failed restores retain a queued send or an editable draft" },
     { status: 400, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "the Host closes and requires the panel and tab to resume after restart" },

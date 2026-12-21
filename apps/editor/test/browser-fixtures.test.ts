@@ -74,7 +74,7 @@ test("fault injection permits only its expected network failures", () => {
   const unavailableModels = failedSettings.replace("/settings", "/models");
   const expectedByScenario = {
     assistant: [missingSkills, lostResponse, failedUsage, unavailableModels],
-    "assistant-settings": [failedSettings],
+    "assistant-settings": [failedSettings, unavailableModels],
     "assistant-ready": [missingThread, missingThread, missingThread, unloaded, unloaded, unloaded, unavailableModels],
     "assistant-history": [missingThread, lostResponse, unavailableModels],
   };

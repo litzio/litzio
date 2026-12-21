@@ -75,9 +75,10 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
 /**
  * The CLI line's next step: [Install] while the Host can install the missing CLI, [Sign in] while the Copilot CLI asks
  * for a sign-in, otherwise [Update]. A run in progress shows its own state whatever the diagnostics say.
+ * `offerUpdate={false}` (the Assistant panel's setup line) shows only a first-use step or the run, never [Update].
  */
-export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
-  start(action: ProviderCliAction): void; cancel(): void; terminal(): void; terminalOpened: boolean }) {
+export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened, offerUpdate = true }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
+  start(action: ProviderCliAction): void; cancel(): void; terminal(): void; terminalOpened: boolean; offerUpdate?: boolean }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
   // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
   if (running === "login") return <span className="agent-cli-run" data-testid="assistant-cli-login-waiting">
@@ -94,7 +95,7 @@ export function CliActionButton({ provider, diagnostics, run, start, cancel, ter
     {diagnostics.terminalLogin ? <Button variant="outline" size="sm" onClick={terminal}>{i18n.t("Sign in in a terminal")}</Button>
       : <span className="agent-cli-device-code"><code>copilot login</code><CopyButton text="copilot login" label={i18n.t("Copy command")} iconOnly /></span>}
   </>;
-  return <CliUpdateButton provider={provider} diagnostics={diagnostics} running={!!running} start={() => start("update")} />;
+  return offerUpdate || running ? <CliUpdateButton provider={provider} diagnostics={diagnostics} running={!!running} start={() => start("update")} /> : null;
 }
 
 /** The device flow's address and one-time code while the sign-in waits for them. */

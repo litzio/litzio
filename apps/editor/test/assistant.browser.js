@@ -106,6 +106,8 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     if (url.includes('summary=account-usage')) return diagnosticReply(route);
     if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: true } });
     if (setupMode === 'login') loginChecks.push(/[?&]summary=readiness(?:&|$)/.test(url));
+    // A missing CLI: readiness cannot say so; the provider's diagnostics do.
+    if (setupMode === 'missing' && !url.includes('summary=readiness')) return route.fulfill({ json: { provider: 'codex', path: null, version: null, connected: false, error: 'Codex CLI is unavailable on the Host.', updateUnavailable: 'missing' } });
     return route.fulfill({ json: { provider: 'codex', connected: setupMode !== 'missing',
       error: setupMode === 'missing' ? 'Codex CLI is unavailable on the Host.' : undefined,
       account: setupMode === 'login' ? null : { type: 'chatgpt' } } });
@@ -1038,7 +1040,10 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   setupMode = 'login';
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).click();
-  await expect(panel.getByText('Sign in to Codex to start a conversation.', { exact: true })).toBeVisible();
+  // #2713: the panel shows the provider's state and next step; the reason is the state's description.
+  const setupLine = panel.getByTestId('assistant-provider-setup');
+  await expect(setupLine).toContainText('Login required');
+  await expect(setupLine.locator('[aria-description]')).toHaveAccessibleDescription('Sign in to Codex to start a conversation.');
   expect(loginChecks).toContain(true);
   expect(loginChecks, 'The panel shows sign-in without running full diagnostics').not.toContain(false);
   const setupSnapshots = snapshots;
@@ -1358,12 +1363,15 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await panel.getByRole('button', { name: '새 대화' }).click();
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   setupMode = 'login'; await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  await expect(panel.getByText('대화를 시작하려면 Codex에 로그인하세요.', { exact: true })).toBeVisible();
+  await expect(setupLine).toContainText('로그인 필요');
+  await expect(setupLine.locator('[aria-description]')).toHaveAccessibleDescription('대화를 시작하려면 Codex에 로그인하세요.');
   await expect(panel.getByRole('textbox')).toBeEnabled();
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/setup-640-dark-ko.png' });
-  const assistantSettings = panel.getByRole('button', { name: '비서 설정 열기' });
+  // The setup line opens settings on that provider's diagnostics.
+  const assistantSettings = setupLine.getByRole('button', { name: '진단', exact: true });
   await assistantSettings.click();
   await expect(settingsModal.getByRole('heading', { name: '비서', exact: true })).toBeVisible();
+  await expect(settingsModal.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
   await closeSettingsDialog(page);
   await expect(panel).toBeVisible();
   await expect(assistantSettings).toBeFocused();
@@ -1373,13 +1381,13 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   const unavailableModels = route => route.fulfill({ status: 503, json: { error: 'Codex CLI is unavailable on the Host.' } });
   await page.route('**/api/assistant/models*', unavailableModels);
   setupMode = 'missing'; await page.getByRole('button', { name: /^비서(?: — |$)/ }).click();
-  // The Host also rejects the model list with the same reason; the panel reports it once as an error.
+  // The Host also rejects the model list with the same reason; the panel reports it once, as the state's description.
   const unavailableText = '이 컴퓨터에서 Codex CLI를 찾을 수 없습니다. 설치 후 설정에서 진단을 실행하세요.';
-  const unavailable = panel.getByText(unavailableText, { exact: true });
-  await expect(unavailable).toBeVisible();
-  await expect(unavailable).toHaveCount(1);
-  await expect(panel.getByRole('alert')).toHaveCount(1);
-  await expect(panel.locator('.assistant-provider-status').filter({ hasText: unavailableText }).getByRole('button', { name: '비서 설정 열기' })).toBeVisible();
+  await expect(setupLine).toContainText('설치 필요');
+  await expect(setupLine.locator('[aria-description]')).toHaveAccessibleDescription(unavailableText);
+  await expect(panel.locator(`[aria-description="${unavailableText}"]`)).toHaveCount(1);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(setupLine.getByRole('button', { name: '진단', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   await page.unroute('**/api/assistant/models*', unavailableModels);
   setupMode = 'ready';
