@@ -138,7 +138,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (!args.id) {
         const selected = args.provider === undefined ? undefined : provider(args);
         if (conversations) return history().listWithActivity(selected);
-        const initial = AssistantConversationIndex.open(providerConnection().cwd);
+        const initial = AssistantConversationIndex.open(providerConnection().cwd, providerConnection().processLog);
         return history(initial).listWithActivity(selected, initial.entries ?? []);
       }
       return checkHistory().current(args.id);
@@ -249,8 +249,9 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (!Object.hasOwn(assistantOperations, operation)) throw new Error("Unknown assistant operation.");
     if (operation === "assistantConversation") checkHistory();
     let result:any = await assistantOperations[operation as keyof typeof assistantOperations](args);
-    if(result?.turns)result=conversationForDisplay(result);
-    else if(result?.conversation)result={...result,conversation:conversationForDisplay(result.conversation)};
+    const lost=(file:string)=>!!conversations?.attachments.unavailable(file);
+    if(result?.turns)result=conversationForDisplay(result,lost);
+    else if(result?.conversation)result={...result,conversation:conversationForDisplay(result.conversation,lost)};
     if (Buffer.byteLength(JSON.stringify(result), "utf8") > ASSISTANT_TRANSPORT_LIMITS.responseBytes) throw new Error("Assistant response exceeds byte limit.");
     return result;
   };

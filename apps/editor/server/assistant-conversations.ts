@@ -160,7 +160,7 @@ export class AssistantConversations {
   private get plugins() { return this.pluginHost?.(); }
 
   constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined, private recheck?: (provider: AiProvider) => void,
-    initial = AssistantConversationIndex.open(connection.cwd)) {
+    initial = AssistantConversationIndex.open(connection.cwd, connection.processLog)) {
     this.index = initial.index;
     this.attachments = new AssistantAttachments(connection.cwd, initial);
     for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
